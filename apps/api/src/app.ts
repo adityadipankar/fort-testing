@@ -150,7 +150,10 @@ async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown
 }
 
 export interface AppOptions {
-  /** Give each new team a copy of the sample project (default true). */
+  /**
+   * Give each new team a copy of the sample project at sign-up (default false:
+   * new teams start empty and can add the sample from the projects page).
+   */
   sampleProject?: boolean;
   /**
    * Reject sign-up passwords found in known breaches. Defaults to the Have I
@@ -264,7 +267,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         message: "This password has appeared in a known data breach. Choose a different one.",
       });
     const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
-    if (s.newTeam && opts.sampleProject !== false)
+    if (s.newTeam && opts.sampleProject === true)
       await seedSampleProject(db, { teamId: s.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
     await sendVerification(c, s.user);
     return signedIn(c, s, input.client === "app");
@@ -280,7 +283,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // callback hands back a one-time code that /auth/google/exchange swaps for
   // a session token, given the matching verifier.
   const google = opts.google ?? googleFromEnv();
+  // PUBLIC_API_URL (e.g. https://app.rigg.design/api) fixes the public address
+  // when the API sits behind a proxy that hides the original host.
+  const publicApiUrl = process.env.PUBLIC_API_URL ? new URL(process.env.PUBLIC_API_URL) : null;
   const publicBase = (c: Context) => {
+    if (publicApiUrl) return { origin: publicApiUrl.origin, prefix: publicApiUrl.pathname.replace(/\/+$/, "") };
     const u = new URL(c.req.url);
     const proto = c.req.header("x-forwarded-proto") ?? u.protocol.replace(":", "");
     const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? u.host;
@@ -353,6 +360,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   app.get("/auth/google", (c) => {
     if (!google) throw new HTTPException(404, { message: "Sign in with Google isn't set up on this server." });
+    // The state cookie must be set on the host Google returns to. When the web
+    // app is opened on another host (e.g. rigg.design rather than app.rigg.design),
+    // start again on the public host first.
+    const fwdHost = c.req.header("x-forwarded-host");
+    if (publicApiUrl && fwdHost && fwdHost !== publicApiUrl.host) {
+      return c.redirect(`${publicBase(c).origin}${publicBase(c).prefix}/auth/google${new URL(c.req.url).search}`);
+    }
     const app_ = c.req.query("client") === "app";
     const ret = c.req.query("return");
     const challenge = c.req.query("challenge");
@@ -405,7 +419,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (e instanceof AuthError) return fail(e.message);
       throw e;
     }
-    if (account.newTeam && opts.sampleProject !== false)
+    if (account.newTeam && opts.sampleProject === true)
       await seedSampleProject(db, { teamId: account.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
     if (st.ret && st.challenge) {
       if (!allowedReturn(c, st.ret)) return fail("Missing or invalid return address");
@@ -532,6 +546,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
     return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id }), 201);
+  });
+  // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
+  app.post("/sample-project", async (c) => {
+    const id = await seedSampleProject(db, { teamId: c.var.session.team.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    const project = (await listProjects(db, c.var.session.team.id)).find((p) => p.id === id);
+    return c.json(project, 201);
   });
   app.get("/projects/:id", async (c) =>
     c.json(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))),

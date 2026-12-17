@@ -43,6 +43,8 @@ interface Props extends CanvasActions {
   tool: Tool;
   /** Save new map positions and sizes; `moveTo` re-homes an object into another area, or out of every area (`null`). */
   onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }) => void;
+  /** A still picture of the whole map (gallery thumbnails): always fitted to the frame, no interaction. */
+  snapshot?: boolean;
 }
 
 export type Tool = "select" | "hand" | "connect";
@@ -148,11 +150,32 @@ export function Canvas(p: Props) {
   }, []);
 
   useLayoutEffect(() => {
-    if (!fitted.current && size.w > 0) {
+    if (!fitted.current && size.w > 0 && !p.snapshot) {
       fitted.current = true;
       fit();
     }
-  }, [size.w, fit]);
+  }, [size.w, fit, p.snapshot]);
+
+  // Snapshot: the whole map, centred in the frame at whatever scale fits, refitted when either changes.
+  const fitAll = useCallback(() => {
+    const v = viewport.current;
+    const c = content.current;
+    if (!v || !c || !c.offsetWidth || !v.clientWidth) return;
+    const z = Math.min((v.clientWidth - 2 * gap.md) / c.offsetWidth, (v.clientHeight - 2 * gap.md) / c.offsetHeight);
+    const next = { z, x: (v.clientWidth - c.offsetWidth * z) / 2, y: (v.clientHeight - c.offsetHeight * z) / 2 };
+    setView((cur) => (Math.abs(cur.z - next.z) < 1e-4 && Math.abs(cur.x - next.x) < 0.5 && Math.abs(cur.y - next.y) < 0.5 ? cur : next));
+  }, []);
+  const snapshot = !!p.snapshot;
+  useLayoutEffect(() => {
+    if (snapshot) fitAll();
+  }, [snapshot, size.w, size.h, fitAll]);
+  useEffect(() => {
+    const v = viewport.current;
+    if (!snapshot || !v) return;
+    const ro = new ResizeObserver(() => fitAll());
+    ro.observe(v);
+    return () => ro.disconnect();
+  }, [snapshot, fitAll]);
 
   const zoomAt = useCallback((f: number, cx?: number, cy?: number) => {
     setView((v) => {
@@ -181,7 +204,7 @@ export function Canvas(p: Props) {
   // Wheel: pan, or zoom with ctrl/⌘ (also trackpad pinch). Non-passive so we can preventDefault.
   useEffect(() => {
     const el = viewport.current;
-    if (!el) return;
+    if (!el || snapshot) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
@@ -190,7 +213,7 @@ export function Canvas(p: Props) {
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [zoomAt]);
+  }, [zoomAt, snapshot]);
 
   // While a button is held, follow the mouse anywhere on the page (not just over the canvas).
   const handlers = useRef<{ move: (e: MouseEvent) => void; up: (e: MouseEvent) => void } | null>(null);
@@ -412,7 +435,7 @@ export function Canvas(p: Props) {
   return (
     <div
       ref={viewport}
-      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}`}
+      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${snapshot ? " snapshot" : ""}`}
       onMouseDown={onDown}
       onClickCapture={(e) => {
         if (suppressClick.current) {

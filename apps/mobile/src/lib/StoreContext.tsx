@@ -5,7 +5,8 @@ import * as SecureStore from "expo-secure-store";
 import { AppState, Platform } from "react-native";
 import { createStore, type State, type Store } from "./store";
 
-const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8787";
+/** Release builds talk to production; dev builds to a local API unless EXPO_PUBLIC_API_URL says otherwise. */
+const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? (__DEV__ ? "http://localhost:8787" : "https://app.rigg.design/api");
 
 /** The session token goes in the iOS Keychain / Android Keystore; the web build has no keychain. */
 const secrets =
