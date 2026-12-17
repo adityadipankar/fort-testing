@@ -12,6 +12,7 @@ export function LayersPanel({
   onSelect,
   readOnly,
   onAddRack,
+  onAddObject,
 }: {
   design: RoomDesign;
   lookup: (id: string) => Product | undefined;
@@ -19,6 +20,7 @@ export function LayersPanel({
   onSelect: (s: Selection) => void;
   readOnly: boolean;
   onAddRack: () => void;
+  onAddObject: (areaId: string, at: { x: number; y: number }) => void;
 }) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
@@ -118,6 +120,20 @@ export function LayersPanel({
                 <span className="caret">{open(a.id) ? "▾" : "▸"}</span>
                 <Icon name="area" size={13} />
                 <span>{a.name}</span>
+                <span className="grow" />
+                {!readOnly && (
+                  <button
+                    className="icon-btn area-add"
+                    title={`Add object to ${a.name}`}
+                    style={{ width: 22, height: 22 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddObject(a.id, { x: e.clientX + 12, y: e.clientY - 20 });
+                    }}
+                  >
+                    <Icon name="plus" size={13} />
+                  </button>
+                )}
                 <span className="count">{objs.length}</span>
               </div>
               {open(a.id) && objs.map((o) => objectRows(o, 1))}

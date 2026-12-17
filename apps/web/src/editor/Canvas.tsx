@@ -25,6 +25,7 @@ export interface CanvasActions {
   addProduct: (objectId: string, at: Anchor) => void;
   addPort: (objectId: string, direction: "in" | "out", at: Anchor) => void;
   freeSlot: (rackId: string, topU: number, at: Anchor) => void;
+  addObject: (areaId: string, at: Anchor) => void;
 }
 
 interface Props extends CanvasActions {
@@ -202,6 +203,11 @@ export function Canvas(p: Props) {
               <ObjectCard key={o.id} object={o} {...cardProps} />
             ))}
             {a.objects.length === 0 && <div className="faint" style={{ fontSize: 11, padding: "8px 4px" }}>No objects surveyed here.</div>}
+            {!readOnly && a.id !== "_none" && (
+              <button className="dashed-btn add-object" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), p.addObject(a.id, at(e)))}>
+                + Add object
+              </button>
+            )}
           </div>
         ))}
         {design.racks.map((r) => (

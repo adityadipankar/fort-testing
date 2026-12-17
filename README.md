@@ -101,6 +101,7 @@ cd apps/web && npx vite         # http://localhost:5173, /api is proxied to :878
 ```
 
 Open a project, pick a room's flowmap option (or start one from the survey) and map it:
+**+ Add object** on an area (or + next to it in Layers) to add a technical object, outlet or device,
 click a port dot to connect it, **+ Add product** on a card to pick a catalog product,
 the free slots in a rack to mount equipment. Changes autosave with optimistic locking
 and merge with edits made elsewhere (e.g. comments from the mobile app).

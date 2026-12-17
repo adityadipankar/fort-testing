@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addAreaObject,
   SAMPLE_PRODUCTS,
   addRack,
   addRackDevice,
@@ -76,5 +77,21 @@ describe("signal flow mapping ops", () => {
     expect(matches.map((p) => p.category)).toEqual(matches.map(() => "display"));
     expect(matches.length).toBeGreaterThanOrEqual(4);
     expect(others.some((p) => p.category === "cable")).toBe(false);
+  });
+
+  it("adds an object to an area with the next reference and the product's ports", () => {
+    const d = sampleDesign();
+    const area = d.areas[0]!;
+    const display = SAMPLE_PRODUCTS.find((p) => p.category === "display")!;
+    let n = 0;
+    const { design, object } = addAreaObject(d, area.id, "flat_panel_display", "ob_new", display, () => `pt_${n++}`);
+    expect(object.ref).toBe("FP-02");
+    expect(object.placement).toEqual({ kind: "area", areaId: area.id });
+    expect(object.mount).toBe("wall");
+    expect(object.ports.length).toBe(display.ports.length);
+    expect(design.objects).toHaveLength(d.objects.length + 1);
+    expect(addAreaObject(d, area.id, "ptz_camera", "ob_x").object.ports).toEqual([]);
+    const floor = d.areas.find((a) => a.kind === "floor")!;
+    expect(addAreaObject(d, floor.id, "power_duplex", "ob_y").object.mount).toBe("floor");
   });
 });

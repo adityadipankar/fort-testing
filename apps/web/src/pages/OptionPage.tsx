@@ -1,6 +1,7 @@
 import {
   OBJECT_TYPES,
   SignalType,
+  addAreaObject,
   addPort,
   addRack,
   addRackDevice,
@@ -31,12 +32,14 @@ import { linkProps, navigate } from "../router";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
+import { TechIcon, techContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
   | { kind: "product"; objectId: string; at: Anchor }
   | { kind: "port"; from: PortRef; at: Anchor }
   | { kind: "addPort"; objectId: string; direction: "in" | "out"; at: Anchor }
   | { kind: "rackSlot"; rackId: string; topU: number; at: Anchor }
+  | { kind: "addObject"; areaId: string; at: Anchor }
   | null;
 
 export const STATUS_LABEL: Record<OptionStatus, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
@@ -150,6 +153,8 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
     select({ kind: "rack", id });
   };
 
+  const openAddObject = (areaId: string, at: Anchor) => !readOnly && setPopup({ kind: "addObject", areaId, at });
+
   const summary = <MapSummary editor={ed} design={design} />;
 
   return (
@@ -157,7 +162,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
       <TopBar editor={ed} view={view} onSketch={() => setSketchOpen(true)} />
       {view === "map" ? (
         <div className="workspace">
-          <LayersPanel design={design} lookup={lookup} selection={liveSelection} onSelect={select} readOnly={readOnly} onAddRack={addRackNow} />
+          <LayersPanel design={design} lookup={lookup} selection={liveSelection} onSelect={select} readOnly={readOnly} onAddRack={addRackNow} onAddObject={openAddObject} />
           <div style={{ position: "relative", overflow: "hidden", minWidth: 0 }}>
             <Canvas
               design={design}
@@ -173,6 +178,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               addProduct={(objectId, at) => !readOnly && setPopup({ kind: "product", objectId, at })}
               addPort={(objectId, direction, at) => !readOnly && setPopup({ kind: "addPort", objectId, direction, at })}
               freeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+              addObject={openAddObject}
             />
             {readOnly && (
               <div className="chip" style={{ position: "absolute", top: 12, left: "50%", transform: "translateX(-50%)", background: "#fff", border: "1px solid var(--border)" }}>
@@ -250,6 +256,21 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
             apply(r.design);
             setPopup(null);
             select({ kind: "object", id });
+          }}
+        />
+      )}
+      {popup?.kind === "addObject" && (
+        <AddObjectPicker
+          areaKind={design.areas.find((a) => a.id === popup.areaId)?.kind ?? "other"}
+          areaName={design.areas.find((a) => a.id === popup.areaId)?.name ?? "Area"}
+          anchor={popup.at}
+          onClose={closePopup}
+          onPick={(objectType) => {
+            const id = newId("ob");
+            apply(addAreaObject(design, popup.areaId, objectType, id).design);
+            select({ kind: "object", id });
+            // Straight on to choosing its product; Esc leaves it as a survey object.
+            setPopup(productsFor(catalog, objectType).matches.length ? { kind: "product", objectId: id, at: popup.at } : null);
           }}
         />
       )}
@@ -445,6 +466,92 @@ function AddPortPopover({
 }
 
 const RACK_TYPES = OBJECT_TYPES.filter((t) => t.group === "rack");
+
+const GROUP_LABEL: Record<string, string> = { wall: "Wall devices", ceiling: "Ceiling devices", floor: "Floor devices", table: "Table devices" };
+const GROUP_ORDER = ["wall", "ceiling", "floor", "table"];
+const GENERIC_OBJECT: Record<string, string> = { wall: "wall_object", ceiling: "ceiling_object", floor: "floor_object" };
+const TECH_OBJECTS: { mark: TechMark; label: string; type: (ctx: string) => string }[] = [
+  { mark: "object", label: "Object", type: (ctx) => GENERIC_OBJECT[ctx]! },
+  { mark: "clock", label: "Clock outlet", type: () => "power_clock" },
+  { mark: "duplex", label: "Duplex outlet", type: () => "power_duplex" },
+  { mark: "quad", label: "Quad outlet", type: () => "power_quad" },
+];
+const CONTEXT_LABEL = { wall: "Wall", ceiling: "Ceiling", floor: "Floor" } as const;
+
+/**
+ * Add an object to an area. First the technical objects from the survey app
+ * (an object or a power outlet, drawn for the area's wall/ceiling/floor
+ * context), then specific device types, the area's own kind first.
+ */
+function AddObjectPicker({
+  areaKind,
+  areaName,
+  anchor,
+  onPick,
+  onClose,
+}: {
+  areaKind: string;
+  areaName: string;
+  anchor: Anchor;
+  onPick: (objectType: string) => void;
+  onClose: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const ctx = techContext(areaKind);
+  const hit = (label: string) => !q || label.toLowerCase().includes(q.toLowerCase());
+  const tech = TECH_OBJECTS.map((t) => ({ ...t, full: `${CONTEXT_LABEL[ctx]} ${t.label.toLowerCase()}` })).filter((t) => hit(t.full) || hit(t.label));
+  const order = [areaKind, ...GROUP_ORDER.filter((g) => g !== areaKind)].filter((g) => GROUP_ORDER.includes(g));
+  const groups = order
+    .map((g) => ({ g, types: OBJECT_TYPES.filter((t) => t.group === g && hit(t.label)) }))
+    .filter((x) => x.types.length);
+  const first = tech[0] ? tech[0].type(ctx) : groups[0]?.types[0]?.key;
+  return (
+    <Popover anchor={anchor} onClose={onClose} width={300}>
+      <div className="popover-head">
+        <div className="eyebrow">Add object</div>
+        <div className="title">{areaName}</div>
+        <input autoFocus className="input" style={{ marginTop: 8 }} placeholder="Search objects…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && first && onPick(first)} />
+      </div>
+      <div className="popover-list">
+        {tech.length > 0 && (
+          <div>
+            <div className="popover-group">
+              <span>Technical objects · {CONTEXT_LABEL[ctx]}</span>
+              <span>{tech.length}</span>
+            </div>
+            {tech.map((t) => (
+              <button key={t.mark} className="popover-item" onClick={() => onPick(t.type(ctx))}>
+                <TechIcon context={ctx} mark={t.mark} size={26} />
+                <span className="grow">{t.full.charAt(0).toUpperCase() + t.full.slice(1)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {groups.map(({ g, types }) => (
+          <div key={g}>
+            <div className="popover-group">
+              <span>{GROUP_LABEL[g]}</span>
+              <span>{types.length}</span>
+            </div>
+            {types.map((t) => (
+              <button key={t.key} className="popover-item" onClick={() => onPick(t.key)}>
+                <span className="badge-ic mono" style={{ fontSize: 8, width: 26, height: 26 }}>{t.refPrefix}</span>
+                <span className="grow">{t.label}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+        {tech.length + groups.length === 0 && <div className="empty">Nothing matches “{q}”.</div>}
+      </div>
+      <div className="popover-foot">
+        <span>Then pick its product</span>
+        <span>
+          <kbd>esc</kbd> to close
+        </span>
+      </div>
+    </Popover>
+  );
+}
 
 /** Pick what goes into a free rack slot: a product that fits, or a bare device type. */
 function RackDevicePicker({

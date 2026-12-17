@@ -221,6 +221,34 @@ export function addRackDevice(
   return { design: { ...design, objects: [...design.objects, object] }, object };
 }
 
+/** Add a new object of `objectType` to an area (no sketch position: it was added on the map, not on site). */
+export function addAreaObject(
+  design: RoomDesign,
+  areaId: string,
+  objectType: string,
+  id: string,
+  product?: Product,
+  newId?: () => string,
+): { design: RoomDesign; object: DeviceObject } {
+  const t = getObjectType(objectType);
+  // Mounted where the area is (a duplex outlet on a floor area is a floor outlet).
+  const area = design.areas.find((a) => a.id === areaId);
+  const object: DeviceObject = {
+    id,
+    ref: nextRef(design, t?.refPrefix ?? "EQ"),
+    name: t?.label ?? "Object",
+    objectType,
+    placement: { kind: "area", areaId },
+    mount: area?.kind ?? t?.defaultMount,
+    notes: "",
+    media: [],
+    productId: product?.id,
+    bomQuantity: 1,
+    ports: product && newId ? product.ports.map((p) => ({ ...p, id: newId() })) : [],
+  };
+  return { design: { ...design, objects: [...design.objects, object] }, object };
+}
+
 /** Products that suit an object's type (any product when the type has no categories). */
 export function productsFor(products: readonly Product[], objectType: string): { matches: Product[]; others: Product[] } {
   const cats = getObjectType(objectType)?.categories ?? [];

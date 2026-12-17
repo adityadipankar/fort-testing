@@ -227,3 +227,6 @@ kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--border-
 .conn-row .cable { font-size: 9.5px; background: var(--subtle); border-radius: 4px; padding: 1px 6px; color: var(--muted); }
 button.nav-item { width: 100%; border: 0; font: inherit; cursor: pointer; text-align: left; }
 button.nav-item:not(.on):not(:hover) { background: none; }
+.add-object { width: 100%; margin-top: 2px; }
+.tree-row .area-add { opacity: 0; }
+.tree-row:hover .area-add { opacity: 1; }
