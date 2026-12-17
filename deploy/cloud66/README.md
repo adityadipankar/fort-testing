@@ -55,3 +55,10 @@ docker run --rm -p 8787:8787 -e DATABASE_URL=postgres://… -e SEED=false signal
 curl localhost:8787/health
 ```
 Migrations run automatically on start.
+
+## How clients reach it
+Vercel proxies `/api` to this server when the Vercel project has
+`API_ORIGIN=https://api.rigg.design`, so the web app (app.rigg.design) and the
+survey web app (survey.rigg.design, via `SURVEY_HOST`) keep first-party cookies.
+Release builds of the mobile app use `https://app.rigg.design/api`.
+`PUBLIC_API_URL` tells the API that public address (used for Google sign-in).

@@ -32,4 +32,6 @@ services:
       PORT: "8787"
       SEED: "false"
       DATABASE_URL: _env(DATABASE_URL)
+      # Browsers reach the API through Vercel at app.rigg.design/api.
+      PUBLIC_API_URL: https://app.rigg.design/api
     stop_grace: 15
