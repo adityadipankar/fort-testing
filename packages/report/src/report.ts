@@ -85,7 +85,7 @@ function formatDate(iso: string | undefined, locale: string): { date: string; ti
 export function surveyReportHtml(input: SurveyReportInput): string {
   const { project, room, survey, option, lookup } = input;
   const locale = input.locale ?? "en-US";
-  const company = input.companyName ?? "Signal Mapping";
+  const company = input.companyName ?? "RiggStudio";
   const title = `${room.name}${room.code ? ` · ${room.code}` : ""} · Site Survey Report`;
   const pages: string[] = [];
 
