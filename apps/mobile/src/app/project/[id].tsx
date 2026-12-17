@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
 import { Field, Input, PromptSheet } from "../../components/ui";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
+import { nextName } from "../../lib/surveyOps";
 import type { OptionSummary, RoomSummary } from "../../lib/types";
 import { colors, radius } from "../../theme";
 
@@ -135,7 +136,8 @@ export default function ProjectScreen() {
         title="New room"
         label="Room name"
         placeholder="e.g. Conference Room 4.02"
-        initial=""
+        initial={nextName("Room", roomList.map((r) => r.name))}
+        submitLabel="Create room"
         onClose={() => setAdding(false)}
         onSubmit={addRoom}
         extra={
