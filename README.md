@@ -1,0 +1,83 @@
+# Signal Mapping Software
+
+Tools for AV engineering teams: survey a site on a phone, turn the survey into a
+signal flow map on the web, and generate the bill of materials from the map.
+
+```
+Site survey (mobile, offline)  →  Survey PDF review  →  Signal flow map (web)  →  BOM  →  Approval
+```
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `packages/core` | Shared domain model (zod schemas), validation, rack fill, BOM generation, sample catalog and demo design. Used by the API, the web app and the mobile app. |
+| `packages/db` | Postgres schema (Drizzle), migrations, repository functions and seed data. Runs on Neon/Postgres in production and on embedded PGlite locally and in tests. |
+| `apps/api` | HTTP API (Hono) used by both apps. |
+| `apps/web` | *(step 3)* Signal mapping + BOM web app. |
+| `apps/mobile` | *(step 2)* Site survey app for iPhone and Android, offline first. |
+
+## Data model
+
+```
+Project ("Frankfurt HQ Refit")
+└─ Room ("Conference Room 4.02")
+   └─ Option ("Option A · Standard")  ← one RoomDesign document, versioned
+      ├─ sketch: shapes (rectangle / polygon / line / circle + measurements), doors, windows, notes
+      ├─ areas: North Wall, Floor, Ceiling, Conference Table …
+      ├─ objects: FP-01 Flat Panel Display …
+      │    placement: in an area, or in a rack at a U position
+      │    product (from the catalog) → ports (HDMI 1 in, LAN 1 bidirectional …)
+      │    photos / audio / video from the survey
+      ├─ racks: RK-01 Main Rack (18U)
+      ├─ connections: OUT port → IN port, with cable product + length
+      └─ comments
+```
+
+The survey engineer creates the sketch, areas and objects; engineering adds
+products, ports, connections and racks to the same document. The BOM is never
+stored: it is always derived from the design (`generateBom`), so the map and
+the BOM cannot drift apart. Anything that can't be priced yet (no product, no
+cable, no length) is listed as a gap instead of being guessed.
+
+Each option moves through `surveying → survey_submitted → mapping → bom_review → approved`.
+
+### Offline sync
+
+IDs are generated on the client, and each option's design is saved as a whole
+document with an optimistic-lock `version`. A client sends `baseVersion` with
+each save; if someone else saved first the API answers `409` with the
+current version so the app can pull and merge.
+
+## API
+
+| Method | Path | |
+| --- | --- | --- |
+| GET | `/catalog/products?category=` | Catalog |
+| GET | `/catalog/object-types` | Survey object types for the "Add" menu |
+| GET / POST | `/projects` | List / create projects |
+| GET | `/projects/:id` | Project with rooms and option summaries |
+| POST | `/projects/:id/rooms` | Add a room |
+| POST | `/rooms/:id/options` | Add an option |
+| GET | `/options/:id` | Option with its design document |
+| PUT | `/options/:id/design` | Save `{ baseVersion, design }` |
+| POST | `/options/:id/status` | Move through the workflow |
+| GET | `/options/:id/bom` | Derived BOM (`?format=csv` to export) |
+| GET | `/options/:id/issues` | Validation errors and warnings |
+
+Authentication is not wired up yet and will be added before anything is deployed.
+
+## Development
+
+```bash
+pnpm install
+pnpm test          # all packages
+pnpm typecheck
+pnpm dev:api       # http://localhost:8787, PGlite in ./.pglite, seeded with the demo project
+```
+
+Set `DATABASE_URL=postgres://…` to use Postgres (e.g. Neon) instead of PGlite.
+After changing `packages/db/src/schema.ts`, run `pnpm db:generate` to create a migration.
+
+The sample catalog uses real brands and models from the mockups with
+**illustrative prices**, not quotes.

@@ -1,0 +1,321 @@
+import { z } from "zod";
+
+/**
+ * Domain model shared by the survey app, the signal mapping web app and the API.
+ *
+ * Hierarchy:
+ *   Project → Room → Option (e.g. "Option A · Standard") → RoomDesign
+ *   RoomDesign → Areas (wall / floor / ceiling …) → Objects (devices) → Ports
+ *   Connections join an OUT port to an IN port and carry a cable.
+ *   Racks hold objects in U slots; objects either sit in an area or in a rack.
+ *
+ * A RoomDesign is one document that the survey engineer starts on mobile
+ * (sketch, areas, objects, media) and the engineering team completes on the
+ * web (products, ports, connections, racks). The BOM is derived from it.
+ * IDs are client-generated strings so the mobile app can work offline.
+ */
+
+export const SCHEMA_VERSION = 1 as const;
+
+export const Id = z.string().min(1).max(64);
+export type Id = z.infer<typeof Id>;
+
+export const Point = z.object({ x: z.number(), y: z.number() });
+export type Point = z.infer<typeof Point>;
+
+// ---------------------------------------------------------------------------
+// Signals and ports
+// ---------------------------------------------------------------------------
+
+export const SignalType = z.enum([
+  "hdmi",
+  "hdbaset",
+  "displayport",
+  "sdi",
+  "usb",
+  "ethernet",
+  "poe",
+  "dante",
+  "ndi",
+  "analog_audio",
+  "speaker",
+  "cec",
+  "rs232",
+  "ir",
+  "control",
+  "power",
+  "other",
+]);
+export type SignalType = z.infer<typeof SignalType>;
+
+export const PortDirection = z.enum(["in", "out", "bidirectional"]);
+export type PortDirection = z.infer<typeof PortDirection>;
+
+/** A port as listed on a catalog product. */
+export const PortSpec = z.object({
+  name: z.string().min(1), // "HDMI 1"
+  signal: SignalType,
+  direction: PortDirection,
+});
+export type PortSpec = z.infer<typeof PortSpec>;
+
+/** A port on a placed object. Copied from the product spec, editable per object. */
+export const Port = PortSpec.extend({ id: Id });
+export type Port = z.infer<typeof Port>;
+
+export const PortRef = z.object({ objectId: Id, portId: Id });
+export type PortRef = z.infer<typeof PortRef>;
+
+// ---------------------------------------------------------------------------
+// Catalog
+// ---------------------------------------------------------------------------
+
+export const ProductCategory = z.enum([
+  "display",
+  "projector",
+  "screen",
+  "camera",
+  "microphone",
+  "speaker",
+  "dsp",
+  "switcher",
+  "extender",
+  "network",
+  "wireless_ap",
+  "control",
+  "floor_box",
+  "connectivity",
+  "rack",
+  "mount",
+  "cable",
+  "accessory",
+]);
+export type ProductCategory = z.infer<typeof ProductCategory>;
+
+/** Money in minor units (cents) to avoid float rounding. */
+export const Money = z.object({
+  amount: z.number().int().nonnegative(),
+  currency: z.string().length(3),
+});
+export type Money = z.infer<typeof Money>;
+
+export const PriceUnit = z.enum(["each", "meter"]);
+export type PriceUnit = z.infer<typeof PriceUnit>;
+
+export const Product = z.object({
+  id: Id,
+  sku: z.string().min(1),
+  brand: z.string().min(1),
+  model: z.string().min(1),
+  name: z.string().min(1), // "65\" flat panel"
+  category: ProductCategory,
+  description: z.string().optional(),
+  unitPrice: Money,
+  priceUnit: PriceUnit.default("each"),
+  ports: z.array(PortSpec).default([]),
+  /** Height in rack units, for rack-mountable devices. */
+  rackUnits: z.number().int().positive().optional(),
+  /** Capacity in rack units, for racks. */
+  capacityU: z.number().int().positive().optional(),
+  /** For cables: the signal the cable carries. */
+  cableSignal: SignalType.optional(),
+});
+export type Product = z.infer<typeof Product>;
+export type ProductInput = z.input<typeof Product>;
+
+// ---------------------------------------------------------------------------
+// Sketch (drawn by the survey engineer)
+// ---------------------------------------------------------------------------
+
+export const ShapeKind = z.enum(["rectangle", "polygon", "line", "circle"]);
+export type ShapeKind = z.infer<typeof ShapeKind>;
+
+export const Shape = z.object({
+  id: Id,
+  kind: ShapeKind,
+  /** rectangle: 2 corner points; polygon/line: vertices; circle: [center, pointOnEdge] */
+  points: z.array(Point).min(2),
+  closed: z.boolean().default(false),
+  /** Edge measurements in millimetres, keyed by edge index. */
+  edgeLengthsMm: z.record(z.string(), z.number().nonnegative()).default({}),
+  label: z.string().optional(),
+});
+export type Shape = z.infer<typeof Shape>;
+
+export const FixtureKind = z.enum(["door", "window"]);
+export const Fixture = z.object({
+  id: Id,
+  kind: FixtureKind,
+  position: Point,
+  rotationDeg: z.number().default(0),
+  widthMm: z.number().positive().optional(),
+});
+export type Fixture = z.infer<typeof Fixture>;
+
+export const AnnotationKind = z.enum(["text", "info"]);
+export const Annotation = z.object({
+  id: Id,
+  kind: AnnotationKind,
+  position: Point,
+  text: z.string(),
+});
+export type Annotation = z.infer<typeof Annotation>;
+
+export const Sketch = z.object({
+  shapes: z.array(Shape).default([]),
+  fixtures: z.array(Fixture).default([]),
+  annotations: z.array(Annotation).default([]),
+});
+export type Sketch = z.infer<typeof Sketch>;
+
+// ---------------------------------------------------------------------------
+// Areas, objects, racks, connections
+// ---------------------------------------------------------------------------
+
+export const AreaKind = z.enum(["wall", "floor", "ceiling", "table", "other"]);
+export type AreaKind = z.infer<typeof AreaKind>;
+
+export const Area = z.object({
+  id: Id,
+  name: z.string().min(1), // "North Wall"
+  kind: AreaKind,
+  /** The sketch shape that outlines this area, if any. */
+  shapeId: Id.optional(),
+  notes: z.string().default(""),
+});
+export type Area = z.infer<typeof Area>;
+
+export const Mount = z.enum(["wall", "ceiling", "floor", "table", "rack", "other"]);
+export type Mount = z.infer<typeof Mount>;
+
+export const MediaKind = z.enum(["photo", "audio", "video"]);
+export const MediaRef = z.object({
+  id: Id,
+  kind: MediaKind,
+  /** Local file URI on the device until uploaded, then a storage URL. */
+  uri: z.string().min(1),
+  name: z.string().default(""),
+  durationS: z.number().nonnegative().optional(),
+  uploaded: z.boolean().default(false),
+});
+export type MediaRef = z.infer<typeof MediaRef>;
+
+export const Placement = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("area"), areaId: Id, position: Point.optional() }),
+  z.object({
+    kind: z.literal("rack"),
+    rackId: Id,
+    /** Lowest U the device occupies (1 = bottom). */
+    startU: z.number().int().positive(),
+  }),
+]);
+export type Placement = z.infer<typeof Placement>;
+
+export const DeviceObject = z.object({
+  id: Id,
+  /** Short human reference shown on drawings, e.g. "FP-01". */
+  ref: z.string().min(1),
+  name: z.string().min(1), // "Flat Panel Display"
+  /** Key into OBJECT_TYPES, e.g. "flat_panel_display". */
+  objectType: z.string().min(1),
+  placement: Placement,
+  mount: Mount.optional(),
+  heightAffMm: z.number().nonnegative().optional(),
+  notes: z.string().default(""),
+  media: z.array(MediaRef).default([]),
+  /** Catalog product chosen by engineering. Empty while still a survey object. */
+  productId: Id.optional(),
+  bomQuantity: z.number().int().positive().default(1),
+  ports: z.array(Port).default([]),
+});
+export type DeviceObject = z.infer<typeof DeviceObject>;
+
+export const Rack = z.object({
+  id: Id,
+  ref: z.string().min(1), // "RK-01"
+  name: z.string().min(1), // "Main Rack"
+  productId: Id.optional(),
+  sizeU: z.number().int().positive(),
+  location: z.string().default(""),
+});
+export type Rack = z.infer<typeof Rack>;
+
+export const Cable = z.object({
+  productId: Id.optional(),
+  lengthM: z.number().positive().optional(),
+  /** Free-text label printed on the drawing; defaults to product model. */
+  label: z.string().optional(),
+});
+export type Cable = z.infer<typeof Cable>;
+
+export const Connection = z.object({
+  id: Id,
+  from: PortRef,
+  to: PortRef,
+  cable: Cable.default({}),
+  note: z.string().default(""),
+});
+export type Connection = z.infer<typeof Connection>;
+
+export const CommentTarget = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("canvas"), position: Point }),
+  z.object({ kind: z.literal("object"), objectId: Id }),
+  z.object({ kind: z.literal("connection"), connectionId: Id }),
+  z.object({ kind: z.literal("area"), areaId: Id }),
+]);
+
+export const Comment = z.object({
+  id: Id,
+  target: CommentTarget,
+  author: z.string().min(1),
+  text: z.string().min(1),
+  createdAt: z.string(), // ISO timestamp
+  resolved: z.boolean().default(false),
+});
+export type Comment = z.infer<typeof Comment>;
+
+// ---------------------------------------------------------------------------
+// The design document
+// ---------------------------------------------------------------------------
+
+/**
+ * Workflow of one room option:
+ * surveying → survey_submitted (PDF review) → mapping → bom_review → approved
+ */
+export const DesignStatus = z.enum([
+  "surveying",
+  "survey_submitted",
+  "mapping",
+  "bom_review",
+  "approved",
+]);
+export type DesignStatus = z.infer<typeof DesignStatus>;
+
+export const RoomDesign = z.object({
+  schemaVersion: z.literal(SCHEMA_VERSION).default(SCHEMA_VERSION),
+  sketch: Sketch.default({ shapes: [], fixtures: [], annotations: [] }),
+  areas: z.array(Area).default([]),
+  objects: z.array(DeviceObject).default([]),
+  racks: z.array(Rack).default([]),
+  connections: z.array(Connection).default([]),
+  comments: z.array(Comment).default([]),
+});
+export type RoomDesign = z.infer<typeof RoomDesign>;
+export type RoomDesignInput = z.input<typeof RoomDesign>;
+
+export function emptyDesign(): RoomDesign {
+  return RoomDesign.parse({});
+}
+
+/** Allowed workflow moves. Engineering can send a design back a step. */
+export const STATUS_TRANSITIONS: Record<DesignStatus, DesignStatus[]> = {
+  surveying: ["survey_submitted"],
+  survey_submitted: ["surveying", "mapping"],
+  mapping: ["survey_submitted", "bom_review"],
+  bom_review: ["mapping", "approved"],
+  approved: ["bom_review"],
+};
+
+export function canTransition(from: DesignStatus, to: DesignStatus): boolean {
+  return STATUS_TRANSITIONS[from].includes(to);
+}
