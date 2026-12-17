@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
   OPTION_TRANSITIONS,
   RoomDesign,
@@ -36,12 +36,23 @@ export class InvalidTransitionError extends Error {}
 // ---------------------------------------------------------------- catalog
 
 export async function upsertProducts(db: Db, list: readonly Product[]): Promise<void> {
-  for (const p of list) {
-    const row = { id: p.id, sku: p.sku, brand: p.brand, model: p.model, category: p.category, data: p };
+  // Batched so seeding a few hundred products is a handful of queries, not hundreds.
+  for (let i = 0; i < list.length; i += 100) {
+    const rows = list.slice(i, i + 100).map((p) => ({ id: p.id, sku: p.sku, brand: p.brand, model: p.model, category: p.category, data: p }));
     await db
       .insert(products)
-      .values(row)
-      .onConflictDoUpdate({ target: products.id, set: { ...row, updatedAt: new Date() } });
+      .values(rows)
+      .onConflictDoUpdate({
+        target: products.id,
+        set: {
+          sku: sql`excluded.sku`,
+          brand: sql`excluded.brand`,
+          model: sql`excluded.model`,
+          category: sql`excluded.category`,
+          data: sql`excluded.data`,
+          updatedAt: new Date(),
+        },
+      });
   }
 }
 
