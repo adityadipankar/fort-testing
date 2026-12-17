@@ -5,6 +5,7 @@ import {
   freeRuns,
   rackUsage,
   type DeviceObject,
+  type LayoutBox,
   type Port,
   type PortRef,
   type Product,
@@ -17,7 +18,7 @@ import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import type { Anchor } from "../ui/Popover";
 
-export type Selection = { kind: "object" | "connection" | "rack"; id: string } | null;
+export type Selection = { kind: "object" | "connection" | "rack" | "area"; id: string } | null;
 
 export interface CanvasActions {
   select: (s: Selection) => void;
@@ -39,8 +40,8 @@ interface Props extends CanvasActions {
   onZoomChange: (z: number) => void;
   /** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted. */
   tool: Tool;
-  /** Save new map positions; `moveTo` re-homes an object into another area. */
-  onLayout: (layout: Record<string, Point>, moveTo?: { objectId: string; areaId: string }) => void;
+  /** Save new map positions and sizes; `moveTo` re-homes an object into another area, or out of every area (`null`). */
+  onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }) => void;
 }
 
 export type Tool = "select" | "hand" | "connect";
@@ -62,6 +63,9 @@ interface Frame {
   y: number;
   w: number;
   h: number;
+  /** Smallest size that still holds the area's cards. */
+  minW?: number;
+  minH?: number;
 }
 
 export interface CanvasControls {
@@ -182,18 +186,33 @@ export function Canvas(p: Props) {
     return () => el.removeEventListener("wheel", onWheel);
   }, [zoomAt]);
 
+  // While a button is held, follow the mouse anywhere on the page (not just over the canvas).
+  const handlers = useRef<{ move: (e: MouseEvent) => void; up: (e: MouseEvent) => void } | null>(null);
+  useEffect(() => {
+    const move = (e: MouseEvent) => handlers.current?.move(e);
+    const up = (e: MouseEvent) => handlers.current?.up(e);
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }, []);
+
   const onDown = (e: RMouseEvent) => {
     if (e.button !== 0 && e.button !== 1) return;
     const t = e.target as HTMLElement;
     const handle = p.tool === "select" && !readOnly && e.button === 0 ? t.closest<HTMLElement>("[data-drag]") : null;
     if (handle && !t.closest("button, input, select, textarea")) {
       const [kind, id] = handle.dataset.drag!.split("|");
+      // No text selection or native drag-and-drop: either would swallow the mouse moves.
+      e.preventDefault();
       drag.current = { mode: "item", kind, id, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
     } else {
       drag.current = { mode: "pan", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
     }
   };
-  const onMove = (e: RMouseEvent) => {
+  const onMove = (e: MouseEvent) => {
     const d = drag.current;
     if (!d) return;
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
@@ -201,7 +220,7 @@ export function Canvas(p: Props) {
     if (d.mode === "pan") setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
     else setDragging({ kind: d.kind!, id: d.id!, dx: (e.clientX - d.x) / view.z, dy: (e.clientY - d.y) / view.z });
   };
-  const onUp = (e: RMouseEvent) => {
+  const onUp = (e: MouseEvent) => {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
@@ -211,26 +230,34 @@ export function Canvas(p: Props) {
     }
     if (d.mode === "item" && d.moved && dragging) commitDrag(dragging);
     setDragging(null);
-    if (d.mode === "pan" && !d.moved && (e.target as HTMLElement).closest("[data-hit]") === null) p.select(null);
+    if (d.mode === "pan" && !d.moved && !(e.target as Element | null)?.closest?.("[data-hit]")) p.select(null);
   };
 
-  const areas = useMemo(() => {
-    const known = new Set(design.areas.map((a) => a.id));
-    const cols = design.areas.map((a) => ({
-      id: a.id,
-      label: a.name,
-      kind: areaKindLabel(a.kind),
-      objects: design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id),
-    }));
-    const orphans = design.objects.filter((o) => o.placement.kind === "area" && !known.has(o.placement.areaId));
-    if (orphans.length) cols.push({ id: "_none", label: "Unassigned", kind: "", objects: orphans });
-    return cols;
-  }, [design]);
+  useEffect(() => {
+    handlers.current = { move: onMove, up: onUp };
+  });
 
-  // Where everything sits: stored positions, or an automatic column layout.
+  const areas = useMemo(
+    () =>
+      design.areas.map((a) => ({
+        id: a.id,
+        label: a.name,
+        kind: areaKindLabel(a.kind),
+        objects: design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id),
+      })),
+    [design.areas, design.objects],
+  );
+  // Objects in the room but in no area (or in an area that no longer exists).
+  const loose = useMemo(() => {
+    const known = new Set(design.areas.map((a) => a.id));
+    return design.objects.filter((o) => o.placement.kind === "room" || (o.placement.kind === "area" && !known.has(o.placement.areaId)));
+  }, [design.areas, design.objects]);
+
+  // Where everything sits: stored positions and sizes, or an automatic column layout.
   const layout = useMemo(() => {
     const L = design.layout ?? {};
     const cards: Record<string, Point> = {};
+    const free: Record<string, Point> = {};
     const frames: Frame[] = [];
     let cursor = MARGIN;
     for (const a of areas) {
@@ -243,7 +270,7 @@ export function Canvas(p: Props) {
           auto.push(o);
           continue;
         }
-        cards[o.id] = pos;
+        cards[o.id] = { x: pos.x, y: pos.y };
         bottom = Math.max(bottom, pos.y + (heights[o.id] ?? 120));
         right = Math.max(right, pos.x + CARD_W + PAD);
       }
@@ -251,55 +278,91 @@ export function Canvas(p: Props) {
         cards[o.id] = { x: PAD, y: bottom + GAP };
         bottom += GAP + (heights[o.id] ?? 120);
       }
-      const h = Math.max(bottom, HEAD + (a.objects.length ? 0 : 24)) + GAP + (readOnly || a.id === "_none" ? 0 : 32 + GAP) + PAD - GAP;
-      const pos = L[a.id] ?? { x: cursor, y: MARGIN };
-      frames.push({ id: a.id, x: pos.x, y: pos.y, w: right, h: h + GAP });
-      cursor = Math.max(cursor, pos.x + right + COL_GAP);
+      const minH = Math.max(bottom, HEAD + (a.objects.length ? 0 : 24)) + GAP + (readOnly ? 0 : 32 + GAP) + PAD;
+      const box = L[a.id];
+      const pos = box ?? { x: cursor, y: MARGIN };
+      const w = Math.max(right, box?.w ?? 0);
+      frames.push({ id: a.id, x: pos.x, y: pos.y, w, h: Math.max(minH, box?.h ?? 0), minW: right, minH });
+      cursor = Math.max(cursor, pos.x + w + COL_GAP);
     }
+    // Loose objects: where they were dropped, or stacked in a column after the areas.
+    let looseY = MARGIN;
+    let looseCol = false;
+    for (const o of loose) {
+      const pos = L[o.id];
+      if (pos) free[o.id] = { x: pos.x, y: pos.y };
+      else {
+        free[o.id] = { x: cursor, y: looseY };
+        looseY += (heights[o.id] ?? 120) + GAP;
+        looseCol = true;
+      }
+    }
+    if (looseCol) cursor += CARD_W + COL_GAP;
     const racks: Frame[] = design.racks.map((r) => {
       const pos = L[r.id] ?? { x: cursor, y: MARGIN };
       if (!L[r.id]) cursor += RACK_W + COL_GAP;
       return { id: r.id, x: pos.x, y: pos.y, w: RACK_W, h: heights[r.id] ?? 400 };
     });
-    const all = [...frames, ...racks];
+    const looseFrames = loose.map((o) => ({ id: o.id, x: free[o.id]!.x, y: free[o.id]!.y, w: CARD_W, h: heights[o.id] ?? 120 }));
+    const all = [...frames, ...racks, ...looseFrames];
     const w = Math.max(...all.map((f) => f.x + f.w), 400) + MARGIN;
     const h = Math.max(...all.map((f) => f.y + f.h), 300) + MARGIN;
-    return { cards, frames, racks, w, h };
-  }, [areas, design.racks, design.layout, heights, readOnly]);
+    return { cards, free, frames, racks, w, h };
+  }, [areas, loose, design.racks, design.layout, heights, readOnly]);
 
   // Apply the in-progress drag offset to whatever is being dragged.
   const shift = (kind: string, id: string, pt: Point): Point =>
     dragging && dragging.kind === kind && dragging.id === id ? { x: pt.x + dragging.dx, y: pt.y + dragging.dy } : pt;
+  // An area's size, live while its corner is being dragged.
+  const sizeOf = (f: Frame) =>
+    dragging && dragging.kind === "resize" && dragging.id === f.id
+      ? { w: Math.max(f.minW ?? 0, f.w + dragging.dx), h: Math.max(f.minH ?? 0, f.h + dragging.dy) }
+      : { w: f.w, h: f.h };
 
+  // While a card is dragged: where it is on the canvas and which area (if any) it would land in.
   const dropArea = (() => {
     if (!dragging || dragging.kind !== "card") return null;
     const o = design.objects.find((x) => x.id === dragging.id);
-    if (!o || o.placement.kind !== "area") return null;
-    const areaId = o.placement.areaId;
-    const homeId = design.areas.some((a) => a.id === areaId) ? areaId : "_none";
-    const home = layout.frames.find((f) => f.id === homeId);
-    const rel = layout.cards[o.id];
-    if (!home || !rel) return null;
-    const cx = home.x + rel.x + dragging.dx + CARD_W / 2;
-    const cy = home.y + rel.y + dragging.dy + 16;
-    const target = layout.frames.find((f) => f.id !== "_none" && cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h);
-    return { home, rel, target: target ?? home, abs: { x: home.x + rel.x + dragging.dx, y: home.y + rel.y + dragging.dy } };
+    if (!o || o.placement.kind === "rack") return null;
+    const homeId = o.placement.kind === "area" && layout.frames.some((f) => f.id === (o.placement as { areaId: string }).areaId) ? o.placement.areaId : null;
+    const home = homeId ? layout.frames.find((f) => f.id === homeId)! : null;
+    const start = home ? { x: home.x + layout.cards[o.id]!.x, y: home.y + layout.cards[o.id]!.y } : layout.free[o.id];
+    if (!start) return null;
+    const abs = { x: start.x + dragging.dx, y: start.y + dragging.dy };
+    const cx = abs.x + CARD_W / 2;
+    const cy = abs.y + 16;
+    // Areas can overlap; the smallest one under the card wins (an area drawn inside another).
+    const target =
+      layout.frames
+        .filter((f) => cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h)
+        .sort((a, b) => a.w * a.h - b.w * b.h)[0] ?? null;
+    return { homeId, target, abs };
   })();
 
   function commitDrag(d: { kind: string; id: string; dx: number; dy: number }) {
     const round = (pt: Point) => ({ x: Math.round(pt.x), y: Math.round(pt.y) });
+    const L = design.layout ?? {};
+    // Pin everything that's auto-placed, so the auto layout doesn't reshuffle around the change.
+    const pins: Record<string, LayoutBox> = {};
+    for (const f of [...layout.frames, ...layout.racks]) if (!L[f.id]) pins[f.id] = { x: f.x, y: f.y };
+    for (const [id, pt] of [...Object.entries(layout.cards), ...Object.entries(layout.free)]) if (!L[id]) pins[id] = pt;
     if (d.kind === "area" || d.kind === "rack") {
       const f = [...layout.frames, ...layout.racks].find((x) => x.id === d.id);
-      if (f) p.onLayout({ [d.id]: round({ x: Math.max(0, f.x + d.dx), y: Math.max(0, f.y + d.dy) }) });
+      if (f) p.onLayout({ ...pins, [d.id]: { ...L[d.id], ...round({ x: Math.max(0, f.x + d.dx), y: Math.max(0, f.y + d.dy) }) } });
+      return;
+    }
+    if (d.kind === "resize") {
+      const f = layout.frames.find((x) => x.id === d.id);
+      if (!f) return;
+      const { w, h } = sizeOf(f);
+      p.onLayout({ ...pins, [d.id]: { x: f.x, y: f.y, w: Math.round(w), h: Math.round(h) } });
       return;
     }
     if (!dropArea) return;
-    const { target, abs } = dropArea;
-    const rel = round({ x: Math.max(PAD, abs.x - target.x), y: Math.max(HEAD, abs.y - target.y) });
-    // Pin every frame's current spot so the auto layout doesn't reshuffle around the move.
-    const pins: Record<string, Point> = {};
-    for (const f of [...layout.frames, ...layout.racks]) if (!design.layout?.[f.id]) pins[f.id] = { x: f.x, y: f.y };
-    p.onLayout({ ...pins, [d.id]: rel }, target.id !== dropArea.home.id ? { objectId: d.id, areaId: target.id } : undefined);
+    const { target, abs, homeId } = dropArea;
+    const pos = target ? round({ x: Math.max(PAD, abs.x - target.x), y: Math.max(HEAD, abs.y - target.y) }) : round({ x: Math.max(0, abs.x), y: Math.max(0, abs.y) });
+    const targetId = target?.id ?? null;
+    p.onLayout({ ...pins, [d.id]: pos }, targetId !== homeId ? { objectId: d.id, areaId: targetId } : undefined);
   }
 
   const connected = useMemo(() => new Set(design.connections.flatMap((c) => [key(c.from), key(c.to)])), [design.connections]);
@@ -317,9 +380,6 @@ export function Canvas(p: Props) {
       className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}`}
       style={{ position: "absolute", inset: 0 }}
       onMouseDown={onDown}
-      onMouseMove={onMove}
-      onMouseUp={onUp}
-      onMouseLeave={(e) => onUp(e)}
       onClickCapture={(e) => {
         if (suppressClick.current) {
           e.stopPropagation();
@@ -331,25 +391,37 @@ export function Canvas(p: Props) {
         {areas.map((a) => {
           const f = layout.frames.find((x) => x.id === a.id)!;
           const pos = shift("area", a.id, f);
+          const { w, h } = sizeOf(f);
+          const sel = selection?.kind === "area" && selection.id === a.id;
+          const drop = dropArea?.target?.id === a.id && dropArea.homeId !== a.id;
           return (
-            <div key={a.id} className={`area ${dropArea && dropArea.target.id === a.id && dropArea.target.id !== dropArea.home.id ? "drop" : ""}`} style={{ left: pos.x, top: pos.y, width: f.w, height: f.h }}>
-              <span className="area-label" data-drag={a.id === "_none" ? undefined : `area|${a.id}`} title="Drag to move this area">
+            <div
+              key={a.id}
+              className={`area ${sel ? "sel" : ""} ${drop ? "drop" : ""}`}
+              data-id={a.id}
+              data-hit
+              data-drag={`area|${a.id}`}
+              style={{ left: pos.x, top: pos.y, width: w, height: h }}
+              onClick={(e) => (e.stopPropagation(), p.select({ kind: "area", id: a.id }))}
+            >
+              <span className="area-label" title="Drag to move this area">
                 <Icon name="area" size={11} />
                 {a.label}
                 {a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? <span className="faint">· {a.kind}</span> : null}
               </span>
               {a.objects.length === 0 && <div className="faint" style={{ position: "absolute", left: PAD + 4, top: HEAD, fontSize: 11 }}>No objects here yet.</div>}
-              {!readOnly && a.id !== "_none" && (
+              {!readOnly && (
                 <button
                   className="dashed-btn add-object"
                   data-hit
-                  style={{ position: "absolute", left: PAD, bottom: PAD, width: f.w - 2 * PAD }}
+                  style={{ position: "absolute", left: PAD, bottom: PAD, width: Math.min(w - 2 * PAD, CARD_W + 40) }}
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => (e.stopPropagation(), p.addObject(a.id, at(e)))}
                 >
                   + Add object
                 </button>
               )}
+              {!readOnly && <span className="resize-handle" data-drag={`resize|${a.id}`} title="Drag to resize this area" />}
             </div>
           );
         })}
@@ -362,6 +434,9 @@ export function Canvas(p: Props) {
             return <ObjectCard key={o.id} object={o} pos={pos} lifted={dragging?.id === o.id} {...cardProps} />;
           });
         })}
+        {loose.map((o) => (
+          <ObjectCard key={o.id} object={o} pos={shift("card", o.id, layout.free[o.id]!)} lifted={dragging?.id === o.id} loose {...cardProps} />
+        ))}
         {design.racks.map((r) => {
           const f = layout.racks.find((x) => x.id === r.id)!;
           return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} {...cardProps} />;
@@ -488,12 +563,12 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
   );
 }
 
-function ObjectCard({ object, pos, lifted, ...c }: { object: DeviceObject; pos: Point; lifted: boolean } & CardProps) {
+function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject; pos: Point; lifted: boolean; loose?: boolean } & CardProps) {
   const sel = c.selection?.kind === "object" && c.selection.id === object.id;
   const comments = c.commentCount.get(object.id) ?? 0;
   return (
     <div
-      className={`card ${sel ? "sel" : ""} ${c.issueIds.has(object.id) && !sel ? "issue" : ""} ${lifted ? "lifted" : ""}`}
+      className={`card ${sel ? "sel" : ""} ${c.issueIds.has(object.id) && !sel ? "issue" : ""} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
       data-id={object.id}
       data-card={object.id}
       data-drag={`card|${object.id}`}

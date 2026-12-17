@@ -90,6 +90,8 @@ export function LayersPanel({
   };
 
   const areaObjects = (areaId: string) => design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === areaId && hit(o));
+  const areaIds = new Set(design.areas.map((a) => a.id));
+  const loose = design.objects.filter((o) => (o.placement.kind === "room" || (o.placement.kind === "area" && !areaIds.has(o.placement.areaId))) && hit(o));
   const rackObjects = (rackId: string) =>
     design.objects
       .filter((o) => o.placement.kind === "rack" && o.placement.rackId === rackId && hit(o))
@@ -114,10 +116,13 @@ export function LayersPanel({
         {design.areas.map((a) => {
           const objs = areaObjects(a.id);
           if (q && objs.length === 0) return null;
+          const sel = selection?.kind === "area" && selection.id === a.id;
           return (
             <div key={a.id}>
-              <div className="tree-row" style={{ paddingLeft: 8 }} onClick={() => toggle(a.id)}>
-                <span className="caret">{open(a.id) ? "▾" : "▸"}</span>
+              <div className={`tree-row ${sel ? "sel" : ""}`} style={{ paddingLeft: 8 }} onClick={() => (onSelect({ kind: "area", id: a.id }), open(a.id) || toggle(a.id))}>
+                <span className="caret" onClick={(e) => (e.stopPropagation(), toggle(a.id))}>
+                  {open(a.id) ? "▾" : "▸"}
+                </span>
                 <Icon name="area" size={13} />
                 <span>{a.name}</span>
                 <span className="grow" />
@@ -140,6 +145,18 @@ export function LayersPanel({
             </div>
           );
         })}
+        {loose.length > 0 && (
+          <div>
+            <div className="tree-row" style={{ paddingLeft: 8 }} title="Objects in the room but in no area. Drag one into an area on the map to place it there." onClick={() => toggle("_room")}>
+              <span className="caret">{open("_room") ? "▾" : "▸"}</span>
+              <Icon name="area" size={13} />
+              <span className="muted">Room (no area)</span>
+              <span className="grow" />
+              <span className="count">{loose.length}</span>
+            </div>
+            {open("_room") && loose.map((o) => objectRows(o, 1))}
+          </div>
+        )}
         <div className="tree-group">
           Equipment Racks
           <span className="grow" />

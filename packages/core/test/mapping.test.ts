@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   addAreaObject,
+  moveObjectToArea,
+  removeArea,
+  generateBom,
+  locationName,
   SAMPLE_PRODUCTS,
   addRack,
   addRackDevice,
@@ -93,5 +97,34 @@ describe("signal flow mapping ops", () => {
     expect(addAreaObject(d, area.id, "ptz_camera", "ob_x").object.ports).toEqual([]);
     const floor = d.areas.find((a) => a.kind === "floor")!;
     expect(addAreaObject(d, floor.id, "power_duplex", "ob_y").object.mount).toBe("floor");
+  });
+
+  it("moves objects out of an area into the room and back", () => {
+    const d = sampleDesign();
+    const cam = d.objects.find((o) => o.ref === "CA-01")!;
+    const out = moveObjectToArea(d, cam.id, null);
+    const moved = out.objects.find((o) => o.id === cam.id)!;
+    expect(moved.placement.kind).toBe("room");
+    expect(locationName(out, moved)).toBe("Room (no area)");
+    expect(validateDesign(out, productLookup(SAMPLE_PRODUCTS)).filter((i) => i.severity === "error")).toEqual([]);
+    expect(generateBom(out, productLookup(SAMPLE_PRODUCTS)).lines.some((l) => l.location === "Room (no area)")).toBe(true);
+    const floor = d.areas.find((a) => a.kind === "floor")!;
+    const back = moveObjectToArea(out, cam.id, floor.id).objects.find((o) => o.id === cam.id)!;
+    expect(back.placement).toMatchObject({ kind: "area", areaId: floor.id });
+    expect(back.mount).toBe("floor");
+    // Rack devices are left alone.
+    const rackDev = d.objects.find((o) => o.placement.kind === "rack")!;
+    expect(moveObjectToArea(d, rackDev.id, null)).toEqual(d);
+  });
+
+  it("removes an area and keeps its objects in the room", () => {
+    const d = sampleDesign();
+    const area = d.areas[0]!;
+    const inside = d.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id);
+    const out = removeArea({ ...d, layout: { [area.id]: { x: 100, y: 200, w: 300, h: 200 }, [inside[0]!.id]: { x: 10, y: 40 } } }, area.id);
+    expect(out.areas.some((a) => a.id === area.id)).toBe(false);
+    expect(out.layout[area.id]).toBeUndefined();
+    expect(out.layout[inside[0]!.id]).toEqual({ x: 110, y: 240 });
+    for (const o of inside) expect(out.objects.find((x) => x.id === o.id)!.placement.kind).toBe("room");
   });
 });

@@ -55,6 +55,9 @@ function lineTotal(unit: Money, quantity: number): Money {
  *    summed in metres for per-metre cables or counted for each-priced cables
  * Lines are ordered by location (areas in design order, racks, then cabling).
  */
+/** BOM location of objects that sit in the room but in no area. */
+export const ROOM_LOCATION = "Room (no area)";
+
 export function generateBom(design: RoomDesign, lookup: ProductLookup): Bom {
   const lines = new Map<string, BomLine>();
   const gaps: BomGap[] = [];
@@ -63,6 +66,7 @@ export function generateBom(design: RoomDesign, lookup: ProductLookup): Bom {
   const areaName = new Map(design.areas.map((a) => [a.id, a.name]));
   const rackName = new Map(design.racks.map((r) => [r.id, `${r.ref} ${r.name}`]));
   for (const a of design.areas) locationOrder.push(a.name);
+  locationOrder.push(ROOM_LOCATION);
   for (const r of design.racks) locationOrder.push(`${r.ref} ${r.name}`);
   locationOrder.push(CABLING_LOCATION);
 
@@ -105,7 +109,9 @@ export function generateBom(design: RoomDesign, lookup: ProductLookup): Bom {
     const location =
       obj.placement.kind === "area"
         ? (areaName.get(obj.placement.areaId) ?? "Unassigned area")
-        : (rackName.get(obj.placement.rackId) ?? "Unassigned rack");
+        : obj.placement.kind === "rack"
+          ? (rackName.get(obj.placement.rackId) ?? "Unassigned rack")
+          : ROOM_LOCATION;
     addTo(product, location, obj.bomQuantity, obj.ref, obj.id);
   }
 

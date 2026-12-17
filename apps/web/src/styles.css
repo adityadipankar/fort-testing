@@ -247,3 +247,13 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .tool-caret { display: inline-flex; align-items: center; }
 .tool-caret .caret-btn { width: 14px; height: 30px; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; font-size: 9px; }
 .tool-caret .caret-btn:hover { color: var(--text); }
+
+/* Areas: selectable, movable by their body, resizable by the corner. */
+.canvas.tool-select .area { cursor: grab; }
+.canvas.dragging .area { cursor: grabbing; }
+.area.sel { border-color: var(--select); box-shadow: 0 0 0 1px var(--select); }
+.area .resize-handle { position: absolute; right: -1px; bottom: -1px; width: 14px; height: 14px; cursor: nwse-resize; border-right: 2px solid var(--select); border-bottom: 2px solid var(--select); border-bottom-right-radius: 6px; opacity: 0; transition: opacity .12s; }
+.area:hover .resize-handle, .area.sel .resize-handle { opacity: 1; }
+.card.loose { outline: 1px dashed #b7bfbb; outline-offset: 3px; }
+.link-btn { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; cursor: pointer; text-decoration: underline; }
+.canvas-content { user-select: none; -webkit-user-select: none; }

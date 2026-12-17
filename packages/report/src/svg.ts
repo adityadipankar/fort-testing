@@ -43,7 +43,10 @@ export function sketchSvg(design: RoomDesign, opts: { areaId?: string; width?: n
   const area = opts.areaId ? design.areas.find((a) => a.id === opts.areaId) : undefined;
   const shapes = area ? design.sketch.shapes.filter((s) => s.id === area.shapeId) : design.sketch.shapes;
   const objects = design.objects.filter(
-    (o) => o.placement.kind === "area" && o.placement.position && (!area || o.placement.areaId === area.id),
+    (o) =>
+      o.placement.kind !== "rack" &&
+      o.placement.position &&
+      (!area || (o.placement.kind === "area" && o.placement.areaId === area.id)),
   );
   const bounds = unionBounds([
     ...shapes.map(shapeBounds),

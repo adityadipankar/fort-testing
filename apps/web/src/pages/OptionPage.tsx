@@ -16,6 +16,8 @@ import {
   productsFor,
   removeObject,
   removeRack,
+  removeArea,
+  moveObjectToArea,
   updateObject,
   type OptionStatus,
   type PortRef,
@@ -66,7 +68,9 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
 
   // A selection can point at something an undo just removed; treat it as none.
   const liveSelection: Selection =
-    selection && design && (selection.kind === "object" ? design.objects : selection.kind === "rack" ? design.racks : design.connections).some((x) => x.id === selection.id)
+    selection &&
+    design &&
+    (selection.kind === "object" ? design.objects : selection.kind === "rack" ? design.racks : selection.kind === "area" ? design.areas : design.connections).some((x) => x.id === selection.id)
       ? selection
       : null;
 
@@ -84,6 +88,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
     if (liveSelection.kind === "object") apply(removeObject(design, liveSelection.id));
     if (liveSelection.kind === "connection") apply(disconnect(design, liveSelection.id));
     if (liveSelection.kind === "rack") apply(removeRack(design, liveSelection.id));
+    if (liveSelection.kind === "area") apply(removeArea(design, liveSelection.id));
     setSelection(null);
   }, [design, liveSelection, readOnly, apply]);
 
@@ -209,7 +214,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               tool={readOnly && tool === "connect" ? "select" : tool}
               onLayout={(patch, moveTo) => {
                 let next: RoomDesign = { ...design, layout: { ...design.layout, ...patch } };
-                if (moveTo) next = updateObject(next, moveTo.objectId, { placement: { kind: "area", areaId: moveTo.areaId } });
+                if (moveTo) next = moveObjectToArea(next, moveTo.objectId, moveTo.areaId);
                 apply(next);
               }}
             />

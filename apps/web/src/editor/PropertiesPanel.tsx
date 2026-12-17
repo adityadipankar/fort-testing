@@ -1,6 +1,12 @@
 import {
+  AreaKind,
   OBJECT_TYPES,
+  areaKindLabel,
   billableLength,
+  moveObjectToArea,
+  removeArea,
+  updateArea,
+  type Area,
   cablesFor,
   connectionsAt,
   disconnect,
@@ -14,7 +20,6 @@ import {
   updateObject,
   updateRack,
   type Comment,
-
   type DeviceObject,
   type Issue,
   type Product,
@@ -90,6 +95,10 @@ export function PropertiesPanel(p: Props) {
   if (selection?.kind === "rack") {
     const r = design.racks.find((x) => x.id === selection.id);
     if (r) return <RackProps {...p} rack={r} />;
+  }
+  if (selection?.kind === "area") {
+    const a = design.areas.find((x) => x.id === selection.id);
+    if (a) return <AreaProps {...p} area={a} />;
   }
   return (
     <aside className="panel right">
@@ -176,14 +185,15 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             ))}
           </select>
         </Field>
-        {o.placement.kind === "area" ? (
+        {o.placement.kind !== "rack" ? (
           <Field label="Area">
             <select
               className="select"
               disabled={readOnly}
-              value={o.placement.areaId}
-              onChange={(e) => set({ placement: { kind: "area", areaId: e.target.value, position: o.placement.kind === "area" ? o.placement.position : undefined } })}
+              value={o.placement.kind === "area" ? o.placement.areaId : ""}
+              onChange={(e) => apply(moveObjectToArea(design, o.id, e.target.value || null))}
             >
+              <option value="">No area (in the room)</option>
               {design.areas.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -435,6 +445,72 @@ function RackProps(p: Props & { rack: Rack }) {
           </button>
         </div>
       )}
+    </aside>
+  );
+}
+
+function AreaProps(p: Props & { area: Area }) {
+  const { area, design, apply, readOnly } = p;
+  const set = (patch: Partial<Area>) => apply(updateArea(design, area.id, patch));
+  const objects = design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id);
+  const box = design.layout?.[area.id];
+  return (
+    <aside className="panel right">
+      <div className="section">
+        <h3>Area</h3>
+        <Field label="Name">
+          <TextField value={area.name} disabled={readOnly} onCommit={(v) => v.trim() && set({ name: v.trim() })} />
+        </Field>
+        <Field label="Kind">
+          <select className="select" disabled={readOnly} value={area.kind} onChange={(e) => set({ kind: e.target.value as AreaKind })}>
+            {AreaKind.options.map((k) => (
+              <option key={k} value={k}>
+                {areaKindLabel(k)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Notes">
+          <TextField value={area.notes} disabled={readOnly} placeholder="e.g. plasterboard, 2.7 m high" onCommit={(v) => set({ notes: v })} />
+        </Field>
+        {!readOnly && (
+          <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+            Drag the area by any empty spot to move it, and by its bottom-right corner to resize it. Drag an object out of it to take it out of the area.
+            {box?.w || box?.h ? (
+              <>
+                {" "}
+                <button className="link-btn" onClick={() => apply({ ...design, layout: { ...design.layout, [area.id]: { x: box.x, y: box.y } } })}>
+                  Fit to contents
+                </button>
+              </>
+            ) : null}
+          </div>
+        )}
+      </div>
+      <div className="section">
+        <h3>
+          Objects <span className="chip">{objects.length}</span>
+        </h3>
+        {objects.length === 0 && <div className="faint" style={{ fontSize: 12 }}>No objects in this area yet.</div>}
+        {objects.map((o) => (
+          <button key={o.id} className="nav-item" style={{ width: "100%" }} onClick={() => p.select({ kind: "object", id: o.id })}>
+            <span className="mono muted" style={{ fontSize: 11 }}>{o.ref}</span> <span className="ellipsis">{o.name}</span>
+          </button>
+        ))}
+      </div>
+      {!readOnly && (
+        <div className="section">
+          <button className="btn danger ghost" onClick={() => (apply(removeArea(design, area.id)), p.select(null))}>
+            <Icon name="trash" /> Delete area
+          </button>
+          {objects.length > 0 && (
+            <div className="faint" style={{ fontSize: 11.5, marginTop: 6 }}>
+              Its {objects.length} object{objects.length > 1 ? "s stay" : " stays"} in the room, outside any area.
+            </div>
+          )}
+        </div>
+      )}
+      <Comments {...p} target={{ kind: "area", areaId: area.id }} title="Comments" />
     </aside>
   );
 }

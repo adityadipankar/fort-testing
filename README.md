@@ -105,7 +105,7 @@ Open a project, pick a room's flowmap option (or start one from the survey) and 
 click a port dot to connect it, **+ Add product** on a card to pick a catalog product,
 the free slots in a rack to mount equipment. Changes autosave with optimistic locking
 and merge with edits made elsewhere (e.g. comments from the mobile app).
-Drag cards, area labels and rack headers to move them (drop a card on another area to move it there); positions are saved in the design's `layout`.
+Drag cards, areas and rack headers to move them. Click an area to select it (name, kind, notes, delete) and drag its bottom-right corner to resize it. Dropping a card on another area moves the object there (its mount follows the area); dropping it on empty canvas takes it out of every area (`placement.kind = "room"`, listed as "Room (no area)" in layers, BOM and report). Positions and area sizes are saved in the design's `layout`.
 The toolbar follows the design: select, hand, comment, wall/ceiling/floor objects, outlets, add area, connect, add rack.
 Shortcuts: V select, H hand, ⌘Z / ⇧⌘Z undo and redo, Delete removes the selection, F fits the map, +/- zoom.
 Submitting the BOM moves the option to review; an approved option is view only until reopened.

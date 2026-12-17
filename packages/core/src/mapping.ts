@@ -1,4 +1,4 @@
-import type { Connection, DeviceObject, Port, PortRef, Product, Rack, RoomDesign } from "./model";
+import type { Area, Connection, DeviceObject, Port, PortRef, Product, Rack, RoomDesign } from "./model";
 import { getObjectType } from "./objectTypes";
 import { nextRef, rackUsage, type ProductLookup } from "./ops";
 import { signalsCompatible } from "./validate";
@@ -33,6 +33,7 @@ export function otherEnd(c: Connection, ref: PortRef): PortRef {
 
 /** Where an object lives, for grouping: an area id or a rack id. */
 export function locationKey(o: DeviceObject): string {
+  if (o.placement.kind === "room") return "room";
   return o.placement.kind === "area" ? o.placement.areaId : o.placement.rackId;
 }
 
@@ -41,6 +42,7 @@ export function locationName(design: RoomDesign, o: DeviceObject): string {
     const areaId = o.placement.areaId;
     return design.areas.find((a) => a.id === areaId)?.name ?? "Area";
   }
+  if (o.placement.kind === "room") return "Room (no area)";
   const rackId = o.placement.rackId;
   const rack = design.racks.find((r) => r.id === rackId);
   return rack ? `Equipment Rack · ${rack.ref}` : "Rack";
@@ -257,5 +259,50 @@ export function productsFor(products: readonly Product[], objectType: string): {
   return {
     matches: pool.filter((p) => cats.includes(p.category)),
     others: pool.filter((p) => !cats.includes(p.category)),
+  };
+}
+
+/**
+ * Move an object into an area (or out of every area with `null`). Its mount
+ * follows the area (a box dragged onto the floor becomes floor-mounted), and
+ * any sketch position it had is kept.
+ */
+export function moveObjectToArea(design: RoomDesign, objectId: string, areaId: string | null): RoomDesign {
+  const area = areaId ? design.areas.find((a) => a.id === areaId) : undefined;
+  if (areaId && !area) return design;
+  return {
+    ...design,
+    objects: design.objects.map((o) => {
+      if (o.id !== objectId || o.placement.kind === "rack") return o;
+      const position = o.placement.position;
+      if (!area) return { ...o, placement: { kind: "room", position } };
+      return { ...o, placement: { kind: "area", areaId: area.id, position }, mount: area.kind };
+    }),
+  };
+}
+
+export function updateArea(design: RoomDesign, id: string, patch: Partial<Omit<Area, "id">>): RoomDesign {
+  return { ...design, areas: design.areas.map((a) => (a.id === id ? { ...a, ...patch } : a)) };
+}
+
+/**
+ * Remove an area. Its objects stay in the room, outside any area, and keep
+ * their spot on the map; comments on the area go with it.
+ */
+export function removeArea(design: RoomDesign, id: string): RoomDesign {
+  const { [id]: box, ...layout } = design.layout ?? {};
+  const inArea = (o: DeviceObject) => o.placement.kind === "area" && o.placement.areaId === id;
+  for (const o of design.objects) {
+    if (!inArea(o) || !layout[o.id]) continue;
+    // Map positions inside an area are relative to it; make them absolute (or let the map place them).
+    if (box) layout[o.id] = { x: box.x + layout[o.id]!.x, y: box.y + layout[o.id]!.y };
+    else delete layout[o.id];
+  }
+  return {
+    ...design,
+    areas: design.areas.filter((a) => a.id !== id),
+    objects: design.objects.map((o) => (inArea(o) ? { ...o, placement: { kind: "room", position: (o.placement as { position?: { x: number; y: number } }).position } } : o)),
+    comments: design.comments.filter((c) => !(c.target.kind === "area" && c.target.areaId === id)),
+    layout,
   };
 }

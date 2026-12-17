@@ -127,7 +127,7 @@ export function deriveOptionDesign(survey: RoomDesign): RoomDesign {
  */
 export function surveyOnly(design: RoomDesign): RoomDesign {
   const objects = design.objects
-    .filter((o) => o.placement.kind === "area")
+    .filter((o) => o.placement.kind !== "rack")
     .map(({ productId: _p, ...o }) => ({ ...o, ports: [] }));
   const kept = new Set(objects.map((o) => o.id));
   return RoomDesign.parse({
