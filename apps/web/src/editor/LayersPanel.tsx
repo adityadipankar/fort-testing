@@ -1,8 +1,9 @@
-import { connectionsAt, otherEnd, type DeviceObject, type Product, type RoomDesign } from "@signal/core";
+import { connectionsAt, getObjectType, otherEnd, type DeviceObject, type Product, type RoomDesign } from "@signal/core";
 import { useState, type ReactNode } from "react";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import type { Selection } from "./Canvas";
+import { ObjectIcon } from "../ui/ObjectIcon";
 
 /** Left panel: site areas and racks as a tree, with each object's product and connections. */
 export function LayersPanel({
@@ -42,6 +43,9 @@ export function LayersPanel({
       <div key={o.id}>
         <div className={`tree-row ${sel ? "sel" : ""}`} style={{ paddingLeft: 16 + depth * 16 }} onClick={() => onSelect({ kind: "object", id: o.id })}>
           <span className="caret">{expanded ? "▾" : "▸"}</span>
+          <span className="obj-icon-wrap" title={getObjectType(o.objectType)?.label ?? o.objectType}>
+            <ObjectIcon object={o} />
+          </span>
           <span className="ellipsis">{o.name}</span>
           <span className="ref">{o.ref}</span>
           {!p && !readOnly && <span className="chip warn" style={{ marginLeft: "auto" }}>no product</span>}
