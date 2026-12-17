@@ -35,7 +35,9 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <BrandMark size={40} />
           {children}
         </div>
-        <footer className="auth-legal">© {new Date().getFullYear()} RiggStudio</footer>
+        <footer className="auth-legal">
+          © {new Date().getFullYear()} RiggStudio · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
+        </footer>
       </main>
       <aside className="auth-side">
         <ProductCollage />

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { api } from "./api";
 import { AuthPage } from "./pages/AuthPage";
 import { GalleryPage } from "./pages/GalleryPage";
+import { PrivacyPage, TermsPage } from "./pages/LegalPage";
 import { OptionPage } from "./pages/OptionPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { JoinPage, TeamPage } from "./pages/TeamPage";
@@ -14,6 +15,9 @@ export function App() {
   useEffect(() => {
     api.me().then(setSession, () => setSession(null));
   }, []);
+  // Public pages, readable without an account (Google's consent screen links here).
+  if (path === "/privacy") return <PrivacyPage />;
+  if (path === "/terms") return <TermsPage />;
   if (session === undefined) return <div className="empty">Loading…</div>;
   if (session === null) return <AuthPage />;
   // Keyed by team so switching teams reloads every page's data.
