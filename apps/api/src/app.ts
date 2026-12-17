@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import {
@@ -34,13 +35,18 @@ import {
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
+/** Clients may supply their own ids (the mobile app creates records offline). */
+const ClientId = z.string().regex(/^[A-Za-z0-9_-]{6,64}$/).optional();
+
 const ProjectInput = z.object({
+  id: ClientId,
   name: z.string().min(1),
   client: z.string().optional(),
   site: z.string().optional(),
   description: z.string().optional(),
 });
 const RoomInput = z.object({
+  id: ClientId,
   name: z.string().min(1),
   code: z.string().optional(),
   description: z.string().optional(),
@@ -49,7 +55,7 @@ const RoomInput = z.object({
 });
 const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
-const OptionInput = z.object({ name: z.string().min(1) });
+const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign });
 const OptionStatusInput = z.object({ status: OptionStatus });
 
@@ -68,6 +74,8 @@ async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown
  */
 export function createApp(db: Db) {
   const app = new Hono();
+  // Browser clients (web app, Expo web preview). Tighten to known origins once deployed.
+  app.use("*", cors());
 
   app.onError((err, c) => {
     if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);
@@ -75,6 +83,9 @@ export function createApp(db: Db) {
     if (err instanceof ConflictError)
       return c.json({ error: err.message, currentVersion: err.currentVersion }, 409);
     if (err instanceof InvalidTransitionError) return c.json({ error: err.message }, 422);
+    // Unique violation, e.g. a client retrying a create with the same id.
+    const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
+    if (code === "23505") return c.json({ error: "Already exists" }, 409);
     console.error(err);
     return c.json({ error: "Internal error" }, 500);
   });
@@ -94,14 +105,14 @@ export function createApp(db: Db) {
   app.get("/projects", async (c) => c.json(await listProjects(db)));
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
-    return c.json(await createProject(db, { id: newId("prj"), ...input }), 201);
+    return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj") }), 201);
   });
   app.get("/projects/:id", async (c) =>
     c.json(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))),
   );
   app.post("/projects/:id/rooms", async (c) => {
     const input = await body(c, RoomInput);
-    return c.json(await createRoom(db, { id: newId("rm"), projectId: c.req.param("id"), ...input }), 201);
+    return c.json(await createRoom(db, { ...input, id: input.id ?? newId("rm"), projectId: c.req.param("id") }), 201);
   });
   // Room survey (drawn on mobile)
   app.get("/rooms/:id", async (c) => c.json(await getRoom(db, c.req.param("id"))));
@@ -117,7 +128,7 @@ export function createApp(db: Db) {
   // Options: signal flow maps derived from the survey
   app.post("/rooms/:id/options", async (c) => {
     const input = await body(c, OptionInput);
-    return c.json(await createOption(db, { id: newId("opt"), roomId: c.req.param("id"), ...input }), 201);
+    return c.json(await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId: c.req.param("id") }), 201);
   });
 
   // Option design documents

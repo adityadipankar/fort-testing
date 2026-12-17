@@ -1,0 +1,238 @@
+import { OBJECT_TYPES, getObjectType, type DeviceObject, type MediaRef, type Mount, type RoomDesign } from "@signal/core";
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState } from "expo-audio";
+import { useState } from "react";
+import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { formatDuration, keepRecording, pickMedia } from "../lib/media";
+import { colors, mono, radius } from "../theme";
+import { Icon } from "./Icon";
+import { Button, Field, Input, SectionLabel, Select, Sheet } from "./ui";
+
+const MOUNTS: { value: Mount; label: string }[] = [
+  { value: "wall", label: "Wall" },
+  { value: "ceiling", label: "Ceiling" },
+  { value: "floor", label: "Floor" },
+  { value: "table", label: "Table" },
+  { value: "other", label: "Other" },
+];
+
+const TYPE_OPTIONS = OBJECT_TYPES.filter((t) => t.group !== "rack").map((t) => ({ value: t.key, label: t.label }));
+
+/** Object details: label, type, mount, height, notes, photos, voice notes and video. */
+export function ObjectSheet({
+  visible,
+  object,
+  design,
+  roomId,
+  onSave,
+  onClose,
+}: {
+  visible: boolean;
+  object: DeviceObject | undefined;
+  design: RoomDesign;
+  roomId: string;
+  onSave: (o: DeviceObject) => void;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState<DeviceObject | undefined>(object);
+  const [height, setHeight] = useState("");
+  const [source, setSource] = useState<"photo" | "video" | null>(null);
+  // Reset the form each time the sheet opens (adjusting state during render).
+  const [openedFor, setOpenedFor] = useState<DeviceObject | undefined | null>(null);
+  if (visible && openedFor !== object) {
+    setOpenedFor(object);
+    setDraft(object);
+    setHeight(object?.heightAffMm ? (object.heightAffMm / 1000).toFixed(2) : "");
+  } else if (!visible && openedFor !== null) {
+    setOpenedFor(null);
+  }
+
+  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, directory: "document" });
+  const rec = useAudioRecorderState(recorder);
+
+  if (!draft) return null;
+  const area = draft.placement.kind === "area" ? design.areas.find((a) => a.id === (draft.placement as { areaId: string }).areaId) : undefined;
+  const set = (patch: Partial<DeviceObject>) => setDraft({ ...draft, ...patch });
+  const addMedia = (m: MediaRef[]) => setDraft((d) => (d ? { ...d, media: [...d.media, ...m] } : d));
+  const removeMedia = (id: string) => setDraft((d) => (d ? { ...d, media: d.media.filter((m) => m.id !== id) } : d));
+
+  const photos = draft.media.filter((m) => m.kind === "photo");
+  const audio = draft.media.filter((m) => m.kind === "audio");
+  const videos = draft.media.filter((m) => m.kind === "video");
+
+  const capture = async (from: "camera" | "library") => {
+    const kind = source!;
+    setSource(null);
+    const res = await pickMedia(kind, from, roomId);
+    if ("error" in res) Alert.alert("Permission needed", res.error);
+    else addMedia(res);
+  };
+
+  const toggleRecording = async () => {
+    if (rec.isRecording) {
+      await recorder.stop();
+      if (recorder.uri) addMedia([await keepRecording(recorder.uri, roomId, audio.length + 1, rec.durationMillis / 1000)]);
+      return;
+    }
+    const perm = await AudioModule.requestRecordingPermissionsAsync();
+    if (!perm.granted) return Alert.alert("Permission needed", "Microphone access is needed to record voice notes.");
+    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+    await recorder.prepareToRecordAsync();
+    recorder.record();
+  };
+
+  const save = () => {
+    const mm = parseFloat(height.replace(",", "."));
+    onSave({ ...draft, heightAffMm: Number.isFinite(mm) ? Math.round(mm * 1000) : undefined });
+  };
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      maxHeight="92%"
+      header={
+        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Icon name={draft.mount === "floor" ? "floorObj" : draft.mount === "wall" ? "wallObj" : "ceilingObj"} size={30} color={colors.textMuted} />
+          <View style={{ flex: 1 }}>
+            <Text style={st.name} numberOfLines={1}>
+              {getObjectType(draft.objectType)?.label ?? draft.name}
+            </Text>
+            <Text style={st.ref}>
+              {draft.ref}
+              {area ? ` · ${area.name}` : ""}
+            </Text>
+          </View>
+        </View>
+      }
+      footer={
+        <>
+          <Button label="Cancel" kind="secondary" onPress={onClose} style={{ flex: 1 }} />
+          <Button label="Save" onPress={save} style={{ flex: 1 }} />
+        </>
+      }
+    >
+      <Field label="Label">
+        <Input value={draft.name} onChangeText={(name) => set({ name })} placeholder="e.g. Main display – front wall" />
+      </Field>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Field label="Type">
+          <Select
+            title="Type"
+            value={draft.objectType}
+            options={TYPE_OPTIONS}
+            onChange={(objectType) => {
+              const t = getObjectType(objectType);
+              const generic = getObjectType(draft.objectType)?.group === "technical";
+              set({ objectType, name: generic || draft.name === getObjectType(draft.objectType)?.label ? (t?.label ?? draft.name) : draft.name });
+            }}
+          />
+        </Field>
+        <Field label="Mount">
+          <Select title="Mount" value={draft.mount} options={MOUNTS} onChange={(mount) => set({ mount })} />
+        </Field>
+      </View>
+      <Field label="Height AFF (m)">
+        <Input value={height} onChangeText={setHeight} keyboardType="decimal-pad" placeholder="e.g. 1.20" />
+      </Field>
+      <Field label="Notes">
+        <Input value={draft.notes} onChangeText={(notes) => set({ notes })} multiline placeholder="Mounting, cabling, anything engineering should know" />
+      </Field>
+
+      <View style={st.divider} />
+      <SectionLabel count={photos.length} action={<AddButton label="Add photo" onPress={() => setSource("photo")} />}>
+        Photos
+      </SectionLabel>
+      <View style={st.thumbs}>
+        {photos.map((m) => (
+          <Pressable key={m.id} onLongPress={() => removeMedia(m.id)} style={st.thumb} accessibilityLabel={`${m.name}. Long press to remove`}>
+            <Image source={{ uri: m.uri }} style={StyleSheet.absoluteFill} />
+          </Pressable>
+        ))}
+        <Pressable onPress={() => setSource("photo")} style={[st.thumb, st.addThumb]} accessibilityLabel="Add photo">
+          <Icon name="plus" size={20} color={colors.textMuted} />
+        </Pressable>
+      </View>
+
+      <SectionLabel count={audio.length} action={<AddButton label={rec.isRecording ? "Stop recording" : "Record voice note"} recording={rec.isRecording} onPress={toggleRecording} />}>
+        Audio
+      </SectionLabel>
+      {rec.isRecording && <Text style={st.recording}>Recording… {formatDuration(rec.durationMillis / 1000) || "0:00"}</Text>}
+      {audio.map((m) => (
+        <AudioRow key={m.id} media={m} onRemove={() => removeMedia(m.id)} />
+      ))}
+
+      <SectionLabel count={videos.length} action={<AddButton label="Add video" onPress={() => setSource("video")} />}>
+        Video
+      </SectionLabel>
+      {videos.length === 0 ? (
+        <Text style={st.hint}>No video yet</Text>
+      ) : (
+        videos.map((m) => (
+          <Pressable key={m.id} style={st.file} onLongPress={() => removeMedia(m.id)}>
+            <View style={st.fileIcon}>
+              <Icon name="video" size={16} color={colors.brand} />
+            </View>
+            <View>
+              <Text style={st.fileName}>{m.name}</Text>
+              <Text style={st.fileMeta}>{formatDuration(m.durationS)}</Text>
+            </View>
+          </Pressable>
+        ))
+      )}
+
+      <Sheet visible={source !== null} title={source === "video" ? "Add video" : "Add photo"} onClose={() => setSource(null)} maxHeight="40%">
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+          <Button label="Camera" icon="camera" kind="secondary" onPress={() => capture("camera")} style={{ flex: 1 }} />
+          <Button label="Library" icon="copy" kind="secondary" onPress={() => capture("library")} style={{ flex: 1 }} />
+        </View>
+      </Sheet>
+    </Sheet>
+  );
+}
+
+function AddButton({ label, onPress, recording }: { label: string; onPress: () => void; recording?: boolean }) {
+  return (
+    <Pressable onPress={onPress} style={[st.add, recording && { backgroundColor: colors.danger }]} accessibilityLabel={label}>
+      <Icon name={recording ? "stop" : label.startsWith("Record") ? "mic" : "plus"} size={16} color="#fff" strokeWidth={2.2} />
+    </Pressable>
+  );
+}
+
+function AudioRow({ media, onRemove }: { media: MediaRef; onRemove: () => void }) {
+  const player = useAudioPlayer(media.uri);
+  const status = useAudioPlayerStatus(player);
+  const toggle = () => {
+    if (status.playing) player.pause();
+    else {
+      if (status.didJustFinish || (status.duration && status.currentTime >= status.duration)) void player.seekTo(0);
+      player.play();
+    }
+  };
+  return (
+    <Pressable style={st.file} onLongPress={onRemove}>
+      <Pressable onPress={toggle} style={st.fileIcon} accessibilityLabel={status.playing ? "Pause" : "Play"}>
+        <Icon name={status.playing ? "stop" : "play"} size={14} color={colors.brand} />
+      </Pressable>
+      <View>
+        <Text style={st.fileName}>{media.name}</Text>
+        <Text style={st.fileMeta}>{formatDuration(media.durationS)}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+const st = StyleSheet.create({
+  name: { fontSize: 17, fontWeight: "600", color: colors.text },
+  ref: { fontSize: 12, color: colors.textMuted, fontFamily: mono, marginTop: 2 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: 18 },
+  thumbs: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  thumb: { width: 72, height: 72, borderRadius: radius.s, backgroundColor: colors.surfaceSubtle, overflow: "hidden" },
+  addThumb: { borderWidth: 1, borderStyle: "dashed", borderColor: colors.textFaint, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" },
+  add: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+  file: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.surface, borderRadius: radius.s, padding: 10, marginBottom: 8 },
+  fileIcon: { width: 30, height: 30, borderRadius: 6, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
+  fileName: { fontSize: 14, color: colors.text },
+  fileMeta: { fontSize: 12, color: colors.textMuted, fontFamily: mono },
+  hint: { color: colors.textFaint, fontSize: 13 },
+  recording: { color: colors.danger, marginBottom: 8, fontFamily: mono },
+});

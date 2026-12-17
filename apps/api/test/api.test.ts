@@ -91,6 +91,14 @@ describe("api", () => {
     expect(issues.every((i: { severity: string }) => i.severity === "warning")).toBe(true);
   });
 
+  it("accepts client-generated ids and rejects duplicates", async () => {
+    const res = await app.request("/projects/prj_frankfurt_hq/rooms", json("POST", { id: "rm_offline_1", name: "Lobby" }));
+    expect(res.status).toBe(201);
+    expect((await res.json()).id).toBe("rm_offline_1");
+    const again = await app.request("/projects/prj_frankfurt_hq/rooms", json("POST", { id: "rm_offline_1", name: "Lobby" }));
+    expect(again.status).toBe(409);
+  });
+
   it("returns 404 for unknown records", async () => {
     expect((await app.request("/options/nope")).status).toBe(404);
     expect((await app.request("/projects/nope/rooms", json("POST", { name: "X" }))).status).toBe(404);

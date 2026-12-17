@@ -49,3 +49,9 @@ const byKey = new Map(OBJECT_TYPES.map((t) => [t.key, t]));
 export function getObjectType(key: string): ObjectType | undefined {
   return byKey.get(key);
 }
+
+const AREA_KIND_LABELS: Record<string, string> = { wall: "Wall", floor: "Floor", ceiling: "Ceiling", table: "Table", other: "Area" };
+
+export function areaKindLabel(kind: string): string {
+  return AREA_KIND_LABELS[kind] ?? "Area";
+}

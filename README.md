@@ -15,7 +15,8 @@ Site survey (mobile, offline)  →  Survey PDF review  →  Signal flow map (web
 | `packages/db` | Postgres schema (Drizzle), migrations, repository functions and seed data. Runs on Neon/Postgres in production and on embedded PGlite locally and in tests. |
 | `apps/api` | HTTP API (Hono) used by both apps. |
 | `apps/web` | *(step 3)* Signal mapping + BOM web app. |
-| `apps/mobile` | *(step 2)* Site survey app for iPhone and Android, offline first. |
+| `packages/report` | Survey report (HTML for print/PDF) with plan drawings, shared by the mobile app and the web app. |
+| `apps/mobile` | Site survey app (Expo) for iPhone and Android, offline first: sketch areas, place objects with photos, audio and video, submit the survey, share the PDF, view option flowmaps, BOMs and comments. |
 
 ## Data model
 
@@ -78,6 +79,18 @@ pnpm test          # all packages
 pnpm typecheck
 pnpm dev:api       # http://localhost:8787, PGlite in ./.pglite, seeded with the demo project
 ```
+
+### Mobile app
+
+```bash
+pnpm dev:api                       # in one terminal
+cd apps/mobile && npx expo start   # then press w for the browser, or scan the QR code with Expo Go
+```
+
+The app talks to `EXPO_PUBLIC_API_URL` (default `http://localhost:8787`); on a phone,
+set the server address in the app's Settings to your computer's LAN address.
+Everything is stored on the device first and synced when the server is reachable.
+Photos, audio and video stay on the device for now (upload comes with deployment).
 
 Set `DATABASE_URL=postgres://…` to use Postgres (e.g. Neon) instead of PGlite.
 After changing `packages/db/src/schema.ts`, run `pnpm db:generate` to create a migration.

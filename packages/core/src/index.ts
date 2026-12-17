@@ -4,3 +4,4 @@ export * from "./ops";
 export * from "./validate";
 export * from "./bom";
 export * from "./sample";
+export * from "./geometry";
