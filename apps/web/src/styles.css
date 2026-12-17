@@ -519,3 +519,12 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .legal-body ul { padding-left: var(--indent); display: flex; flex-direction: column; gap: var(--gap-xs); }
 .legal-body strong { color: var(--text-primary); font-weight: var(--weight-medium); }
 .legal-body a { color: var(--text-primary); text-decoration: underline dotted; text-underline-offset: var(--space-1); }
+
+/* Password reset and email verification */
+.auth-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap-sm); }
+.auth-forgot { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
+.verify-banner { display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-sm) var(--inset-lg); background: var(--bg-warning-subtle); color: var(--text-warning); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.verify-banner > span { flex: 1; }
+.verify-banner .auth-link { color: inherit; font-size: inherit; }
+.verify-banner-error { color: var(--text-error); }
+.verify-banner-close { display: grid; place-items: center; width: var(--size-icon-md); height: var(--size-icon-md); border: 0; background: none; color: inherit; border-radius: var(--radius-sm); }

@@ -40,13 +40,19 @@ export function LoginScreen() {
   const [pendingGoogle] = useState<GoogleResult>(() => pendingWebGoogleResult());
   const [error, setError] = useState(pendingGoogle && "error" in pendingGoogle ? pendingGoogle.error : "");
   const [google, setGoogle] = useState(false);
+  const [canReset, setCanReset] = useState(false);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let live = true;
     void store
       .api()
       .providers()
-      .then((p) => live && setGoogle(p.google));
+      .then((p) => {
+        if (!live) return;
+        setGoogle(p.google);
+        setCanReset(!!p.passwordReset);
+      });
     return () => {
       live = false;
     };
@@ -89,6 +95,19 @@ export function LoginScreen() {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  // Emails a reset link; the link opens the web app to choose a new password.
+  const forgot = async () => {
+    setError("");
+    setNotice("");
+    if (!email.trim()) return setError("Enter your email above, then tap Forgot password? again.");
+    try {
+      await store.api().forgotPassword(email.trim());
+      setNotice(`If an account uses ${email.trim()}, we've emailed it a link to choose a new password. Then log in here with it.`);
+    } catch (e) {
+      setError(e instanceof Error && "status" in e ? e.message : "Couldn't reach the server. Check your connection and try again.");
     }
   };
 
@@ -161,6 +180,12 @@ export function LoginScreen() {
             }
           />
           {mode !== "login" && <PasswordMeter check={pwCheck} empty={!password} />}
+          {mode === "login" && canReset ? (
+            <View style={st.forgotRow}>
+              <Link label="Forgot password?" onPress={forgot} />
+            </View>
+          ) : null}
+          {notice ? <Text style={st.notice}>{notice}</Text> : null}
           {mode === "signup" && <Field label="Company" optional value={teamName} onChangeText={setTeamName} autoCapitalize="words" autoComplete="organization" placeholder="Your company or team" />}
 
           {error ? (
@@ -289,6 +314,8 @@ const st = StyleSheet.create({
   errorText: { color: colors.danger, flex: 1, fontSize: 15, lineHeight: 20 },
   cta: { marginTop: 24, height: 52, borderRadius: radius.m, backgroundColor: INK, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   ctaText: { color: ON_DARK, fontSize: 17, fontWeight: "500" },
+  forgotRow: { flexDirection: "row", justifyContent: "flex-end", marginTop: 10 },
+  notice: { marginTop: 16, color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: 28 },
   switchText: { color: colors.text, fontSize: 15, fontWeight: "500" },
   link: { color: colors.text, fontSize: 15, textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: colors.textFaint },

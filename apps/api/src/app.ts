@@ -18,6 +18,7 @@ import {
   PASSWORD_MAX,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
+import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import {
   AuthError,
@@ -28,6 +29,14 @@ import {
   googleAccount,
   openSession,
   redeemLoginCode,
+  peekPasswordReset,
+  requestEmailVerification,
+  requestPasswordReset,
+  resetPassword,
+  verifyEmail,
+  RESET_MINUTES,
+  VERIFY_DAYS,
+  type PublicUser,
   describeInvite,
   getSession,
   listInvites,
@@ -103,6 +112,9 @@ const SignUpInput = z.object({
   client: z.literal("app").optional(),
 });
 const LogInInput = z.object({ email: Email, password: z.string().min(1).max(200), client: z.literal("app").optional() });
+const ForgotInput = z.object({ email: Email });
+const ResetInput = z.object({ token: z.string().min(1).max(200), password: Password, client: z.literal("app").optional() });
+const VerifyInput = z.object({ token: z.string().min(1).max(200) });
 const SwitchTeamInput = z.object({ teamId: z.string().min(1) });
 const InviteInput = z.object({ role: Role.default("member"), email: z.union([Email, z.literal("")]).optional() });
 const RoleInput = z.object({ role: Role });
@@ -147,6 +159,13 @@ export interface AppOptions {
   breachCheck?: BreachCheck | false;
   /** Sign in with Google. Defaults to GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET; off when unset. */
   google?: GoogleConfig | false;
+  /**
+   * Sends password reset and verification emails. Defaults to Brevo when
+   * BREVO_API_KEY is set (console output in development); false turns email off.
+   */
+  mailer?: Mailer | false;
+  /** The web app's address for links in emails. Defaults to APP_URL, else the request's own origin. */
+  appUrl?: string;
 }
 
 const GOOGLE_COOKIE = "signal_google";
@@ -165,6 +184,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // other sites can't use a browser's session; the mobile app sends a Bearer token.
   app.use("*", cors());
   const allowAttempt = limiter(10, 15 * 60 * 1000);
+  const allowEmail = limiter(3, 15 * 60 * 1000);
+  const mailer = opts.mailer ?? mailerFromEnv();
   const breached =
     opts.breachCheck ?? (process.env.VITEST || process.env.PASSWORD_BREACH_CHECK === "off" ? false : hibpBreached);
 
@@ -207,6 +228,32 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ session, ...(wantsToken ? { token: s.token } : {}) }, 200);
   };
 
+  const appUrl = (c: Context) => (opts.appUrl ?? process.env.APP_URL ?? publicBase(c).origin).replace(/\/+$/, "");
+  /** Send an email without failing the request if the provider is down (logged instead). */
+  const send = async (mail: Mail) => {
+    if (!mailer) return;
+    try {
+      await mailer(mail);
+    } catch (e) {
+      console.error("email", e);
+    }
+  };
+  const sendVerification = async (c: Context, user: PublicUser) => {
+    const v = await requestEmailVerification(db, user.id);
+    if (!v) return;
+    await send(
+      linkEmail({
+        to: v.user.email,
+        name: v.user.name,
+        subject: "Confirm your email for RiggStudio",
+        intro: "Confirm this is your email address, so you can reset your password and get team invites here.",
+        button: "Confirm email",
+        url: `${appUrl(c)}/verify?token=${encodeURIComponent(v.token)}`,
+        outro: `The link works for ${VERIFY_DAYS} days. If you didn't create a RiggStudio account, ignore this email.`,
+      }),
+    );
+  };
+
   app.post("/auth/signup", async (c) => {
     const input = await body(c, SignUpInput);
     if (!allowAttempt(clientKey(c, input.email))) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
@@ -219,6 +266,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
     if (s.newTeam && opts.sampleProject !== false)
       await seedSampleProject(db, { teamId: s.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    await sendVerification(c, s.user);
     return signedIn(c, s, input.client === "app");
   });
   app.post("/auth/login", async (c) => {
@@ -259,7 +307,49 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   };
   type GoogleState = { state: string; nonce: string; verifier: string; invite?: string; ret?: string; challenge?: string };
 
-  app.get("/auth/providers", (c) => c.json({ google: !!google }));
+  app.get("/auth/providers", (c) => c.json({ google: !!google, passwordReset: !!mailer }));
+
+  // Password reset by email. The answer is the same whether or not the email
+  // has an account, so this can't be used to find out who has one.
+  app.post("/auth/password/forgot", async (c) => {
+    const { email } = await body(c, ForgotInput);
+    if (!mailer) throw new HTTPException(503, { message: "Password reset isn't available yet. Contact hey@rigg.design." });
+    if (!allowEmail(clientKey(c, email))) throw new HTTPException(429, { message: "Too many requests. Try again in a few minutes." });
+    const r = await requestPasswordReset(db, email);
+    if (r)
+      await send(
+        linkEmail({
+          to: r.user.email,
+          name: r.user.name,
+          subject: "Reset your RiggStudio password",
+          intro: "Someone asked to reset the password for your RiggStudio account. Choose a new password with the button below.",
+          button: "Choose a new password",
+          url: `${appUrl(c)}/reset?token=${encodeURIComponent(r.token)}`,
+          outro: `The link works once, for ${RESET_MINUTES} minutes. If you didn't ask for this, ignore this email; your password stays the same.`,
+        }),
+      );
+    return c.json({ ok: true });
+  });
+  app.get("/auth/password/reset/:token", async (c) => {
+    const who = await peekPasswordReset(db, c.req.param("token"));
+    if (!who) return c.json({ error: "This reset link is invalid or has expired. Ask for a new one." }, 404);
+    return c.json(who);
+  });
+  app.post("/auth/password/reset", async (c) => {
+    const input = await body(c, ResetInput);
+    const who = await peekPasswordReset(db, input.token);
+    if (!who) throw new AuthError("This reset link is invalid or has expired. Ask for a new one.");
+    const check = checkPassword(input.password, { email: who.email, name: who.name });
+    if (!check.ok) throw new HTTPException(400, { message: check.problems[0] });
+    if (breached && (await breached(input.password)))
+      throw new HTTPException(400, { message: "This password has appeared in a known data breach. Choose a different one." });
+    return signedIn(c, await resetPassword(db, input.token, input.password, c.req.header("User-Agent")), input.client === "app");
+  });
+  // Email verification links work in any browser, signed in or not.
+  app.post("/auth/verify", async (c) => {
+    const { token } = await body(c, VerifyInput);
+    return c.json({ user: await verifyEmail(db, token) });
+  });
 
   app.get("/auth/google", (c) => {
     if (!google) throw new HTTPException(404, { message: "Sign in with Google isn't set up on this server." });
@@ -366,6 +456,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/options/:id", async (c, next) => (await own(c, teamOfOption(db, c.req.param("id")!), "Option"), next()));
 
   app.get("/auth/me", (c) => c.json(c.var.session));
+  app.post("/auth/verify/resend", async (c) => {
+    const user = c.var.session.user;
+    if (user.emailVerified) return c.json({ ok: true, sent: false });
+    if (!mailer) throw new HTTPException(503, { message: "Email isn't set up on this server yet." });
+    if (!allowEmail(`verify|${user.id}`)) throw new HTTPException(429, { message: "Too many requests. Try again in a few minutes." });
+    await sendVerification(c, user);
+    return c.json({ ok: true, sent: true });
+  });
   app.post("/auth/team", async (c) => {
     const { teamId } = await body(c, SwitchTeamInput);
     await switchTeam(db, c.var.token, c.var.session.user.id, teamId);

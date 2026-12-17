@@ -57,6 +57,8 @@ export const users = pgTable(
     passwordHash: text("password_hash").notNull(),
     /** Google account id (OpenID `sub`) once the user has signed in with Google. */
     googleId: text("google_id"),
+    /** When the user proved they own the email (link in an email, or Google). Null until then. */
+    emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_google_id_idx").on(t.googleId)],
@@ -87,7 +89,27 @@ export const teamMembers = pgTable(
   ],
 );
 
-/** Signed-in sessions. Only a SHA-256 of the token is stored. */
+/**
+ * One-time links sent by email: password reset and email verification.
+ * Only a SHA-256 of the token is stored; a token works once.
+ */
+export type EmailTokenKind = "reset" | "verify";
+export const emailTokens = pgTable(
+  "email_tokens",
+  {
+    id: text("id").primaryKey(), // sha256(token), hex
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<EmailTokenKind>().notNull(),
+    /** The address the link was sent to; the link stops working if the account's email changes. */
+    email: text("email").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [index("email_tokens_user_idx").on(t.userId)],
+);
+
 /**
  * One-time codes that hand a Google sign-in back to the mobile app. The app
  * proves it started the sign-in with a PKCE-style verifier, so a code caught
@@ -108,6 +130,7 @@ export const loginCodes = pgTable("login_codes", {
   ...timestamps,
 });
 
+/** Signed-in sessions. Only a SHA-256 of the token is stored. */
 export const sessions = pgTable(
   "sessions",
   {
