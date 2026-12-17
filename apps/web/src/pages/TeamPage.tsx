@@ -45,11 +45,11 @@ export function TeamPage() {
 
   return (
     <div className="page-narrow">
-      <div className="row" style={{ marginBottom: 20, gap: 10 }}>
+      <div className="row page-narrow-head">
         <a className="icon-btn" title="Back to projects" {...linkProps("/")}>
           <Icon name="back" />
         </a>
-        <h1 className="grow" style={{ margin: 0, fontSize: 22 }}>
+        <h1 className="grow text-h2">
           Team
         </h1>
         <AccountMenu />
@@ -61,7 +61,7 @@ export function TeamPage() {
           <div className="card-block">
             <div className="field">
               <label>Team name</label>
-              <div className="row" style={{ gap: 8 }}>
+              <div className="row">
                 <input className="input" disabled={!isAdmin} value={name ?? info.team.name} onChange={(e) => setName(e.target.value)} />
                 {isAdmin && name !== null && name.trim() && name !== info.team.name && (
                   <button
@@ -84,12 +84,12 @@ export function TeamPage() {
           {isAdmin && (
             <div className="card-block">
               <h3>Invite a teammate</h3>
-              <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+              <p className="muted text-caption">
                 Make a link and send it to them however you like. It works once and expires in 14 days.
               </p>
-              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                <input className="input" style={{ flex: "1 1 220px" }} type="email" placeholder="Their email (optional, just a reminder)" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
-                <select className="input" style={{ width: "auto" }} value={inviteRole} onChange={(e) => setInviteRole(e.target.value as TeamRole)}>
+              <div className="row wrap">
+                <input className="input wide" type="email" placeholder="Their email (optional, just a reminder)" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
+                <select className="input auto" value={inviteRole} onChange={(e) => setInviteRole(e.target.value as TeamRole)}>
                   <option value="member">Member</option>
                   <option value="admin">Admin</option>
                   {isOwner && <option value="owner">Owner</option>}
@@ -123,15 +123,15 @@ export function TeamPage() {
                 </div>
               )}
               {info.invites.length > 0 && (
-                <div style={{ marginTop: 14 }}>
-                  <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
+                <div className="invite-list">
+                  <div className="muted text-caption">
                     Open invites
                   </div>
                   {info.invites.map((inv) => (
                     <div key={inv.id} className="member-row">
                       <span className="grow">{inv.email || <span className="faint">Anyone with the link</span>}</span>
                       <span className="chip">{ROLE_LABEL[inv.role]}</span>
-                      <span className="faint" style={{ fontSize: 12 }}>
+                      <span className="faint text-caption">
                         expires {new Date(inv.expiresAt).toLocaleDateString()}
                       </span>
                       <button className="btn ghost small danger" onClick={() => run(() => api.revokeInvite(inv.id))}>
@@ -157,12 +157,12 @@ export function TeamPage() {
                     <div className="ellipsis">
                       {m.name || m.email} {me && <span className="faint">(you)</span>}
                     </div>
-                    <div className="faint ellipsis" style={{ fontSize: 12 }}>
+                    <div className="faint ellipsis text-caption">
                       {m.email}
                     </div>
                   </div>
                   {isOwner ? (
-                    <select className="input" style={{ width: "auto" }} value={m.role} title={ROLE_HELP[m.role]} onChange={(e) => run(() => api.setRole(m.id, e.target.value as TeamRole))}>
+                    <select className="input auto" value={m.role} title={ROLE_HELP[m.role]} onChange={(e) => run(() => api.setRole(m.id, e.target.value as TeamRole))}>
                       {(["owner", "admin", "member"] as const).map((r) => (
                         <option key={r} value={r}>
                           {ROLE_LABEL[r]}
@@ -226,10 +226,10 @@ export function JoinPage() {
         )}
         {invite && (
           <>
-            <h1 style={{ margin: "0 0 8px", fontSize: 20 }}>Join {invite.teamName}?</h1>
-            <p className="muted" style={{ marginTop: 0 }}>You'll see its projects and can switch between your teams from the account menu.</p>
+            <h1 className="text-h3">Join {invite.teamName}?</h1>
+            <p className="muted">You'll see its projects and can switch between your teams from the account menu.</p>
             {error && <div className="auth-error">{error}</div>}
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row">
               <button
                 className="btn primary"
                 onClick={async () => {

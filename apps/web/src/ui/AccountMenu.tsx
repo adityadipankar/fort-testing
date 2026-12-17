@@ -20,10 +20,10 @@ export function AccountMenu() {
           <div className="popover-scrim" onMouseDown={() => setOpen(false)} />
           <div className="account-menu">
             <div className="account-head">
-              <div className="ellipsis" style={{ fontWeight: 600 }}>
+              <div className="ellipsis w-semibold">
                 {session.user.name || session.user.email}
               </div>
-              <div className="faint ellipsis" style={{ fontSize: 12 }}>
+              <div className="faint ellipsis text-caption">
                 {session.user.email}
               </div>
             </div>
@@ -40,7 +40,7 @@ export function AccountMenu() {
                 }}
               >
                 <span className="grow ellipsis">{t.name}</span>
-                {t.id === session.team.id && <Icon name="check" size={14} />}
+                {t.id === session.team.id && <Icon name="check" size="xs" />}
               </button>
             ))}
             <div className="account-sep" />

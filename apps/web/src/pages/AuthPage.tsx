@@ -53,13 +53,13 @@ export function AuthPage() {
   return (
     <div className="auth-wrap">
       <form className="auth-card" onSubmit={submit}>
-        <div className="row" style={{ gap: 10, marginBottom: 18 }}>
-          <span className="tile flow" style={{ width: 32, height: 32 }}>
+        <div className="row auth-brand">
+          <span className="tile flow">
             <Icon name="flow" />
           </span>
           <div>
-            <h1 style={{ margin: 0, fontSize: 20 }}>Signal Mapping</h1>
-            <div className="muted" style={{ fontSize: 13 }}>
+            <h1 className="text-h3">Signal Mapping</h1>
+            <div className="muted text-caption">
               {invite ? `Join ${invite.teamName}` : mode === "login" ? "Log in to your team" : "Create an account and a team"}
             </div>
           </div>
@@ -98,7 +98,7 @@ export function AuthPage() {
         <button className="btn primary auth-submit" disabled={busy}>
           {busy ? "One moment…" : mode === "login" ? (invite ? `Log in and join ${invite.teamName}` : "Log in") : invite ? `Join ${invite.teamName}` : "Create account"}
         </button>
-        <div className="muted" style={{ fontSize: 13, marginTop: 14, textAlign: "center" }}>
+        <div className="muted text-caption auth-foot">
           {mode === "login" ? "New here? " : "Already have an account? "}
           <button type="button" className="link-btn" onClick={() => (setMode(mode === "login" ? "signup" : "login"), setError(""))}>
             {mode === "login" ? "Create an account" : "Log in"}
