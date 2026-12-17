@@ -92,6 +92,14 @@ set the server address in the app's Settings to your computer's LAN address.
 Everything is stored on the device first and synced when the server is reachable.
 Photos, audio and video stay on the device for now (upload comes with deployment).
 
+### Demo deployment (Vercel)
+
+`vercel.json` builds the mobile app for web plus the API as one Vercel function
+(`scripts/vercel-build.mjs`, Build Output API). The site calls the API at `/api`.
+Set `DATABASE_URL` in the Vercel project to a Postgres/Neon database; without it the
+API runs on in-memory PGlite and edits are lost when the function goes cold.
+The API has no login yet, so share demo links only with people you trust.
+
 Set `DATABASE_URL=postgres://…` to use Postgres (e.g. Neon) instead of PGlite.
 After changing `packages/db/src/schema.ts`, run `pnpm db:generate` to create a migration.
 

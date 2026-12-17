@@ -9,9 +9,10 @@
     "db:generate": "pnpm --filter @signal/db generate"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
-    "vitest": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
     "tsx": "^4.20.0",
-    "@types/node": "^22.0.0"
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.0"
   }
 }
