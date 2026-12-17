@@ -304,11 +304,28 @@ export function Canvas(p: Props) {
       return { id: r.id, x: pos.x, y: pos.y, w: RACK_W, h: heights[r.id] ?? 400 };
     });
     const looseFrames = loose.map((o) => ({ id: o.id, x: free[o.id]!.x, y: free[o.id]!.y, w: CARD_W, h: heights[o.id] ?? 120 }));
-    const all = [...frames, ...racks, ...looseFrames];
+    // Things can be dragged above or left of the start; shift the drawing so nothing is cut off.
+    // Stored positions stay as they are: `origin` is added when drawing and taken off when saving.
+    const all0 = [...frames, ...racks, ...looseFrames];
+    const ox = Math.max(0, MARGIN - Math.min(MARGIN, ...all0.map((f) => f.x)));
+    const oy = Math.max(0, MARGIN - Math.min(MARGIN, ...all0.map((f) => f.y)));
+    for (const f of [...frames, ...racks, ...looseFrames]) (f.x += ox), (f.y += oy);
+    for (const id of Object.keys(free)) free[id] = { x: free[id]!.x + ox, y: free[id]!.y + oy };
+    const all = all0;
     const w = Math.max(...all.map((f) => f.x + f.w), 400) + MARGIN;
     const h = Math.max(...all.map((f) => f.y + f.h), 300) + MARGIN;
-    return { cards, free, frames, racks, w, h };
+    return { cards, free, frames, racks, w, h, origin: { x: ox, y: oy } };
   }, [areas, loose, design.racks, design.layout, heights, readOnly]);
+
+  // When the drawing shifts to make room above/left, move the view the other way so nothing jumps.
+  const lastOrigin = useRef(layout.origin);
+  useLayoutEffect(() => {
+    const prev = lastOrigin.current;
+    lastOrigin.current = layout.origin;
+    const dx = layout.origin.x - prev.x;
+    const dy = layout.origin.y - prev.y;
+    if (dx || dy) setView((v) => ({ ...v, x: v.x - dx * v.z, y: v.y - dy * v.z }));
+  }, [layout.origin]);
 
   // Apply the in-progress drag offset to whatever is being dragged.
   const shift = (kind: string, id: string, pt: Point): Point =>
@@ -342,25 +359,28 @@ export function Canvas(p: Props) {
   function commitDrag(d: { kind: string; id: string; dx: number; dy: number }) {
     const round = (pt: Point) => ({ x: Math.round(pt.x), y: Math.round(pt.y) });
     const L = design.layout ?? {};
+    // Canvas position (as drawn) -> stored position.
+    const store = (pt: Point) => round({ x: pt.x - layout.origin.x, y: pt.y - layout.origin.y });
     // Pin everything that's auto-placed, so the auto layout doesn't reshuffle around the change.
     const pins: Record<string, LayoutBox> = {};
-    for (const f of [...layout.frames, ...layout.racks]) if (!L[f.id]) pins[f.id] = { x: f.x, y: f.y };
-    for (const [id, pt] of [...Object.entries(layout.cards), ...Object.entries(layout.free)]) if (!L[id]) pins[id] = pt;
+    for (const f of [...layout.frames, ...layout.racks]) if (!L[f.id]) pins[f.id] = store(f);
+    for (const [id, pt] of Object.entries(layout.cards)) if (!L[id]) pins[id] = pt;
+    for (const [id, pt] of Object.entries(layout.free)) if (!L[id]) pins[id] = store(pt);
     if (d.kind === "area" || d.kind === "rack") {
       const f = [...layout.frames, ...layout.racks].find((x) => x.id === d.id);
-      if (f) p.onLayout({ ...pins, [d.id]: { ...L[d.id], ...round({ x: Math.max(0, f.x + d.dx), y: Math.max(0, f.y + d.dy) }) } });
+      if (f) p.onLayout({ ...pins, [d.id]: { ...L[d.id], ...store({ x: f.x + d.dx, y: f.y + d.dy }) } });
       return;
     }
     if (d.kind === "resize") {
       const f = layout.frames.find((x) => x.id === d.id);
       if (!f) return;
       const { w, h } = sizeOf(f);
-      p.onLayout({ ...pins, [d.id]: { x: f.x, y: f.y, w: Math.round(w), h: Math.round(h) } });
+      p.onLayout({ ...pins, [d.id]: { ...store(f), w: Math.round(w), h: Math.round(h) } });
       return;
     }
     if (!dropArea) return;
     const { target, abs, homeId } = dropArea;
-    const pos = target ? round({ x: Math.max(PAD, abs.x - target.x), y: Math.max(HEAD, abs.y - target.y) }) : round({ x: Math.max(0, abs.x), y: Math.max(0, abs.y) });
+    const pos = target ? round({ x: Math.max(PAD, abs.x - target.x), y: Math.max(HEAD, abs.y - target.y) }) : store(abs);
     const targetId = target?.id ?? null;
     p.onLayout({ ...pins, [d.id]: pos }, targetId !== homeId ? { objectId: d.id, areaId: targetId } : undefined);
   }
