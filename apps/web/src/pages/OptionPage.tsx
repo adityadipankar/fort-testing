@@ -40,6 +40,7 @@ type Popup =
   | { kind: "addPort"; objectId: string; direction: "in" | "out"; at: Anchor }
   | { kind: "rackSlot"; rackId: string; topU: number; at: Anchor }
   | { kind: "addObject"; areaId: string; at: Anchor }
+  | { kind: "chooseArea"; at: Anchor }
   | null;
 
 export const STATUS_LABEL: Record<OptionStatus, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
@@ -204,6 +205,18 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
                 <Icon name="fit" />
               </button>
               <span className="sep" />
+              <button
+                className="btn small primary"
+                title="Add an object to an area"
+                disabled={readOnly || design.areas.length === 0}
+                onClick={(e) => {
+                  const at = { x: e.clientX - 150, y: e.clientY - 330 };
+                  if (design.areas.length === 1) openAddObject(design.areas[0]!.id, at);
+                  else setPopup({ kind: "chooseArea", at });
+                }}
+              >
+                <Icon name="plus" size={14} /> Add object
+              </button>
               <button className="icon-btn" title="Add rack" disabled={readOnly} onClick={addRackNow}>
                 <Icon name="rack" />
               </button>
@@ -258,6 +271,24 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
             select({ kind: "object", id });
           }}
         />
+      )}
+      {popup?.kind === "chooseArea" && (
+        <Popover anchor={popup.at} onClose={closePopup} width={300}>
+          <div className="popover-head">
+            <div className="eyebrow">Add object to which area?</div>
+          </div>
+          <div className="popover-list">
+            {design.areas.map((a) => (
+              <button key={a.id} className="popover-item" onClick={() => openAddObject(a.id, popup.at)}>
+                <Icon name="area" size={14} />
+                <span className="grow">{a.name}</span>
+                <span className="faint" style={{ fontSize: 12 }}>
+                  {design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id).length} objects
+                </span>
+              </button>
+            ))}
+          </div>
+        </Popover>
       )}
       {popup?.kind === "addObject" && (
         <AddObjectPicker
