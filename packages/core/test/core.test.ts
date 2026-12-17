@@ -167,3 +167,32 @@ describe("generateBom", () => {
     expect(mixed.currencies.sort()).toEqual(["EUR", "USD"]);
   });
 });
+
+describe("survey and options", () => {
+  it("strips the engineering layer for a survey", async () => {
+    const { surveyOnly } = await import("../src");
+    const s = surveyOnly(sampleDesign());
+    expect(s.racks).toEqual([]);
+    expect(s.connections).toEqual([]);
+    expect(s.objects.every((o) => !o.productId && o.ports.length === 0)).toBe(true);
+    expect(s.objects.some((o) => o.placement.kind === "rack")).toBe(false);
+    expect(s.objects.map((o) => o.ref)).toContain("FP-01");
+    expect(validateDesign(s, lookup).filter((i) => i.severity === "error")).toEqual([]);
+  });
+
+  it("derives an option as an independent copy of the survey", async () => {
+    const { deriveOptionDesign, surveyOnly } = await import("../src");
+    const survey = surveyOnly(sampleDesign());
+    const option = deriveOptionDesign(survey);
+    expect(option).toEqual(survey);
+    option.objects[0]!.name = "Changed";
+    expect(survey.objects[0]!.name).not.toBe("Changed");
+  });
+
+  it("enforces workflow transitions", async () => {
+    const { canTransition, OPTION_TRANSITIONS, SURVEY_TRANSITIONS } = await import("../src");
+    expect(canTransition(SURVEY_TRANSITIONS, "surveying", "submitted")).toBe(true);
+    expect(canTransition(OPTION_TRANSITIONS, "mapping", "approved")).toBe(false);
+    expect(canTransition(OPTION_TRANSITIONS, "bom_review", "approved")).toBe(true);
+  });
+});

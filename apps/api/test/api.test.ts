@@ -27,39 +27,57 @@ describe("api", () => {
     expect((await (await app.request("/catalog/object-types")).json()).length).toBeGreaterThan(10);
   });
 
-  it("creates a project, room and option, then syncs the design", async () => {
+  it("creates a project and room, syncs the survey, then derives an option", async () => {
     const project = await (await app.request("/projects", json("POST", { name: "Mumbai Office" }))).json();
-    const room = await (await app.request(`/projects/${project.id}/rooms`, json("POST", { name: "Board Room" }))).json();
+    const room = await (
+      await app.request(`/projects/${project.id}/rooms`, json("POST", { name: "Board Room", surveyedBy: "Asha" }))
+    ).json();
+    expect(room.surveyStatus).toBe("surveying");
+
+    const survey = {
+      areas: [{ id: "a1", name: "East Wall", kind: "wall" }],
+      objects: [{ id: "o1", ref: "WO-01", name: "Display", objectType: "wall_object", placement: { kind: "area", areaId: "a1" } }],
+    };
+    const savedSurvey = await app.request(`/rooms/${room.id}/survey`, json("PUT", { baseVersion: 1, survey }));
+    expect(savedSurvey.status).toBe(200);
+    expect((await savedSurvey.json()).surveyVersion).toBe(2);
+    const stale = await app.request(`/rooms/${room.id}/survey`, json("PUT", { baseVersion: 1, survey }));
+    expect(stale.status).toBe(409);
+    const submitted = await app.request(`/rooms/${room.id}/survey/status`, json("POST", { status: "submitted" }));
+    expect((await submitted.json()).surveyStatus).toBe("submitted");
+
     const optRes = await app.request(`/rooms/${room.id}/options`, json("POST", { name: "Option A" }));
     expect(optRes.status).toBe(201);
     const option = await optRes.json();
     expect(option.version).toBe(1);
-    expect(option.status).toBe("surveying");
+    expect(option.status).toBe("mapping");
+    expect(option.design.objects[0].ref).toBe("WO-01");
 
-    const design = { ...option.design, areas: [{ id: "a1", name: "East Wall", kind: "wall" }] };
+    const design = { ...option.design, areas: [...option.design.areas, { id: "a2", name: "Ceiling", kind: "ceiling" }] };
     const saved = await app.request(`/options/${option.id}/design`, json("PUT", { baseVersion: 1, design }));
     expect(saved.status).toBe(200);
     expect((await saved.json()).version).toBe(2);
 
-    const stale = await app.request(`/options/${option.id}/design`, json("PUT", { baseVersion: 1, design }));
-    expect(stale.status).toBe(409);
-    expect((await stale.json()).currentVersion).toBe(2);
+    const staleDesign = await app.request(`/options/${option.id}/design`, json("PUT", { baseVersion: 1, design }));
+    expect(staleDesign.status).toBe(409);
+    expect((await staleDesign.json()).currentVersion).toBe(2);
 
     const tree = await (await app.request(`/projects/${project.id}`)).json();
+    expect(tree.rooms[0].objectCount).toBe(1);
     expect(tree.rooms[0].options[0].version).toBe(2);
   });
 
   it("rejects invalid designs", async () => {
     const bad = { baseVersion: 1, design: { objects: [{ id: "x" }] } };
-    const res = await app.request("/options/opt_boardroom_a/design", json("PUT", bad));
+    const res = await app.request("/options/opt_cr402_b/design", json("PUT", bad));
     expect(res.status).toBe(400);
   });
 
   it("moves through the workflow", async () => {
-    const bad = await app.request("/options/opt_training_a/status", json("POST", { status: "approved" }));
+    const bad = await app.request("/options/opt_cr402_b/status", json("POST", { status: "approved" }));
     expect(bad.status).toBe(422);
-    const ok = await app.request("/options/opt_training_a/status", json("POST", { status: "survey_submitted" }));
-    expect((await ok.json()).status).toBe("survey_submitted");
+    const ok = await app.request("/options/opt_cr402_b/status", json("POST", { status: "bom_review" }));
+    expect((await ok.json()).status).toBe("bom_review");
   });
 
   it("derives the BOM and issues for the demo room", async () => {

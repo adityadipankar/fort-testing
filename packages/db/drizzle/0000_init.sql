@@ -24,7 +24,7 @@ CREATE TABLE "room_options" (
 	"id" text PRIMARY KEY NOT NULL,
 	"room_id" text NOT NULL,
 	"name" text NOT NULL,
-	"status" text DEFAULT 'surveying' NOT NULL,
+	"status" text DEFAULT 'mapping' NOT NULL,
 	"version" integer DEFAULT 1 NOT NULL,
 	"design" jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -37,6 +37,12 @@ CREATE TABLE "rooms" (
 	"name" text NOT NULL,
 	"code" text DEFAULT '' NOT NULL,
 	"description" text DEFAULT '' NOT NULL,
+	"survey" jsonb NOT NULL,
+	"survey_version" integer DEFAULT 1 NOT NULL,
+	"survey_status" text DEFAULT 'surveying' NOT NULL,
+	"surveyed_by" text DEFAULT '' NOT NULL,
+	"assigned_to" text DEFAULT '' NOT NULL,
+	"survey_submitted_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );

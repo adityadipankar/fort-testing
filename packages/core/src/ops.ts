@@ -1,4 +1,4 @@
-import type { DeviceObject, Port, Product, Rack, RoomDesign } from "./model";
+import { RoomDesign, type DeviceObject, type Port, type Product, type Rack } from "./model";
 
 export type ProductLookup = (id: string) => Product | undefined;
 
@@ -110,4 +110,30 @@ export function cableLabel(design: RoomDesign, connectionId: string, lookup: Pro
   if (c.cable.label) return c.cable.label;
   if (c.cable.productId) return lookup(c.cable.productId)?.model ?? "";
   return "";
+}
+
+/**
+ * Start an option's design from a room survey: copies the sketch, areas,
+ * objects (with their ids, media and any products already chosen), racks,
+ * connections and comments, so the flowmap begins exactly where the survey ended.
+ */
+export function deriveOptionDesign(survey: RoomDesign): RoomDesign {
+  return RoomDesign.parse(structuredClone(survey));
+}
+
+/**
+ * Strip the engineering layer from a design, leaving what a survey holds:
+ * no products, ports, racks, rack-mounted devices or connections.
+ */
+export function surveyOnly(design: RoomDesign): RoomDesign {
+  const objects = design.objects
+    .filter((o) => o.placement.kind === "area")
+    .map(({ productId: _p, ...o }) => ({ ...o, ports: [] }));
+  const kept = new Set(objects.map((o) => o.id));
+  return RoomDesign.parse({
+    sketch: design.sketch,
+    areas: design.areas,
+    objects,
+    comments: design.comments.filter((c) => c.target.kind !== "object" || kept.has(c.target.objectId)),
+  });
 }

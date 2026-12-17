@@ -11,11 +11,19 @@ export interface ObjectType {
   refPrefix: string;
   defaultMount: Mount;
   /** Section in the mobile "Add" sheet. */
-  group: "wall" | "ceiling" | "floor" | "table" | "rack";
+  group: "technical" | "power" | "wall" | "ceiling" | "floor" | "table" | "rack";
+  /** Product categories engineering may pick from; empty means any. */
   categories: ProductCategory[];
 }
 
 export const OBJECT_TYPES: readonly ObjectType[] = [
+  // Generic markers dropped from the mobile "Add" sheet; the type is refined in details.
+  { key: "wall_object", label: "Wall object", refPrefix: "WO", defaultMount: "wall", group: "technical", categories: [] },
+  { key: "ceiling_object", label: "Ceiling object", refPrefix: "CO", defaultMount: "ceiling", group: "technical", categories: [] },
+  { key: "floor_object", label: "Floor object", refPrefix: "FO", defaultMount: "floor", group: "technical", categories: [] },
+  { key: "power_duplex", label: "Duplex outlet", refPrefix: "PD", defaultMount: "wall", group: "power", categories: ["accessory"] },
+  { key: "power_quad", label: "Quad outlet", refPrefix: "PQ", defaultMount: "wall", group: "power", categories: ["accessory"] },
+  { key: "power_clock", label: "Clock outlet", refPrefix: "PC", defaultMount: "wall", group: "power", categories: ["accessory"] },
   { key: "flat_panel_display", label: "Flat Panel Display", refPrefix: "FP", defaultMount: "wall", group: "wall", categories: ["display"] },
   { key: "ptz_camera", label: "PTZ Camera", refPrefix: "CA", defaultMount: "wall", group: "wall", categories: ["camera"] },
   { key: "wireless_ap", label: "Wireless AP", refPrefix: "AP", defaultMount: "wall", group: "wall", categories: ["wireless_ap"] },

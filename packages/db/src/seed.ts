@@ -1,7 +1,7 @@
-import { SAMPLE_PRODUCTS, emptyDesign, sampleDesign } from "@signal/core";
+import { SAMPLE_PRODUCTS, sampleDesign, surveyOnly } from "@signal/core";
 import { eq } from "drizzle-orm";
 import type { Db } from "./client";
-import { createOption, createProject, createRoom, upsertProducts } from "./repo";
+import { createOption, createProject, createRoom, setSurveyStatus, upsertProducts } from "./repo";
 import { projects } from "./schema";
 
 export const DEMO_PROJECT_ID = "prj_frankfurt_hq";
@@ -26,11 +26,13 @@ export async function seed(db: Db): Promise<void> {
     { id: "rm_training_a", name: "Training Room A", code: "TR-A", description: "" },
     { id: "rm_huddle_21", name: "Huddle Space 2.1", code: "HS-201", description: "" },
   ];
-  for (const r of roomsToCreate) await createRoom(db, { ...r, projectId: DEMO_PROJECT_ID });
+  for (const r of roomsToCreate) {
+    const survey = r.id === "rm_cr402" ? surveyOnly(sampleDesign()) : undefined;
+    await createRoom(db, { ...r, projectId: DEMO_PROJECT_ID, surveyedBy: "Site survey team", survey });
+  }
+  await setSurveyStatus(db, "rm_cr402", "submitted");
 
-  await createOption(db, { id: "opt_cr402_a", roomId: "rm_cr402", name: "Option A · Standard", design: sampleDesign(), status: "mapping" });
-  await createOption(db, { id: "opt_cr402_b", roomId: "rm_cr402", name: "Option B · Premium", design: emptyDesign() });
-  await createOption(db, { id: "opt_boardroom_a", roomId: "rm_boardroom", name: "Option A", design: emptyDesign() });
-  await createOption(db, { id: "opt_training_a", roomId: "rm_training_a", name: "Option A", design: emptyDesign() });
-  await createOption(db, { id: "opt_huddle_a", roomId: "rm_huddle_21", name: "Option A", design: emptyDesign() });
+  // Option A is the fully mapped sample; Option B starts fresh from the survey.
+  await createOption(db, { id: "opt_cr402_a", roomId: "rm_cr402", name: "Option A · Standard", design: sampleDesign() });
+  await createOption(db, { id: "opt_cr402_b", roomId: "rm_cr402", name: "Option B · Premium" });
 }

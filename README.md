@@ -22,30 +22,30 @@ Site survey (mobile, offline)  →  Survey PDF review  →  Signal flow map (web
 ```
 Project ("Frankfurt HQ Refit")
 └─ Room ("Conference Room 4.02")
-   └─ Option ("Option A · Standard")  ← one RoomDesign document, versioned
-      ├─ sketch: shapes (rectangle / polygon / line / circle + measurements), doors, windows, notes
-      ├─ areas: North Wall, Floor, Ceiling, Conference Table …
-      ├─ objects: FP-01 Flat Panel Display …
-      │    placement: in an area, or in a rack at a U position
-      │    product (from the catalog) → ports (HDMI 1 in, LAN 1 bidirectional …)
-      │    photos / audio / video from the survey
-      ├─ racks: RK-01 Main Rack (18U)
-      ├─ connections: OUT port → IN port, with cable product + length
-      └─ comments
+   ├─ survey  ← one RoomDesign, drawn on mobile, versioned
+   │    sketch: shapes (rectangle / polygon / line / circle + measurements), doors, windows, notes
+   │    areas: North Wall, Floor, Ceiling, Conference Table …
+   │    objects: FP-01 Flat Panel Display … with photos / audio / video
+   └─ options ("Option A · Standard", "Option B · Premium")  ← each a RoomDesign, versioned
+        starts as a copy of the survey, then engineering adds:
+        products (from the catalog) → ports (HDMI 1 in, LAN 1 bidirectional …)
+        racks: RK-01 Main Rack (18U), devices placed at U positions
+        connections: OUT port → IN port, with cable product + length
+        comments
 ```
 
-The survey engineer creates the sketch, areas and objects; engineering adds
-products, ports, connections and racks to the same document. The BOM is never
-stored: it is always derived from the design (`generateBom`), so the map and
-the BOM cannot drift apart. Anything that can't be priced yet (no product, no
-cable, no length) is listed as a gap instead of being guessed.
+The survey engineer draws the room's survey. Engineering derives one or more
+options from it, each its own signal flow map. The BOM is never stored: it is
+always derived from an option's design (`generateBom`), so the map and the BOM
+cannot drift apart. Anything that can't be priced yet (no product, no cable,
+no length) is listed as a gap instead of being guessed.
 
-Each option moves through `surveying → survey_submitted → mapping → bom_review → approved`.
+Workflow: survey `surveying → submitted` (review PDF); option `mapping → bom_review → approved`.
 
 ### Offline sync
 
-IDs are generated on the client, and each option's design is saved as a whole
-document with an optimistic-lock `version`. A client sends `baseVersion` with
+IDs are generated on the client, and each survey and option design is saved
+as a whole document with an optimistic-lock version. A client sends `baseVersion` with
 each save; if someone else saved first the API answers `409` with the
 current version so the app can pull and merge.
 
@@ -58,7 +58,10 @@ current version so the app can pull and merge.
 | GET / POST | `/projects` | List / create projects |
 | GET | `/projects/:id` | Project with rooms and option summaries |
 | POST | `/projects/:id/rooms` | Add a room |
-| POST | `/rooms/:id/options` | Add an option |
+| GET | `/rooms/:id` | Room with its survey |
+| PUT | `/rooms/:id/survey` | Save `{ baseVersion, survey }` |
+| POST | `/rooms/:id/survey/status` | Submit the survey for review |
+| POST | `/rooms/:id/options` | Add an option, copied from the survey |
 | GET | `/options/:id` | Option with its design document |
 | PUT | `/options/:id/design` | Save `{ baseVersion, design }` |
 | POST | `/options/:id/status` | Move through the workflow |

@@ -70,7 +70,7 @@ export function validateDesign(design: RoomDesign, lookup: ProductLookup): Issue
         add("error", "unknown_product", `${obj.ref} uses a product that is not in the catalog`, [obj.id]);
       } else {
         const type = getObjectType(obj.objectType);
-        if (type && !type.categories.includes(product.category))
+        if (type && type.categories.length > 0 && !type.categories.includes(product.category))
           add(
             "warning",
             "category_mismatch",

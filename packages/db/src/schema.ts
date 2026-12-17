@@ -1,6 +1,6 @@
 import { relations } from "drizzle-orm";
 import { index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
-import type { DesignStatus, Product, ProductCategory, RoomDesign } from "@signal/core";
+import type { OptionStatus, Product, ProductCategory, RoomDesign, SurveyStatus } from "@signal/core";
 
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -41,15 +41,22 @@ export const rooms = pgTable(
     name: text("name").notNull(), // "Conference Room 4.02"
     code: text("code").notNull().default(""), // "CR-402"
     description: text("description").notNull().default(""),
+    /** The site survey drawn on mobile: sketch, areas, objects and media. */
+    survey: jsonb("survey").$type<RoomDesign>().notNull(),
+    surveyVersion: integer("survey_version").notNull().default(1),
+    surveyStatus: text("survey_status").$type<SurveyStatus>().notNull().default("surveying"),
+    surveyedBy: text("surveyed_by").notNull().default(""),
+    assignedTo: text("assigned_to").notNull().default(""),
+    surveySubmittedAt: timestamp("survey_submitted_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("rooms_project_idx").on(t.projectId)],
 );
 
 /**
- * One design option for a room ("Option A · Standard"). Holds the whole
- * survey + signal flow document as JSON with an optimistic-lock version,
- * so the offline mobile app can sync a document at a time.
+ * One design option for a room ("Option A · Standard"): a signal flow map
+ * derived from the room's survey. Documents are saved whole with an
+ * optimistic-lock version, so offline clients sync one document at a time.
  */
 export const roomOptions = pgTable(
   "room_options",
@@ -59,7 +66,7 @@ export const roomOptions = pgTable(
       .notNull()
       .references(() => rooms.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    status: text("status").$type<DesignStatus>().notNull().default("surveying"),
+    status: text("status").$type<OptionStatus>().notNull().default("mapping"),
     version: integer("version").notNull().default(1),
     design: jsonb("design").$type<RoomDesign>().notNull(),
     ...timestamps,

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SAMPLE_PRODUCTS, sampleDesign } from "@signal/core";
+import { SAMPLE_PRODUCTS, productLookup, sampleDesign, surveyOnly } from "@signal/core";
 import {
   ConflictError,
   InvalidTransitionError,
@@ -10,7 +10,11 @@ import {
   openDb,
   saveDesign,
   seed,
-  setStatus,
+  setOptionStatus,
+  setSurveyStatus,
+  getRoom,
+  saveSurvey,
+  createOption,
   DEMO_PROJECT_ID,
   type DbHandle,
 } from "../src";
@@ -31,12 +35,29 @@ describe("db", () => {
     expect(cables.every((p) => p.category === "cable")).toBe(true);
   });
 
-  it("returns the project tree without design bodies", async () => {
-    const tree = await getProjectTree(h.db, DEMO_PROJECT_ID);
+  it("returns the project tree as summaries", async () => {
+    const tree = await getProjectTree(h.db, DEMO_PROJECT_ID, productLookup(SAMPLE_PRODUCTS));
     expect(tree.rooms.map((r) => r.name)).toContain("Conference Room 4.02");
     const cr = tree.rooms.find((r) => r.id === "rm_cr402")!;
+    expect(cr).not.toHaveProperty("survey");
+    expect(cr.areaCount).toBe(4);
+    expect(cr.surveyStatus).toBe("submitted");
     expect(cr.options.map((o) => o.name)).toEqual(["Option A · Standard", "Option B · Premium"]);
     expect(cr.options[0]).not.toHaveProperty("design");
+    expect(cr.options[0]!.grandTotal!.amount).toBeGreaterThan(0);
+    expect(cr.options[1]!.connectionCount).toBe(0); // derived from the survey
+  });
+
+  it("saves the survey and derives new options from it", async () => {
+    const room = await getRoom(h.db, "rm_boardroom");
+    expect(room.survey.objects).toEqual([]);
+    const survey = surveyOnly(sampleDesign());
+    const saved = await saveSurvey(h.db, room.id, room.surveyVersion, survey);
+    expect(saved.surveyVersion).toBe(room.surveyVersion + 1);
+    await expect(saveSurvey(h.db, room.id, room.surveyVersion, survey)).rejects.toBeInstanceOf(ConflictError);
+    const opt = await createOption(h.db, { id: "opt_br_x", roomId: room.id, name: "Option X" });
+    expect(opt.status).toBe("mapping");
+    expect(opt.design.objects.map((o) => o.ref)).toEqual(survey.objects.map((o) => o.ref));
   });
 
   it("stores the design document and versions it", async () => {
@@ -57,9 +78,11 @@ describe("db", () => {
   });
 
   it("enforces workflow transitions", async () => {
-    await expect(setStatus(h.db, "opt_huddle_a", "approved")).rejects.toBeInstanceOf(InvalidTransitionError);
-    expect((await setStatus(h.db, "opt_huddle_a", "survey_submitted")).status).toBe("survey_submitted");
-    expect((await setStatus(h.db, "opt_huddle_a", "mapping")).status).toBe("mapping");
+    await expect(setOptionStatus(h.db, "opt_cr402_b", "approved")).rejects.toBeInstanceOf(InvalidTransitionError);
+    expect((await setOptionStatus(h.db, "opt_cr402_b", "bom_review")).status).toBe("bom_review");
+    expect((await setOptionStatus(h.db, "opt_cr402_b", "approved")).status).toBe("approved");
+    const room = await setSurveyStatus(h.db, "rm_huddle_21", "submitted");
+    expect(room.surveySubmittedAt).toBeInstanceOf(Date);
   });
 
   it("reports missing records", async () => {

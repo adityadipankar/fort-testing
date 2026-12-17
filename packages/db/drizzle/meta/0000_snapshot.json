@@ -1,5 +1,5 @@
 {
-  "id": "e22c59b7-4938-4503-a0cf-30caeb130185",
+  "id": "9e77d2a9-8e3e-4669-8ffa-5243beb26b70",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -178,7 +178,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'surveying'"
+          "default": "'mapping'"
         },
         "version": {
           "name": "version",
@@ -281,6 +281,46 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "survey": {
+          "name": "survey",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "survey_version": {
+          "name": "survey_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "survey_status": {
+          "name": "survey_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'surveying'"
+        },
+        "surveyed_by": {
+          "name": "surveyed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "assigned_to": {
+          "name": "assigned_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "survey_submitted_at": {
+          "name": "survey_submitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

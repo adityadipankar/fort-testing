@@ -4,14 +4,16 @@ import { z } from "zod";
  * Domain model shared by the survey app, the signal mapping web app and the API.
  *
  * Hierarchy:
- *   Project → Room → Option (e.g. "Option A · Standard") → RoomDesign
+ *   Project → Room (one survey) → Options (e.g. "Option A · Standard"), each a RoomDesign
  *   RoomDesign → Areas (wall / floor / ceiling …) → Objects (devices) → Ports
  *   Connections join an OUT port to an IN port and carry a cable.
  *   Racks hold objects in U slots; objects either sit in an area or in a rack.
  *
- * A RoomDesign is one document that the survey engineer starts on mobile
- * (sketch, areas, objects, media) and the engineering team completes on the
- * web (products, ports, connections, racks). The BOM is derived from it.
+ * The same RoomDesign shape is used twice:
+ *  - a room's survey: sketch, areas and objects (with media) drawn on mobile
+ *  - each option's design: a copy of the survey that engineering completes on
+ *    the web with products, ports, connections and racks. The BOM is derived
+ *    from an option's design.
  * IDs are client-generated strings so the mobile app can work offline.
  */
 
@@ -279,17 +281,16 @@ export type Comment = z.infer<typeof Comment>;
 // ---------------------------------------------------------------------------
 
 /**
- * Workflow of one room option:
- * surveying → survey_submitted (PDF review) → mapping → bom_review → approved
+ * Workflow. A room has one survey (sketch, areas, objects) drawn on site; it is
+ * submitted for review as a PDF. Engineering then derives one or more options
+ * (e.g. "Option A · Standard", "Option B · Premium") from the survey, each its
+ * own signal flow map and BOM: mapping → bom_review → approved.
  */
-export const DesignStatus = z.enum([
-  "surveying",
-  "survey_submitted",
-  "mapping",
-  "bom_review",
-  "approved",
-]);
-export type DesignStatus = z.infer<typeof DesignStatus>;
+export const SurveyStatus = z.enum(["surveying", "submitted"]);
+export type SurveyStatus = z.infer<typeof SurveyStatus>;
+
+export const OptionStatus = z.enum(["mapping", "bom_review", "approved"]);
+export type OptionStatus = z.infer<typeof OptionStatus>;
 
 export const RoomDesign = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION).default(SCHEMA_VERSION),
@@ -307,15 +308,18 @@ export function emptyDesign(): RoomDesign {
   return RoomDesign.parse({});
 }
 
-/** Allowed workflow moves. Engineering can send a design back a step. */
-export const STATUS_TRANSITIONS: Record<DesignStatus, DesignStatus[]> = {
-  surveying: ["survey_submitted"],
-  survey_submitted: ["surveying", "mapping"],
-  mapping: ["survey_submitted", "bom_review"],
+/** Allowed workflow moves. Each can also step back one stage. */
+export const SURVEY_TRANSITIONS: Record<SurveyStatus, SurveyStatus[]> = {
+  surveying: ["submitted"],
+  submitted: ["surveying"],
+};
+
+export const OPTION_TRANSITIONS: Record<OptionStatus, OptionStatus[]> = {
+  mapping: ["bom_review"],
   bom_review: ["mapping", "approved"],
   approved: ["bom_review"],
 };
 
-export function canTransition(from: DesignStatus, to: DesignStatus): boolean {
-  return STATUS_TRANSITIONS[from].includes(to);
+export function canTransition<S extends string>(table: Record<S, S[]>, from: S, to: S): boolean {
+  return table[from].includes(to);
 }

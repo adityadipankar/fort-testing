@@ -3,7 +3,8 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import {
-  DesignStatus,
+  OptionStatus,
+  SurveyStatus,
   OBJECT_TYPES,
   ProductCategory,
   RoomDesign,
@@ -21,10 +22,13 @@ import {
   createRoom,
   getOption,
   getProjectTree,
+  getRoom,
+  saveSurvey,
+  setOptionStatus,
+  setSurveyStatus,
   listProducts,
   listProjects,
   saveDesign,
-  setStatus,
   type Db,
 } from "@signal/db";
 
@@ -36,10 +40,18 @@ const ProjectInput = z.object({
   site: z.string().optional(),
   description: z.string().optional(),
 });
-const RoomInput = z.object({ name: z.string().min(1), code: z.string().optional(), description: z.string().optional() });
+const RoomInput = z.object({
+  name: z.string().min(1),
+  code: z.string().optional(),
+  description: z.string().optional(),
+  surveyedBy: z.string().optional(),
+  assignedTo: z.string().optional(),
+});
+const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign });
+const SurveyStatusInput = z.object({ status: SurveyStatus });
 const OptionInput = z.object({ name: z.string().min(1) });
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign });
-const StatusInput = z.object({ status: DesignStatus });
+const OptionStatusInput = z.object({ status: OptionStatus });
 
 async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown> } }, schema: T): Promise<z.infer<T>> {
   const raw = await c.req.json().catch(() => {
@@ -84,25 +96,39 @@ export function createApp(db: Db) {
     const input = await body(c, ProjectInput);
     return c.json(await createProject(db, { id: newId("prj"), ...input }), 201);
   });
-  app.get("/projects/:id", async (c) => c.json(await getProjectTree(db, c.req.param("id"))));
+  app.get("/projects/:id", async (c) =>
+    c.json(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))),
+  );
   app.post("/projects/:id/rooms", async (c) => {
     const input = await body(c, RoomInput);
     return c.json(await createRoom(db, { id: newId("rm"), projectId: c.req.param("id"), ...input }), 201);
   });
+  // Room survey (drawn on mobile)
+  app.get("/rooms/:id", async (c) => c.json(await getRoom(db, c.req.param("id"))));
+  app.put("/rooms/:id/survey", async (c) => {
+    const { baseVersion, survey } = await body(c, SaveSurveyInput);
+    return c.json(await saveSurvey(db, c.req.param("id"), baseVersion, survey));
+  });
+  app.post("/rooms/:id/survey/status", async (c) => {
+    const { status } = await body(c, SurveyStatusInput);
+    return c.json(await setSurveyStatus(db, c.req.param("id"), status));
+  });
+
+  // Options: signal flow maps derived from the survey
   app.post("/rooms/:id/options", async (c) => {
     const input = await body(c, OptionInput);
     return c.json(await createOption(db, { id: newId("opt"), roomId: c.req.param("id"), ...input }), 201);
   });
 
-  // Design documents
+  // Option design documents
   app.get("/options/:id", async (c) => c.json(await getOption(db, c.req.param("id"))));
   app.put("/options/:id/design", async (c) => {
     const { baseVersion, design } = await body(c, SaveDesignInput);
     return c.json(await saveDesign(db, c.req.param("id"), baseVersion, design));
   });
   app.post("/options/:id/status", async (c) => {
-    const { status } = await body(c, StatusInput);
-    return c.json(await setStatus(db, c.req.param("id"), status));
+    const { status } = await body(c, OptionStatusInput);
+    return c.json(await setOptionStatus(db, c.req.param("id"), status));
   });
 
   // Derived views

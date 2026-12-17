@@ -1,11 +1,18 @@
 import { and, asc, eq } from "drizzle-orm";
 import {
+  OPTION_TRANSITIONS,
   RoomDesign,
+  SURVEY_TRANSITIONS,
   canTransition,
+  deriveOptionDesign,
   emptyDesign,
-  type DesignStatus,
+  generateBom,
+  type Money,
+  type OptionStatus,
   type Product,
   type ProductCategory,
+  type ProductLookup,
+  type SurveyStatus,
 } from "@signal/core";
 import type { Db } from "./client";
 import { products, projects, roomOptions, rooms } from "./schema";
@@ -61,31 +68,44 @@ export async function listProjects(db: Db): Promise<ProjectRow[]> {
   return db.select().from(projects).orderBy(asc(projects.name));
 }
 
+export type RoomSummary = Omit<RoomRow, "survey"> & {
+  areaCount: number;
+  objectCount: number;
+  options: OptionSummary[];
+};
+export type OptionSummary = Omit<RoomOptionRow, "design"> & {
+  objectCount: number;
+  connectionCount: number;
+  /** BOM grand total, when a catalog lookup is given and the currency is uniform. */
+  grandTotal: Money | null;
+};
 export interface ProjectTree extends ProjectRow {
-  rooms: (RoomRow & { options: RoomOptionSummary[] })[];
+  rooms: RoomSummary[];
 }
 
-/** A project with its rooms and option summaries (without the design documents). */
-export async function getProjectTree(db: Db, id: string): Promise<ProjectTree> {
+/** A project with its rooms and options, as summaries (no documents). */
+export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup): Promise<ProjectTree> {
   const [project] = await db.select().from(projects).where(eq(projects.id, id));
   if (!project) throw new NotFoundError(`Project ${id} not found`);
   const roomRows = await db.select().from(rooms).where(eq(rooms.projectId, id)).orderBy(asc(rooms.name));
   const result: ProjectTree = { ...project, rooms: [] };
-  for (const room of roomRows) {
-    const options = await db
-      .select({
-        id: roomOptions.id,
-        roomId: roomOptions.roomId,
-        name: roomOptions.name,
-        status: roomOptions.status,
-        version: roomOptions.version,
-        createdAt: roomOptions.createdAt,
-        updatedAt: roomOptions.updatedAt,
-      })
+  for (const { survey, ...room } of roomRows) {
+    const optionRows = await db
+      .select()
       .from(roomOptions)
       .where(eq(roomOptions.roomId, room.id))
       .orderBy(asc(roomOptions.name));
-    result.rooms.push({ ...room, options });
+    result.rooms.push({
+      ...room,
+      areaCount: survey.areas.length,
+      objectCount: survey.objects.length,
+      options: optionRows.map(({ design, ...o }) => ({
+        ...o,
+        objectCount: design.objects.length,
+        connectionCount: design.connections.length,
+        grandTotal: lookup ? generateBom(design, lookup).grandTotal : null,
+      })),
+    });
   }
   return result;
 }
@@ -94,24 +114,68 @@ export async function getProjectTree(db: Db, id: string): Promise<ProjectTree> {
 
 export async function createRoom(
   db: Db,
-  input: { id: string; projectId: string; name: string; code?: string; description?: string },
+  input: {
+    id: string;
+    projectId: string;
+    name: string;
+    code?: string;
+    description?: string;
+    surveyedBy?: string;
+    assignedTo?: string;
+    survey?: RoomDesign;
+  },
 ): Promise<RoomRow> {
   const [project] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, input.projectId));
   if (!project) throw new NotFoundError(`Project ${input.projectId} not found`);
-  const [row] = await db.insert(rooms).values(input).returning();
+  const [row] = await db
+    .insert(rooms)
+    .values({ ...input, survey: RoomDesign.parse(input.survey ?? emptyDesign()) })
+    .returning();
   return row!;
 }
 
+export async function getRoom(db: Db, id: string): Promise<RoomRow> {
+  const [row] = await db.select().from(rooms).where(eq(rooms.id, id));
+  if (!row) throw new NotFoundError(`Room ${id} not found`);
+  return row;
+}
+
+/** Save the room's survey (whole document, optimistic lock on `surveyVersion`). */
+export async function saveSurvey(db: Db, id: string, baseVersion: number, survey: RoomDesign): Promise<RoomRow> {
+  const parsed = RoomDesign.parse(survey);
+  const [row] = await db
+    .update(rooms)
+    .set({ survey: parsed, surveyVersion: baseVersion + 1, updatedAt: new Date() })
+    .where(and(eq(rooms.id, id), eq(rooms.surveyVersion, baseVersion)))
+    .returning();
+  if (row) return row;
+  const current = await getRoom(db, id);
+  throw new ConflictError(`Survey for ${id} is at version ${current.surveyVersion}, not ${baseVersion}`, current.surveyVersion);
+}
+
+export async function setSurveyStatus(db: Db, id: string, to: SurveyStatus): Promise<RoomRow> {
+  const current = await getRoom(db, id);
+  if (current.surveyStatus === to) return current;
+  if (!canTransition(SURVEY_TRANSITIONS, current.surveyStatus, to))
+    throw new InvalidTransitionError(`Cannot move survey from ${current.surveyStatus} to ${to}`);
+  const [row] = await db
+    .update(rooms)
+    .set({ surveyStatus: to, surveySubmittedAt: to === "submitted" ? new Date() : null, updatedAt: new Date() })
+    .where(eq(rooms.id, id))
+    .returning();
+  return row!;
+}
+
+// ---------------------------------------------------------------- options
+
+/** Create an option. Its design starts as a copy of the room's survey unless one is given. */
 export async function createOption(
   db: Db,
-  input: { id: string; roomId: string; name: string; design?: RoomDesign; status?: DesignStatus },
+  input: { id: string; roomId: string; name: string; design?: RoomDesign; status?: OptionStatus },
 ): Promise<RoomOptionRow> {
-  const [room] = await db.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, input.roomId));
-  if (!room) throw new NotFoundError(`Room ${input.roomId} not found`);
-  const [row] = await db
-    .insert(roomOptions)
-    .values({ ...input, design: RoomDesign.parse(input.design ?? emptyDesign()) })
-    .returning();
+  const room = await getRoom(db, input.roomId);
+  const design = RoomDesign.parse(input.design ?? deriveOptionDesign(room.survey));
+  const [row] = await db.insert(roomOptions).values({ ...input, design }).returning();
   return row!;
 }
 
@@ -143,11 +207,11 @@ export async function saveDesign(
   throw new ConflictError(`Option ${id} is at version ${current.version}, not ${baseVersion}`, current.version);
 }
 
-export async function setStatus(db: Db, id: string, to: DesignStatus): Promise<RoomOptionRow> {
+export async function setOptionStatus(db: Db, id: string, to: OptionStatus): Promise<RoomOptionRow> {
   const current = await getOption(db, id);
   if (current.status === to) return current;
-  if (!canTransition(current.status, to))
-    throw new InvalidTransitionError(`Cannot move from ${current.status} to ${to}`);
+  if (!canTransition(OPTION_TRANSITIONS, current.status, to))
+    throw new InvalidTransitionError(`Cannot move option from ${current.status} to ${to}`);
   const [row] = await db
     .update(roomOptions)
     .set({ status: to, updatedAt: new Date() })
