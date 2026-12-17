@@ -113,8 +113,16 @@ const semanticRefs = {
   "map-cable-label": ["primary.900", "primary.200"],
   "map-cable-label-bg": ["primary.100", "primary.950"],
   "map-cable-missing": ["warning.500", "warning.400"],
+  // Equipment rack (Figma "Equipment Rack" component). Pinned to the Figma
+  // primitives so the rack keeps its look if the general surfaces change.
+  "map-rack-bg": ["neutral.50", "neutral.900"],
   "map-rack-body": ["neutral.200", "neutral.850"],
-  "map-rack-used": ["info.600", "info.400"],
+  "map-rack-line": ["neutral.250", "neutral.750"],
+  "map-rack-fill": ["neutral.200", "neutral.800"],
+  "map-rack-card-border": ["neutral.200", "neutral.700"],
+  "map-rack-free": ["info.600", "info.400"],
+  "map-port-made": ["success.600", "success.400"],
+  "map-port-open": ["neutral.300", "neutral.700"],
 } as const satisfies Record<string, readonly [Ref, Ref]>;
 
 export type ColorToken = keyof typeof semanticRefs;
@@ -185,8 +193,14 @@ export const size = {
   "modal-w": 720,
   // Signal flow map (unscaled px)
   "map-card-w": 208,
-  "map-rack-w": 256,
-  "map-u": 28,
+  "map-rack-w": 300,
+  "map-rack-radius": 6,
+  "map-u": 34,
+  "map-u-band": 26,
+  "map-dot": 8,
+  "map-glyph": 7,
+  "icon-2xs": 11,
+  "icon-3xs": 10,
 } as const;
 export type SizeToken = keyof typeof size;
 
@@ -229,6 +243,16 @@ export const elevation = {
   2: "0 0 12px rgb(173 188 198 / 0.6)",
 } as const;
 
+/** Letter spacing of the small type styles in Figma, as a share of the size (code only). */
+export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em" } as const;
+
+/** Small shadows of the signal flow map, from the Figma rack component (code only). */
+export const mapShadow = {
+  card: "0 1px 3px rgb(33 43 41 / 0.06)",
+  chip: "0 1px 2px rgb(33 43 41 / 0.05)",
+  inset: "inset 0 1px 2px rgb(19 28 25 / 0.05)",
+} as const;
+
 export const motion = { fast: "120ms", normal: "200ms" } as const;
 
 // ---------------------------------------------------------------- CSS vars
@@ -253,6 +277,8 @@ export function tokensCss(): string {
       [`text-${k}-line`, px(t.lineHeight)],
     ] as [string, string][]),
     ...Object.entries(letterSpacing).map(([k, v]) => [`tracking-${k}`, v] as [string, string]),
+    ...Object.entries(tracking).map(([k, v]) => [`tracking-${k}`, v] as [string, string]),
+    ...Object.entries(mapShadow).map(([k, v]) => [`shadow-map-${k}`, v] as [string, string]),
     ...Object.entries(elevation).map(([k, v]) => [`elevation-${k}`, v] as [string, string]),
     ...Object.entries(overlay).map(([k, v]) => [`overlay-${k}`, v] as [string, string]),
     ...Object.entries(motion).map(([k, v]) => [`motion-${k}`, v] as [string, string]),
