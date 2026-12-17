@@ -190,6 +190,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Browser clients. Cookies are SameSite=Lax and CORS sends no credentials, so
   // other sites can't use a browser's session; the mobile app sends a Bearer token.
   app.use("*", cors());
+  // Every answer depends on who is signed in: never let a browser or CDN keep a copy.
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("Cache-Control", "private, no-store");
+  });
   const allowAttempt = limiter(10, 15 * 60 * 1000);
   const allowEmail = limiter(3, 15 * 60 * 1000);
   const mailer = opts.mailer ?? mailerFromEnv();

@@ -75,3 +75,11 @@ describe("project cover images", () => {
     expect((await req("POST", `/projects/${a.id}/cover/upload`, b.token, { contentType: "image/png" })).status).toBe(404);
   });
 });
+
+describe("caching", () => {
+  it("tells browsers and CDNs not to keep any answer", async () => {
+    const { token } = await teamWithProject("cache@acme.test");
+    for (const res of [await req("GET", "/projects", token), await app.request("/projects"), await app.request("/auth/providers")])
+      expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+});

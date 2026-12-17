@@ -4,6 +4,7 @@ import { sketchSvg } from "@signal/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, type CanvasControls } from "../editor/Canvas";
 import { api } from "../api";
+import { onAccountChange } from "../session";
 
 /*
  * Drawing-sheet thumbnails for the project gallery: each card is a small sheet
@@ -140,6 +141,7 @@ export function FlowThumb({ optionId, version, title, sub, sheet }: { optionId: 
 }
 
 const surveys = new Map<string, Promise<RoomDesign>>();
+onAccountChange(() => (designs.clear(), surveys.clear()));
 function useRoomSurvey(id: string, stamp: string): RoomDesign | null {
   const key = `${id}@${stamp}`;
   const [survey, setSurvey] = useState<{ key: string; d: RoomDesign } | null>(null);
