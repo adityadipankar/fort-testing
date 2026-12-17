@@ -1,7 +1,11 @@
 // Builds the demo site for Vercel using the Build Output API (.vercel/output):
 //  - static/: the mapping + BOM web app at /, and the mobile survey app's web
 //    build under /survey; both talk to the API at /api
-//  - functions/api.func: the API bundled into one file, plus DB migrations
+//  - static/_survey-host: the survey app again, built for its own host
+//    (SURVEY_HOST, e.g. survey.rigg.design) where it is served at /
+//  - functions/api.func: the API bundled into one file, plus DB migrations.
+//    With API_ORIGIN set (e.g. https://api.rigg.design), /api is proxied to that
+//    server instead, so browsers keep one origin and first-party cookies.
 import { execSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -9,6 +13,8 @@ import { dirname, join } from "node:path";
 import { build } from "esbuild";
 
 const out = ".vercel/output";
+const apiOrigin = process.env.API_ORIGIN?.replace(/\/+$/, "");
+const surveyHost = process.env.SURVEY_HOST;
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
@@ -22,6 +28,13 @@ execSync(`npx expo export --platform web --output-dir ../../${out}/static/survey
   stdio: "inherit",
   env: { ...process.env, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "/survey" },
 });
+if (surveyHost) {
+  execSync(`npx expo export --platform web --output-dir ../../${out}/static/_survey-host`, {
+    cwd: "apps/mobile",
+    stdio: "inherit",
+    env: { ...process.env, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "" },
+  });
+}
 
 const fn = `${out}/functions/api.func`;
 await build({
@@ -48,8 +61,14 @@ writeFileSync(
     {
       version: 3,
       routes: [
-        { src: "^/api/?(.*)$", dest: "/api?__path=$1" },
+        apiOrigin ? { src: "^/api/?(.*)$", dest: `${apiOrigin}/$1` } : { src: "^/api/?(.*)$", dest: "/api?__path=$1" },
+        ...(surveyHost
+          ? [
+              { src: "^/(?!api(?:/|$))(.*)$", has: [{ type: "host", value: surveyHost }], dest: "/_survey-host/$1", continue: true },
+            ]
+          : []),
         { handle: "filesystem" },
+        ...(surveyHost ? [{ src: "/(.*)", has: [{ type: "host", value: surveyHost }], dest: "/_survey-host/index.html" }] : []),
         { src: "^/survey(/.*)?$", dest: "/survey/index.html" },
         { src: "/(.*)", dest: "/index.html" },
       ],

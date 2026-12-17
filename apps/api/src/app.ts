@@ -232,7 +232,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // callback hands back a one-time code that /auth/google/exchange swaps for
   // a session token, given the matching verifier.
   const google = opts.google ?? googleFromEnv();
+  // PUBLIC_API_URL (e.g. https://app.rigg.design/api) fixes the public address
+  // when the API sits behind a proxy that hides the original host.
+  const publicApiUrl = process.env.PUBLIC_API_URL ? new URL(process.env.PUBLIC_API_URL) : null;
   const publicBase = (c: Context) => {
+    if (publicApiUrl) return { origin: publicApiUrl.origin, prefix: publicApiUrl.pathname.replace(/\/+$/, "") };
     const u = new URL(c.req.url);
     const proto = c.req.header("x-forwarded-proto") ?? u.protocol.replace(":", "");
     const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? u.host;
