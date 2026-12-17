@@ -1,5 +1,5 @@
 /**
- * Signal Mapping design tokens: the one source of truth for colour, type,
+ * RiggStudio design tokens: the one source of truth for colour, type,
  * spacing, radii, sizes and elevation in every app.
  *
  * Values come from the Figma file's variables and styles ("Color Primitives",

@@ -18,7 +18,7 @@ export function ProjectsPage() {
           <Icon name="flow" />
         </span>
         <div>
-          <h1 className="text-h3">Signal Mapping</h1>
+          <h1 className="text-h3">RiggStudio</h1>
           <div className="muted">Projects surveyed on site, ready for mapping and BOM.</div>
         </div>
         <span className="grow" />

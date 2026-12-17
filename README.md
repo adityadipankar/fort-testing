@@ -1,4 +1,4 @@
-# Signal Mapping Software
+# RiggStudio
 
 Tools for AV engineering teams: survey a site on a phone, turn the survey into a
 signal flow map on the web, and generate the bill of materials from the map.
@@ -15,9 +15,9 @@ Site survey (mobile, offline)  →  Survey PDF review  →  Signal flow map (web
 | `packages/db` | Postgres schema (Drizzle), migrations, repository functions and seed data. Runs on Neon/Postgres in production and on embedded PGlite locally and in tests. |
 | `apps/api` | HTTP API (Hono) used by both apps. |
 | `packages/client` | Typed API client and the three-way design merge, shared by the web and mobile apps. |
-| `apps/web` | Signal mapping + BOM web app (Vite + React): project gallery, flowmap editor with layers, object cards, ports, cables and racks, BOM table with CSV export, and the mapping → BOM review → approved flow. |
+| `apps/web` | RiggStudio, the signal mapping + BOM web app (Vite + React): project gallery, flowmap editor with layers, object cards, ports, cables and racks, BOM table with CSV export, and the mapping → BOM review → approved flow. |
 | `packages/report` | Survey report (HTML for print/PDF) with plan drawings, shared by the mobile app and the web app. |
-| `apps/mobile` | Site survey app (Expo) for iPhone and Android, offline first: sketch areas, place objects with photos, audio and video, submit the survey, share the PDF, view option flowmaps, BOMs and comments. |
+| `apps/mobile` | Rigg Survey, the site survey app (Expo) for iPhone and Android, offline first: sketch areas, place objects with photos, audio and video, submit the survey, share the PDF, view option flowmaps, BOMs and comments. |
 
 ## Data model
 
