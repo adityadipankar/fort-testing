@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import {
@@ -12,8 +14,38 @@ import {
   generateBom,
   productLookup,
   validateDesign,
+  checkPassword,
+  PASSWORD_MAX,
 } from "@signal/core";
+import { hibpBreached, type BreachCheck } from "./breach";
+import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import {
+  AuthError,
+  ForbiddenError,
+  acceptInvite,
+  createInvite,
+  createLoginCode,
+  googleAccount,
+  openSession,
+  redeemLoginCode,
+  describeInvite,
+  getSession,
+  listInvites,
+  listMembers,
+  logIn,
+  logOut,
+  removeMember,
+  renameTeam,
+  revokeInvite,
+  seedSampleProject,
+  setMemberRole,
+  signUp,
+  switchTeam,
+  teamOfOption,
+  teamOfProject,
+  teamOfRoom,
+  type SessionInfo,
+  type SignedIn,
   ConflictError,
   InvalidTransitionError,
   NotFoundError,
@@ -34,13 +66,18 @@ import {
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
+/** Clients may supply their own ids (the mobile app creates records offline). */
+const ClientId = z.string().regex(/^[A-Za-z0-9_-]{6,64}$/).optional();
+
 const ProjectInput = z.object({
+  id: ClientId,
   name: z.string().min(1),
   client: z.string().optional(),
   site: z.string().optional(),
   description: z.string().optional(),
 });
 const RoomInput = z.object({
+  id: ClientId,
   name: z.string().min(1),
   code: z.string().optional(),
   description: z.string().optional(),
@@ -49,9 +86,47 @@ const RoomInput = z.object({
 });
 const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
-const OptionInput = z.object({ name: z.string().min(1) });
+const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign });
 const OptionStatusInput = z.object({ status: OptionStatus });
+
+const Email = z.string().trim().email().max(254);
+const Password = z.string().min(1, "Enter a password").max(PASSWORD_MAX, `Use at most ${PASSWORD_MAX} characters`);
+const Role = z.enum(["owner", "admin", "member"]);
+/** `client: "app"` asks for the session token in the body (mobile); browsers get an httpOnly cookie instead. */
+const SignUpInput = z.object({
+  email: Email,
+  password: Password,
+  name: z.string().trim().min(1).max(100),
+  teamName: z.string().trim().max(100).optional(),
+  inviteCode: z.string().max(200).optional(),
+  client: z.literal("app").optional(),
+});
+const LogInInput = z.object({ email: Email, password: z.string().min(1).max(200), client: z.literal("app").optional() });
+const SwitchTeamInput = z.object({ teamId: z.string().min(1) });
+const InviteInput = z.object({ role: Role.default("member"), email: z.union([Email, z.literal("")]).optional() });
+const RoleInput = z.object({ role: Role });
+const TeamInput = z.object({ name: z.string().trim().min(1).max(100) });
+
+export const SESSION_COOKIE = "signal_session";
+
+type Env = { Variables: { session: SessionInfo; token: string } };
+
+/** A small fixed-window limiter for sign-in attempts (per instance; good enough to slow guessing). */
+function limiter(max: number, windowMs: number) {
+  const hits = new Map<string, { n: number; until: number }>();
+  return (key: string) => {
+    const now = Date.now();
+    if (hits.size > 10_000) for (const [k, v] of hits) if (v.until < now) hits.delete(k);
+    const h = hits.get(key);
+    if (!h || h.until < now) {
+      hits.set(key, { n: 1, until: now + windowMs });
+      return true;
+    }
+    h.n++;
+    return h.n <= max;
+  };
+}
 
 async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown> } }, schema: T): Promise<z.infer<T>> {
   const raw = await c.req.json().catch(() => {
@@ -62,12 +137,36 @@ async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown
   return parsed.data;
 }
 
+export interface AppOptions {
+  /** Give each new team a copy of the sample project (default true). */
+  sampleProject?: boolean;
+  /**
+   * Reject sign-up passwords found in known breaches. Defaults to the Have I
+   * Been Pwned range API; off under tests or with PASSWORD_BREACH_CHECK=off.
+   */
+  breachCheck?: BreachCheck | false;
+  /** Sign in with Google. Defaults to GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET; off when unset. */
+  google?: GoogleConfig | false;
+}
+
+const GOOGLE_COOKIE = "signal_google";
+/** Where a Google sign-in for the mobile app may hand its code back to. */
+const APP_SCHEMES = ["sitesurvey:", "riggsurvey:", "exp:", "exps:"];
+const GoogleExchangeInput = z.object({ code: z.string().min(1).max(200), verifier: z.string().min(43).max(128) });
+
 /**
- * HTTP API for the survey app and the signal mapping web app.
- * Authentication is not wired yet; it is added before anything is deployed.
+ * HTTP API for the survey app and the signal mapping web app. Everything
+ * except /health and /auth/* needs a signed-in session, and data is scoped
+ * to the session's team.
  */
-export function createApp(db: Db) {
-  const app = new Hono();
+export function createApp(db: Db, opts: AppOptions = {}) {
+  const app = new Hono<Env>();
+  // Browser clients. Cookies are SameSite=Lax and CORS sends no credentials, so
+  // other sites can't use a browser's session; the mobile app sends a Bearer token.
+  app.use("*", cors());
+  const allowAttempt = limiter(10, 15 * 60 * 1000);
+  const breached =
+    opts.breachCheck ?? (process.env.VITEST || process.env.PASSWORD_BREACH_CHECK === "off" ? false : hibpBreached);
 
   app.onError((err, c) => {
     if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);
@@ -75,11 +174,251 @@ export function createApp(db: Db) {
     if (err instanceof ConflictError)
       return c.json({ error: err.message, currentVersion: err.currentVersion }, 409);
     if (err instanceof InvalidTransitionError) return c.json({ error: err.message }, 422);
+    if (err instanceof AuthError) return c.json({ error: err.message }, 401);
+    if (err instanceof ForbiddenError) return c.json({ error: err.message }, 403);
+    // Unique violation, e.g. a client retrying a create with the same id.
+    const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
+    if (code === "23505") return c.json({ error: "Already exists" }, 409);
     console.error(err);
     return c.json({ error: "Internal error" }, 500);
   });
 
   app.get("/health", (c) => c.json({ ok: true }));
+
+  // ------------------------------------------------------------------ auth
+  const tokenOf = (c: Context) => {
+    const h = c.req.header("Authorization");
+    if (h?.startsWith("Bearer ")) return h.slice(7).trim();
+    return getCookie(c, SESSION_COOKIE) ?? "";
+  };
+  const clientKey = (c: Context, email: string) =>
+    `${c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? "local"}|${email.toLowerCase()}`;
+  const setSessionCookie = (c: Context, s: SignedIn) =>
+    setCookie(c, SESSION_COOKIE, s.token, {
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https",
+      path: "/",
+      expires: s.expiresAt,
+    });
+  const signedIn = async (c: Context, s: SignedIn, wantsToken: boolean) => {
+    setSessionCookie(c, s);
+    const session = await getSession(db, s.token);
+    return c.json({ session, ...(wantsToken ? { token: s.token } : {}) }, 200);
+  };
+
+  app.post("/auth/signup", async (c) => {
+    const input = await body(c, SignUpInput);
+    if (!allowAttempt(clientKey(c, input.email))) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    const check = checkPassword(input.password, { email: input.email, name: input.name, teamName: input.teamName });
+    if (!check.ok) throw new HTTPException(400, { message: check.problems[0] });
+    if (breached && (await breached(input.password)))
+      throw new HTTPException(400, {
+        message: "This password has appeared in a known data breach. Choose a different one.",
+      });
+    const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
+    if (s.newTeam && opts.sampleProject !== false)
+      await seedSampleProject(db, { teamId: s.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    return signedIn(c, s, input.client === "app");
+  });
+  app.post("/auth/login", async (c) => {
+    const input = await body(c, LogInInput);
+    if (!allowAttempt(clientKey(c, input.email))) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    return signedIn(c, await logIn(db, input.email, input.password, c.req.header("User-Agent")), input.client === "app");
+  });
+  // Sign in with Google. Web: /auth/google → Google → /auth/google/callback
+  // sets the session cookie and returns to the app. Mobile app: it passes
+  // `client=app`, a `return` URL (its own scheme) and a PKCE `challenge`; the
+  // callback hands back a one-time code that /auth/google/exchange swaps for
+  // a session token, given the matching verifier.
+  const google = opts.google ?? googleFromEnv();
+  const publicBase = (c: Context) => {
+    const u = new URL(c.req.url);
+    const proto = c.req.header("x-forwarded-proto") ?? u.protocol.replace(":", "");
+    const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? u.host;
+    return { origin: `${proto}://${host}`, prefix: c.req.header("x-api-prefix") ?? "" };
+  };
+  const callbackUrl = (c: Context) => {
+    if (google && google.redirectUri) return google.redirectUri;
+    const { origin, prefix } = publicBase(c);
+    return `${origin}${prefix}/auth/google/callback`;
+  };
+  const allowedReturn = (c: Context, ret: string) => {
+    try {
+      const u = new URL(ret);
+      if (APP_SCHEMES.includes(u.protocol)) return true;
+      return (u.protocol === "https:" || u.protocol === "http:") && u.origin === publicBase(c).origin;
+    } catch {
+      return false;
+    }
+  };
+  const withParams = (url: string, params: Record<string, string>) => {
+    const u = new URL(url);
+    for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+    return u.toString();
+  };
+  type GoogleState = { state: string; nonce: string; verifier: string; invite?: string; ret?: string; challenge?: string };
+
+  app.get("/auth/providers", (c) => c.json({ google: !!google }));
+
+  app.get("/auth/google", (c) => {
+    if (!google) throw new HTTPException(404, { message: "Sign in with Google isn't set up on this server." });
+    const app_ = c.req.query("client") === "app";
+    const ret = c.req.query("return");
+    const challenge = c.req.query("challenge");
+    if (app_ && (!ret || !allowedReturn(c, ret) || !challenge || challenge.length < 43))
+      throw new HTTPException(400, { message: "Missing or invalid return address" });
+    const st: GoogleState = {
+      state: randomToken(),
+      nonce: randomToken(),
+      verifier: randomToken(),
+      invite: c.req.query("invite")?.slice(0, 200) || undefined,
+      ...(app_ ? { ret, challenge } : {}),
+    };
+    setCookie(c, GOOGLE_COOKIE, Buffer.from(JSON.stringify(st)).toString("base64url"), {
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: publicBase(c).origin.startsWith("https:"),
+      path: "/",
+      maxAge: 600,
+    });
+    return c.redirect(authorizeUrl(google, { redirectUri: callbackUrl(c), state: st.state, nonce: st.nonce, verifier: st.verifier }));
+  });
+
+  app.get("/auth/google/callback", async (c) => {
+    if (!google) throw new HTTPException(404, { message: "Sign in with Google isn't set up on this server." });
+    let st: GoogleState | null = null;
+    try {
+      st = JSON.parse(Buffer.from(getCookie(c, GOOGLE_COOKIE) ?? "", "base64url").toString("utf8")) as GoogleState;
+    } catch {
+      st = null;
+    }
+    deleteCookie(c, GOOGLE_COOKIE, { path: "/" });
+    const webHome = `${publicBase(c).origin}/`;
+    const fail = (message: string) =>
+      c.redirect(withParams(st?.ret && allowedReturn(c, st.ret) ? st.ret : webHome, { auth_error: message }));
+
+    const code = c.req.query("code");
+    if (!st || !st.state || c.req.query("state") !== st.state) return fail("Google sign-in expired. Try again.");
+    if (c.req.query("error") || !code) return fail("Google sign-in was cancelled.");
+    let profile;
+    try {
+      profile = await finishSignIn(google, { code, verifier: st.verifier, redirectUri: callbackUrl(c), nonce: st.nonce });
+    } catch (e) {
+      console.error("google sign-in", e);
+      return fail("Couldn't sign in with Google. Try again.");
+    }
+    let account;
+    try {
+      account = await googleAccount(db, profile, st.invite);
+    } catch (e) {
+      if (e instanceof AuthError) return fail(e.message);
+      throw e;
+    }
+    if (account.newTeam && opts.sampleProject !== false)
+      await seedSampleProject(db, { teamId: account.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    if (st.ret && st.challenge) {
+      if (!allowedReturn(c, st.ret)) return fail("Missing or invalid return address");
+      return c.redirect(withParams(st.ret, { google_code: await createLoginCode(db, account, st.challenge) }));
+    }
+    setSessionCookie(c, await openSession(db, account, c.req.header("User-Agent")));
+    return c.redirect(webHome);
+  });
+
+  app.post("/auth/google/exchange", async (c) => {
+    const input = await body(c, GoogleExchangeInput);
+    return signedIn(c, await redeemLoginCode(db, input.code, input.verifier, c.req.header("User-Agent")), true);
+  });
+  app.post("/auth/logout", async (c) => {
+    const t = tokenOf(c);
+    if (t) await logOut(db, t);
+    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    return c.json({ ok: true });
+  });
+  app.get("/auth/invites/:code", async (c) => {
+    const info = await describeInvite(db, c.req.param("code"));
+    if (!info) return c.json({ error: "This invite link is invalid or has expired." }, 404);
+    return c.json(info);
+  });
+
+  // Everything below needs a session.
+  app.use("*", async (c, next) => {
+    const t = tokenOf(c);
+    const session = t ? await getSession(db, t) : null;
+    if (!session) return c.json({ error: "Please log in." }, 401);
+    c.set("session", session);
+    c.set("token", t);
+    await next();
+  });
+  const isAdmin = (c: Context<Env>) => c.var.session.role !== "member";
+  const requireAdmin = (c: Context<Env>) => {
+    if (!isAdmin(c)) throw new ForbiddenError("Only team owners and admins can do that.");
+  };
+  // Records of other teams look the same as missing ones.
+  const own = async (c: Context<Env>, team: Promise<string | null>, what: string) => {
+    if ((await team) !== c.var.session.team.id) throw new NotFoundError(`${what} not found`);
+  };
+  app.use("/projects/:id/*", async (c, next) => (await own(c, teamOfProject(db, c.req.param("id")!), "Project"), next()));
+  app.use("/projects/:id", async (c, next) => (await own(c, teamOfProject(db, c.req.param("id")!), "Project"), next()));
+  app.use("/rooms/:id/*", async (c, next) => (await own(c, teamOfRoom(db, c.req.param("id")!), "Room"), next()));
+  app.use("/rooms/:id", async (c, next) => (await own(c, teamOfRoom(db, c.req.param("id")!), "Room"), next()));
+  app.use("/options/:id/*", async (c, next) => (await own(c, teamOfOption(db, c.req.param("id")!), "Option"), next()));
+  app.use("/options/:id", async (c, next) => (await own(c, teamOfOption(db, c.req.param("id")!), "Option"), next()));
+
+  app.get("/auth/me", (c) => c.json(c.var.session));
+  app.post("/auth/team", async (c) => {
+    const { teamId } = await body(c, SwitchTeamInput);
+    await switchTeam(db, c.var.token, c.var.session.user.id, teamId);
+    return c.json(await getSession(db, c.var.token));
+  });
+  app.post("/auth/invites/:code/accept", async (c) => {
+    await acceptInvite(db, c.var.token, c.var.session.user.id, c.req.param("code"));
+    return c.json(await getSession(db, c.var.token));
+  });
+
+  // ------------------------------------------------------------------ team
+  app.get("/team", async (c) => {
+    const teamId = c.var.session.team.id;
+    return c.json({
+      team: c.var.session.team,
+      role: c.var.session.role,
+      members: await listMembers(db, teamId),
+      invites: isAdmin(c) ? await listInvites(db, teamId) : [],
+    });
+  });
+  app.patch("/team", async (c) => {
+    requireAdmin(c);
+    const { name } = await body(c, TeamInput);
+    return c.json(await renameTeam(db, c.var.session.team.id, name));
+  });
+  app.post("/team/invites", async (c) => {
+    requireAdmin(c);
+    const input = await body(c, InviteInput);
+    if (input.role === "owner" && c.var.session.role !== "owner") throw new ForbiddenError("Only owners can invite owners.");
+    return c.json(await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, email: input.email || undefined }), 201);
+  });
+  app.delete("/team/invites/:id", async (c) => {
+    requireAdmin(c);
+    await revokeInvite(db, c.var.session.team.id, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.patch("/team/members/:userId", async (c) => {
+    if (c.var.session.role !== "owner") throw new ForbiddenError("Only team owners can change roles.");
+    const { role } = await body(c, RoleInput);
+    return c.json(await setMemberRole(db, c.var.session.team.id, c.req.param("userId"), role));
+  });
+  app.delete("/team/members/:userId", async (c) => {
+    const target = c.req.param("userId");
+    // Anyone can leave; owners and admins can remove others (only owners can remove an owner).
+    if (target !== c.var.session.user.id) {
+      requireAdmin(c);
+      const members = await listMembers(db, c.var.session.team.id);
+      if (members.find((m) => m.id === target)?.role === "owner" && c.var.session.role !== "owner")
+        throw new ForbiddenError("Only owners can remove an owner.");
+    }
+    await removeMember(db, c.var.session.team.id, target);
+    return c.json({ ok: true });
+  });
 
   // Catalog
   app.get("/catalog/object-types", (c) => c.json(OBJECT_TYPES));
@@ -91,17 +430,17 @@ export function createApp(db: Db) {
   });
 
   // Projects, rooms, options
-  app.get("/projects", async (c) => c.json(await listProjects(db)));
+  app.get("/projects", async (c) => c.json(await listProjects(db, c.var.session.team.id)));
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
-    return c.json(await createProject(db, { id: newId("prj"), ...input }), 201);
+    return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id }), 201);
   });
   app.get("/projects/:id", async (c) =>
     c.json(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))),
   );
   app.post("/projects/:id/rooms", async (c) => {
     const input = await body(c, RoomInput);
-    return c.json(await createRoom(db, { id: newId("rm"), projectId: c.req.param("id"), ...input }), 201);
+    return c.json(await createRoom(db, { ...input, id: input.id ?? newId("rm"), projectId: c.req.param("id") }), 201);
   });
   // Room survey (drawn on mobile)
   app.get("/rooms/:id", async (c) => c.json(await getRoom(db, c.req.param("id"))));
@@ -117,7 +456,7 @@ export function createApp(db: Db) {
   // Options: signal flow maps derived from the survey
   app.post("/rooms/:id/options", async (c) => {
     const input = await body(c, OptionInput);
-    return c.json(await createOption(db, { id: newId("opt"), roomId: c.req.param("id"), ...input }), 201);
+    return c.json(await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId: c.req.param("id") }), 201);
   });
 
   // Option design documents

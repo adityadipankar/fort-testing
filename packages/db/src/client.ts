@@ -11,7 +11,7 @@ import * as schema from "./schema";
 export type Schema = typeof schema;
 export type Db = PgDatabase<PgQueryResultHKT, Schema>;
 
-const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));
+const defaultMigrationsFolder = () => fileURLToPath(new URL("../drizzle", import.meta.url));
 
 export interface DbHandle {
   db: Db;
@@ -23,9 +23,10 @@ export interface DbHandle {
  *  - `postgres://…` / `postgresql://…` → a real Postgres (e.g. Neon) via node-postgres
  *  - a directory path → embedded PGlite persisted on disk (local development)
  *  - undefined / "memory://" → in-memory PGlite (tests, demos)
- * Migrations run on open.
+ * Migrations run on open (from `opts.migrationsFolder`, default packages/db/drizzle).
  */
-export async function openDb(url?: string): Promise<DbHandle> {
+export async function openDb(url?: string, opts: { migrationsFolder?: string } = {}): Promise<DbHandle> {
+  const migrationsFolder = opts.migrationsFolder ?? defaultMigrationsFolder();
   if (url && /^postgres(ql)?:\/\//.test(url)) {
     const pool = new pg.Pool({ connectionString: url });
     const db = drizzlePg(pool, { schema });

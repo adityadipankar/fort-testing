@@ -210,6 +210,8 @@ export const Placement = z.discriminatedUnion("kind", [
     /** Lowest U the device occupies (1 = bottom). */
     startU: z.number().int().positive(),
   }),
+  /** In the room but not in any area (dragged out of an area on the map). */
+  z.object({ kind: z.literal("room"), position: Point.optional() }),
 ]);
 export type Placement = z.infer<typeof Placement>;
 
@@ -292,6 +294,9 @@ export type SurveyStatus = z.infer<typeof SurveyStatus>;
 export const OptionStatus = z.enum(["mapping", "bom_review", "approved"]);
 export type OptionStatus = z.infer<typeof OptionStatus>;
 
+export const LayoutBox = z.object({ x: z.number(), y: z.number(), w: z.number().positive().optional(), h: z.number().positive().optional() });
+export type LayoutBox = z.infer<typeof LayoutBox>;
+
 export const RoomDesign = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION).default(SCHEMA_VERSION),
   sketch: Sketch.default({ shapes: [], fixtures: [], annotations: [] }),
@@ -300,6 +305,13 @@ export const RoomDesign = z.object({
   racks: z.array(Rack).default([]),
   connections: z.array(Connection).default([]),
   comments: z.array(Comment).default([]),
+  /**
+   * Where things sit on the signal flow map (web), in map pixels: areas and
+   * racks by their top-left corner on the canvas, area objects relative to
+   * their area, unassigned objects on the canvas. Areas may also store a
+   * width and height once resized. Missing entries get an automatic layout.
+   */
+  layout: z.record(z.string(), LayoutBox).default({}),
 });
 export type RoomDesign = z.infer<typeof RoomDesign>;
 export type RoomDesignInput = z.input<typeof RoomDesign>;

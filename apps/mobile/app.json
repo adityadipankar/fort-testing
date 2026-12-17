@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "Site Survey",
+    "slug": "site-survey",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.signalmapping.sitesurvey"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.signalmapping.sitesurvey"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow $(PRODUCT_NAME) to record voice notes for survey objects."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to attach photos to survey objects.",
+          "cameraPermission": "Allow $(PRODUCT_NAME) to take photos and videos of survey objects.",
+          "microphonePermission": "Allow $(PRODUCT_NAME) to record sound with survey videos."
+        }
+      ],
+      "expo-sharing",
+      "expo-font"
+    ],
+    "scheme": "sitesurvey",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

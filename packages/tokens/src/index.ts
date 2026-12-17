@@ -1,0 +1,262 @@
+/**
+ * Signal Mapping design tokens: the one source of truth for colour, type,
+ * spacing, radii, sizes and elevation in every app.
+ *
+ * Values come from the Figma file's variables and styles ("Color Primitives",
+ * "Semantic Colors", "Spacing & Radius", the Geist / JetBrains Mono text styles
+ * and the Elevation effects). Tokens marked "code only" are not in Figma yet.
+ *
+ * Use semantic tokens in components, never primitives. The web app reads them
+ * as CSS custom properties (see `tokensCss`); React Native reads the objects.
+ */
+
+// ---------------------------------------------------------------- primitives
+
+export const palette = {
+  primary: { 50: "#f4fbf9", 100: "#e7f9f3", 150: "#d8f6ec", 200: "#c9f3e5", 250: "#b3eeda", 300: "#9be9cf", 350: "#85e1c2", 400: "#6ed8b5", 450: "#53d7a9", 500: "#29d69c", 550: "#21ca91", 600: "#18bf87", 650: "#13af7b", 700: "#0da06f", 750: "#0c8f63", 800: "#0a7f58", 850: "#0a6e4c", 900: "#095d41", 950: "#063727" },
+  neutral: { 0: "#ffffff", 50: "#f9fbfa", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 900: "#212c28", 950: "#111815" },
+  success: { 50: "#f4fbf6", 100: "#e7f9ed", 150: "#d8f6e2", 200: "#c9f3d8", 250: "#b3eec8", 300: "#9be9b7", 350: "#85e1a6", 400: "#6ed895", 450: "#53d77f", 500: "#29d668", 550: "#21ca5e", 600: "#18bf55", 650: "#13af4c", 700: "#0da043", 750: "#0c8f3c", 800: "#0a7f35", 850: "#0a6e2e", 900: "#095d28", 950: "#063718" },
+  warning: { 50: "#fbf8f4", 100: "#f9f2e7", 150: "#f6ebd8", 200: "#f3e4c9", 250: "#eed8b2", 300: "#e9cc9b", 350: "#e1be85", 400: "#d8b16e", 450: "#d7a450", 500: "#d69729", 550: "#ca8c21", 600: "#bf8118", 650: "#af7513", 700: "#a06a0d", 750: "#8f5f0c", 800: "#7f540a", 850: "#6e490a", 900: "#5d3e09", 950: "#372506" },
+  error: { 50: "#fbf4f4", 100: "#f9e7e7", 150: "#f6d8d8", 200: "#f3c9c9", 250: "#efb2b2", 300: "#e99b9b", 350: "#e18584", 400: "#d86e6e", 450: "#d8514e", 500: "#d62929", 550: "#ca2121", 600: "#bf1818", 650: "#af1313", 700: "#a00d0d", 750: "#8f0c0c", 800: "#7f0a0a", 850: "#6e0a0a", 900: "#5d0909", 950: "#370606" },
+  info: { 50: "#f4f7fb", 100: "#e7f0f9", 150: "#d8e7f6", 200: "#c9def3", 250: "#b2d0ee", 300: "#9bc2e9", 350: "#85b2e1", 400: "#6ea3d8", 450: "#4f92d7", 500: "#2980d6", 550: "#2175ca", 600: "#186bbf", 650: "#1361af", 700: "#0d57a0", 750: "#0c4e8f", 800: "#0a457f", 850: "#0a3c6e", 900: "#09335d", 950: "#061f37" },
+  violet: { 50: "#f7f4fb", 100: "#eee7f9", 150: "#e5d8f6", 200: "#dac9f3", 250: "#cbb2ee", 300: "#bb9be9", 350: "#ab85e1", 400: "#9a6ed8", 450: "#884fd7", 500: "#7129d6", 550: "#6721ca", 600: "#5d18bf", 650: "#5413af", 700: "#4a0da0", 750: "#430c8f", 800: "#3b0a7f", 850: "#340a6e", 900: "#2c095d", 950: "#1b0637" },
+} as const;
+
+type Family = keyof typeof palette;
+/** A primitive reference such as "neutral.100". */
+export type Ref = { [F in Family]: `${F}.${keyof (typeof palette)[F] & (string | number)}` }[Family];
+
+export function resolve(ref: Ref): string {
+  const [family, step] = ref.split(".") as [Family, string];
+  return (palette[family] as Record<string, string>)[step]!;
+}
+
+// ------------------------------------------------------------ semantic colour
+
+/** [light, dark] for each semantic colour, named as in Figma ("bg/canvas" → "bg-canvas"). */
+const semanticRefs = {
+  // Backgrounds
+  "bg-canvas": ["neutral.100", "neutral.950"],
+  "bg-surface": ["neutral.50", "neutral.900"],
+  "bg-surface-raised": ["neutral.0", "neutral.800"],
+  "bg-surface-subtle": ["neutral.200", "neutral.800"],
+  "bg-rail": ["neutral.225", "neutral.825"],
+  "bg-inverse": ["neutral.900", "neutral.50"],
+  "bg-selected": ["primary.100", "primary.950"],
+  "bg-marker": ["neutral.650", "neutral.650"],
+  "bg-info": ["info.600", "info.400"],
+  "bg-action-primary": ["primary.800", "primary.800"],
+  "bg-action-primary-hover": ["primary.900", "primary.900"],
+  "bg-action-primary-active": ["primary.950", "primary.950"],
+  "bg-action-primary-disabled": ["neutral.200", "neutral.800"],
+  "bg-action-secondary": ["neutral.200", "neutral.800"],
+  "bg-action-secondary-hover": ["neutral.300", "neutral.700"],
+  "bg-action-secondary-active": ["neutral.400", "neutral.600"],
+  "bg-action-destructive": ["error.600", "error.600"],
+  "bg-action-destructive-hover": ["error.700", "error.700"],
+  "bg-action-destructive-active": ["error.800", "error.800"],
+  "bg-success-subtle": ["success.100", "success.900"],
+  "bg-warning-subtle": ["warning.100", "warning.900"],
+  "bg-error-subtle": ["error.100", "error.900"],
+  "bg-info-subtle": ["info.100", "info.900"],
+  "bg-stage-sketch": ["violet.600", "violet.600"],
+  "bg-stage-flowmap": ["info.600", "info.600"],
+  "bg-stage-billing": ["primary.800", "primary.800"],
+  // Text
+  "text-primary": ["neutral.900", "neutral.50"],
+  "text-secondary": ["neutral.600", "neutral.300"],
+  "text-tertiary": ["neutral.450", "neutral.400"],
+  "text-disabled": ["neutral.300", "neutral.700"],
+  "text-inverse": ["neutral.50", "neutral.900"],
+  "text-link": ["primary.700", "primary.300"],
+  "text-selected": ["primary.900", "primary.300"],
+  "text-on-primary": ["neutral.50", "neutral.50"],
+  "text-on-destructive": ["neutral.50", "neutral.50"],
+  "text-on-marker": ["neutral.50", "neutral.50"],
+  "text-success": ["success.800", "success.300"],
+  "text-warning": ["warning.800", "warning.300"],
+  "text-error": ["error.800", "error.300"],
+  "text-info": ["info.800", "info.300"],
+  // Borders and lines
+  "border-default": ["neutral.200", "neutral.700"],
+  "border-subtle": ["neutral.100", "neutral.800"],
+  "border-strong": ["neutral.400", "neutral.500"],
+  "border-focus": ["info.600", "info.400"],
+  "border-selected": ["primary.700", "primary.500"],
+  "border-success": ["success.300", "success.700"],
+  "border-warning": ["warning.300", "warning.700"],
+  "border-error": ["error.300", "error.700"],
+  "border-info": ["info.300", "info.700"],
+  "line-subtle": ["neutral.250", "neutral.750"],
+  "line-very-subtle": ["neutral.200", "neutral.850"],
+  "line-extra-subtle": ["neutral.150", "neutral.850"],
+  // Icons
+  "icon-default": ["neutral.700", "neutral.300"],
+  "icon-muted": ["neutral.400", "neutral.600"],
+  "icon-disabled": ["neutral.300", "neutral.700"],
+  "icon-on-primary": ["neutral.50", "neutral.50"],
+  "icon-on-inverse": ["neutral.50", "neutral.900"],
+  "icon-on-stage": ["neutral.50", "neutral.50"],
+  "icon-success": ["success.600", "success.400"],
+  "icon-warning": ["warning.600", "warning.400"],
+  "icon-error": ["error.600", "error.400"],
+  "icon-info": ["info.600", "info.400"],
+  // Site-survey (sketch) stage accents (code only)
+  "bg-sketch-subtle": ["violet.100", "violet.900"],
+  "text-sketch": ["violet.700", "violet.300"],
+  // Signal flow map (code only)
+  "map-grid": ["neutral.250", "neutral.800"],
+  "map-area-fill": ["neutral.100", "neutral.900"],
+  "map-area-border": ["neutral.350", "neutral.600"],
+  "map-port-active": ["primary.600", "primary.500"],
+  "map-cable": ["primary.600", "primary.500"],
+  "map-cable-label": ["primary.900", "primary.200"],
+  "map-cable-label-bg": ["primary.100", "primary.950"],
+  "map-cable-missing": ["warning.500", "warning.400"],
+  "map-rack-body": ["neutral.200", "neutral.850"],
+  "map-rack-used": ["info.600", "info.400"],
+} as const satisfies Record<string, readonly [Ref, Ref]>;
+
+export type ColorToken = keyof typeof semanticRefs;
+export type Theme = "light" | "dark";
+
+export function colors(theme: Theme = "light"): Record<ColorToken, string> {
+  const i = theme === "light" ? 0 : 1;
+  return Object.fromEntries(Object.entries(semanticRefs).map(([k, v]) => [k, resolve(v[i] as Ref)])) as Record<ColorToken, string>;
+}
+
+/** Overlay behind modals (code only): neutral.950 at 30%. */
+export const overlay = { scrim: "rgb(17 24 21 / 0.3)", hover: "rgb(17 24 21 / 0.04)" } as const;
+
+// ------------------------------------------------------------------ spacing
+
+/** Figma "Spacing & Radius" › space/0…12, in px. */
+export const space = { 0: 0, 1: 2, 2: 4, 3: 8, 4: 12, 5: 16, 6: 20, 7: 24, 8: 32, 9: 40, 10: 48, 11: 64, 12: 80 } as const;
+export type SpaceToken = keyof typeof space;
+
+/**
+ * Spacing roles (code only). Components use these, not raw space steps, so the
+ * same job always gets the same space:
+ * - inset: padding inside something. xs for pills and toolbars, sm for the
+ *   vertical padding of compact rows and cards, md for the horizontal padding of
+ *   components (cards, buttons, inputs, list and popover rows), lg for the edge
+ *   of panels and sections, xl for pages and modals, 2xl for the top of a
+ *   centred page.
+ * - gap: space between siblings. xs inside chips and ports, sm between an icon
+ *   and its label or between stacked items, md between related blocks, lg
+ *   between groups, xl between page sections.
+ * - indent: one level of a tree (caret width plus its gap).
+ */
+export const inset = { xs: space[2], sm: space[3], md: space[4], lg: space[5], xl: space[7], "2xl": space[9] } as const;
+export const gap = { xs: space[2], sm: space[3], md: space[4], lg: space[5], xl: space[7] } as const;
+export const indent = space[7];
+
+/** Figma radius/*, in px. */
+export const radius = { none: 0, xs: 2, sm: 4, md: 8, lg: 12, xl: 16, "2xl": 24, full: 9999 } as const;
+export type RadiusToken = keyof typeof radius;
+
+// ------------------------------------------------------------------- sizes
+
+/** Fixed component sizes, in px (code only). */
+export const size = {
+  "icon-xs": 12,
+  "icon-sm": 16,
+  "icon-md": 20,
+  "icon-lg": 24,
+  "control-xs": 16,
+  "control-sm": 24,
+  "control-md": 32,
+  "control-lg": 40,
+  "row-sm": 20,
+  "row-md": 28,
+  "row-lg": 36,
+  "tile-sm": 24,
+  "tile-md": 32,
+  "tile-lg": 40,
+  topbar: 56,
+  "panel-head": 40,
+  "panel-w": 300,
+  "sidebar-w": 260,
+  "page-w": 880,
+  "popover-sm": 240,
+  "popover-md": 300,
+  "popover-w": 360,
+  "popover-max-h": 560,
+  "modal-w": 720,
+  // Signal flow map (unscaled px)
+  "map-card-w": 208,
+  "map-rack-w": 256,
+  "map-u": 28,
+} as const;
+export type SizeToken = keyof typeof size;
+
+// -------------------------------------------------------------- typography
+
+export const fontFamily = {
+  sans: '"Geist Variable", Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+  mono: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace',
+} as const;
+
+export const fontWeight = { regular: 400, medium: 500, semibold: 600, bold: 700 } as const;
+export type FontWeightToken = keyof typeof fontWeight;
+
+/** Figma text styles: size and line height in px. Weight is chosen separately. */
+export const textStyle = {
+  display: { family: "sans", size: 40, lineHeight: 44 },
+  h1: { family: "sans", size: 32, lineHeight: 38 },
+  h2: { family: "sans", size: 28, lineHeight: 34 },
+  h3: { family: "sans", size: 24, lineHeight: 30 },
+  h4: { family: "sans", size: 20, lineHeight: 26 },
+  body: { family: "sans", size: 16, lineHeight: 24 },
+  "body-sm": { family: "sans", size: 14, lineHeight: 20 },
+  caption: { family: "sans", size: 12, lineHeight: 16 },
+  label: { family: "sans", size: 10, lineHeight: 14 },
+  "mono-body-sm": { family: "mono", size: 14, lineHeight: 20 },
+  "mono-caption": { family: "mono", size: 12, lineHeight: 16 },
+  "mono-caption-sm": { family: "mono", size: 11, lineHeight: 16 },
+  "mono-label": { family: "mono", size: 10, lineHeight: 14 },
+} as const;
+export type TextStyleToken = keyof typeof textStyle;
+
+/** Uppercase eyebrow labels (code only). */
+export const letterSpacing = { tight: "-0.01em", normal: "0", wide: "0.05em" } as const;
+
+// --------------------------------------------------------------- elevation
+
+/** Figma Elevation-1 and -2 (soft, centred shadows), plus a focus ring. */
+export const elevation = {
+  1: "0 0 8px rgb(94 119 133 / 0.5)",
+  2: "0 0 12px rgb(173 188 198 / 0.6)",
+} as const;
+
+export const motion = { fast: "120ms", normal: "200ms" } as const;
+
+// ---------------------------------------------------------------- CSS vars
+
+/** Every token as CSS custom properties, light theme on :root and dark on [data-theme="dark"]. */
+export function tokensCss(): string {
+  const px = (n: number) => (n === 0 ? "0" : `${n}px`);
+  const decl = (entries: [string, string][]) => entries.map(([k, v]) => `  --${k}: ${v};`).join("\n");
+  const shared: [string, string][] = [
+    ...Object.entries(palette).flatMap(([f, steps]) => Object.entries(steps).map(([s, hex]) => [`${f}-${s}`, hex] as [string, string])),
+    ...Object.entries(space).map(([k, v]) => [`space-${k}`, px(v)] as [string, string]),
+    ...Object.entries(inset).map(([k, v]) => [`inset-${k}`, px(v)] as [string, string]),
+    ...Object.entries(gap).map(([k, v]) => [`gap-${k}`, px(v)] as [string, string]),
+    ["indent", px(indent)],
+    ...Object.entries(radius).map(([k, v]) => [`radius-${k}`, px(v)] as [string, string]),
+    ...Object.entries(size).map(([k, v]) => [`size-${k}`, px(v)] as [string, string]),
+    ["font-sans", fontFamily.sans],
+    ["font-mono", fontFamily.mono],
+    ...Object.entries(fontWeight).map(([k, v]) => [`weight-${k}`, String(v)] as [string, string]),
+    ...Object.entries(textStyle).flatMap(([k, t]) => [
+      [`text-${k}-size`, px(t.size)],
+      [`text-${k}-line`, px(t.lineHeight)],
+    ] as [string, string][]),
+    ...Object.entries(letterSpacing).map(([k, v]) => [`tracking-${k}`, v] as [string, string]),
+    ...Object.entries(elevation).map(([k, v]) => [`elevation-${k}`, v] as [string, string]),
+    ...Object.entries(overlay).map(([k, v]) => [`overlay-${k}`, v] as [string, string]),
+    ...Object.entries(motion).map(([k, v]) => [`motion-${k}`, v] as [string, string]),
+  ];
+  const themed = (t: Theme) => Object.entries(colors(t)) as [string, string][];
+  return `:root {\n${decl(shared)}\n${decl(themed("light"))}\n}\n[data-theme="dark"] {\n${decl(themed("dark"))}\n}\n`;
+}

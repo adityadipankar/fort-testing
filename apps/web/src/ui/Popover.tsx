@@ -1,0 +1,35 @@
+import { gap, inset, size } from "@signal/tokens";
+import { useEffect, type ReactNode } from "react";
+
+export interface Anchor {
+  x: number;
+  y: number;
+  /** Open upwards: `y` is the edge the popover's bottom sits just above (a toolbar's top). */
+  above?: boolean;
+}
+
+/** A floating panel placed next to an anchor point, kept on screen; Esc or a click outside closes it. */
+/** Popover widths from the design tokens: sm 240, md 300, lg 360. */
+const WIDTH = { sm: size["popover-sm"], md: size["popover-md"], lg: size["popover-w"] } as const;
+
+export function Popover({ anchor, onClose, children, width: w = "lg" }: { anchor: Anchor; onClose: () => void; children: ReactNode; width?: keyof typeof WIDTH }) {
+  const width = WIDTH[w];
+  const margin = inset.sm;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const left = Math.max(margin, Math.min(anchor.x, window.innerWidth - width - margin));
+  const place = anchor.above
+    ? { bottom: window.innerHeight - anchor.y + gap.sm, maxHeight: Math.min(size["popover-max-h"], anchor.y - gap.sm - margin) }
+    : { top: Math.max(margin, Math.min(anchor.y, window.innerHeight - size["popover-max-h"] - margin)) };
+  return (
+    <>
+      <div className="popover-scrim" onMouseDown={onClose} />
+      <div className="popover" style={{ left, width, ...place }} onMouseDown={(e) => e.stopPropagation()}>
+        {children}
+      </div>
+    </>
+  );
+}

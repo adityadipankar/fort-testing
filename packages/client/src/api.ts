@@ -1,0 +1,105 @@
+import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
+import type { Invite, Option, Product, Project, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly body: unknown,
+  ) {
+    super(message);
+  }
+}
+
+export interface ApiOptions {
+  /** Session token for the Authorization header (mobile). Browsers use the session cookie instead. */
+  token?: () => string | null | undefined;
+  /** Called on any 401, e.g. to show the login screen. */
+  onUnauthorized?: () => void;
+  /** Ask for the token in the login response (mobile). */
+  wantsToken?: boolean;
+}
+
+/** Thin client for apps/api. Network failures surface as TypeError from fetch. */
+export function createApi(baseUrl: string, opts: ApiOptions = {}) {
+  const base = baseUrl.replace(/\/+$/, "");
+  async function call<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const headers: Record<string, string> = {};
+      if (body !== undefined) headers["Content-Type"] = "application/json";
+      const t = opts.token?.();
+      if (t) headers.Authorization = `Bearer ${t}`;
+      const res = await fetch(`${base}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
+        credentials: "same-origin",
+      });
+      if (raw && res.ok) return (await res.text()) as T;
+      const data = await res.json().catch(() => null);
+      if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup")) opts.onUnauthorized?.();
+      if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? res.statusText, data);
+      return data as T;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const client = opts.wantsToken ? { client: "app" as const } : {};
+  return {
+    health: () => call<{ ok: boolean }>("GET", "/health"),
+    // Accounts
+    signUp: (input: { email: string; password: string; name: string; teamName?: string; inviteCode?: string }) =>
+      call<{ session: Session; token?: string }>("POST", "/auth/signup", { ...input, ...client }),
+    logIn: (email: string, password: string) => call<{ session: Session; token?: string }>("POST", "/auth/login", { email, password, ...client }),
+    /** Which sign-in methods the server offers. */
+    providers: () => call<{ google: boolean }>("GET", "/auth/providers").catch(() => ({ google: false })),
+    /** Where to send the browser to sign in with Google (see apps/api /auth/google). */
+    googleUrl: (p: { invite?: string; app?: { returnUrl: string; challenge: string } } = {}) => {
+      const q = new URLSearchParams();
+      if (p.invite) q.set("invite", p.invite);
+      if (p.app) {
+        q.set("client", "app");
+        q.set("return", p.app.returnUrl);
+        q.set("challenge", p.app.challenge);
+      }
+      const qs = q.toString();
+      return `${base}/auth/google${qs ? `?${qs}` : ""}`;
+    },
+    /** Mobile: swap the one-time code from a Google sign-in for a session token. */
+    googleExchange: (code: string, verifier: string) =>
+      call<{ session: Session; token?: string }>("POST", "/auth/google/exchange", { code, verifier }),
+    logOut: () => call<{ ok: true }>("POST", "/auth/logout", {}),
+    me: () => call<Session>("GET", "/auth/me"),
+    switchTeam: (teamId: string) => call<Session>("POST", "/auth/team", { teamId }),
+    invite: (code: string) => call<{ teamName: string; email: string; role: TeamRole }>("GET", `/auth/invites/${encodeURIComponent(code)}`),
+    acceptInvite: (code: string) => call<Session>("POST", `/auth/invites/${encodeURIComponent(code)}/accept`, {}),
+    team: () => call<TeamInfo>("GET", "/team"),
+    renameTeam: (name: string) => call<{ id: string; name: string }>("PATCH", "/team", { name }),
+    createInvite: (input: { role?: TeamRole; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
+    revokeInvite: (id: string) => call<{ ok: true }>("DELETE", `/team/invites/${id}`),
+    setRole: (userId: string, role: TeamRole) => call<unknown>("PATCH", `/team/members/${userId}`, { role }),
+    removeMember: (userId: string) => call<{ ok: true }>("DELETE", `/team/members/${userId}`),
+    // Projects
+    products: () => call<Product[]>("GET", "/catalog/products"),
+    projects: () => call<Project[]>("GET", "/projects"),
+    project: (id: string) => call<ProjectTree>("GET", `/projects/${id}`),
+    createRoom: (projectId: string, room: { id: string; name: string; code?: string; surveyedBy?: string }) =>
+      call<Room>("POST", `/projects/${projectId}/rooms`, room),
+    room: (id: string) => call<Room>("GET", `/rooms/${id}`),
+    saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>
+      call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey }),
+    setSurveyStatus: (id: string, status: SurveyStatus) => call<Room>("POST", `/rooms/${id}/survey/status`, { status }),
+    option: (id: string) => call<Option>("GET", `/options/${id}`),
+    saveDesign: (id: string, baseVersion: number, design: RoomDesign) =>
+      call<Option>("PUT", `/options/${id}/design`, { baseVersion, design }),
+    createOption: (roomId: string, option: { id?: string; name: string }) => call<Option>("POST", `/rooms/${roomId}/options`, option),
+    setOptionStatus: (id: string, status: OptionStatus) => call<Option>("POST", `/options/${id}/status`, { status }),
+    issues: (id: string) => call<Issue[]>("GET", `/options/${id}/issues`),
+    bomCsv: (id: string) => call<string>("GET", `/options/${id}/bom?format=csv`, undefined, true),
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;

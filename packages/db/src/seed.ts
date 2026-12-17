@@ -10,10 +10,20 @@ export const DEMO_PROJECT_ID = "prj_frankfurt_hq";
 export async function seed(db: Db): Promise<void> {
   await upsertProducts(db, SAMPLE_PRODUCTS);
   const [existing] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, DEMO_PROJECT_ID));
-  if (existing) return;
+  if (!existing) await seedSampleProject(db, { teamId: null });
+}
 
+/**
+ * Add the sample project ("Frankfurt HQ Refit") for a team, so a new team has
+ * something to look at. With a `suffix`, every id gets it appended (ids are
+ * global, so each team's copy needs its own). Returns the project id.
+ */
+export async function seedSampleProject(db: Db, opts: { teamId: string | null; suffix?: string }): Promise<string> {
+  const idOf = (base: string) => (opts.suffix ? `${base}_${opts.suffix}` : base);
+  const projectId = idOf(DEMO_PROJECT_ID);
   await createProject(db, {
-    id: DEMO_PROJECT_ID,
+    id: projectId,
+    teamId: opts.teamId,
     name: "Frankfurt HQ Refit",
     client: "Demo client",
     site: "North Building · Level 4",
@@ -28,11 +38,12 @@ export async function seed(db: Db): Promise<void> {
   ];
   for (const r of roomsToCreate) {
     const survey = r.id === "rm_cr402" ? surveyOnly(sampleDesign()) : undefined;
-    await createRoom(db, { ...r, projectId: DEMO_PROJECT_ID, surveyedBy: "Site survey team", survey });
+    await createRoom(db, { ...r, id: idOf(r.id), projectId, surveyedBy: "Site survey team", survey });
   }
-  await setSurveyStatus(db, "rm_cr402", "submitted");
+  await setSurveyStatus(db, idOf("rm_cr402"), "submitted");
 
   // Option A is the fully mapped sample; Option B starts fresh from the survey.
-  await createOption(db, { id: "opt_cr402_a", roomId: "rm_cr402", name: "Option A · Standard", design: sampleDesign() });
-  await createOption(db, { id: "opt_cr402_b", roomId: "rm_cr402", name: "Option B · Premium" });
+  await createOption(db, { id: idOf("opt_cr402_a"), roomId: idOf("rm_cr402"), name: "Option A · Standard", design: sampleDesign() });
+  await createOption(db, { id: idOf("opt_cr402_b"), roomId: idOf("rm_cr402"), name: "Option B · Premium" });
+  return projectId;
 }
