@@ -18,11 +18,16 @@ import {
   PASSWORD_MAX,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
+import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import {
   AuthError,
   ForbiddenError,
   acceptInvite,
   createInvite,
+  createLoginCode,
+  googleAccount,
+  openSession,
+  redeemLoginCode,
   describeInvite,
   getSession,
   listInvites,
@@ -140,7 +145,14 @@ export interface AppOptions {
    * Been Pwned range API; off under tests or with PASSWORD_BREACH_CHECK=off.
    */
   breachCheck?: BreachCheck | false;
+  /** Sign in with Google. Defaults to GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET; off when unset. */
+  google?: GoogleConfig | false;
 }
+
+const GOOGLE_COOKIE = "signal_google";
+/** Where a Google sign-in for the mobile app may hand its code back to. */
+const APP_SCHEMES = ["sitesurvey:", "riggsurvey:", "exp:", "exps:"];
+const GoogleExchangeInput = z.object({ code: z.string().min(1).max(200), verifier: z.string().min(43).max(128) });
 
 /**
  * HTTP API for the survey app and the signal mapping web app. Everything
@@ -181,7 +193,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   };
   const clientKey = (c: Context, email: string) =>
     `${c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? "local"}|${email.toLowerCase()}`;
-  const signedIn = async (c: Context, s: SignedIn, wantsToken: boolean) => {
+  const setSessionCookie = (c: Context, s: SignedIn) =>
     setCookie(c, SESSION_COOKIE, s.token, {
       httpOnly: true,
       sameSite: "Lax",
@@ -189,6 +201,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       path: "/",
       expires: s.expiresAt,
     });
+  const signedIn = async (c: Context, s: SignedIn, wantsToken: boolean) => {
+    setSessionCookie(c, s);
     const session = await getSession(db, s.token);
     return c.json({ session, ...(wantsToken ? { token: s.token } : {}) }, 200);
   };
@@ -211,6 +225,109 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const input = await body(c, LogInInput);
     if (!allowAttempt(clientKey(c, input.email))) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
     return signedIn(c, await logIn(db, input.email, input.password, c.req.header("User-Agent")), input.client === "app");
+  });
+  // Sign in with Google. Web: /auth/google → Google → /auth/google/callback
+  // sets the session cookie and returns to the app. Mobile app: it passes
+  // `client=app`, a `return` URL (its own scheme) and a PKCE `challenge`; the
+  // callback hands back a one-time code that /auth/google/exchange swaps for
+  // a session token, given the matching verifier.
+  const google = opts.google ?? googleFromEnv();
+  const publicBase = (c: Context) => {
+    const u = new URL(c.req.url);
+    const proto = c.req.header("x-forwarded-proto") ?? u.protocol.replace(":", "");
+    const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? u.host;
+    return { origin: `${proto}://${host}`, prefix: c.req.header("x-api-prefix") ?? "" };
+  };
+  const callbackUrl = (c: Context) => {
+    if (google && google.redirectUri) return google.redirectUri;
+    const { origin, prefix } = publicBase(c);
+    return `${origin}${prefix}/auth/google/callback`;
+  };
+  const allowedReturn = (c: Context, ret: string) => {
+    try {
+      const u = new URL(ret);
+      if (APP_SCHEMES.includes(u.protocol)) return true;
+      return (u.protocol === "https:" || u.protocol === "http:") && u.origin === publicBase(c).origin;
+    } catch {
+      return false;
+    }
+  };
+  const withParams = (url: string, params: Record<string, string>) => {
+    const u = new URL(url);
+    for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+    return u.toString();
+  };
+  type GoogleState = { state: string; nonce: string; verifier: string; invite?: string; ret?: string; challenge?: string };
+
+  app.get("/auth/providers", (c) => c.json({ google: !!google }));
+
+  app.get("/auth/google", (c) => {
+    if (!google) throw new HTTPException(404, { message: "Sign in with Google isn't set up on this server." });
+    const app_ = c.req.query("client") === "app";
+    const ret = c.req.query("return");
+    const challenge = c.req.query("challenge");
+    if (app_ && (!ret || !allowedReturn(c, ret) || !challenge || challenge.length < 43))
+      throw new HTTPException(400, { message: "Missing or invalid return address" });
+    const st: GoogleState = {
+      state: randomToken(),
+      nonce: randomToken(),
+      verifier: randomToken(),
+      invite: c.req.query("invite")?.slice(0, 200) || undefined,
+      ...(app_ ? { ret, challenge } : {}),
+    };
+    setCookie(c, GOOGLE_COOKIE, Buffer.from(JSON.stringify(st)).toString("base64url"), {
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: publicBase(c).origin.startsWith("https:"),
+      path: "/",
+      maxAge: 600,
+    });
+    return c.redirect(authorizeUrl(google, { redirectUri: callbackUrl(c), state: st.state, nonce: st.nonce, verifier: st.verifier }));
+  });
+
+  app.get("/auth/google/callback", async (c) => {
+    if (!google) throw new HTTPException(404, { message: "Sign in with Google isn't set up on this server." });
+    let st: GoogleState | null = null;
+    try {
+      st = JSON.parse(Buffer.from(getCookie(c, GOOGLE_COOKIE) ?? "", "base64url").toString("utf8")) as GoogleState;
+    } catch {
+      st = null;
+    }
+    deleteCookie(c, GOOGLE_COOKIE, { path: "/" });
+    const webHome = `${publicBase(c).origin}/`;
+    const fail = (message: string) =>
+      c.redirect(withParams(st?.ret && allowedReturn(c, st.ret) ? st.ret : webHome, { auth_error: message }));
+
+    const code = c.req.query("code");
+    if (!st || !st.state || c.req.query("state") !== st.state) return fail("Google sign-in expired. Try again.");
+    if (c.req.query("error") || !code) return fail("Google sign-in was cancelled.");
+    let profile;
+    try {
+      profile = await finishSignIn(google, { code, verifier: st.verifier, redirectUri: callbackUrl(c), nonce: st.nonce });
+    } catch (e) {
+      console.error("google sign-in", e);
+      return fail("Couldn't sign in with Google. Try again.");
+    }
+    let account;
+    try {
+      account = await googleAccount(db, profile, st.invite);
+    } catch (e) {
+      if (e instanceof AuthError) return fail(e.message);
+      throw e;
+    }
+    if (account.newTeam && opts.sampleProject !== false)
+      await seedSampleProject(db, { teamId: account.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    if (st.ret && st.challenge) {
+      if (!allowedReturn(c, st.ret)) return fail("Missing or invalid return address");
+      return c.redirect(withParams(st.ret, { google_code: await createLoginCode(db, account, st.challenge) }));
+    }
+    setSessionCookie(c, await openSession(db, account, c.req.header("User-Agent")));
+    return c.redirect(webHome);
+  });
+
+  app.post("/auth/google/exchange", async (c) => {
+    const input = await body(c, GoogleExchangeInput);
+    return signedIn(c, await redeemLoginCode(db, input.code, input.verifier, c.req.header("User-Agent")), true);
   });
   app.post("/auth/logout", async (c) => {
     const t = tokenOf(c);

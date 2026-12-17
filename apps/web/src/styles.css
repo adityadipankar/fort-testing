@@ -381,6 +381,12 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .auth-password .input { padding-right: var(--size-control-lg); }
 .auth-reveal { position: absolute; right: 0; top: 0; width: var(--size-control-lg); height: var(--size-control-lg); display: grid; place-items: center; border: 0; background: none; color: var(--icon-muted); border-radius: var(--radius-md); }
 .auth-reveal:hover, .auth-reveal[aria-pressed="true"] { color: var(--text-primary); }
+.auth-google { display: inline-flex; align-items: center; justify-content: center; gap: var(--gap-sm); width: 100%; height: var(--size-control-lg); margin-top: var(--gap-xl); border-radius: var(--radius-md); border: 1px solid var(--line-subtle); background: var(--bg-surface-raised); color: var(--text-primary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); font-weight: var(--weight-medium); text-decoration: none; transition: background var(--motion-fast), border-color var(--motion-fast); }
+.auth-or + .auth-form { margin-top: var(--gap-lg); }
+.auth-google:hover { background: var(--bg-surface-subtle); }
+.auth-google img { flex: none; }
+.auth-or { display: flex; align-items: center; gap: var(--gap-md); width: 100%; margin: var(--gap-lg) 0 0; color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; border-top: 1px solid var(--line-subtle); }
 .pw-meter { display: flex; flex-direction: column; gap: var(--gap-sm); padding-top: var(--inset-xs); }
 .pw-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap-xs); }
 .pw-bars span { height: var(--space-2); border-radius: var(--radius-full); background: var(--line-subtle); transition: background var(--motion-fast); }

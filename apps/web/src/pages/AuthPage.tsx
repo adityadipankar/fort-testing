@@ -54,6 +54,17 @@ export function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [google, setGoogle] = useState(false);
+
+  useEffect(() => {
+    void api.providers().then((p) => setGoogle(p.google));
+    // Coming back from a Google sign-in that didn't work.
+    const failed = new URLSearchParams(location.search).get("auth_error");
+    if (failed) {
+      setError(failed);
+      history.replaceState(null, "", location.pathname + location.search.replace(/[?&]auth_error=[^&]*/, "").replace(/^&/, "?"));
+    }
+  }, []);
 
   useEffect(() => {
     if (!inviteCode) return;
@@ -106,6 +117,18 @@ export function AuthPage() {
           <Icon name="alert" />
           <span>This invite link is invalid or has expired. Ask your teammate for a new one.</span>
         </div>
+      )}
+
+      {google && !(inviteCode && invite === null) && (
+        <>
+          <a className="auth-google" href={api.googleUrl({ invite: invite ? inviteCode : undefined })}>
+            <img src="/google-g.svg" alt="" width={18} height={18} />
+            Continue with Google
+          </a>
+          <div className="auth-or" role="separator">
+            <span>or</span>
+          </div>
+        </>
       )}
 
       <form className="auth-form" onSubmit={submit}>

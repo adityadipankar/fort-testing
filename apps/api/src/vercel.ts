@@ -34,7 +34,11 @@ const outer = new Hono().all("*", async (c) => {
   } else {
     incoming.pathname = incoming.pathname.replace(/^\/api(?=\/|$)/, "") || "/";
   }
-  return app.fetch(new Request(incoming, c.req.raw));
+  // Tell the API it is served under /api, so it can build its own public URLs
+  // (the Google sign-in callback).
+  const headers = new Headers(c.req.raw.headers);
+  headers.set("x-api-prefix", "/api");
+  return app.fetch(new Request(incoming, { method: c.req.method, headers, body: c.req.raw.body, duplex: "half" } as RequestInit));
 });
 
 export default getRequestListener(outer.fetch);

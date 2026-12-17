@@ -368,6 +368,13 @@ export function createStore(
     if (!state.settings.userName) await updateSettings({ userName: input.name });
   }
 
+  /** Finish a Google sign-in: swap the one-time code from the server for a session. */
+  async function logInWithGoogle(code: string, verifier: string) {
+    const out = await api().googleExchange(code, verifier);
+    await signedIn(out);
+    if (!state.settings.userName && out.session.user.name) await updateSettings({ userName: out.session.user.name });
+  }
+
   /** Sign out and remove the team's data from this device. */
   async function logOut() {
     await api()
@@ -382,6 +389,9 @@ export function createStore(
     getState: () => state,
     logIn,
     signUp,
+    logInWithGoogle,
+    /** The current server's client, for sign-in screens (providers, Google URL). */
+    api,
     logOut,
     subscribe: (l: () => void) => {
       listeners.add(l);

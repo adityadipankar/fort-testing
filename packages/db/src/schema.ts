@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -52,11 +53,13 @@ export const users = pgTable(
     /** Stored lower-case; unique. */
     email: text("email").notNull(),
     name: text("name").notNull().default(""),
-    /** scrypt hash: `scrypt$N$r$p$salt$hash` (base64). */
+    /** scrypt hash: `scrypt$N$r$p$salt$hash` (base64); "" when the account has no password (Google only). */
     passwordHash: text("password_hash").notNull(),
+    /** Google account id (OpenID `sub`) once the user has signed in with Google. */
+    googleId: text("google_id"),
     ...timestamps,
   },
-  (t) => [uniqueIndex("users_email_idx").on(t.email)],
+  (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_google_id_idx").on(t.googleId)],
 );
 
 /** A company or group whose members share projects. */
@@ -85,6 +88,26 @@ export const teamMembers = pgTable(
 );
 
 /** Signed-in sessions. Only a SHA-256 of the token is stored. */
+/**
+ * One-time codes that hand a Google sign-in back to the mobile app. The app
+ * proves it started the sign-in with a PKCE-style verifier, so a code caught
+ * by another app on the device is useless. Valid for a few minutes.
+ */
+export const loginCodes = pgTable("login_codes", {
+  id: text("id").primaryKey(), // sha256(code), hex
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  teamId: text("team_id")
+    .notNull()
+    .references(() => teams.id, { onDelete: "cascade" }),
+  /** base64url(sha256(verifier)) sent by the app when it started the sign-in. */
+  challenge: text("challenge").notNull(),
+  newTeam: boolean("new_team").notNull().default(false),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  ...timestamps,
+});
+
 export const sessions = pgTable(
   "sessions",
   {

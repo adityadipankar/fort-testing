@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Db } from "./client";
-import { invites, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
+import { invites, loginCodes, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
 
 /**
  * Accounts: users sign in with email and password; everything they make
@@ -107,6 +107,7 @@ export async function logOut(db: Db, sessionToken: string): Promise<void> {
 
 export async function pruneSessions(db: Db): Promise<void> {
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
+  await db.delete(loginCodes).where(lt(loginCodes.expiresAt, new Date()));
 }
 
 export async function switchTeam(db: Db, sessionToken: string, userId: string, teamId: string): Promise<void> {
@@ -170,11 +171,120 @@ export async function logIn(db: Db, emailRaw: string, password: string, userAgen
     await verifyPassword(password, await dummyHash);
     throw new AuthError("Wrong email or password.");
   }
+  if (!user.passwordHash) {
+    // Google-only account: say so rather than "wrong password".
+    if (user.googleId) throw new AuthError("This account signs in with Google. Use Continue with Google.");
+    throw new AuthError("Wrong email or password.");
+  }
   if (!(await verifyPassword(password, user.passwordHash))) throw new AuthError("Wrong email or password.");
   const [first] = await teamsOf(db, user.id);
   if (!first) throw new AuthError("This account is not in any team. Ask a teammate for an invite.");
   const s = await startSession(db, user.id, first.id, userAgent);
   return { ...s, user: publicUser(user), teamId: first.id, newTeam: false };
+}
+
+// ---------------------------------------------------------- Google sign-in
+
+/** What Google vouches for, from a verified ID token. */
+export interface GoogleProfile {
+  /** Google's stable account id (`sub`). */
+  sub: string;
+  /** Verified by Google (`email_verified`). */
+  email: string;
+  name: string;
+}
+
+export interface GoogleAccount {
+  user: PublicUser;
+  teamId: string;
+  newTeam: boolean;
+  /** An existing password account was linked to Google for the first time. */
+  linked: boolean;
+}
+
+/**
+ * Find or create the account for a Google sign-in.
+ * - Known Google id: that account.
+ * - Same email as an existing account: link it. We don't verify emails at
+ *   sign-up yet, so someone could have registered this address before its
+ *   owner; to shut them out, linking removes the old password and signs out
+ *   every existing session (the owner keeps signing in with Google).
+ * - Otherwise a new account, with a new team or the invite's team.
+ * An invite code also adds an existing account to that team.
+ */
+export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?: string): Promise<GoogleAccount> {
+  const email = normalizeEmail(profile.email);
+  const invite = inviteCode ? await findInvite(db, inviteCode) : null;
+  if (inviteCode && !invite) throw new AuthError("This invite link is invalid or has expired.");
+
+  let [user] = await db.select().from(users).where(eq(users.googleId, profile.sub));
+  let linked = false;
+  if (!user) {
+    const [byEmail] = await db.select().from(users).where(eq(users.email, email));
+    if (byEmail) {
+      [user] = await db
+        .update(users)
+        .set({ googleId: profile.sub, passwordHash: "", name: byEmail.name || profile.name, updatedAt: new Date() })
+        .where(eq(users.id, byEmail.id))
+        .returning();
+      await db.delete(sessions).where(eq(sessions.userId, byEmail.id));
+      linked = true;
+    }
+  }
+
+  let newTeam = false;
+  if (!user) {
+    [user] = await db
+      .insert(users)
+      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub })
+      .returning();
+    if (!invite) {
+      const teamId = id("team");
+      await db.insert(teams).values({ id: teamId, name: `${user!.name}'s team` });
+      await db.insert(teamMembers).values({ teamId, userId: user!.id, role: "owner" });
+      newTeam = true;
+    }
+  }
+  if (invite) {
+    await db.insert(teamMembers).values({ teamId: invite.teamId, userId: user!.id, role: invite.role }).onConflictDoNothing();
+    await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: user!.id, updatedAt: new Date() }).where(eq(invites.id, invite.id));
+  }
+  const teamId = invite?.teamId ?? (await teamsOf(db, user!.id))[0]?.id;
+  if (!teamId) throw new AuthError("This account is not in any team. Ask a teammate for an invite.");
+  return { user: publicUser(user!), teamId, newTeam, linked };
+}
+
+/** Start a session for an account found by `googleAccount`. */
+export async function openSession(db: Db, account: GoogleAccount, userAgent = ""): Promise<SignedIn> {
+  const s = await startSession(db, account.user.id, account.teamId, userAgent);
+  return { ...s, user: account.user, teamId: account.teamId, newTeam: account.newTeam };
+}
+
+const LOGIN_CODE_MINUTES = 5;
+const challengeOf = (verifier: string) => createHash("sha256").update(verifier).digest("base64url");
+
+/** A one-time code the mobile app swaps for a session (see `loginCodes`). */
+export async function createLoginCode(db: Db, account: GoogleAccount, challenge: string): Promise<string> {
+  const code = token();
+  await db.insert(loginCodes).values({
+    id: sha256(code),
+    userId: account.user.id,
+    teamId: account.teamId,
+    challenge,
+    newTeam: account.newTeam,
+    expiresAt: new Date(Date.now() + LOGIN_CODE_MINUTES * 60 * 1000),
+  });
+  return code;
+}
+
+export async function redeemLoginCode(db: Db, code: string, verifier: string, userAgent = ""): Promise<SignedIn> {
+  const [row] = await db.delete(loginCodes).where(eq(loginCodes.id, sha256(code))).returning();
+  if (!row || row.expiresAt < new Date() || row.challenge !== challengeOf(verifier))
+    throw new AuthError("This sign-in has expired. Try again.");
+  const [user] = await db.select().from(users).where(eq(users.id, row.userId));
+  if (!user) throw new AuthError("This sign-in has expired. Try again.");
+  const s = await startSession(db, user.id, row.teamId, userAgent);
+  return { ...s, user: publicUser(user), teamId: row.teamId, newTeam: row.newTeam };
 }
 
 // ------------------------------------------------------------------ team

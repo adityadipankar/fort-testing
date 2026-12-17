@@ -54,6 +54,23 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     signUp: (input: { email: string; password: string; name: string; teamName?: string; inviteCode?: string }) =>
       call<{ session: Session; token?: string }>("POST", "/auth/signup", { ...input, ...client }),
     logIn: (email: string, password: string) => call<{ session: Session; token?: string }>("POST", "/auth/login", { email, password, ...client }),
+    /** Which sign-in methods the server offers. */
+    providers: () => call<{ google: boolean }>("GET", "/auth/providers").catch(() => ({ google: false })),
+    /** Where to send the browser to sign in with Google (see apps/api /auth/google). */
+    googleUrl: (p: { invite?: string; app?: { returnUrl: string; challenge: string } } = {}) => {
+      const q = new URLSearchParams();
+      if (p.invite) q.set("invite", p.invite);
+      if (p.app) {
+        q.set("client", "app");
+        q.set("return", p.app.returnUrl);
+        q.set("challenge", p.app.challenge);
+      }
+      const qs = q.toString();
+      return `${base}/auth/google${qs ? `?${qs}` : ""}`;
+    },
+    /** Mobile: swap the one-time code from a Google sign-in for a session token. */
+    googleExchange: (code: string, verifier: string) =>
+      call<{ session: Session; token?: string }>("POST", "/auth/google/exchange", { code, verifier }),
     logOut: () => call<{ ok: true }>("POST", "/auth/logout", {}),
     me: () => call<Session>("GET", "/auth/me"),
     switchTeam: (teamId: string) => call<Session>("POST", "/auth/team", { teamId }),
