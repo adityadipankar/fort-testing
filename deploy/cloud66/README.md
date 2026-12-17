@@ -7,7 +7,8 @@ your AWS account, and puts its load balancer and TLS in front.
 ## What you need first
 - A production Postgres connection string (`postgres://…?sslmode=require`).
   Not the existing Neon project that runs another site.
-- The API's domain, e.g. `api.example.com`, if you want one at launch.
+- The API's domain: `api.rigg.design`.
+- The code on `main` (the service definition deploys branch `main`).
 
 ## 1. Give Cloud 66 access to AWS (once)
 1. AWS console → IAM → Users → Create user, name `cloud66`, no console access.
@@ -19,7 +20,11 @@ your AWS account, and puts its load balancer and TLS in front.
    anywhere else.
 
 ## 2. Create the application
-1. Cloud 66 dashboard → New Application → Docker / Kubernetes ("Deploy").
+1. Cloud 66 dashboard → New Application → Container app (Docker, backed by
+   Kubernetes, single server). On the legacy plan this is the v2 container stack;
+   Deploy v3 (K3s) is not available there. Cloud 66 support confirmed
+   (2026-12-17) that the first server of each application costs nothing extra on
+   the legacy plan. The EC2 server itself is billed by AWS.
 2. Link GitHub and grant the Cloud 66 GitHub app access to `fort-testing` only.
 3. Choose the repo, branch `main`, environment `production`, name `signal-api`.
 4. When asked for the service definition, paste `deploy/cloud66/service.yml`.
@@ -36,7 +41,7 @@ your AWS account, and puts its load balancer and TLS in front.
 - `https://<cloud66 hostname>/projects` returns `[]` on an empty database.
 
 ## 4. Domain and TLS
-Add a DNS record for `api.<your-domain>` pointing at the address Cloud 66 shows,
+Add a DNS record for `api.rigg.design` (GoDaddy) pointing at the address Cloud 66 shows,
 then add the domain under Network Settings and turn on Let's Encrypt.
 
 ## Redeploys
