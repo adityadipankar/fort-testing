@@ -1,0 +1,979 @@
+import {
+  AreaKind,
+  OBJECT_TYPES,
+  SignalType,
+  addAreaObject,
+  addPort,
+  addRack,
+  addRackDevice,
+  assignProduct,
+  connect,
+  disconnect,
+  formatMoney,
+  getObjectType,
+  generateBom,
+  bomToCsv,
+  productsFor,
+  removeObject,
+  removeRack,
+  removeArea,
+  moveObjectToArea,
+  updateObject,
+  type OptionStatus,
+  type PortRef,
+  type Product,
+  type RoomDesign,
+} from "@signal/core";
+import { sketchSvg } from "@signal/report";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { newId } from "../api";
+import { Canvas, type CanvasControls, type Selection, type Tool } from "../editor/Canvas";
+import { LayersPanel } from "../editor/LayersPanel";
+import { PortPicker } from "../editor/PortPicker";
+import { ProductPicker } from "../editor/ProductPicker";
+import { PropertiesPanel } from "../editor/PropertiesPanel";
+import { useEditor, type Editor, type SaveState } from "../editor/useEditor";
+import { linkProps, navigate } from "../router";
+import { AccountMenu } from "../ui/AccountMenu";
+import { Icon } from "../ui/Icon";
+import { Select } from "../ui/Select";
+import { Logo } from "../ui/Logo";
+import { Popover, type Anchor } from "../ui/Popover";
+import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
+
+type Popup =
+  | { kind: "product"; objectId: string; at: Anchor }
+  | { kind: "port"; from: PortRef; at: Anchor }
+  | { kind: "addPort"; objectId: string; direction: "in" | "out"; at: Anchor }
+  | { kind: "rackSlot"; rackId: string; topU: number; at: Anchor }
+  | { kind: "addObject"; areaId: string; at: Anchor }
+  | { kind: "chooseArea"; at: Anchor; context?: TechContext; objectType?: string }
+  | { kind: "outlets"; context: TechContext; at: Anchor }
+  | { kind: "addArea"; at: Anchor }
+  | null;
+
+export const STATUS_LABEL: Record<OptionStatus, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
+const SAVE_LABEL: Record<SaveState, string> = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Offline, will retry", error: "Couldn't save" };
+const RACK_PRODUCT = "prd_midatl_ptrk1426";
+
+const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
+
+export function OptionPage({ optionId, view }: { optionId: string; view: "map" | "bom" }) {
+  const ed = useEditor(optionId);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [popup, setPopup] = useState<Popup>(null);
+  const [sketchOpen, setSketchOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [tool, setTool] = useState<Tool>("select");
+  const controls = useRef<CanvasControls | null>(null);
+  const { design, apply, lookup, catalog, readOnly, flash } = ed;
+
+  // A selection can point at something an undo just removed; treat it as none.
+  const liveSelection: Selection =
+    selection &&
+    design &&
+    (selection.kind === "object" ? design.objects : selection.kind === "rack" ? design.racks : selection.kind === "area" ? design.areas : design.connections).some((x) => x.id === selection.id)
+      ? selection
+      : null;
+
+  const select = useCallback((s: Selection) => {
+    setSelection(s);
+    if (s && s.kind !== "connection") requestAnimationFrame(() => controls.current?.reveal(s.id));
+  }, []);
+
+  // Stable: a new callback each render would re-subscribe the key listeners mid-event and drop Esc.
+  const closePopup = useCallback(() => setPopup(null), []);
+  const closeSketch = useCallback(() => setSketchOpen(false), []);
+
+  const removeSelected = useCallback(() => {
+    if (!design || !liveSelection || readOnly) return;
+    if (liveSelection.kind === "object") apply(removeObject(design, liveSelection.id));
+    if (liveSelection.kind === "connection") apply(disconnect(design, liveSelection.id));
+    if (liveSelection.kind === "rack") apply(removeRack(design, liveSelection.id));
+    if (liveSelection.kind === "area") apply(removeArea(design, liveSelection.id));
+    setSelection(null);
+  }, [design, liveSelection, readOnly, apply]);
+
+  // Keyboard shortcuts for the map.
+  useEffect(() => {
+    if (view !== "map") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target) || popup || sketchOpen) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) ed.redo();
+        else ed.undo();
+      } else if (mod && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        ed.redo();
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        removeSelected();
+      } else if (e.key === "Escape") {
+        setSelection(null);
+      } else if (!mod && e.key === "v") {
+        setTool("select");
+      } else if (!mod && e.key === "h") {
+        setTool("hand");
+      } else if (!mod && e.key === "f") {
+        controls.current?.fit();
+      } else if (!mod && (e.key === "+" || e.key === "=")) {
+        controls.current?.zoomBy(1.2);
+      } else if (!mod && e.key === "-") {
+        controls.current?.zoomBy(1 / 1.2);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, popup, sketchOpen, ed, removeSelected]);
+
+  if (ed.loadError) {
+    return (
+      <div className="center">
+        <div className="col gap-md" style={{ alignItems: "center" }}>
+          <div>{ed.loadError}</div>
+          <div className="row">
+            <button className="btn" onClick={() => void ed.reload()}>
+              Try again
+            </button>
+            <a className="btn" {...linkProps("/")}>
+              All projects
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (!design || !ed.option) return <div className="empty page">Loading flowmap…</div>;
+
+  const pick = {
+    product: (p: Product) => {
+      if (popup?.kind !== "product") return;
+      const { design: next, removedConnectionIds } = assignProduct(design, popup.objectId, p, () => newId("pt"));
+      apply(next);
+      if (removedConnectionIds.length) flash(`${removedConnectionIds.length} connection(s) removed: those ports don't exist on ${p.model}`);
+      setPopup(null);
+    },
+    port: (to: PortRef) => {
+      if (popup?.kind !== "port") return;
+      const r = connect(design, popup.from, to, newId("cn"), catalog);
+      setPopup(null);
+      if ("error" in r) return flash(r.error);
+      apply(r.design);
+      setSelection({ kind: "connection", id: r.connection.id });
+    },
+  };
+
+  const addRackNow = () => {
+    const id = newId("rk");
+    const product = lookup(RACK_PRODUCT);
+    apply(addRack(design, { id, name: `Rack ${design.racks.length + 1}`, sizeU: product?.rackUnits && product.rackUnits > 4 ? product.rackUnits : 18, productId: product?.id }));
+    select({ kind: "rack", id });
+  };
+
+  const openAddObject = (areaId: string, at: Anchor) => !readOnly && setPopup({ kind: "addObject", areaId, at });
+
+  // Add an object of a known type to an area, then go straight on to its product.
+  const addObjectTo = (areaId: string, objectType: string, at: Anchor) => {
+    const id = newId("ob");
+    apply(addAreaObject(design, areaId, objectType, id).design);
+    select({ kind: "object", id });
+    setPopup(productsFor(catalog, objectType).matches.length ? { kind: "product", objectId: id, at } : null);
+  };
+
+  // Toolbar technical objects: straight into the only area of that kind, otherwise ask which area.
+  const placeObject = (context: TechContext, objectType: string, at: Anchor) => {
+    if (readOnly) return;
+    const fits = design.areas.filter((a) => techContext(a.kind) === context);
+    if (fits.length === 1) addObjectTo(fits[0]!.id, objectType, at);
+    else setPopup({ kind: "chooseArea", at, context, objectType });
+  };
+
+  const summary = <MapSummary editor={ed} design={design} />;
+
+  return (
+    <div className="shell">
+      <TopBar editor={ed} view={view} onSketch={() => setSketchOpen(true)} />
+      {view === "map" ? (
+        <div className="workspace">
+          <LayersPanel design={design} lookup={lookup} selection={liveSelection} onSelect={select} readOnly={readOnly} onAddRack={addRackNow} onAddObject={openAddObject} />
+          <div className="stage">
+            <Canvas
+              design={design}
+              lookup={lookup}
+              selection={liveSelection}
+              readOnly={readOnly}
+              picking={popup?.kind === "port" ? popup.from : null}
+              issueIds={new Set(ed.issues.flatMap((i) => i.refs))}
+              zoomRef={controls}
+              onZoomChange={setZoom}
+              select={select}
+              portClick={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
+              addProduct={(objectId, at) => !readOnly && setPopup({ kind: "product", objectId, at })}
+              addPort={(objectId, direction, at) => !readOnly && setPopup({ kind: "addPort", objectId, direction, at })}
+              freeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+              addObject={openAddObject}
+              tool={readOnly && tool === "connect" ? "select" : tool}
+              onLayout={(patch, moveTo) => {
+                let next: RoomDesign = { ...design, layout: { ...design.layout, ...patch } };
+                if (moveTo) next = moveObjectToArea(next, moveTo.objectId, moveTo.areaId);
+                apply(next);
+              }}
+            />
+            {readOnly && (
+              <div className="chip floating">
+                <Icon name="eye" size="xs" /> View only: this option is approved
+              </div>
+            )}
+            <MapToolbar
+              design={design}
+              readOnly={readOnly}
+              tool={tool}
+              setTool={setTool}
+              onComment={() => {
+                setSelection(null);
+                requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.panel.right input[placeholder^="Add a comment"]')?.focus());
+              }}
+              onTech={(context, objectType, at) => placeObject(context, objectType, at)}
+              onOutletMenu={(context, at) => setPopup({ kind: "outlets", context, at })}
+              onAddArea={(at) => setPopup({ kind: "addArea", at })}
+              onAddRack={addRackNow}
+            />
+            <div className="toolbar zoombar">
+              <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo || readOnly} onClick={ed.undo}>
+                <Icon name="undo" />
+              </button>
+              <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo || readOnly} onClick={ed.redo}>
+                <Icon name="redo" />
+              </button>
+              <span className="sep" />
+              <button className="icon-btn" title="Zoom out (-)" onClick={() => controls.current?.zoomBy(1 / 1.2)}>
+                <Icon name="zoomOut" />
+              </button>
+              <span className="zoom">{Math.round(zoom * 100)}%</span>
+              <button className="icon-btn" title="Zoom in (+)" onClick={() => controls.current?.zoomBy(1.2)}>
+                <Icon name="zoomIn" />
+              </button>
+              <button className="icon-btn" title="Fit to screen (F)" onClick={() => controls.current?.fit()}>
+                <Icon name="fit" />
+              </button>
+            </div>
+          </div>
+          <PropertiesPanel
+            design={design}
+            catalog={catalog}
+            lookup={lookup}
+            selection={liveSelection}
+            readOnly={readOnly}
+            issues={ed.issues}
+            apply={apply}
+            select={select}
+            openProductPicker={(objectId, at) => setPopup({ kind: "product", objectId, at })}
+            openPortPicker={(objectId, portId, at) => setPopup({ kind: "port", from: { objectId, portId }, at })}
+            summary={summary}
+          />
+        </div>
+      ) : (
+        <BomView editor={ed} design={design} />
+      )}
+
+      {popup?.kind === "product" &&
+        (() => {
+          const o = design.objects.find((x) => x.id === popup.objectId);
+          return o ? <ProductPicker object={o} catalog={catalog} anchor={popup.at} onPick={pick.product} onClose={closePopup} /> : null;
+        })()}
+      {popup?.kind === "port" && <PortPicker design={design} from={popup.from} lookup={lookup} anchor={popup.at} onPick={pick.port} onClose={closePopup} />}
+      {popup?.kind === "addPort" && (
+        <AddPortPopover
+          anchor={popup.at}
+          direction={popup.direction}
+          onClose={closePopup}
+          onAdd={(name, signal, direction) => {
+            apply(addPort(design, popup.objectId, { id: newId("pt"), name, signal, direction }));
+            setPopup(null);
+          }}
+        />
+      )}
+      {popup?.kind === "rackSlot" && (
+        <RackDevicePicker
+          catalog={catalog}
+          anchor={popup.at}
+          freeU={freeUnitsFrom(design, popup.rackId, popup.topU, lookup)}
+          onClose={closePopup}
+          onPick={(objectType, product) => {
+            const id = newId("ob");
+            const r = addRackDevice(design, popup.rackId, popup.topU, objectType, id, product, () => newId("pt"));
+            apply(r.design);
+            setPopup(null);
+            select({ kind: "object", id });
+          }}
+        />
+      )}
+      {popup?.kind === "chooseArea" && (
+        <Popover anchor={popup.at} onClose={closePopup} width="md">
+          <div className="popover-head">
+            <div className="eyebrow">Add {popup.objectType ? getObjectType(popup.objectType)?.label.toLowerCase() : "object"} to which area?</div>
+          </div>
+          <div className="popover-list">
+            {[...design.areas]
+              .sort((a, b) => Number(!!popup.context && techContext(b.kind) === popup.context) - Number(!!popup.context && techContext(a.kind) === popup.context))
+              .map((a) => (
+              <button key={a.id} className="popover-item" onClick={() => (popup.objectType ? addObjectTo(a.id, popup.objectType, popup.at) : openAddObject(a.id, popup.at))}>
+                <Icon name="area" size="sm" />
+                <span className="grow">{a.name}</span>
+                <span className="faint text-caption">
+                  {design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id).length} objects
+                </span>
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+      {popup?.kind === "outlets" && (
+        <Popover anchor={popup.at} onClose={closePopup} width="sm">
+          <div className="popover-head">
+            <div className="eyebrow">{CONTEXT_LABEL[popup.context]} outlets</div>
+          </div>
+          <div className="popover-list">
+            {TECH_OBJECTS.filter((t) => t.mark !== "object").map((t) => (
+              <button key={t.mark} className="popover-item" onClick={() => placeObject(popup.context, t.type(popup.context), popup.at)}>
+                <TechIcon context={popup.context} mark={t.mark} size="lg" />
+                <span className="grow">{t.label}</span>
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+      {popup?.kind === "addArea" && (
+        <AddAreaPopover
+          anchor={popup.at}
+          onClose={closePopup}
+          onAdd={(name, kind) => {
+            const id = newId("ar");
+            apply({ ...design, areas: [...design.areas, { id, name, kind, notes: "" }] });
+            setPopup(null);
+            flash(`Added ${name}`);
+          }}
+        />
+      )}
+      {popup?.kind === "addObject" && (
+        <AddObjectPicker
+          areaKind={design.areas.find((a) => a.id === popup.areaId)?.kind ?? "other"}
+          areaName={design.areas.find((a) => a.id === popup.areaId)?.name ?? "Area"}
+          anchor={popup.at}
+          onClose={closePopup}
+          onPick={(objectType) => addObjectTo(popup.areaId, objectType, popup.at)}
+        />
+      )}
+      {sketchOpen && <SketchModal design={design} title={ed.room?.name ?? "Site sketch"} onClose={closeSketch} />}
+      {ed.message && <div className="toast">{ed.message}</div>}
+    </div>
+  );
+}
+
+/** How many free units run downwards from `topU` (a device must fit below its top). */
+export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, lookup: (id: string) => Product | undefined): number {
+  const rack = design.racks.find((r) => r.id === rackId);
+  if (!rack) return 0;
+  const used = new Set<number>();
+  for (const o of design.objects) {
+    if (o.placement.kind !== "rack" || o.placement.rackId !== rackId) continue;
+    const h = (o.productId ? lookup(o.productId)?.rackUnits : undefined) ?? 1;
+    for (let u = o.placement.startU; u < o.placement.startU + h; u++) used.add(u);
+  }
+  let n = 0;
+  for (let u = topU; u >= 1 && !used.has(u); u--) n++;
+  return n;
+}
+
+function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | "bom"; onSketch: () => void }) {
+  const option = ed.option!;
+  const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
+  const status = option.status;
+  return (
+    <header className="topbar">
+      <a className="icon-btn" title="Back to gallery" {...linkProps(ed.tree ? `/projects/${ed.tree.id}` : "/")}>
+        <Icon name="back" />
+      </a>
+      <nav className="crumbs">
+        {ed.tree && (
+          <>
+            <a {...linkProps(`/projects/${ed.tree.id}`)} className="ellipsis">
+              {ed.tree.name}
+            </a>
+            <span className="faint">/</span>
+          </>
+        )}
+        <span className="muted ellipsis">{ed.room?.name ?? "…"}</span>
+        <span className="faint">/</span>
+        {roomSummary && roomSummary.options.length > 1 ? (
+          <Select
+            inline
+            value={option.id}
+            onChange={(e) => navigate(`/options/${e.target.value}${view === "bom" ? "/bom" : ""}`)}
+          >
+            {roomSummary.options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <strong>{option.name}</strong>
+        )}
+        <span className={`status ${status}`}>{STATUS_LABEL[status]}</span>
+      </nav>
+      <div className="grow" />
+      <div className="seg">
+        <a className={view === "map" ? "on" : ""} {...linkProps(`/options/${option.id}`)}>
+          <Icon name="flow" /> Flowmap
+        </a>
+        <a className={view === "bom" ? "on" : ""} {...linkProps(`/options/${option.id}/bom`)}>
+          <Icon name="bom" /> BOM
+        </a>
+      </div>
+      <button className="btn ghost" onClick={onSketch} title="See the site sketch from the survey">
+        <Icon name="pencil" /> Site sketch
+      </button>
+      <div className="grow" />
+      <span className={`text-caption ${ed.saveState === "error" ? "tone-error" : "faint"}`}>
+        {SAVE_LABEL[ed.saveState]}
+      </span>
+      <AccountMenu />
+      <StatusActions editor={ed} />
+    </header>
+  );
+}
+
+function StatusActions({ editor: ed }: { editor: Editor }) {
+  const s = ed.option!.status;
+  const go = (to: OptionStatus) => void ed.setStatus(to);
+  if (s === "mapping")
+    return (
+      <button className="btn primary" onClick={() => go("bom_review")}>
+        <Icon name="check" /> Submit BOM
+      </button>
+    );
+  if (s === "bom_review")
+    return (
+      <>
+        <button className="btn" onClick={() => go("mapping")}>
+          Back to mapping
+        </button>
+        <button className="btn primary" onClick={() => go("approved")}>
+          <Icon name="check" /> Approve
+        </button>
+      </>
+    );
+  return (
+    <button className="btn" onClick={() => go("bom_review")}>
+      Reopen
+    </button>
+  );
+}
+
+function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
+  const bom = useMemo(() => generateBom(design, ed.lookup), [design, ed.lookup]);
+  const ports = design.objects.reduce((n, o) => n + o.ports.length, 0);
+  return (
+    <div className="section">
+      <h3>Overview</h3>
+      <div className="kv">
+        <span>Objects</span>
+        <span>{design.objects.length}</span>
+      </div>
+      <div className="kv">
+        <span>Ports</span>
+        <span>{ports}</span>
+      </div>
+      <div className="kv">
+        <span>Connections</span>
+        <span>{design.connections.length}</span>
+      </div>
+      <div className="kv">
+        <span>Racks</span>
+        <span>{design.racks.length}</span>
+      </div>
+      <div className="kv">
+        <span>BOM total</span>
+        <span className="mono">{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</span>
+      </div>
+      <p className="hint">
+        Click a port dot to connect it. Select a card, cable or rack to edit it.
+      </p>
+    </div>
+  );
+}
+
+function AddPortPopover({
+  anchor,
+  direction: initial,
+  onAdd,
+  onClose,
+}: {
+  anchor: Anchor;
+  direction: "in" | "out";
+  onAdd: (name: string, signal: SignalType, direction: "in" | "out" | "bidirectional") => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [signal, setSignal] = useState<SignalType>("hdmi");
+  const [direction, setDirection] = useState<"in" | "out" | "bidirectional">(initial);
+  const submit = () => name.trim() && onAdd(name.trim(), signal, direction);
+  return (
+    <Popover anchor={anchor} onClose={onClose} width="md">
+      <div className="popover-head">
+        <div className="eyebrow">Add port</div>
+      </div>
+      <div className="pad-section">
+        <div className="field">
+          <label>Name</label>
+          <input autoFocus className="input" placeholder="e.g. HDMI 2" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
+        </div>
+        <div className="field">
+          <label>Signal</label>
+          <Select value={signal} onChange={(e) => setSignal(e.target.value as SignalType)}>
+            {SignalType.options.map((s) => (
+              <option key={s} value={s}>
+                {s.replace(/_/g, " ").toUpperCase()}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="field">
+          <label>Direction</label>
+          <Select value={direction} onChange={(e) => setDirection(e.target.value as typeof direction)}>
+            <option value="in">Input</option>
+            <option value="out">Output</option>
+            <option value="bidirectional">Both ways</option>
+          </Select>
+        </div>
+        <button className="btn primary" disabled={!name.trim()} onClick={submit}>
+          Add port
+        </button>
+      </div>
+    </Popover>
+  );
+}
+
+const RACK_TYPES = OBJECT_TYPES.filter((t) => t.group === "rack");
+
+const GROUP_LABEL: Record<string, string> = { wall: "Wall devices", ceiling: "Ceiling devices", floor: "Floor devices", table: "Table devices" };
+const GROUP_ORDER = ["wall", "ceiling", "floor", "table"];
+const GENERIC_OBJECT: Record<string, string> = { wall: "wall_object", ceiling: "ceiling_object", floor: "floor_object" };
+const TECH_OBJECTS: { mark: TechMark; label: string; type: (ctx: string) => string }[] = [
+  { mark: "object", label: "Object", type: (ctx) => GENERIC_OBJECT[ctx]! },
+  { mark: "clock", label: "Clock outlet", type: () => "power_clock" },
+  { mark: "duplex", label: "Duplex outlet", type: () => "power_duplex" },
+  { mark: "quad", label: "Quad outlet", type: () => "power_quad" },
+];
+const CONTEXT_LABEL = { wall: "Wall", ceiling: "Ceiling", floor: "Floor" } as const;
+
+/** The map toolbar from the design: tools, technical objects, then area / connection / rack. */
+function MapToolbar({
+  design,
+  readOnly,
+  tool,
+  setTool,
+  onComment,
+  onTech,
+  onOutletMenu,
+  onAddArea,
+  onAddRack,
+}: {
+  design: RoomDesign;
+  readOnly: boolean;
+  tool: Tool;
+  setTool: (t: Tool) => void;
+  onComment: () => void;
+  onTech: (context: TechContext, objectType: string, at: Anchor) => void;
+  onOutletMenu: (context: TechContext, at: Anchor) => void;
+  onAddArea: (at: Anchor) => void;
+  onAddRack: () => void;
+}) {
+  const above = (e: React.MouseEvent): Anchor => {
+    // Open just above the toolbar, lined up with the button's left edge.
+    const btn = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const bar = (e.currentTarget as HTMLElement).closest(".toolbar")?.getBoundingClientRect() ?? btn;
+    return { x: btn.left, y: bar.top, above: true };
+  };
+  const noAreas = design.areas.length === 0;
+  const objectBtn = (ctx: TechContext) => (
+    <button key={ctx} className="icon-btn" title={`Add ${ctx} object`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
+      <TechIcon context={ctx} mark="object" size="md" />
+    </button>
+  );
+  const outletBtn = (ctx: TechContext, mark: TechMark) => (
+    <span key={ctx} className="tool-caret">
+      <button className="icon-btn" title={`Add ${ctx} ${mark} outlet`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
+        <TechIcon context={ctx} mark={mark} size="md" />
+      </button>
+      <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
+        <Icon name="caretUp" size="xs" weight="bold" />
+      </button>
+    </span>
+  );
+  return (
+    <div className="toolbar maptools">
+      <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select and move (V)" onClick={() => setTool("select")}>
+        <Icon name="select" />
+      </button>
+      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the map (H)" onClick={() => setTool("hand")}>
+        <Icon name="hand" />
+      </button>
+      <button className="icon-btn" title="Comment" onClick={onComment}>
+        <Icon name="comment" />
+      </button>
+      <span className="sep" />
+      {(["wall", "ceiling", "floor"] as const).map(objectBtn)}
+      {outletBtn("ceiling", "clock")}
+      {outletBtn("floor", "clock")}
+      {outletBtn("wall", "clock")}
+      <span className="sep" />
+      <button className="icon-btn" title="Add area" disabled={readOnly} onClick={(e) => onAddArea(above(e))}>
+        <Icon name="areaPlus" />
+      </button>
+      <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: click a port dot to wire it" disabled={readOnly} onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
+        <Icon name="flowArrow" />
+      </button>
+      <button className="icon-btn" title="Add rack" disabled={readOnly} onClick={onAddRack}>
+        <Icon name="rack" />
+      </button>
+    </div>
+  );
+}
+
+function AddAreaPopover({ anchor, onAdd, onClose }: { anchor: Anchor; onAdd: (name: string, kind: AreaKind) => void; onClose: () => void }) {
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<AreaKind>("wall");
+  const submit = () => name.trim() && onAdd(name.trim(), kind);
+  return (
+    <Popover anchor={anchor} onClose={onClose} width="md">
+      <div className="popover-head">
+        <div className="eyebrow">Add area</div>
+      </div>
+      <div className="pad-section">
+        <div className="field">
+          <label>Name</label>
+          <input autoFocus className="input" placeholder="e.g. South Wall" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
+        </div>
+        <div className="field">
+          <label>Kind</label>
+          <Select value={kind} onChange={(e) => setKind(e.target.value as AreaKind)}>
+            {AreaKind.options.map((k) => (
+              <option key={k} value={k}>
+                {k.charAt(0).toUpperCase() + k.slice(1)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <button className="btn primary" disabled={!name.trim()} onClick={submit}>
+          Add area
+        </button>
+      </div>
+    </Popover>
+  );
+}
+
+/**
+ * Add an object to an area. First the technical objects from the survey app
+ * (an object or a power outlet, drawn for the area's wall/ceiling/floor
+ * context), then specific device types, the area's own kind first.
+ */
+function AddObjectPicker({
+  areaKind,
+  areaName,
+  anchor,
+  onPick,
+  onClose,
+}: {
+  areaKind: string;
+  areaName: string;
+  anchor: Anchor;
+  onPick: (objectType: string) => void;
+  onClose: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const ctx = techContext(areaKind);
+  const hit = (label: string) => !q || label.toLowerCase().includes(q.toLowerCase());
+  const tech = TECH_OBJECTS.map((t) => ({ ...t, full: `${CONTEXT_LABEL[ctx]} ${t.label.toLowerCase()}` })).filter((t) => hit(t.full) || hit(t.label));
+  const order = [areaKind, ...GROUP_ORDER.filter((g) => g !== areaKind)].filter((g) => GROUP_ORDER.includes(g));
+  const groups = order
+    .map((g) => ({ g, types: OBJECT_TYPES.filter((t) => t.group === g && hit(t.label)) }))
+    .filter((x) => x.types.length);
+  const first = tech[0] ? tech[0].type(ctx) : groups[0]?.types[0]?.key;
+  return (
+    <Popover anchor={anchor} onClose={onClose} width="md">
+      <div className="popover-head">
+        <div className="eyebrow">Add object</div>
+        <div className="title">{areaName}</div>
+        <input autoFocus className="input mt-sm" placeholder="Search objects…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && first && onPick(first)} />
+      </div>
+      <div className="popover-list">
+        {tech.length > 0 && (
+          <div>
+            <div className="popover-group">
+              <span>Technical objects · {CONTEXT_LABEL[ctx]}</span>
+              <span>{tech.length}</span>
+            </div>
+            {tech.map((t) => (
+              <button key={t.mark} className="popover-item" onClick={() => onPick(t.type(ctx))}>
+                <TechIcon context={ctx} mark={t.mark} size="lg" />
+                <span className="grow">{t.full.charAt(0).toUpperCase() + t.full.slice(1)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {groups.map(({ g, types }) => (
+          <div key={g}>
+            <div className="popover-group">
+              <span>{GROUP_LABEL[g]}</span>
+              <span>{types.length}</span>
+            </div>
+            {types.map((t) => (
+              <button key={t.key} className="popover-item" onClick={() => onPick(t.key)}>
+                <span className="badge-ic lg">{t.refPrefix}</span>
+                <span className="grow">{t.label}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+        {tech.length + groups.length === 0 && <div className="empty">Nothing matches “{q}”.</div>}
+      </div>
+      <div className="popover-foot">
+        <span>Then pick its product</span>
+        <span>
+          <kbd>esc</kbd> to close
+        </span>
+      </div>
+    </Popover>
+  );
+}
+
+/** Pick what goes into a free rack slot: a product that fits, or a bare device type. */
+function RackDevicePicker({
+  catalog,
+  anchor,
+  freeU,
+  onPick,
+  onClose,
+}: {
+  catalog: Product[];
+  anchor: Anchor;
+  freeU: number;
+  onPick: (objectType: string, product?: Product) => void;
+  onClose: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const groups = RACK_TYPES.map((t) => ({
+    type: t,
+    products: productsFor(catalog, t.key).matches.filter(
+      (p) => (p.rackUnits ?? 0) > 0 && (!q || `${p.brand} ${p.model} ${p.name} ${t.label}`.toLowerCase().includes(q.toLowerCase())),
+    ),
+  }));
+  const seen = new Set<string>();
+  return (
+    <Popover anchor={anchor} onClose={onClose}>
+      <div className="popover-head">
+        <div className="eyebrow">Add to rack · {freeU}U free here</div>
+        <input autoFocus className="input mt-sm" placeholder="Search rack equipment…" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <div className="popover-list">
+        {groups.map(({ type, products }) => {
+          const list = products.filter((p) => !seen.has(p.id) && seen.add(p.id));
+          if (q && list.length === 0) return null;
+          return (
+            <div key={type.key}>
+              <div className="popover-group">
+                <span>{type.label}</span>
+                <span>{list.length}</span>
+              </div>
+              {list.map((p) => {
+                const fits = (p.rackUnits ?? 1) <= freeU;
+                return (
+                  <button key={p.id} className="popover-item" disabled={!fits} onClick={() => onPick(type.key, p)} title={fits ? undefined : `Needs ${p.rackUnits}U`}>
+                    <Logo brand={p.brand} size="md" />
+                    <span className="grow">
+                      <div className="mono w-semibold">
+                        {p.brand} {p.model}
+                      </div>
+                      <div className="sub ellipsis">
+                        {p.name}
+                      </div>
+                    </span>
+                    <span className="chip">{p.rackUnits}U</span>
+                  </button>
+                );
+              })}
+              {!q && (
+                <button className="popover-item" onClick={() => onPick(type.key)}>
+                  <span className="plus">
+                    <Icon name="plus" size="xs" />
+                  </span>
+                  <span className="muted">{type.label} without a product (1U)</span>
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Popover>
+  );
+}
+
+function SketchModal({ design, title, onClose }: { design: RoomDesign; title: string; onClose: () => void }) {
+  const svg = useMemo(() => sketchSvg(design, { width: 680, height: 440 }), [design]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="modal-scrim" onMouseDown={onClose}>
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="row mb-md">
+          <strong className="grow">{title} · site sketch</strong>
+          <button className="icon-btn" onClick={onClose} title="Close">
+            <Icon name="close" />
+          </button>
+        </div>
+        {design.sketch.shapes.length === 0 ? (
+          <div className="empty">No sketch was drawn for this room.</div>
+        ) : (
+          <div className="preview" dangerouslySetInnerHTML={{ __html: svg }} />
+        )}
+        <div className="legend">
+          {design.areas.map((a) => (
+            <span key={a.id}>
+              <Icon name="area" size="xs" /> {a.name} · {design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id).length} objects
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
+  const bom = useMemo(() => generateBom(design, ed.lookup), [design, ed.lookup]);
+  const groups = useMemo(() => {
+    const m = new Map<string, typeof bom.lines>();
+    for (const l of bom.lines) m.set(l.location, [...(m.get(l.location) ?? []), l]);
+    return [...m.entries()];
+  }, [bom]);
+  const option = ed.option!;
+  const download = () => {
+    const blob = new Blob([bomToCsv(bom)], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${[ed.room?.code || ed.room?.name, option.name].filter(Boolean).join(" ")} BOM.csv`.replace(/[\\/:*?"<>|]/g, "-");
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const count = bom.lines.reduce((n, l) => n + (l.priceUnit === "each" ? l.quantity : 0), 0);
+  return (
+    <div className="bom">
+      <div className="row">
+        <div className="grow">
+          <h1 className="text-h3">Bill of materials</h1>
+          <div className="muted mt-xs">
+            {ed.room?.name} · {option.name} · {bom.lines.length} lines
+          </div>
+        </div>
+        <button className="btn" onClick={download}>
+          <Icon name="download" /> Export CSV
+        </button>
+      </div>
+      {bom.gaps.length > 0 && (
+        <div className="gaps">
+          <strong>
+            {bom.gaps.length} item{bom.gaps.length === 1 ? "" : "s"} can't be priced yet
+          </strong>
+          <ul>
+            {bom.gaps.map((g) => (
+              <li key={g.kind + g.id}>
+                {g.label}: {GAP_TEXT[g.kind]}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <table>
+        <thead>
+          <tr>
+            <th className="product">Product</th>
+            <th>Brand</th>
+            <th>Model</th>
+            <th className="num">Qty</th>
+            <th>Unit</th>
+            <th className="num">Unit price</th>
+            <th className="num">Total</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map(([location, lines]) => (
+            <GroupRows key={location} location={location} lines={lines} />
+          ))}
+          {bom.lines.length === 0 && (
+            <tr>
+              <td colSpan={8} className="empty">
+                Nothing on the BOM yet. Add products to objects on the flowmap.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <div className="bom-foot">
+        <span className="muted text-caption">
+          {count} units · {bom.lines.length} lines
+        </span>
+        <span className={`status ${option.status}`}>{STATUS_LABEL[option.status]}</span>
+        <div className="bom-total">
+          <small>Grand total</small>
+          <strong>{bom.grandTotal ? formatMoney(bom.grandTotal) : bom.currencies.join(" + ")}</strong>
+        </div>
+        <StatusActions editor={ed} />
+      </div>
+    </div>
+  );
+}
+
+const GAP_TEXT: Record<string, string> = {
+  object_without_product: "no product chosen",
+  connection_without_cable: "no cable chosen",
+  cable_without_length: "cable length missing",
+  unknown_product: "product not in the catalog",
+};
+
+function GroupRows({ location, lines }: { location: string; lines: ReturnType<typeof generateBom>["lines"] }) {
+  const sub = lines.reduce((s, l) => s + l.total.amount, 0);
+  const currency = lines[0]?.total.currency ?? "USD";
+  const sameCurrency = lines.every((l) => l.total.currency === currency);
+  return (
+    <>
+      <tr className="loc">
+        <td colSpan={6}>{location.toUpperCase()}</td>
+        <td className="num mono">{sameCurrency ? formatMoney({ amount: sub, currency }) : ""}</td>
+        <td />
+      </tr>
+      {lines.map((l) => (
+        <tr key={l.key}>
+          <td>
+            <div className="row">
+              <Logo brand={l.brand} size="sm" />
+              <span>{l.name}</span>
+            </div>
+          </td>
+          <td>{l.brand}</td>
+          <td className="mono">{l.model}</td>
+          <td className="num mono">{l.priceUnit === "meter" ? l.quantity.toFixed(1) : l.quantity}</td>
+          <td className="muted">{l.priceUnit === "meter" ? "m" : "ea"}</td>
+          <td className="num mono">{formatMoney(l.unitPrice)}</td>
+          <td className="num mono">{formatMoney(l.total)}</td>
+          <td className="notes">{l.refs.join(", ")}</td>
+        </tr>
+      ))}
+    </>
+  );
+}

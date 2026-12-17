@@ -1,5 +1,6 @@
 // Builds the demo site for Vercel using the Build Output API (.vercel/output):
-//  - static/: the mobile app's web build, talking to the API at /api
+//  - static/: the mapping + BOM web app at /, and the mobile survey app's web
+//    build under /survey; both talk to the API at /api
 //  - functions/api.func: the API bundled into one file, plus DB migrations
 import { execSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -11,10 +12,15 @@ const out = ".vercel/output";
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-execSync(`npx expo export --platform web --output-dir ../../${out}/static`, {
+execSync(`npx vite build --outDir ../../${out}/static --emptyOutDir`, {
+  cwd: "apps/web",
+  stdio: "inherit",
+  env: { ...process.env, VITE_API_URL: "/api" },
+});
+execSync(`npx expo export --platform web --output-dir ../../${out}/static/survey`, {
   cwd: "apps/mobile",
   stdio: "inherit",
-  env: { ...process.env, EXPO_PUBLIC_API_URL: "/api" },
+  env: { ...process.env, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "/survey" },
 });
 
 const fn = `${out}/functions/api.func`;
@@ -44,6 +50,7 @@ writeFileSync(
       routes: [
         { src: "^/api/?(.*)$", dest: "/api?__path=$1" },
         { handle: "filesystem" },
+        { src: "^/survey(/.*)?$", dest: "/survey/index.html" },
         { src: "/(.*)", dest: "/index.html" },
       ],
     },

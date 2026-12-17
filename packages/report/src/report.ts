@@ -132,14 +132,16 @@ export function surveyReportHtml(input: SurveyReportInput): string {
     </div>
   `);
 
-  survey.areas.forEach((area, i) => {
-    const rows = objectsIn(area.id)
+  const rowsFor = (objs: typeof design.objects) =>
+    objs
       .map(
         (o) => `<tr><td class="mono">${esc(o.ref)}</td><td>${esc(o.name)}<div class="muted mono" style="font-size:8pt">${esc(
           productLine(o.productId) || (o.notes ? o.notes.slice(0, 80) : ""),
         )}</div></td><td class="num mono">${connCount(o.id)}</td></tr>`,
       )
       .join("");
+  survey.areas.forEach((area, i) => {
+    const rows = rowsFor(objectsIn(area.id));
     pages.push(`
       <h2 class="area"><span>${esc(area.name)}</span><small>${esc(AREA_KIND_LABEL[area.kind] ?? "Area")} · ZONE ${i + 1} OF ${survey.areas.length}</small></h2>
       <div class="plan">${sketchSvg(survey, { areaId: area.id, width: 520, height: 200 })}</div>
@@ -147,6 +149,13 @@ export function surveyReportHtml(input: SurveyReportInput): string {
       <tbody>${rows || `<tr><td colspan="3" class="muted">No objects in this area</td></tr>`}</tbody></table>
     `);
   });
+  const loose = design.objects.filter((o) => o.placement.kind === "room");
+  if (loose.length)
+    pages.push(`
+      <h2 class="area"><span>Room (no area)</span><small>OBJECTS NOT IN ANY AREA</small></h2>
+      <table><thead><tr><th>Ref</th><th>Object</th><th class="num">Conn</th></tr></thead>
+      <tbody>${rowsFor(loose)}</tbody></table>
+    `);
 
   if (option) {
     const byId = new Map(design.objects.map((o) => [o.id, o]));

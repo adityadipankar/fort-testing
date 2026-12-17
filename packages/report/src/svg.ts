@@ -9,12 +9,19 @@ import {
   type RoomDesign,
   type Shape,
 } from "@signal/core";
+import { colors, fontFamily, palette } from "@signal/tokens";
 
 export const esc = (s: string | number) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-const INK = "#1565c0";
-const MARKER = "#3d4a45";
+// Sketch colours from the design tokens (resolved to hex: these SVGs also go into PDFs).
+const C = colors("light");
+const INK = palette.info[600];
+const MARKER = C["bg-marker"];
+const HATCH = C["line-subtle"];
+const PAPER = C["bg-surface-raised"];
+const FILL = C["bg-canvas"];
+const MONO = fontFamily.mono.replace(/"/g, "'");
 
 function unionBounds(list: Bounds[]): Bounds | null {
   if (list.length === 0) return null;
@@ -43,7 +50,10 @@ export function sketchSvg(design: RoomDesign, opts: { areaId?: string; width?: n
   const area = opts.areaId ? design.areas.find((a) => a.id === opts.areaId) : undefined;
   const shapes = area ? design.sketch.shapes.filter((s) => s.id === area.shapeId) : design.sketch.shapes;
   const objects = design.objects.filter(
-    (o) => o.placement.kind === "area" && o.placement.position && (!area || o.placement.areaId === area.id),
+    (o) =>
+      o.placement.kind !== "rack" &&
+      o.placement.position &&
+      (!area || (o.placement.kind === "area" && o.placement.areaId === area.id)),
   );
   const bounds = unionBounds([
     ...shapes.map(shapeBounds),
@@ -67,7 +77,7 @@ export function sketchSvg(design: RoomDesign, opts: { areaId?: string; width?: n
 
   const parts: string[] = [];
   parts.push(
-    `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#dbe3ea" stroke-width="1"/></pattern></defs>`,
+    `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="${HATCH}" stroke-width="1"/></pattern></defs>`,
   );
   for (const s of shapes) parts.push(shapePath(s, map));
   for (const f of design.sketch.fixtures.filter((f) => inArea(f.position))) {
@@ -75,7 +85,7 @@ export function sketchSvg(design: RoomDesign, opts: { areaId?: string; width?: n
     parts.push(
       f.kind === "door"
         ? `<path d="M${p.x},${p.y} h12 a12,12 0 0,1 -12,12" fill="none" stroke="${MARKER}" stroke-dasharray="2 2" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`
-        : `<rect x="${p.x - 9}" y="${p.y - 3}" width="18" height="6" fill="#fff" stroke="${MARKER}" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`,
+        : `<rect x="${p.x - 9}" y="${p.y - 3}" width="18" height="6" fill="${PAPER}" stroke="${MARKER}" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`,
     );
   }
   for (const o of objects) {
@@ -84,9 +94,9 @@ export function sketchSvg(design: RoomDesign, opts: { areaId?: string; width?: n
     const square = o.mount === "floor";
     parts.push(
       square
-        ? `<rect x="${p.x - 8}" y="${p.y - 8}" width="16" height="16" fill="#f4f6f5" stroke="${MARKER}"/>`
-        : `<circle cx="${p.x}" cy="${p.y}" r="8" fill="#f4f6f5" stroke="${MARKER}"/>`,
-      `<text x="${p.x}" y="${p.y + 2.5}" font-size="6.5" text-anchor="middle" font-family="monospace" fill="${MARKER}">${label}</text>`,
+        ? `<rect x="${p.x - 8}" y="${p.y - 8}" width="16" height="16" fill="${FILL}" stroke="${MARKER}"/>`
+        : `<circle cx="${p.x}" cy="${p.y}" r="8" fill="${FILL}" stroke="${MARKER}"/>`,
+      `<text x="${p.x}" y="${p.y + 2.5}" font-size="6.5" text-anchor="middle" font-family="${MONO}" fill="${MARKER}">${label}</text>`,
     );
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${parts.join("")}</svg>`;

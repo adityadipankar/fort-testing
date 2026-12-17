@@ -1,0 +1,35 @@
+# Cloud 66 service definition for the API. Paste this into the service.yml step
+# when creating the application (see deploy/cloud66/README.md).
+# Secrets (DATABASE_URL etc.) are set as environment variables in the Cloud 66
+# dashboard, never in this file.
+services:
+  api:
+    git_url: git@github.com:adityadipankar/fort-testing.git
+    git_branch: main
+    build_root: .
+    dockerfile_path: apps/api/Dockerfile
+    command: node --enable-source-maps server.mjs
+    ports:
+      - container: 8787
+        http: 80
+        https: 443
+    health:
+      ready:
+        type: http
+        endpoint: /health
+        port: 8787
+        initial_delay: 5
+        period: 10
+      alive:
+        type: http
+        endpoint: /health
+        port: 8787
+        initial_delay: 20
+        period: 30
+        failure_threshold: 3
+    env_vars:
+      NODE_ENV: production
+      PORT: "8787"
+      SEED: "false"
+      DATABASE_URL: _env(DATABASE_URL)
+    stop_grace: 15

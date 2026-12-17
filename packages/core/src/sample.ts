@@ -118,6 +118,75 @@ const SAMPLE_PRODUCTS_INPUT: ProductInput[] = [
     id: "prd_belden_5000ue", sku: "BELDEN-5000UE", brand: "Belden", model: "5000UE", name: "12 AWG speaker cable", category: "cable",
     unitPrice: { amount: 260, currency: "USD" }, priceUnit: "meter", cableSignal: "speaker",
   },
+  // Alternatives, so engineering has a choice in each category (illustrative prices).
+  {
+    id: "prd_samsung_qm65b", sku: "SAMSUNG-QM65B", brand: "Samsung", model: "QM65B", name: "65\" 4K display", category: "display",
+    unitPrice: { amount: 189000, currency: "USD" },
+    ports: [
+      { name: "HDMI 1", signal: "hdmi", direction: "in" },
+      { name: "HDMI 2", signal: "hdmi", direction: "in" },
+      { name: "LAN 1", signal: "ethernet", direction: "bidirectional" },
+      { name: "RS232 1", signal: "rs232", direction: "in" },
+    ],
+  },
+  {
+    id: "prd_lg_65ul3j", sku: "LG-65UL3J-B", brand: "LG", model: "65UL3J-B", name: "65\" UHD signage", category: "display",
+    unitPrice: { amount: 164000, currency: "USD" },
+    ports: [
+      { name: "HDMI 1", signal: "hdmi", direction: "in" },
+      { name: "HDMI 2", signal: "hdmi", direction: "in" },
+      { name: "LAN 1", signal: "ethernet", direction: "bidirectional" },
+    ],
+  },
+  {
+    id: "prd_sony_fw75bz40h", sku: "SONY-FW-75BZ40H", brand: "Sony", model: "FW-75BZ40H", name: "75\" Bravia pro display", category: "display",
+    unitPrice: { amount: 378000, currency: "USD" },
+    ports: [
+      { name: "HDMI 1", signal: "hdmi", direction: "in" },
+      { name: "HDMI 2", signal: "hdmi", direction: "in" },
+      { name: "LAN 1", signal: "ethernet", direction: "bidirectional" },
+      { name: "RS232 1", signal: "rs232", direction: "in" },
+    ],
+  },
+  {
+    id: "prd_bosch_autodome", sku: "BOSCH-AUTODOME-IP", brand: "Bosch", model: "AUTODOME IP", name: "PTZ camera", category: "camera",
+    unitPrice: { amount: 110000, currency: "USD" },
+    ports: [
+      { name: "PoE 1", signal: "poe", direction: "in" },
+      { name: "NDI 1", signal: "ndi", direction: "out" },
+    ],
+  },
+  {
+    id: "prd_cisco_c9120", sku: "CISCO-C9120AXI", brand: "Cisco", model: "C9120AXI", name: "Wi-Fi 6 access point", category: "wireless_ap",
+    unitPrice: { amount: 32000, currency: "USD" },
+    ports: [{ name: "LAN 1", signal: "poe", direction: "in" }],
+  },
+  {
+    id: "prd_epson_ebl520u", sku: "EPSON-EB-L520U", brand: "Epson", model: "EB-L520U", name: "5,200 lm laser projector", category: "projector",
+    unitPrice: { amount: 290000, currency: "USD" },
+    ports: [
+      { name: "HDMI 1", signal: "hdmi", direction: "in" },
+      { name: "HDBT 1", signal: "hdbaset", direction: "in" },
+      { name: "LAN 1", signal: "ethernet", direction: "bidirectional" },
+    ],
+  },
+  {
+    id: "prd_qsc_spa4100", sku: "QSC-SPA4-100", brand: "QSC", model: "SPA4-100", name: "4-channel power amplifier", category: "speaker",
+    unitPrice: { amount: 78000, currency: "USD" }, rackUnits: 1,
+    ports: [
+      { name: "IN 1", signal: "analog_audio", direction: "in" },
+      { name: "IN 2", signal: "analog_audio", direction: "in" },
+      { name: "OUT 1", signal: "speaker", direction: "out" },
+      { name: "OUT 2", signal: "speaker", direction: "out" },
+      { name: "OUT 3", signal: "speaker", direction: "out" },
+      { name: "OUT 4", signal: "speaker", direction: "out" },
+    ],
+  },
+  {
+    id: "prd_cisco_c9200", sku: "CISCO-C9200-24P", brand: "Cisco", model: "Catalyst 9200-24P", name: "24-port PoE+ switch", category: "network",
+    unitPrice: { amount: 185000, currency: "USD" }, rackUnits: 1,
+    ports: Array.from({ length: 12 }, (_, i) => ({ name: `P${i + 1}`, signal: "poe" as const, direction: "bidirectional" as const })),
+  },
 ];
 
 export const SAMPLE_PRODUCTS: Product[] = SAMPLE_PRODUCTS_INPUT.map((p) => Product.parse(p));

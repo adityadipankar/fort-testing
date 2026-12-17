@@ -58,14 +58,19 @@ export async function listProducts(db: Db, filter: { category?: ProductCategory 
 
 export async function createProject(
   db: Db,
-  input: { id: string; name: string; client?: string; site?: string; description?: string },
+  input: { id: string; name: string; client?: string; site?: string; description?: string; teamId?: string | null },
 ): Promise<ProjectRow> {
   const [row] = await db.insert(projects).values(input).returning();
   return row!;
 }
 
-export async function listProjects(db: Db): Promise<ProjectRow[]> {
-  return db.select().from(projects).orderBy(asc(projects.name));
+/** Projects, optionally only those of one team. */
+export async function listProjects(db: Db, teamId?: string): Promise<ProjectRow[]> {
+  return db
+    .select()
+    .from(projects)
+    .where(teamId ? eq(projects.teamId, teamId) : undefined)
+    .orderBy(asc(projects.name));
 }
 
 export type RoomSummary = Omit<RoomRow, "survey"> & {
@@ -218,4 +223,9 @@ export async function setOptionStatus(db: Db, id: string, to: OptionStatus): Pro
     .where(eq(roomOptions.id, id))
     .returning();
   return row!;
+}
+
+/** Move a project to a team (e.g. claim the legacy demo project). */
+export async function setProjectTeam(db: Db, projectId: string, teamId: string): Promise<void> {
+  await db.update(projects).set({ teamId, updatedAt: new Date() }).where(eq(projects.id, projectId));
 }
