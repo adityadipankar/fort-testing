@@ -1,4 +1,10 @@
-/** Small brand marks drawn as coloured tiles (no third-party logo files). */
+import { size as tokenSize } from "@signal/tokens";
+
+/**
+ * Small brand marks drawn as coloured tiles (no third-party logo files).
+ * The colours are each manufacturer's own brand colour, so they are data, not
+ * design tokens; the tile itself (radius, weight) comes from the .logo class.
+ */
 const BRANDS: Record<string, { bg: string; fg?: string; text: string }> = {
   NEC: { bg: "#1b2a99", text: "NEC" },
   AVer: { bg: "#ffffff", fg: "#1f3a93", text: "AVer" },
@@ -19,11 +25,17 @@ const BRANDS: Record<string, { bg: string; fg?: string; text: string }> = {
   Belden: { bg: "#2d4f8f", text: "B" },
 };
 
-export function Logo({ brand, size = 26 }: { brand: string; size?: number }) {
-  const b = BRANDS[brand] ?? { bg: "#6b7672", text: brand.slice(0, 2).toUpperCase() };
+/** Logo tile sizes from the design tokens: xs 16, sm 24, md 32, lg 40. */
+export type LogoSize = "xs" | "sm" | "md" | "lg";
+const PX: Record<LogoSize, number> = { xs: tokenSize["icon-sm"], sm: tokenSize["tile-sm"], md: tokenSize["tile-md"], lg: tokenSize["tile-lg"] };
+
+export function Logo({ brand, size: s = "sm" }: { brand: string; size?: LogoSize }) {
+  const size = PX[s];
+  const b = BRANDS[brand] ?? { bg: "var(--bg-marker)", fg: "var(--text-on-marker)", text: brand.slice(0, 2).toUpperCase() };
+  // Wordmarks shrink to fit the tile, like a logo would.
   const fontSize = Math.max(6, Math.min(11, (size * 1.6) / Math.max(2, b.text.length)));
   return (
-    <span className="logo" style={{ width: size, height: size, background: b.bg, color: b.fg ?? "#fff", fontSize, border: b.bg === "#ffffff" ? "1px solid #e2e7e4" : undefined }}>
+    <span className={`logo ${b.bg === "#ffffff" ? "light" : ""}`} style={{ width: size, height: size, background: b.bg, color: b.fg ?? "#ffffff", fontSize }}>
       {b.text}
     </span>
   );

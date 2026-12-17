@@ -29,6 +29,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { newId, setUserName, userName } from "../api";
 import { Icon } from "../ui/Icon";
+import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import type { Anchor } from "../ui/Popover";
 import type { Selection } from "./Canvas";
@@ -122,10 +123,10 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
 
   const portList = (label: string, ports: typeof o.ports) => (
     <>
-      <div className="muted mono" style={{ fontSize: 10, margin: "8px 0 2px" }}>
+      <div className="port-group">
         {label}
       </div>
-      {ports.length === 0 && <div className="faint" style={{ fontSize: 12 }}>None</div>}
+      {ports.length === 0 && <div className="faint text-caption">None</div>}
       {ports.map((port) => {
         const conns = connectionsAt(design, { objectId: o.id, portId: port.id });
         if (conns.length === 0)
@@ -137,7 +138,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
               title={readOnly ? undefined : "Connect this port"}
             >
               <span>{port.name}</span>
-              <span className="faint">{readOnly ? "open" : "+ connect"}</span>
+              <span className="faint row gap-xs">{readOnly ? "open" : <><Icon name="plus" size="xs" /> connect</>}</span>
               <span className="dot" />
             </div>
           );
@@ -148,10 +149,10 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           return (
             <div key={c.id} className="conn-row" onClick={() => p.select({ kind: "connection", id: c.id })}>
               <span>{port.name}</span>
-              <span className="cable ellipsis" style={{ justifySelf: "start", color: cable ? undefined : "var(--warn)" }}>
+              <span className={`cable ellipsis ${cable ? "" : "missing"}`}>
                 {cable ? `${cable.brand} ${cable.model}`.toUpperCase() : "NO CABLE"}
               </span>
-              <span className="muted ellipsis" style={{ maxWidth: 90 }}>
+              <span className="muted ellipsis peer">
                 {op ? `${op.object.ref} · ${op.port.name}` : "?"}
               </span>
             </div>
@@ -172,7 +173,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           <TextField value={o.ref} mono disabled={readOnly} onCommit={(ref) => ref.trim() && set({ ref: ref.trim().toUpperCase() })} />
         </Field>
         <Field label="Type">
-          <select className="select" disabled={readOnly} value={o.objectType} onChange={(e) => set({ objectType: e.target.value })}>
+          <Select disabled={readOnly} value={o.objectType} onChange={(e) => set({ objectType: e.target.value })}>
             {!type && <option value={o.objectType}>{o.objectType}</option>}
             {Object.entries(groups).map(([g, list]) => (
               <optgroup key={g} label={g[0]!.toUpperCase() + g.slice(1)}>
@@ -183,12 +184,12 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
                 ))}
               </optgroup>
             ))}
-          </select>
+          </Select>
         </Field>
         {o.placement.kind !== "rack" ? (
           <Field label="Area">
-            <select
-              className="select"
+            <Select
+              
               disabled={readOnly}
               value={o.placement.kind === "area" ? o.placement.areaId : ""}
               onChange={(e) => apply(moveObjectToArea(design, o.id, e.target.value || null))}
@@ -199,13 +200,13 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
                   {a.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         ) : (
           <Field label="Rack">
             <div className="row">
-              <span className="mono" style={{ whiteSpace: "nowrap" }}>{design.racks.find((r) => o.placement.kind === "rack" && r.id === o.placement.rackId)?.ref}</span>
-              <span className="muted" style={{ whiteSpace: "nowrap" }}>bottom U</span>
+              <span className="mono nowrap">{design.racks.find((r) => o.placement.kind === "rack" && r.id === o.placement.rackId)?.ref}</span>
+              <span className="muted nowrap">bottom U</span>
               <TextField
                 value={String(o.placement.startU)}
                 mono
@@ -226,14 +227,14 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
         )}
         {o.notes && (
           <Field label="Site notes">
-            <span className="muted" style={{ fontSize: 12 }}>
+            <span className="muted text-caption">
               {o.notes}
             </span>
           </Field>
         )}
         {o.media.length > 0 && (
           <Field label="Media">
-            <span className="muted" style={{ fontSize: 12 }}>
+            <span className="muted text-caption">
               {o.media.length} item{o.media.length > 1 ? "s" : ""} on the survey device
             </span>
           </Field>
@@ -242,24 +243,23 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
       <div className="section">
         <h3>Product</h3>
         <button
-          className="card"
-          style={{ width: "100%", textAlign: "left", display: "flex", alignItems: "center", gap: 10, padding: 10, cursor: readOnly ? "default" : "pointer" }}
+          className="product-btn"
           disabled={readOnly}
           onClick={(e) => p.openProductPicker(o.id, { x: e.clientX - 380, y: e.clientY - 40 })}
         >
           {product ? (
             <>
-              <Logo brand={product.brand} size={34} />
-              <span className="grow" style={{ minWidth: 0 }}>
-                <div className="mono" style={{ fontWeight: 600, fontSize: 14 }}>{product.sku}</div>
-                <div className="muted ellipsis" style={{ fontSize: 12 }}>
+              <Logo brand={product.brand} size="md" />
+              <span className="grow">
+                <div className="sku">{product.sku}</div>
+                <div className="sub ellipsis">
                   {product.brand} · {product.name}
                 </div>
               </span>
               {!readOnly && <Icon name="chevron" />}
             </>
           ) : (
-            <span className="muted">{readOnly ? "No product chosen" : "+ Choose a product"}</span>
+            <span className="muted row gap-xs">{readOnly ? "No product chosen" : <><Icon name="plus" size="xs" /> Choose a product</>}</span>
           )}
         </button>
         <Field label="BOM quantity">
@@ -283,7 +283,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
       <div className="section">
         <h3>Connections</h3>
         {o.ports.length === 0 ? (
-          <div className="muted" style={{ fontSize: 12 }}>
+          <div className="muted text-caption">
             Choose a product to get its ports, or add ports with + on the card.
           </div>
         ) : (
@@ -316,14 +316,14 @@ function ConnectionProps(p: Props & { connectionId: string }) {
   const set = (patch: Partial<typeof c>) => apply(updateConnection(design, c.id, patch));
   const end = (dir: string, info: typeof a) =>
     info && (
-      <div className="row mono" style={{ fontSize: 12, height: 26, cursor: "pointer" }} onClick={() => p.select({ kind: "object", id: info.object.id })}>
+      <div className="endpoint" onClick={() => p.select({ kind: "object", id: info.object.id })}>
         <span className="dot on" />
         <span className="faint">{dir}</span>
         <span>
           {info.object.ref} · {info.port.name}
         </span>
         <span className="grow" />
-        <span className="muted ellipsis" style={{ maxWidth: 100 }}>
+        <span className="muted ellipsis peer">
           {info.object.productId ? lookup(info.object.productId)?.model : ""}
         </span>
       </div>
@@ -331,29 +331,29 @@ function ConnectionProps(p: Props & { connectionId: string }) {
   return (
     <aside className="panel right">
       <div className="section">
-        <div className="row" style={{ marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>Connection</h3>
+        <div className="section-head">
+          <h3>Connection</h3>
           <span className="grow" />
           <button className="icon-btn" title="Close" onClick={() => p.select(null)}>
             <Icon name="close" />
           </button>
         </div>
         {end("OUT", a)}
-        <div style={{ margin: "4px 0 4px 2px" }}>
+        <div className="mt-xs mb-sm">
           <span className="chip match">{(cable ? cable.model : "no cable").toUpperCase()}</span>
         </div>
         {end("IN", b)}
       </div>
       <div className="section">
         <Field label="Model">
-          <select className="select" disabled={readOnly} value={c.cable.productId ?? ""} onChange={(e) => set({ cable: { ...c.cable, productId: e.target.value || undefined } })}>
+          <Select disabled={readOnly} value={c.cable.productId ?? ""} onChange={(e) => set({ cable: { ...c.cable, productId: e.target.value || undefined } })}>
             <option value="">No cable chosen</option>
             {cables.map((k) => (
               <option key={k.id} value={k.id}>
                 {k.brand} {k.model} · {k.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Length">
           <TextField
@@ -405,8 +405,8 @@ function RackProps(p: Props & { rack: Rack }) {
           <TextField value={rack.ref} mono disabled={readOnly} onCommit={(v) => v.trim() && set({ ref: v.trim().toUpperCase() })} />
         </Field>
         <Field label="Product">
-          <select
-            className="select"
+          <Select
+            
             disabled={readOnly}
             value={rack.productId ?? ""}
             onChange={(e) => {
@@ -420,7 +420,7 @@ function RackProps(p: Props & { rack: Rack }) {
                 {r.brand} {r.model}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Size">
           <TextField
@@ -462,19 +462,19 @@ function AreaProps(p: Props & { area: Area }) {
           <TextField value={area.name} disabled={readOnly} onCommit={(v) => v.trim() && set({ name: v.trim() })} />
         </Field>
         <Field label="Kind">
-          <select className="select" disabled={readOnly} value={area.kind} onChange={(e) => set({ kind: e.target.value as AreaKind })}>
+          <Select disabled={readOnly} value={area.kind} onChange={(e) => set({ kind: e.target.value as AreaKind })}>
             {AreaKind.options.map((k) => (
               <option key={k} value={k}>
                 {areaKindLabel(k)}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Notes">
           <TextField value={area.notes} disabled={readOnly} placeholder="e.g. plasterboard, 2.7 m high" onCommit={(v) => set({ notes: v })} />
         </Field>
         {!readOnly && (
-          <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+          <div className="hint">
             Drag the area by any empty spot to move it, and by its bottom-right corner to resize it. Drag an object out of it to take it out of the area.
             {box?.w || box?.h ? (
               <>
@@ -491,10 +491,10 @@ function AreaProps(p: Props & { area: Area }) {
         <h3>
           Objects <span className="chip">{objects.length}</span>
         </h3>
-        {objects.length === 0 && <div className="faint" style={{ fontSize: 12 }}>No objects in this area yet.</div>}
+        {objects.length === 0 && <div className="faint text-caption">No objects in this area yet.</div>}
         {objects.map((o) => (
-          <button key={o.id} className="nav-item" style={{ width: "100%" }} onClick={() => p.select({ kind: "object", id: o.id })}>
-            <span className="mono muted" style={{ fontSize: 11 }}>{o.ref}</span> <span className="ellipsis">{o.name}</span>
+          <button key={o.id} className="nav-item" onClick={() => p.select({ kind: "object", id: o.id })}>
+            <span className="text-mono-xs muted">{o.ref}</span> <span className="ellipsis">{o.name}</span>
           </button>
         ))}
       </div>
@@ -504,7 +504,7 @@ function AreaProps(p: Props & { area: Area }) {
             <Icon name="trash" /> Delete area
           </button>
           {objects.length > 0 && (
-            <div className="faint" style={{ fontSize: 11.5, marginTop: 6 }}>
+            <div className="hint">
               Its {objects.length} object{objects.length > 1 ? "s stay" : " stays"} in the room, outside any area.
             </div>
           )}
@@ -521,7 +521,7 @@ export function IssuesList({ issues, design, select, title = "Checks" }: { issue
     <div className="section">
       <h3>
         {title}{" "}
-        <span className="muted" style={{ fontWeight: 400 }}>
+        <span className="muted w-regular">
           {issues.length === 0 ? "· all good" : `· ${errors} error${errors === 1 ? "" : "s"}, ${issues.length - errors} to do`}
         </span>
       </h3>
@@ -586,12 +586,12 @@ function Comments(p: Props & { target: CommentTargetT; title: string; all?: bool
         {p.title} {list.length > 0 && <span className="muted">· {list.filter((c) => !c.resolved).length} open</span>}
       </h3>
       {list.map((c) => (
-        <div key={c.id} className="comment" style={{ opacity: c.resolved ? 0.55 : 1 }}>
+        <div key={c.id} className={`comment ${c.resolved ? "resolved" : ""}`}>
           <div className="meta">
             {c.author} · {new Date(c.createdAt).toLocaleDateString()}
             {p.all && targetLabel(c) ? ` · on ${targetLabel(c)}` : ""}
           </div>
-          <div style={{ margin: "2px 0 4px" }}>{c.text}</div>
+          <div className="body">{c.text}</div>
           <button
             className="btn small ghost"
             onClick={() => apply({ ...design, comments: design.comments.map((x) => (x.id === c.id ? { ...x, resolved: !x.resolved } : x)) })}
@@ -605,7 +605,7 @@ function Comments(p: Props & { target: CommentTargetT; title: string; all?: bool
           )}
         </div>
       ))}
-      <div className="row" style={{ marginTop: 8 }}>
+      <div className="row mt-sm">
         <input className="input" placeholder="Add a comment…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <button className="btn" onClick={add} disabled={!text.trim()}>
           Post

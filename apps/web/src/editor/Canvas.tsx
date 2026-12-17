@@ -12,6 +12,7 @@ import {
   type Rack,
   type RoomDesign,
 } from "@signal/core";
+import { gap, inset, size as sizes, space, textStyle } from "@signal/tokens";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { TypeBadge } from "../ui/Badge";
 import { Icon } from "../ui/Icon";
@@ -47,15 +48,20 @@ interface Props extends CanvasActions {
 export type Tool = "select" | "hand" | "connect";
 type Point = { x: number; y: number };
 
-// Map geometry (unscaled px).
-const CARD_W = 208;
-const PAD = 10;
-const HEAD = 30;
-const GAP = 10;
+// Map geometry (unscaled px), all from the design tokens.
+const CARD_W = sizes["map-card-w"];
+/** Areas pad like every component (inset md) and space cards like related blocks (gap md). */
+const PAD: number = inset.md;
+const GAP: number = gap.md;
+/** First card sits below the area label row. */
+const HEAD: number = PAD + sizes["row-sm"] + GAP;
 const AREA_MIN_W = CARD_W + 2 * PAD;
-const RACK_W = 250;
-const MARGIN = 60;
-const COL_GAP = 40;
+const RACK_W = sizes["map-rack-w"];
+const MARGIN: number = space[11];
+const COL_GAP: number = space[9];
+const U = sizes["map-u"];
+/** Cable labels: mono label text; JetBrains Mono glyphs are 0.6em wide. */
+const LABEL = textStyle["mono-label"];
 
 interface Frame {
   id: string;
@@ -264,21 +270,30 @@ export function Canvas(p: Props) {
       let bottom = HEAD - GAP;
       let right = AREA_MIN_W;
       const auto: DeviceObject[] = [];
-      for (const o of a.objects) {
-        const pos = L[o.id];
-        if (!pos) {
-          auto.push(o);
-          continue;
+      // Saved card positions keep inside the area's padding, and a card that has
+      // grown since it was placed pushes the cards below it down, so cards in
+      // a column never overlap and stay one gap apart.
+      const placed = a.objects
+        .filter((o) => L[o.id])
+        .map((o) => ({ o, x: Math.max(PAD, L[o.id]!.x), y: Math.max(HEAD, L[o.id]!.y) }))
+        .sort((p, q) => p.y - q.y);
+      for (const p of placed) {
+        for (const above of placed) {
+          if (above === p) break;
+          const sameColumn = Math.abs(above.x - p.x) < CARD_W;
+          const aboveBottom = cards[above.o.id]!.y + (heights[above.o.id] ?? 120);
+          if (sameColumn && p.y < aboveBottom + GAP) p.y = aboveBottom + GAP;
         }
-        cards[o.id] = { x: pos.x, y: pos.y };
-        bottom = Math.max(bottom, pos.y + (heights[o.id] ?? 120));
-        right = Math.max(right, pos.x + CARD_W + PAD);
+        cards[p.o.id] = { x: p.x, y: p.y };
+        bottom = Math.max(bottom, p.y + (heights[p.o.id] ?? 120));
+        right = Math.max(right, p.x + CARD_W + PAD);
       }
+      for (const o of a.objects) if (!L[o.id]) auto.push(o);
       for (const o of auto) {
         cards[o.id] = { x: PAD, y: bottom + GAP };
         bottom += GAP + (heights[o.id] ?? 120);
       }
-      const minH = Math.max(bottom, HEAD + (a.objects.length ? 0 : 24)) + GAP + (readOnly ? 0 : 32 + GAP) + PAD;
+      const minH = Math.max(bottom, HEAD + (a.objects.length ? 0 : gap.xl)) + GAP + (readOnly ? 0 : sizes["control-md"] + GAP) + PAD;
       const box = L[a.id];
       const pos = box ?? { x: cursor, y: MARGIN };
       const w = Math.max(right, box?.w ?? 0);
@@ -398,7 +413,6 @@ export function Canvas(p: Props) {
     <div
       ref={viewport}
       className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}`}
-      style={{ position: "absolute", inset: 0 }}
       onMouseDown={onDown}
       onClickCapture={(e) => {
         if (suppressClick.current) {
@@ -425,20 +439,21 @@ export function Canvas(p: Props) {
               onClick={(e) => (e.stopPropagation(), p.select({ kind: "area", id: a.id }))}
             >
               <span className="area-label" title="Drag to move this area">
-                <Icon name="area" size={11} />
+                <Icon name="area" size="xs" />
                 {a.label}
                 {a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? <span className="faint">· {a.kind}</span> : null}
               </span>
-              {a.objects.length === 0 && <div className="faint" style={{ position: "absolute", left: PAD + 4, top: HEAD, fontSize: 11 }}>No objects here yet.</div>}
+              {a.objects.length === 0 && <div className="area-empty" style={{ left: PAD, top: HEAD }}>No objects here yet.</div>}
               {!readOnly && (
                 <button
-                  className="dashed-btn add-object"
+                  className="dashed-btn add-object area-add-btn"
                   data-hit
-                  style={{ position: "absolute", left: PAD, bottom: PAD, width: Math.min(w - 2 * PAD, CARD_W + 40) }}
+                  style={{ left: PAD, bottom: PAD, width: Math.min(w - 2 * PAD, CARD_W + space[9]) }}
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => (e.stopPropagation(), p.addObject(a.id, at(e)))}
                 >
-                  + Add object
+                  <Icon name="plus" size="xs" />
+                  Add object
                 </button>
               )}
               {!readOnly && <span className="resize-handle" data-drag={`resize|${a.id}`} title="Drag to resize this area" />}
@@ -512,7 +527,7 @@ function Ports({ object, c, compact }: { object: DeviceObject; c: CardProps; com
     const anyIn = ins.some((p) => c.connected.has(key({ objectId: object.id, portId: p.id })));
     const anyOut = outs.some((p) => c.connected.has(key({ objectId: object.id, portId: p.id })));
     return (
-      <div className="row mono" style={{ fontSize: 10.5, background: "var(--subtle)", borderRadius: 5, padding: "2px 6px" }}>
+      <div className="ports-compact">
         <span className={`dot ${anyIn ? "on" : ""}`} data-ports={inKeys || undefined} data-side="l" />
         IN · {ins.length}
         <span className="grow" />
@@ -534,10 +549,10 @@ function Ports({ object, c, compact }: { object: DeviceObject; c: CardProps; com
       {!c.readOnly && (
         <div className="port-add" onMouseDown={(e) => e.stopPropagation()}>
           <button className="plus" data-hit title="Add input port" onClick={(e) => (e.stopPropagation(), c.actions.addPort(object.id, "in", at(e)))}>
-            +
+            <Icon name="plus" size="xs" />
           </button>
           <button className="plus" data-hit title="Add output port" onClick={(e) => (e.stopPropagation(), c.actions.addPort(object.id, "out", at(e)))}>
-            +
+            <Icon name="plus" size="xs" />
           </button>
         </div>
       )}
@@ -560,7 +575,7 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
     return (
       <div className="card-product">
         <Logo brand={product.brand} />
-        <div style={{ minWidth: 0 }}>
+        <div className="grow">
           <div className="model ellipsis">{product.sku}</div>
           <div className="desc ellipsis">
             {product.brand} · {product.name}
@@ -571,12 +586,11 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
   return (
     <div className="add-product">
       {c.readOnly ? (
-        <span className="faint" style={{ fontSize: 11 }}>
-          No product yet
-        </span>
+        <span className="faint">No product yet</span>
       ) : (
         <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(object.id, at(e)))}>
-          + Add product
+          <Icon name="plus" size="xs" />
+          Add product
         </button>
       )}
     </div>
@@ -604,7 +618,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
         <span className="ellipsis">{object.name}</span>
         {comments > 0 && (
           <span className="chip warn" title={`${comments} open comment${comments > 1 ? "s" : ""}`}>
-            <Icon name="comment" size={10} /> {comments}
+            <Icon name="comment" size="xs" /> {comments}
           </span>
         )}
         <span className="ref">{object.ref}</span>
@@ -630,9 +644,9 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
       const h = Math.min(prod?.rackUnits ?? 1, u);
       const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
       rows.push(
-        <div key={u} className="u-row" style={{ minHeight: 28 * h }}>
+        <div key={u} className="u-row" style={{ minHeight: U * h }}>
           {Array.from({ length: h }, (_, i) => (
-            <span key={i} className="u-num" style={{ top: 2 + i * 28 }}>
+            <span key={i} className="u-num" style={{ top: (U - LABEL.lineHeight) / 2 + i * U }}>
               {u - i}
             </span>
           ))}
@@ -654,12 +668,13 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
                 {prod.brand} {prod.model}
               </div>
             ) : (
-              <div style={{ margin: "2px 0 4px" }}>
+              <div className="product">
                 {c.readOnly ? (
-                  <span className="faint" style={{ fontSize: 11 }}>No product yet</span>
+                  <span className="faint text-caption">No product yet</span>
                 ) : (
                   <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
-                    + Add product
+                    <Icon name="plus" size="xs" />
+                    Add product
                   </button>
                 )}
               </div>
@@ -674,17 +689,18 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
       const size = run?.size ?? 1;
       const top = u; // `u` keeps changing in this loop; the click handler needs this row's value
       rows.push(
-        <div key={u} className="u-row" style={{ minHeight: 28 * size }}>
+        <div key={u} className="u-row" style={{ minHeight: U * size }}>
           {Array.from({ length: size }, (_, i) => (
-            <span key={i} className="u-num" style={{ top: 2 + i * 28 }}>
+            <span key={i} className="u-num" style={{ top: (U - LABEL.lineHeight) / 2 + i * U }}>
               {u - i}
             </span>
           ))}
           {c.readOnly ? (
-            <span className="faint" style={{ fontSize: 11 }}>{size}U free</span>
+            <span className="faint text-caption">{size}U free</span>
           ) : (
             <button className="free-chip" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top, at(e)))}>
-              {size}U free +
+              <Icon name="plus" size="xs" />
+              {size}U free
             </button>
           )}
         </div>,
@@ -696,14 +712,14 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
     <div className={`rack ${sel ? "sel" : ""}`} data-id={rack.id} data-card={rack.id} style={{ left: pos.x, top: pos.y }} data-hit onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}>
       <div className="rack-head" data-drag={`rack|${rack.id}`} title="Drag to move this rack">
         <div className="rack-title">
-          <Icon name="rack" size={14} />
+          <Icon name="rack" size="sm" />
           {rack.ref} · {rack.name}
           <span className="size">{rack.sizeU}U</span>
         </div>
-        <div className="mono muted" style={{ fontSize: 11, marginTop: 3 }}>
+        <div className="rack-meta">
           {product ? `${product.brand} ${product.model}` : "No rack product"}
         </div>
-        <div className="row" style={{ fontSize: 11, marginTop: 6 }}>
+        <div className="rack-stats">
           <span>{usage.usedU}U used</span>
           <span className="grow" />
           <span className="muted">{usage.freeU}U free</span>
@@ -773,13 +789,14 @@ function Cables({
           e.stopPropagation();
           onSelect({ kind: "connection", id: c.id });
         };
-        const w = text.length * 5.3 + 10;
+        const w = text.length * LABEL.size * 0.6 + 2 * inset.xs;
+        const h = LABEL.lineHeight;
         return (
-          <g key={c.id} data-hit onMouseDown={(e) => e.stopPropagation()} onClick={select} style={{ pointerEvents: "auto", cursor: "pointer" }}>
+          <g key={c.id} data-hit onMouseDown={(e) => e.stopPropagation()} onClick={select}>
             <path d={d} className="hit" />
             <path d={d} className={`${sel ? "sel" : ""} ${c.cable.productId ? "" : "nocable"}`} />
-            <rect className="cable-label-bg" x={label.x - w / 2} y={label.y - 6} width={w} height={12} rx={6} style={sel ? { stroke: "var(--select)" } : undefined} />
-            <text className="cable-label" x={label.x} y={label.y + 3} textAnchor="middle">
+            <rect className={`cable-label-bg ${sel ? "sel" : ""}`} x={label.x - w / 2} y={label.y - h / 2} width={w} height={h} rx={h / 2} />
+            <text className="cable-label" x={label.x} y={label.y} dominantBaseline="central" textAnchor="middle">
               {text.toUpperCase()}
             </text>
           </g>

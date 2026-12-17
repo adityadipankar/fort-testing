@@ -11,14 +11,14 @@ export function ProjectsPage() {
     api.projects().then(setProjects, () => setError(true));
   }, []);
   return (
-    <div style={{ maxWidth: 880, margin: "0 auto", padding: "40px 24px" }}>
-      <div className="row" style={{ marginBottom: 20, gap: 10 }}>
-        <span className="tile flow" style={{ width: 32, height: 32 }}>
+    <div className="page">
+      <div className="row gap-md mb-lg">
+        <span className="tile lg flow">
           <Icon name="flow" />
         </span>
         <div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>Signal Mapping</h1>
-          <div className="muted" style={{ fontSize: 13 }}>Projects surveyed on site, ready for mapping and BOM.</div>
+          <h1 className="text-h3">Signal Mapping</h1>
+          <div className="muted">Projects surveyed on site, ready for mapping and BOM.</div>
         </div>
       </div>
       {error && <div className="gaps">Couldn't reach the server. Refresh to try again.</div>}
@@ -26,9 +26,9 @@ export function ProjectsPage() {
       {projects && (
         <div className="list">
           {projects.map((p) => (
-            <a key={p.id} className="list-row" style={{ color: "inherit" }} {...linkProps(`/projects/${p.id}`)}>
+            <a key={p.id} className="list-row" {...linkProps(`/projects/${p.id}`)}>
               <span className="tile sketch">
-                <Icon name="folder" size={14} />
+                <Icon name="folder" size="sm" />
               </span>
               <div className="grow">
                 <div className="title">{p.name}</div>

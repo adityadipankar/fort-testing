@@ -11,11 +11,15 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@phosphor-icons/react": "^2.1.10",
     "@signal/client": "workspace:*",
     "@signal/core": "workspace:*",
+    "@signal/report": "workspace:*",
+    "@signal/tokens": "workspace:*",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "@signal/report": "workspace:*"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

@@ -35,6 +35,7 @@ import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { useEditor, type Editor, type SaveState } from "../editor/useEditor";
 import { linkProps, navigate } from "../router";
 import { Icon } from "../ui/Icon";
+import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
@@ -127,8 +128,8 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
 
   if (ed.loadError) {
     return (
-      <div style={{ display: "grid", placeItems: "center", height: "100%" }}>
-        <div className="col" style={{ alignItems: "center", gap: 12 }}>
+      <div className="center">
+        <div className="col gap-md" style={{ alignItems: "center" }}>
           <div>{ed.loadError}</div>
           <div className="row">
             <button className="btn" onClick={() => void ed.reload()}>
@@ -142,7 +143,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
       </div>
     );
   }
-  if (!design || !ed.option) return <div className="empty" style={{ padding: 40 }}>Loading flowmap…</div>;
+  if (!design || !ed.option) return <div className="empty page">Loading flowmap…</div>;
 
   const pick = {
     product: (p: Product) => {
@@ -195,7 +196,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
       {view === "map" ? (
         <div className="workspace">
           <LayersPanel design={design} lookup={lookup} selection={liveSelection} onSelect={select} readOnly={readOnly} onAddRack={addRackNow} onAddObject={openAddObject} />
-          <div style={{ position: "relative", overflow: "hidden", minWidth: 0 }}>
+          <div className="stage">
             <Canvas
               design={design}
               lookup={lookup}
@@ -219,8 +220,8 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               }}
             />
             {readOnly && (
-              <div className="chip" style={{ position: "absolute", top: 12, left: "50%", transform: "translateX(-50%)", background: "#fff", border: "1px solid var(--border)" }}>
-                <Icon name="eye" size={12} /> View only: this option is approved
+              <div className="chip floating">
+                <Icon name="eye" size="xs" /> View only: this option is approved
               </div>
             )}
             <MapToolbar
@@ -308,7 +309,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
         />
       )}
       {popup?.kind === "chooseArea" && (
-        <Popover anchor={popup.at} onClose={closePopup} width={300}>
+        <Popover anchor={popup.at} onClose={closePopup} width="md">
           <div className="popover-head">
             <div className="eyebrow">Add {popup.objectType ? getObjectType(popup.objectType)?.label.toLowerCase() : "object"} to which area?</div>
           </div>
@@ -317,9 +318,9 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               .sort((a, b) => Number(!!popup.context && techContext(b.kind) === popup.context) - Number(!!popup.context && techContext(a.kind) === popup.context))
               .map((a) => (
               <button key={a.id} className="popover-item" onClick={() => (popup.objectType ? addObjectTo(a.id, popup.objectType, popup.at) : openAddObject(a.id, popup.at))}>
-                <Icon name="area" size={14} />
+                <Icon name="area" size="sm" />
                 <span className="grow">{a.name}</span>
-                <span className="faint" style={{ fontSize: 12 }}>
+                <span className="faint text-caption">
                   {design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id).length} objects
                 </span>
               </button>
@@ -328,14 +329,14 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
         </Popover>
       )}
       {popup?.kind === "outlets" && (
-        <Popover anchor={popup.at} onClose={closePopup} width={240}>
+        <Popover anchor={popup.at} onClose={closePopup} width="sm">
           <div className="popover-head">
             <div className="eyebrow">{CONTEXT_LABEL[popup.context]} outlets</div>
           </div>
           <div className="popover-list">
             {TECH_OBJECTS.filter((t) => t.mark !== "object").map((t) => (
               <button key={t.mark} className="popover-item" onClick={() => placeObject(popup.context, t.type(popup.context), popup.at)}>
-                <TechIcon context={popup.context} mark={t.mark} size={24} />
+                <TechIcon context={popup.context} mark={t.mark} size="lg" />
                 <span className="grow">{t.label}</span>
               </button>
             ))}
@@ -405,9 +406,8 @@ function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | 
         <span className="muted ellipsis">{ed.room?.name ?? "…"}</span>
         <span className="faint">/</span>
         {roomSummary && roomSummary.options.length > 1 ? (
-          <select
-            className="input"
-            style={{ width: "auto", height: 30, fontWeight: 600 }}
+          <Select
+            inline
             value={option.id}
             onChange={(e) => navigate(`/options/${e.target.value}${view === "bom" ? "/bom" : ""}`)}
           >
@@ -416,7 +416,7 @@ function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | 
                 {o.name}
               </option>
             ))}
-          </select>
+          </Select>
         ) : (
           <strong>{option.name}</strong>
         )}
@@ -435,7 +435,7 @@ function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | 
         <Icon name="pencil" /> Site sketch
       </button>
       <div className="grow" />
-      <span className={`faint ${ed.saveState === "error" || ed.saveState === "offline" ? "" : ""}`} style={{ fontSize: 12, color: ed.saveState === "error" ? "var(--danger)" : undefined }}>
+      <span className={`text-caption ${ed.saveState === "error" ? "tone-error" : "faint"}`}>
         {SAVE_LABEL[ed.saveState]}
       </span>
       <StatusActions editor={ed} />
@@ -496,7 +496,7 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
         <span>BOM total</span>
         <span className="mono">{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</span>
       </div>
-      <p className="faint" style={{ fontSize: 11.5, margin: "10px 0 0" }}>
+      <p className="hint">
         Click a port dot to connect it. Select a card, cable or rack to edit it.
       </p>
     </div>
@@ -519,32 +519,32 @@ function AddPortPopover({
   const [direction, setDirection] = useState<"in" | "out" | "bidirectional">(initial);
   const submit = () => name.trim() && onAdd(name.trim(), signal, direction);
   return (
-    <Popover anchor={anchor} onClose={onClose} width={300}>
+    <Popover anchor={anchor} onClose={onClose} width="md">
       <div className="popover-head">
         <div className="eyebrow">Add port</div>
       </div>
-      <div className="col" style={{ gap: 10, padding: "4px 14px 14px" }}>
+      <div className="pad-section">
         <div className="field">
           <label>Name</label>
           <input autoFocus className="input" placeholder="e.g. HDMI 2" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
         </div>
         <div className="field">
           <label>Signal</label>
-          <select className="input" value={signal} onChange={(e) => setSignal(e.target.value as SignalType)}>
+          <Select value={signal} onChange={(e) => setSignal(e.target.value as SignalType)}>
             {SignalType.options.map((s) => (
               <option key={s} value={s}>
                 {s.replace(/_/g, " ").toUpperCase()}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div className="field">
           <label>Direction</label>
-          <select className="input" value={direction} onChange={(e) => setDirection(e.target.value as typeof direction)}>
+          <Select value={direction} onChange={(e) => setDirection(e.target.value as typeof direction)}>
             <option value="in">Input</option>
             <option value="out">Output</option>
             <option value="bidirectional">Both ways</option>
-          </select>
+          </Select>
         </div>
         <button className="btn primary" disabled={!name.trim()} onClick={submit}>
           Add port
@@ -590,22 +590,24 @@ function MapToolbar({
   onAddRack: () => void;
 }) {
   const above = (e: React.MouseEvent): Anchor => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    return { x: r.left - 20, y: r.top - 330 };
+    // Open just above the toolbar, lined up with the button's left edge.
+    const btn = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const bar = (e.currentTarget as HTMLElement).closest(".toolbar")?.getBoundingClientRect() ?? btn;
+    return { x: btn.left, y: bar.top, above: true };
   };
   const noAreas = design.areas.length === 0;
   const objectBtn = (ctx: TechContext) => (
     <button key={ctx} className="icon-btn" title={`Add ${ctx} object`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
-      <TechIcon context={ctx} mark="object" size={22} />
+      <TechIcon context={ctx} mark="object" size="md" />
     </button>
   );
   const outletBtn = (ctx: TechContext, mark: TechMark) => (
     <span key={ctx} className="tool-caret">
       <button className="icon-btn" title={`Add ${ctx} ${mark} outlet`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
-        <TechIcon context={ctx} mark={mark} size={22} />
+        <TechIcon context={ctx} mark={mark} size="md" />
       </button>
       <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
-        ▲
+        <Icon name="caretUp" size="xs" weight="bold" />
       </button>
     </span>
   );
@@ -644,24 +646,24 @@ function AddAreaPopover({ anchor, onAdd, onClose }: { anchor: Anchor; onAdd: (na
   const [kind, setKind] = useState<AreaKind>("wall");
   const submit = () => name.trim() && onAdd(name.trim(), kind);
   return (
-    <Popover anchor={anchor} onClose={onClose} width={280}>
+    <Popover anchor={anchor} onClose={onClose} width="md">
       <div className="popover-head">
         <div className="eyebrow">Add area</div>
       </div>
-      <div className="col" style={{ gap: 10, padding: "4px 14px 14px" }}>
+      <div className="pad-section">
         <div className="field">
           <label>Name</label>
           <input autoFocus className="input" placeholder="e.g. South Wall" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
         </div>
         <div className="field">
           <label>Kind</label>
-          <select className="input" value={kind} onChange={(e) => setKind(e.target.value as AreaKind)}>
+          <Select value={kind} onChange={(e) => setKind(e.target.value as AreaKind)}>
             {AreaKind.options.map((k) => (
               <option key={k} value={k}>
                 {k.charAt(0).toUpperCase() + k.slice(1)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <button className="btn primary" disabled={!name.trim()} onClick={submit}>
           Add area
@@ -699,11 +701,11 @@ function AddObjectPicker({
     .filter((x) => x.types.length);
   const first = tech[0] ? tech[0].type(ctx) : groups[0]?.types[0]?.key;
   return (
-    <Popover anchor={anchor} onClose={onClose} width={300}>
+    <Popover anchor={anchor} onClose={onClose} width="md">
       <div className="popover-head">
         <div className="eyebrow">Add object</div>
         <div className="title">{areaName}</div>
-        <input autoFocus className="input" style={{ marginTop: 8 }} placeholder="Search objects…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && first && onPick(first)} />
+        <input autoFocus className="input mt-sm" placeholder="Search objects…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && first && onPick(first)} />
       </div>
       <div className="popover-list">
         {tech.length > 0 && (
@@ -714,7 +716,7 @@ function AddObjectPicker({
             </div>
             {tech.map((t) => (
               <button key={t.mark} className="popover-item" onClick={() => onPick(t.type(ctx))}>
-                <TechIcon context={ctx} mark={t.mark} size={26} />
+                <TechIcon context={ctx} mark={t.mark} size="lg" />
                 <span className="grow">{t.full.charAt(0).toUpperCase() + t.full.slice(1)}</span>
               </button>
             ))}
@@ -728,7 +730,7 @@ function AddObjectPicker({
             </div>
             {types.map((t) => (
               <button key={t.key} className="popover-item" onClick={() => onPick(t.key)}>
-                <span className="badge-ic mono" style={{ fontSize: 8, width: 26, height: 26 }}>{t.refPrefix}</span>
+                <span className="badge-ic lg">{t.refPrefix}</span>
                 <span className="grow">{t.label}</span>
               </button>
             ))}
@@ -772,7 +774,7 @@ function RackDevicePicker({
     <Popover anchor={anchor} onClose={onClose}>
       <div className="popover-head">
         <div className="eyebrow">Add to rack · {freeU}U free here</div>
-        <input autoFocus className="input" style={{ marginTop: 8 }} placeholder="Search rack equipment…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input autoFocus className="input mt-sm" placeholder="Search rack equipment…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="popover-list">
         {groups.map(({ type, products }) => {
@@ -787,13 +789,13 @@ function RackDevicePicker({
               {list.map((p) => {
                 const fits = (p.rackUnits ?? 1) <= freeU;
                 return (
-                  <button key={p.id} className="popover-item" disabled={!fits} style={{ opacity: fits ? 1 : 0.45 }} onClick={() => onPick(type.key, p)} title={fits ? undefined : `Needs ${p.rackUnits}U`}>
-                    <Logo brand={p.brand} size={28} />
-                    <span className="grow" style={{ minWidth: 0 }}>
-                      <div className="mono" style={{ fontWeight: 600 }}>
+                  <button key={p.id} className="popover-item" disabled={!fits} onClick={() => onPick(type.key, p)} title={fits ? undefined : `Needs ${p.rackUnits}U`}>
+                    <Logo brand={p.brand} size="md" />
+                    <span className="grow">
+                      <div className="mono w-semibold">
                         {p.brand} {p.model}
                       </div>
-                      <div className="muted ellipsis" style={{ fontSize: 12 }}>
+                      <div className="sub ellipsis">
                         {p.name}
                       </div>
                     </span>
@@ -803,7 +805,9 @@ function RackDevicePicker({
               })}
               {!q && (
                 <button className="popover-item" onClick={() => onPick(type.key)}>
-                  <span className="plus">+</span>
+                  <span className="plus">
+                    <Icon name="plus" size="xs" />
+                  </span>
                   <span className="muted">{type.label} without a product (1U)</span>
                 </button>
               )}
@@ -825,7 +829,7 @@ function SketchModal({ design, title, onClose }: { design: RoomDesign; title: st
   return (
     <div className="modal-scrim" onMouseDown={onClose}>
       <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="row" style={{ marginBottom: 12 }}>
+        <div className="row mb-md">
           <strong className="grow">{title} · site sketch</strong>
           <button className="icon-btn" onClick={onClose} title="Close">
             <Icon name="close" />
@@ -834,12 +838,12 @@ function SketchModal({ design, title, onClose }: { design: RoomDesign; title: st
         {design.sketch.shapes.length === 0 ? (
           <div className="empty">No sketch was drawn for this room.</div>
         ) : (
-          <div style={{ background: "#fafbfa", borderRadius: 8, border: "1px solid var(--border)" }} dangerouslySetInnerHTML={{ __html: svg }} />
+          <div className="preview" dangerouslySetInnerHTML={{ __html: svg }} />
         )}
-        <div className="row" style={{ marginTop: 12, gap: 16, flexWrap: "wrap" }}>
+        <div className="legend">
           {design.areas.map((a) => (
-            <span key={a.id} className="muted" style={{ fontSize: 12 }}>
-              <Icon name="area" size={11} /> {a.name} · {design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id).length} objects
+            <span key={a.id}>
+              <Icon name="area" size="xs" /> {a.name} · {design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id).length} objects
             </span>
           ))}
         </div>
@@ -869,8 +873,8 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
     <div className="bom">
       <div className="row">
         <div className="grow">
-          <h1>Bill of materials</h1>
-          <div className="muted" style={{ marginTop: 4 }}>
+          <h1 className="text-h3">Bill of materials</h1>
+          <div className="muted mt-xs">
             {ed.room?.name} · {option.name} · {bom.lines.length} lines
           </div>
         </div>
@@ -883,7 +887,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           <strong>
             {bom.gaps.length} item{bom.gaps.length === 1 ? "" : "s"} can't be priced yet
           </strong>
-          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+          <ul>
             {bom.gaps.map((g) => (
               <li key={g.kind + g.id}>
                 {g.label}: {GAP_TEXT[g.kind]}
@@ -895,7 +899,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
       <table>
         <thead>
           <tr>
-            <th style={{ width: "30%" }}>Product</th>
+            <th className="product">Product</th>
             <th>Brand</th>
             <th>Model</th>
             <th className="num">Qty</th>
@@ -919,7 +923,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         </tbody>
       </table>
       <div className="bom-foot">
-        <span className="muted" style={{ fontSize: 12 }}>
+        <span className="muted text-caption">
           {count} units · {bom.lines.length} lines
         </span>
         <span className={`status ${option.status}`}>{STATUS_LABEL[option.status]}</span>
@@ -954,8 +958,8 @@ function GroupRows({ location, lines }: { location: string; lines: ReturnType<ty
       {lines.map((l) => (
         <tr key={l.key}>
           <td>
-            <div className="row" style={{ gap: 10 }}>
-              <Logo brand={l.brand} size={26} />
+            <div className="row">
+              <Logo brand={l.brand} size="sm" />
               <span>{l.name}</span>
             </div>
           </td>
