@@ -23,6 +23,8 @@ export interface ProjectSummary extends Project {
   optionCount: number;
   editedAt: string;
   cover: ProjectCover | null;
+  /** An uploaded cover image (a link valid for about an hour); shown instead of `cover`. */
+  coverImageUrl: string | null;
 }
 
 export interface RoomMeta {

@@ -19,6 +19,7 @@ import {
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import {
   AuthError,
@@ -69,6 +70,7 @@ import {
   setSurveyStatus,
   listProducts,
   listProjects,
+  setProjectCover,
   saveDesign,
   type Db,
 } from "@signal/db";
@@ -169,6 +171,8 @@ export interface AppOptions {
   mailer?: Mailer | false;
   /** The web app's address for links in emails. Defaults to APP_URL, else the request's own origin. */
   appUrl?: string;
+  /** File storage for uploads (project covers). Defaults to S3 when MEDIA_BUCKET is set; false turns uploads off. */
+  media?: MediaStore | false;
 }
 
 const GOOGLE_COOKIE = "signal_google";
@@ -189,6 +193,15 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const allowAttempt = limiter(10, 15 * 60 * 1000);
   const allowEmail = limiter(3, 15 * 60 * 1000);
   const mailer = opts.mailer ?? mailerFromEnv();
+  const media = opts.media === false ? null : (opts.media ?? (process.env.VITEST ? null : mediaFromEnv()));
+  /** Projects as listed, with a short-lived link to any uploaded cover image. */
+  const projectList = async (teamId: string) =>
+    Promise.all(
+      (await listProjects(db, teamId)).map(async ({ coverImage, ...p }) => ({
+        ...p,
+        coverImageUrl: coverImage && media ? await media.readUrl(coverImage).catch(() => null) : null,
+      })),
+    );
   const breached =
     opts.breachCheck ?? (process.env.VITEST || process.env.PASSWORD_BREACH_CHECK === "off" ? false : hibpBreached);
 
@@ -314,7 +327,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   };
   type GoogleState = { state: string; nonce: string; verifier: string; invite?: string; ret?: string; challenge?: string };
 
-  app.get("/auth/providers", (c) => c.json({ google: !!google, passwordReset: !!mailer }));
+  app.get("/auth/providers", (c) => c.json({ google: !!google, passwordReset: !!mailer, uploads: !!media }));
 
   // Password reset by email. The answer is the same whether or not the email
   // has an account, so this can't be used to find out who has one.
@@ -542,7 +555,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
 
   // Projects, rooms, options
-  app.get("/projects", async (c) => c.json(await listProjects(db, c.var.session.team.id)));
+  app.get("/projects", async (c) => c.json(await projectList(c.var.session.team.id)));
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
     return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id }), 201);
@@ -550,8 +563,28 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
   app.post("/sample-project", async (c) => {
     const id = await seedSampleProject(db, { teamId: c.var.session.team.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
-    const project = (await listProjects(db, c.var.session.team.id)).find((p) => p.id === id);
+    const project = (await projectList(c.var.session.team.id)).find((p) => p.id === id);
     return c.json(project, 201);
+  });
+  // Cover image: the browser asks for a signed upload form, sends the file
+  // straight to storage, then saves the key here. null goes back to the map snapshot.
+  app.post("/projects/:id/cover/upload", async (c) => {
+    if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
+    const key = `covers/${c.req.param("id")}/${randomUUID()}.${IMAGE_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_IMAGE_BYTES, ...(await media.uploadForm(key, contentType, MAX_IMAGE_BYTES)) });
+  });
+  app.put("/projects/:id/cover", async (c) => {
+    const id = c.req.param("id");
+    const { key } = await body(c, z.object({ key: z.string().max(300).nullable() }));
+    if (key !== null) {
+      if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+      if (!key.startsWith(`covers/${id}/`) || key.includes("..")) throw new HTTPException(400, { message: "That image doesn't belong to this project." });
+      if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
+    }
+    const previous = await setProjectCover(db, id, key);
+    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    return c.json((await projectList(c.var.session.team.id)).find((p) => p.id === id));
   });
   app.get("/projects/:id", async (c) =>
     c.json(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))),

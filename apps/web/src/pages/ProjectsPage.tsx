@@ -1,5 +1,5 @@
 import type { Project, ProjectSummary } from "@signal/client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
@@ -24,9 +24,12 @@ export function ProjectsPage() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [uploads, setUploads] = useState(false);
   useEffect(() => {
     api.projects().then(setProjects, () => setError(true));
+    api.providers().then((p) => setUploads(!!p.uploads));
   }, []);
+  const replace = (next: ProjectSummary) => setProjects((ps) => ps && ps.map((p) => (p.id === next.id ? next : p)));
   const empty = projects?.length === 0;
   return (
     <div className="page">
@@ -59,18 +62,100 @@ export function ProjectsPage() {
       {projects && !empty && (
         <div className="sheets project-sheets">
           {projects.map((p) => (
-            <a key={p.id} className="sheet-card" {...linkProps(`/projects/${p.id}`)}>
-              <div className="sheet">
-                <ProjectCoverThumb cover={p.cover} name={p.name} />
-              </div>
-              <div className="sheet-name">{p.name}</div>
-              <div className="sheet-meta muted">{[p.client, p.site].filter(Boolean).join(" · ") || "No client yet"}</div>
-              <div className="sheet-meta faint">
-                {plural(p.roomCount, "room")} · {plural(p.optionCount, "flowmap")} · Edited {ago(p.editedAt)}
-              </div>
-            </a>
+            <div key={p.id} className="project-card">
+              <a className="sheet-card" {...linkProps(`/projects/${p.id}`)}>
+                <div className="sheet">
+                  {p.coverImageUrl ? <img className="cover-img" src={p.coverImageUrl} alt="" /> : <ProjectCoverThumb cover={p.cover} name={p.name} />}
+                </div>
+                <div className="sheet-name">{p.name}</div>
+                <div className="sheet-meta muted">{[p.client, p.site].filter(Boolean).join(" · ") || "No client yet"}</div>
+                <div className="sheet-meta faint">
+                  {plural(p.roomCount, "room")} · {plural(p.optionCount, "flowmap")} · Edited {ago(p.editedAt)}
+                </div>
+              </a>
+              {uploads && <CoverTools project={p} onChange={replace} />}
+            </div>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+const COVER_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/**
+ * Change a project's cover: upload an image (sent straight to storage with a
+ * signed form), or go back to the snapshot of its latest flowmap.
+ */
+function CoverTools({ project, onChange }: { project: ProjectSummary; onChange: (p: ProjectSummary) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const upload = async (file: File) => {
+    setError("");
+    if (!COVER_TYPES.includes(file.type)) return setError("Use a JPG, PNG or WebP image.");
+    setBusy(true);
+    try {
+      const form = await api.coverUpload(project.id, file.type);
+      if (file.size > form.maxBytes) throw new Error(`Images can be up to ${Math.round(form.maxBytes / 1024 / 1024)} MB.`);
+      const data = new FormData();
+      for (const [k, v] of Object.entries(form.fields)) data.append(k, v);
+      data.append("file", file);
+      const res = await fetch(form.url, { method: "POST", body: data });
+      if (!res.ok) throw new Error("The upload failed. Try again.");
+      onChange(await api.setCover(project.id, form.key));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The upload failed. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const reset = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      onChange(await api.setCover(project.id, null));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Couldn't reach the server. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={`cover-tools${busy || error ? " shown" : ""}`}>
+      <input
+        ref={input}
+        type="file"
+        accept={COVER_TYPES.join(",")}
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void upload(f);
+        }}
+      />
+      {error && (
+        <span className="cover-error" role="alert">
+          {error}
+        </span>
+      )}
+      {busy ? (
+        <span className="cover-chip">Saving…</span>
+      ) : (
+        <>
+          {project.coverImageUrl && (
+            <button type="button" className="cover-chip" onClick={() => void reset()} title="Show the latest flowmap again">
+              Use map
+            </button>
+          )}
+          <button type="button" className="cover-chip" onClick={() => input.current?.click()}>
+            <Icon name="pencil" size="xs" />
+            {project.coverImageUrl ? "Change cover" : "Set cover"}
+          </button>
+        </>
       )}
     </div>
   );

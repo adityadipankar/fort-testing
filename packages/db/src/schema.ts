@@ -189,6 +189,8 @@ export const projects = pgTable(
     client: text("client").notNull().default(""),
     site: text("site").notNull().default(""), // "North Building · Level 4"
     description: text("description").notNull().default(""),
+    /** Storage key of an uploaded cover image; null shows the latest flowmap instead. */
+    coverImage: text("cover_image"),
     ...timestamps,
   },
   (t) => [index("projects_team_idx").on(t.teamId)],
