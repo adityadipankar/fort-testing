@@ -40,7 +40,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       });
       if (raw && res.ok) return (await res.text()) as T;
       const data = await res.json().catch(() => null);
-      if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup")) opts.onUnauthorized?.();
+      if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup") && !path.startsWith("/auth/password") && path !== "/auth/verify") opts.onUnauthorized?.();
       if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? res.statusText, data);
       return data as T;
     } finally {
@@ -55,7 +55,16 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<{ session: Session; token?: string }>("POST", "/auth/signup", { ...input, ...client }),
     logIn: (email: string, password: string) => call<{ session: Session; token?: string }>("POST", "/auth/login", { email, password, ...client }),
     /** Which sign-in methods the server offers. */
-    providers: () => call<{ google: boolean }>("GET", "/auth/providers").catch(() => ({ google: false })),
+    providers: () =>
+      call<{ google: boolean; passwordReset?: boolean }>("GET", "/auth/providers").catch(() => ({ google: false, passwordReset: false })),
+    /** Email a password reset link (answers the same whether or not the account exists). */
+    forgotPassword: (email: string) => call<{ ok: true }>("POST", "/auth/password/forgot", { email }),
+    /** Who a reset link is for; 404 when it has expired. */
+    resetInfo: (token: string) => call<{ email: string; name: string }>("GET", `/auth/password/reset/${encodeURIComponent(token)}`),
+    resetPassword: (token: string, password: string) =>
+      call<{ session: Session; token?: string }>("POST", "/auth/password/reset", { token, password, ...client }),
+    verifyEmail: (token: string) => call<{ user: Session["user"] }>("POST", "/auth/verify", { token }),
+    resendVerification: () => call<{ ok: true; sent: boolean }>("POST", "/auth/verify/resend", {}),
     /** Where to send the browser to sign in with Google (see apps/api /auth/google). */
     googleUrl: (p: { invite?: string; app?: { returnUrl: string; challenge: string } } = {}) => {
       const q = new URLSearchParams();

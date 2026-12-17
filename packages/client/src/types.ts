@@ -73,7 +73,7 @@ export interface ProjectTree extends Project {
 export type TeamRole = "owner" | "admin" | "member";
 
 export interface Session {
-  user: { id: string; email: string; name: string };
+  user: { id: string; email: string; name: string; /** False until they open the link in the sign-up email (or sign in with Google). */ emailVerified?: boolean };
   team: { id: string; name: string };
   role: TeamRole;
   teams: { id: string; name: string; role: TeamRole }[];
