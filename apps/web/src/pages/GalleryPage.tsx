@@ -1,11 +1,12 @@
 import { ApiError, type OptionSummary, type ProjectTree, type Room, type RoomSummary } from "@signal/client";
 import { formatMoney } from "@signal/core";
 import { sketchSvg } from "@signal/report";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, newId } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
+import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
 
 const SURVEY_LABEL = { surveying: "Surveying", submitted: "Survey submitted" } as const;
@@ -101,34 +102,37 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               <strong className="grow">
                 {room.name} {room.code && <span className="faint mono w-regular">{room.code}</span>}
               </strong>
-              <button className="btn small" disabled={busy} onClick={() => void newFlowmap(room)}>
-                <Icon name="plus" /> New flowmap
-              </button>
             </div>
-            <div className="list">
-              <div className={`list-row ${sel?.kind === "survey" && sel.roomId === room.id ? "sel" : ""}`} onClick={() => setSel({ kind: "survey", roomId: room.id })}>
-                <span className="tile sketch">
-                  <Icon name="pencil" size="sm" />
-                </span>
-                <div className="grow">
-                  <div className="title">Site survey</div>
-                  <div className="sub">
-                    {room.areaCount} areas · {room.objectCount} objects{room.surveyedBy ? ` · by ${room.surveyedBy}` : ""}
-                  </div>
-                </div>
-                <span className={`status ${room.surveyStatus}`}>{SURVEY_LABEL[room.surveyStatus]}</span>
-                <span className="when">{when(room.updatedAt)}</span>
-              </div>
-              {room.options.map((o) => (
-                <OptionRow key={o.id} option={o} selected={sel?.kind === "option" && sel.optionId === o.id} onSelect={() => setSel({ kind: "option", roomId: room.id, optionId: o.id })} />
+            <div className="sheets">
+              <SheetCard
+                selected={sel?.kind === "survey" && sel.roomId === room.id}
+                onSelect={() => setSel({ kind: "survey", roomId: room.id })}
+                name="Site survey"
+                meta={`${room.objectCount} objects · ${when(room.updatedAt)}`}
+                status={<span className={`status ${room.surveyStatus}`}>{SURVEY_LABEL[room.surveyStatus]}</span>}
+              >
+                <SurveyThumb roomId={room.id} stamp={room.updatedAt} title={room.name} sub={[room.code, "Site survey"].filter(Boolean).join(" · ")} sheet="SV-01" />
+              </SheetCard>
+              {room.options.map((o, i) => (
+                <SheetCard
+                  key={o.id}
+                  selected={sel?.kind === "option" && sel.optionId === o.id}
+                  onSelect={() => setSel({ kind: "option", roomId: room.id, optionId: o.id })}
+                  onOpen={() => navigate(`/options/${o.id}`)}
+                  name={o.name}
+                  meta={`${o.connectionCount} connections${o.grandTotal ? ` · ${formatMoney(o.grandTotal)}` : ""} · ${when(o.updatedAt)}`}
+                  status={<span className={`status ${o.status}`}>{STATUS_LABEL[o.status]}</span>}
+                >
+                  <FlowThumb optionId={o.id} version={o.version} title={room.name} sub={[room.code, "Signal flow"].filter(Boolean).join(" · ")} sheet={`SF-${String(i + 1).padStart(2, "0")}`} />
+                </SheetCard>
               ))}
-              {room.options.length === 0 && (
-                <div className="list-row static">
-                  <span className="muted">
-                    No flowmap yet. Start one to map signals for this room.
-                  </span>
-                </div>
-              )}
+              <button type="button" className="sheet-new" disabled={busy} onClick={() => void newFlowmap(room)}>
+                <span className="sheet-new-box">
+                  <Icon name="plus" />
+                  New flowmap
+                </span>
+                <span className="sheet-meta muted">{room.options.length ? "Another option from the survey" : "Map signals for this room"}</span>
+              </button>
             </div>
           </section>
         ))}
@@ -143,20 +147,27 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   );
 }
 
-function OptionRow({ option: o, selected, onSelect }: { option: OptionSummary; selected: boolean; onSelect: () => void }) {
+/** A drawing-sheet card: the preview, then its name, status and details underneath. */
+function SheetCard({ selected, onSelect, onOpen, name, meta, status, children }: { selected: boolean; onSelect: () => void; onOpen?: () => void; name: string; meta: string; status: ReactNode; children: ReactNode }) {
   return (
-    <div className={`list-row ${selected ? "sel" : ""}`} onClick={onSelect} onDoubleClick={() => navigate(`/options/${o.id}`)}>
-      <span className="tile flow">
-        <Icon name="flow" size="sm" />
-      </span>
-      <div className="grow">
-        <div className="title">{o.name}</div>
-        <div className="sub">
-          {o.objectCount} objects · {o.connectionCount} connections{o.grandTotal ? ` · ${formatMoney(o.grandTotal)}` : ""}
-        </div>
+    <div
+      className={`sheet-card ${selected ? "sel" : ""}`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      onClick={onSelect}
+      onDoubleClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (onOpen ?? onSelect)();
+        if (e.key === " ") (e.preventDefault(), onSelect());
+      }}
+    >
+      <div className="sheet">{children}</div>
+      <div className="sheet-name">
+        <span className="ellipsis grow">{name}</span>
+        {status}
       </div>
-      <span className={`status ${o.status}`}>{STATUS_LABEL[o.status]}</span>
-      <span className="when">{when(o.updatedAt)}</span>
+      <div className="sheet-meta muted">{meta}</div>
     </div>
   );
 }

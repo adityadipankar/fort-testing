@@ -1,12 +1,27 @@
-import type { Project } from "@signal/client";
+import type { Project, ProjectSummary } from "@signal/client";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
+import { ProjectCoverThumb } from "../ui/Thumbs";
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago", then a date. */
+function ago(iso: string) {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `${plural(days, "day")} ago`;
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
 
 export function ProjectsPage() {
-  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState(false);
   const [creating, setCreating] = useState(false);
   useEffect(() => {
@@ -42,17 +57,17 @@ export function ProjectsPage() {
         />
       )}
       {projects && !empty && (
-        <div className="list">
+        <div className="sheets project-sheets">
           {projects.map((p) => (
-            <a key={p.id} className="list-row" {...linkProps(`/projects/${p.id}`)}>
-              <span className="tile sketch">
-                <Icon name="folder" size="sm" />
-              </span>
-              <div className="grow">
-                <div className="title">{p.name}</div>
-                <div className="sub">{[p.client, p.site].filter(Boolean).join(" · ")}</div>
+            <a key={p.id} className="sheet-card" {...linkProps(`/projects/${p.id}`)}>
+              <div className="sheet">
+                <ProjectCoverThumb cover={p.cover} name={p.name} />
               </div>
-              <Icon name="right" />
+              <div className="sheet-name">{p.name}</div>
+              <div className="sheet-meta muted">{[p.client, p.site].filter(Boolean).join(" · ") || "No client yet"}</div>
+              <div className="sheet-meta faint">
+                {plural(p.roomCount, "room")} · {plural(p.optionCount, "flowmap")} · Edited {ago(p.editedAt)}
+              </div>
             </a>
           ))}
         </div>

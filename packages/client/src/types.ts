@@ -12,6 +12,19 @@ export interface Project {
   updatedAt: string;
 }
 
+/** The picture on a project card: its latest flowmap, else its latest survey. */
+export type ProjectCover =
+  | { kind: "flow"; optionId: string; version: number; roomName: string; roomCode: string; optionName: string; sheet: string }
+  | { kind: "survey"; roomId: string; stamp: string; roomName: string; roomCode: string };
+
+/** A project as listed: with counts, its last edit and its cover. */
+export interface ProjectSummary extends Project {
+  roomCount: number;
+  optionCount: number;
+  editedAt: string;
+  cover: ProjectCover | null;
+}
+
 export interface RoomMeta {
   id: string;
   projectId: string;
