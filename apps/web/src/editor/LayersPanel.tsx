@@ -47,7 +47,7 @@ export function LayersPanel({
     return (
       <div key={o.id}>
         <div className={`tree-row ${sel ? "sel" : ""}`} style={indent(depth)} onClick={() => onSelect({ kind: "object", id: o.id })}>
-          <span className="caret"><Icon name={expanded ? "chevron" : "right"} size="xs" /></span>
+          <span className={`caret ${expanded ? "open" : ""}`}><Icon name="right" size="xs" /></span>
           <span className="obj-icon-wrap" title={getObjectType(o.objectType)?.label ?? o.objectType}>
             <ObjectIcon object={o} size="md" />
           </span>
@@ -129,8 +129,8 @@ export function LayersPanel({
           return (
             <div key={a.id}>
               <div className={`tree-row ${sel ? "sel" : ""}`} onClick={() => (onSelect({ kind: "area", id: a.id }), open(a.id) || toggle(a.id))}>
-                <span className="caret" onClick={(e) => (e.stopPropagation(), toggle(a.id))}>
-                  <Icon name={open(a.id) ? "chevron" : "right"} size="xs" />
+                <span className={`caret ${open(a.id) ? "open" : ""}`} onClick={(e) => (e.stopPropagation(), toggle(a.id))}>
+                  <Icon name="right" size="xs" />
                 </span>
                 <Icon name="area" size="xs" />
                 <span>{a.name}</span>
@@ -156,7 +156,7 @@ export function LayersPanel({
         {loose.length > 0 && (
           <div>
             <div className="tree-row" title="Objects in the room but in no area. Drag one into an area on the map to place it there." onClick={() => toggle("_room")}>
-              <span className="caret"><Icon name={open("_room") ? "chevron" : "right"} size="xs" /></span>
+              <span className={`caret ${open("_room") ? "open" : ""}`}><Icon name="right" size="xs" /></span>
               <Icon name="area" size="xs" />
               <span className="muted">Room (no area)</span>
               <span className="grow" />
@@ -181,7 +181,7 @@ export function LayersPanel({
           return (
             <div key={r.id}>
               <div className={`tree-row ${sel ? "sel" : ""}`} onClick={() => (onSelect({ kind: "rack", id: r.id }), toggle(r.id))}>
-                <span className="caret"><Icon name={open(r.id) ? "chevron" : "right"} size="xs" /></span>
+                <span className={`caret ${open(r.id) ? "open" : ""}`}><Icon name="right" size="xs" /></span>
                 <Icon name="rack" size="xs" />
                 <span>
                   {r.ref} · {r.name}

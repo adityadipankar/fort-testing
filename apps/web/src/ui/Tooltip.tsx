@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
  * The first tip waits a moment; moving straight on to a neighbour shows the
  * next one at once, so scanning a toolbar feels quick.
  */
-const DELAY = 450;
+const DELAY = 500;
 const WARM = 600;
 const SHORTCUT = /\s*\(([^()]{1,8})\)$/;
 

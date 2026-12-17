@@ -44,6 +44,7 @@ const semanticRefs = {
   // colour stays for the one primary action and the content (code only).
   "bg-hover": ["neutral.100", "neutral.850"],
   "bg-row-selected": ["neutral.150", "neutral.800"],
+  "bg-pressed": ["neutral.200", "neutral.750"],
   "bg-rail": ["neutral.225", "neutral.825"],
   "bg-inverse": ["neutral.900", "neutral.50"],
   "bg-selected": ["primary.100", "primary.950"],
@@ -131,7 +132,7 @@ export function colors(theme: Theme = "light"): Record<ColorToken, string> {
 }
 
 /** Overlay behind modals (code only): neutral.950 at 30%. */
-export const overlay = { scrim: "rgb(17 24 21 / 0.3)", hover: "rgb(17 24 21 / 0.04)" } as const;
+export const overlay = { scrim: "rgb(17 24 21 / 0.12)", hover: "rgb(17 24 21 / 0.04)" } as const;
 
 // ------------------------------------------------------------------ spacing
 
@@ -242,7 +243,15 @@ export const elevation = {
   2: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12)",
 } as const;
 
-export const motion = { fast: "120ms", normal: "200ms" } as const;
+/**
+ * Motion (code only). Hover and press are near-instant so the UI feels direct;
+ * things that appear (menus, tooltips) take `fast`, dialogs and panels
+ * `normal`, and only large moves take `slow`. Menus slide 3px from the side
+ * they open from; dialogs rise 5px. Every animation stops under
+ * prefers-reduced-motion.
+ */
+export const motion = { instant: "50ms", fast: "75ms", normal: "150ms", slow: "300ms" } as const;
+export const easing = { standard: "ease-in-out", out: "cubic-bezier(0.33, 0, 0, 1)", in: "cubic-bezier(0.45, 0, 0.2, 1)" } as const;
 
 // ---------------------------------------------------------------- CSS vars
 
@@ -269,6 +278,7 @@ export function tokensCss(): string {
     ...Object.entries(elevation).map(([k, v]) => [`elevation-${k}`, v] as [string, string]),
     ...Object.entries(overlay).map(([k, v]) => [`overlay-${k}`, v] as [string, string]),
     ...Object.entries(motion).map(([k, v]) => [`motion-${k}`, v] as [string, string]),
+    ...Object.entries(easing).map(([k, v]) => [`ease-${k}`, v] as [string, string]),
   ];
   const themed = (t: Theme) => Object.entries(colors(t)) as [string, string][];
   return `:root {\n${decl(shared)}\n${decl(themed("light"))}\n}\n[data-theme="dark"] {\n${decl(themed("dark"))}\n}\n`;

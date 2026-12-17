@@ -12,13 +12,13 @@ export function AccountMenu() {
   if (!session) return null;
   return (
     <div className="account">
-      <button className="avatar-btn" title={`${session.user.name || session.user.email} · ${session.team.name}`} onClick={() => setOpen((o) => !o)}>
+      <button className="avatar-btn" aria-haspopup="menu" aria-expanded={open} title={`${session.user.name || session.user.email} · ${session.team.name}`} onClick={() => setOpen((o) => !o)}>
         <span className="avatar">{initials(session.user.name || session.user.email)}</span>
       </button>
       {open && (
         <>
           <div className="popover-scrim" onMouseDown={() => setOpen(false)} />
-          <div className="account-menu">
+          <div className="account-menu" role="menu">
             <div className="account-head">
               <div className="ellipsis w-semibold">
                 {session.user.name || session.user.email}

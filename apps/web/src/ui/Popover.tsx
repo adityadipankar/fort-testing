@@ -27,7 +27,7 @@ export function Popover({ anchor, onClose, children, width: w = "lg" }: { anchor
   return (
     <>
       <div className="popover-scrim" onMouseDown={onClose} />
-      <div className="popover" style={{ left, width, ...place }} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`popover ${anchor.above ? "above" : "below"}`} style={{ left, width, ...place }} onMouseDown={(e) => e.stopPropagation()}>
         {children}
       </div>
     </>
