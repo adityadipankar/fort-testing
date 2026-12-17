@@ -12,7 +12,8 @@ your AWS account, and puts its load balancer and TLS in front.
 ## 1. Give Cloud 66 access to AWS (once)
 1. AWS console → IAM → Users → Create user, name `cloud66`, no console access.
 2. Attach the permissions Cloud 66 asks for (its AWS setup page lists them;
-   `AmazonEC2FullAccess` covers server creation).
+   if it does not list them, start with `AmazonEC2FullAccess` and add any
+   permission it reports missing).
 3. Security credentials → Create access key → "Third-party service". Copy the key
    pair straight into Cloud 66 (Account → Cloud Providers → AWS). Do not paste it
    anywhere else.
