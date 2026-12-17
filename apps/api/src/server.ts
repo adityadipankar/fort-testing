@@ -2,11 +2,23 @@ import { serve } from "@hono/node-server";
 import { openDb, seed } from "@signal/db";
 import { createApp } from "./app";
 
-// DATABASE_URL: postgres://… for Neon/Postgres, a folder path for on-disk PGlite,
+// DATABASE_URL: postgres://… for Neon/Postgres/RDS, a folder path for on-disk PGlite,
 // unset uses ./.pglite on disk. The demo project is seeded unless SEED=false.
-const { db } = await openDb(process.env.DATABASE_URL ?? ".pglite");
+// MIGRATIONS_DIR: where the Drizzle migrations live (set by the container build).
+const { db, close } = await openDb(process.env.DATABASE_URL ?? ".pglite", {
+  migrationsFolder: process.env.MIGRATIONS_DIR || undefined,
+});
 if (process.env.SEED !== "false") await seed(db);
 
 const port = Number(process.env.PORT ?? 8787);
-serve({ fetch: createApp(db).fetch, port });
+const server = serve({ fetch: createApp(db).fetch, port });
 console.log(`API listening on http://localhost:${port}`);
+
+// Let in-flight requests finish when the host stops the container.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    console.log(`${signal} received, shutting down`);
+    server.close(() => void close().finally(() => process.exit(0)));
+    setTimeout(() => process.exit(1), 10_000).unref();
+  });
+}

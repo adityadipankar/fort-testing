@@ -1,0 +1,51 @@
+# Deploying the API with Cloud 66 on AWS
+
+The API ships as a Docker image built from `apps/api/Dockerfile` (build context:
+the repository root). Cloud 66 builds it from GitHub, runs it on an EC2 server in
+your AWS account, and puts its load balancer and TLS in front.
+
+## What you need first
+- A production Postgres connection string (`postgres://…?sslmode=require`).
+  Not the existing Neon project that runs another site.
+- The API's domain, e.g. `api.example.com`, if you want one at launch.
+
+## 1. Give Cloud 66 access to AWS (once)
+1. AWS console → IAM → Users → Create user, name `cloud66`, no console access.
+2. Attach the permissions Cloud 66 asks for (its AWS setup page lists them;
+   `AmazonEC2FullAccess` covers server creation).
+3. Security credentials → Create access key → "Third-party service". Copy the key
+   pair straight into Cloud 66 (Account → Cloud Providers → AWS). Do not paste it
+   anywhere else.
+
+## 2. Create the application
+1. Cloud 66 dashboard → New Application → Docker / Kubernetes ("Deploy").
+2. Link GitHub and grant the Cloud 66 GitHub app access to `fort-testing` only.
+3. Choose the repo, branch `main`, environment `production`, name `signal-api`.
+4. When asked for the service definition, paste `deploy/cloud66/service.yml`.
+5. Deployment target: AWS, the region closest to your users, one server.
+   `t3.small` (2 GB) is the smallest that runs comfortably; pick `t3.medium` if
+   Cloud 66 warns about memory.
+6. Environment variables (Application → Settings → Environment Variables):
+   - `DATABASE_URL` = the production Postgres string
+   - `SEED` = `false`
+7. Start the deployment. The first build takes 15+ minutes.
+
+## 3. Check it
+- `https://<cloud66 hostname>/health` returns `{"ok":true}`.
+- `https://<cloud66 hostname>/projects` returns `[]` on an empty database.
+
+## 4. Domain and TLS
+Add a DNS record for `api.<your-domain>` pointing at the address Cloud 66 shows,
+then add the domain under Network Settings and turn on Let's Encrypt.
+
+## Redeploys
+Cloud 66 can redeploy on every push to `main` (Application → Settings → Redeploy
+hook, added as a GitHub webhook) or on demand from the dashboard.
+
+## Local check
+```sh
+docker build -f apps/api/Dockerfile -t signal-api .
+docker run --rm -p 8787:8787 -e DATABASE_URL=postgres://… -e SEED=false signal-api
+curl localhost:8787/health
+```
+Migrations run automatically on start.
