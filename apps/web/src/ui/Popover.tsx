@@ -1,5 +1,6 @@
 import { gap, inset, size } from "@signal/tokens";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useExitAnimation } from "./useExitAnimation";
 
 export interface Anchor {
   x: number;
@@ -15,6 +16,8 @@ const WIDTH = { sm: size["popover-sm"], md: size["popover-md"], lg: size["popove
 export function Popover({ anchor, onClose, children, width: w = "lg" }: { anchor: Anchor; onClose: () => void; children: ReactNode; width?: keyof typeof WIDTH }) {
   const width = WIDTH[w];
   const margin = inset.sm;
+  const ref = useRef<HTMLDivElement>(null);
+  useExitAnimation(ref);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -27,7 +30,7 @@ export function Popover({ anchor, onClose, children, width: w = "lg" }: { anchor
   return (
     <>
       <div className="popover-scrim" onMouseDown={onClose} />
-      <div className={`popover ${anchor.above ? "above" : "below"}`} style={{ left, width, ...place }} onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} className={`popover ${anchor.above ? "above" : "below"}`} style={{ left, width, ...place }} onMouseDown={(e) => e.stopPropagation()}>
         {children}
       </div>
     </>

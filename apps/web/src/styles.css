@@ -285,6 +285,16 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @keyframes enter-up { from { opacity: 0; transform: translateY(3px); } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(5px); } }
+/* Leaving: the same short move in reverse (see ui/useExitAnimation.ts). */
+.exit-ghost { pointer-events: none; z-index: 80; }
+.popover.exit-ghost.below, .account-menu.exit-ghost { animation: exit-up var(--motion-fast) var(--ease-standard) forwards; }
+.popover.exit-ghost.above { animation: exit-down var(--motion-fast) var(--ease-standard) forwards; }
+.modal-scrim.exit-ghost { animation: fade-out var(--motion-normal) var(--ease-standard) forwards; }
+.modal-scrim.exit-ghost .modal { animation: sink-out var(--motion-normal) var(--ease-in) forwards; }
+@keyframes exit-up { to { opacity: 0; transform: translateY(-3px); } }
+@keyframes exit-down { to { opacity: 0; transform: translateY(3px); } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes sink-out { to { transform: translateY(5px); } }
 .popover-head { padding: var(--inset-md) var(--inset-md) var(--inset-sm); }
 .popover-head .title { font-family: var(--font-mono); font-size: var(--text-mono-body-sm-size); line-height: var(--text-mono-body-sm-line); margin-top: var(--gap-xs); }
 .popover-head > .input { margin-top: var(--gap-sm); }
