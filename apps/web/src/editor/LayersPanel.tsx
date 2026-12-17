@@ -1,3 +1,4 @@
+import { indent as indentStep, inset } from "@signal/tokens";
 import { connectionsAt, getObjectType, otherEnd, type DeviceObject, type Product, type RoomDesign } from "@signal/core";
 import { useState, type ReactNode } from "react";
 import { Icon } from "../ui/Icon";
@@ -6,6 +7,10 @@ import type { Selection } from "./Canvas";
 import { ObjectIcon } from "../ui/ObjectIcon";
 
 /** Left panel: site areas and racks as a tree, with each object's product and connections. */
+
+/** Each tree level steps in by one indent (a caret plus its gap), so a child lines up under its parent's icon. */
+const indent = (depth: number) => ({ paddingLeft: inset.lg + depth * indentStep });
+
 export function LayersPanel({
   design,
   lookup,
@@ -41,27 +46,27 @@ export function LayersPanel({
     const expanded = sel || (q && hit(o));
     return (
       <div key={o.id}>
-        <div className={`tree-row ${sel ? "sel" : ""}`} style={{ paddingLeft: 16 + depth * 16 }} onClick={() => onSelect({ kind: "object", id: o.id })}>
-          <span className="caret">{expanded ? "▾" : "▸"}</span>
+        <div className={`tree-row ${sel ? "sel" : ""}`} style={indent(depth)} onClick={() => onSelect({ kind: "object", id: o.id })}>
+          <span className="caret"><Icon name={expanded ? "chevron" : "right"} size="xs" /></span>
           <span className="obj-icon-wrap" title={getObjectType(o.objectType)?.label ?? o.objectType}>
-            <ObjectIcon object={o} size={20} />
+            <ObjectIcon object={o} size="md" />
           </span>
           <span className="ellipsis">{o.name}</span>
           <span className="ref">{o.ref}</span>
-          {!p && !readOnly && <span className="chip warn" style={{ marginLeft: "auto" }}>no product</span>}
+          {!p && !readOnly && <span className="chip warn ml-auto">no product</span>}
         </div>
         {expanded && (
           <>
             {p && (
-              <div className="tree-row" style={{ paddingLeft: 16 + (depth + 2) * 16 }}>
-                <Logo brand={p.brand} size={14} />
-                <span className="mono" style={{ fontSize: 11 }}>
+              <div className="tree-row" style={indent(depth + 1)}>
+                <Logo brand={p.brand} size="xs" />
+                <span className="text-mono-xs">
                   {p.sku}
                 </span>
               </div>
             )}
-            <div className="tree-row muted" style={{ paddingLeft: 16 + (depth + 2) * 16, fontSize: 12 }}>
-              <Icon name="link" size={12} /> {conns.length} connection{conns.length === 1 ? "" : "s"}
+            <div className="tree-row sub muted" style={indent(depth + 1)}>
+              <Icon name="link" size="xs" /> {conns.length} connection{conns.length === 1 ? "" : "s"}
             </div>
             {conns.map(({ port, c }) => {
               const other = otherEnd(c, { objectId: o.id, portId: port.id });
@@ -71,8 +76,8 @@ export function LayersPanel({
               return (
                 <div
                   key={c.id + port.id}
-                  className={`tree-row mono ${csel ? "sel" : ""}`}
-                  style={{ paddingLeft: 16 + (depth + 3) * 16, fontSize: 11 }}
+                  className={`tree-row text-mono-xs ${csel ? "sel" : ""}`}
+                  style={indent(depth + 2)}
                   onClick={(e) => {
                     e.stopPropagation();
                     onSelect({ kind: "connection", id: c.id });
@@ -80,7 +85,7 @@ export function LayersPanel({
                 >
                   <span>{port.name}</span>
                   <span className="dot on" />
-                  <span className="grow" style={{ borderTop: "1px solid var(--border)", margin: "0 4px" }} />
+                  <span className="rule" />
                   <span className="muted">
                     {oo?.ref} · {op?.name}
                   </span>
@@ -111,7 +116,7 @@ export function LayersPanel({
         </button>
       </div>
       {searching && (
-        <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--border)" }}>
+        <div className="panel-search">
           <input autoFocus className="input" placeholder="Filter objects…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       )}
@@ -123,24 +128,23 @@ export function LayersPanel({
           const sel = selection?.kind === "area" && selection.id === a.id;
           return (
             <div key={a.id}>
-              <div className={`tree-row ${sel ? "sel" : ""}`} style={{ paddingLeft: 8 }} onClick={() => (onSelect({ kind: "area", id: a.id }), open(a.id) || toggle(a.id))}>
+              <div className={`tree-row ${sel ? "sel" : ""}`} onClick={() => (onSelect({ kind: "area", id: a.id }), open(a.id) || toggle(a.id))}>
                 <span className="caret" onClick={(e) => (e.stopPropagation(), toggle(a.id))}>
-                  {open(a.id) ? "▾" : "▸"}
+                  <Icon name={open(a.id) ? "chevron" : "right"} size="xs" />
                 </span>
-                <Icon name="area" size={13} />
+                <Icon name="area" size="xs" />
                 <span>{a.name}</span>
                 <span className="grow" />
                 {!readOnly && (
                   <button
-                    className="icon-btn area-add"
+                    className="icon-btn small area-add"
                     title={`Add object to ${a.name}`}
-                    style={{ width: 22, height: 22 }}
                     onClick={(e) => {
                       e.stopPropagation();
                       onAddObject(a.id, { x: e.clientX + 12, y: e.clientY - 20 });
                     }}
                   >
-                    <Icon name="plus" size={13} />
+                    <Icon name="plus" size="xs" />
                   </button>
                 )}
                 <span className="count">{objs.length}</span>
@@ -151,9 +155,9 @@ export function LayersPanel({
         })}
         {loose.length > 0 && (
           <div>
-            <div className="tree-row" style={{ paddingLeft: 8 }} title="Objects in the room but in no area. Drag one into an area on the map to place it there." onClick={() => toggle("_room")}>
-              <span className="caret">{open("_room") ? "▾" : "▸"}</span>
-              <Icon name="area" size={13} />
+            <div className="tree-row" title="Objects in the room but in no area. Drag one into an area on the map to place it there." onClick={() => toggle("_room")}>
+              <span className="caret"><Icon name={open("_room") ? "chevron" : "right"} size="xs" /></span>
+              <Icon name="area" size="xs" />
               <span className="muted">Room (no area)</span>
               <span className="grow" />
               <span className="count">{loose.length}</span>
@@ -170,15 +174,15 @@ export function LayersPanel({
             </button>
           )}
         </div>
-        {design.racks.length === 0 && <div className="muted" style={{ padding: "10px 16px", fontSize: 12 }}>No rack yet.</div>}
+        {design.racks.length === 0 && <div className="tree-empty">No rack yet.</div>}
         {design.racks.map((r) => {
           const objs = rackObjects(r.id);
           const sel = selection?.kind === "rack" && selection.id === r.id;
           return (
             <div key={r.id}>
-              <div className={`tree-row ${sel ? "sel" : ""}`} style={{ paddingLeft: 8 }} onClick={() => (onSelect({ kind: "rack", id: r.id }), toggle(r.id))}>
-                <span className="caret">{open(r.id) ? "▾" : "▸"}</span>
-                <Icon name="rack" size={13} />
+              <div className={`tree-row ${sel ? "sel" : ""}`} onClick={() => (onSelect({ kind: "rack", id: r.id }), toggle(r.id))}>
+                <span className="caret"><Icon name={open(r.id) ? "chevron" : "right"} size="xs" /></span>
+                <Icon name="rack" size="xs" />
                 <span>
                   {r.ref} · {r.name}
                 </span>

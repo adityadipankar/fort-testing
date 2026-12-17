@@ -27,10 +27,10 @@ export function ProductPicker({
   const typeLabel = getObjectType(object.objectType)?.label ?? object.name;
   const row = (p: Product) => (
     <button key={p.id} className={`popover-item ${p.id === object.productId ? "active" : ""}`} onClick={() => onPick(p)}>
-      <Logo brand={p.brand} size={30} />
-      <span className="grow" style={{ minWidth: 0 }}>
-        <div className="mono" style={{ fontWeight: 600 }}>{p.sku}</div>
-        <div className="muted ellipsis" style={{ fontSize: 12 }}>
+      <Logo brand={p.brand} size="md" />
+      <span className="grow">
+        <div className="mono w-semibold">{p.sku}</div>
+        <div className="sub ellipsis">
           {p.brand} · {p.name}
         </div>
       </span>
@@ -42,13 +42,13 @@ export function ProductPicker({
       <div className="popover-head">
         <div className="eyebrow">{object.productId ? "Change product" : "Add product"}</div>
         <div className="title">
-          {object.ref} · <span style={{ fontFamily: "inherit" }}>{object.name}</span>
+          {object.ref} · <span>{object.name}</span>
         </div>
-        <div className="row" style={{ marginTop: 10, position: "relative" }}>
-          <span style={{ position: "absolute", left: 10, top: 8, color: "var(--faint)" }}>
+        <div className="search">
+          <span className="search-icon">
             <Icon name="search" />
           </span>
-          <input autoFocus className="input" style={{ paddingLeft: 32 }} placeholder="Search products, brands, models…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input autoFocus className="input" placeholder="Search products, brands, models…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
       <div className="popover-list">

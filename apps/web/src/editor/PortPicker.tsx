@@ -39,14 +39,14 @@ export function PortPicker({
     <Popover anchor={anchor} onClose={onClose}>
       <div className="popover-head">
         <div className="eyebrow">Add connection</div>
-        <div className="title row" style={{ gap: 6 }}>
+        <div className="title row gap-xs">
           {start.object.ref} · {start.port.name} <span className="chip">{(SIGNAL_LABEL[start.port.signal] ?? start.port.signal).toUpperCase()}</span>
         </div>
-        <div className="row" style={{ marginTop: 10, position: "relative" }}>
-          <span style={{ position: "absolute", left: 10, top: 8, color: "var(--faint)" }}>
+        <div className="search">
+          <span className="search-icon">
             <Icon name="search" />
           </span>
-          <input autoFocus className="input" style={{ paddingLeft: 32 }} placeholder="Search ports, objects, brands…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input autoFocus className="input" placeholder="Search ports, objects, brands…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
       <div className="popover-list">
@@ -61,10 +61,10 @@ export function PortPicker({
               return (
                 <button key={c.ref.objectId + c.ref.portId} className="popover-item" onClick={() => onPick(c.ref)}>
                   <span className="dot" />
-                  <span className="mono" style={{ whiteSpace: "nowrap" }}>
+                  <span className="mono nowrap">
                     {c.object.ref} · {c.port.name}
                   </span>
-                  <span className="muted ellipsis grow" style={{ fontSize: 12 }}>
+                  <span className="sub ellipsis grow">
                     {p ? `${p.brand} ${p.model}` : c.object.name}
                   </span>
                   <span className={`chip ${c.match ? "match" : ""}`}>{(SIGNAL_LABEL[c.port.signal] ?? c.port.signal).toUpperCase()}</span>

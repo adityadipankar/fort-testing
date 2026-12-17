@@ -54,11 +54,11 @@ export function GalleryPage({ projectId }: { projectId: string }) {
 
   if (error)
     return (
-      <div className="empty" style={{ padding: 40 }}>
+      <div className="empty page">
         {error} <a {...linkProps("/")}>All projects</a>
       </div>
     );
-  if (!tree) return <div className="empty" style={{ padding: 40 }}>Loading project…</div>;
+  if (!tree) return <div className="empty page">Loading project…</div>;
 
   return (
     <div className="gallery">
@@ -66,21 +66,21 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         <a className="nav-item" {...linkProps("/")}>
           <Icon name="back" /> All projects
         </a>
-        <div className="side-label">Project</div>
-        <div style={{ padding: "0 12px" }}>
-          <div style={{ fontWeight: 600 }}>{tree.name}</div>
-          <div className="muted" style={{ fontSize: 12 }}>
+        <div className="side-label eyebrow">Project</div>
+        <div className="side-title">
+          <div className="w-semibold">{tree.name}</div>
+          <div className="muted text-caption">
             {[tree.client, tree.site].filter(Boolean).join(" · ")}
           </div>
         </div>
-        <div className="side-label">Rooms</div>
-        <button className={`nav-item ${roomFilter === null ? "on" : ""}`} style={{ border: 0, background: undefined }} onClick={() => setRoomFilter(null)}>
-          <Icon name="folder" /> <span className="grow" style={{ textAlign: "left" }}>All rooms</span>
+        <div className="side-label eyebrow">Rooms</div>
+        <button className={`nav-item ${roomFilter === null ? "on" : ""}`} onClick={() => setRoomFilter(null)}>
+          <Icon name="folder" /> <span className="grow">All rooms</span>
           <span className="faint">{tree.rooms.length}</span>
         </button>
         {tree.rooms.map((r) => (
-          <button key={r.id} className={`nav-item ${roomFilter === r.id ? "on" : ""}`} style={{ border: 0 }} onClick={() => setRoomFilter(r.id)}>
-            <Icon name="area" /> <span className="grow ellipsis" style={{ textAlign: "left" }}>{r.name}</span>
+          <button key={r.id} className={`nav-item ${roomFilter === r.id ? "on" : ""}`} onClick={() => setRoomFilter(r.id)}>
+            <Icon name="area" /> <span className="grow ellipsis">{r.name}</span>
             <span className="faint">{r.options.length}</span>
           </button>
         ))}
@@ -88,7 +88,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
 
       <main className="main">
         <div className="main-head">
-          <h1 className="grow">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
+          <h1 className="text-h4 grow">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
           <button className="icon-btn" title="Refresh" onClick={() => void load()}>
             <Icon name="history" />
           </button>
@@ -96,10 +96,10 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         </div>
         {rooms.length === 0 && <div className="empty">No rooms yet. Rooms are created from the mobile survey app.</div>}
         {rooms.map((room) => (
-          <section key={room.id} style={{ marginBottom: 22 }}>
-            <div className="row" style={{ margin: "4px 2px 8px" }}>
+          <section key={room.id} className="room">
+            <div className="room-head">
               <strong className="grow">
-                {room.name} {room.code && <span className="faint mono" style={{ fontWeight: 400 }}>{room.code}</span>}
+                {room.name} {room.code && <span className="faint mono w-regular">{room.code}</span>}
               </strong>
               <button className="btn small" disabled={busy} onClick={() => void newFlowmap(room)}>
                 <Icon name="plus" /> New flowmap
@@ -108,7 +108,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             <div className="list">
               <div className={`list-row ${sel?.kind === "survey" && sel.roomId === room.id ? "sel" : ""}`} onClick={() => setSel({ kind: "survey", roomId: room.id })}>
                 <span className="tile sketch">
-                  <Icon name="pencil" size={14} />
+                  <Icon name="pencil" size="sm" />
                 </span>
                 <div className="grow">
                   <div className="title">Site survey</div>
@@ -117,14 +117,14 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   </div>
                 </div>
                 <span className={`status ${room.surveyStatus}`}>{SURVEY_LABEL[room.surveyStatus]}</span>
-                <span className="faint" style={{ fontSize: 12, width: 120, textAlign: "right" }}>{when(room.updatedAt)}</span>
+                <span className="when">{when(room.updatedAt)}</span>
               </div>
               {room.options.map((o) => (
                 <OptionRow key={o.id} option={o} selected={sel?.kind === "option" && sel.optionId === o.id} onSelect={() => setSel({ kind: "option", roomId: room.id, optionId: o.id })} />
               ))}
               {room.options.length === 0 && (
-                <div className="list-row" style={{ cursor: "default" }}>
-                  <span className="muted" style={{ fontSize: 13 }}>
+                <div className="list-row static">
+                  <span className="muted">
                     No flowmap yet. Start one to map signals for this room.
                   </span>
                 </div>
@@ -147,7 +147,7 @@ function OptionRow({ option: o, selected, onSelect }: { option: OptionSummary; s
   return (
     <div className={`list-row ${selected ? "sel" : ""}`} onClick={onSelect} onDoubleClick={() => navigate(`/options/${o.id}`)}>
       <span className="tile flow">
-        <Icon name="flow" size={14} />
+        <Icon name="flow" size="sm" />
       </span>
       <div className="grow">
         <div className="title">{o.name}</div>
@@ -156,7 +156,7 @@ function OptionRow({ option: o, selected, onSelect }: { option: OptionSummary; s
         </div>
       </div>
       <span className={`status ${o.status}`}>{STATUS_LABEL[o.status]}</span>
-      <span className="faint" style={{ fontSize: 12, width: 120, textAlign: "right" }}>{when(o.updatedAt)}</span>
+      <span className="when">{when(o.updatedAt)}</span>
     </div>
   );
 }
@@ -178,15 +178,15 @@ function SurveyInfo({ room, onNew }: { room: RoomSummary; onNew: () => void }) {
   const svg = useMemo(() => (full ? sketchSvg(full.survey, { width: 260, height: 170 }) : ""), [full]);
   return (
     <>
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row">
         <span className="tile sketch">
-          <Icon name="pencil" size={14} />
+          <Icon name="pencil" size="sm" />
         </span>
         <strong>Site survey</strong>
       </div>
-      <div className="muted" style={{ fontSize: 12, margin: "4px 0 14px" }}>{room.name}</div>
-      <div style={{ background: "#fafbfa", border: "1px solid var(--border)", borderRadius: 8, minHeight: 170 }} dangerouslySetInnerHTML={{ __html: svg }} />
-      <div style={{ marginTop: 14 }}>
+      <div className="info-sub">{room.name}</div>
+      <div className="preview" dangerouslySetInnerHTML={{ __html: svg }} />
+      <div className="mt-md">
         <div className="kv"><span>Status</span><span>{SURVEY_LABEL[room.surveyStatus]}</span></div>
         <div className="kv"><span>Surveyed by</span><span>{room.surveyedBy || "—"}</span></div>
         <div className="kv"><span>Areas</span><span>{room.areaCount}</span></div>
@@ -204,13 +204,13 @@ function SurveyInfo({ room, onNew }: { room: RoomSummary; onNew: () => void }) {
 function OptionInfo({ room, option: o }: { room: RoomSummary; option: OptionSummary }) {
   return (
     <>
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row">
         <span className="tile flow">
-          <Icon name="flow" size={14} />
+          <Icon name="flow" size="sm" />
         </span>
         <strong>{o.name}</strong>
       </div>
-      <div className="muted" style={{ fontSize: 12, margin: "4px 0 14px" }}>{room.name}</div>
+      <div className="info-sub">{room.name}</div>
       <div className="kv"><span>Status</span><span className={`status ${o.status}`}>{STATUS_LABEL[o.status]}</span></div>
       <div className="kv"><span>Objects</span><span>{o.objectCount}</span></div>
       <div className="kv"><span>Connections</span><span>{o.connectionCount}</span></div>
@@ -218,11 +218,11 @@ function OptionInfo({ room, option: o }: { room: RoomSummary; option: OptionSumm
       <div className="kv"><span>Version</span><span>{o.version}</span></div>
       <div className="kv"><span>Updated</span><span>{when(o.updatedAt)}</span></div>
       <div className="grow" />
-      <div className="col" style={{ gap: 8 }}>
-        <a className="btn primary" style={{ justifyContent: "center" }} {...linkProps(`/options/${o.id}`)}>
+      <div className="col gap-sm">
+        <a className="btn primary" {...linkProps(`/options/${o.id}`)}>
           <Icon name="flow" /> {o.status === "approved" ? "View flowmap" : "Open flowmap"}
         </a>
-        <a className="btn" style={{ justifyContent: "center" }} {...linkProps(`/options/${o.id}/bom`)}>
+        <a className="btn" {...linkProps(`/options/${o.id}/bom`)}>
           <Icon name="bom" /> Bill of materials
         </a>
       </div>
