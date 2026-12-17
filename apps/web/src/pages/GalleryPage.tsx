@@ -4,6 +4,7 @@ import { sketchSvg } from "@signal/report";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, newId } from "../api";
 import { linkProps, navigate } from "../router";
+import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
 import { STATUS_LABEL } from "./OptionPage";
 
@@ -91,6 +92,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           <button className="icon-btn" title="Refresh" onClick={() => void load()}>
             <Icon name="history" />
           </button>
+          <AccountMenu />
         </div>
         {rooms.length === 0 && <div className="empty">No rooms yet. Rooms are created from the mobile survey app.</div>}
         {rooms.map((room) => (

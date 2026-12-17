@@ -2,6 +2,7 @@ import type { Project } from "@signal/client";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { linkProps } from "../router";
+import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
 
 export function ProjectsPage() {
@@ -20,6 +21,8 @@ export function ProjectsPage() {
           <h1 style={{ margin: 0, fontSize: 22 }}>Signal Mapping</h1>
           <div className="muted" style={{ fontSize: 13 }}>Projects surveyed on site, ready for mapping and BOM.</div>
         </div>
+        <span className="grow" />
+        <AccountMenu />
       </div>
       {error && <div className="gaps">Couldn't reach the server. Refresh to try again.</div>}
       {!projects && !error && <div className="empty">Loading projects…</div>}

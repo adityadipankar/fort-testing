@@ -1,11 +1,29 @@
-import { ProjectsPage } from "./pages/ProjectsPage";
+import { useEffect } from "react";
+import { api } from "./api";
+import { AuthPage } from "./pages/AuthPage";
 import { GalleryPage } from "./pages/GalleryPage";
 import { OptionPage } from "./pages/OptionPage";
+import { ProjectsPage } from "./pages/ProjectsPage";
+import { JoinPage, TeamPage } from "./pages/TeamPage";
 import { match, useLocation } from "./router";
+import { setSession, useSession } from "./session";
 
 export function App() {
   const { path } = useLocation();
+  const session = useSession();
+  useEffect(() => {
+    api.me().then(setSession, () => setSession(null));
+  }, []);
+  if (session === undefined) return <div className="empty">Loading…</div>;
+  if (session === null) return <AuthPage />;
+  // Keyed by team so switching teams reloads every page's data.
+  return <Routes key={session.team.id} path={path} />;
+}
+
+function Routes({ path }: { path: string }) {
   let m: Record<string, string> | null;
+  if (path === "/join") return <JoinPage />;
+  if (path === "/team") return <TeamPage />;
   if ((m = match("/projects/:id", path))) return <GalleryPage projectId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;

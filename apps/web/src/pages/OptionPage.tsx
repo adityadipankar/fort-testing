@@ -34,6 +34,7 @@ import { ProductPicker } from "../editor/ProductPicker";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { useEditor, type Editor, type SaveState } from "../editor/useEditor";
 import { linkProps, navigate } from "../router";
+import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
@@ -438,6 +439,7 @@ function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | 
       <span className={`faint ${ed.saveState === "error" || ed.saveState === "offline" ? "" : ""}`} style={{ fontSize: 12, color: ed.saveState === "error" ? "var(--danger)" : undefined }}>
         {SAVE_LABEL[ed.saveState]}
       </span>
+      <AccountMenu />
       <StatusActions editor={ed} />
     </header>
   );

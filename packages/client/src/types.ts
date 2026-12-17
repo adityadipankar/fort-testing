@@ -57,4 +57,30 @@ export interface ProjectTree extends Project {
   rooms: RoomSummary[];
 }
 
+export type TeamRole = "owner" | "admin" | "member";
+
+export interface Session {
+  user: { id: string; email: string; name: string };
+  team: { id: string; name: string };
+  role: TeamRole;
+  teams: { id: string; name: string; role: TeamRole }[];
+  expiresAt: string;
+}
+
+export interface Invite {
+  id: string;
+  teamId: string;
+  role: TeamRole;
+  email: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface TeamInfo {
+  team: { id: string; name: string };
+  role: TeamRole;
+  members: { id: string; email: string; name: string; role: TeamRole; joinedAt: string }[];
+  invites: Invite[];
+}
+
 export type { Product };

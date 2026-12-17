@@ -1,10 +1,29 @@
 import { relations } from "drizzle-orm";
-import { index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
-import type { OptionStatus, Product, ProductCategory, RoomDesign, SurveyStatus } from "@signal/core";
+import {
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import type {
+  OptionStatus,
+  Product,
+  ProductCategory,
+  RoomDesign,
+  SurveyStatus,
+} from "@signal/core";
 
 const timestamps = {
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 };
 
 /** Catalog. The full product (ports, price…) lives in `data`; key fields are columns for search. */
@@ -22,14 +41,112 @@ export const products = pgTable(
   (t) => [index("products_category_idx").on(t.category)],
 );
 
-export const projects = pgTable("projects", {
+// ------------------------------------------------------------- accounts
+
+export type TeamRole = "owner" | "admin" | "member";
+
+export const users = pgTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    /** Stored lower-case; unique. */
+    email: text("email").notNull(),
+    name: text("name").notNull().default(""),
+    /** scrypt hash: `scrypt$N$r$p$salt$hash` (base64). */
+    passwordHash: text("password_hash").notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("users_email_idx").on(t.email)],
+);
+
+/** A company or group whose members share projects. */
+export const teams = pgTable("teams", {
   id: text("id").primaryKey(),
-  name: text("name").notNull(), // "Frankfurt HQ Refit"
-  client: text("client").notNull().default(""),
-  site: text("site").notNull().default(""), // "North Building · Level 4"
-  description: text("description").notNull().default(""),
+  name: text("name").notNull(),
   ...timestamps,
 });
+
+export const teamMembers = pgTable(
+  "team_members",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").$type<TeamRole>().notNull().default("member"),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.teamId, t.userId] }),
+    index("team_members_user_idx").on(t.userId),
+  ],
+);
+
+/** Signed-in sessions. Only a SHA-256 of the token is stored. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(), // sha256(token), hex
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The team the session is working in. */
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    userAgent: text("user_agent").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+/** Invitation links to join a team. Only a SHA-256 of the code is stored. */
+export const invites = pgTable(
+  "invites",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    role: text("role").$type<TeamRole>().notNull().default("member"),
+    /** Optional: who it is for (shown in the team page; any email may accept). */
+    email: text("email").notNull().default(""),
+    createdBy: text("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedBy: text("accepted_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("invites_code_idx").on(t.codeHash),
+    index("invites_team_idx").on(t.teamId),
+  ],
+);
+
+// ------------------------------------------------------------- projects
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: text("id").primaryKey(),
+    /** Owning team; only its members can see the project. Null for legacy rows (hidden). */
+    teamId: text("team_id").references(() => teams.id, { onDelete: "cascade" }),
+    name: text("name").notNull(), // "Frankfurt HQ Refit"
+    client: text("client").notNull().default(""),
+    site: text("site").notNull().default(""), // "North Building · Level 4"
+    description: text("description").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [index("projects_team_idx").on(t.teamId)],
+);
 
 export const rooms = pgTable(
   "rooms",
@@ -44,7 +161,10 @@ export const rooms = pgTable(
     /** The site survey drawn on mobile: sketch, areas, objects and media. */
     survey: jsonb("survey").$type<RoomDesign>().notNull(),
     surveyVersion: integer("survey_version").notNull().default(1),
-    surveyStatus: text("survey_status").$type<SurveyStatus>().notNull().default("surveying"),
+    surveyStatus: text("survey_status")
+      .$type<SurveyStatus>()
+      .notNull()
+      .default("surveying"),
     surveyedBy: text("surveyed_by").notNull().default(""),
     assignedTo: text("assigned_to").notNull().default(""),
     surveySubmittedAt: timestamp("survey_submitted_at", { withTimezone: true }),
@@ -74,9 +194,14 @@ export const roomOptions = pgTable(
   (t) => [index("room_options_room_idx").on(t.roomId)],
 );
 
-export const projectsRelations = relations(projects, ({ many }) => ({ rooms: many(rooms) }));
+export const projectsRelations = relations(projects, ({ many }) => ({
+  rooms: many(rooms),
+}));
 export const roomsRelations = relations(rooms, ({ one, many }) => ({
-  project: one(projects, { fields: [rooms.projectId], references: [projects.id] }),
+  project: one(projects, {
+    fields: [rooms.projectId],
+    references: [projects.id],
+  }),
   options: many(roomOptions),
 }));
 export const roomOptionsRelations = relations(roomOptions, ({ one }) => ({

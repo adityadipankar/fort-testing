@@ -1,5 +1,5 @@
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { Option, Product, Project, ProjectTree, Room } from "./types";
+import type { Invite, Option, Product, Project, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -11,29 +11,61 @@ export class ApiError extends Error {
   }
 }
 
+export interface ApiOptions {
+  /** Session token for the Authorization header (mobile). Browsers use the session cookie instead. */
+  token?: () => string | null | undefined;
+  /** Called on any 401, e.g. to show the login screen. */
+  onUnauthorized?: () => void;
+  /** Ask for the token in the login response (mobile). */
+  wantsToken?: boolean;
+}
+
 /** Thin client for apps/api. Network failures surface as TypeError from fetch. */
-export function createApi(baseUrl: string) {
+export function createApi(baseUrl: string, opts: ApiOptions = {}) {
   const base = baseUrl.replace(/\/+$/, "");
   async function call<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
+      const headers: Record<string, string> = {};
+      if (body !== undefined) headers["Content-Type"] = "application/json";
+      const t = opts.token?.();
+      if (t) headers.Authorization = `Bearer ${t}`;
       const res = await fetch(`${base}${path}`, {
         method,
-        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
+        credentials: "same-origin",
       });
       if (raw && res.ok) return (await res.text()) as T;
       const data = await res.json().catch(() => null);
+      if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup")) opts.onUnauthorized?.();
       if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? res.statusText, data);
       return data as T;
     } finally {
       clearTimeout(timer);
     }
   }
+  const client = opts.wantsToken ? { client: "app" as const } : {};
   return {
     health: () => call<{ ok: boolean }>("GET", "/health"),
+    // Accounts
+    signUp: (input: { email: string; password: string; name: string; teamName?: string; inviteCode?: string }) =>
+      call<{ session: Session; token?: string }>("POST", "/auth/signup", { ...input, ...client }),
+    logIn: (email: string, password: string) => call<{ session: Session; token?: string }>("POST", "/auth/login", { email, password, ...client }),
+    logOut: () => call<{ ok: true }>("POST", "/auth/logout", {}),
+    me: () => call<Session>("GET", "/auth/me"),
+    switchTeam: (teamId: string) => call<Session>("POST", "/auth/team", { teamId }),
+    invite: (code: string) => call<{ teamName: string; email: string; role: TeamRole }>("GET", `/auth/invites/${encodeURIComponent(code)}`),
+    acceptInvite: (code: string) => call<Session>("POST", `/auth/invites/${encodeURIComponent(code)}/accept`, {}),
+    team: () => call<TeamInfo>("GET", "/team"),
+    renameTeam: (name: string) => call<{ id: string; name: string }>("PATCH", "/team", { name }),
+    createInvite: (input: { role?: TeamRole; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
+    revokeInvite: (id: string) => call<{ ok: true }>("DELETE", `/team/invites/${id}`),
+    setRole: (userId: string, role: TeamRole) => call<unknown>("PATCH", `/team/members/${userId}`, { role }),
+    removeMember: (userId: string) => call<{ ok: true }>("DELETE", `/team/members/${userId}`),
+    // Projects
     products: () => call<Product[]>("GET", "/catalog/products"),
     projects: () => call<Project[]>("GET", "/projects"),
     project: (id: string) => call<ProjectTree>("GET", `/projects/${id}`),

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -15,6 +16,28 @@ import {
   validateDesign,
 } from "@signal/core";
 import {
+  AuthError,
+  ForbiddenError,
+  acceptInvite,
+  createInvite,
+  describeInvite,
+  getSession,
+  listInvites,
+  listMembers,
+  logIn,
+  logOut,
+  removeMember,
+  renameTeam,
+  revokeInvite,
+  seedSampleProject,
+  setMemberRole,
+  signUp,
+  switchTeam,
+  teamOfOption,
+  teamOfProject,
+  teamOfRoom,
+  type SessionInfo,
+  type SignedIn,
   ConflictError,
   InvalidTransitionError,
   NotFoundError,
@@ -59,6 +82,44 @@ const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign });
 const OptionStatusInput = z.object({ status: OptionStatus });
 
+const Email = z.string().trim().email().max(254);
+const Password = z.string().min(8, "Use at least 8 characters").max(200);
+const Role = z.enum(["owner", "admin", "member"]);
+/** `client: "app"` asks for the session token in the body (mobile); browsers get an httpOnly cookie instead. */
+const SignUpInput = z.object({
+  email: Email,
+  password: Password,
+  name: z.string().trim().min(1).max(100),
+  teamName: z.string().trim().max(100).optional(),
+  inviteCode: z.string().max(200).optional(),
+  client: z.literal("app").optional(),
+});
+const LogInInput = z.object({ email: Email, password: z.string().min(1).max(200), client: z.literal("app").optional() });
+const SwitchTeamInput = z.object({ teamId: z.string().min(1) });
+const InviteInput = z.object({ role: Role.default("member"), email: z.union([Email, z.literal("")]).optional() });
+const RoleInput = z.object({ role: Role });
+const TeamInput = z.object({ name: z.string().trim().min(1).max(100) });
+
+export const SESSION_COOKIE = "signal_session";
+
+type Env = { Variables: { session: SessionInfo; token: string } };
+
+/** A small fixed-window limiter for sign-in attempts (per instance; good enough to slow guessing). */
+function limiter(max: number, windowMs: number) {
+  const hits = new Map<string, { n: number; until: number }>();
+  return (key: string) => {
+    const now = Date.now();
+    if (hits.size > 10_000) for (const [k, v] of hits) if (v.until < now) hits.delete(k);
+    const h = hits.get(key);
+    if (!h || h.until < now) {
+      hits.set(key, { n: 1, until: now + windowMs });
+      return true;
+    }
+    h.n++;
+    return h.n <= max;
+  };
+}
+
 async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown> } }, schema: T): Promise<z.infer<T>> {
   const raw = await c.req.json().catch(() => {
     throw new HTTPException(400, { message: "Body must be JSON" });
@@ -68,14 +129,22 @@ async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown
   return parsed.data;
 }
 
+export interface AppOptions {
+  /** Give each new team a copy of the sample project (default true). */
+  sampleProject?: boolean;
+}
+
 /**
- * HTTP API for the survey app and the signal mapping web app.
- * Authentication is not wired yet; it is added before anything is deployed.
+ * HTTP API for the survey app and the signal mapping web app. Everything
+ * except /health and /auth/* needs a signed-in session, and data is scoped
+ * to the session's team.
  */
-export function createApp(db: Db) {
-  const app = new Hono();
-  // Browser clients (web app, Expo web preview). Tighten to known origins once deployed.
+export function createApp(db: Db, opts: AppOptions = {}) {
+  const app = new Hono<Env>();
+  // Browser clients. Cookies are SameSite=Lax and CORS sends no credentials, so
+  // other sites can't use a browser's session; the mobile app sends a Bearer token.
   app.use("*", cors());
+  const allowAttempt = limiter(10, 15 * 60 * 1000);
 
   app.onError((err, c) => {
     if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);
@@ -83,6 +152,8 @@ export function createApp(db: Db) {
     if (err instanceof ConflictError)
       return c.json({ error: err.message, currentVersion: err.currentVersion }, 409);
     if (err instanceof InvalidTransitionError) return c.json({ error: err.message }, 422);
+    if (err instanceof AuthError) return c.json({ error: err.message }, 401);
+    if (err instanceof ForbiddenError) return c.json({ error: err.message }, 403);
     // Unique violation, e.g. a client retrying a create with the same id.
     const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
     if (code === "23505") return c.json({ error: "Already exists" }, 409);
@@ -91,6 +162,130 @@ export function createApp(db: Db) {
   });
 
   app.get("/health", (c) => c.json({ ok: true }));
+
+  // ------------------------------------------------------------------ auth
+  const tokenOf = (c: Context) => {
+    const h = c.req.header("Authorization");
+    if (h?.startsWith("Bearer ")) return h.slice(7).trim();
+    return getCookie(c, SESSION_COOKIE) ?? "";
+  };
+  const clientKey = (c: Context, email: string) =>
+    `${c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? "local"}|${email.toLowerCase()}`;
+  const signedIn = async (c: Context, s: SignedIn, wantsToken: boolean) => {
+    setCookie(c, SESSION_COOKIE, s.token, {
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https",
+      path: "/",
+      expires: s.expiresAt,
+    });
+    const session = await getSession(db, s.token);
+    return c.json({ session, ...(wantsToken ? { token: s.token } : {}) }, 200);
+  };
+
+  app.post("/auth/signup", async (c) => {
+    const input = await body(c, SignUpInput);
+    if (!allowAttempt(clientKey(c, input.email))) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
+    if (s.newTeam && opts.sampleProject !== false)
+      await seedSampleProject(db, { teamId: s.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    return signedIn(c, s, input.client === "app");
+  });
+  app.post("/auth/login", async (c) => {
+    const input = await body(c, LogInInput);
+    if (!allowAttempt(clientKey(c, input.email))) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    return signedIn(c, await logIn(db, input.email, input.password, c.req.header("User-Agent")), input.client === "app");
+  });
+  app.post("/auth/logout", async (c) => {
+    const t = tokenOf(c);
+    if (t) await logOut(db, t);
+    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    return c.json({ ok: true });
+  });
+  app.get("/auth/invites/:code", async (c) => {
+    const info = await describeInvite(db, c.req.param("code"));
+    if (!info) return c.json({ error: "This invite link is invalid or has expired." }, 404);
+    return c.json(info);
+  });
+
+  // Everything below needs a session.
+  app.use("*", async (c, next) => {
+    const t = tokenOf(c);
+    const session = t ? await getSession(db, t) : null;
+    if (!session) return c.json({ error: "Please log in." }, 401);
+    c.set("session", session);
+    c.set("token", t);
+    await next();
+  });
+  const isAdmin = (c: Context<Env>) => c.var.session.role !== "member";
+  const requireAdmin = (c: Context<Env>) => {
+    if (!isAdmin(c)) throw new ForbiddenError("Only team owners and admins can do that.");
+  };
+  // Records of other teams look the same as missing ones.
+  const own = async (c: Context<Env>, team: Promise<string | null>, what: string) => {
+    if ((await team) !== c.var.session.team.id) throw new NotFoundError(`${what} not found`);
+  };
+  app.use("/projects/:id/*", async (c, next) => (await own(c, teamOfProject(db, c.req.param("id")!), "Project"), next()));
+  app.use("/projects/:id", async (c, next) => (await own(c, teamOfProject(db, c.req.param("id")!), "Project"), next()));
+  app.use("/rooms/:id/*", async (c, next) => (await own(c, teamOfRoom(db, c.req.param("id")!), "Room"), next()));
+  app.use("/rooms/:id", async (c, next) => (await own(c, teamOfRoom(db, c.req.param("id")!), "Room"), next()));
+  app.use("/options/:id/*", async (c, next) => (await own(c, teamOfOption(db, c.req.param("id")!), "Option"), next()));
+  app.use("/options/:id", async (c, next) => (await own(c, teamOfOption(db, c.req.param("id")!), "Option"), next()));
+
+  app.get("/auth/me", (c) => c.json(c.var.session));
+  app.post("/auth/team", async (c) => {
+    const { teamId } = await body(c, SwitchTeamInput);
+    await switchTeam(db, c.var.token, c.var.session.user.id, teamId);
+    return c.json(await getSession(db, c.var.token));
+  });
+  app.post("/auth/invites/:code/accept", async (c) => {
+    await acceptInvite(db, c.var.token, c.var.session.user.id, c.req.param("code"));
+    return c.json(await getSession(db, c.var.token));
+  });
+
+  // ------------------------------------------------------------------ team
+  app.get("/team", async (c) => {
+    const teamId = c.var.session.team.id;
+    return c.json({
+      team: c.var.session.team,
+      role: c.var.session.role,
+      members: await listMembers(db, teamId),
+      invites: isAdmin(c) ? await listInvites(db, teamId) : [],
+    });
+  });
+  app.patch("/team", async (c) => {
+    requireAdmin(c);
+    const { name } = await body(c, TeamInput);
+    return c.json(await renameTeam(db, c.var.session.team.id, name));
+  });
+  app.post("/team/invites", async (c) => {
+    requireAdmin(c);
+    const input = await body(c, InviteInput);
+    if (input.role === "owner" && c.var.session.role !== "owner") throw new ForbiddenError("Only owners can invite owners.");
+    return c.json(await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, email: input.email || undefined }), 201);
+  });
+  app.delete("/team/invites/:id", async (c) => {
+    requireAdmin(c);
+    await revokeInvite(db, c.var.session.team.id, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.patch("/team/members/:userId", async (c) => {
+    if (c.var.session.role !== "owner") throw new ForbiddenError("Only team owners can change roles.");
+    const { role } = await body(c, RoleInput);
+    return c.json(await setMemberRole(db, c.var.session.team.id, c.req.param("userId"), role));
+  });
+  app.delete("/team/members/:userId", async (c) => {
+    const target = c.req.param("userId");
+    // Anyone can leave; owners and admins can remove others (only owners can remove an owner).
+    if (target !== c.var.session.user.id) {
+      requireAdmin(c);
+      const members = await listMembers(db, c.var.session.team.id);
+      if (members.find((m) => m.id === target)?.role === "owner" && c.var.session.role !== "owner")
+        throw new ForbiddenError("Only owners can remove an owner.");
+    }
+    await removeMember(db, c.var.session.team.id, target);
+    return c.json({ ok: true });
+  });
 
   // Catalog
   app.get("/catalog/object-types", (c) => c.json(OBJECT_TYPES));
@@ -102,10 +297,10 @@ export function createApp(db: Db) {
   });
 
   // Projects, rooms, options
-  app.get("/projects", async (c) => c.json(await listProjects(db)));
+  app.get("/projects", async (c) => c.json(await listProjects(db, c.var.session.team.id)));
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
-    return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj") }), 201);
+    return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id }), 201);
   });
   app.get("/projects/:id", async (c) =>
     c.json(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))),
