@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Site Survey",
+    "name": "Rigg Survey",
     "slug": "site-survey",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -18,7 +18,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.signalmapping.sitesurvey"
+      "package": "design.rigg.survey",
+      "versionCode": 1
     },
     "web": {
       "favicon": "./assets/favicon.png",
