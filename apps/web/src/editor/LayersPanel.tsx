@@ -44,7 +44,7 @@ export function LayersPanel({
         <div className={`tree-row ${sel ? "sel" : ""}`} style={{ paddingLeft: 16 + depth * 16 }} onClick={() => onSelect({ kind: "object", id: o.id })}>
           <span className="caret">{expanded ? "▾" : "▸"}</span>
           <span className="obj-icon-wrap" title={getObjectType(o.objectType)?.label ?? o.objectType}>
-            <ObjectIcon object={o} />
+            <ObjectIcon object={o} size={20} />
           </span>
           <span className="ellipsis">{o.name}</span>
           <span className="ref">{o.ref}</span>
