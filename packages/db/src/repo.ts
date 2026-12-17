@@ -278,3 +278,11 @@ export async function setOptionStatus(db: Db, id: string, to: OptionStatus): Pro
 export async function setProjectTeam(db: Db, projectId: string, teamId: string): Promise<void> {
   await db.update(projects).set({ teamId, updatedAt: new Date() }).where(eq(projects.id, projectId));
 }
+
+/** Set or clear a project's uploaded cover image. Returns the key it replaced, if any. */
+export async function setProjectCover(db: Db, id: string, key: string | null): Promise<string | null> {
+  const [before] = await db.select({ coverImage: projects.coverImage }).from(projects).where(eq(projects.id, id));
+  if (!before) throw new NotFoundError(`Project ${id} not found`);
+  await db.update(projects).set({ coverImage: key, updatedAt: new Date() }).where(eq(projects.id, id));
+  return before.coverImage;
+}

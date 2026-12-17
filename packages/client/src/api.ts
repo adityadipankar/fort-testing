@@ -56,7 +56,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     logIn: (email: string, password: string) => call<{ session: Session; token?: string }>("POST", "/auth/login", { email, password, ...client }),
     /** Which sign-in methods the server offers. */
     providers: () =>
-      call<{ google: boolean; passwordReset?: boolean }>("GET", "/auth/providers").catch(() => ({ google: false, passwordReset: false })),
+      call<{ google: boolean; passwordReset?: boolean; uploads?: boolean }>("GET", "/auth/providers").catch(() => ({ google: false, passwordReset: false, uploads: false })),
     /** Email a password reset link (answers the same whether or not the account exists). */
     forgotPassword: (email: string) => call<{ ok: true }>("POST", "/auth/password/forgot", { email }),
     /** Who a reset link is for; 404 when it has expired. */
@@ -99,6 +99,11 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Project>("POST", "/projects", input),
     /** Add a copy of the sample project to the current team. */
     addSampleProject: () => call<Project>("POST", "/sample-project", {}),
+    /** A signed form to upload a cover image straight to storage. */
+    coverUpload: (projectId: string, contentType: string) =>
+      call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/projects/${encodeURIComponent(projectId)}/cover/upload`, { contentType }),
+    /** Use an uploaded image as the project's cover; null goes back to the map snapshot. */
+    setCover: (projectId: string, key: string | null) => call<ProjectSummary>("PUT", `/projects/${encodeURIComponent(projectId)}/cover`, { key }),
     createRoom: (projectId: string, room: { id: string; name: string; code?: string; surveyedBy?: string }) =>
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),

@@ -37,4 +37,7 @@ services:
       # Password reset and verification emails (Postmark). Links open the web app.
       POSTMARK_SERVER_TOKEN: _env(POSTMARK_SERVER_TOKEN)
       APP_URL: https://app.rigg.design
+      # Uploads (project covers): private S3 bucket; credentials come from the server's IAM role.
+      MEDIA_BUCKET: riggstudio-media-prod
+      AWS_REGION: ap-southeast-1
     stop_grace: 15

@@ -571,3 +571,12 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .project-sheets .sheet-name { font-size: var(--text-body-size); line-height: var(--text-body-line); }
 .thumb-map { position: absolute; left: 0; top: 0; width: 100%; height: 83%; overflow: hidden; pointer-events: none; }
 .canvas.snapshot { cursor: inherit; }
+/* Project cover: an uploaded image fills the sheet; tools appear on hover. */
+.project-card { position: relative; min-width: 0; }
+.cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover-tools { position: absolute; top: var(--inset-sm); right: var(--inset-sm); left: var(--inset-sm); display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--gap-xs); opacity: 0; transition: opacity var(--motion-fast); pointer-events: none; }
+.project-card:hover .cover-tools, .cover-tools:focus-within, .cover-tools.shown { opacity: 1; }
+.cover-tools > * { pointer-events: auto; }
+.cover-chip { display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-control-sm); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-sm); background: var(--bg-surface-raised); color: var(--text-primary); box-shadow: var(--elevation-1); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); }
+.cover-chip:hover { background: var(--bg-surface-subtle); }
+.cover-error { padding: 0 var(--inset-sm); border-radius: var(--radius-sm); background: var(--bg-surface-raised); color: var(--text-error); box-shadow: var(--elevation-1); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
