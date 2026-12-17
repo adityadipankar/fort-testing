@@ -15,6 +15,16 @@ export default function SettingsScreen() {
   const [apiUrl, setApiUrl] = useState(settings.apiUrl);
   const [userName, setUserName] = useState(settings.userName);
   const [check, setCheck] = useState("");
+  const auth = useStore((s) => s.auth);
+  const [confirmLogOut, setConfirmLogOut] = useState(false);
+  const pending = store.pendingCount();
+
+  const logOut = async () => {
+    // Unsynced edits are lost on log out, so ask once when there are any.
+    if (pending > 0 && !confirmLogOut) return setConfirmLogOut(true);
+    await store.logOut();
+    router.replace("/");
+  };
 
   const save = async () => {
     await store.updateSettings({ apiUrl: apiUrl.trim(), userName: userName.trim() });
@@ -38,6 +48,21 @@ export default function SettingsScreen() {
         <Text style={{ color: colors.brand, fontSize: 16 }}>Projects</Text>
       </Pressable>
       <Text style={st.title}>Settings</Text>
+      {auth && (
+        <View style={st.account}>
+          <Text style={st.accountName}>{auth.session.user.name}</Text>
+          <Text style={st.muted}>{auth.session.user.email}</Text>
+          <Text style={[st.muted, { marginTop: 6 }]}>
+            Team: {auth.session.team.name} ({auth.session.role})
+          </Text>
+          {confirmLogOut && (
+            <Text style={{ color: colors.danger, marginTop: 10 }}>
+              {pending} change{pending === 1 ? " has" : "s have"} not synced yet and will be lost. Sync first, or log out anyway.
+            </Text>
+          )}
+          <Button label={confirmLogOut ? "Log out anyway" : "Log out"} kind={confirmLogOut ? "danger" : "secondary"} onPress={() => void logOut()} style={{ marginTop: 12 }} />
+        </View>
+      )}
       <Field label="Your name (shown as Surveyed by)">
         <Input value={userName} onChangeText={setUserName} placeholder="e.g. Stefan Brandt" autoCapitalize="words" />
       </Field>
@@ -56,4 +81,7 @@ export default function SettingsScreen() {
 const st = StyleSheet.create({
   back: { flexDirection: "row", alignItems: "center", gap: 4, height: 44 },
   title: { fontSize: 30, fontWeight: "700", color: colors.text, marginBottom: 4 },
+  account: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, marginTop: 10, borderWidth: 1, borderColor: colors.border },
+  accountName: { fontSize: 17, fontWeight: "600", color: colors.text },
+  muted: { color: colors.textMuted },
 });

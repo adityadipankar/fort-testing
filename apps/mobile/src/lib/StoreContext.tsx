@@ -1,10 +1,21 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { AppState } from "react-native";
+import * as SecureStore from "expo-secure-store";
+import { AppState, Platform } from "react-native";
 import { createStore, type State, type Store } from "./store";
 
 const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8787";
+
+/** The session token goes in the iOS Keychain / Android Keystore; the web build has no keychain. */
+const secrets =
+  Platform.OS === "web"
+    ? AsyncStorage
+    : {
+        getItem: (k: string) => SecureStore.getItemAsync(k),
+        setItem: (k: string, v: string) => SecureStore.setItemAsync(k, v),
+        removeItem: (k: string) => SecureStore.deleteItemAsync(k),
+      };
 
 const StoreContext = createContext<Store | null>(null);
 
@@ -12,7 +23,7 @@ const StoreContext = createContext<Store | null>(null);
 export const newId = (prefix = "id") => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const store = useMemo(() => createStore(AsyncStorage, { apiUrl: DEFAULT_API_URL, userName: "" }), []);
+  const store = useMemo(() => createStore(AsyncStorage, { apiUrl: DEFAULT_API_URL, userName: "" }, undefined, secrets), []);
   useEffect(() => {
     let cancelled = false;
     void store.load().then(() => {
