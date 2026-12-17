@@ -56,6 +56,23 @@ describe("Sign in with Google", () => {
     expect((await off.request("/auth/google")).status).toBe(404);
   });
 
+  it("restarts on the public host when opened on another host", async () => {
+    process.env.PUBLIC_API_URL = "https://app.rigg.test/api";
+    try {
+      const pub = createApp(h.db, { sampleProject: false, google });
+      const other = await pub.request(`${BASE}/auth/google?invite=abc`, { headers: { "x-forwarded-host": "rigg.test" } });
+      expect(other.status).toBe(302);
+      expect(other.headers.get("Location")).toBe("https://app.rigg.test/api/auth/google?invite=abc");
+      expect(cookieOf(other, "signal_google")).toBe("");
+      const same = await pub.request(`${BASE}/auth/google`, { headers: { "x-forwarded-host": "app.rigg.test" } });
+      expect(new URL(same.headers.get("Location")!).origin).toBe("https://accounts.google.com");
+      const direct = await pub.request(`${BASE}/auth/google`);
+      expect(new URL(direct.headers.get("Location")!).origin).toBe("https://accounts.google.com");
+    } finally {
+      delete process.env.PUBLIC_API_URL;
+    }
+  });
+
   it("creates an account and a team on first sign-in (web)", async () => {
     const { to, cb, location } = await googleSignIn({ sub: "g-1", email: "Mira@Gmail.test", name: "Mira Shah" });
     expect(to.searchParams.get("code_challenge_method")).toBe("S256");

@@ -267,6 +267,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   app.get("/auth/google", (c) => {
     if (!google) throw new HTTPException(404, { message: "Sign in with Google isn't set up on this server." });
+    // The state cookie must be set on the host Google returns to. When the web
+    // app is opened on another host (e.g. rigg.design rather than app.rigg.design),
+    // start again on the public host first.
+    const fwdHost = c.req.header("x-forwarded-host");
+    if (publicApiUrl && fwdHost && fwdHost !== publicApiUrl.host) {
+      return c.redirect(`${publicBase(c).origin}${publicBase(c).prefix}/auth/google${new URL(c.req.url).search}`);
+    }
     const app_ = c.req.query("client") === "app";
     const ret = c.req.query("return");
     const challenge = c.req.query("challenge");
