@@ -2,45 +2,25 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "../api";
 import { navigate, useLocation } from "../router";
 import { setSession } from "../session";
-import { BrandLockup, HeroDiagram } from "../ui/Brand";
+import { BrandMark, ProductCollage } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
 
 type Invite = { teamName: string; email: string; role: string };
 
-/** Brand panel beside the form on wide screens; just the logo above it on phones. */
+/** A compact form on the left; the product collage on the right on wide screens. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="auth">
-      <aside className="auth-hero" data-theme="dark">
-        <BrandLockup size={36} />
-        <div className="auth-hero-body">
-          <h2 className="auth-hero-title">From site survey to signed-off BOM.</h2>
-          <p className="auth-hero-text">
-            Survey rooms on site with Rigg Survey, map every signal in RiggStudio, and hand your client a bill of materials they can approve.
-          </p>
-          <HeroDiagram />
-        </div>
-        <ul className="auth-steps">
-          <li>
-            <span className="auth-step-n">1</span>Survey on site, even offline
-          </li>
-          <li>
-            <span className="auth-step-n">2</span>Map signals to the rack
-          </li>
-          <li>
-            <span className="auth-step-n">3</span>Price and approve the BOM
-          </li>
-        </ul>
-      </aside>
       <main className="auth-main">
         <div className="auth-panel">
-          <div className="auth-mobile-brand">
-            <BrandLockup size={32} />
-          </div>
+          <BrandMark size={40} />
           {children}
         </div>
         <footer className="auth-legal">© {new Date().getFullYear()} RiggStudio</footer>
       </main>
+      <aside className="auth-side">
+        <ProductCollage />
+      </aside>
     </div>
   );
 }
@@ -94,28 +74,12 @@ export function AuthPage() {
     }
   };
 
-  const title = invite ? `Join ${invite.teamName}` : mode === "login" ? "Welcome back" : "Create your account";
-  const subtitle = invite
-    ? `You've been invited to ${invite.teamName} on RiggStudio.`
-    : mode === "login"
-      ? "Log in to your RiggStudio team."
-      : "Start a team. We'll add a sample project so you can look around.";
+  const title = invite ? `Join ${invite.teamName} on RiggStudio` : mode === "login" ? "Log in to RiggStudio" : "Create your account";
 
   return (
     <AuthLayout>
-      <header className="auth-head">
-        <h1 className="auth-title">{title}</h1>
-        <p className="auth-sub">{subtitle}</p>
-      </header>
-
-      <div className="auth-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => switchTo("login")}>
-          Log in
-        </button>
-        <button type="button" role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "on" : ""} onClick={() => switchTo("signup")}>
-          {invite ? "New account" : "Sign up"}
-        </button>
-      </div>
+      <h1 className="auth-title">{title}</h1>
+      {mode === "signup" && !invite && <p className="auth-sub">We'll start your team with a sample project.</p>}
 
       {inviteCode && invite === null && (
         <div className="auth-error" role="alert">
@@ -124,16 +88,16 @@ export function AuthPage() {
         </div>
       )}
 
-      <form className="auth-form" onSubmit={submit} noValidate={false}>
+      <form className="auth-form" onSubmit={submit}>
         {mode === "signup" && (
           <label className="auth-field">
             <span className="auth-label">Full name</span>
-            <input className="input" autoComplete="name" required value={form.name} onChange={set("name")} placeholder="Jane Cooper" autoFocus />
+            <input className="input" autoComplete="name" required value={form.name} onChange={set("name")} placeholder="Enter your name" autoFocus />
           </label>
         )}
         <label className="auth-field">
-          <span className="auth-label">Work email</span>
-          <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={form.email} onChange={set("email")} placeholder="you@company.com" autoFocus={mode === "login"} />
+          <span className="auth-label">Email</span>
+          <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={form.email} onChange={set("email")} placeholder="Enter your email address" autoFocus={mode === "login"} />
         </label>
         <label className="auth-field">
           <span className="auth-label">Password</span>
@@ -146,19 +110,19 @@ export function AuthPage() {
               minLength={mode === "signup" ? 8 : 1}
               value={form.password}
               onChange={set("password")}
-              placeholder={mode === "signup" ? "At least 8 characters" : ""}
+              placeholder={mode === "signup" ? "At least 8 characters" : "Enter your password"}
             />
-            <button type="button" className="auth-reveal" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Hide password" : "Show password"}>
-              {showPassword ? "Hide" : "Show"}
+            <button type="button" className="auth-reveal" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>
+              <Icon name="eye" />
             </button>
           </span>
         </label>
         {mode === "signup" && !invite && (
           <label className="auth-field">
             <span className="auth-label">
-              Company <span className="auth-optional">optional</span>
+              Company <span className="auth-optional">(optional)</span>
             </span>
-            <input className="input" autoComplete="organization" placeholder="Acme AV Integration" value={form.teamName} onChange={set("teamName")} />
+            <input className="input" autoComplete="organization" placeholder="Your company or team" value={form.teamName} onChange={set("teamName")} />
           </label>
         )}
         {error && (
@@ -167,16 +131,16 @@ export function AuthPage() {
             <span>{error}</span>
           </div>
         )}
-        <button className="btn primary auth-submit" disabled={busy}>
+        <button className="auth-submit" disabled={busy || !form.email || !form.password || (mode === "signup" && !form.name)}>
           {busy && <span className="auth-spinner" aria-hidden="true" />}
-          {busy ? "One moment" : mode === "login" ? (invite ? `Log in and join ${invite.teamName}` : "Log in") : invite ? `Join ${invite.teamName}` : "Create account"}
+          {mode === "login" ? (invite ? `Log in and join` : "Log in") : invite ? `Join ${invite.teamName}` : "Create account"}
         </button>
       </form>
 
       <p className="auth-switch">
-        {mode === "login" ? "New to RiggStudio? " : "Already have an account? "}
+        {mode === "login" ? "Don't have an account yet? " : "Already have an account? "}
         <button type="button" className="auth-link" onClick={() => switchTo(mode === "login" ? "signup" : "login")}>
-          {mode === "login" ? "Create an account" : "Log in"}
+          {mode === "login" ? "Sign up" : "Log in"}
         </button>
       </p>
     </AuthLayout>

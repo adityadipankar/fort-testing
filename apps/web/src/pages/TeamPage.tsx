@@ -230,10 +230,8 @@ export function JoinPage() {
         )}
         {invite && (
           <>
-            <header className="auth-head">
-              <h1 className="auth-title">Join {invite.teamName}?</h1>
-              <p className="auth-sub">You'll see its projects and can switch between your teams from the account menu.</p>
-            </header>
+            <h1 className="auth-title">Join {invite.teamName}?</h1>
+            <p className="auth-sub">You'll see its projects and can switch teams from the account menu.</p>
             {error && (
               <div className="auth-error" role="alert">
                 <Icon name="alert" />
@@ -242,7 +240,7 @@ export function JoinPage() {
             )}
             <div className="auth-actions">
               <button
-                className="btn primary auth-submit"
+                className="auth-submit"
                 onClick={async () => {
                   try {
                     setSession(await api.acceptInvite(code));
@@ -254,7 +252,7 @@ export function JoinPage() {
               >
                 Join {invite.teamName}
               </button>
-              <a className="btn ghost auth-submit" {...linkProps("/")}>
+              <a className="auth-secondary" {...linkProps("/")}>
                 Not now
               </a>
             </div>

@@ -27,8 +27,8 @@ export function BrandLockup({ product = "RiggStudio", size = 32 }: { product?: "
   );
 }
 
-/** A small signal flow, drawn the way the map draws it: survey objects cabled back to the rack. */
-export function HeroDiagram() {
+/** A signal flow, drawn the way the map draws it: room objects cabled back to the rack. */
+export function FlowSnippet() {
   const node = (x: number, y: number, label: string, code: string) => (
     <g transform={`translate(${x} ${y})`}>
       <rect className="hd-node" width="132" height="44" rx="8" />
@@ -63,11 +63,11 @@ export function HeroDiagram() {
         <text className="hd-label" x="14" y="22">
           Equipment rack
         </text>
-        {[0, 1, 2].map((i) => (
-          <g key={i} transform={`translate(12 ${34 + i * 24})`}>
+        {["Matrix switcher", "DSP", "Codec"].map((t, i) => (
+          <g key={t} transform={`translate(12 ${34 + i * 24})`}>
             <rect className="hd-slot" width="126" height="18" rx="3" />
             <text className="hd-code" x="8" y="13">
-              {["Matrix switcher", "DSP", "Codec"][i]}
+              {t}
             </text>
           </g>
         ))}
@@ -76,5 +76,86 @@ export function HeroDiagram() {
         <circle className="hd-port" cx="0" cy="92" r="3.5" />
       </g>
     </svg>
+  );
+}
+
+/** A room sketched on site in Rigg Survey: the outline with its measurements. */
+function SketchSnippet() {
+  return (
+    <svg className="sk" viewBox="0 0 200 170" aria-hidden="true">
+      <path className="sk-room" d="M24 30 H176 V140 H96 V110 H24 Z" />
+      <path className="sk-wall-obj" d="M60 30 h56" />
+      <circle className="sk-obj" cx="88" cy="74" r="7" />
+      <rect className="sk-obj" x="140" y="118" width="22" height="14" rx="2" />
+      <text className="sk-dim" x="100" y="22" textAnchor="middle">
+        6 400
+      </text>
+      <text className="sk-dim" x="186" y="88" textAnchor="start" transform="rotate(90 186 88)">
+        4 600
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * The panel beside the login form: pieces of the product (survey, signal
+ * flow, BOM) laid out on the canvas, with the brand in the middle.
+ */
+export function ProductCollage() {
+  return (
+    <div className="collage" aria-hidden="true">
+      <div className="cl-card cl-flow">
+        <FlowSnippet />
+      </div>
+      <div className="cl-card cl-phone">
+        <div className="cl-phone-bar">
+          <span className="cl-dot" />
+          Conference Room 4.02
+        </div>
+        <SketchSnippet />
+        <div className="cl-phone-foot">Wall · Ceiling · Floor</div>
+      </div>
+      <div className="cl-block cl-survey">
+        <span className="cl-block-k">01</span>Survey
+      </div>
+      <div className="cl-block cl-map">
+        <span className="cl-block-k">02</span>Map
+      </div>
+      <div className="cl-block cl-bomb">
+        <span className="cl-block-k">03</span>BOM
+      </div>
+      <div className="cl-brand">
+        <BrandMark size={72} />
+        <span className="cl-word">
+          <b>Rigg</b>Studio
+        </span>
+      </div>
+      <div className="cl-card cl-bom">
+        <div className="cl-bom-head">
+          <span>Bill of materials</span>
+          <span className="cl-badge">Approved</span>
+        </div>
+        {[
+          ["Flat panel display 75\"", "2", "$6,980"],
+          ["PTZ camera", "1", "$2,450"],
+          ["Ceiling microphone", "2", "$3,180"],
+          ["DSP", "1", "$1,890"],
+        ].map(([p, q, t]) => (
+          <div key={p} className="cl-bom-row">
+            <span>{p}</span>
+            <span className="mono">{q}</span>
+            <span className="mono">{t}</span>
+          </div>
+        ))}
+        <div className="cl-bom-row total">
+          <span>Total</span>
+          <span />
+          <span className="mono">$14,500</span>
+        </div>
+      </div>
+      <div className="cl-tag cl-tag-1">HDMI</div>
+      <div className="cl-tag cl-tag-2">DANTE</div>
+      <div className="cl-tag cl-tag-3">42U</div>
+    </div>
   );
 }

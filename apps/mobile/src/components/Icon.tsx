@@ -35,6 +35,8 @@ const PATHS: Record<string, string> = {
   window: "M3 10h18v4H3zM3 12h18",
   text: "M5 6V4h14v2M12 4v16M9 20h6",
   info: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v6M12 7.5h.01",
+  eye: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z",
+  alert: "M12 3L2 20h20L12 3zM12 10v4M12 17h.01",
   rotate: "M20 12a8 8 0 11-3-6.2M20 4v5h-5",
   search: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
   pdf: "M6 3h9l4 4v14H6zM14 3v5h5",
