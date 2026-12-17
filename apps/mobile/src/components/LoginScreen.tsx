@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { checkPassword, PASSWORD_MAX, PASSWORD_MIN, type PasswordCheck } from "@signal/core";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import { colors, radius } from "../theme";
 import { BrandMark } from "./Brand";
@@ -55,7 +56,8 @@ export function LoginScreen() {
     }
   };
 
-  const ready = !!(email.trim() && password && (mode === "login" || (name.trim() && (mode === "signup" || invite.trim()))));
+  const pwCheck = checkPassword(password, { email: email.trim(), name: name.trim(), teamName: mode === "signup" ? teamName.trim() : undefined });
+  const ready = !!(email.trim() && password && (mode === "login" || (name.trim() && pwCheck.ok && (mode === "signup" || invite.trim()))));
   const copy = COPY[mode];
 
   return (
@@ -95,7 +97,8 @@ export function LoginScreen() {
             textContentType={mode === "login" ? "password" : "newPassword"}
             autoComplete={mode === "login" ? "current-password" : "new-password"}
             autoCapitalize="none"
-            placeholder={mode === "login" ? "Enter your password" : "At least 8 characters"}
+            placeholder={mode === "login" ? "Enter your password" : `At least ${PASSWORD_MIN} characters`}
+            maxLength={mode === "login" ? undefined : PASSWORD_MAX}
             onSubmitEditing={() => ready && !busy && void submit()}
             accessory={
               <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8} accessibilityLabel={showPassword ? "Hide password" : "Show password"} style={st.reveal}>
@@ -103,6 +106,7 @@ export function LoginScreen() {
               </Pressable>
             }
           />
+          {mode !== "login" && <PasswordMeter check={pwCheck} empty={!password} />}
           {mode === "signup" && <Field label="Company" optional value={teamName} onChangeText={setTeamName} autoCapitalize="words" autoComplete="organization" placeholder="Your company or team" />}
 
           {error ? (
@@ -178,6 +182,26 @@ function Field({ label, optional, accessory, ...props }: TextInputProps & { labe
   );
 }
 
+const METER = ["", colors.danger, colors.warning, colors.brand, colors.brand];
+
+/** Live strength bars and the one thing to fix, under the new-password field. */
+function PasswordMeter({ check, empty }: { check: PasswordCheck; empty: boolean }) {
+  if (empty) return <Text style={st.pwHint}>Use a phrase you{"'"}ll remember, like four unrelated words. No symbols needed.</Text>;
+  return (
+    <View accessibilityLiveRegion="polite">
+      <View style={st.pwBars}>
+        {[1, 2, 3, 4].map((i) => (
+          <View key={i} style={[st.pwBar, check.strength >= i && { backgroundColor: METER[check.strength] }]} />
+        ))}
+      </View>
+      <Text style={st.pwHint}>
+        <Text style={st.pwLabel}>{check.label}. </Text>
+        {check.problems[0] ?? (check.strength === 4 ? "Great, this is hard to guess." : "Good. A few more words make it stronger.")}
+      </Text>
+    </View>
+  );
+}
+
 /** Accepts the full invite link or just the code. */
 export function inviteCode(text: string) {
   const t = text.trim();
@@ -202,5 +226,9 @@ const st = StyleSheet.create({
   switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: 28 },
   switchText: { color: colors.text, fontSize: 15, fontWeight: "500" },
   link: { color: colors.text, fontSize: 15, textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: colors.textFaint },
+  pwBars: { flexDirection: "row", gap: 4, marginTop: 10 },
+  pwBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  pwHint: { marginTop: 8, color: colors.textMuted, fontSize: 14, lineHeight: 19 },
+  pwLabel: { color: colors.text, fontWeight: "500" },
   legal: { marginTop: "auto", paddingTop: 32, textAlign: "center", color: colors.textFaint, fontSize: 13 },
 });

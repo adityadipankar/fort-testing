@@ -39,7 +39,7 @@ beforeAll(async () => {
   server = serve({ fetch: createApp(h.db, { sampleProject: false }).fetch, port: 0 });
   await new Promise((r) => setTimeout(r, 50));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const out = await createApi(url, { wantsToken: true }).signUp({ name: "Asha", email: "asha@example.com", password: "survey-pass-1", teamName: "Fort AV" });
+  const out = await createApi(url, { wantsToken: true }).signUp({ name: "Asha", email: "asha@example.com", password: "copper meadow brick 9", teamName: "Fort AV" });
   token = out.token!;
   session = out.session;
   await setProjectTeam(h.db, DEMO_PROJECT_ID, session.team.id);
@@ -135,7 +135,7 @@ describe("store login", () => {
     const store = createStore(kv, { apiUrl: url, userName: "" });
     await store.load();
     await expect(store.logIn("asha@example.com", "wrong-password")).rejects.toThrow();
-    await store.logIn("asha@example.com", "survey-pass-1");
+    await store.logIn("asha@example.com", "copper meadow brick 9");
     expect(store.getState().auth?.session.team.name).toBe("Fort AV");
     await store.sync();
     expect(store.getState().projects.length).toBeGreaterThan(0);

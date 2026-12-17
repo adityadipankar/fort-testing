@@ -15,7 +15,7 @@ beforeAll(async () => {
   const res = await app.request("/auth/signup", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "asha@example.com", password: "correct horse", name: "Asha", teamName: "Acme AV", client: "app" }),
+    body: JSON.stringify({ email: "asha@example.com", password: "amber tidal lantern 7", name: "Asha", teamName: "Acme AV", client: "app" }),
   });
   const out = await res.json();
   token = out.token;

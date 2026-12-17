@@ -14,7 +14,10 @@ import {
   generateBom,
   productLookup,
   validateDesign,
+  checkPassword,
+  PASSWORD_MAX,
 } from "@signal/core";
+import { hibpBreached, type BreachCheck } from "./breach";
 import {
   AuthError,
   ForbiddenError,
@@ -83,7 +86,7 @@ const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), des
 const OptionStatusInput = z.object({ status: OptionStatus });
 
 const Email = z.string().trim().email().max(254);
-const Password = z.string().min(8, "Use at least 8 characters").max(200);
+const Password = z.string().min(1, "Enter a password").max(PASSWORD_MAX, `Use at most ${PASSWORD_MAX} characters`);
 const Role = z.enum(["owner", "admin", "member"]);
 /** `client: "app"` asks for the session token in the body (mobile); browsers get an httpOnly cookie instead. */
 const SignUpInput = z.object({
@@ -132,6 +135,11 @@ async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown
 export interface AppOptions {
   /** Give each new team a copy of the sample project (default true). */
   sampleProject?: boolean;
+  /**
+   * Reject sign-up passwords found in known breaches. Defaults to the Have I
+   * Been Pwned range API; off under tests or with PASSWORD_BREACH_CHECK=off.
+   */
+  breachCheck?: BreachCheck | false;
 }
 
 /**
@@ -145,6 +153,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // other sites can't use a browser's session; the mobile app sends a Bearer token.
   app.use("*", cors());
   const allowAttempt = limiter(10, 15 * 60 * 1000);
+  const breached =
+    opts.breachCheck ?? (process.env.VITEST || process.env.PASSWORD_BREACH_CHECK === "off" ? false : hibpBreached);
 
   app.onError((err, c) => {
     if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);
@@ -186,6 +196,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/auth/signup", async (c) => {
     const input = await body(c, SignUpInput);
     if (!allowAttempt(clientKey(c, input.email))) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    const check = checkPassword(input.password, { email: input.email, name: input.name, teamName: input.teamName });
+    if (!check.ok) throw new HTTPException(400, { message: check.problems[0] });
+    if (breached && (await breached(input.password)))
+      throw new HTTPException(400, {
+        message: "This password has appeared in a known data breach. Choose a different one.",
+      });
     const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
     if (s.newTeam && opts.sampleProject !== false)
       await seedSampleProject(db, { teamId: s.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });

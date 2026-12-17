@@ -20,7 +20,7 @@ const post = (path: string, body: unknown, token?: string) =>
 const get = (path: string, token?: string) => app.request(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 
 async function signUp(email: string, extra: Record<string, unknown> = {}) {
-  const res = await post("/auth/signup", { email, password: "long enough pw", name: email.split("@")[0], client: "app", ...extra });
+  const res = await post("/auth/signup", { email, password: "plum kettle orbit 42", name: email.split("@")[0], client: "app", ...extra });
   expect(res.status).toBe(200);
   return (await res.json()) as { token: string; session: { team: { id: string; name: string }; role: string; user: { id: string } } };
 }
@@ -45,7 +45,7 @@ describe("auth", () => {
   });
 
   it("uses an httpOnly cookie for browsers and no token in the body", async () => {
-    const res = await post("/auth/signup", { email: "Web@Acme.test", password: "long enough pw", name: "Web" });
+    const res = await post("/auth/signup", { email: "Web@Acme.test", password: "plum kettle orbit 42", name: "Web" });
     const out = await res.json();
     expect(out.token).toBeUndefined();
     const cookie = res.headers.get("set-cookie")!;
@@ -58,12 +58,42 @@ describe("auth", () => {
 
   it("rejects duplicate emails, weak passwords and wrong passwords", async () => {
     await signUp("dup@acme.test");
-    expect((await post("/auth/signup", { email: "DUP@acme.test", password: "long enough pw", name: "x" })).status).toBe(401);
+    expect((await post("/auth/signup", { email: "DUP@acme.test", password: "plum kettle orbit 42", name: "x" })).status).toBe(401);
     expect((await post("/auth/signup", { email: "short@acme.test", password: "short", name: "x" })).status).toBe(400);
     expect((await post("/auth/login", { email: "dup@acme.test", password: "wrong password" })).status).toBe(401);
     expect((await post("/auth/login", { email: "nobody@acme.test", password: "wrong password" })).status).toBe(401);
-    const ok = await (await post("/auth/login", { email: "Dup@Acme.test", password: "long enough pw", client: "app" })).json();
+    const ok = await (await post("/auth/login", { email: "Dup@Acme.test", password: "plum kettle orbit 42", client: "app" })).json();
     expect(ok.token).toBeTruthy();
+  });
+
+  it("enforces strong passwords on sign-up (NIST 800-63B)", async () => {
+    const tryPw = async (password: string, extra: Record<string, unknown> = {}) => {
+      const res = await post("/auth/signup", { email: "pw@acme.test", password, name: "Priya Nair", teamName: "Acme AV", ...extra });
+      return { status: res.status, error: ((await res.json()) as { error?: string }).error ?? "" };
+    };
+    expect(await tryPw("fourteen chars")).toMatchObject({ status: 400, error: expect.stringMatching(/15/) });
+    expect((await tryPw("passwordpassword1")).status).toBe(400);
+    expect((await tryPw("abcdefghijklmnop")).status).toBe(400);
+    expect((await tryPw("priyanair2024acme")).status).toBe(400);
+    expect((await tryPw("riggstudio123456")).status).toBe(400);
+    // No composition rules: a long passphrase of plain words is fine.
+    expect((await tryPw("violet harbour engine tulip")).status).toBe(200);
+  });
+
+  it("rejects passwords found in known breaches", async () => {
+    const seen: string[] = [];
+    const strict = createApp(h.db, {
+      sampleProject: false,
+      breachCheck: async (pw) => (seen.push(pw), pw === "leaked but long phrase 1"),
+    });
+    const res = await strict.request("/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "leak@acme.test", password: "leaked but long phrase 1", name: "L" }),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toMatch(/breach/);
+    expect(seen).toEqual(["leaked but long phrase 1"]);
   });
 
   it("keeps teams apart", async () => {
@@ -95,7 +125,7 @@ describe("auth", () => {
     expect(joiner.session.team.id).toBe(owner.session.team.id);
     expect(joiner.session.role).toBe("member");
     // Used invites can't be reused.
-    expect((await post("/auth/signup", { email: "x@studio.test", password: "long enough pw", name: "x", inviteCode: code })).status).toBe(401);
+    expect((await post("/auth/signup", { email: "x@studio.test", password: "plum kettle orbit 42", name: "x", inviteCode: code })).status).toBe(401);
 
     const team = await (await get("/team", owner.token)).json();
     expect(team.members.map((m: { email: string }) => m.email).sort()).toEqual(["lead@studio.test", "new@studio.test"]);

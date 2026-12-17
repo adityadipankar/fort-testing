@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { checkPassword, PASSWORD_MAX, PASSWORD_MIN, type PasswordCheck } from "@signal/core";
 import { api, ApiError } from "../api";
 import { navigate, useLocation } from "../router";
 import { setSession } from "../session";
@@ -6,6 +7,24 @@ import { BrandMark, ProductCollage } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
 
 type Invite = { teamName: string; email: string; role: string };
+
+/** Live strength meter and the one thing to fix, under the new-password field. */
+export function PasswordMeter({ check, id }: { check: PasswordCheck; id: string }) {
+  return (
+    <div className="pw-meter" id={id} aria-live="polite">
+      <div className="pw-bars" data-strength={check.strength} aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span />
+      </div>
+      <p className="pw-hint">
+        {check.label && <strong className="pw-label">{check.label}. </strong>}
+        {check.problems[0] ?? (check.strength === 4 ? "Great, this is hard to guess." : "Good. A few more words make it stronger.")}
+      </p>
+    </div>
+  );
+}
 
 /** A compact form on the left; the product collage on the right on wide screens. */
 export function AuthLayout({ children }: { children: ReactNode }) {
@@ -47,6 +66,7 @@ export function AuthPage() {
     );
   }, [inviteCode]);
 
+  const pwCheck = checkPassword(form.password, { email: form.email, name: form.name, teamName: invite?.teamName ?? form.teamName });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const switchTo = (m: "login" | "signup") => {
     setMode(m);
@@ -107,15 +127,19 @@ export function AuthPage() {
               type={showPassword ? "text" : "password"}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
               required
-              minLength={mode === "signup" ? 8 : 1}
+              minLength={mode === "signup" ? PASSWORD_MIN : 1}
+              maxLength={mode === "signup" ? PASSWORD_MAX : undefined}
+              aria-describedby={mode === "signup" ? "pw-meter" : undefined}
+              aria-invalid={mode === "signup" && !!form.password && !pwCheck.ok}
               value={form.password}
               onChange={set("password")}
-              placeholder={mode === "signup" ? "At least 8 characters" : "Enter your password"}
+              placeholder={mode === "signup" ? `At least ${PASSWORD_MIN} characters, a short phrase works` : "Enter your password"}
             />
             <button type="button" className="auth-reveal" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>
               <Icon name="eye" />
             </button>
           </span>
+          {mode === "signup" && (form.password ? <PasswordMeter check={pwCheck} id="pw-meter" /> : <span className="pw-hint" id="pw-meter">Use a phrase you'll remember, like four unrelated words. No symbols needed.</span>)}
         </label>
         {mode === "signup" && !invite && (
           <label className="auth-field">
@@ -131,7 +155,7 @@ export function AuthPage() {
             <span>{error}</span>
           </div>
         )}
-        <button className="auth-submit" disabled={busy || !form.email || !form.password || (mode === "signup" && !form.name)}>
+        <button className="auth-submit" disabled={busy || !form.email || !form.password || (mode === "signup" && (!form.name || !pwCheck.ok))}>
           {busy && <span className="auth-spinner" aria-hidden="true" />}
           {mode === "login" ? (invite ? `Log in and join` : "Log in") : invite ? `Join ${invite.teamName}` : "Create account"}
         </button>
