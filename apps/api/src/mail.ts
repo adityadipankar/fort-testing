@@ -13,24 +13,29 @@ export type Mailer = (mail: Mail) => Promise<void>;
 export const DEFAULT_FROM = { email: "hey@rigg.design", name: "RiggStudio" };
 
 /**
- * Brevo transactional email API (https://developers.brevo.com/reference/sendtransacemail).
- * The sender address must be a verified sender or on a domain authenticated in Brevo.
+ * Postmark transactional email API (https://postmarkapp.com/developer/api/email-api).
+ * The sender must be a confirmed Sender Signature or on a domain verified in Postmark.
+ * Brevo stays for marketing campaigns; app emails go through Postmark.
  */
-export function brevoMailer(apiKey: string, from = DEFAULT_FROM): Mailer {
+export function postmarkMailer(serverToken: string, from = DEFAULT_FROM, stream = "outbound"): Mailer {
+  const quote = (name: string) => `"${name.replace(/["\\]/g, "")}"`;
   return async (mail) => {
-    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    const res = await fetch("https://api.postmarkapp.com/email", {
       method: "POST",
-      headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
+      headers: { "X-Postmark-Server-Token": serverToken, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
-        sender: from,
-        to: [{ email: mail.to, ...(mail.toName ? { name: mail.toName } : {}) }],
-        subject: mail.subject,
-        htmlContent: mail.html,
-        textContent: mail.text,
+        From: `${quote(from.name)} <${from.email}>`,
+        To: mail.toName ? `${quote(mail.toName)} <${mail.to}>` : mail.to,
+        Subject: mail.subject,
+        HtmlBody: mail.html,
+        TextBody: mail.text,
+        MessageStream: stream,
+        TrackOpens: false,
+        TrackLinks: "None",
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) throw new Error(`Brevo refused the email: ${res.status} ${await res.text().catch(() => "")}`.slice(0, 300));
+    if (!res.ok) throw new Error(`Postmark refused the email: ${res.status} ${await res.text().catch(() => "")}`.slice(0, 300));
   };
 }
 
@@ -40,15 +45,17 @@ export const consoleMailer: Mailer = async (mail) => {
 };
 
 /**
- * BREVO_API_KEY sends real email (from MAIL_FROM, default hey@rigg.design).
+ * POSTMARK_SERVER_TOKEN sends real email (from MAIL_FROM, default hey@rigg.design;
+ * POSTMARK_STREAM picks the message stream, default "outbound").
  * Without it, development prints emails to the console and production has
  * no mailer, so the apps hide "Forgot password?".
  */
 export function mailerFromEnv(): Mailer | null {
-  const key = process.env.BREVO_API_KEY;
-  if (key) {
+  const token = process.env.POSTMARK_SERVER_TOKEN?.trim();
+  if (token) {
     const from = process.env.MAIL_FROM?.trim();
-    return brevoMailer(key, from ? { email: from, name: process.env.MAIL_FROM_NAME?.trim() || DEFAULT_FROM.name } : DEFAULT_FROM);
+    const sender = from ? { email: from, name: process.env.MAIL_FROM_NAME?.trim() || DEFAULT_FROM.name } : DEFAULT_FROM;
+    return postmarkMailer(token, sender, process.env.POSTMARK_STREAM?.trim() || "outbound");
   }
   if (process.env.NODE_ENV === "production" || process.env.VERCEL_ENV || process.env.VITEST) return null;
   return consoleMailer;

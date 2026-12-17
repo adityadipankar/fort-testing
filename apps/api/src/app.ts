@@ -163,8 +163,8 @@ export interface AppOptions {
   /** Sign in with Google. Defaults to GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET; off when unset. */
   google?: GoogleConfig | false;
   /**
-   * Sends password reset and verification emails. Defaults to Brevo when
-   * BREVO_API_KEY is set (console output in development); false turns email off.
+   * Sends password reset and verification emails. Defaults to Postmark when
+   * POSTMARK_SERVER_TOKEN is set (console output in development); false turns email off.
    */
   mailer?: Mailer | false;
   /** The web app's address for links in emails. Defaults to APP_URL, else the request's own origin. */

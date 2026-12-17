@@ -34,4 +34,7 @@ services:
       DATABASE_URL: _env(DATABASE_URL)
       # Browsers reach the API through Vercel at app.rigg.design/api.
       PUBLIC_API_URL: https://app.rigg.design/api
+      # Password reset and verification emails (Postmark). Links open the web app.
+      POSTMARK_SERVER_TOKEN: _env(POSTMARK_SERVER_TOKEN)
+      APP_URL: https://app.rigg.design
     stop_grace: 15
