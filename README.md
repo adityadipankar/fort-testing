@@ -105,7 +105,9 @@ Open a project, pick a room's flowmap option (or start one from the survey) and 
 click a port dot to connect it, **+ Add product** on a card to pick a catalog product,
 the free slots in a rack to mount equipment. Changes autosave with optimistic locking
 and merge with edits made elsewhere (e.g. comments from the mobile app).
-Shortcuts: ⌘Z / ⇧⌘Z undo and redo, Delete removes the selection, F fits the map, +/- zoom.
+Drag cards, area labels and rack headers to move them (drop a card on another area to move it there); positions are saved in the design's `layout`.
+The toolbar follows the design: select, hand, comment, wall/ceiling/floor objects, outlets, add area, connect, add rack.
+Shortcuts: V select, H hand, ⌘Z / ⇧⌘Z undo and redo, Delete removes the selection, F fits the map, +/- zoom.
 Submitting the BOM moves the option to review; an approved option is view only until reopened.
 
 ### Demo deployment (Vercel)

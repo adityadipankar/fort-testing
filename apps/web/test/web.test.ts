@@ -25,3 +25,13 @@ describe("freeUnitsFrom", () => {
     expect(freeUnitsFrom(design, "nope", 5, lookup)).toBe(0);
   });
 });
+
+import { mergeRecord } from "@signal/client";
+describe("mergeRecord (map layout)", () => {
+  it("keeps each side's moves and local wins on conflict", () => {
+    const base = { a: { x: 0, y: 0 }, b: { x: 0, y: 0 } };
+    const local = { a: { x: 5, y: 5 }, b: { x: 0, y: 0 }, c: { x: 1, y: 1 } };
+    const remote = { a: { x: 9, y: 9 }, b: { x: 7, y: 7 } };
+    expect(mergeRecord(base, local, remote)).toEqual({ a: { x: 5, y: 5 }, b: { x: 7, y: 7 }, c: { x: 1, y: 1 } });
+  });
+});

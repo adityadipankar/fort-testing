@@ -37,6 +37,31 @@ interface Props extends CanvasActions {
   issueIds: Set<string>;
   zoomRef: React.RefObject<CanvasControls | null>;
   onZoomChange: (z: number) => void;
+  /** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted. */
+  tool: Tool;
+  /** Save new map positions; `moveTo` re-homes an object into another area. */
+  onLayout: (layout: Record<string, Point>, moveTo?: { objectId: string; areaId: string }) => void;
+}
+
+export type Tool = "select" | "hand" | "connect";
+type Point = { x: number; y: number };
+
+// Map geometry (unscaled px).
+const CARD_W = 208;
+const PAD = 10;
+const HEAD = 30;
+const GAP = 10;
+const AREA_MIN_W = CARD_W + 2 * PAD;
+const RACK_W = 250;
+const MARGIN = 60;
+const COL_GAP = 40;
+
+interface Frame {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export interface CanvasControls {
@@ -48,7 +73,7 @@ export interface CanvasControls {
 const key = (r: PortRef) => `${encodeURIComponent(r.objectId)}~${encodeURIComponent(r.portId)}`;
 const at = (e: RMouseEvent): Anchor => ({ x: e.clientX + 8, y: e.clientY + 8 });
 
-interface Point {
+interface PortPoint {
   x: number;
   y: number;
   side: "l" | "r";
@@ -64,9 +89,12 @@ export function Canvas(p: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
-  const [points, setPoints] = useState<Record<string, Point>>({});
+  const [points, setPoints] = useState<Record<string, PortPoint>>({});
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
+  const drag = useRef<{ mode: "pan" | "item"; kind?: string; id?: string; x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
+  const [dragging, setDragging] = useState<{ kind: string; id: string; dx: number; dy: number } | null>(null);
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  const suppressClick = useRef(false);
   const fitted = useRef(false);
 
   const { onZoomChange } = p;
@@ -78,7 +106,7 @@ export function Canvas(p: Props) {
     if (!c) return;
     const base = c.getBoundingClientRect();
     const z = base.width / (c.offsetWidth || 1) || 1;
-    const next: Record<string, Point> = {};
+    const next: Record<string, PortPoint> = {};
     c.querySelectorAll<HTMLElement>("[data-ports]").forEach((el) => {
       const r = el.getBoundingClientRect();
       const side = (el.dataset.side as "l" | "r") ?? "r";
@@ -86,6 +114,9 @@ export function Canvas(p: Props) {
       for (const k of el.dataset.ports!.split("|")) if (!next[k]) next[k] = pt;
     });
     setPoints((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    const hs: Record<string, number> = {};
+    c.querySelectorAll<HTMLElement>("[data-card]").forEach((el) => (hs[el.dataset.card!] = el.offsetHeight));
+    setHeights((prev) => (JSON.stringify(prev) === JSON.stringify(hs) ? prev : hs));
     setSize((prev) => (prev.w === c.offsetWidth && prev.h === c.offsetHeight ? prev : { w: c.offsetWidth, h: c.offsetHeight }));
   }, []);
 
@@ -153,18 +184,34 @@ export function Canvas(p: Props) {
 
   const onDown = (e: RMouseEvent) => {
     if (e.button !== 0 && e.button !== 1) return;
-    drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+    const t = e.target as HTMLElement;
+    const handle = p.tool === "select" && !readOnly && e.button === 0 ? t.closest<HTMLElement>("[data-drag]") : null;
+    if (handle && !t.closest("button, input, select, textarea")) {
+      const [kind, id] = handle.dataset.drag!.split("|");
+      drag.current = { mode: "item", kind, id, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+    } else {
+      drag.current = { mode: "pan", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+    }
   };
   const onMove = (e: RMouseEvent) => {
     const d = drag.current;
     if (!d) return;
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
-    if (d.moved) setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
+    if (!d.moved) return;
+    if (d.mode === "pan") setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
+    else setDragging({ kind: d.kind!, id: d.id!, dx: (e.clientX - d.x) / view.z, dy: (e.clientY - d.y) / view.z });
   };
   const onUp = (e: RMouseEvent) => {
     const d = drag.current;
     drag.current = null;
-    if (d && !d.moved && (e.target as HTMLElement).closest("[data-hit]") === null) p.select(null);
+    if (!d) return;
+    if (d.moved) {
+      suppressClick.current = true;
+      setTimeout(() => (suppressClick.current = false), 0);
+    }
+    if (d.mode === "item" && d.moved && dragging) commitDrag(dragging);
+    setDragging(null);
+    if (d.mode === "pan" && !d.moved && (e.target as HTMLElement).closest("[data-hit]") === null) p.select(null);
   };
 
   const areas = useMemo(() => {
@@ -180,6 +227,81 @@ export function Canvas(p: Props) {
     return cols;
   }, [design]);
 
+  // Where everything sits: stored positions, or an automatic column layout.
+  const layout = useMemo(() => {
+    const L = design.layout ?? {};
+    const cards: Record<string, Point> = {};
+    const frames: Frame[] = [];
+    let cursor = MARGIN;
+    for (const a of areas) {
+      let bottom = HEAD - GAP;
+      let right = AREA_MIN_W;
+      const auto: DeviceObject[] = [];
+      for (const o of a.objects) {
+        const pos = L[o.id];
+        if (!pos) {
+          auto.push(o);
+          continue;
+        }
+        cards[o.id] = pos;
+        bottom = Math.max(bottom, pos.y + (heights[o.id] ?? 120));
+        right = Math.max(right, pos.x + CARD_W + PAD);
+      }
+      for (const o of auto) {
+        cards[o.id] = { x: PAD, y: bottom + GAP };
+        bottom += GAP + (heights[o.id] ?? 120);
+      }
+      const h = Math.max(bottom, HEAD + (a.objects.length ? 0 : 24)) + GAP + (readOnly || a.id === "_none" ? 0 : 32 + GAP) + PAD - GAP;
+      const pos = L[a.id] ?? { x: cursor, y: MARGIN };
+      frames.push({ id: a.id, x: pos.x, y: pos.y, w: right, h: h + GAP });
+      cursor = Math.max(cursor, pos.x + right + COL_GAP);
+    }
+    const racks: Frame[] = design.racks.map((r) => {
+      const pos = L[r.id] ?? { x: cursor, y: MARGIN };
+      if (!L[r.id]) cursor += RACK_W + COL_GAP;
+      return { id: r.id, x: pos.x, y: pos.y, w: RACK_W, h: heights[r.id] ?? 400 };
+    });
+    const all = [...frames, ...racks];
+    const w = Math.max(...all.map((f) => f.x + f.w), 400) + MARGIN;
+    const h = Math.max(...all.map((f) => f.y + f.h), 300) + MARGIN;
+    return { cards, frames, racks, w, h };
+  }, [areas, design.racks, design.layout, heights, readOnly]);
+
+  // Apply the in-progress drag offset to whatever is being dragged.
+  const shift = (kind: string, id: string, pt: Point): Point =>
+    dragging && dragging.kind === kind && dragging.id === id ? { x: pt.x + dragging.dx, y: pt.y + dragging.dy } : pt;
+
+  const dropArea = (() => {
+    if (!dragging || dragging.kind !== "card") return null;
+    const o = design.objects.find((x) => x.id === dragging.id);
+    if (!o || o.placement.kind !== "area") return null;
+    const areaId = o.placement.areaId;
+    const homeId = design.areas.some((a) => a.id === areaId) ? areaId : "_none";
+    const home = layout.frames.find((f) => f.id === homeId);
+    const rel = layout.cards[o.id];
+    if (!home || !rel) return null;
+    const cx = home.x + rel.x + dragging.dx + CARD_W / 2;
+    const cy = home.y + rel.y + dragging.dy + 16;
+    const target = layout.frames.find((f) => f.id !== "_none" && cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h);
+    return { home, rel, target: target ?? home, abs: { x: home.x + rel.x + dragging.dx, y: home.y + rel.y + dragging.dy } };
+  })();
+
+  function commitDrag(d: { kind: string; id: string; dx: number; dy: number }) {
+    const round = (pt: Point) => ({ x: Math.round(pt.x), y: Math.round(pt.y) });
+    if (d.kind === "area" || d.kind === "rack") {
+      const f = [...layout.frames, ...layout.racks].find((x) => x.id === d.id);
+      if (f) p.onLayout({ [d.id]: round({ x: Math.max(0, f.x + d.dx), y: Math.max(0, f.y + d.dy) }) });
+      return;
+    }
+    if (!dropArea) return;
+    const { target, abs } = dropArea;
+    const rel = round({ x: Math.max(PAD, abs.x - target.x), y: Math.max(HEAD, abs.y - target.y) });
+    // Pin every frame's current spot so the auto layout doesn't reshuffle around the move.
+    const pins: Record<string, Point> = {};
+    for (const f of [...layout.frames, ...layout.racks]) if (!design.layout?.[f.id]) pins[f.id] = { x: f.x, y: f.y };
+    p.onLayout({ ...pins, [d.id]: rel }, target.id !== dropArea.home.id ? { objectId: d.id, areaId: target.id } : undefined);
+  }
+
   const connected = useMemo(() => new Set(design.connections.flatMap((c) => [key(c.from), key(c.to)])), [design.connections]);
   const commentCount = useMemo(() => {
     const m = new Map<string, number>();
@@ -190,29 +312,60 @@ export function Canvas(p: Props) {
   const cardProps = { design, lookup, connected, selection, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount };
 
   return (
-    <div ref={viewport} className="canvas" style={{ position: "absolute", inset: 0 }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={() => (drag.current = null)}>
-      <div ref={content} className="canvas-content" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
-        {areas.map((a) => (
-          <div key={a.id} className="area">
-            <span className="area-label">
-              <Icon name="area" size={11} />
-              {a.label}
-              {a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? <span className="faint">· {a.kind}</span> : null}
-            </span>
-            {a.objects.map((o) => (
-              <ObjectCard key={o.id} object={o} {...cardProps} />
-            ))}
-            {a.objects.length === 0 && <div className="faint" style={{ fontSize: 11, padding: "8px 4px" }}>No objects surveyed here.</div>}
-            {!readOnly && a.id !== "_none" && (
-              <button className="dashed-btn add-object" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), p.addObject(a.id, at(e)))}>
-                + Add object
-              </button>
-            )}
-          </div>
-        ))}
-        {design.racks.map((r) => (
-          <RackView key={r.id} rack={r} {...cardProps} />
-        ))}
+    <div
+      ref={viewport}
+      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}`}
+      style={{ position: "absolute", inset: 0 }}
+      onMouseDown={onDown}
+      onMouseMove={onMove}
+      onMouseUp={onUp}
+      onMouseLeave={(e) => onUp(e)}
+      onClickCapture={(e) => {
+        if (suppressClick.current) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }}
+    >
+      <div ref={content} className="canvas-content" style={{ width: layout.w, height: layout.h, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
+        {areas.map((a) => {
+          const f = layout.frames.find((x) => x.id === a.id)!;
+          const pos = shift("area", a.id, f);
+          return (
+            <div key={a.id} className={`area ${dropArea && dropArea.target.id === a.id && dropArea.target.id !== dropArea.home.id ? "drop" : ""}`} style={{ left: pos.x, top: pos.y, width: f.w, height: f.h }}>
+              <span className="area-label" data-drag={a.id === "_none" ? undefined : `area|${a.id}`} title="Drag to move this area">
+                <Icon name="area" size={11} />
+                {a.label}
+                {a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? <span className="faint">· {a.kind}</span> : null}
+              </span>
+              {a.objects.length === 0 && <div className="faint" style={{ position: "absolute", left: PAD + 4, top: HEAD, fontSize: 11 }}>No objects here yet.</div>}
+              {!readOnly && a.id !== "_none" && (
+                <button
+                  className="dashed-btn add-object"
+                  data-hit
+                  style={{ position: "absolute", left: PAD, bottom: PAD, width: f.w - 2 * PAD }}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => (e.stopPropagation(), p.addObject(a.id, at(e)))}
+                >
+                  + Add object
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {areas.flatMap((a) => {
+          const f = layout.frames.find((x) => x.id === a.id)!;
+          const areaPos = shift("area", a.id, f);
+          return a.objects.map((o) => {
+            const rel = layout.cards[o.id]!;
+            const pos = shift("card", o.id, { x: areaPos.x + rel.x, y: areaPos.y + rel.y });
+            return <ObjectCard key={o.id} object={o} pos={pos} lifted={dragging?.id === o.id} {...cardProps} />;
+          });
+        })}
+        {design.racks.map((r) => {
+          const f = layout.racks.find((x) => x.id === r.id)!;
+          return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} {...cardProps} />;
+        })}
         <Cables design={design} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
       </div>
     </div>
@@ -335,13 +488,16 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
   );
 }
 
-function ObjectCard({ object, ...c }: { object: DeviceObject } & CardProps) {
+function ObjectCard({ object, pos, lifted, ...c }: { object: DeviceObject; pos: Point; lifted: boolean } & CardProps) {
   const sel = c.selection?.kind === "object" && c.selection.id === object.id;
   const comments = c.commentCount.get(object.id) ?? 0;
   return (
     <div
-      className={`card ${sel ? "sel" : ""} ${c.issueIds.has(object.id) && !sel ? "issue" : ""}`}
+      className={`card ${sel ? "sel" : ""} ${c.issueIds.has(object.id) && !sel ? "issue" : ""} ${lifted ? "lifted" : ""}`}
       data-id={object.id}
+      data-card={object.id}
+      data-drag={`card|${object.id}`}
+      style={{ left: pos.x, top: pos.y, width: CARD_W }}
       data-hit
       onClick={(e) => {
         e.stopPropagation();
@@ -364,7 +520,7 @@ function ObjectCard({ object, ...c }: { object: DeviceObject } & CardProps) {
   );
 }
 
-function RackView({ rack, ...c }: { rack: Rack } & CardProps) {
+function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
   const usage = rackUsage(c.design, rack.id, c.lookup);
   const runs = freeRuns(c.design, rack.id, c.lookup);
   const product = rack.productId ? c.lookup(rack.productId) : undefined;
@@ -442,8 +598,8 @@ function RackView({ rack, ...c }: { rack: Rack } & CardProps) {
     }
   }
   return (
-    <div className={`rack ${sel ? "sel" : ""}`} data-id={rack.id} data-hit onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}>
-      <div className="rack-head">
+    <div className={`rack ${sel ? "sel" : ""}`} data-id={rack.id} data-card={rack.id} style={{ left: pos.x, top: pos.y }} data-hit onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}>
+      <div className="rack-head" data-drag={`rack|${rack.id}`} title="Drag to move this rack">
         <div className="rack-title">
           <Icon name="rack" size={14} />
           {rack.ref} · {rack.name}
@@ -481,7 +637,7 @@ function Cables({
 }: {
   design: RoomDesign;
   lookup: (id: string) => Product | undefined;
-  points: Record<string, Point>;
+  points: Record<string, PortPoint>;
   size: { w: number; h: number };
   selection: Selection;
   onSelect: (s: Selection) => void;

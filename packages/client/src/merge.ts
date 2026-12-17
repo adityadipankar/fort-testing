@@ -41,6 +41,12 @@ export function mergeById<T extends WithId>(base: T[], local: T[], remote: T[]):
   return out;
 }
 
+/** Same rules as mergeById, per key of a record. */
+export function mergeRecord<T>(base: Record<string, T> = {}, local: Record<string, T> = {}, remote: Record<string, T> = {}): Record<string, T> {
+  const ids = (r: Record<string, T>) => Object.entries(r).map(([id, v]) => ({ id, v }));
+  return Object.fromEntries(mergeById(ids(base), ids(local), ids(remote)).map((x) => [x.id, x.v]));
+}
+
 export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDesign): RoomDesign {
   return RoomDesign.parse({
     schemaVersion: local.schemaVersion,
@@ -54,5 +60,6 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
     racks: mergeById(base.racks, local.racks, remote.racks),
     connections: mergeById(base.connections, local.connections, remote.connections),
     comments: mergeById(base.comments, local.comments, remote.comments),
+    layout: mergeRecord(base.layout, local.layout, remote.layout),
   });
 }

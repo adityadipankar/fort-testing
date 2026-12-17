@@ -27,6 +27,8 @@ const PATHS: Record<string, string> = {
   alert: "M12 4l9 16H3zM12 10v4M12 17h0",
   eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   list: "M8 6h12M8 12h12M8 18h12M4 6h0M4 12h0M4 18h0",
+  areaPlus: "M4 8V5a1 1 0 0 1 1-1h3M12 4h2M18 4h1a1 1 0 0 1 1 1v3M4 12v2M4 18v1a1 1 0 0 0 1 1h3M12 20h1M20 12v1M18 18h5M20.5 15.5v5",
+  flowArrow: "M5 18a1.6 1.6 0 1 0 0 .01M6.5 17c5 0 4-10 11-10M15 4l3 3-3 3",
 };
 
 export type IconName = keyof typeof PATHS;

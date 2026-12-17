@@ -1,4 +1,5 @@
 import {
+  AreaKind,
   OBJECT_TYPES,
   SignalType,
   addAreaObject,
@@ -9,11 +10,13 @@ import {
   connect,
   disconnect,
   formatMoney,
+  getObjectType,
   generateBom,
   bomToCsv,
   productsFor,
   removeObject,
   removeRack,
+  updateObject,
   type OptionStatus,
   type PortRef,
   type Product,
@@ -22,7 +25,7 @@ import {
 import { sketchSvg } from "@signal/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newId } from "../api";
-import { Canvas, type CanvasControls, type Selection } from "../editor/Canvas";
+import { Canvas, type CanvasControls, type Selection, type Tool } from "../editor/Canvas";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
@@ -32,7 +35,7 @@ import { linkProps, navigate } from "../router";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
-import { TechIcon, techContext, type TechMark } from "../ui/TechIcon";
+import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
   | { kind: "product"; objectId: string; at: Anchor }
@@ -40,7 +43,9 @@ type Popup =
   | { kind: "addPort"; objectId: string; direction: "in" | "out"; at: Anchor }
   | { kind: "rackSlot"; rackId: string; topU: number; at: Anchor }
   | { kind: "addObject"; areaId: string; at: Anchor }
-  | { kind: "chooseArea"; at: Anchor }
+  | { kind: "chooseArea"; at: Anchor; context?: TechContext; objectType?: string }
+  | { kind: "outlets"; context: TechContext; at: Anchor }
+  | { kind: "addArea"; at: Anchor }
   | null;
 
 export const STATUS_LABEL: Record<OptionStatus, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
@@ -55,6 +60,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
   const [popup, setPopup] = useState<Popup>(null);
   const [sketchOpen, setSketchOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [tool, setTool] = useState<Tool>("select");
   const controls = useRef<CanvasControls | null>(null);
   const { design, apply, lookup, catalog, readOnly, flash } = ed;
 
@@ -98,6 +104,10 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
         removeSelected();
       } else if (e.key === "Escape") {
         setSelection(null);
+      } else if (!mod && e.key === "v") {
+        setTool("select");
+      } else if (!mod && e.key === "h") {
+        setTool("hand");
       } else if (!mod && e.key === "f") {
         controls.current?.fit();
       } else if (!mod && (e.key === "+" || e.key === "=")) {
@@ -156,6 +166,22 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
 
   const openAddObject = (areaId: string, at: Anchor) => !readOnly && setPopup({ kind: "addObject", areaId, at });
 
+  // Add an object of a known type to an area, then go straight on to its product.
+  const addObjectTo = (areaId: string, objectType: string, at: Anchor) => {
+    const id = newId("ob");
+    apply(addAreaObject(design, areaId, objectType, id).design);
+    select({ kind: "object", id });
+    setPopup(productsFor(catalog, objectType).matches.length ? { kind: "product", objectId: id, at } : null);
+  };
+
+  // Toolbar technical objects: straight into the only area of that kind, otherwise ask which area.
+  const placeObject = (context: TechContext, objectType: string, at: Anchor) => {
+    if (readOnly) return;
+    const fits = design.areas.filter((a) => techContext(a.kind) === context);
+    if (fits.length === 1) addObjectTo(fits[0]!.id, objectType, at);
+    else setPopup({ kind: "chooseArea", at, context, objectType });
+  };
+
   const summary = <MapSummary editor={ed} design={design} />;
 
   return (
@@ -180,13 +206,33 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               addPort={(objectId, direction, at) => !readOnly && setPopup({ kind: "addPort", objectId, direction, at })}
               freeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
               addObject={openAddObject}
+              tool={readOnly && tool === "connect" ? "select" : tool}
+              onLayout={(patch, moveTo) => {
+                let next: RoomDesign = { ...design, layout: { ...design.layout, ...patch } };
+                if (moveTo) next = updateObject(next, moveTo.objectId, { placement: { kind: "area", areaId: moveTo.areaId } });
+                apply(next);
+              }}
             />
             {readOnly && (
               <div className="chip" style={{ position: "absolute", top: 12, left: "50%", transform: "translateX(-50%)", background: "#fff", border: "1px solid var(--border)" }}>
                 <Icon name="eye" size={12} /> View only: this option is approved
               </div>
             )}
-            <div className="toolbar">
+            <MapToolbar
+              design={design}
+              readOnly={readOnly}
+              tool={tool}
+              setTool={setTool}
+              onComment={() => {
+                setSelection(null);
+                requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.panel.right input[placeholder^="Add a comment"]')?.focus());
+              }}
+              onTech={(context, objectType, at) => placeObject(context, objectType, at)}
+              onOutletMenu={(context, at) => setPopup({ kind: "outlets", context, at })}
+              onAddArea={(at) => setPopup({ kind: "addArea", at })}
+              onAddRack={addRackNow}
+            />
+            <div className="toolbar zoombar">
               <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo || readOnly} onClick={ed.undo}>
                 <Icon name="undo" />
               </button>
@@ -203,22 +249,6 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               </button>
               <button className="icon-btn" title="Fit to screen (F)" onClick={() => controls.current?.fit()}>
                 <Icon name="fit" />
-              </button>
-              <span className="sep" />
-              <button
-                className="btn small primary"
-                title="Add an object to an area"
-                disabled={readOnly || design.areas.length === 0}
-                onClick={(e) => {
-                  const at = { x: e.clientX - 150, y: e.clientY - 330 };
-                  if (design.areas.length === 1) openAddObject(design.areas[0]!.id, at);
-                  else setPopup({ kind: "chooseArea", at });
-                }}
-              >
-                <Icon name="plus" size={14} /> Add object
-              </button>
-              <button className="icon-btn" title="Add rack" disabled={readOnly} onClick={addRackNow}>
-                <Icon name="rack" />
               </button>
             </div>
           </div>
@@ -275,11 +305,13 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
       {popup?.kind === "chooseArea" && (
         <Popover anchor={popup.at} onClose={closePopup} width={300}>
           <div className="popover-head">
-            <div className="eyebrow">Add object to which area?</div>
+            <div className="eyebrow">Add {popup.objectType ? getObjectType(popup.objectType)?.label.toLowerCase() : "object"} to which area?</div>
           </div>
           <div className="popover-list">
-            {design.areas.map((a) => (
-              <button key={a.id} className="popover-item" onClick={() => openAddObject(a.id, popup.at)}>
+            {[...design.areas]
+              .sort((a, b) => Number(!!popup.context && techContext(b.kind) === popup.context) - Number(!!popup.context && techContext(a.kind) === popup.context))
+              .map((a) => (
+              <button key={a.id} className="popover-item" onClick={() => (popup.objectType ? addObjectTo(a.id, popup.objectType, popup.at) : openAddObject(a.id, popup.at))}>
                 <Icon name="area" size={14} />
                 <span className="grow">{a.name}</span>
                 <span className="faint" style={{ fontSize: 12 }}>
@@ -290,19 +322,40 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
           </div>
         </Popover>
       )}
+      {popup?.kind === "outlets" && (
+        <Popover anchor={popup.at} onClose={closePopup} width={240}>
+          <div className="popover-head">
+            <div className="eyebrow">{CONTEXT_LABEL[popup.context]} outlets</div>
+          </div>
+          <div className="popover-list">
+            {TECH_OBJECTS.filter((t) => t.mark !== "object").map((t) => (
+              <button key={t.mark} className="popover-item" onClick={() => placeObject(popup.context, t.type(popup.context), popup.at)}>
+                <TechIcon context={popup.context} mark={t.mark} size={24} />
+                <span className="grow">{t.label}</span>
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+      {popup?.kind === "addArea" && (
+        <AddAreaPopover
+          anchor={popup.at}
+          onClose={closePopup}
+          onAdd={(name, kind) => {
+            const id = newId("ar");
+            apply({ ...design, areas: [...design.areas, { id, name, kind, notes: "" }] });
+            setPopup(null);
+            flash(`Added ${name}`);
+          }}
+        />
+      )}
       {popup?.kind === "addObject" && (
         <AddObjectPicker
           areaKind={design.areas.find((a) => a.id === popup.areaId)?.kind ?? "other"}
           areaName={design.areas.find((a) => a.id === popup.areaId)?.name ?? "Area"}
           anchor={popup.at}
           onClose={closePopup}
-          onPick={(objectType) => {
-            const id = newId("ob");
-            apply(addAreaObject(design, popup.areaId, objectType, id).design);
-            select({ kind: "object", id });
-            // Straight on to choosing its product; Esc leaves it as a survey object.
-            setPopup(productsFor(catalog, objectType).matches.length ? { kind: "product", objectId: id, at: popup.at } : null);
-          }}
+          onPick={(objectType) => addObjectTo(popup.areaId, objectType, popup.at)}
         />
       )}
       {sketchOpen && <SketchModal design={design} title={ed.room?.name ?? "Site sketch"} onClose={closeSketch} />}
@@ -508,6 +561,110 @@ const TECH_OBJECTS: { mark: TechMark; label: string; type: (ctx: string) => stri
   { mark: "quad", label: "Quad outlet", type: () => "power_quad" },
 ];
 const CONTEXT_LABEL = { wall: "Wall", ceiling: "Ceiling", floor: "Floor" } as const;
+
+/** The map toolbar from the design: tools, technical objects, then area / connection / rack. */
+function MapToolbar({
+  design,
+  readOnly,
+  tool,
+  setTool,
+  onComment,
+  onTech,
+  onOutletMenu,
+  onAddArea,
+  onAddRack,
+}: {
+  design: RoomDesign;
+  readOnly: boolean;
+  tool: Tool;
+  setTool: (t: Tool) => void;
+  onComment: () => void;
+  onTech: (context: TechContext, objectType: string, at: Anchor) => void;
+  onOutletMenu: (context: TechContext, at: Anchor) => void;
+  onAddArea: (at: Anchor) => void;
+  onAddRack: () => void;
+}) {
+  const above = (e: React.MouseEvent): Anchor => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return { x: r.left - 20, y: r.top - 330 };
+  };
+  const noAreas = design.areas.length === 0;
+  const objectBtn = (ctx: TechContext) => (
+    <button key={ctx} className="icon-btn" title={`Add ${ctx} object`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
+      <TechIcon context={ctx} mark="object" size={22} />
+    </button>
+  );
+  const outletBtn = (ctx: TechContext, mark: TechMark) => (
+    <span key={ctx} className="tool-caret">
+      <button className="icon-btn" title={`Add ${ctx} ${mark} outlet`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
+        <TechIcon context={ctx} mark={mark} size={22} />
+      </button>
+      <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
+        ▲
+      </button>
+    </span>
+  );
+  return (
+    <div className="toolbar maptools">
+      <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select and move (V)" onClick={() => setTool("select")}>
+        <Icon name="select" />
+      </button>
+      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the map (H)" onClick={() => setTool("hand")}>
+        <Icon name="hand" />
+      </button>
+      <button className="icon-btn" title="Comment" onClick={onComment}>
+        <Icon name="comment" />
+      </button>
+      <span className="sep" />
+      {(["wall", "ceiling", "floor"] as const).map(objectBtn)}
+      {outletBtn("ceiling", "clock")}
+      {outletBtn("floor", "clock")}
+      {outletBtn("wall", "clock")}
+      <span className="sep" />
+      <button className="icon-btn" title="Add area" disabled={readOnly} onClick={(e) => onAddArea(above(e))}>
+        <Icon name="areaPlus" />
+      </button>
+      <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: click a port dot to wire it" disabled={readOnly} onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
+        <Icon name="flowArrow" />
+      </button>
+      <button className="icon-btn" title="Add rack" disabled={readOnly} onClick={onAddRack}>
+        <Icon name="rack" />
+      </button>
+    </div>
+  );
+}
+
+function AddAreaPopover({ anchor, onAdd, onClose }: { anchor: Anchor; onAdd: (name: string, kind: AreaKind) => void; onClose: () => void }) {
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<AreaKind>("wall");
+  const submit = () => name.trim() && onAdd(name.trim(), kind);
+  return (
+    <Popover anchor={anchor} onClose={onClose} width={280}>
+      <div className="popover-head">
+        <div className="eyebrow">Add area</div>
+      </div>
+      <div className="col" style={{ gap: 10, padding: "4px 14px 14px" }}>
+        <div className="field">
+          <label>Name</label>
+          <input autoFocus className="input" placeholder="e.g. South Wall" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
+        </div>
+        <div className="field">
+          <label>Kind</label>
+          <select className="input" value={kind} onChange={(e) => setKind(e.target.value as AreaKind)}>
+            {AreaKind.options.map((k) => (
+              <option key={k} value={k}>
+                {k.charAt(0).toUpperCase() + k.slice(1)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button className="btn primary" disabled={!name.trim()} onClick={submit}>
+          Add area
+        </button>
+      </div>
+    </Popover>
+  );
+}
 
 /**
  * Add an object to an area. First the technical objects from the survey app

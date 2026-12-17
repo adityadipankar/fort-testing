@@ -300,6 +300,12 @@ export const RoomDesign = z.object({
   racks: z.array(Rack).default([]),
   connections: z.array(Connection).default([]),
   comments: z.array(Comment).default([]),
+  /**
+   * Where things sit on the signal flow map (web), in map pixels: areas and
+   * racks by their top-left corner on the canvas, area objects relative to
+   * their area. Missing entries get an automatic layout.
+   */
+  layout: z.record(z.string(), Point).default({}),
 });
 export type RoomDesign = z.infer<typeof RoomDesign>;
 export type RoomDesignInput = z.input<typeof RoomDesign>;
