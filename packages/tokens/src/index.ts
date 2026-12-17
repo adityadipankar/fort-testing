@@ -37,9 +37,13 @@ export function resolve(ref: Ref): string {
 const semanticRefs = {
   // Backgrounds
   "bg-canvas": ["neutral.100", "neutral.950"],
-  "bg-surface": ["neutral.50", "neutral.900"],
+  "bg-surface": ["neutral.0", "neutral.900"],
   "bg-surface-raised": ["neutral.0", "neutral.800"],
-  "bg-surface-subtle": ["neutral.200", "neutral.800"],
+  "bg-surface-subtle": ["neutral.100", "neutral.800"],
+  // Hover and the selected row in lists, trees and menus: a quiet grey, so
+  // colour stays for the one primary action and the content (code only).
+  "bg-hover": ["neutral.100", "neutral.850"],
+  "bg-row-selected": ["neutral.150", "neutral.800"],
   "bg-rail": ["neutral.225", "neutral.825"],
   "bg-inverse": ["neutral.900", "neutral.50"],
   "bg-selected": ["primary.100", "primary.950"],
@@ -50,8 +54,8 @@ const semanticRefs = {
   "bg-action-primary-active": ["primary.950", "primary.950"],
   "bg-action-primary-disabled": ["neutral.200", "neutral.800"],
   "bg-action-secondary": ["neutral.200", "neutral.800"],
-  "bg-action-secondary-hover": ["neutral.300", "neutral.700"],
-  "bg-action-secondary-active": ["neutral.400", "neutral.600"],
+  "bg-action-secondary-hover": ["neutral.250", "neutral.750"],
+  "bg-action-secondary-active": ["neutral.300", "neutral.700"],
   "bg-action-destructive": ["error.600", "error.600"],
   "bg-action-destructive-hover": ["error.700", "error.700"],
   "bg-action-destructive-active": ["error.800", "error.800"],
@@ -78,7 +82,7 @@ const semanticRefs = {
   "text-error": ["error.800", "error.300"],
   "text-info": ["info.800", "info.300"],
   // Borders and lines
-  "border-default": ["neutral.200", "neutral.700"],
+  "border-default": ["neutral.150", "neutral.800"],
   "border-subtle": ["neutral.100", "neutral.800"],
   "border-strong": ["neutral.400", "neutral.500"],
   "border-focus": ["info.600", "info.400"],
@@ -87,7 +91,7 @@ const semanticRefs = {
   "border-warning": ["warning.300", "warning.700"],
   "border-error": ["error.300", "error.700"],
   "border-info": ["info.300", "info.700"],
-  "line-subtle": ["neutral.250", "neutral.750"],
+  "line-subtle": ["neutral.200", "neutral.750"],
   "line-very-subtle": ["neutral.200", "neutral.850"],
   "line-extra-subtle": ["neutral.150", "neutral.850"],
   // Icons
@@ -104,6 +108,7 @@ const semanticRefs = {
   // Site-survey (sketch) stage accents (code only)
   "bg-sketch-subtle": ["violet.100", "violet.900"],
   "text-sketch": ["violet.700", "violet.300"],
+  "border-sketch": ["violet.200", "violet.800"],
   // Signal flow map (code only)
   "map-grid": ["neutral.250", "neutral.800"],
   "map-area-fill": ["neutral.100", "neutral.900"],
@@ -165,15 +170,15 @@ export const size = {
   "icon-lg": 24,
   "control-xs": 16,
   "control-sm": 24,
-  "control-md": 32,
+  "control-md": 28,
   "control-lg": 40,
   "row-sm": 20,
   "row-md": 28,
-  "row-lg": 36,
+  "row-lg": 32,
   "tile-sm": 24,
   "tile-md": 32,
   "tile-lg": 40,
-  topbar: 56,
+  topbar: 48,
   "panel-head": 40,
   "panel-w": 300,
   "sidebar-w": 260,
@@ -219,14 +224,22 @@ export const textStyle = {
 export type TextStyleToken = keyof typeof textStyle;
 
 /** Uppercase eyebrow labels (code only). */
-export const letterSpacing = { tight: "-0.01em", normal: "0", wide: "0.05em" } as const;
+export const letterSpacing = { tight: "-0.01em", normal: "0", ui: "0.01em", wide: "0.05em" } as const;
 
 // --------------------------------------------------------------- elevation
 
-/** Figma Elevation-1 and -2 (soft, centred shadows), plus a focus ring. */
+/**
+ * Layered shadows for things that float (code only, replacing Figma's centred
+ * glows): a half-pixel hairline that stands in for a border, a tight contact
+ * shadow and a wide soft one.
+ * - control: the raised thumb of a segmented control, a pressed chip.
+ * - 1: docks and toolbars over the canvas, a lifted card, small menus.
+ * - 2: popovers, menus and modals.
+ */
 export const elevation = {
-  1: "0 0 8px rgb(94 119 133 / 0.5)",
-  2: "0 0 12px rgb(173 188 198 / 0.6)",
+  control: "0 0 0 0.5px rgb(17 24 21 / 0.08), 0 1px 2px rgb(17 24 21 / 0.08)",
+  1: "0 0 0 0.5px rgb(17 24 21 / 0.04), 0 1px 3px rgb(17 24 21 / 0.06), 0 2px 10px rgb(17 24 21 / 0.08)",
+  2: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12)",
 } as const;
 
 export const motion = { fast: "120ms", normal: "200ms" } as const;

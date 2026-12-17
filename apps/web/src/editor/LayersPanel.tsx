@@ -9,7 +9,7 @@ import { ObjectIcon } from "../ui/ObjectIcon";
 /** Left panel: site areas and racks as a tree, with each object's product and connections. */
 
 /** Each tree level steps in by one indent (a caret plus its gap), so a child lines up under its parent's icon. */
-const indent = (depth: number) => ({ paddingLeft: inset.lg + depth * indentStep });
+const indent = (depth: number) => ({ paddingLeft: inset.md + depth * indentStep });
 
 export function LayersPanel({
   design,
