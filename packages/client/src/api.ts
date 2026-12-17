@@ -86,6 +86,10 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     products: () => call<Product[]>("GET", "/catalog/products"),
     projects: () => call<Project[]>("GET", "/projects"),
     project: (id: string) => call<ProjectTree>("GET", `/projects/${id}`),
+    createProject: (input: { id?: string; name: string; client?: string; site?: string; description?: string }) =>
+      call<Project>("POST", "/projects", input),
+    /** Add a copy of the sample project to the current team. */
+    addSampleProject: () => call<Project>("POST", "/sample-project", {}),
     createRoom: (projectId: string, room: { id: string; name: string; code?: string; surveyedBy?: string }) =>
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),

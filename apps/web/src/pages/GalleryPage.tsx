@@ -94,7 +94,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           </button>
           <AccountMenu />
         </div>
-        {rooms.length === 0 && <div className="empty">No rooms yet. Rooms are created from the mobile survey app.</div>}
+        {rooms.length === 0 && <div className="empty">No rooms yet. Add rooms and survey them on site with the Rigg Survey app; they appear here once synced.</div>}
         {rooms.map((room) => (
           <section key={room.id} className="room">
             <div className="room-head">

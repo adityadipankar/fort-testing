@@ -138,7 +138,10 @@ async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown
 }
 
 export interface AppOptions {
-  /** Give each new team a copy of the sample project (default true). */
+  /**
+   * Give each new team a copy of the sample project at sign-up (default false:
+   * new teams start empty and can add the sample from the projects page).
+   */
   sampleProject?: boolean;
   /**
    * Reject sign-up passwords found in known breaches. Defaults to the Have I
@@ -217,7 +220,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         message: "This password has appeared in a known data breach. Choose a different one.",
       });
     const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
-    if (s.newTeam && opts.sampleProject !== false)
+    if (s.newTeam && opts.sampleProject === true)
       await seedSampleProject(db, { teamId: s.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
     return signedIn(c, s, input.client === "app");
   });
@@ -315,7 +318,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (e instanceof AuthError) return fail(e.message);
       throw e;
     }
-    if (account.newTeam && opts.sampleProject !== false)
+    if (account.newTeam && opts.sampleProject === true)
       await seedSampleProject(db, { teamId: account.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
     if (st.ret && st.challenge) {
       if (!allowedReturn(c, st.ret)) return fail("Missing or invalid return address");
@@ -434,6 +437,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
     return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id }), 201);
+  });
+  // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
+  app.post("/sample-project", async (c) => {
+    const id = await seedSampleProject(db, { teamId: c.var.session.team.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    const project = (await listProjects(db, c.var.session.team.id)).find((p) => p.id === id);
+    return c.json(project, 201);
   });
   app.get("/projects/:id", async (c) =>
     c.json(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))),
