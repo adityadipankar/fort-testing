@@ -14,7 +14,8 @@ Site survey (mobile, offline)  →  Survey PDF review  →  Signal flow map (web
 | `packages/core` | Shared domain model (zod schemas), validation, rack fill, BOM generation, sample catalog and demo design. Used by the API, the web app and the mobile app. |
 | `packages/db` | Postgres schema (Drizzle), migrations, repository functions and seed data. Runs on Neon/Postgres in production and on embedded PGlite locally and in tests. |
 | `apps/api` | HTTP API (Hono) used by both apps. |
-| `apps/web` | *(step 3)* Signal mapping + BOM web app. |
+| `packages/client` | Typed API client and the three-way design merge, shared by the web and mobile apps. |
+| `apps/web` | Signal mapping + BOM web app (Vite + React): project gallery, flowmap editor with layers, object cards, ports, cables and racks, BOM table with CSV export, and the mapping → BOM review → approved flow. |
 | `packages/report` | Survey report (HTML for print/PDF) with plan drawings, shared by the mobile app and the web app. |
 | `apps/mobile` | Site survey app (Expo) for iPhone and Android, offline first: sketch areas, place objects with photos, audio and video, submit the survey, share the PDF, view option flowmaps, BOMs and comments. |
 
@@ -92,9 +93,23 @@ set the server address in the app's Settings to your computer's LAN address.
 Everything is stored on the device first and synced when the server is reachable.
 Photos, audio and video stay on the device for now (upload comes with deployment).
 
+### Web app (mapping + BOM)
+
+```bash
+pnpm dev:api                    # in one terminal
+cd apps/web && npx vite         # http://localhost:5173, /api is proxied to :8787
+```
+
+Open a project, pick a room's flowmap option (or start one from the survey) and map it:
+click a port dot to connect it, **+ Add product** on a card to pick a catalog product,
+the free slots in a rack to mount equipment. Changes autosave with optimistic locking
+and merge with edits made elsewhere (e.g. comments from the mobile app).
+Shortcuts: ⌘Z / ⇧⌘Z undo and redo, Delete removes the selection, F fits the map, +/- zoom.
+Submitting the BOM moves the option to review; an approved option is view only until reopened.
+
 ### Demo deployment (Vercel)
 
-`vercel.json` builds the mobile app for web plus the API as one Vercel function
+`vercel.json` builds the web app (at `/`), the mobile app for web (at `/survey`) and the API as one Vercel function
 (`scripts/vercel-build.mjs`, Build Output API). The site calls the API at `/api`.
 Set `DATABASE_URL` in the Vercel project to a Postgres/Neon database; without it the
 API runs on in-memory PGlite and edits are lost when the function goes cold.

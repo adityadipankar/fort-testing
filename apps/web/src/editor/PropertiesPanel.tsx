@@ -1,0 +1,540 @@
+import {
+  OBJECT_TYPES,
+  billableLength,
+  cablesFor,
+  connectionsAt,
+  disconnect,
+  findPort,
+  formatMoney,
+  getObjectType,
+  otherEnd,
+  removeObject,
+  removeRack,
+  updateConnection,
+  updateObject,
+  updateRack,
+  type Comment,
+
+  type DeviceObject,
+  type Issue,
+  type Product,
+  type Rack,
+  type RoomDesign,
+} from "@signal/core";
+import { useState, type ReactNode } from "react";
+import { newId, setUserName, userName } from "../api";
+import { Icon } from "../ui/Icon";
+import { Logo } from "../ui/Logo";
+import type { Anchor } from "../ui/Popover";
+import type { Selection } from "./Canvas";
+
+type CommentTargetT = Comment["target"];
+
+interface Props {
+  design: RoomDesign;
+  catalog: Product[];
+  lookup: (id: string) => Product | undefined;
+  selection: Selection;
+  readOnly: boolean;
+  issues: Issue[];
+  apply: (d: RoomDesign) => void;
+  select: (s: Selection) => void;
+  openProductPicker: (objectId: string, at: Anchor) => void;
+  openPortPicker: (objectId: string, portId: string, at: Anchor) => void;
+  summary: ReactNode;
+}
+
+/** Text input that commits on blur or Enter, so typing doesn't flood the undo history. */
+function TextField({ value, onCommit, mono, disabled, type = "text", placeholder }: { value: string; onCommit: (v: string) => void; mono?: boolean; disabled?: boolean; type?: string; placeholder?: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft !== value) onCommit(draft);
+    setDraft(null);
+  };
+  return (
+    <input
+      className={`input ${mono ? "mono" : ""}`}
+      value={draft ?? value}
+      type={type}
+      placeholder={placeholder}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Escape") setDraft(null);
+      }}
+    />
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="field">
+      <label>{label}</label>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+export function PropertiesPanel(p: Props) {
+  const { design, selection } = p;
+  if (selection?.kind === "object") {
+    const o = design.objects.find((x) => x.id === selection.id);
+    if (o) return <ObjectProps {...p} object={o} />;
+  }
+  if (selection?.kind === "connection") {
+    const c = design.connections.find((x) => x.id === selection.id);
+    if (c) return <ConnectionProps {...p} connectionId={c.id} />;
+  }
+  if (selection?.kind === "rack") {
+    const r = design.racks.find((x) => x.id === selection.id);
+    if (r) return <RackProps {...p} rack={r} />;
+  }
+  return (
+    <aside className="panel right">
+      {p.summary}
+      <IssuesList issues={p.issues} design={design} select={p.select} />
+      <Comments {...p} target={{ kind: "canvas", position: { x: 0, y: 0 } }} title="Comments" all />
+    </aside>
+  );
+}
+
+function ObjectProps(p: Props & { object: DeviceObject }) {
+  const { object: o, design, apply, readOnly, lookup } = p;
+  const product = o.productId ? lookup(o.productId) : undefined;
+  const set = (patch: Partial<DeviceObject>) => apply(updateObject(design, o.id, patch));
+  const type = getObjectType(o.objectType);
+  const groups: Record<string, typeof OBJECT_TYPES[number][]> = {};
+  for (const t of OBJECT_TYPES) (groups[t.group] ??= []).push(t);
+  const ins = o.ports.filter((x) => x.direction !== "out");
+  const outs = o.ports.filter((x) => x.direction === "out");
+  const objIssues = p.issues.filter((i) => i.refs.includes(o.id));
+
+  const portList = (label: string, ports: typeof o.ports) => (
+    <>
+      <div className="muted mono" style={{ fontSize: 10, margin: "8px 0 2px" }}>
+        {label}
+      </div>
+      {ports.length === 0 && <div className="faint" style={{ fontSize: 12 }}>None</div>}
+      {ports.map((port) => {
+        const conns = connectionsAt(design, { objectId: o.id, portId: port.id });
+        if (conns.length === 0)
+          return (
+            <div
+              key={port.id}
+              className="conn-row"
+              onClick={(e) => !readOnly && p.openPortPicker(o.id, port.id, { x: e.clientX - 380, y: e.clientY })}
+              title={readOnly ? undefined : "Connect this port"}
+            >
+              <span>{port.name}</span>
+              <span className="faint">{readOnly ? "open" : "+ connect"}</span>
+              <span className="dot" />
+            </div>
+          );
+        return conns.map((c) => {
+          const other = otherEnd(c, { objectId: o.id, portId: port.id });
+          const op = findPort(design, other);
+          const cable = c.cable.productId ? lookup(c.cable.productId) : undefined;
+          return (
+            <div key={c.id} className="conn-row" onClick={() => p.select({ kind: "connection", id: c.id })}>
+              <span>{port.name}</span>
+              <span className="cable ellipsis" style={{ justifySelf: "start", color: cable ? undefined : "var(--warn)" }}>
+                {cable ? `${cable.brand} ${cable.model}`.toUpperCase() : "NO CABLE"}
+              </span>
+              <span className="muted ellipsis" style={{ maxWidth: 90 }}>
+                {op ? `${op.object.ref} · ${op.port.name}` : "?"}
+              </span>
+            </div>
+          );
+        });
+      })}
+    </>
+  );
+
+  return (
+    <aside className="panel right">
+      <div className="section">
+        <h3>Object</h3>
+        <Field label="Name">
+          <TextField value={o.name} disabled={readOnly} onCommit={(name) => name.trim() && set({ name: name.trim() })} />
+        </Field>
+        <Field label="Reference">
+          <TextField value={o.ref} mono disabled={readOnly} onCommit={(ref) => ref.trim() && set({ ref: ref.trim().toUpperCase() })} />
+        </Field>
+        <Field label="Type">
+          <select className="select" disabled={readOnly} value={o.objectType} onChange={(e) => set({ objectType: e.target.value })}>
+            {!type && <option value={o.objectType}>{o.objectType}</option>}
+            {Object.entries(groups).map(([g, list]) => (
+              <optgroup key={g} label={g[0]!.toUpperCase() + g.slice(1)}>
+                {list.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </Field>
+        {o.placement.kind === "area" ? (
+          <Field label="Area">
+            <select
+              className="select"
+              disabled={readOnly}
+              value={o.placement.areaId}
+              onChange={(e) => set({ placement: { kind: "area", areaId: e.target.value, position: o.placement.kind === "area" ? o.placement.position : undefined } })}
+            >
+              {design.areas.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Rack">
+            <div className="row">
+              <span className="mono" style={{ whiteSpace: "nowrap" }}>{design.racks.find((r) => o.placement.kind === "rack" && r.id === o.placement.rackId)?.ref}</span>
+              <span className="muted" style={{ whiteSpace: "nowrap" }}>bottom U</span>
+              <TextField
+                value={String(o.placement.startU)}
+                mono
+                type="number"
+                disabled={readOnly}
+                onCommit={(v) => {
+                  const startU = Math.max(1, Math.round(Number(v)));
+                  if (o.placement.kind === "rack" && Number.isFinite(startU)) set({ placement: { ...o.placement, startU } });
+                }}
+              />
+            </div>
+          </Field>
+        )}
+        {o.heightAffMm !== undefined && (
+          <Field label="Height AFF">
+            <span className="mono">{(o.heightAffMm / 1000).toFixed(2)} m</span>
+          </Field>
+        )}
+        {o.notes && (
+          <Field label="Site notes">
+            <span className="muted" style={{ fontSize: 12 }}>
+              {o.notes}
+            </span>
+          </Field>
+        )}
+        {o.media.length > 0 && (
+          <Field label="Media">
+            <span className="muted" style={{ fontSize: 12 }}>
+              {o.media.length} item{o.media.length > 1 ? "s" : ""} on the survey device
+            </span>
+          </Field>
+        )}
+      </div>
+      <div className="section">
+        <h3>Product</h3>
+        <button
+          className="card"
+          style={{ width: "100%", textAlign: "left", display: "flex", alignItems: "center", gap: 10, padding: 10, cursor: readOnly ? "default" : "pointer" }}
+          disabled={readOnly}
+          onClick={(e) => p.openProductPicker(o.id, { x: e.clientX - 380, y: e.clientY - 40 })}
+        >
+          {product ? (
+            <>
+              <Logo brand={product.brand} size={34} />
+              <span className="grow" style={{ minWidth: 0 }}>
+                <div className="mono" style={{ fontWeight: 600, fontSize: 14 }}>{product.sku}</div>
+                <div className="muted ellipsis" style={{ fontSize: 12 }}>
+                  {product.brand} · {product.name}
+                </div>
+              </span>
+              {!readOnly && <Icon name="chevron" />}
+            </>
+          ) : (
+            <span className="muted">{readOnly ? "No product chosen" : "+ Choose a product"}</span>
+          )}
+        </button>
+        <Field label="BOM quantity">
+          <TextField
+            value={String(o.bomQuantity)}
+            type="number"
+            mono
+            disabled={readOnly}
+            onCommit={(v) => {
+              const n = Math.round(Number(v));
+              if (n >= 1) set({ bomQuantity: n });
+            }}
+          />
+        </Field>
+        {product && (
+          <Field label="Line total">
+            <span className="mono">{formatMoney({ ...product.unitPrice, amount: product.unitPrice.amount * o.bomQuantity })}</span>
+          </Field>
+        )}
+      </div>
+      <div className="section">
+        <h3>Connections</h3>
+        {o.ports.length === 0 ? (
+          <div className="muted" style={{ fontSize: 12 }}>
+            Choose a product to get its ports, or add ports with + on the card.
+          </div>
+        ) : (
+          <>
+            {portList("IN", ins)}
+            {portList("OUT", outs)}
+          </>
+        )}
+      </div>
+      {objIssues.length > 0 && <IssuesList issues={objIssues} design={design} select={p.select} title="Issues" />}
+      <Comments {...p} target={{ kind: "object", objectId: o.id }} title="Comments" />
+      {!readOnly && (
+        <div className="section">
+          <button className="btn danger ghost" onClick={() => (apply(removeObject(design, o.id)), p.select(null))}>
+            <Icon name="trash" /> Delete {o.ref}
+          </button>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+function ConnectionProps(p: Props & { connectionId: string }) {
+  const { design, apply, readOnly, lookup, catalog } = p;
+  const c = design.connections.find((x) => x.id === p.connectionId)!;
+  const a = findPort(design, c.from);
+  const b = findPort(design, c.to);
+  const cables = cablesFor(catalog, a?.port.signal);
+  const cable = c.cable.productId ? lookup(c.cable.productId) : undefined;
+  const set = (patch: Partial<typeof c>) => apply(updateConnection(design, c.id, patch));
+  const end = (dir: string, info: typeof a) =>
+    info && (
+      <div className="row mono" style={{ fontSize: 12, height: 26, cursor: "pointer" }} onClick={() => p.select({ kind: "object", id: info.object.id })}>
+        <span className="dot on" />
+        <span className="faint">{dir}</span>
+        <span>
+          {info.object.ref} · {info.port.name}
+        </span>
+        <span className="grow" />
+        <span className="muted ellipsis" style={{ maxWidth: 100 }}>
+          {info.object.productId ? lookup(info.object.productId)?.model : ""}
+        </span>
+      </div>
+    );
+  return (
+    <aside className="panel right">
+      <div className="section">
+        <div className="row" style={{ marginBottom: 12 }}>
+          <h3 style={{ margin: 0 }}>Connection</h3>
+          <span className="grow" />
+          <button className="icon-btn" title="Close" onClick={() => p.select(null)}>
+            <Icon name="close" />
+          </button>
+        </div>
+        {end("OUT", a)}
+        <div style={{ margin: "4px 0 4px 2px" }}>
+          <span className="chip match">{(cable ? cable.model : "no cable").toUpperCase()}</span>
+        </div>
+        {end("IN", b)}
+      </div>
+      <div className="section">
+        <Field label="Model">
+          <select className="select" disabled={readOnly} value={c.cable.productId ?? ""} onChange={(e) => set({ cable: { ...c.cable, productId: e.target.value || undefined } })}>
+            <option value="">No cable chosen</option>
+            {cables.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.brand} {k.model} · {k.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Length">
+          <TextField
+            value={c.cable.lengthM !== undefined ? String(c.cable.lengthM) : ""}
+            type="number"
+            placeholder={cable?.priceUnit === "meter" ? "metres (needed for the BOM)" : "metres"}
+            disabled={readOnly}
+            onCommit={(v) => {
+              const n = Number(v);
+              set({ cable: { ...c.cable, lengthM: v === "" || !(n > 0) ? undefined : n } });
+            }}
+          />
+        </Field>
+        {cable?.priceUnit === "meter" && c.cable.lengthM && (
+          <Field label="Billed">
+            <span className="mono muted">{billableLength(c.cable.lengthM)} m</span>
+          </Field>
+        )}
+        <Field label="Label">
+          <TextField value={c.cable.label ?? ""} mono placeholder={cable?.model ?? "Printed cable label"} disabled={readOnly} onCommit={(v) => set({ cable: { ...c.cable, label: v.trim() || undefined } })} />
+        </Field>
+        <textarea className="textarea" placeholder="Add a note…" disabled={readOnly} defaultValue={c.note} onBlur={(e) => e.target.value !== c.note && set({ note: e.target.value })} />
+      </div>
+      <Comments {...p} target={{ kind: "connection", connectionId: c.id }} title="Comments" />
+      {!readOnly && (
+        <div className="section">
+          <button className="btn danger ghost" onClick={() => (apply(disconnect(design, c.id)), p.select(null))}>
+            <Icon name="trash" /> Remove connection
+          </button>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+function RackProps(p: Props & { rack: Rack }) {
+  const { rack, design, apply, readOnly, catalog } = p;
+  const racks = catalog.filter((x) => x.category === "rack");
+  const set = (patch: Partial<Rack>) => apply(updateRack(design, rack.id, patch));
+  const count = design.objects.filter((o) => o.placement.kind === "rack" && o.placement.rackId === rack.id).length;
+  return (
+    <aside className="panel right">
+      <div className="section">
+        <h3>Equipment rack</h3>
+        <Field label="Name">
+          <TextField value={rack.name} disabled={readOnly} onCommit={(v) => v.trim() && set({ name: v.trim() })} />
+        </Field>
+        <Field label="Reference">
+          <TextField value={rack.ref} mono disabled={readOnly} onCommit={(v) => v.trim() && set({ ref: v.trim().toUpperCase() })} />
+        </Field>
+        <Field label="Product">
+          <select
+            className="select"
+            disabled={readOnly}
+            value={rack.productId ?? ""}
+            onChange={(e) => {
+              const prod = racks.find((r) => r.id === e.target.value);
+              set({ productId: prod?.id, sizeU: prod?.capacityU ?? rack.sizeU });
+            }}
+          >
+            <option value="">No rack product</option>
+            {racks.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.brand} {r.model}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Size">
+          <TextField
+            value={String(rack.sizeU)}
+            type="number"
+            mono
+            disabled={readOnly || !!rack.productId}
+            onCommit={(v) => {
+              const n = Math.round(Number(v));
+              if (n >= 1 && n <= 60) set({ sizeU: n });
+            }}
+          />
+        </Field>
+        <Field label="Location">
+          <TextField value={rack.location} disabled={readOnly} placeholder="e.g. AV closet" onCommit={(v) => set({ location: v })} />
+        </Field>
+      </div>
+      {!readOnly && (
+        <div className="section">
+          <button className="btn danger ghost" onClick={() => (apply(removeRack(design, rack.id)), p.select(null))}>
+            <Icon name="trash" /> Delete rack{count ? ` and its ${count} device${count > 1 ? "s" : ""}` : ""}
+          </button>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+export function IssuesList({ issues, design, select, title = "Checks" }: { issues: Issue[]; design: RoomDesign; select: (s: Selection) => void; title?: string }) {
+  const errors = issues.filter((i) => i.severity === "error").length;
+  return (
+    <div className="section">
+      <h3>
+        {title}{" "}
+        <span className="muted" style={{ fontWeight: 400 }}>
+          {issues.length === 0 ? "· all good" : `· ${errors} error${errors === 1 ? "" : "s"}, ${issues.length - errors} to do`}
+        </span>
+      </h3>
+      <ul className="issues">
+        {issues.slice(0, 40).map((i, n) => (
+          <li
+            key={n}
+            className={i.severity}
+            onClick={() => {
+              const id = i.refs[0];
+              if (!id) return;
+              if (design.objects.some((o) => o.id === id)) select({ kind: "object", id });
+              else if (design.connections.some((c) => c.id === id)) select({ kind: "connection", id });
+              else if (design.racks.some((r) => r.id === id)) select({ kind: "rack", id });
+            }}
+          >
+            {i.message}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function sameTarget(a: CommentTargetT, b: CommentTargetT): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "object" && b.kind === "object") return a.objectId === b.objectId;
+  if (a.kind === "connection" && b.kind === "connection") return a.connectionId === b.connectionId;
+  if (a.kind === "area" && b.kind === "area") return a.areaId === b.areaId;
+  return a.kind === "canvas";
+}
+
+function Comments(p: Props & { target: CommentTargetT; title: string; all?: boolean }) {
+  const { design, apply } = p;
+  const [text, setText] = useState("");
+  const list = p.all ? design.comments : design.comments.filter((c) => sameTarget(c.target, p.target));
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    let author = userName();
+    if (author === "Engineer") {
+      const typed = window.prompt("Your name, shown on comments", "")?.trim();
+      if (typed) {
+        setUserName(typed);
+        author = typed;
+      }
+    }
+    apply({ ...design, comments: [...design.comments, { id: newId("cm"), target: p.target, author, text: t, createdAt: new Date().toISOString(), resolved: false }] });
+    setText("");
+  };
+  const targetLabel = (c: Comment) => {
+    if (c.target.kind === "object") {
+      const id = c.target.objectId;
+      return design.objects.find((o) => o.id === id)?.ref;
+    }
+    if (c.target.kind === "connection") return "cable";
+    return undefined;
+  };
+  return (
+    <div className="section">
+      <h3>
+        {p.title} {list.length > 0 && <span className="muted">· {list.filter((c) => !c.resolved).length} open</span>}
+      </h3>
+      {list.map((c) => (
+        <div key={c.id} className="comment" style={{ opacity: c.resolved ? 0.55 : 1 }}>
+          <div className="meta">
+            {c.author} · {new Date(c.createdAt).toLocaleDateString()}
+            {p.all && targetLabel(c) ? ` · on ${targetLabel(c)}` : ""}
+          </div>
+          <div style={{ margin: "2px 0 4px" }}>{c.text}</div>
+          <button
+            className="btn small ghost"
+            onClick={() => apply({ ...design, comments: design.comments.map((x) => (x.id === c.id ? { ...x, resolved: !x.resolved } : x)) })}
+          >
+            {c.resolved ? "Reopen" : "Resolve"}
+          </button>
+          {p.all && c.target.kind === "object" && (
+            <button className="btn small ghost" onClick={() => c.target.kind === "object" && p.select({ kind: "object", id: c.target.objectId })}>
+              Show
+            </button>
+          )}
+        </div>
+      ))}
+      <div className="row" style={{ marginTop: 8 }}>
+        <input className="input" placeholder="Add a comment…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+        <button className="btn" onClick={add} disabled={!text.trim()}>
+          Post
+        </button>
+      </div>
+    </div>
+  );
+}

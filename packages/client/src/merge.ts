@@ -1,0 +1,58 @@
+import { RoomDesign } from "@signal/core";
+
+/**
+ * Three-way merge of a design edited offline (`local`) with the server copy
+ * (`remote`), using the last copy both sides agreed on (`base`).
+ * Works per item id in every collection:
+ *  - changed only on one side → that side's version
+ *  - changed on both sides → local wins (the person on site saw it last)
+ *  - added on either side → kept
+ *  - deleted locally and untouched remotely → deleted; deleted remotely and
+ *    untouched locally → deleted; deleted on one side but edited on the
+ *    other → the edit is kept
+ */
+
+type WithId = { id: string };
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export function mergeById<T extends WithId>(base: T[], local: T[], remote: T[]): T[] {
+  const b = new Map(base.map((x) => [x.id, x]));
+  const l = new Map(local.map((x) => [x.id, x]));
+  const r = new Map(remote.map((x) => [x.id, x]));
+  const order = [...local.map((x) => x.id), ...remote.map((x) => x.id).filter((id) => !l.has(id))];
+  const out: T[] = [];
+  for (const id of order) {
+    const bi = b.get(id);
+    const li = l.get(id);
+    const ri = r.get(id);
+    if (li && ri) {
+      if (!bi) out.push(li);
+      else if (same(li, bi)) out.push(ri);
+      else out.push(li);
+    } else if (li && !ri) {
+      // Remote deleted it, or local added it.
+      if (!bi || !same(li, bi)) out.push(li);
+    } else if (!li && ri) {
+      // Local deleted it, or remote added it.
+      if (!bi || !same(ri, bi)) out.push(ri);
+    }
+  }
+  return out;
+}
+
+export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDesign): RoomDesign {
+  return RoomDesign.parse({
+    schemaVersion: local.schemaVersion,
+    sketch: {
+      shapes: mergeById(base.sketch.shapes, local.sketch.shapes, remote.sketch.shapes),
+      fixtures: mergeById(base.sketch.fixtures, local.sketch.fixtures, remote.sketch.fixtures),
+      annotations: mergeById(base.sketch.annotations, local.sketch.annotations, remote.sketch.annotations),
+    },
+    areas: mergeById(base.areas, local.areas, remote.areas),
+    objects: mergeById(base.objects, local.objects, remote.objects),
+    racks: mergeById(base.racks, local.racks, remote.racks),
+    connections: mergeById(base.connections, local.connections, remote.connections),
+    comments: mergeById(base.comments, local.comments, remote.comments),
+  });
+}

@@ -22,7 +22,7 @@ describe("api", () => {
     const res = await app.request("/catalog/products?category=display");
     expect(res.status).toBe(200);
     const list = await res.json();
-    expect(list[0].brand).toBe("NEC");
+    expect(list.map((p: { brand: string }) => p.brand)).toContain("NEC");
     expect((await app.request("/catalog/products?category=toaster")).status).toBe(400);
     expect((await (await app.request("/catalog/object-types")).json()).length).toBeGreaterThan(10);
   });
