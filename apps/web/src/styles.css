@@ -501,3 +501,21 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .account-item:hover { background: var(--overlay-hover); }
 .account-item.on { color: var(--text-selected); font-weight: var(--weight-medium); }
 .account-sep { height: 1px; background: var(--line-subtle); margin: var(--gap-xs) 0; }
+
+/* Privacy policy and terms */
+.auth-legal a { color: inherit; text-decoration: underline dotted; text-underline-offset: var(--space-1); }
+.auth-legal a:hover { color: var(--text-primary); }
+.legal { min-height: 100vh; background: var(--bg-surface-raised); color: var(--text-primary); }
+.legal-head { display: flex; align-items: center; justify-content: space-between; max-width: 720px; margin: 0 auto; padding: var(--inset-lg) var(--inset-xl); }
+.legal-brand { display: inline-flex; align-items: center; gap: var(--gap-sm); color: var(--text-primary); text-decoration: none; font-weight: var(--weight-semibold); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
+.legal-nav { display: flex; gap: var(--gap-lg); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.legal-nav a { color: var(--text-secondary); text-decoration: none; }
+.legal-nav a:hover { color: var(--text-primary); }
+.legal-body { max-width: 720px; margin: 0 auto; padding: var(--inset-xl) var(--inset-xl) var(--inset-2xl); font-size: var(--text-body-sm-size); line-height: var(--text-body-line); color: var(--text-secondary); }
+.legal-body h1 { font-size: var(--text-h2-size); line-height: var(--text-h2-line); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); color: var(--text-primary); }
+.legal-updated { margin-top: var(--gap-xs); color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.legal-body h2 { margin-top: var(--gap-xl); font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-semibold); color: var(--text-primary); }
+.legal-body p, .legal-body ul { margin-top: var(--gap-sm); }
+.legal-body ul { padding-left: var(--indent); display: flex; flex-direction: column; gap: var(--gap-xs); }
+.legal-body strong { color: var(--text-primary); font-weight: var(--weight-medium); }
+.legal-body a { color: var(--text-primary); text-decoration: underline dotted; text-underline-offset: var(--space-1); }
