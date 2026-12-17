@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SAMPLE_PRODUCTS, productLookup, sampleDesign, surveyOnly } from "@signal/core";
+import { SAMPLE_PRODUCTS, builtInCatalog, productLookup, sampleDesign, surveyOnly } from "@signal/core";
 import {
   ConflictError,
   InvalidTransitionError,
@@ -29,7 +29,7 @@ afterAll(() => h.close());
 
 describe("db", () => {
   it("seeds the catalog", async () => {
-    expect(await listProducts(h.db)).toHaveLength(SAMPLE_PRODUCTS.length);
+    expect(await listProducts(h.db)).toHaveLength(builtInCatalog().length);
     const cables = await listProducts(h.db, { category: "cable" });
     expect(cables.length).toBeGreaterThan(0);
     expect(cables.every((p) => p.category === "cable")).toBe(true);
