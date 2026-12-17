@@ -1,5 +1,5 @@
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { Invite, Option, Product, Project, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
+import type { Invite, Option, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -84,8 +84,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     removeMember: (userId: string) => call<{ ok: true }>("DELETE", `/team/members/${userId}`),
     // Projects
     products: () => call<Product[]>("GET", "/catalog/products"),
-    projects: () => call<Project[]>("GET", "/projects"),
+    projects: () => call<ProjectSummary[]>("GET", "/projects"),
     project: (id: string) => call<ProjectTree>("GET", `/projects/${id}`),
+    createProject: (input: { id?: string; name: string; client?: string; site?: string; description?: string }) =>
+      call<Project>("POST", "/projects", input),
+    /** Add a copy of the sample project to the current team. */
+    addSampleProject: () => call<Project>("POST", "/sample-project", {}),
     createRoom: (projectId: string, room: { id: string; name: string; code?: string; surveyedBy?: string }) =>
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),
