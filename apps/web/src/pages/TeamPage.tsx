@@ -4,6 +4,7 @@ import { api, ApiError } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
 import { setSession, useSession } from "../session";
 import { AccountMenu } from "../ui/AccountMenu";
+import { AuthLayout } from "./AuthPage";
 import { Icon } from "../ui/Icon";
 
 const ROLE_LABEL: Record<TeamRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
@@ -213,12 +214,15 @@ export function JoinPage() {
     api.invite(code).then(setInvite, () => setInvite(null));
   }, [code]);
   return (
-    <div className="auth-wrap">
-      <div className="auth-card">
+    <AuthLayout>
+      <div className="auth-join">
         {invite === undefined && <div className="empty">Checking the invite…</div>}
         {invite === null && (
           <>
-            <div className="auth-error">This invite link is invalid or has expired. Ask your teammate for a new one.</div>
+            <div className="auth-error" role="alert">
+              <Icon name="alert" />
+              <span>This invite link is invalid or has expired. Ask your teammate for a new one.</span>
+            </div>
             <a className="btn" {...linkProps("/")}>
               Back to projects
             </a>
@@ -226,12 +230,19 @@ export function JoinPage() {
         )}
         {invite && (
           <>
-            <h1 className="text-h3">Join {invite.teamName}?</h1>
-            <p className="muted">You'll see its projects and can switch between your teams from the account menu.</p>
-            {error && <div className="auth-error">{error}</div>}
-            <div className="row">
+            <header className="auth-head">
+              <h1 className="auth-title">Join {invite.teamName}?</h1>
+              <p className="auth-sub">You'll see its projects and can switch between your teams from the account menu.</p>
+            </header>
+            {error && (
+              <div className="auth-error" role="alert">
+                <Icon name="alert" />
+                <span>{error}</span>
+              </div>
+            )}
+            <div className="auth-actions">
               <button
-                className="btn primary"
+                className="btn primary auth-submit"
                 onClick={async () => {
                   try {
                     setSession(await api.acceptInvite(code));
@@ -243,13 +254,13 @@ export function JoinPage() {
               >
                 Join {invite.teamName}
               </button>
-              <a className="btn ghost" {...linkProps("/")}>
+              <a className="btn ghost auth-submit" {...linkProps("/")}>
                 Not now
               </a>
             </div>
           </>
         )}
       </div>
-    </div>
+    </AuthLayout>
   );
 }
