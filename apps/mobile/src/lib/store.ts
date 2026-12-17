@@ -1,7 +1,7 @@
 import { RoomDesign, emptyDesign, type Product, type SurveyStatus } from "@signal/core";
-import { ApiError, createApi, type Api } from "./api";
+import { ApiError, createApi, type Api, type ApiOptions } from "./api";
 import { mergeDesigns } from "./merge";
-import type { Option, Project, ProjectTree, Room, RoomMeta, RoomSummary } from "./types";
+import type { Option, Project, ProjectTree, Room, RoomMeta, RoomSummary, Session } from "./types";
 
 /**
  * Offline-first local store. Everything the app shows comes from here; the
@@ -40,6 +40,12 @@ export interface LocalOption {
 
 export type SyncState = "idle" | "syncing" | "offline" | "error";
 
+/** The signed-in account, kept on the device so the app opens offline. */
+export interface Auth {
+  token: string;
+  session: Session;
+}
+
 export interface State {
   loaded: boolean;
   settings: Settings;
@@ -48,11 +54,14 @@ export interface State {
   rooms: Record<string, LocalRoom>;
   options: Record<string, LocalOption>;
   catalog: Product[];
+  /** null: signed out (show the login screen). */
+  auth: Auth | null;
   sync: { state: SyncState; message: string; lastSyncedAt: string | null };
 }
 
 const K = {
   settings: "settings",
+  session: "session",
   projects: "projects",
   catalog: "catalog",
   tree: (id: string) => `tree:${id}`,
@@ -60,7 +69,16 @@ const K = {
   option: (id: string) => `option:${id}`,
 };
 
-export function createStore(kv: KeyValue, defaults: Settings, apiFactory: (url: string) => Api = createApi) {
+/**
+ * `secrets` holds the session token (the device keychain in the app); it
+ * defaults to `kv`. `apiFactory` is swappable for tests.
+ */
+export function createStore(
+  kv: KeyValue,
+  defaults: Settings,
+  apiFactory: (url: string, opts: ApiOptions) => Api = createApi,
+  secrets: Pick<KeyValue, "getItem" | "setItem" | "removeItem"> = kv,
+) {
   let state: State = {
     loaded: false,
     settings: defaults,
@@ -69,6 +87,7 @@ export function createStore(kv: KeyValue, defaults: Settings, apiFactory: (url: 
     rooms: {},
     options: {},
     catalog: [],
+    auth: null,
     sync: { state: "idle", message: "", lastSyncedAt: null },
   };
   const listeners = new Set<() => void>();
@@ -77,7 +96,13 @@ export function createStore(kv: KeyValue, defaults: Settings, apiFactory: (url: 
     listeners.forEach((l) => l());
   };
   const save = (key: string, value: unknown) => kv.setItem(key, JSON.stringify(value));
-  const api = () => apiFactory(state.settings.apiUrl);
+  const api = () =>
+    apiFactory(state.settings.apiUrl, {
+      token: () => state.auth?.token,
+      wantsToken: true,
+      // The session was revoked or expired: ask to log in again. Local edits stay on the device.
+      onUnauthorized: () => state.auth && set({ auth: null }),
+    });
 
   async function load() {
     const keys = await kv.getAllKeys();
@@ -93,8 +118,11 @@ export function createStore(kv: KeyValue, defaults: Settings, apiFactory: (url: 
       if (key.startsWith("room:")) rooms[key.slice(5)] = (await read<LocalRoom>(key))!;
       if (key.startsWith("option:")) options[key.slice(7)] = (await read<LocalOption>(key))!;
     }
+    const token = await secrets.getItem("token");
+    const session = await read<Session>(K.session);
     set({
       loaded: true,
+      auth: token && session ? { token, session } : null,
       settings: { ...defaults, ...(await read<Settings>(K.settings)) },
       projects: (await read<Project[]>(K.projects)) ?? [],
       catalog: (await read<Product[]>(K.catalog)) ?? [],
@@ -249,6 +277,7 @@ export function createStore(kv: KeyValue, defaults: Settings, apiFactory: (url: 
   /** Push local changes, then pull projects, rooms and the catalog. */
   function sync(): Promise<void> {
     if (running) return running;
+    if (!state.auth) return Promise.resolve();
     running = (async () => {
       set({ sync: { ...state.sync, state: "syncing", message: "" } });
       const client = api();
@@ -279,13 +308,22 @@ export function createStore(kv: KeyValue, defaults: Settings, apiFactory: (url: 
             }
         }
         set({ sync: { state: "idle", message: "", lastSyncedAt: new Date().toISOString() } });
+        // Keep the cached session fresh (name, team, role changes).
+        const session = await client.me().catch(() => null);
+        if (session && state.auth) await setAuth({ token: state.auth.token, session });
       } catch (e) {
         const offline = e instanceof TypeError || (e instanceof Error && e.name === "AbortError");
         set({
           sync: {
             ...state.sync,
             state: offline ? "offline" : "error",
-            message: offline ? "Offline. Changes are saved on this device." : e instanceof Error ? e.message : String(e),
+            message: offline
+              ? "Offline. Changes are saved on this device."
+              : e instanceof ApiError && e.status === 401
+                ? "Please log in again to sync."
+                : e instanceof Error
+                  ? e.message
+                  : String(e),
           },
         });
       } finally {
@@ -295,8 +333,66 @@ export function createStore(kv: KeyValue, defaults: Settings, apiFactory: (url: 
     return running;
   }
 
+  async function setAuth(auth: Auth | null) {
+    set({ auth });
+    if (auth) {
+      await secrets.setItem("token", auth.token);
+      await save(K.session, auth.session);
+    } else {
+      await secrets.removeItem("token");
+      await kv.removeItem(K.session);
+    }
+  }
+
+  /** Forget the team's cached projects (on sign out, or signing in to another team). */
+  async function clearData() {
+    for (const key of await kv.getAllKeys()) if (/^(tree|room|option):/.test(key) || key === K.projects) await kv.removeItem(key);
+    set({ projects: [], trees: {}, rooms: {}, options: {} });
+  }
+
+  async function signedIn(out: { session: Session; token?: string }) {
+    if (!out.token) throw new Error("The server did not return a session token.");
+    const previousTeam = (await kv.getItem(K.session).then((r) => (r ? (JSON.parse(r) as Session).team.id : null))) ?? state.auth?.session.team.id;
+    // Same team as last time: keep unsynced edits made while signed out. Another team: start clean.
+    if (previousTeam && previousTeam !== out.session.team.id) await clearData();
+    await setAuth({ token: out.token, session: out.session });
+    void sync();
+  }
+
+  async function logIn(email: string, password: string) {
+    await signedIn(await api().logIn(email, password));
+  }
+
+  async function signUp(input: { name: string; email: string; password: string; teamName?: string; inviteCode?: string }) {
+    await signedIn(await api().signUp(input));
+    if (!state.settings.userName) await updateSettings({ userName: input.name });
+  }
+
+  /** Finish a Google sign-in: swap the one-time code from the server for a session. */
+  async function logInWithGoogle(code: string, verifier: string) {
+    const out = await api().googleExchange(code, verifier);
+    await signedIn(out);
+    if (!state.settings.userName && out.session.user.name) await updateSettings({ userName: out.session.user.name });
+  }
+
+  /** Sign out and remove the team's data from this device. */
+  async function logOut() {
+    await api()
+      .logOut()
+      .catch(() => {});
+    await clearData();
+    await kv.removeItem(K.session);
+    await setAuth(null);
+  }
+
   return {
     getState: () => state,
+    logIn,
+    signUp,
+    logInWithGoogle,
+    /** The current server's client, for sign-in screens (providers, Google URL). */
+    api,
+    logOut,
     subscribe: (l: () => void) => {
       listeners.add(l);
       return () => listeners.delete(l);

@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    proxy: { "/api": { target: "http://localhost:8787", rewrite: (p) => p.replace(/^\/api/, "") } },
+    proxy: {
+      "/api": { target: "http://localhost:8787", rewrite: (p) => p.replace(/^\/api/, ""), headers: { "x-api-prefix": "/api" } },
+    },
   },
 });

@@ -1,0 +1,409 @@
+import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
+import type { Db } from "./client";
+import { invites, loginCodes, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
+
+/**
+ * Accounts: users sign in with email and password; everything they make
+ * belongs to a team. Sessions are random tokens (only their SHA-256 is stored)
+ * sent as a Bearer token (mobile) or an httpOnly cookie (web).
+ */
+
+export class AuthError extends Error {}
+export class ForbiddenError extends Error {}
+
+export type UserRow = typeof users.$inferSelect;
+export type TeamRow = typeof teams.$inferSelect;
+export type PublicUser = Pick<UserRow, "id" | "email" | "name">;
+
+export const SESSION_DAYS = 30;
+const DAY = 24 * 60 * 60 * 1000;
+const INVITE_DAYS = 14;
+
+const id = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+const token = () => randomBytes(32).toString("base64url");
+export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+const publicUser = (u: UserRow): PublicUser => ({ id: u.id, email: u.email, name: u.name });
+
+// ------------------------------------------------------------- passwords
+
+const N = 16384, R = 8, P = 1, KEYLEN = 32;
+
+function scrypt(password: string, salt: Buffer, n: number, r: number, p: number): Promise<Buffer> {
+  return new Promise((resolve, reject) =>
+    scryptCb(password.normalize("NFKC"), salt, KEYLEN, { N: n, r, p, maxmem: 64 * 1024 * 1024 }, (err, key) => (err ? reject(err) : resolve(key))),
+  );
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const key = await scrypt(password, salt, N, R, P);
+  return `scrypt$${N}$${R}$${P}$${salt.toString("base64")}$${key.toString("base64")}`;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [alg, n, r, p, salt, hash] = stored.split("$");
+  if (alg !== "scrypt" || !salt || !hash) return false;
+  const expected = Buffer.from(hash, "base64");
+  const key = await scrypt(password, Buffer.from(salt, "base64"), Number(n), Number(r), Number(p));
+  return key.length === expected.length && timingSafeEqual(key, expected);
+}
+
+// A fixed hash to compare against when the email is unknown, so timing doesn't reveal which emails exist.
+let dummyHash: Promise<string> | null = null;
+
+// -------------------------------------------------------------- sessions
+
+export interface SessionInfo {
+  user: PublicUser;
+  team: { id: string; name: string };
+  role: TeamRole;
+  teams: { id: string; name: string; role: TeamRole }[];
+  expiresAt: Date;
+}
+
+async function startSession(db: Db, userId: string, teamId: string, userAgent = ""): Promise<{ token: string; expiresAt: Date }> {
+  const t = token();
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * DAY);
+  await db.insert(sessions).values({ id: sha256(t), userId, teamId, expiresAt, userAgent: userAgent.slice(0, 200) });
+  return { token: t, expiresAt };
+}
+
+export async function teamsOf(db: Db, userId: string) {
+  return db
+    .select({ id: teams.id, name: teams.name, role: teamMembers.role })
+    .from(teamMembers)
+    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+    .where(eq(teamMembers.userId, userId))
+    .orderBy(asc(teams.name));
+}
+
+/** Who a session token belongs to, or null when it is unknown, expired or no longer a team member. */
+export async function getSession(db: Db, sessionToken: string): Promise<SessionInfo | null> {
+  if (!sessionToken) return null;
+  const sid = sha256(sessionToken);
+  const [row] = await db
+    .select({ s: sessions, u: users })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(and(eq(sessions.id, sid), gt(sessions.expiresAt, new Date())));
+  if (!row) return null;
+  const memberships = await teamsOf(db, row.u.id);
+  const current = memberships.find((m) => m.id === row.s.teamId) ?? memberships[0];
+  if (!current) return null;
+  let expiresAt = row.s.expiresAt;
+  // Sliding expiry: extend sessions that are used, at most once a day.
+  if (expiresAt.getTime() - Date.now() < (SESSION_DAYS - 1) * DAY || current.id !== row.s.teamId) {
+    expiresAt = new Date(Date.now() + SESSION_DAYS * DAY);
+    await db.update(sessions).set({ expiresAt, teamId: current.id, updatedAt: new Date() }).where(eq(sessions.id, sid));
+  }
+  return { user: publicUser(row.u), team: { id: current.id, name: current.name }, role: current.role, teams: memberships, expiresAt };
+}
+
+export async function logOut(db: Db, sessionToken: string): Promise<void> {
+  await db.delete(sessions).where(eq(sessions.id, sha256(sessionToken)));
+}
+
+export async function pruneSessions(db: Db): Promise<void> {
+  await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
+  await db.delete(loginCodes).where(lt(loginCodes.expiresAt, new Date()));
+}
+
+export async function switchTeam(db: Db, sessionToken: string, userId: string, teamId: string): Promise<void> {
+  const [m] = await db.select().from(teamMembers).where(and(eq(teamMembers.userId, userId), eq(teamMembers.teamId, teamId)));
+  if (!m) throw new ForbiddenError("You are not a member of that team");
+  await db.update(sessions).set({ teamId, updatedAt: new Date() }).where(eq(sessions.id, sha256(sessionToken)));
+}
+
+// ------------------------------------------------------- sign up / log in
+
+export interface SignUpInput {
+  email: string;
+  password: string;
+  name: string;
+  /** Name for a new team (ignored when joining with an invite). */
+  teamName?: string;
+  /** Join an existing team instead of creating one. */
+  inviteCode?: string;
+  userAgent?: string;
+}
+
+export interface SignedIn {
+  token: string;
+  expiresAt: Date;
+  user: PublicUser;
+  teamId: string;
+  /** True when a new team was created (the caller may add sample data to it). */
+  newTeam: boolean;
+}
+
+export async function signUp(db: Db, input: SignUpInput): Promise<SignedIn> {
+  const email = normalizeEmail(input.email);
+  const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+  if (taken) throw new AuthError("An account with this email already exists. Log in instead.");
+  const invite = input.inviteCode ? await findInvite(db, input.inviteCode) : null;
+  if (input.inviteCode && !invite) throw new AuthError("This invite link is invalid or has expired.");
+
+  const [user] = await db
+    .insert(users)
+    .values({ id: id("usr"), email, name: input.name.trim(), passwordHash: await hashPassword(input.password) })
+    .returning();
+  let teamId: string;
+  if (invite) {
+    teamId = invite.teamId;
+    await db.insert(teamMembers).values({ teamId, userId: user!.id, role: invite.role });
+    await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: user!.id, updatedAt: new Date() }).where(eq(invites.id, invite.id));
+  } else {
+    teamId = id("team");
+    await db.insert(teams).values({ id: teamId, name: input.teamName?.trim() || `${input.name.trim() || email}'s team` });
+    await db.insert(teamMembers).values({ teamId, userId: user!.id, role: "owner" });
+  }
+  const s = await startSession(db, user!.id, teamId, input.userAgent);
+  return { ...s, user: publicUser(user!), teamId, newTeam: !invite };
+}
+
+export async function logIn(db: Db, emailRaw: string, password: string, userAgent = ""): Promise<SignedIn> {
+  const email = normalizeEmail(emailRaw);
+  const [user] = await db.select().from(users).where(eq(users.email, email));
+  if (!user) {
+    dummyHash ??= hashPassword("not-a-real-password");
+    await verifyPassword(password, await dummyHash);
+    throw new AuthError("Wrong email or password.");
+  }
+  if (!user.passwordHash) {
+    // Google-only account: say so rather than "wrong password".
+    if (user.googleId) throw new AuthError("This account signs in with Google. Use Continue with Google.");
+    throw new AuthError("Wrong email or password.");
+  }
+  if (!(await verifyPassword(password, user.passwordHash))) throw new AuthError("Wrong email or password.");
+  const [first] = await teamsOf(db, user.id);
+  if (!first) throw new AuthError("This account is not in any team. Ask a teammate for an invite.");
+  const s = await startSession(db, user.id, first.id, userAgent);
+  return { ...s, user: publicUser(user), teamId: first.id, newTeam: false };
+}
+
+// ---------------------------------------------------------- Google sign-in
+
+/** What Google vouches for, from a verified ID token. */
+export interface GoogleProfile {
+  /** Google's stable account id (`sub`). */
+  sub: string;
+  /** Verified by Google (`email_verified`). */
+  email: string;
+  name: string;
+}
+
+export interface GoogleAccount {
+  user: PublicUser;
+  teamId: string;
+  newTeam: boolean;
+  /** An existing password account was linked to Google for the first time. */
+  linked: boolean;
+}
+
+/**
+ * Find or create the account for a Google sign-in.
+ * - Known Google id: that account.
+ * - Same email as an existing account: link it. We don't verify emails at
+ *   sign-up yet, so someone could have registered this address before its
+ *   owner; to shut them out, linking removes the old password and signs out
+ *   every existing session (the owner keeps signing in with Google).
+ * - Otherwise a new account, with a new team or the invite's team.
+ * An invite code also adds an existing account to that team.
+ */
+export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?: string): Promise<GoogleAccount> {
+  const email = normalizeEmail(profile.email);
+  const invite = inviteCode ? await findInvite(db, inviteCode) : null;
+  if (inviteCode && !invite) throw new AuthError("This invite link is invalid or has expired.");
+
+  let [user] = await db.select().from(users).where(eq(users.googleId, profile.sub));
+  let linked = false;
+  if (!user) {
+    const [byEmail] = await db.select().from(users).where(eq(users.email, email));
+    if (byEmail) {
+      [user] = await db
+        .update(users)
+        .set({ googleId: profile.sub, passwordHash: "", name: byEmail.name || profile.name, updatedAt: new Date() })
+        .where(eq(users.id, byEmail.id))
+        .returning();
+      await db.delete(sessions).where(eq(sessions.userId, byEmail.id));
+      linked = true;
+    }
+  }
+
+  let newTeam = false;
+  if (!user) {
+    [user] = await db
+      .insert(users)
+      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub })
+      .returning();
+    if (!invite) {
+      const teamId = id("team");
+      await db.insert(teams).values({ id: teamId, name: `${user!.name}'s team` });
+      await db.insert(teamMembers).values({ teamId, userId: user!.id, role: "owner" });
+      newTeam = true;
+    }
+  }
+  if (invite) {
+    await db.insert(teamMembers).values({ teamId: invite.teamId, userId: user!.id, role: invite.role }).onConflictDoNothing();
+    await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: user!.id, updatedAt: new Date() }).where(eq(invites.id, invite.id));
+  }
+  const teamId = invite?.teamId ?? (await teamsOf(db, user!.id))[0]?.id;
+  if (!teamId) throw new AuthError("This account is not in any team. Ask a teammate for an invite.");
+  return { user: publicUser(user!), teamId, newTeam, linked };
+}
+
+/** Start a session for an account found by `googleAccount`. */
+export async function openSession(db: Db, account: GoogleAccount, userAgent = ""): Promise<SignedIn> {
+  const s = await startSession(db, account.user.id, account.teamId, userAgent);
+  return { ...s, user: account.user, teamId: account.teamId, newTeam: account.newTeam };
+}
+
+const LOGIN_CODE_MINUTES = 5;
+const challengeOf = (verifier: string) => createHash("sha256").update(verifier).digest("base64url");
+
+/** A one-time code the mobile app swaps for a session (see `loginCodes`). */
+export async function createLoginCode(db: Db, account: GoogleAccount, challenge: string): Promise<string> {
+  const code = token();
+  await db.insert(loginCodes).values({
+    id: sha256(code),
+    userId: account.user.id,
+    teamId: account.teamId,
+    challenge,
+    newTeam: account.newTeam,
+    expiresAt: new Date(Date.now() + LOGIN_CODE_MINUTES * 60 * 1000),
+  });
+  return code;
+}
+
+export async function redeemLoginCode(db: Db, code: string, verifier: string, userAgent = ""): Promise<SignedIn> {
+  const [row] = await db.delete(loginCodes).where(eq(loginCodes.id, sha256(code))).returning();
+  if (!row || row.expiresAt < new Date() || row.challenge !== challengeOf(verifier))
+    throw new AuthError("This sign-in has expired. Try again.");
+  const [user] = await db.select().from(users).where(eq(users.id, row.userId));
+  if (!user) throw new AuthError("This sign-in has expired. Try again.");
+  const s = await startSession(db, user.id, row.teamId, userAgent);
+  return { ...s, user: publicUser(user), teamId: row.teamId, newTeam: row.newTeam };
+}
+
+// ------------------------------------------------------------------ team
+
+export async function listMembers(db: Db, teamId: string) {
+  return db
+    .select({ id: users.id, email: users.email, name: users.name, role: teamMembers.role, joinedAt: teamMembers.createdAt })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(eq(teamMembers.teamId, teamId))
+    .orderBy(asc(users.name), asc(users.email));
+}
+
+export async function renameTeam(db: Db, teamId: string, name: string) {
+  const [row] = await db.update(teams).set({ name, updatedAt: new Date() }).where(eq(teams.id, teamId)).returning();
+  return row!;
+}
+
+async function owners(db: Db, teamId: string) {
+  return db.select().from(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.role, "owner")));
+}
+
+export async function setMemberRole(db: Db, teamId: string, userId: string, role: TeamRole) {
+  const os = await owners(db, teamId);
+  if (role !== "owner" && os.length === 1 && os[0]!.userId === userId) throw new ForbiddenError("A team needs at least one owner.");
+  const [row] = await db
+    .update(teamMembers)
+    .set({ role, updatedAt: new Date() })
+    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)))
+    .returning();
+  if (!row) throw new ForbiddenError("Not a member of this team");
+  return row;
+}
+
+export async function removeMember(db: Db, teamId: string, userId: string) {
+  const os = await owners(db, teamId);
+  if (os.length === 1 && os[0]!.userId === userId) throw new ForbiddenError("A team needs at least one owner.");
+  await db.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
+  await db.delete(sessions).where(and(eq(sessions.teamId, teamId), eq(sessions.userId, userId)));
+}
+
+export async function createInvite(db: Db, teamId: string, createdBy: string, opts: { role?: TeamRole; email?: string } = {}) {
+  const code = token();
+  const [row] = await db
+    .insert(invites)
+    .values({
+      id: id("inv"),
+      teamId,
+      codeHash: sha256(code),
+      role: opts.role ?? "member",
+      email: opts.email ? normalizeEmail(opts.email) : "",
+      createdBy,
+      expiresAt: new Date(Date.now() + INVITE_DAYS * DAY),
+    })
+    .returning();
+  const { codeHash: _h, ...invite } = row!;
+  return { invite, code };
+}
+
+export async function listInvites(db: Db, teamId: string) {
+  const rows = await db
+    .select()
+    .from(invites)
+    .where(and(eq(invites.teamId, teamId), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())))
+    .orderBy(asc(invites.createdAt));
+  return rows.map(({ codeHash: _h, ...r }) => r);
+}
+
+export async function revokeInvite(db: Db, teamId: string, inviteId: string) {
+  await db.delete(invites).where(and(eq(invites.teamId, teamId), eq(invites.id, inviteId)));
+}
+
+async function findInvite(db: Db, code: string) {
+  const [row] = await db
+    .select()
+    .from(invites)
+    .where(and(eq(invites.codeHash, sha256(code)), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())));
+  return row ?? null;
+}
+
+/** What an invite link is for, so the sign-up page can say "Join <team>". */
+export async function describeInvite(db: Db, code: string) {
+  const inv = await findInvite(db, code);
+  if (!inv) return null;
+  const [team] = await db.select().from(teams).where(eq(teams.id, inv.teamId));
+  return { teamName: team?.name ?? "", email: inv.email, role: inv.role };
+}
+
+/** A signed-in user accepts an invite to another team; the session moves to it. */
+export async function acceptInvite(db: Db, sessionToken: string, userId: string, code: string): Promise<string> {
+  const inv = await findInvite(db, code);
+  if (!inv) throw new AuthError("This invite link is invalid or has expired.");
+  await db.insert(teamMembers).values({ teamId: inv.teamId, userId, role: inv.role }).onConflictDoNothing();
+  await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: userId, updatedAt: new Date() }).where(eq(invites.id, inv.id));
+  await switchTeam(db, sessionToken, userId, inv.teamId);
+  return inv.teamId;
+}
+
+// ---------------------------------------------------------------- access
+
+/** The team that owns a project, room or option (null when it doesn't exist or has no team). */
+export async function teamOfProject(db: Db, projectId: string): Promise<string | null> {
+  const [r] = await db.select({ t: projects.teamId }).from(projects).where(eq(projects.id, projectId));
+  return r?.t ?? null;
+}
+export async function teamOfRoom(db: Db, roomId: string): Promise<string | null> {
+  const [r] = await db
+    .select({ t: projects.teamId })
+    .from(rooms)
+    .innerJoin(projects, eq(projects.id, rooms.projectId))
+    .where(eq(rooms.id, roomId));
+  return r?.t ?? null;
+}
+export async function teamOfOption(db: Db, optionId: string): Promise<string | null> {
+  const [r] = await db
+    .select({ t: projects.teamId })
+    .from(roomOptions)
+    .innerJoin(rooms, eq(rooms.id, roomOptions.roomId))
+    .innerJoin(projects, eq(projects.id, rooms.projectId))
+    .where(eq(roomOptions.id, optionId));
+  return r?.t ?? null;
+}
