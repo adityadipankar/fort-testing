@@ -118,6 +118,7 @@ function MapSnapshot({ design }: { design: RoomDesign }) {
         addPort={noop}
         freeSlot={noop}
         addObject={noop}
+        rename={noop}
         onLayout={noop}
       />
     </div>

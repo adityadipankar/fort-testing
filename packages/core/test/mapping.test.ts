@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addAreaObject,
+  addMapArea,
   moveObjectToArea,
   removeArea,
   generateBom,
@@ -97,6 +98,20 @@ describe("signal flow mapping ops", () => {
     expect(addAreaObject(d, area.id, "ptz_camera", "ob_x").object.ports).toEqual([]);
     const floor = d.areas.find((a) => a.kind === "floor")!;
     expect(addAreaObject(d, floor.id, "power_duplex", "ob_y").object.mount).toBe("floor");
+  });
+
+  it("drops new objects and areas with numbered default names", () => {
+    const d = sampleDesign();
+    const area = d.areas[0]!;
+    const one = addAreaObject(d, area.id, "ptz_camera", "ob_a");
+    const two = addAreaObject(one.design, area.id, "ptz_camera", "ob_b");
+    expect(two.object.name).toMatch(/^PTZ camera \d+$/i);
+    expect(two.object.name).not.toBe(one.object.name);
+    const added = addMapArea(d, "wall", "ar_new");
+    expect(added.area).toMatchObject({ id: "ar_new", kind: "wall", notes: "" });
+    expect(added.area.name).toMatch(/^Wall \d+$/);
+    expect(d.areas.map((a) => a.name.toLowerCase())).not.toContain(added.area.name.toLowerCase());
+    expect(added.design.areas).toHaveLength(d.areas.length + 1);
   });
 
   it("moves objects out of an area into the room and back", () => {
