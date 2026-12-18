@@ -1,15 +1,19 @@
-import { ApiError, type ItemKind, type MyFiles, type OptionSummary, type ProjectTree, type Room, type RoomSummary } from "@signal/client";
+import { ApiError, type ItemKind, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary } from "@signal/client";
 import { formatMoney } from "@signal/core";
-import { sketchSvg } from "@signal/report";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { api, newId } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
+import { BrandMark, OrgName } from "../ui/Brand";
+import { SelectCard, useCardSelection } from "../ui/SelectCard";
+import { useCardMenu, type CardTarget } from "../ui/CardMenu";
+import { ContextMenu } from "../ui/ContextMenu";
+import { toast } from "../ui/Toast";
 import { EditableName } from "../ui/EditableName";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
-import { CardFoot, KindTile, type FileKind } from "../ui/KindTile";
+import { CardFoot, type FileKind } from "../ui/KindTile";
 import { Popover, type Anchor } from "../ui/Popover";
 import { ago } from "./HomePage";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
@@ -26,7 +30,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const [tree, setTree] = useState<ProjectTree | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [roomFilter, setRoomFilter] = useState<string | null>(null);
-  const [sel, setSel] = useState<Sel>(null);
+  const [sel, setSel] = useCardSelection<NonNullable<Sel>>();
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -34,7 +38,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       setTree(await api.project(projectId));
       setError(null);
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 404 ? "This project doesn't exist." : "Couldn't reach the server.");
+      setError(e instanceof ApiError && e.status === 404 ? (e.message.includes("Trash") ? e.message : "This project doesn't exist.") : "Couldn't reach the server.");
     }
   }, [projectId]);
   useEffect(() => {
@@ -66,8 +70,6 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   });
 
   const rooms = useMemo(() => (tree?.rooms ?? []).filter((r) => !roomFilter || r.id === roomFilter), [tree, roomFilter]);
-  const selRoom = tree?.rooms.find((r) => r.id === sel?.roomId) ?? null;
-  const selOption = sel?.kind === "option" ? selRoom?.options.find((o) => o.id === sel.optionId) ?? null : null;
 
   const renameRoom = async (room: RoomSummary, name: string) => {
     const setName = (n: string) => setTree((t) => t && { ...t, rooms: t.rooms.map((r) => (r.id === room.id ? { ...r, name: n } : r)) });
@@ -79,6 +81,60 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       window.alert("Couldn't rename the room. Check the connection and try again.");
     }
   };
+
+  const renameSketch = async (room: RoomSummary, sketchName: string) => {
+    const set = (n: string) => setTree((t) => t && { ...t, rooms: t.rooms.map((r) => (r.id === room.id ? { ...r, sketchName: n } : r)) });
+    set(sketchName);
+    try {
+      await api.renameSketch(room.id, sketchName);
+    } catch {
+      set(room.sketchName);
+      window.alert("Couldn't rename the sketch. Check the connection and try again.");
+    }
+  };
+
+  const renameOption = async (option: OptionSummary, name: string) => {
+    const set = (n: string) =>
+      setTree((t) => t && { ...t, rooms: t.rooms.map((r) => ({ ...r, options: r.options.map((o) => (o.id === option.id ? { ...o, name: n } : o)) })) });
+    set(name);
+    try {
+      await api.renameOption(option.id, name);
+    } catch {
+      set(option.name);
+      window.alert("Couldn't rename the flowmap. Check the connection and try again.");
+    }
+  };
+
+  // Right-click menu on the cards. Rename from the menu opens the name's text box on the card.
+  const menu = useCardMenu(() => void load());
+  const [renaming, setRenaming] = useState<{ key: string; n: number } | null>(null);
+  const editKey = (key: string) => (renaming?.key === key ? renaming.n : 0);
+  const target = (kind: "survey" | "option", id: string, name: string, path: string, extra: Partial<CardTarget> = {}): CardTarget => {
+    const s = star(kind, id);
+    return { kind, id, name, path, starred: s.starred, onStar: s.onChange, onRename: () => setRenaming({ key: `${kind}:${id}`, n: (renaming?.n ?? 0) + 1 }), ...extra };
+  };
+
+  // The room heading's own menu: a room (with its sketch and flowmaps) is copied or trashed as one.
+  const [roomMenu, setRoomMenu] = useState<{ at: { x: number; y: number }; room: RoomSummary } | null>(null);
+  const closeRoomMenu = useCallback(() => setRoomMenu(null), []);
+  const duplicateRoom = (room: RoomSummary) =>
+    api.duplicate("survey", room.id).then(
+      () => (toast(`Duplicated "${room.name}"`), void load()),
+      () => toast("Couldn't duplicate the room. Check the connection and try again."),
+    );
+  const trashRoom = (room: RoomSummary) =>
+    api.moveToTrash("survey", room.id).then(
+      () => {
+        const n = room.options.length;
+        toast(`"${room.name}" moved to Trash with its sketch${n ? ` and ${n} flowmap${n === 1 ? "" : "s"}` : ""}`, {
+          label: "Undo",
+          run: () => api.restore("survey", room.id).then(() => void load()),
+        });
+        if (roomFilter === room.id) setRoomFilter(null);
+        void load();
+      },
+      () => toast("Couldn't move the room to the Trash. Check the connection and try again."),
+    );
 
   // New Flowmap in the header: for the room in view or selected, else pick one.
   const [pickRoom, setPickRoom] = useState<Anchor | null>(null);
@@ -131,8 +187,18 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   if (!tree) return <div className="empty page">Loading project…</div>;
 
   return (
-    <div className="gallery">
-      <aside className="side">
+    <div className="home gallery">
+      {/* The dashboard's frame: the same brand header, the same height, the same divider across both panes. */}
+      <aside className="side home-side">
+        <div className="side-brand">
+          <a className="side-brand-link grow" title="All projects" {...linkProps("/projects")}>
+            <span className="brand-box" aria-label="RiggStudio" role="img">
+              <BrandMark size={28} />
+            </span>
+            <OrgName />
+          </a>
+          <AccountMenu />
+        </div>
         <div className="side-label eyebrow side-label-first">Project</div>
         <div className="side-title">
           <div className="row gap-sm">
@@ -159,12 +225,12 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       <main className="main">
         <div className="main-head">
           <HistoryArrows fallback="/projects" />
-          <h1 className="text-h4 grow">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
+          <h1 className="text-h4 grow ellipsis">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
           <button className="btn" disabled={busy} onClick={() => void newRoom(false)}>
             <Icon name="plus" /> New Room
           </button>
           <button className="btn" disabled={busy} onClick={() => void newRoom(true)} title="A new room, straight into drawing its sketch">
-            <Icon name="pencil" /> New Sketch
+            <Icon name="sketch" /> New Sketch
           </button>
           <button className="btn" disabled={busy || !tree.rooms.length} onClick={headerFlowmap} title={tree.rooms.length ? undefined : "Add a room first"}>
             <Icon name="flow" /> New Flowmap
@@ -172,14 +238,13 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           <button className="icon-btn" title="Refresh" onClick={() => void load()}>
             <Icon name="history" />
           </button>
-          <AccountMenu />
         </div>
         {rooms.length === 0 && <div className="empty">No rooms yet. Add one with New Room or New Sketch, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
         {rooms.map((room) => (
           <section key={room.id} id={`room-${room.id}`} className="room">
-            <div className="room-head">
-              <strong className="room-name grow" title="Double-click to rename">
-                <EditableName value={room.name} readOnly={false} onRename={(name) => void renameRoom(room, name)} />
+            <div className="room-head" onContextMenu={(e) => (e.preventDefault(), setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
+              <strong className="room-name grow" title="Double-click to rename. Right-click for more.">
+                <EditableName value={room.name} readOnly={false} onRename={(name) => void renameRoom(room, name)} editKey={editKey(`room:${room.id}`)} />
                 {room.code && <span className="faint mono w-regular">{room.code}</span>}
               </strong>
             </div>
@@ -189,13 +254,18 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 onSelect={() => setSel({ kind: "survey", roomId: room.id })}
                 onOpen={() => navigate(`/rooms/${room.id}/survey`)}
                 kind="survey"
-                name="Sketch"
+                name={room.sketchName || "Sketch"}
+                onRename={(n) => void renameSketch(room, n)}
+                editKey={editKey(`survey:${room.id}`)}
+                onMenu={(e) =>
+                  menu.open(e, target("survey", room.id, room.sketchName || "Sketch", `/rooms/${room.id}/survey`))
+                }
                 star={star("survey", room.id)}
                 project={tree.name}
                 edited={room.updatedAt}
-                detail={`${room.objectCount} objects`}
+                detail={sketchDetail(room)}
               >
-                <SurveyThumb roomId={room.id} stamp={room.updatedAt} title={room.name} sub={[room.code, "Sketch"].filter(Boolean).join(" · ")} sheet="SV-01" />
+                <SurveyThumb roomId={room.id} stamp={room.updatedAt} title={room.name} />
               </SheetCard>
               {room.options.map((o, i) => (
                 <SheetCard
@@ -205,21 +275,18 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   onOpen={() => navigate(`/options/${o.id}`)}
                   kind="flowmap"
                   name={o.name}
+                  onRename={(n) => void renameOption(o, n)}
+                  editKey={editKey(`option:${o.id}`)}
+                  onMenu={(e) => menu.open(e, target("option", o.id, o.name, `/options/${o.id}`))}
                   star={star("option", o.id)}
                   project={tree.name}
                   edited={o.updatedAt}
-                  detail={`${o.connectionCount} connections${o.grandTotal ? ` · ${formatMoney(o.grandTotal)}` : ""}`}
+                  detail={flowmapDetail(o)}
+                  bom={`/options/${o.id}/bom`}
                 >
-                  <FlowThumb optionId={o.id} version={o.version} title={room.name} sub={[room.code, "Signal flow"].filter(Boolean).join(" · ")} sheet={`SF-${String(i + 1).padStart(2, "0")}`} />
+                  <FlowThumb optionId={o.id} version={o.version} title={room.name} />
                 </SheetCard>
               ))}
-              <button type="button" className="sheet-new" disabled={busy} onClick={() => void newFlowmap(room)}>
-                <span className="sheet-new-box">
-                  <Icon name="plus" />
-                  New flowmap
-                  <span className="sheet-meta muted w-regular">{room.options.length ? "Another option from the sketch" : "Map signals for this room"}</span>
-                </span>
-              </button>
             </div>
           </section>
         ))}
@@ -240,12 +307,20 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           </div>
         </Popover>
       )}
-
-      <aside className="info">
-        {!selRoom && <div className="empty">Select a sketch or a flowmap to see its details.</div>}
-        {selRoom && sel?.kind === "survey" && <SurveyInfo room={selRoom} onNew={() => void newFlowmap(selRoom)} />}
-        {selRoom && selOption && <OptionInfo room={selRoom} option={selOption} />}
-      </aside>
+      {menu.element}
+      {roomMenu && (
+        <ContextMenu
+          at={roomMenu.at}
+          label="Room actions"
+          onClose={closeRoomMenu}
+          items={[
+            { label: "Rename", onSelect: () => setRenaming({ key: `room:${roomMenu.room.id}`, n: (renaming?.n ?? 0) + 1 }) },
+            { label: "Duplicate room", onSelect: () => void duplicateRoom(roomMenu.room) },
+            "separator",
+            { label: "Move room to Trash", danger: true, onSelect: () => void trashRoom(roomMenu.room) },
+          ]}
+        />
+      )}
     </div>
   );
 }
@@ -260,6 +335,10 @@ function SheetCard({
   project,
   edited,
   detail,
+  bom,
+  onRename,
+  editKey,
+  onMenu,
   star,
   children,
 }: {
@@ -270,102 +349,53 @@ function SheetCard({
   name: string;
   project: string;
   edited: string;
-  /** Counts shown on hover. */
+  /** Status and counts, shown in the card's hover tooltip. */
   detail: string;
+  /** A flowmap's bill of materials, as a tool beside the star. */
+  bom?: string;
+  /** Makes the name editable in place (double-click it). */
+  onRename?: (name: string) => void;
+  /** Bumped by the menu's Rename to open the name's text box. */
+  editKey?: number;
+  onMenu?: (e: MouseEvent | { clientX: number; clientY: number }) => void;
   star: { what: string; starred: boolean; onChange: (on: boolean) => void };
   children: ReactNode;
 }) {
   return (
     <div className="project-card">
-      <div
-        className={`sheet-card ${selected ? "sel" : ""}`}
-        title={detail}
-        role="button"
-        tabIndex={0}
-        aria-pressed={selected}
-        onClick={onSelect}
-        onDoubleClick={onOpen}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (onOpen ?? onSelect)();
-          if (e.key === " ") (e.preventDefault(), onSelect());
-        }}
-      >
+      <SelectCard selected={selected} onSelect={onSelect} onOpen={onOpen} onMenu={onMenu} title={detail}>
         <div className="sheet">{children}</div>
-        <CardFoot kind={kind} name={name} sub={`${project} · Edited ${ago(edited)}`} />
-      </div>
+        <CardFoot kind={kind} name={onRename ? <EditableName value={name} readOnly={false} onRename={onRename} editKey={editKey} /> : name} sub={`${project} · Edited ${ago(edited)}`} />
+      </SelectCard>
       <div className="cover-tools">
+        {bom && (
+          <a className="star-btn" title="Bill of materials" aria-label="Open the bill of materials" {...linkProps(bom)} onDoubleClick={(e) => e.stopPropagation()}>
+            <Icon name="bom" size="sm" />
+          </a>
+        )}
         <StarButton {...star} />
       </div>
     </div>
   );
 }
 
-function SurveyInfo({ room, onNew }: { room: RoomSummary; onNew: () => void }) {
-  const [full, setFull] = useState<Room | null>(null);
-  const [loadedId, setLoadedId] = useState<string | null>(null);
-  if (loadedId !== room.id) {
-    setLoadedId(room.id);
-    setFull(null);
-  }
-  useEffect(() => {
-    let live = true;
-    api.room(room.id).then((r) => live && setFull(r), () => {});
-    return () => {
-      live = false;
-    };
-  }, [room.id]);
-  const svg = useMemo(() => (full ? sketchSvg(full.survey, { width: 260, height: 170 }) : ""), [full]);
-  return (
-    <>
-      <div className="row">
-        <KindTile kind="survey" />
-        <strong>Sketch</strong>
-      </div>
-      <div className="info-sub">{room.name}</div>
-      <div className="preview" dangerouslySetInnerHTML={{ __html: svg }} />
-      <div className="mt-md">
-        <div className="kv"><span>Status</span><span>{SURVEY_LABEL[room.surveyStatus]}</span></div>
-        <div className="kv"><span>Surveyed by</span><span>{room.surveyedBy || "—"}</span></div>
-        <div className="kv"><span>Areas</span><span>{room.areaCount}</span></div>
-        <div className="kv"><span>Objects</span><span>{room.objectCount}</span></div>
-        <div className="kv"><span>Submitted</span><span>{room.surveySubmittedAt ? when(room.surveySubmittedAt) : "Not yet"}</span></div>
-      </div>
-      <div className="grow" />
-      <div className="col gap-sm">
-        <a className="btn primary" {...linkProps(`/rooms/${room.id}/survey`)}>
-          <Icon name="pencil" /> Open sketch
-        </a>
-        <button className="btn" onClick={onNew}>
-          <Icon name="plus" /> New flowmap from this sketch
-        </button>
-      </div>
-    </>
-  );
+/** A sketch card's tooltip: status, who surveyed it, counts and when it was submitted. */
+function sketchDetail(room: RoomSummary): string {
+  return [
+    [SURVEY_LABEL[room.surveyStatus], room.surveyedBy].filter(Boolean).join(" · "),
+    `${plural(room.areaCount, "area")} · ${plural(room.objectCount, "object")}`,
+    room.surveySubmittedAt ? `Submitted ${when(room.surveySubmittedAt)}` : "Not submitted yet",
+  ].join("\n");
 }
 
-function OptionInfo({ room, option: o }: { room: RoomSummary; option: OptionSummary }) {
-  return (
-    <>
-      <div className="row">
-        <KindTile kind="flowmap" />
-        <strong>{o.name}</strong>
-      </div>
-      <div className="info-sub">{room.name}</div>
-      <div className="kv"><span>Status</span><span className={`status ${o.status}`}>{STATUS_LABEL[o.status]}</span></div>
-      <div className="kv"><span>Objects</span><span>{o.objectCount}</span></div>
-      <div className="kv"><span>Connections</span><span>{o.connectionCount}</span></div>
-      <div className="kv"><span>BOM total</span><span className="mono">{o.grandTotal ? formatMoney(o.grandTotal) : "—"}</span></div>
-      <div className="kv"><span>Version</span><span>{o.version}</span></div>
-      <div className="kv"><span>Updated</span><span>{when(o.updatedAt)}</span></div>
-      <div className="grow" />
-      <div className="col gap-sm">
-        <a className="btn primary" {...linkProps(`/options/${o.id}`)}>
-          <Icon name="flow" /> {o.status === "approved" ? "View flowmap" : "Open flowmap"}
-        </a>
-        <a className="btn" {...linkProps(`/options/${o.id}/bom`)}>
-          <KindTile kind="bom" size="xs" /> Bill of materials
-        </a>
-      </div>
-    </>
-  );
+/** A flowmap card's tooltip: status and version, counts, BOM total and when it was updated. */
+function flowmapDetail(o: OptionSummary): string {
+  return [
+    `${STATUS_LABEL[o.status]} · Version ${o.version}`,
+    `${plural(o.objectCount, "object")} · ${plural(o.connectionCount, "connection")}`,
+    `BOM total ${o.grandTotal ? formatMoney(o.grandTotal) : "—"}`,
+    `Updated ${when(o.updatedAt)}`,
+  ].join("\n");
 }
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

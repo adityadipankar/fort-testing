@@ -1,4 +1,4 @@
-import type { Money, PriceUnit, Product, ProductCategory, RoomDesign } from "./model";
+import { ProductCategory, type Money, type PriceUnit, type Product, type RoomDesign } from "./model";
 import type { ProductLookup } from "./ops";
 
 export interface BomLine {
@@ -197,4 +197,51 @@ export function bomToCsv(bom: Bom): string {
   if (bom.grandTotal)
     rows.push(["Grand total", "", "", "", "", "", "", (bom.grandTotal.amount / 100).toFixed(2), bom.grandTotal.currency, ""]);
   return rows.map((r) => r.map(esc).join(",")).join("\n") + "\n";
+}
+
+/** Plural headings for BOM lines grouped by kind of product. */
+export const CATEGORY_LABEL: Record<ProductCategory, string> = {
+  display: "Displays",
+  projector: "Projectors",
+  screen: "Screens",
+  camera: "Cameras",
+  microphone: "Microphones",
+  speaker: "Speakers",
+  dsp: "Audio processing",
+  switcher: "Switching",
+  extender: "Extenders",
+  network: "Networking",
+  wireless_ap: "Wireless",
+  control: "Control",
+  floor_box: "Floor and table boxes",
+  connectivity: "Connectivity",
+  rack: "Racks",
+  mount: "Mounts",
+  cable: "Cabling",
+  accessory: "Accessories",
+};
+
+/**
+ * The same BOM with each product on one line, whatever area or rack it sits
+ * in: quantities, totals and references added up. Grouped by kind of product
+ * (in catalog order), for ordering from suppliers rather than reading by area.
+ */
+export function bomByProduct(lines: BomLine[]): { category: ProductCategory; label: string; lines: BomLine[] }[] {
+  const merged = new Map<string, BomLine>();
+  for (const l of lines) {
+    const m = merged.get(l.productId);
+    if (!m) merged.set(l.productId, { ...l, key: l.productId, location: "", refs: [...l.refs], sourceIds: [...l.sourceIds] });
+    else {
+      m.quantity = Math.round((m.quantity + l.quantity) * 10) / 10;
+      m.total = { ...m.total, amount: m.total.amount + l.total.amount };
+      m.refs.push(...l.refs);
+      m.sourceIds.push(...l.sourceIds);
+    }
+  }
+  const order = ProductCategory.options;
+  const groups = new Map<ProductCategory, BomLine[]>();
+  for (const l of merged.values()) groups.set(l.category, [...(groups.get(l.category) ?? []), l]);
+  return [...groups.entries()]
+    .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+    .map(([category, ls]) => ({ category, label: CATEGORY_LABEL[category], lines: ls.sort((a, b) => a.name.localeCompare(b.name)) }));
 }

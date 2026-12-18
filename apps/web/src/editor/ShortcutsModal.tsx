@@ -20,7 +20,7 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
   return (
     <div ref={ref} className="modal-scrim" onMouseDown={onClose}>
       <div className="modal shortcuts-modal" role="dialog" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="row mb-md">
+        <div className="modal-head">
           <strong className="grow">Keyboard shortcuts</strong>
           <button className="icon-btn" onClick={onClose} title="Close (Esc)">
             <Icon name="close" />

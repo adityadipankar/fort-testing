@@ -43,6 +43,27 @@
       "when": 1797597435364,
       "tag": "0005_user_items",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797617490026,
+      "tag": "0006_room_sketch_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797618452025,
+      "tag": "0007_trash",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797620249835,
+      "tag": "0008_sketch_revisions",
+      "breakpoints": true
     }
   ]
 }

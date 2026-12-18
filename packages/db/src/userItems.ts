@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { OptionStatus, SurveyStatus } from "@signal/core";
 import type { Db } from "./client";
 import { projects, roomOptions, rooms, userItems, type UserItemKind } from "./schema";
@@ -46,6 +46,11 @@ export async function markOpened(db: Db, userId: string, kind: UserItemKind, ite
     .onConflictDoUpdate({ target: [userItems.userId, userItems.kind, userItems.itemId], set: { openedAt: at } });
 }
 
+/** Take a project or file off this person's Recent list (their star stays). */
+export async function clearOpened(db: Db, userId: string, kind: UserItemKind, itemId: string): Promise<void> {
+  await db.update(userItems).set({ openedAt: null }).where(key(userId, kind, itemId));
+}
+
 /** Star or unstar a project or file for one person. */
 export async function setStarred(db: Db, userId: string, kind: UserItemKind, itemId: string, starred: boolean): Promise<void> {
   if (!starred) {
@@ -81,7 +86,7 @@ export async function listMyFiles(db: Db, userId: string, teamId: string): Promi
       .from(roomOptions)
       .innerJoin(rooms, eq(rooms.id, roomOptions.roomId))
       .innerJoin(projects, eq(projects.id, rooms.projectId))
-      .where(and(inArray(roomOptions.id, optionIds), eq(projects.teamId, teamId)));
+      .where(and(inArray(roomOptions.id, optionIds), eq(projects.teamId, teamId), isNull(roomOptions.deletedAt), isNull(rooms.deletedAt), isNull(projects.deletedAt)));
     for (const { o, r, p } of rows) {
       const m = mark("option", o.id);
       files.push({ kind: "option", id: o.id, name: o.name, projectId: p.id, projectName: p.name, roomId: r.id, roomName: r.name, roomCode: r.code, version: o.version, status: o.status, editedAt: o.updatedAt, openedAt: m.openedAt, starred: !!m.starredAt });
@@ -89,20 +94,20 @@ export async function listMyFiles(db: Db, userId: string, teamId: string): Promi
   }
   if (roomIds.length) {
     const rows = await db
-      .select({ r: { id: rooms.id, name: rooms.name, code: rooms.code, version: rooms.surveyVersion, status: rooms.surveyStatus, updatedAt: rooms.updatedAt }, p: { id: projects.id, name: projects.name } })
+      .select({ r: { id: rooms.id, name: rooms.name, code: rooms.code, sketchName: rooms.sketchName, version: rooms.surveyVersion, status: rooms.surveyStatus, updatedAt: rooms.updatedAt }, p: { id: projects.id, name: projects.name } })
       .from(rooms)
       .innerJoin(projects, eq(projects.id, rooms.projectId))
-      .where(and(inArray(rooms.id, roomIds), eq(projects.teamId, teamId)));
+      .where(and(inArray(rooms.id, roomIds), eq(projects.teamId, teamId), isNull(rooms.deletedAt), isNull(projects.deletedAt)));
     for (const { r, p } of rows) {
       const m = mark("survey", r.id);
-      files.push({ kind: "survey", id: r.id, name: "Sketch", projectId: p.id, projectName: p.name, roomId: r.id, roomName: r.name, roomCode: r.code, version: r.version, status: r.status, editedAt: r.updatedAt, openedAt: m.openedAt, starred: !!m.starredAt });
+      files.push({ kind: "survey", id: r.id, name: r.sketchName || "Sketch", projectId: p.id, projectName: p.name, roomId: r.id, roomName: r.name, roomCode: r.code, version: r.version, status: r.status, editedAt: r.updatedAt, openedAt: m.openedAt, starred: !!m.starredAt });
     }
   }
   const time = (d: Date | null) => d?.getTime() ?? 0;
   const starredAt = (f: MyFile) => time(mark(f.kind, f.id).starredAt);
 
   const teamProjects = projectIds.length
-    ? new Set((await db.select({ id: projects.id }).from(projects).where(and(inArray(projects.id, projectIds), eq(projects.teamId, teamId)))).map((p) => p.id))
+    ? new Set((await db.select({ id: projects.id }).from(projects).where(and(inArray(projects.id, projectIds), eq(projects.teamId, teamId), isNull(projects.deletedAt)))).map((p) => p.id))
     : new Set<string>();
   const starredProjects = marks
     .filter((m) => m.kind === "project" && m.starredAt && teamProjects.has(m.itemId))

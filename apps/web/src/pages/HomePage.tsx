@@ -1,14 +1,20 @@
-import type { MyFile, MyFiles, Project, ProjectSummary } from "@signal/client";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { MyFile, MyFiles, Project, ProjectSummary, TrashItem } from "@signal/client";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useExitAnimation } from "../ui/useExitAnimation";
 import { api, ApiError } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { AccountMenu } from "../ui/AccountMenu";
-import { BrandMark } from "../ui/Brand";
+import { BrandMark, OrgName } from "../ui/Brand";
+import { SelectCard, useCardSelection } from "../ui/SelectCard";
+import { useCardMenu, type CardTarget } from "../ui/CardMenu";
+import { ContextMenu } from "../ui/ContextMenu";
+import { EditableName } from "../ui/EditableName";
+import { toast } from "../ui/Toast";
 import { Icon, type IconName } from "../ui/Icon";
-import { CardFoot } from "../ui/KindTile";
+import { CardFoot, KindTile } from "../ui/KindTile";
 import { StarButton } from "../ui/StarButton";
-import { FlowThumb, ProjectCoverThumb, SurveyThumb } from "../ui/Thumbs";
+import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { DashboardSearch, SearchResultsView } from "./Search";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -25,13 +31,14 @@ export function ago(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-export type HomeView = "recent" | "projects" | "favorites" | "search";
+export type HomeView = "recent" | "projects" | "favorites" | "search" | "trash";
 
 const VIEWS: { view: HomeView; path: string; label: string; icon: IconName }[] = [
   { view: "recent", path: "/", label: "Recent", icon: "clock" },
   { view: "projects", path: "/projects", label: "Projects", icon: "folder" },
+  { view: "trash", path: "/trash", label: "Trash", icon: "trash" },
 ];
-const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", favorites: "Favorites", search: "Search" };
+const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", favorites: "Favorites", search: "Search", trash: "Trash" };
 
 /** Where a starred file opens. */
 const filePath = (f: MyFile) => (f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`);
@@ -45,12 +52,17 @@ export function HomePage({ view }: { view: HomeView }) {
   const [files, setFiles] = useState<MyFiles | null>(null);
   const [error, setError] = useState(false);
   const [creating, setCreating] = useState(false);
+  // One click selects a card, a double-click opens it (as on the project page).
+  const [sel, setSel] = useCardSelection<string>();
   const [uploads, setUploads] = useState(false);
-  useEffect(() => {
+  const reload = useCallback(() => {
     api.projects().then(setProjects, () => setError(true));
     api.myFiles().then(setFiles, () => setError(true));
-    api.providers().then((p) => setUploads(!!p.uploads));
   }, []);
+  useEffect(() => {
+    reload();
+    api.providers().then((p) => setUploads(!!p.uploads));
+  }, [reload]);
   useEffect(() => setCreating(false), [view]);
   const replace = (next: ProjectSummary) => setProjects((ps) => ps && ps.map((p) => (p.id === next.id ? next : p)));
 
@@ -73,6 +85,44 @@ export function HomePage({ view }: { view: HomeView }) {
     api.star("project", id, starred).catch(() => apply(!starred));
   };
 
+  // Right-click menu on the cards; Rename from it opens the name's text box on the card.
+  const menu = useCardMenu(reload);
+  const [renaming, setRenaming] = useState<{ key: string; n: number } | null>(null);
+  const editKey = (key: string) => (renaming?.key === key ? renaming.n : 0);
+  const startRename = (key: string) => setRenaming((r) => ({ key, n: (r?.n ?? 0) + 1 }));
+  const renameProject = (p: ProjectSummary, name: string) => {
+    const set = (n: string) => setProjects((ps) => ps && ps.map((x) => (x.id === p.id ? { ...x, name: n } : x)));
+    set(name);
+    api.renameProject(p.id, name).catch(() => (set(p.name), toast("Couldn't rename the project. Check the connection and try again.")));
+  };
+  const renameFile = (f: MyFile, name: string) => {
+    const set = (n: string) =>
+      setFiles((cur) => {
+        if (!cur) return cur;
+        const fix = (x: MyFile) => (x.kind === f.kind && x.id === f.id ? { ...x, name: n } : x);
+        return { ...cur, recent: cur.recent.map(fix), favorites: cur.favorites.map(fix) };
+      });
+    set(name);
+    (f.kind === "survey" ? api.renameSketch(f.id, name) : api.renameOption(f.id, name)).catch(() => (set(f.name), toast("Couldn't rename it. Check the connection and try again.")));
+  };
+  const fileCard: FileCardProps = {
+    sel,
+    setSel,
+    editKey: (f) => editKey(`${f.kind}:${f.id}`),
+    onRename: renameFile,
+    onMenu: (e, f) =>
+      menu.open(e, {
+        kind: f.kind,
+        id: f.id,
+        name: f.name,
+        path: filePath(f),
+        starred: f.starred,
+        onStar: (on) => starFile(f, on),
+        onRename: () => startRename(`${f.kind}:${f.id}`),
+        inRecent: view === "recent",
+      }),
+  };
+
   const loading = (!projects || !files) && !error;
   const noProjects = projects?.length === 0;
   const starred = new Set(files?.starredProjects ?? []);
@@ -80,20 +130,38 @@ export function HomePage({ view }: { view: HomeView }) {
   const q = view === "search" ? (query.get("q") ?? "") : "";
   const title = view === "search" && q.trim() ? `Results for “${q.trim()}”` : TITLES[view];
   const starredList = (files?.starredProjects ?? []).map((id) => projects?.find((p) => p.id === id)).filter((p): p is ProjectSummary => !!p);
-  const showNew = view === "projects" && projects && !noProjects && !creating;
+  const showNew = view === "projects" && projects && !noProjects;
 
   const projectGrid = (list: ProjectSummary[]) => (
     <div className="sheets project-sheets">
       {list.map((p) => (
         <div key={p.id} className="project-card">
-          <a className="sheet-card" title={`${plural(p.roomCount, "room")} · ${plural(p.optionCount, "flowmap")}`} {...linkProps(`/projects/${p.id}`)}>
-            <div className="sheet">
-              {p.coverImageUrl ? <img className="cover-img" src={p.coverImageUrl} alt="" /> : <ProjectCoverThumb cover={p.cover} name={p.name} />}
+          {/* No drawing preview: the project's tile, then its name a size up, then client and edit time. */}
+          <SelectCard
+            className="project-tile-card"
+            title={`${plural(p.roomCount, "room")} · ${plural(p.optionCount, "flowmap")}`}
+            selected={sel === `project:${p.id}`}
+            onSelect={() => setSel(`project:${p.id}`)}
+            onOpen={() => navigate(`/projects/${p.id}`)}
+            onMenu={(e) =>
+              menu.open(e, {
+                kind: "project",
+                id: p.id,
+                name: p.name,
+                path: `/projects/${p.id}`,
+                starred: starred.has(p.id),
+                onStar: (on) => starProject(p.id, on),
+                onRename: () => startRename(`project:${p.id}`),
+              } satisfies CardTarget)
+            }
+          >
+            <KindTile kind="project" size="lg" />
+            <div className="project-tile-name ellipsis">
+              <EditableName value={p.name} readOnly={false} onRename={(n) => renameProject(p, n)} editKey={editKey(`project:${p.id}`)} />
             </div>
-            <CardFoot kind="project" name={p.name} sub={`${[p.client || p.site, `Edited ${ago(p.editedAt)}`].filter(Boolean).join(" · ")}`} />
-          </a>
+            <div className="card-foot-sub">{[p.client || p.site, `Edited ${ago(p.editedAt)}`].filter(Boolean).join(" · ")}</div>
+          </SelectCard>
           <div className="cover-tools">
-            {uploads && <CoverTools project={p} onChange={replace} />}
             <StarButton starred={starred.has(p.id)} what="project" onChange={(on) => starProject(p.id, on)} />
           </div>
         </div>
@@ -105,10 +173,10 @@ export function HomePage({ view }: { view: HomeView }) {
     <div className="home">
       <aside className="side home-side">
         <div className="side-brand">
-          <span className="brand-box">
+          <span className="brand-box" role="img" aria-label="RiggStudio" title="RiggStudio">
             <BrandMark size={28} />
           </span>
-          <span className="w-semibold grow">RiggStudio</span>
+          <OrgName />
           <AccountMenu />
         </div>
         <DashboardSearch initial={q} />
@@ -141,7 +209,7 @@ export function HomePage({ view }: { view: HomeView }) {
         )}
         {projects && files && !noProjects && view === "recent" &&
           (files.recent.length ? (
-            <FileGrid files={files.recent} onStar={starFile} />
+            <FileGrid files={files.recent} onStar={starFile} card={fileCard} />
           ) : (
             <div className="home-empty">
               <span className="tile lg sketch">
@@ -155,13 +223,15 @@ export function HomePage({ view }: { view: HomeView }) {
           ))}
         {projects && files && !noProjects && view === "projects" && (
           <>
-            {creating && <NewProject first={false} onCancel={() => setCreating(false)} onSample={(p) => navigate(`/projects/${p.id}`)} />}
             {projectGrid(projects)}
+            {creating && <NewProjectModal onClose={() => setCreating(false)} />}
           </>
         )}
         {projects && files && !noProjects && view === "favorites" && (
-          <Favorites projects={starredList} files={files.favorites} projectGrid={projectGrid} onStar={starFile} />
+          <Favorites projects={starredList} files={files.favorites} projectGrid={projectGrid} onStar={starFile} card={fileCard} />
         )}
+        {view === "trash" && <TrashView onChanged={reload} />}
+        {menu.element}
       </main>
     </div>
   );
@@ -188,7 +258,7 @@ function SideFavorites({ projects, files, on }: { projects: ProjectSummary[]; fi
         ))}
         {(files ?? []).map((f) => (
           <a key={`${f.kind}:${f.id}`} className="nav-item fav-item" title={`${f.projectName} · ${f.roomName} · ${f.kind === "survey" ? "Sketch" : f.name}`} {...linkProps(filePath(f))}>
-            <Icon name={f.kind === "survey" ? "pencil" : "flow"} />
+            <Icon name={f.kind === "survey" ? "sketch" : "flow"} />
             <span className="ellipsis grow">{f.kind === "survey" ? f.roomName : f.name}</span>
             <span className="faint text-caption fav-sub ellipsis">{f.kind === "survey" ? "Survey" : f.roomName}</span>
           </a>
@@ -203,11 +273,13 @@ function Favorites({
   files,
   projectGrid,
   onStar,
+  card,
 }: {
   projects: ProjectSummary[];
   files: MyFile[];
   projectGrid: (list: ProjectSummary[]) => ReactNode;
   onStar: (f: MyFile, starred: boolean) => void;
+  card: FileCardProps;
 }) {
   if (!projects.length && !files.length)
     return (
@@ -230,31 +302,121 @@ function Favorites({
       {files.length > 0 && (
         <section className="home-section">
           <h2 className="home-section-title eyebrow">Files</h2>
-          <FileGrid files={files} onStar={onStar} />
+          <FileGrid files={files} onStar={onStar} card={card} />
         </section>
       )}
     </>
   );
 }
 
-/** Surveys and flowmaps as drawing sheets; a click opens one. */
-function FileGrid({ files, onStar }: { files: MyFile[]; onStar: (f: MyFile, starred: boolean) => void }) {
+/**
+ * The Trash: projects, sketches and flowmaps someone moved there, newest
+ * first. Restore puts one back; after 30 days it's deleted for good.
+ */
+function TrashView({ onChanged }: { onChanged: () => void }) {
+  const [items, setItems] = useState<TrashItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; item: TrashItem } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const load = useCallback(() => api.trash().then(setItems, () => setFailed(true)), []);
+  useEffect(() => void load(), [load]);
+  const restore = (t: TrashItem) =>
+    api.restore(t.kind, t.id).then(
+      () => {
+        toast(`"${t.name}" restored`);
+        void load();
+        onChanged();
+      },
+      () => toast("Couldn't restore it. Check the connection and try again."),
+    );
+
+  if (failed) return <div className="gaps">Couldn't load the Trash. Refresh to try again.</div>;
+  if (!items) return <div className="empty">Loading…</div>;
+  if (!items.length)
+    return (
+      <div className="home-empty">
+        <span className="tile lg sketch">
+          <Icon name="trash" />
+        </span>
+        <strong>The Trash is empty</strong>
+        <p className="muted">Projects, rooms and flowmaps you move to the Trash stay here for 30 days, then they're deleted for good. Right-click a card or a room's name to move it here.</p>
+      </div>
+    );
+  const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000));
+  return (
+    <>
+      <p className="muted trash-note">Items are deleted for good 30 days after they were moved here. Restore one to put it back where it was.</p>
+      <div className="trash-list" role="list">
+        {items.map((t) => {
+          const where =
+            t.kind === "project"
+              ? "Project"
+              : t.kind === "survey"
+                ? [t.projectName, `Room, with its sketch${t.flowmapCount ? ` and ${plural(t.flowmapCount, "flowmap")}` : ""}`].join(" · ")
+                : [t.projectName, t.roomName].filter(Boolean).join(" · ");
+          const left = daysLeft(t.purgeAt);
+          return (
+            <div
+              key={`${t.kind}:${t.id}`}
+              className="trash-row"
+              role="listitem"
+              onContextMenu={(e) => (e.preventDefault(), setMenu({ at: { x: e.clientX, y: e.clientY }, item: t }))}
+            >
+              <KindTile kind={t.kind === "option" ? "flowmap" : t.kind === "survey" ? "room" : t.kind} />
+              <div className="trash-text">
+                <div className="card-foot-name ellipsis">{t.name}</div>
+                <div className="card-foot-sub">{where}</div>
+              </div>
+              <div className="trash-when faint text-caption">
+                Deleted {ago(t.deletedAt)} · {left === 0 ? "deleted for good today" : `${plural(left, "day")} left`}
+              </div>
+              <button type="button" className="btn" onClick={() => void restore(t)}>
+                <Icon name="undo" size="sm" /> Restore
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {menu && <ContextMenu at={menu.at} label="Trash actions" items={[{ label: "Restore", onSelect: () => void restore(menu.item) }]} onClose={closeMenu} />}
+    </>
+  );
+}
+
+/** What a file card needs from the page: the selection, renaming and the right-click menu. */
+type FileCardProps = {
+  sel: string | null;
+  setSel: (v: string) => void;
+  editKey: (f: MyFile) => number;
+  onRename: (f: MyFile, name: string) => void;
+  onMenu: (e: MouseEvent | { clientX: number; clientY: number }, f: MyFile) => void;
+};
+
+/** Surveys and flowmaps as drawing sheets; a click selects one, a double-click opens it. */
+function FileGrid({ files, onStar, card }: { files: MyFile[]; onStar: (f: MyFile, starred: boolean) => void; card: FileCardProps }) {
+  const { sel, setSel } = card;
   return (
     <div className="sheets file-sheets">
       {files.map((f) => {
-        const sub = [f.roomCode, f.kind === "survey" ? "Sketch" : "Signal flow"].filter(Boolean).join(" · ");
         return (
           <div key={`${f.kind}:${f.id}`} className="project-card">
-            <a className="sheet-card" {...linkProps(f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`)}>
+            <SelectCard
+              selected={sel === `${f.kind}:${f.id}`}
+              onSelect={() => setSel(`${f.kind}:${f.id}`)}
+              onOpen={() => navigate(filePath(f))}
+              onMenu={(e) => card.onMenu(e, f)}
+            >
               <div className="sheet">
                 {f.kind === "survey" ? (
-                  <SurveyThumb roomId={f.id} stamp={f.editedAt} title={f.roomName} sub={sub} sheet="SV-01" />
+                  <SurveyThumb roomId={f.id} stamp={f.editedAt} title={f.roomName} />
                 ) : (
-                  <FlowThumb optionId={f.id} version={f.version} title={f.roomName} sub={sub} sheet="SF" />
+                  <FlowThumb optionId={f.id} version={f.version} title={f.roomName} />
                 )}
               </div>
-              <CardFoot kind={f.kind === "survey" ? "survey" : "flowmap"} name={f.name} sub={`${f.projectName} · Edited ${ago(f.editedAt)}`} />
-            </a>
+              <CardFoot
+                kind={f.kind === "survey" ? "survey" : "flowmap"}
+                name={<EditableName value={f.name} readOnly={false} onRename={(n) => card.onRename(f, n)} editKey={card.editKey(f)} />}
+                sub={`${f.projectName} · ${f.roomName} · Edited ${ago(f.editedAt)}`} />
+            </SelectCard>
             <div className="cover-tools">
               <StarButton starred={f.starred} what={f.kind === "survey" ? "survey" : "flowmap"} onChange={(on) => onStar(f, on)} />
             </div>
@@ -344,9 +506,32 @@ function CoverTools({ project, onChange }: { project: ProjectSummary; onChange: 
   );
 }
 
+/** "New project" from the page header: the same form, in a modal over the dashboard. Esc or a click outside closes it. */
+function NewProjectModal({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitAnimation(ref);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div ref={ref} className="modal-scrim" onMouseDown={onClose}>
+      <div className="modal new-project-modal" role="dialog" aria-modal="true" aria-labelledby="new-project-title" onMouseDown={(e) => e.stopPropagation()}>
+        <NewProject first={false} onCancel={onClose} onSample={() => {}} />
+      </div>
+    </div>
+  );
+}
+
 /**
  * Create a project. For a team with no projects yet this is the whole page:
  * a short welcome, the form, and a way to look around the sample first.
+ * Otherwise it is the body of the New project modal.
  */
 function NewProject({ first, onCancel, onSample }: { first: boolean; onCancel?: () => void; onSample: (p: Project) => void }) {
   const [form, setForm] = useState({ name: "", client: "", site: "" });
@@ -379,15 +564,26 @@ function NewProject({ first, onCancel, onSample }: { first: boolean; onCancel?: 
   };
 
   return (
-    <section className={`new-project${first ? " first" : ""}`} aria-labelledby="new-project-title">
+    <section className={first ? "new-project first" : "new-project-body"} aria-labelledby="new-project-title">
       {first && (
         <span className="tile lg sketch new-project-icon">
           <Icon name="folder" />
         </span>
       )}
-      <h2 id="new-project-title" className="text-h4">
-        {first ? "Start your first project" : "New project"}
-      </h2>
+      {first ? (
+        <h2 id="new-project-title" className="text-h4">
+          Start your first project
+        </h2>
+      ) : (
+        <div className="modal-head">
+          <h2 id="new-project-title" className="text-h4 grow">
+            New project
+          </h2>
+          <button type="button" className="icon-btn" onClick={onCancel} disabled={!!busy} title="Close (Esc)" aria-label="Close">
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
       {first && (
         <p className="muted new-project-sub">
           A project is one job or site. Create it here, then survey its rooms on site with the Rigg Survey app and map them in RiggStudio.

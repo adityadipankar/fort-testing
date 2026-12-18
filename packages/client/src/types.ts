@@ -14,7 +14,7 @@ export interface Project {
 
 /** The picture on a project card: its latest flowmap, else its latest survey. */
 export type ProjectCover =
-  | { kind: "flow"; optionId: string; version: number; roomName: string; roomCode: string; optionName: string; sheet: string }
+  | { kind: "flow"; optionId: string; version: number; roomName: string; roomCode: string; optionName: string }
   | { kind: "survey"; roomId: string; stamp: string; roomName: string; roomCode: string };
 
 /** A project as listed: with counts, its last edit and its cover. */
@@ -86,19 +86,61 @@ export interface SearchResults {
 /** Things a person can star or that show in Recent. "survey" is keyed by room id. */
 export type ItemKind = "project" | "survey" | "option";
 
+/** Something in the team's Trash, deleted for good at purgeAt. */
+export interface TrashItem {
+  kind: ItemKind;
+  id: string;
+  name: string;
+  projectId: string;
+  projectName: string;
+  roomName: string | null;
+  /** For a sketch: how many flowmaps went with its room. */
+  flowmapCount: number;
+  deletedAt: string;
+  purgeAt: string;
+}
+
 export interface RoomMeta {
   id: string;
   projectId: string;
   name: string;
   code: string;
+  /** The sketch's name, e.g. "FHR Sketch 01". */
+  sketchName: string;
   description: string;
   surveyVersion: number;
   surveyStatus: SurveyStatus;
   surveyedBy: string;
   assignedTo: string;
   surveySubmittedAt: string | null;
+  /** The latest submitted sketch version (v1, v2…); 0 while it was never submitted. */
+  sketchRev: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A submitted sketch version, frozen as it was submitted. */
+export interface SketchRevision {
+  rev: number;
+  survey: RoomDesign;
+  submittedBy: string;
+  submittedAt: string;
+}
+
+/**
+ * The site a flowmap was designed from: the sketch version it is based on,
+ * and the latest one if the survey has changed since.
+ */
+export interface OptionSite {
+  roomId: string;
+  roomName: string;
+  sketchName: string;
+  basedOnRev: number | null;
+  latestRev: number;
+  base: SketchRevision | null;
+  latest: SketchRevision | null;
+  /** The sketch as it is now, for a flowmap from a sketch that was never submitted. */
+  draft: RoomDesign | null;
 }
 
 export interface Room extends RoomMeta {
@@ -115,6 +157,8 @@ export interface OptionSummary {
   connectionCount: number;
   grandTotal: Money | null;
   updatedAt: string;
+  /** The sketch version it was based on (null: started from a sketch never submitted). */
+  basedOnRev: number | null;
 }
 
 export interface Option extends Omit<OptionSummary, "objectCount" | "connectionCount" | "grandTotal"> {

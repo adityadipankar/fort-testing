@@ -15,6 +15,7 @@ import {
   formatMoney,
   getObjectType,
   generateBom,
+  bomByProduct,
   bomToCsv,
   copySelection,
   pasteClip,
@@ -39,7 +40,6 @@ import {
   commentThreads,
   moveCommentPin,
 } from "@signal/core";
-import { sketchSvg } from "@signal/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
@@ -48,6 +48,8 @@ import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
+import { SitePanel } from "../editor/SitePanel";
+import type { OptionSite } from "@signal/client";
 import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { hint, modKey } from "../editor/shortcuts";
@@ -100,10 +102,20 @@ function readPanels(): Panels {
   }
 }
 
-export type EditorView = "sketch" | "map" | "bom";
+export type EditorView = "map" | "bom";
 
-export function OptionPage({ optionId, view }: { optionId: string; view: EditorView }) {
+export function OptionPage({ optionId, view, site = false }: { optionId: string; view: EditorView; site?: boolean }) {
   const ed = useEditor(optionId);
+  // The Site panel: the sketch this flowmap is based on, for reference. Opened by the Site button or /options/:id/sketch.
+  const [siteOpen, setSiteOpen] = useState(site);
+  useEffect(() => setSiteOpen((o) => o || site), [site]);
+  const [siteInfo, setSiteInfo] = useState<OptionSite | null>(null);
+  useEffect(() => void api.optionSite(optionId).then(setSiteInfo, () => {}), [optionId]);
+  const siteOutdated = !!siteInfo && siteInfo.latestRev > (siteInfo.basedOnRev ?? 0);
+  const toggleSite = () => {
+    if (view !== "map") return (setSiteOpen(true), navigate(`/options/${optionId}`));
+    setSiteOpen((o) => !o);
+  };
   // Feeds Recent on the dashboard.
   useEffect(() => void api.opened("option", optionId).catch(() => {}), [optionId]);
   const [selection, setSelection] = useState<Selection>(null);
@@ -401,8 +413,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: EditorV
 
   function onMapKey(e: KeyboardEvent) {
     if (!design || e.defaultPrevented || isTyping(e.target)) return;
-    // The site sketch tab is read-only: map shortcuts would act on a map that isn't shown.
-    if (view === "sketch" || popup || helpOpen) return;
+    if (popup || helpOpen) return;
     const mod = modKey(e);
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
     const key = e.key.toLowerCase();
@@ -516,9 +527,9 @@ export function OptionPage({ optionId, view }: { optionId: string; view: EditorV
 
   return (
     <div className="shell">
-      <TopBar editor={ed} view={view} followId={followed?.id ?? null} onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))} />
+      <TopBar editor={ed} view={view} followId={followed?.id ?? null} onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))} siteOpen={siteOpen && view === "map"} siteOutdated={siteOutdated} onSite={toggleSite} />
       {view === "map" ? (
-        <div className={`workspace${panels.layers ? "" : " no-left"}${panels.props ? "" : " no-right"}`}>
+        <div className={`workspace${panels.layers ? "" : " no-left"}${siteOpen ? " with-site" : panels.props ? "" : " no-right"}`}>
           {panels.layers && (
             <LayersPanel
               design={design}
@@ -608,7 +619,9 @@ export function OptionPage({ optionId, view }: { optionId: string; view: EditorV
               onReopen={() => void ed.setStatus("bom_review")}
             />
           </div>
-          {panels.props && (
+          {siteOpen ? (
+            <SitePanel optionId={optionId} onClose={() => setSiteOpen(false)} onSite={setSiteInfo} />
+          ) : panels.props && (
             <PropertiesPanel
               design={design}
               catalog={catalog}
@@ -628,10 +641,8 @@ export function OptionPage({ optionId, view }: { optionId: string; view: EditorV
             />
           )}
         </div>
-      ) : view === "bom" ? (
-        <BomView editor={ed} design={design} />
       ) : (
-        <SketchView editor={ed} design={design} />
+        <BomView editor={ed} design={design} />
       )}
 
       {popup?.kind === "product" &&
@@ -761,18 +772,24 @@ export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, 
   return rackFreeBelow(design, rackId, topU, lookup, bay);
 }
 
-const VIEW_PATH: Record<EditorView, string> = { sketch: "/sketch", map: "", bom: "/bom" };
+const VIEW_PATH: Record<EditorView, string> = { map: "", bom: "/bom" };
 
 function TopBar({
   editor: ed,
   view,
   followId,
   onFollow,
+  siteOpen,
+  siteOutdated,
+  onSite,
 }: {
   editor: Editor;
   view: EditorView;
   followId: string | null;
   onFollow: (peerId: string) => void;
+  siteOpen: boolean;
+  siteOutdated: boolean;
+  onSite: () => void;
 }) {
   const option = ed.option!;
   const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
@@ -797,9 +814,6 @@ function TopBar({
       </nav>
       <div className="grow" />
       <div className="seg">
-        <a className={view === "sketch" ? "on" : ""} {...linkProps(`/options/${option.id}/sketch`)} title="Sketch">
-          <Icon name="pencil" /> Sketch
-        </a>
         <a className={view === "map" ? "on" : ""} {...linkProps(`/options/${option.id}`)}>
           <Icon name="flow" /> Flowmap
         </a>
@@ -807,6 +821,16 @@ function TopBar({
           <Icon name="bom" /> BOM
         </a>
       </div>
+      <button
+        type="button"
+        className={`btn site-btn${siteOpen ? " on" : ""}`}
+        onClick={onSite}
+        aria-pressed={siteOpen}
+        title={siteOutdated ? "The survey has a newer sketch version. Open the site sketch to see what changed." : "Show the site sketch this flowmap is based on"}
+      >
+        <Icon name="sketch" /> Site
+        {siteOutdated && <span className="site-dot" aria-label="Survey updated" />}
+      </button>
       <div className="grow" />
       <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
       <LiveBadge status={ed.liveStatus} />
@@ -1200,46 +1224,17 @@ function RackDevicePicker({
   );
 }
 
-/** The Site sketch tab: the room's survey drawing, read-only, with a way into the survey editor. */
-function SketchView({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
-  const svg = useMemo(() => sketchSvg(design, { width: 960, height: 620 }), [design]);
-  const room = ed.room;
-  return (
-    <div className="bom sketch-view">
-      <div className="bom-head">
-        <div className="grow">
-          <h1 className="text-h3">Sketch</h1>
-          <div className="muted mt-xs">{room?.name ?? "Room"}</div>
-        </div>
-        {room && (
-          <a className="btn" {...linkProps(`/rooms/${room.id}/survey`)} title="Open the survey for this room">
-            <Icon name="pencil" /> Edit sketch
-          </a>
-        )}
-      </div>
-      {design.sketch.shapes.length === 0 ? (
-        <div className="empty mt-md">No sketch was drawn for this room.</div>
-      ) : (
-        <div className="preview sketch-preview mt-md" dangerouslySetInnerHTML={{ __html: svg }} />
-      )}
-      <div className="legend">
-        {design.areas.map((a) => (
-          <span key={a.id}>
-            <Icon name="area" size="xs" /> {a.name} · {design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id).length} objects
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
   const bom = useMemo(() => generateBom(design, ed.lookup), [design, ed.lookup]);
+  // By area: where each thing goes (the sketch's areas, then racks and cabling). By product: one line per product, for ordering.
+  const [grouping, setGroupingState] = useState<"area" | "product">(() => (localStorage.getItem(BOM_GROUP_KEY) === "product" ? "product" : "area"));
+  const setGrouping = (g: "area" | "product") => (setGroupingState(g), localStorage.setItem(BOM_GROUP_KEY, g));
   const groups = useMemo(() => {
+    if (grouping === "product") return bomByProduct(bom.lines).map((g) => [g.label, g.lines] as const);
     const m = new Map<string, typeof bom.lines>();
     for (const l of bom.lines) m.set(l.location, [...(m.get(l.location) ?? []), l]);
     return [...m.entries()];
-  }, [bom]);
+  }, [bom, grouping]);
   const option = ed.option!;
   const download = () => {
     const blob = new Blob([bomToCsv(bom)], { type: "text/csv;charset=utf-8" });
@@ -1258,6 +1253,14 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           <div className="muted mt-xs">
             {ed.room?.name} · {option.name} · {bom.lines.length} lines
           </div>
+        </div>
+        <div className="seg" role="group" aria-label="Group the BOM">
+          <button className={grouping === "area" ? "on" : ""} aria-pressed={grouping === "area"} onClick={() => setGrouping("area")} title="Lines grouped by the sketch's areas, then racks and cabling">
+            By area
+          </button>
+          <button className={grouping === "product" ? "on" : ""} aria-pressed={grouping === "product"} onClick={() => setGrouping("product")} title="Each product on one line, wherever it's used">
+            By product
+          </button>
         </div>
         <button className="btn" onClick={download}>
           <Icon name="download" /> Export CSV
@@ -1317,6 +1320,8 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
     </div>
   );
 }
+
+const BOM_GROUP_KEY = "rigg.bom.group";
 
 const GAP_TEXT: Record<string, string> = {
   object_without_product: "no product chosen",

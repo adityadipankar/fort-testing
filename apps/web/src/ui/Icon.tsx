@@ -39,7 +39,6 @@ import {
   Eye,
   FlowArrow,
   Folder,
-  Graph,
   Hand,
   HardDrives,
   LinkSimple,
@@ -50,10 +49,12 @@ import {
   PencilSimple,
   PlugsConnected,
   Plus,
+  Scribble,
   SelectionPlus,
   Star,
   Table,
   Trash,
+  TreeStructure,
   Warning,
   X,
   type Icon as PhosphorIcon,
@@ -66,9 +67,12 @@ import { size } from "@signal/tokens";
  * and live in TechIcon.
  */
 const ICONS = {
-  flow: Graph,
+  /** A flowmap: a source branching out to devices. */
+  flow: TreeStructure,
   bom: Table,
   pencil: PencilSimple,
+  /** A sketch: a freehand line. */
+  sketch: Scribble,
   search: MagnifyingGlass,
   plus: Plus,
   close: X,

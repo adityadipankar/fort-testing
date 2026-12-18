@@ -45,17 +45,18 @@ function shapePath(s: Shape, map: (p: Point) => Point, t: Tone, hatch: string): 
     const cc = map(c);
     const r = Math.hypot(map(e).x - cc.x, map(e).y - cc.y);
     const under = t.floor === "none" ? "" : `<circle cx="${cc.x}" cy="${cc.y}" r="${r}" fill="${t.floor}"/>`;
-    return `${under}<circle cx="${cc.x}" cy="${cc.y}" r="${r}" fill="url(#${hatch})" stroke="${t.ink}" stroke-width="${t.line}"/>`;
+    return `${under}<circle class="sv-shape" cx="${cc.x}" cy="${cc.y}" r="${r}" fill="url(#${hatch})" stroke="${t.ink}" stroke-width="${t.line}"/>`;
   }
   const pts = shapeVertices(s).map(map);
   const closed = isClosedShape(s);
   const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") + (closed ? " Z" : "");
   const under = closed && t.floor !== "none" ? `<path d="${d}" fill="${t.floor}"/>` : "";
-  return `${under}<path d="${d}" fill="${closed ? `url(#${hatch})` : "none"}" stroke="${t.ink}" stroke-width="${t.line}"/>`;
+  return `${under}<path class="sv-shape" d="${d}" fill="${closed ? `url(#${hatch})` : "none"}" stroke="${t.ink}" stroke-width="${t.line}"/>`;
 }
 
 /**
  * Plan view of a survey as an SVG string (for the PDF report).
+ * Each part carries an `sv-*` class, so the web app can restyle it with the canvas's theme tokens.
  * When `areaId` is given only that area's shape and objects are drawn.
  */
 export function sketchSvg(
@@ -97,15 +98,15 @@ export function sketchSvg(
 
   const parts: string[] = [];
   parts.push(
-    `<defs><pattern id="${hatch}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="${t.hatch}" stroke-width="1"/></pattern></defs>`,
+    `<defs><pattern id="${hatch}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sv-hatch" x1="0" y1="0" x2="0" y2="6" stroke="${t.hatch}" stroke-width="1"/></pattern></defs>`,
   );
   for (const s of shapes) parts.push(shapePath(s, map, t, hatch));
   for (const f of design.sketch.fixtures.filter((f) => inArea(f.position))) {
     const p = map(f.position);
     parts.push(
       f.kind === "door"
-        ? `<path d="M${p.x},${p.y} h12 a12,12 0 0,1 -12,12" fill="none" stroke="${t.marker}" stroke-dasharray="2 2" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`
-        : `<rect x="${p.x - 9}" y="${p.y - 3}" width="18" height="6" fill="${t.paper}" stroke="${t.marker}" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`,
+        ? `<path class="sv-door" d="M${p.x},${p.y} h12 a12,12 0 0,1 -12,12" fill="none" stroke="${t.marker}" stroke-dasharray="2 2" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`
+        : `<rect class="sv-window" x="${p.x - 9}" y="${p.y - 3}" width="18" height="6" fill="${t.paper}" stroke="${t.marker}" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`,
     );
   }
   for (const o of objects) {
@@ -113,10 +114,12 @@ export function sketchSvg(
     const label = esc(getObjectType(o.objectType)?.refPrefix ?? o.ref.split("-")[0] ?? "");
     const square = o.mount === "floor";
     parts.push(
+      `<g class="sv-obj" data-id="${esc(o.id)}">`,
       square
-        ? `<rect x="${p.x - 8}" y="${p.y - 8}" width="16" height="16" fill="${t.fill}" stroke="${t.marker}"/>`
-        : `<circle cx="${p.x}" cy="${p.y}" r="8" fill="${t.fill}" stroke="${t.marker}"/>`,
-      `<text x="${p.x}" y="${p.y + 2.5}" font-size="6.5" text-anchor="middle" font-family="${MONO}" fill="${t.marker}">${label}</text>`,
+        ? `<rect class="sv-object" x="${p.x - 8}" y="${p.y - 8}" width="16" height="16" fill="${t.fill}" stroke="${t.marker}"/>`
+        : `<circle class="sv-object" cx="${p.x}" cy="${p.y}" r="8" fill="${t.fill}" stroke="${t.marker}"/>`,
+      `<text class="sv-label" x="${p.x}" y="${p.y + 2.5}" font-size="6.5" text-anchor="middle" font-family="${MONO}" fill="${t.marker}">${label}</text>`,
+      `</g>`,
     );
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${parts.join("")}</svg>`;

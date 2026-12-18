@@ -5,3 +5,4 @@ export * from "./seed";
 export * as schema from "./schema";
 export * from "./userItems";
 export * from "./search";
+export * from "./trash";

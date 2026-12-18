@@ -191,6 +191,8 @@ export const projects = pgTable(
     description: text("description").notNull().default(""),
     /** Storage key of an uploaded cover image; null shows the latest flowmap instead. */
     coverImage: text("cover_image"),
+    /** When it went to the Trash (null when it isn't there). Purged for good 30 days later. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("projects_team_idx").on(t.teamId)],
@@ -205,6 +207,8 @@ export const rooms = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(), // "Conference Room 4.02"
     code: text("code").notNull().default(""), // "CR-402"
+    /** The room's sketch, named from the project's initials and a serial: "FHR Sketch 01". Editable. */
+    sketchName: text("sketch_name").notNull().default(""),
     description: text("description").notNull().default(""),
     /** The site survey drawn on mobile: sketch, areas, objects and media. */
     survey: jsonb("survey").$type<RoomDesign>().notNull(),
@@ -216,9 +220,32 @@ export const rooms = pgTable(
     surveyedBy: text("surveyed_by").notNull().default(""),
     assignedTo: text("assigned_to").notNull().default(""),
     surveySubmittedAt: timestamp("survey_submitted_at", { withTimezone: true }),
+    /** The latest submitted sketch version (v1, v2…), 0 while the sketch has never been submitted. */
+    sketchRev: integer("sketch_rev").notNull().default(0),
+    /** When it went to the Trash (null when it isn't there). Purged for good 30 days later. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("rooms_project_idx").on(t.projectId)],
+);
+
+/**
+ * A submitted version of a room's sketch, frozen as it was submitted. Each
+ * Submit that changed the sketch adds the next one (v1, v2…); flowmaps record
+ * the version they were based on, and never change when a newer one arrives.
+ */
+export const sketchRevisions = pgTable(
+  "sketch_revisions",
+  {
+    roomId: text("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    rev: integer("rev").notNull(),
+    survey: jsonb("survey").$type<RoomDesign>().notNull(),
+    submittedBy: text("submitted_by").notNull().default(""),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.roomId, t.rev] })],
 );
 
 /**
@@ -237,6 +264,10 @@ export const roomOptions = pgTable(
     status: text("status").$type<OptionStatus>().notNull().default("mapping"),
     version: integer("version").notNull().default(1),
     design: jsonb("design").$type<RoomDesign>().notNull(),
+    /** The sketch version this flowmap started from (null: from a sketch that was never submitted). */
+    basedOnRev: integer("based_on_rev"),
+    /** When it went to the Trash (null when it isn't there). Purged for good 30 days later. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("room_options_room_idx").on(t.roomId)],
