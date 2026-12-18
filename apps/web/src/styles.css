@@ -277,16 +277,18 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .cables g { pointer-events: auto; cursor: pointer; }
 /* Cables: Figma "Cable" vectors and "Cable Label" (8520:6860). Neutral at rest; brand green when selected or on the selected object. */
 .cables path { fill: none; pointer-events: stroke; cursor: pointer; }
-.cables path.wire { stroke: var(--map-cable-rest); stroke-width: 1; transition: stroke var(--motion-fast); }
-.cables path.wire.active { stroke: var(--map-cable); }
-.cables path.wire.sel { stroke-width: 2; }
-.cables path.wire.nocable { stroke: var(--map-cable-missing); stroke-dasharray: 4 3; }
+/* Cable status: solid yellow while it still needs a cable, length or fix; green once fully defined. */
+.cables g { transition: opacity var(--motion-fast); }
+.cables path.wire { stroke: var(--map-cable-missing); stroke-width: 1.5; transition: stroke var(--motion-fast), stroke-width var(--motion-fast); }
+.cables path.wire.done { stroke: var(--map-cable-done); }
+.cables path.wire.active { stroke-width: 2; }
+.cables path.wire.sel { stroke-width: 2.5; }
+.cables path.wire.dim, .cable-label-bg.dim { opacity: 0.45; }
 .cables path.hit { stroke: transparent; stroke-width: 10; }
-.cables g:hover path.wire:not(.active):not(.nocable) { stroke: var(--icon-default); }
+.cables g:hover path.wire { stroke-width: 2; opacity: 1; }
 .cable-label { font-family: var(--font-mono); font-size: var(--text-mono-micro-size); font-weight: var(--weight-medium); letter-spacing: var(--tracking-micro); fill: var(--map-cable-label); pointer-events: none; }
-.cable-label-bg { fill: var(--map-cable-label-bg); transition: fill var(--motion-fast); }
-.cable-label-bg.active { fill: var(--map-cable-label-active-bg); }
-.cable-label-bg.nocable { fill: var(--map-cable-missing); }
+.cable-label-bg { fill: var(--map-cable-missing); transition: fill var(--motion-fast); }
+.cable-label-bg.done { fill: var(--map-cable-label-active-bg); }
 
 /* ----------------------------------------------------------------- Rack */
 /* Equipment rack: Figma "Equipment Rack" (8519:5705) and "Rack Slot". */
