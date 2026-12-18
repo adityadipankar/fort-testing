@@ -27,14 +27,14 @@ export function PasswordMeter({ check, id }: { check: PasswordCheck; id: string 
   );
 }
 
-/** A compact form in the middle of the page, over a faint flowmap canvas. */
+/** A compact form in the middle of the page, over a plain dotted canvas. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="auth">
       <AuthBackdrop />
       <main className="auth-main">
         <div className="auth-panel">
-          <BrandMark size={40} />
+          <BrandMark size={52} rounded />
           {children}
         </div>
         <footer className="auth-legal">
