@@ -13,6 +13,8 @@ import {
   connect,
   disconnect,
   freeRuns,
+  moveRackDevice,
+  rackSpanFree,
   productLookup,
   productsFor,
   removeObject,
@@ -65,6 +67,32 @@ describe("signal flow mapping ops", () => {
     expect(object.ports).toHaveLength(6);
     expect(validateDesign(design, lookup).filter((i) => i.code.startsWith("rack_"))).toEqual([]);
     expect(freeRuns(design, "rk_01", lookup).reduce((s, r) => s + r.size, 0)).toBe(18 - 5);
+  });
+
+  it("moves a rack device to any span of free units, in the same rack or another", () => {
+    const d = sampleDesign();
+    const dev = d.objects.find((o) => o.placement.kind === "rack" && (lookup(o.productId ?? "")?.rackUnits ?? 1) === 2)!;
+    const height = 2;
+    const at = (x: typeof d) => x.objects.find((o) => o.id === dev.id)!.placement;
+    // Down to the bottom of the rack: top at U2 puts it on U1-2.
+    const moved = moveRackDevice(d, dev.id, "rk_01", 2, lookup);
+    expect(at(moved)).toEqual({ kind: "rack", rackId: "rk_01", startU: 1 });
+    expect(validateDesign(moved, lookup).filter((i) => i.code.startsWith("rack_"))).toEqual([]);
+    // Not over another device, not past either end of the rack.
+    const taken = d.objects.find((o) => o.id !== dev.id && o.placement.kind === "rack")!;
+    const takenTop = (taken.placement as { startU: number }).startU;
+    expect(moveRackDevice(d, dev.id, "rk_01", takenTop, lookup)).toBe(d);
+    expect(moveRackDevice(d, dev.id, "rk_01", 1, lookup)).toBe(d);
+    expect(moveRackDevice(d, dev.id, "rk_01", 19, lookup)).toBe(d);
+    // Overlapping its own current units is fine: shift up or down by one.
+    const start = (dev.placement as { startU: number }).startU;
+    expect(rackSpanFree(d, "rk_01", start + height - 1, height, lookup, dev.id)).toBe(true);
+    // Into another rack.
+    const two = addRack(d, { id: "rk_02", name: "Credenza", sizeU: 6 });
+    expect(at(moveRackDevice(two, dev.id, "rk_02", 6, lookup))).toEqual({ kind: "rack", rackId: "rk_02", startU: 5 });
+    // A new 1U device fits on any single free unit.
+    expect(rackSpanFree(d, "rk_01", 1, 1, lookup)).toBe(true);
+    expect(rackSpanFree(d, "rk_01", takenTop, 1, lookup)).toBe(false);
   });
 
   it("removes objects and racks with their connections", () => {

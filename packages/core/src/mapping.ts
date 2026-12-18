@@ -195,6 +195,39 @@ export function freeRuns(design: RoomDesign, rackId: string, lookup: ProductLook
   return runs;
 }
 
+/**
+ * Whether `objectId` (or a new device `height` U tall when objectId is null) fits
+ * in `rackId` with its top at `topU`: inside the rack and over free units only
+ * (the units the device itself already holds count as free).
+ */
+export function rackSpanFree(
+  design: RoomDesign,
+  rackId: string,
+  topU: number,
+  height: number,
+  lookup: ProductLookup,
+  objectId: string | null = null,
+): boolean {
+  const rack = design.racks.find((r) => r.id === rackId);
+  if (!rack || topU > rack.sizeU || topU - height + 1 < 1) return false;
+  const { slots } = rackUsage(design, rackId, lookup);
+  return slots.every((s) => s.u > topU || s.u < topU - height + 1 || !s.objectId || s.objectId === objectId);
+}
+
+/**
+ * Move a rack-mounted device so its top sits at `topU` of `rackId` (the same
+ * rack or another). Returns the design unchanged when it doesn't fit there.
+ */
+export function moveRackDevice(design: RoomDesign, objectId: string, rackId: string, topU: number, lookup: ProductLookup): RoomDesign {
+  const o = design.objects.find((x) => x.id === objectId);
+  if (!o || o.placement.kind !== "rack") return design;
+  const height = (o.productId && lookup(o.productId)?.rackUnits) || 1;
+  if (!rackSpanFree(design, rackId, topU, height, lookup, objectId)) return design;
+  const startU = topU - height + 1;
+  if (o.placement.rackId === rackId && o.placement.startU === startU) return design;
+  return { ...design, objects: design.objects.map((x) => (x.id === objectId ? { ...x, placement: { kind: "rack", rackId, startU } } : x)) };
+}
+
 /** Mount a new device of `objectType` in a rack with its top at `topU`. */
 export function addRackDevice(
   design: RoomDesign,
