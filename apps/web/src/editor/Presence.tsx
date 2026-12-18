@@ -1,5 +1,23 @@
 import { initials } from "../pages/TeamPage";
-import type { Peer } from "./live";
+import type { LiveStatus, Peer } from "./live";
+
+const STATUS: Record<Exclude<LiveStatus, "off">, { label: string; tip: string }> = {
+  live: { label: "Live", tip: "Connected: teammates on this map see your cursor and changes as you work" },
+  connecting: { label: "Connecting…", tip: "Joining this map's live session" },
+  retrying: { label: "Reconnecting…", tip: "Lost the live connection. Your changes still save; trying to reconnect" },
+};
+
+/** Whether this tab is in the map's live session (hidden where the server has none). */
+export function LiveBadge({ status }: { status: LiveStatus }) {
+  if (status === "off") return null;
+  const s = STATUS[status];
+  return (
+    <span className={`live-badge ${status}`} title={s.tip}>
+      <span className="live-dot" aria-hidden />
+      {s.label}
+    </span>
+  );
+}
 
 /** Avatars of the teammates who have this map open, in their cursor colours (most recent first, up to 4). */
 export function Presence({ peers }: { peers: Peer[] }) {

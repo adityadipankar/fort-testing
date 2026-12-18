@@ -53,7 +53,7 @@ import { hint, modKey } from "../editor/shortcuts";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
-import { Presence } from "../editor/Presence";
+import { LiveBadge, Presence } from "../editor/Presence";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
@@ -705,6 +705,7 @@ function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | 
       </button>
       <div className="grow" />
       <Presence peers={ed.peers} />
+      <LiveBadge status={ed.liveStatus} />
       <span className={`text-caption ${ed.saveState === "error" ? "tone-error" : "faint"}`}>
         {SAVE_LABEL[ed.saveState]}
       </span>

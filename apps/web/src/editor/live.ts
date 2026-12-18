@@ -18,7 +18,11 @@ export type ServerMessage =
   | { type: "peer"; id: string; cursor: Peer["cursor"]; selection: Peer["selection"] }
   | { type: "saved"; version: number; design: unknown; status?: string; by: string | null };
 
+/** connecting: joining; live: in the room; retrying: lost, trying again; off: this server has no live rooms. */
+export type LiveStatus = "connecting" | "live" | "retrying" | "off";
+
 export interface LiveHandlers {
+  onStatus?: (s: LiveStatus) => void;
   /** The room's people changed (joined, left, moved, selected). */
   onPeers: (peers: Peer[]) => void;
   /** Someone saved a new version (or changed the status). */
@@ -59,18 +63,21 @@ export class LiveRoom {
 
   private async connect() {
     if (this.closed || this.unsupported) return;
+    this.h.onStatus?.(this.retry ? "retrying" : "connecting");
     let url: string;
     try {
       const { ticket, url: base } = await api.liveTicket(this.optionId);
       if (!ticket) {
         // This server has no live rooms (e.g. the serverless demo): plain saves only.
         this.unsupported = true;
+        this.h.onStatus?.("off");
         return;
       }
       const apiBase = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/+$/, "");
       const local = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${apiBase}/live`;
       url = `${base ?? import.meta.env.VITE_LIVE_URL ?? local}?ticket=${encodeURIComponent(ticket)}`;
-    } catch {
+    } catch (e) {
+      console.warn("Live editing: couldn't get a ticket", e);
       return this.again();
     }
     if (this.closed) return;
@@ -85,6 +92,7 @@ export class LiveRoom {
       }
       if (m.type === "welcome") {
         this.retry = 0;
+        this.h.onStatus?.("live");
         this.id = m.id;
         this.peers = new Map(m.peers.map((p) => [p.id, p]));
         this.emit();
@@ -104,8 +112,9 @@ export class LiveRoom {
         this.h.onSaved(m);
       }
     };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       if (this.ws !== ws) return;
+      if (!this.closed) console.warn(`Live editing: connection to ${url.split("?")[0]} closed (${e.code})`);
       this.ws = null;
       this.id = null;
       this.peers.clear();
@@ -116,6 +125,7 @@ export class LiveRoom {
 
   private again() {
     if (this.closed) return;
+    this.h.onStatus?.("retrying");
     const wait = Math.min(15_000, 1000 * 2 ** this.retry++);
     this.timer = setTimeout(() => void this.connect(), wait);
   }

@@ -11,7 +11,7 @@ import {
 } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import { LiveRoom, type Peer, type ServerMessage } from "./live";
+import { LiveRoom, type LiveStatus, type Peer, type ServerMessage } from "./live";
 
 export type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error";
 
@@ -62,6 +62,7 @@ export function useEditor(optionId: string) {
   const incoming = useRef<Extract<ServerMessage, { type: "saved" }> | null>(null);
   const live = useRef<LiveRoom | null>(null);
   const [peers, setPeers] = useState<Peer[]>([]);
+  const [liveStatus, setLiveStatus] = useState<LiveStatus>("connecting");
 
   const flash = useCallback((m: string) => {
     setMessage(m);
@@ -174,6 +175,7 @@ export function useEditor(optionId: string) {
     if (!loaded) return;
     const room = new LiveRoom(optionId, {
       onPeers: setPeers,
+      onStatus: setLiveStatus,
       onSaved: (m) => receive.current(m),
       // After a reconnect, fetch the latest copy in case saves were missed.
       onConnected: () => {
@@ -299,6 +301,7 @@ export function useEditor(optionId: string) {
     reload: load,
     /** Teammates with this map open (live rooms only). */
     peers,
+    liveStatus,
     share,
   };
 }
