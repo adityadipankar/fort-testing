@@ -32,10 +32,14 @@ describe("auth", () => {
     expect((await get("/projects", "not-a-token")).status).toBe(401);
   });
 
-  it("signs up with a new team, which gets the sample project", async () => {
+  it("signs up with a new, empty team that can add the sample project", async () => {
     const a = await signUp("owner@acme.test", { teamName: "Acme AV" });
     expect(a.session.team.name).toBe("Acme AV");
     expect(a.session.role).toBe("owner");
+    expect(await (await get("/projects", a.token)).json()).toEqual([]);
+    const sample = await post("/sample-project", {}, a.token);
+    expect(sample.status).toBe(201);
+    expect((await sample.json()).name).toBe("Frankfurt HQ Refit");
     const projects = await (await get("/projects", a.token)).json();
     expect(projects.map((p: { name: string }) => p.name)).toEqual(["Frankfurt HQ Refit"]);
     // The legacy seeded demo (no team) is not visible.
@@ -105,7 +109,7 @@ describe("auth", () => {
     const bProjects = await (await get("/projects", b.token)).json();
     expect(bProjects.some((p: { id: string }) => p.id === mine.id)).toBe(false);
     // Options of A's sample project are hidden from B too.
-    const sample = (await (await get("/projects", a.token)).json()).find((p: { name: string }) => p.name === "Frankfurt HQ Refit");
+    const sample = await (await post("/sample-project", {}, a.token)).json();
     const tree = await (await get(`/projects/${sample.id}`, a.token)).json();
     const optionId = tree.rooms.flatMap((r: { options: { id: string }[] }) => r.options)[0].id;
     expect((await get(`/options/${optionId}`, a.token)).status).toBe(200);

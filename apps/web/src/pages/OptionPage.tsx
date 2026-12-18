@@ -3,6 +3,8 @@ import {
   OBJECT_TYPES,
   SignalType,
   addAreaObject,
+  addMapArea,
+  areaKindLabel,
   addPort,
   addRack,
   addRackDevice,
@@ -18,6 +20,8 @@ import {
   removeRack,
   removeArea,
   moveObjectToArea,
+  moveRackDevice,
+  updateArea,
   updateObject,
   type OptionStatus,
   type PortRef,
@@ -39,6 +43,7 @@ import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
+import { useExitAnimation } from "../ui/useExitAnimation";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
@@ -196,7 +201,17 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
       <TopBar editor={ed} view={view} onSketch={() => setSketchOpen(true)} />
       {view === "map" ? (
         <div className="workspace">
-          <LayersPanel design={design} lookup={lookup} selection={liveSelection} onSelect={select} readOnly={readOnly} onAddRack={addRackNow} onAddObject={openAddObject} />
+          <LayersPanel
+            design={design}
+            lookup={lookup}
+            selection={liveSelection}
+            onSelect={select}
+            readOnly={readOnly}
+            onAddRack={addRackNow}
+            onAddObject={openAddObject}
+            onAddConnection={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
+            onFreeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+          />
           <div className="stage">
             <Canvas
               design={design}
@@ -209,10 +224,19 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               onZoomChange={setZoom}
               select={select}
               portClick={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
+              connectPorts={(from, to) => {
+                if (readOnly) return;
+                const r = connect(design, from, to, newId("cn"), catalog);
+                if ("error" in r) return flash(r.error);
+                apply(r.design);
+                setSelection({ kind: "connection", id: r.connection.id });
+              }}
               addProduct={(objectId, at) => !readOnly && setPopup({ kind: "product", objectId, at })}
               addPort={(objectId, direction, at) => !readOnly && setPopup({ kind: "addPort", objectId, direction, at })}
               freeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+              moveRackDevice={(objectId, rackId, topU) => !readOnly && apply(moveRackDevice(design, objectId, rackId, topU, lookup))}
               addObject={openAddObject}
+              rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
               tool={readOnly && tool === "connect" ? "select" : tool}
               onLayout={(patch, moveTo) => {
                 let next: RoomDesign = { ...design, layout: { ...design.layout, ...patch } };
@@ -238,24 +262,30 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               onOutletMenu={(context, at) => setPopup({ kind: "outlets", context, at })}
               onAddArea={(at) => setPopup({ kind: "addArea", at })}
               onAddRack={addRackNow}
+              onReopen={() => void ed.setStatus("bom_review")}
             />
             <div className="toolbar zoombar">
-              <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo || readOnly} onClick={ed.undo}>
-                <Icon name="undo" />
-              </button>
-              <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo || readOnly} onClick={ed.redo}>
-                <Icon name="redo" />
-              </button>
-              <span className="sep" />
+              {/* An approved map can't be edited, so undo/redo are left out rather than shown disabled. */}
+              {!readOnly && (
+                <>
+                  <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo} onClick={ed.undo}>
+                    <Icon name="undo" size="lg" />
+                  </button>
+                  <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo} onClick={ed.redo}>
+                    <Icon name="redo" size="lg" />
+                  </button>
+                  <span className="sep" />
+                </>
+              )}
               <button className="icon-btn" title="Zoom out (-)" onClick={() => controls.current?.zoomBy(1 / 1.2)}>
-                <Icon name="zoomOut" />
+                <Icon name="zoomOut" size="lg" />
               </button>
               <span className="zoom">{Math.round(zoom * 100)}%</span>
               <button className="icon-btn" title="Zoom in (+)" onClick={() => controls.current?.zoomBy(1.2)}>
-                <Icon name="zoomIn" />
+                <Icon name="zoomIn" size="lg" />
               </button>
               <button className="icon-btn" title="Fit to screen (F)" onClick={() => controls.current?.fit()}>
-                <Icon name="fit" />
+                <Icon name="fit" size="lg" />
               </button>
             </div>
           </div>
@@ -348,11 +378,13 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
         <AddAreaPopover
           anchor={popup.at}
           onClose={closePopup}
-          onAdd={(name, kind) => {
-            const id = newId("ar");
-            apply({ ...design, areas: [...design.areas, { id, name, kind, notes: "" }] });
+          onAdd={(kind) => {
+            // Drop it on the map with a default name ("Wall 2"); double-click the name to rename it.
+            const { design: next, area } = addMapArea(design, kind, newId("ar"));
+            apply(next);
             setPopup(null);
-            flash(`Added ${name}`);
+            select({ kind: "area", id: area.id });
+            flash(`Added ${area.name}. Double-click its name to rename it.`);
           }}
         />
       )}
@@ -499,7 +531,7 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
         <span className="mono">{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</span>
       </div>
       <p className="hint">
-        Click a port dot to connect it. Select a card, cable or rack to edit it.
+        Drag from a port dot to another port to connect them. Select a card, cable or rack to edit it.
       </p>
     </div>
   );
@@ -580,6 +612,7 @@ function MapToolbar({
   onOutletMenu,
   onAddArea,
   onAddRack,
+  onReopen,
 }: {
   design: RoomDesign;
   readOnly: boolean;
@@ -590,6 +623,7 @@ function MapToolbar({
   onOutletMenu: (context: TechContext, at: Anchor) => void;
   onAddArea: (at: Anchor) => void;
   onAddRack: () => void;
+  onReopen: () => void;
 }) {
   const above = (e: React.MouseEvent): Anchor => {
     // Open just above the toolbar, lined up with the button's left edge.
@@ -600,13 +634,13 @@ function MapToolbar({
   const noAreas = design.areas.length === 0;
   const objectBtn = (ctx: TechContext) => (
     <button key={ctx} className="icon-btn" title={`Add ${ctx} object`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
-      <TechIcon context={ctx} mark="object" size="md" />
+      <TechIcon context={ctx} mark="object" size="lg" />
     </button>
   );
   const outletBtn = (ctx: TechContext, mark: TechMark) => (
     <span key={ctx} className="tool-caret">
       <button className="icon-btn" title={`Add ${ctx} ${mark} outlet`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
-        <TechIcon context={ctx} mark={mark} size="md" />
+        <TechIcon context={ctx} mark={mark} size="lg" />
       </button>
       <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
         <Icon name="caretUp" size="xs" weight="bold" />
@@ -616,60 +650,56 @@ function MapToolbar({
   return (
     <div className="toolbar maptools">
       <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select and move (V)" onClick={() => setTool("select")}>
-        <Icon name="select" />
+        <Icon name="select" size="lg" />
       </button>
       <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the map (H)" onClick={() => setTool("hand")}>
-        <Icon name="hand" />
+        <Icon name="hand" size="lg" />
       </button>
       <button className="icon-btn" title="Comment" onClick={onComment}>
-        <Icon name="comment" />
+        <Icon name="comment" size="lg" />
       </button>
       <span className="sep" />
-      {(["wall", "ceiling", "floor"] as const).map(objectBtn)}
-      {outletBtn("ceiling", "clock")}
-      {outletBtn("floor", "clock")}
-      {outletBtn("wall", "clock")}
-      <span className="sep" />
-      <button className="icon-btn" title="Add area" disabled={readOnly} onClick={(e) => onAddArea(above(e))}>
-        <Icon name="areaPlus" />
-      </button>
-      <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: click a port dot to wire it" disabled={readOnly} onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
-        <Icon name="flowArrow" />
-      </button>
-      <button className="icon-btn" title="Add rack" disabled={readOnly} onClick={onAddRack}>
-        <Icon name="rack" />
-      </button>
+      {readOnly ? (
+        // Approved: only the viewing tools stay, plus the way back to editing.
+        <button className="btn primary dock-cta" title="Reopen this option for editing (back to BOM review)" onClick={onReopen}>
+          Reopen
+        </button>
+      ) : (
+        <>
+          {(["wall", "ceiling", "floor"] as const).map(objectBtn)}
+          {outletBtn("ceiling", "clock")}
+          {outletBtn("floor", "clock")}
+          {outletBtn("wall", "clock")}
+          <span className="sep" />
+          <button className="icon-btn" title="Add area" onClick={(e) => onAddArea(above(e))}>
+            <Icon name="areaPlus" size="lg" />
+          </button>
+          <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: drag from a port dot to another port" onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
+            <Icon name="flowArrow" size="lg" />
+          </button>
+          <button className="icon-btn" title="Add rack" onClick={onAddRack}>
+            <Icon name="rack" size="lg" />
+          </button>
+        </>
+      )}
     </div>
   );
 }
 
-function AddAreaPopover({ anchor, onAdd, onClose }: { anchor: Anchor; onAdd: (name: string, kind: AreaKind) => void; onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<AreaKind>("wall");
-  const submit = () => name.trim() && onAdd(name.trim(), kind);
+/** Add an area: pick its kind and it goes straight onto the map with a default name. */
+function AddAreaPopover({ anchor, onAdd, onClose }: { anchor: Anchor; onAdd: (kind: AreaKind) => void; onClose: () => void }) {
   return (
-    <Popover anchor={anchor} onClose={onClose} width="md">
+    <Popover anchor={anchor} onClose={onClose} width="sm">
       <div className="popover-head">
         <div className="eyebrow">Add area</div>
       </div>
-      <div className="pad-section">
-        <div className="field">
-          <label>Name</label>
-          <input autoFocus className="input" placeholder="e.g. South Wall" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
-        </div>
-        <div className="field">
-          <label>Kind</label>
-          <Select value={kind} onChange={(e) => setKind(e.target.value as AreaKind)}>
-            {AreaKind.options.map((k) => (
-              <option key={k} value={k}>
-                {k.charAt(0).toUpperCase() + k.slice(1)}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <button className="btn primary" disabled={!name.trim()} onClick={submit}>
-          Add area
-        </button>
+      <div className="popover-list">
+        {AreaKind.options.map((k) => (
+          <button key={k} className="popover-item" onClick={() => onAdd(k)}>
+            <Icon name="area" size="sm" />
+            <span className="grow">{areaKindLabel(k)}</span>
+          </button>
+        ))}
       </div>
     </Popover>
   );
@@ -823,13 +853,15 @@ function RackDevicePicker({
 
 function SketchModal({ design, title, onClose }: { design: RoomDesign; title: string; onClose: () => void }) {
   const svg = useMemo(() => sketchSvg(design, { width: 680, height: 440 }), [design]);
+  const ref = useRef<HTMLDivElement>(null);
+  useExitAnimation(ref);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="modal-scrim" onMouseDown={onClose}>
+    <div ref={ref} className="modal-scrim" onMouseDown={onClose}>
       <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
         <div className="row mb-md">
           <strong className="grow">{title} · site sketch</strong>

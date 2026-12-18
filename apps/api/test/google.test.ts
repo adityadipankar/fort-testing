@@ -50,9 +50,9 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
 
 describe("Sign in with Google", () => {
   it("says whether it is available", async () => {
-    expect(await (await app.request("/auth/providers")).json()).toEqual({ google: true });
+    expect(await (await app.request("/auth/providers")).json()).toMatchObject({ google: true });
     const off = createApp(h.db, { google: false });
-    expect(await (await off.request("/auth/providers")).json()).toEqual({ google: false });
+    expect(await (await off.request("/auth/providers")).json()).toMatchObject({ google: false });
     expect((await off.request("/auth/google")).status).toBe(404);
   });
 

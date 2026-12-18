@@ -1,4 +1,4 @@
-import { SAMPLE_PRODUCTS, sampleDesign, surveyOnly } from "@signal/core";
+import { builtInCatalog, sampleDesign, surveyOnly } from "@signal/core";
 import { eq } from "drizzle-orm";
 import type { Db } from "./client";
 import { createOption, createProject, createRoom, setSurveyStatus, upsertProducts } from "./repo";
@@ -6,9 +6,9 @@ import { projects } from "./schema";
 
 export const DEMO_PROJECT_ID = "prj_frankfurt_hq";
 
-/** Load the sample catalog and the demo project from the mockups. Safe to run twice. */
+/** Load the built-in catalog (samples + generic devices and cables) and the demo project from the mockups. Safe to run twice. */
 export async function seed(db: Db): Promise<void> {
-  await upsertProducts(db, SAMPLE_PRODUCTS);
+  await upsertProducts(db, builtInCatalog());
   const [existing] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, DEMO_PROJECT_ID));
   if (!existing) await seedSampleProject(db, { teamId: null });
 }

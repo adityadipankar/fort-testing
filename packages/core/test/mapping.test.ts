@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addAreaObject,
+  addMapArea,
   moveObjectToArea,
   removeArea,
   generateBom,
@@ -12,6 +13,8 @@ import {
   connect,
   disconnect,
   freeRuns,
+  moveRackDevice,
+  rackSpanFree,
   productLookup,
   productsFor,
   removeObject,
@@ -66,6 +69,32 @@ describe("signal flow mapping ops", () => {
     expect(freeRuns(design, "rk_01", lookup).reduce((s, r) => s + r.size, 0)).toBe(18 - 5);
   });
 
+  it("moves a rack device to any span of free units, in the same rack or another", () => {
+    const d = sampleDesign();
+    const dev = d.objects.find((o) => o.placement.kind === "rack" && (lookup(o.productId ?? "")?.rackUnits ?? 1) === 2)!;
+    const height = 2;
+    const at = (x: typeof d) => x.objects.find((o) => o.id === dev.id)!.placement;
+    // Down to the bottom of the rack: top at U2 puts it on U1-2.
+    const moved = moveRackDevice(d, dev.id, "rk_01", 2, lookup);
+    expect(at(moved)).toEqual({ kind: "rack", rackId: "rk_01", startU: 1 });
+    expect(validateDesign(moved, lookup).filter((i) => i.code.startsWith("rack_"))).toEqual([]);
+    // Not over another device, not past either end of the rack.
+    const taken = d.objects.find((o) => o.id !== dev.id && o.placement.kind === "rack")!;
+    const takenTop = (taken.placement as { startU: number }).startU;
+    expect(moveRackDevice(d, dev.id, "rk_01", takenTop, lookup)).toBe(d);
+    expect(moveRackDevice(d, dev.id, "rk_01", 1, lookup)).toBe(d);
+    expect(moveRackDevice(d, dev.id, "rk_01", 19, lookup)).toBe(d);
+    // Overlapping its own current units is fine: shift up or down by one.
+    const start = (dev.placement as { startU: number }).startU;
+    expect(rackSpanFree(d, "rk_01", start + height - 1, height, lookup, dev.id)).toBe(true);
+    // Into another rack.
+    const two = addRack(d, { id: "rk_02", name: "Credenza", sizeU: 6 });
+    expect(at(moveRackDevice(two, dev.id, "rk_02", 6, lookup))).toEqual({ kind: "rack", rackId: "rk_02", startU: 5 });
+    // A new 1U device fits on any single free unit.
+    expect(rackSpanFree(d, "rk_01", 1, 1, lookup)).toBe(true);
+    expect(rackSpanFree(d, "rk_01", takenTop, 1, lookup)).toBe(false);
+  });
+
   it("removes objects and racks with their connections", () => {
     const d = sampleDesign();
     const noFp = removeObject(d, "ob_fp01");
@@ -97,6 +126,20 @@ describe("signal flow mapping ops", () => {
     expect(addAreaObject(d, area.id, "ptz_camera", "ob_x").object.ports).toEqual([]);
     const floor = d.areas.find((a) => a.kind === "floor")!;
     expect(addAreaObject(d, floor.id, "power_duplex", "ob_y").object.mount).toBe("floor");
+  });
+
+  it("drops new objects and areas with numbered default names", () => {
+    const d = sampleDesign();
+    const area = d.areas[0]!;
+    const one = addAreaObject(d, area.id, "ptz_camera", "ob_a");
+    const two = addAreaObject(one.design, area.id, "ptz_camera", "ob_b");
+    expect(two.object.name).toMatch(/^PTZ camera \d+$/i);
+    expect(two.object.name).not.toBe(one.object.name);
+    const added = addMapArea(d, "wall", "ar_new");
+    expect(added.area).toMatchObject({ id: "ar_new", kind: "wall", notes: "" });
+    expect(added.area.name).toMatch(/^Wall \d+$/);
+    expect(d.areas.map((a) => a.name.toLowerCase())).not.toContain(added.area.name.toLowerCase());
+    expect(added.design.areas).toHaveLength(d.areas.length + 1);
   });
 
   it("moves objects out of an area into the room and back", () => {

@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
   OPTION_TRANSITIONS,
   RoomDesign,
@@ -36,12 +36,23 @@ export class InvalidTransitionError extends Error {}
 // ---------------------------------------------------------------- catalog
 
 export async function upsertProducts(db: Db, list: readonly Product[]): Promise<void> {
-  for (const p of list) {
-    const row = { id: p.id, sku: p.sku, brand: p.brand, model: p.model, category: p.category, data: p };
+  // Batched so seeding a few hundred products is a handful of queries, not hundreds.
+  for (let i = 0; i < list.length; i += 100) {
+    const rows = list.slice(i, i + 100).map((p) => ({ id: p.id, sku: p.sku, brand: p.brand, model: p.model, category: p.category, data: p }));
     await db
       .insert(products)
-      .values(row)
-      .onConflictDoUpdate({ target: products.id, set: { ...row, updatedAt: new Date() } });
+      .values(rows)
+      .onConflictDoUpdate({
+        target: products.id,
+        set: {
+          sku: sql`excluded.sku`,
+          brand: sql`excluded.brand`,
+          model: sql`excluded.model`,
+          category: sql`excluded.category`,
+          data: sql`excluded.data`,
+          updatedAt: new Date(),
+        },
+      });
   }
 }
 
@@ -65,12 +76,61 @@ export async function createProject(
 }
 
 /** Projects, optionally only those of one team. */
-export async function listProjects(db: Db, teamId?: string): Promise<ProjectRow[]> {
-  return db
+/**
+ * What a project card shows as its picture, like a file's cover in Figma: the
+ * most recently edited flowmap, or the latest survey when there is no flowmap.
+ */
+export type ProjectCover =
+  | { kind: "flow"; optionId: string; version: number; roomName: string; roomCode: string; optionName: string; sheet: string }
+  | { kind: "survey"; roomId: string; stamp: string; roomName: string; roomCode: string };
+export type ProjectSummary = ProjectRow & {
+  roomCount: number;
+  optionCount: number;
+  /** Latest edit to the project, its rooms or its flowmaps. */
+  editedAt: Date;
+  cover: ProjectCover | null;
+};
+
+export async function listProjects(db: Db, teamId?: string): Promise<ProjectSummary[]> {
+  const rows = await db
     .select()
     .from(projects)
     .where(teamId ? eq(projects.teamId, teamId) : undefined)
     .orderBy(asc(projects.name));
+  if (!rows.length) return [];
+  const roomRows = await db
+    .select({ id: rooms.id, projectId: rooms.projectId, name: rooms.name, code: rooms.code, updatedAt: rooms.updatedAt })
+    .from(rooms)
+    .where(inArray(rooms.projectId, rows.map((p) => p.id)));
+  const optionRows = roomRows.length
+    ? await db
+        .select({ id: roomOptions.id, roomId: roomOptions.roomId, name: roomOptions.name, version: roomOptions.version, updatedAt: roomOptions.updatedAt })
+        .from(roomOptions)
+        .where(inArray(roomOptions.roomId, roomRows.map((r) => r.id)))
+        .orderBy(asc(roomOptions.name))
+    : [];
+  return rows.map((p) => {
+    const pRooms = roomRows.filter((r) => r.projectId === p.id);
+    let editedAt = p.updatedAt;
+    let cover: ProjectCover | null = null;
+    let coverAt = 0;
+    for (const r of pRooms) {
+      if (r.updatedAt > editedAt) editedAt = r.updatedAt;
+      optionRows
+        .filter((o) => o.roomId === r.id)
+        .forEach((o, i) => {
+          if (o.updatedAt > editedAt) editedAt = o.updatedAt;
+          if (cover && o.updatedAt.getTime() <= coverAt) return; // ties keep the first (by room, then name)
+          coverAt = o.updatedAt.getTime();
+          cover = { kind: "flow", optionId: o.id, version: o.version, roomName: r.name, roomCode: r.code, optionName: o.name, sheet: `SF-${String(i + 1).padStart(2, "0")}` };
+        });
+    }
+    if (!cover) {
+      const latest = [...pRooms].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
+      if (latest) cover = { kind: "survey", roomId: latest.id, stamp: latest.updatedAt.toISOString(), roomName: latest.name, roomCode: latest.code };
+    }
+    return { ...p, roomCount: pRooms.length, optionCount: optionRows.filter((o) => pRooms.some((r) => r.id === o.roomId)).length, editedAt, cover };
+  });
 }
 
 export type RoomSummary = Omit<RoomRow, "survey"> & {
@@ -228,4 +288,12 @@ export async function setOptionStatus(db: Db, id: string, to: OptionStatus): Pro
 /** Move a project to a team (e.g. claim the legacy demo project). */
 export async function setProjectTeam(db: Db, projectId: string, teamId: string): Promise<void> {
   await db.update(projects).set({ teamId, updatedAt: new Date() }).where(eq(projects.id, projectId));
+}
+
+/** Set or clear a project's uploaded cover image. Returns the key it replaced, if any. */
+export async function setProjectCover(db: Db, id: string, key: string | null): Promise<string | null> {
+  const [before] = await db.select({ coverImage: projects.coverImage }).from(projects).where(eq(projects.id, id));
+  if (!before) throw new NotFoundError(`Project ${id} not found`);
+  await db.update(projects).set({ coverImage: key, updatedAt: new Date() }).where(eq(projects.id, id));
+  return before.coverImage;
 }

@@ -53,6 +53,16 @@ export interface SketchCanvasProps {
 const TAP_SLOP = 6;
 const HIT = 22;
 
+/**
+ * Object symbols have a real size on the plan (a 640 mm circle or square), so
+ * they grow and shrink with zoom like the areas do. Area outlines keep a fixed
+ * line width. Below a few pixels the symbol stays a visible dot.
+ */
+const OBJECT_RADIUS_MM = 320;
+export function objectRadiusPx(scale: number): number {
+  return Math.max(3, OBJECT_RADIUS_MM * scale);
+}
+
 interface Gesture {
   mode: "none" | "pan" | "pinch" | "drag-item" | "drag-vertex" | "draw" | "polygon";
   start: Point; // screen
@@ -96,9 +106,10 @@ export function SketchCanvas(p: SketchCanvasProps) {
   /** Topmost thing under a screen point, for the select tool. */
   const hitTest = (pt: Point): Selection => {
     const { shown: d, vp: view } = state.current;
-    const near = (w: Point) => distance(toScreen(w, view), pt) <= HIT;
+    const near = (w: Point, r = HIT) => distance(toScreen(w, view), pt) <= r;
+    const objectHit = Math.max(HIT, objectRadiusPx(view.scale) + 6);
     for (const o of [...d.objects].reverse())
-      if (o.placement.kind === "area" && o.placement.position && near(o.placement.position)) return { kind: "object", id: o.id };
+      if (o.placement.kind === "area" && o.placement.position && near(o.placement.position, objectHit)) return { kind: "object", id: o.id };
     for (const f of d.sketch.fixtures) if (near(f.position)) return { kind: "fixture", id: f.id };
     for (const a of d.sketch.annotations) if (near(a.position)) return { kind: "annotation", id: a.id };
     const w = toWorld(pt, view);
@@ -172,7 +183,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
             }
             else {
               const hit = hitTest(pt);
-              if (hit) {
+              const locked = hit?.kind === "object" && state.current.shown.objects.find((o) => o.id === hit.id)?.locked;
+              if (hit && locked) {
+                // A locked object can be tapped to select it, but a drag on it pans the plan.
+                base.mode = "pan";
+                base.item = hit;
+              } else if (hit) {
                 base.mode = "drag-item";
                 base.item = hit;
               } else base.mode = "pan";
@@ -272,7 +288,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
             setLiveViewport(null);
             if (!cur.moved) {
               if (props.tool === "place") props.onPlace(toWorld(pt, view));
-              else if (props.tool === "select") props.onSelect(null);
+              else if (props.tool === "select") props.onSelect(cur.item ?? null);
             }
             return;
           }
@@ -366,8 +382,8 @@ export function SketchCanvas(p: SketchCanvasProps) {
           return (
             <G key={a.id} opacity={s.id === selShape?.id ? 0.45 : 1}>
               <Rect x={pos.x - 1} y={pos.y - 19} width={w} height={18} fill={colors.ink} />
-              <Rect x={pos.x + 5} y={pos.y - 13.5} width={7} height={7} fill="none" stroke="#fff" strokeWidth={1} />
-              <SvgText x={pos.x + 17} y={pos.y - 6} fontSize={10} fill="#fff" fontWeight="600">
+              <Rect x={pos.x + 5} y={pos.y - 13.5} width={7} height={7} fill="none" stroke={colors.onInk} strokeWidth={1} />
+              <SvgText x={pos.x + 17} y={pos.y - 6} fontSize={10} fill={colors.onInk} fontWeight="600">
                 {label}
               </SvgText>
             </G>
@@ -383,7 +399,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
               {f.kind === "door" ? (
                 <Path d={`M${c.x},${c.y} h${w} M${c.x},${c.y} m${w},0 a${w},${w} 0 0,1 ${-w},${w}`} stroke={sel ? colors.brand : colors.text} strokeWidth={1.2} strokeDasharray="3 2" fill="none" />
               ) : (
-                <Rect x={c.x - w / 2} y={c.y - 4} width={w} height={8} rx={2} fill="#fff" stroke={sel ? colors.brand : colors.text} strokeWidth={1.2} />
+                <Rect x={c.x - w / 2} y={c.y - 4} width={w} height={8} rx={2} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={1.2} />
               )}
             </G>
           );
@@ -394,7 +410,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const sel = selection?.kind === "annotation" && selection.id === a.id;
           return a.kind === "info" ? (
             <G key={a.id}>
-              <Circle cx={c.x} cy={c.y} r={10} fill="#fff" stroke={sel ? colors.brand : colors.textMuted} strokeWidth={sel ? 2 : 1.2} />
+              <Circle cx={c.x} cy={c.y} r={10} fill={colors.surface} stroke={sel ? colors.brand : colors.textMuted} strokeWidth={sel ? 2 : 1.2} />
               <SvgText x={c.x} y={c.y + 4} fontSize={12} fontWeight="700" textAnchor="middle" fill={colors.textMuted}>
                 i
               </SvgText>
@@ -417,20 +433,36 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const prefix = type?.refPrefix ?? o.ref.split("-")[0] ?? "";
           const square = o.mount === "floor";
           const wall = o.mount === "wall";
+          const r = objectRadiusPx(vp.scale);
+          const k = r / 12; // drawn at 12 px radius, scaled with zoom
+          const showText = r >= 7;
           return (
             <G key={o.id}>
-              {sel && <Circle cx={c.x} cy={c.y} r={19} fill="none" stroke={colors.brand} strokeWidth={1.5} />}
+              {sel && <Circle cx={c.x} cy={c.y} r={r + Math.max(4, 7 * k)} fill="none" stroke={colors.brand} strokeWidth={1.5} />}
               {square ? (
-                <Rect x={c.x - 12} y={c.y - 12} width={24} height={24} fill="#f3f5f4" stroke={colors.text} strokeWidth={1} />
+                <Rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} fill={colors.symbolFill} stroke={sel ? colors.brand : colors.text} strokeWidth={1} />
               ) : (
-                <Circle cx={c.x} cy={c.y} r={12} fill="#f3f5f4" stroke={sel ? colors.brand : colors.text} strokeWidth={1} />
+                <Circle cx={c.x} cy={c.y} r={r} fill={colors.symbolFill} stroke={sel ? colors.brand : colors.text} strokeWidth={1} />
               )}
-              {wall && <Path d={`M${c.x + 12},${c.y} h5 M${c.x + 17},${c.y - 6} v12`} stroke={colors.text} strokeWidth={1} />}
-              <SvgText x={c.x} y={c.y + 3.5} fontSize={9} fontFamily={mono} textAnchor="middle" fill={colors.text}>
-                {prefix}
-              </SvgText>
+              {wall && <Path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} stroke={colors.text} strokeWidth={1} />}
+              {showText && (
+                <SvgText x={c.x} y={c.y + 3.5 * k} fontSize={9 * k} fontFamily={mono} textAnchor="middle" fill={colors.text}>
+                  {prefix}
+                </SvgText>
+              )}
+              {o.locked && (
+                <G>
+                  <Circle cx={c.x + r * 0.92} cy={c.y - r * 0.92} r={7} fill={colors.surface} stroke={colors.textMuted} strokeWidth={0.8} />
+                  <Path
+                    d={`M${c.x + r * 0.92 - 3},${c.y - r * 0.92} h6 v4 h-6 z M${c.x + r * 0.92 - 1.5},${c.y - r * 0.92} v-1.5 a1.5,1.5 0 0 1 3,0 v1.5`}
+                    fill="none"
+                    stroke={colors.text}
+                    strokeWidth={0.9}
+                  />
+                </G>
+              )}
               {sel && (
-                <SvgText x={c.x} y={c.y + 32} fontSize={10} fontFamily={mono} textAnchor="middle" fill={colors.brand}>
+                <SvgText x={c.x} y={c.y + r + Math.max(4, 7 * k) + 13} fontSize={10} fontFamily={mono} textAnchor="middle" fill={colors.brand}>
                   {o.ref}
                 </SvgText>
               )}
@@ -460,7 +492,7 @@ function ChipSvg({ at, text, live }: { at: Point; text: string; live?: boolean }
   return (
     <G>
       <Rect x={at.x - w / 2} y={at.y - 9} width={w} height={18} rx={4} fill={live ? colors.dark : colors.inkSoft} />
-      <SvgText x={at.x} y={at.y + 4} fontSize={11} fontFamily={mono} textAnchor="middle" fill={live ? "#fff" : colors.ink}>
+      <SvgText x={at.x} y={at.y + 4} fontSize={11} fontFamily={mono} textAnchor="middle" fill={live ? colors.onBrand : colors.ink}>
         {text}
       </SvgText>
     </G>
@@ -485,7 +517,7 @@ function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {
     <G>
       {pts.map((p, i) => {
         const s = toScreen(p, v);
-        return <Circle key={i} cx={s.x} cy={s.y} r={6} fill={colors.brand} stroke="#fff" strokeWidth={1.5} />;
+        return <Circle key={i} cx={s.x} cy={s.y} r={6} fill={colors.brand} stroke={colors.onBrand} strokeWidth={1.5} />;
       })}
     </G>
   );
@@ -525,7 +557,7 @@ function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cu
           <ChipSvg key={i} at={chipPos(all[i]!, p, v)} text={formatMetres(distance(all[i]!, p))} live={!!draft.cursor && i === all.length - 2} />
         ))}
         {fixed.map((p, i) => (
-          <Circle key={i} cx={p.x} cy={p.y} r={i === 0 && pts.length >= 3 ? 8 : 4} fill={i === 0 && pts.length >= 3 ? "#fff" : colors.ink} stroke={colors.ink} strokeWidth={1.5} />
+          <Circle key={i} cx={p.x} cy={p.y} r={i === 0 && pts.length >= 3 ? 8 : 4} fill={i === 0 && pts.length >= 3 ? colors.surface : colors.ink} stroke={colors.ink} strokeWidth={1.5} />
         ))}
         {draft.cursor && <Circle cx={s[s.length - 1]!.x} cy={s[s.length - 1]!.y} r={22} fill={colors.ink} opacity={0.12} />}
         {corner && angle !== null && (

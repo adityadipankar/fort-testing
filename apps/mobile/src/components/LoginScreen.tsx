@@ -5,15 +5,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { checkPassword, PASSWORD_MAX, PASSWORD_MIN, type PasswordCheck } from "@signal/core";
 import { pendingWebGoogleResult, startGoogleSignIn, type GoogleResult } from "../lib/googleSignIn";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors, radius } from "../theme";
+import { colors, radius, themed } from "../theme";
 import { BrandMark } from "./Brand";
 import { Icon } from "./Icon";
+import { useTheme } from "../lib/ThemeContext";
 
 type Mode = "login" | "signup" | "join";
-
-const INK = "#212c28";
-const ON_DARK = "#f9fbfa";
-const FILL = "#eef1ef";
 
 const COPY: Record<Mode, { title: string; sub: string; cta: string }> = {
   login: { title: "Log in to Rigg Survey", sub: "Log in once. After that you can survey offline.", cta: "Log in" },
@@ -23,6 +20,7 @@ const COPY: Record<Mode, { title: string; sub: string; cta: string }> = {
 
 /** Log in, create a team, or join one with an invite code. */
 export function LoginScreen() {
+  useTheme(); // re-render with the new colours when the scheme changes
   const insets = useSafeAreaInsets();
   const store = useStoreApi();
   const apiUrl = useStore((s) => s.settings.apiUrl);
@@ -40,13 +38,19 @@ export function LoginScreen() {
   const [pendingGoogle] = useState<GoogleResult>(() => pendingWebGoogleResult());
   const [error, setError] = useState(pendingGoogle && "error" in pendingGoogle ? pendingGoogle.error : "");
   const [google, setGoogle] = useState(false);
+  const [canReset, setCanReset] = useState(false);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let live = true;
     void store
       .api()
       .providers()
-      .then((p) => live && setGoogle(p.google));
+      .then((p) => {
+        if (!live) return;
+        setGoogle(p.google);
+        setCanReset(!!p.passwordReset);
+      });
     return () => {
       live = false;
     };
@@ -92,6 +96,19 @@ export function LoginScreen() {
     }
   };
 
+  // Emails a reset link; the link opens the web app to choose a new password.
+  const forgot = async () => {
+    setError("");
+    setNotice("");
+    if (!email.trim()) return setError("Enter your email above, then tap Forgot password? again.");
+    try {
+      await store.api().forgotPassword(email.trim());
+      setNotice(`If an account uses ${email.trim()}, we've emailed it a link to choose a new password. Then log in here with it.`);
+    } catch (e) {
+      setError(e instanceof Error && "status" in e ? e.message : "Couldn't reach the server. Check your connection and try again.");
+    }
+  };
+
   const pwCheck = checkPassword(password, { email: email.trim(), name: name.trim(), teamName: mode === "signup" ? teamName.trim() : undefined });
   const ready = !!(email.trim() && password && (mode === "login" || (name.trim() && pwCheck.ok && (mode === "signup" || invite.trim()))));
   const copy = COPY[mode];
@@ -116,7 +133,7 @@ export function LoginScreen() {
                 onPress={() => void continueWithGoogle()}
                 disabled={busy}
                 accessibilityRole="button"
-                style={({ pressed }) => [st.google, pressed && { backgroundColor: FILL }]}
+                style={({ pressed }) => [st.google, pressed && { backgroundColor: colors.fieldFill }]}
               >
                 <GoogleG />
                 <Text style={st.googleText}>Continue with Google</Text>
@@ -161,6 +178,12 @@ export function LoginScreen() {
             }
           />
           {mode !== "login" && <PasswordMeter check={pwCheck} empty={!password} />}
+          {mode === "login" && canReset ? (
+            <View style={st.forgotRow}>
+              <Link label="Forgot password?" onPress={forgot} />
+            </View>
+          ) : null}
+          {notice ? <Text style={st.notice}>{notice}</Text> : null}
           {mode === "signup" && <Field label="Company" optional value={teamName} onChangeText={setTeamName} autoCapitalize="words" autoComplete="organization" placeholder="Your company or team" />}
 
           {error ? (
@@ -176,7 +199,7 @@ export function LoginScreen() {
             accessibilityRole="button"
             style={({ pressed }) => [st.cta, (busy || !ready) && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
           >
-            {busy ? <ActivityIndicator color={ON_DARK} /> : null}
+            {busy ? <ActivityIndicator color={colors.onInk2} /> : null}
             <Text style={st.ctaText}>{busy ? "One moment" : copy.cta}</Text>
           </Pressable>
 
@@ -248,7 +271,7 @@ function Field({ label, optional, accessory, ...props }: TextInputProps & { labe
   );
 }
 
-const METER = ["", colors.danger, colors.warning, colors.brand, colors.brand];
+const meter = (strength: number) => ["", colors.danger, colors.warning, colors.brand, colors.brand][strength];
 
 /** Live strength bars and the one thing to fix, under the new-password field. */
 function PasswordMeter({ check, empty }: { check: PasswordCheck; empty: boolean }) {
@@ -257,7 +280,7 @@ function PasswordMeter({ check, empty }: { check: PasswordCheck; empty: boolean 
     <View accessibilityLiveRegion="polite">
       <View style={st.pwBars}>
         {[1, 2, 3, 4].map((i) => (
-          <View key={i} style={[st.pwBar, check.strength >= i && { backgroundColor: METER[check.strength] }]} />
+          <View key={i} style={[st.pwBar, check.strength >= i && { backgroundColor: meter(check.strength) }]} />
         ))}
       </View>
       <Text style={st.pwHint}>
@@ -275,24 +298,26 @@ export function inviteCode(text: string) {
   return m ? decodeURIComponent(m[1]!) : t;
 }
 
-const st = StyleSheet.create({
+const st = themed(() => StyleSheet.create({
   panel: { width: "100%", maxWidth: 380, alignSelf: "center", marginTop: 40 },
   title: { fontSize: 24, lineHeight: 30, fontWeight: "600", color: colors.text, letterSpacing: -0.4, marginTop: 20, textAlign: "center" },
   sub: { color: colors.textMuted, fontSize: 15, lineHeight: 21, marginTop: 6, textAlign: "center" },
   label: { fontSize: 14, fontWeight: "500", color: colors.text, marginBottom: 6 },
   optional: { fontWeight: "400", color: colors.textFaint },
-  inputWrap: { flexDirection: "row", alignItems: "center", backgroundColor: FILL, borderWidth: 1, borderColor: FILL, borderRadius: radius.m, minHeight: 50 },
-  inputFocused: { borderColor: INK, backgroundColor: "#fff" },
+  inputWrap: { flexDirection: "row", alignItems: "center", backgroundColor: colors.fieldFill, borderWidth: 1, borderColor: colors.fieldFill, borderRadius: radius.m, minHeight: 50 },
+  inputFocused: { borderColor: colors.ink2, backgroundColor: colors.surface },
   input: { flex: 1, width: "100%", minWidth: 0, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17, color: colors.text },
   reveal: { position: "absolute", right: 0, top: 0, bottom: 0, paddingHorizontal: 14, justifyContent: "center" },
-  error: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: "#faf1e6", borderRadius: radius.m, padding: 12, marginTop: 16 },
+  error: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: colors.dangerSoft, borderRadius: radius.m, padding: 12, marginTop: 16 },
   errorText: { color: colors.danger, flex: 1, fontSize: 15, lineHeight: 20 },
-  cta: { marginTop: 24, height: 52, borderRadius: radius.m, backgroundColor: INK, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
-  ctaText: { color: ON_DARK, fontSize: 17, fontWeight: "500" },
+  cta: { marginTop: 24, height: 52, borderRadius: radius.m, backgroundColor: colors.ink2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  ctaText: { color: colors.onInk2, fontSize: 17, fontWeight: "500" },
+  forgotRow: { flexDirection: "row", justifyContent: "flex-end", marginTop: 10 },
+  notice: { marginTop: 16, color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: 28 },
   switchText: { color: colors.text, fontSize: 15, fontWeight: "500" },
   link: { color: colors.text, fontSize: 15, textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: colors.textFaint },
-  google: { marginTop: 28, height: 52, borderRadius: radius.m, borderWidth: 1, borderColor: colors.border, backgroundColor: "#fff", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  google: { marginTop: 28, height: 52, borderRadius: radius.m, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   googleText: { color: colors.text, fontSize: 17, fontWeight: "500" },
   orRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 20, marginBottom: 4 },
   orLine: { flex: 1, height: 1, backgroundColor: colors.border },
@@ -302,4 +327,4 @@ const st = StyleSheet.create({
   pwHint: { marginTop: 8, color: colors.textMuted, fontSize: 14, lineHeight: 19 },
   pwLabel: { color: colors.text, fontWeight: "500" },
   legal: { marginTop: "auto", paddingTop: 32, textAlign: "center", color: colors.textFaint, fontSize: 13 },
-});
+}));

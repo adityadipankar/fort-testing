@@ -1,5 +1,5 @@
 /**
- * Signal Mapping design tokens: the one source of truth for colour, type,
+ * RiggStudio design tokens: the one source of truth for colour, type,
  * spacing, radii, sizes and elevation in every app.
  *
  * Values come from the Figma file's variables and styles ("Color Primitives",
@@ -33,15 +33,26 @@ export function resolve(ref: Ref): string {
 
 // ------------------------------------------------------------ semantic colour
 
-/** [light, dark] for each semantic colour, named as in Figma ("bg/canvas" → "bg-canvas"). */
+/**
+ * [light, dark] for each semantic colour, named as in Figma ("bg/canvas" → "bg-canvas").
+ * Dark tweaks made in code when dark mode shipped (not yet in Figma): bg-surface-subtle
+ * is neutral.750 (filled controls sit lighter than raised surfaces) and the bg-*-subtle
+ * status fills use the 950 step so banners stay quiet.
+ */
 const semanticRefs = {
   // Backgrounds
   "bg-canvas": ["neutral.100", "neutral.950"],
-  "bg-surface": ["neutral.50", "neutral.900"],
+  "bg-surface": ["neutral.0", "neutral.900"],
   "bg-surface-raised": ["neutral.0", "neutral.800"],
-  "bg-surface-subtle": ["neutral.200", "neutral.800"],
+  "bg-surface-subtle": ["neutral.100", "neutral.750"],
+  // Hover and the selected row in lists, trees and menus: a quiet grey, so
+  // colour stays for the one primary action and the content (code only).
+  "bg-hover": ["neutral.100", "neutral.850"],
+  "bg-row-selected": ["neutral.150", "neutral.800"],
+  "bg-pressed": ["neutral.200", "neutral.750"],
   "bg-rail": ["neutral.225", "neutral.825"],
   "bg-inverse": ["neutral.900", "neutral.50"],
+  "bg-auth": ["neutral.0", "neutral.900"], // login and sign-up page (code only)
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
   "bg-info": ["info.600", "info.400"],
@@ -50,15 +61,15 @@ const semanticRefs = {
   "bg-action-primary-active": ["primary.950", "primary.950"],
   "bg-action-primary-disabled": ["neutral.200", "neutral.800"],
   "bg-action-secondary": ["neutral.200", "neutral.800"],
-  "bg-action-secondary-hover": ["neutral.300", "neutral.700"],
-  "bg-action-secondary-active": ["neutral.400", "neutral.600"],
+  "bg-action-secondary-hover": ["neutral.250", "neutral.750"],
+  "bg-action-secondary-active": ["neutral.300", "neutral.700"],
   "bg-action-destructive": ["error.600", "error.600"],
   "bg-action-destructive-hover": ["error.700", "error.700"],
   "bg-action-destructive-active": ["error.800", "error.800"],
-  "bg-success-subtle": ["success.100", "success.900"],
-  "bg-warning-subtle": ["warning.100", "warning.900"],
-  "bg-error-subtle": ["error.100", "error.900"],
-  "bg-info-subtle": ["info.100", "info.900"],
+  "bg-success-subtle": ["success.100", "success.950"],
+  "bg-warning-subtle": ["warning.100", "warning.950"],
+  "bg-error-subtle": ["error.100", "error.950"],
+  "bg-info-subtle": ["info.100", "info.950"],
   "bg-stage-sketch": ["violet.600", "violet.600"],
   "bg-stage-flowmap": ["info.600", "info.600"],
   "bg-stage-billing": ["primary.800", "primary.800"],
@@ -78,7 +89,7 @@ const semanticRefs = {
   "text-error": ["error.800", "error.300"],
   "text-info": ["info.800", "info.300"],
   // Borders and lines
-  "border-default": ["neutral.200", "neutral.700"],
+  "border-default": ["neutral.150", "neutral.800"],
   "border-subtle": ["neutral.100", "neutral.800"],
   "border-strong": ["neutral.400", "neutral.500"],
   "border-focus": ["info.600", "info.400"],
@@ -87,7 +98,7 @@ const semanticRefs = {
   "border-warning": ["warning.300", "warning.700"],
   "border-error": ["error.300", "error.700"],
   "border-info": ["info.300", "info.700"],
-  "line-subtle": ["neutral.250", "neutral.750"],
+  "line-subtle": ["neutral.200", "neutral.750"],
   "line-very-subtle": ["neutral.200", "neutral.850"],
   "line-extra-subtle": ["neutral.150", "neutral.850"],
   // Icons
@@ -104,17 +115,36 @@ const semanticRefs = {
   // Site-survey (sketch) stage accents (code only)
   "bg-sketch-subtle": ["violet.100", "violet.900"],
   "text-sketch": ["violet.700", "violet.300"],
+  "border-sketch": ["violet.200", "violet.800"],
   // Signal flow map (code only)
   "map-grid": ["neutral.250", "neutral.800"],
   "map-area-fill": ["neutral.100", "neutral.900"],
   "map-area-border": ["neutral.350", "neutral.600"],
   "map-port-active": ["primary.600", "primary.500"],
+  // Cables (Figma "Cable" vectors and "Cable Label" 8520:6860): a quiet neutral
+  // line at rest, brand green when its object or the cable itself is selected.
   "map-cable": ["primary.600", "primary.500"],
-  "map-cable-label": ["primary.900", "primary.200"],
-  "map-cable-label-bg": ["primary.100", "primary.950"],
+  "map-cable-rest": ["neutral.400", "neutral.600"],
+  "map-cable-label": ["neutral.50", "neutral.950"],
+  "map-cable-label-bg": ["neutral.400", "neutral.600"],
+  "map-cable-label-active-bg": ["success.650", "success.500"],
   "map-cable-missing": ["warning.500", "warning.400"],
+  // Equipment rack (Figma "Equipment Rack" component). Pinned to the Figma
+  // primitives so the rack keeps its look if the general surfaces change.
+  "map-rack-bg": ["neutral.50", "neutral.900"],
   "map-rack-body": ["neutral.200", "neutral.850"],
-  "map-rack-used": ["info.600", "info.400"],
+  "map-rack-line": ["neutral.250", "neutral.750"],
+  "map-rack-fill": ["neutral.200", "neutral.800"],
+  "map-rack-card-border": ["neutral.200", "neutral.700"],
+  "map-rack-free": ["info.600", "info.400"],
+  "map-port-made": ["success.600", "success.400"],
+  "map-port-open": ["neutral.300", "neutral.700"],
+  // Object card (Figma "Object Card", 7858:16022), pinned like the rack.
+  "map-card-bg": ["neutral.50", "neutral.900"],
+  "map-card-band": ["neutral.100", "neutral.850"],
+  "map-card-divider": ["neutral.100", "neutral.800"],
+  "map-card-border": ["neutral.400", "neutral.600"],
+  "map-port-soft": ["neutral.200", "neutral.700"],
 } as const satisfies Record<string, readonly [Ref, Ref]>;
 
 export type ColorToken = keyof typeof semanticRefs;
@@ -126,7 +156,9 @@ export function colors(theme: Theme = "light"): Record<ColorToken, string> {
 }
 
 /** Overlay behind modals (code only): neutral.950 at 30%. */
-export const overlay = { scrim: "rgb(17 24 21 / 0.3)", hover: "rgb(17 24 21 / 0.04)" } as const;
+export const overlay = { scrim: "rgb(17 24 21 / 0.12)", hover: "rgb(17 24 21 / 0.04)" } as const;
+/** Dark theme overlays (code only): a deeper scrim, and hover lightens instead of darkening. */
+export const overlayDark = { scrim: "rgb(0 0 0 / 0.5)", hover: "rgb(249 251 250 / 0.06)" } as const;
 
 // ------------------------------------------------------------------ spacing
 
@@ -165,15 +197,18 @@ export const size = {
   "icon-lg": 24,
   "control-xs": 16,
   "control-sm": 24,
-  "control-md": 32,
+  "control-md": 28,
   "control-lg": 40,
+  /** Bottom tool dock buttons (benchmark: Figma and Rayon toolbars, 24px icons). */
+  "dock-btn": 36,
   "row-sm": 20,
   "row-md": 28,
-  "row-lg": 36,
+  "row-lg": 32,
   "tile-sm": 24,
+  "tile-row": 28,
   "tile-md": 32,
   "tile-lg": 40,
-  topbar: 56,
+  topbar: 48,
   "panel-head": 40,
   "panel-w": 300,
   "sidebar-w": 260,
@@ -184,9 +219,19 @@ export const size = {
   "popover-max-h": 560,
   "modal-w": 720,
   // Signal flow map (unscaled px)
-  "map-card-w": 208,
-  "map-rack-w": 256,
-  "map-u": 28,
+  "map-card-w": 280,
+  "map-symbol": 28,
+  // Layers tree row (Figma "Layer Row", Size=Default)
+  "map-row": 29,
+  "map-logo": 36,
+  "map-rack-w": 300,
+  "map-rack-radius": 6,
+  "map-u": 34,
+  "map-u-band": 26,
+  "map-dot": 8,
+  "map-glyph": 7,
+  "icon-2xs": 11,
+  "icon-3xs": 10,
 } as const;
 export type SizeToken = keyof typeof size;
 
@@ -215,21 +260,65 @@ export const textStyle = {
   "mono-caption": { family: "mono", size: 12, lineHeight: 16 },
   "mono-caption-sm": { family: "mono", size: 11, lineHeight: 16 },
   "mono-label": { family: "mono", size: 10, lineHeight: 14 },
+  /** Cable labels on the map (Figma "Cable Label": JetBrains Mono Medium 8/10). */
+  "mono-micro": { family: "mono", size: 8, lineHeight: 10 },
 } as const;
 export type TextStyleToken = keyof typeof textStyle;
 
 /** Uppercase eyebrow labels (code only). */
-export const letterSpacing = { tight: "-0.01em", normal: "0", wide: "0.05em" } as const;
+export const letterSpacing = { tight: "-0.01em", normal: "0", ui: "0.01em", wide: "0.05em" } as const;
 
 // --------------------------------------------------------------- elevation
 
-/** Figma Elevation-1 and -2 (soft, centred shadows), plus a focus ring. */
+/**
+ * Layered shadows for things that float (code only, replacing Figma's centred
+ * glows): a half-pixel hairline that stands in for a border, a tight contact
+ * shadow and a wide soft one.
+ * - control: the raised thumb of a segmented control, a pressed chip.
+ * - 1: docks and toolbars over the canvas, a lifted card, small menus.
+ * - 2: popovers, menus and modals.
+ */
 export const elevation = {
-  1: "0 0 8px rgb(94 119 133 / 0.5)",
-  2: "0 0 12px rgb(173 188 198 / 0.6)",
+  control: "0 0 0 0.5px rgb(17 24 21 / 0.08), 0 1px 2px rgb(17 24 21 / 0.08)",
+  1: "0 0 0 0.5px rgb(17 24 21 / 0.04), 0 1px 3px rgb(17 24 21 / 0.06), 0 2px 10px rgb(17 24 21 / 0.08)",
+  2: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12)",
 } as const;
 
-export const motion = { fast: "120ms", normal: "200ms" } as const;
+/** Dark theme elevation (code only): soft shadows read as a dark halo plus a faint light edge. */
+export const elevationDark: Record<keyof typeof elevation, string> = {
+  control: "0 0 0 0.5px rgb(249 251 250 / 0.08), 0 1px 2px rgb(0 0 0 / 0.4)",
+  1: "0 0 0 1px rgb(249 251 250 / 0.06), 0 2px 8px rgb(0 0 0 / 0.5)",
+  2: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6)",
+} as const;
+
+/** Letter spacing of the small type styles in Figma, as a share of the size (code only). */
+export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em", symbol: "-0.04em", micro: "0.03em" } as const;
+
+/** Small shadows of the signal flow map, from the Figma rack component (code only). */
+export const mapShadow = {
+  card: "0 1px 3px rgb(33 43 41 / 0.06)",
+  chip: "0 1px 2px rgb(33 43 41 / 0.05)",
+  inset: "inset 0 1px 2px rgb(19 28 25 / 0.05)",
+  /** Selected object card: a soft brand-green glow. */
+  "card-sel": "0 2px 8px rgb(10 128 89 / 0.18)",
+} as const;
+
+/** Dark theme map shadows (code only). */
+export const mapShadowDark = {
+  card: "0 1px 3px rgb(0 0 0 / 0.4)",
+  chip: "0 1px 2px rgb(0 0 0 / 0.35)",
+  inset: "inset 0 1px 2px rgb(0 0 0 / 0.3)",
+} as const;
+
+/**
+ * Motion (code only). Hover and press are near-instant so the UI feels direct;
+ * things that appear (menus, tooltips) take `fast`, dialogs and panels
+ * `normal`, and only large moves take `slow`. Menus slide 3px from the side
+ * they open from; dialogs rise 5px. Every animation stops under
+ * prefers-reduced-motion.
+ */
+export const motion = { instant: "50ms", fast: "75ms", normal: "150ms", slow: "300ms" } as const;
+export const easing = { standard: "ease-in-out", out: "cubic-bezier(0.33, 0, 0, 1)", in: "cubic-bezier(0.45, 0, 0.2, 1)" } as const;
 
 // ---------------------------------------------------------------- CSS vars
 
@@ -253,10 +342,19 @@ export function tokensCss(): string {
       [`text-${k}-line`, px(t.lineHeight)],
     ] as [string, string][]),
     ...Object.entries(letterSpacing).map(([k, v]) => [`tracking-${k}`, v] as [string, string]),
+    ...Object.entries(tracking).map(([k, v]) => [`tracking-${k}`, v] as [string, string]),
+    ...Object.entries(mapShadow).map(([k, v]) => [`shadow-map-${k}`, v] as [string, string]),
     ...Object.entries(elevation).map(([k, v]) => [`elevation-${k}`, v] as [string, string]),
     ...Object.entries(overlay).map(([k, v]) => [`overlay-${k}`, v] as [string, string]),
     ...Object.entries(motion).map(([k, v]) => [`motion-${k}`, v] as [string, string]),
+    ...Object.entries(easing).map(([k, v]) => [`ease-${k}`, v] as [string, string]),
   ];
   const themed = (t: Theme) => Object.entries(colors(t)) as [string, string][];
-  return `:root {\n${decl(shared)}\n${decl(themed("light"))}\n}\n[data-theme="dark"] {\n${decl(themed("dark"))}\n}\n`;
+  const darkEffects: [string, string][] = [
+    ...Object.entries(mapShadowDark).map(([k, v]) => [`shadow-map-${k}`, v] as [string, string]),
+    ...Object.entries(elevationDark).map(([k, v]) => [`elevation-${k}`, v] as [string, string]),
+    ...Object.entries(overlayDark).map(([k, v]) => [`overlay-${k}`, v] as [string, string]),
+  ];
+  // color-scheme makes scrollbars, form controls and the caret follow the theme.
+  return `:root {\n  color-scheme: light;\n${decl(shared)}\n${decl(themed("light"))}\n}\n[data-theme="dark"] {\n  color-scheme: dark;\n${decl(themed("dark"))}\n${decl(darkEffects)}\n}\n`;
 }
