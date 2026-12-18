@@ -1,12 +1,14 @@
 import type { MyFile, MyFiles, Project, ProjectSummary } from "@signal/client";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "../api";
-import { linkProps, navigate } from "../router";
+import { linkProps, navigate, useLocation } from "../router";
+import { HistoryArrows } from "../ui/HistoryArrows";
 import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark } from "../ui/Brand";
 import { Icon, type IconName } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
 import { FlowThumb, ProjectCoverThumb, SurveyThumb } from "../ui/Thumbs";
+import { DashboardSearch, SearchResultsView } from "./Search";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -22,13 +24,16 @@ export function ago(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-export type HomeView = "recent" | "projects" | "favorites";
+export type HomeView = "recent" | "projects" | "favorites" | "search";
 
 const VIEWS: { view: HomeView; path: string; label: string; icon: IconName }[] = [
   { view: "recent", path: "/", label: "Recent", icon: "clock" },
   { view: "projects", path: "/projects", label: "Projects", icon: "folder" },
-  { view: "favorites", path: "/favorites", label: "Favorites", icon: "star" },
 ];
+const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", favorites: "Favorites", search: "Search" };
+
+/** Where a starred file opens. */
+const filePath = (f: MyFile) => (f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`);
 
 /**
  * The dashboard after signing in: a left navigation with Recent (the files
@@ -70,7 +75,10 @@ export function HomePage({ view }: { view: HomeView }) {
   const loading = (!projects || !files) && !error;
   const noProjects = projects?.length === 0;
   const starred = new Set(files?.starredProjects ?? []);
-  const title = VIEWS.find((v) => v.view === view)!.label;
+  const { query } = useLocation();
+  const q = view === "search" ? (query.get("q") ?? "") : "";
+  const title = view === "search" && q.trim() ? `Results for “${q.trim()}”` : TITLES[view];
+  const starredList = (files?.starredProjects ?? []).map((id) => projects?.find((p) => p.id === id)).filter((p): p is ProjectSummary => !!p);
   const showNew = view === "projects" && projects && !noProjects && !creating;
 
   const projectGrid = (list: ProjectSummary[]) => (
@@ -98,37 +106,40 @@ export function HomePage({ view }: { view: HomeView }) {
 
   return (
     <div className="home">
-      <aside className="side">
+      <aside className="side home-side">
         <div className="side-brand">
-          <BrandMark size={24} />
-          <span className="w-semibold">RiggStudio</span>
+          <span className="brand-box">
+            <BrandMark size={24} />
+          </span>
+          <span className="w-semibold grow">RiggStudio</span>
+          <AccountMenu />
         </div>
+        <DashboardSearch initial={q} />
         <nav className="side-nav" aria-label="Dashboard">
           {VIEWS.map((v) => (
             <a key={v.view} className={`nav-item ${view === v.view ? "on" : ""}`} aria-current={view === v.view ? "page" : undefined} {...linkProps(v.path)}>
               <Icon name={v.icon} /> <span className="grow">{v.label}</span>
               {v.view === "projects" && projects && <span className="faint">{projects.length}</span>}
-              {v.view === "favorites" && files && files.favorites.length + files.starredProjects.length > 0 && (
-                <span className="faint">{files.favorites.length + files.starredProjects.length}</span>
-              )}
             </a>
           ))}
         </nav>
+        <SideFavorites projects={starredList} files={files?.favorites ?? null} on={view === "favorites"} />
       </aside>
       <main className="main">
         <div className="main-head">
-          <h1 className="text-h4 grow">{title}</h1>
+          <HistoryArrows />
+          <h1 className="text-h4 grow ellipsis">{title}</h1>
           {showNew && (
             <button type="button" className="btn primary" onClick={() => setCreating(true)}>
               <Icon name="plus" size="sm" />
               New project
             </button>
           )}
-          <AccountMenu />
         </div>
         {error && <div className="gaps">Couldn't reach the server. Refresh to try again.</div>}
-        {loading && <div className="empty">Loading…</div>}
-        {projects && files && noProjects && (
+        {view === "search" && <SearchResultsView q={q} ago={ago} />}
+        {view !== "search" && loading && <div className="empty">Loading…</div>}
+        {view !== "search" && projects && files && noProjects && (
           <NewProject first onSample={(p) => navigate(`/projects/${p.id}`)} />
         )}
         {projects && files && !noProjects && view === "recent" &&
@@ -152,10 +163,41 @@ export function HomePage({ view }: { view: HomeView }) {
           </>
         )}
         {projects && files && !noProjects && view === "favorites" && (
-          <Favorites projects={files.starredProjects.map((id) => projects.find((p) => p.id === id)).filter((p): p is ProjectSummary => !!p)} files={files.favorites} projectGrid={projectGrid} onStar={starFile} />
+          <Favorites projects={starredList} files={files.favorites} projectGrid={projectGrid} onStar={starFile} />
         )}
       </main>
     </div>
+  );
+}
+
+/**
+ * Favorites in the left navigation, under a line: every starred project,
+ * survey and flowmap, one click away. The heading opens the full page.
+ */
+function SideFavorites({ projects, files, on }: { projects: ProjectSummary[]; files: MyFile[] | null; on: boolean }) {
+  return (
+    <section className="side-favorites" aria-label="Favorites">
+      <a className={`side-section-title eyebrow${on ? " on" : ""}`} aria-current={on ? "page" : undefined} {...linkProps("/favorites")}>
+        <span className="grow">Favorites</span>
+        {files && projects.length + files.length > 0 && <span>{projects.length + files.length}</span>}
+      </a>
+      {files && !projects.length && !files.length && <p className="side-hint faint text-caption">Star a project, survey or flowmap to keep it here.</p>}
+      <div className="side-fav-list">
+        {projects.map((p) => (
+          <a key={p.id} className="nav-item fav-item" title={p.name} {...linkProps(`/projects/${p.id}`)}>
+            <Icon name="folder" />
+            <span className="ellipsis grow">{p.name}</span>
+          </a>
+        ))}
+        {(files ?? []).map((f) => (
+          <a key={`${f.kind}:${f.id}`} className="nav-item fav-item" title={`${f.projectName} · ${f.roomName} · ${f.kind === "survey" ? "Site survey" : f.name}`} {...linkProps(filePath(f))}>
+            <Icon name={f.kind === "survey" ? "pencil" : "flow"} />
+            <span className="ellipsis grow">{f.kind === "survey" ? f.roomName : f.name}</span>
+            <span className="faint text-caption fav-sub ellipsis">{f.kind === "survey" ? "Survey" : f.roomName}</span>
+          </a>
+        ))}
+      </div>
+    </section>
   );
 }
 

@@ -52,6 +52,37 @@ export interface MyFiles {
   starredProjects: string[];
 }
 
+export type SearchKind = "project" | "survey" | "flowmap" | "object";
+
+/** One dashboard search match (see packages/db/src/search.ts). */
+export interface SearchHit {
+  kind: SearchKind;
+  key: string;
+  /** Project id, room id (survey), option id (flowmap), or the object's own id. */
+  id: string;
+  title: string;
+  detail: string;
+  objectKind?: "device" | "area" | "rack";
+  objectType?: string;
+  source?: "survey" | "flowmap";
+  projectId: string;
+  projectName: string;
+  roomId?: string;
+  roomName?: string;
+  roomCode?: string;
+  optionId?: string;
+  optionName?: string;
+  editedAt: string;
+  score: number;
+}
+
+export interface SearchResults {
+  query: string;
+  total: number;
+  counts: Record<SearchKind, number>;
+  hits: SearchHit[];
+}
+
 /** Things a person can star or that show in Recent. "survey" is keyed by room id. */
 export type ItemKind = "project" | "survey" | "option";
 

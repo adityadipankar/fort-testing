@@ -67,7 +67,7 @@ export function AuthPage() {
     const failed = new URLSearchParams(location.search).get("auth_error");
     if (failed) {
       setError(failed);
-      history.replaceState(null, "", location.pathname + location.search.replace(/[?&]auth_error=[^&]*/, "").replace(/^&/, "?"));
+      history.replaceState(history.state, "", location.pathname + location.search.replace(/[?&]auth_error=[^&]*/, "").replace(/^&/, "?"));
     }
   }, []);
 

@@ -51,7 +51,7 @@ import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { hint, modKey } from "../editor/shortcuts";
-import { linkProps, navigate } from "../router";
+import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
 import { LiveBadge, Presence } from "../editor/Presence";
@@ -238,6 +238,23 @@ export function OptionPage({ optionId, view }: { optionId: string; view: EditorV
     setSelection(s);
     if (s && s.kind !== "connection") requestAnimationFrame(() => controls.current?.reveal(s.id));
   }, []);
+
+  // A search result links here with ?select=object:ID (or area:, rack:): select it and bring it into view once loaded.
+  const linked = useLocation().query.get("select");
+  const linkedDone = useRef<string | null>(null);
+  useEffect(() => {
+    if (!design || !linked || linkedDone.current === linked) return;
+    linkedDone.current = linked;
+    const at = linked.indexOf(":");
+    const kind = linked.slice(0, at);
+    const id = linked.slice(at + 1);
+    if (kind !== "object" && kind !== "area" && kind !== "rack") return;
+    if (!(kind === "object" ? design.objects : kind === "rack" ? design.racks : design.areas).some((x) => x.id === id)) return;
+    setSelection({ kind, id });
+    // After the canvas has laid out and fitted the map.
+    const t = setTimeout(() => controls.current?.zoomToItem(id), 120);
+    return () => clearTimeout(t);
+  }, [design, linked]);
 
   // Stable: a new callback each render would re-subscribe the key listeners mid-event and drop Esc.
   const closePopup = useCallback(() => setPopup(null), []);

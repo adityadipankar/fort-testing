@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { api, newId } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
+import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
@@ -103,10 +104,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   return (
     <div className="gallery">
       <aside className="side">
-        <a className="nav-item" {...linkProps("/projects")}>
-          <Icon name="back" /> All projects
-        </a>
-        <div className="side-label eyebrow">Project</div>
+        <div className="side-label eyebrow side-label-first">Project</div>
         <div className="side-title">
           <div className="row gap-sm">
             <span className="w-semibold grow">{tree.name}</span>
@@ -131,6 +129,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
 
       <main className="main">
         <div className="main-head">
+          <HistoryArrows fallback="/projects" />
           <h1 className="text-h4 grow">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
           <button className="btn" disabled={busy} onClick={() => void newRoom()} title="Add a room and draw its site survey here">
             <Icon name="plus" /> New room
