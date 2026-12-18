@@ -191,11 +191,61 @@ export const projects = pgTable(
     description: text("description").notNull().default(""),
     /** Storage key of an uploaded cover image; null shows the latest flowmap instead. */
     coverImage: text("cover_image"),
+    /**
+     * Who has access besides the people invited: "team" = anyone in the
+     * owning team, "link" = also anyone signed in who opens its link,
+     * "invited" = only invited people (and the team's owners and admins).
+     */
+    generalAccess: text("general_access").$type<GeneralAccess>().notNull().default("team"),
+    /** What general access allows: view or edit. */
+    generalRole: text("general_role").$type<ProjectRole>().notNull().default("edit"),
     /** When it went to the Trash (null when it isn't there). Purged for good 30 days later. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("projects_team_idx").on(t.teamId)],
+);
+
+export type ProjectRole = "view" | "edit";
+export type GeneralAccess = "invited" | "team" | "link";
+
+/**
+ * People invited to a project by email, inside or outside its team. An
+ * invite works for the account with that (confirmed) email, including one
+ * made later.
+ */
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** Lower-case. */
+    email: text("email").notNull(),
+    role: text("role").$type<ProjectRole>().notNull().default("view"),
+    invitedBy: text("invited_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.email] }), index("project_members_email_idx").on(t.email)],
+);
+
+/**
+ * People who opened a project through its link while it was shared with
+ * anyone who has the link. It lists the project under their "Shared with me";
+ * the access itself lasts only while link sharing is on.
+ */
+export const projectLinkVisits = pgTable(
+  "project_link_visits",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] }), index("project_link_visits_user_idx").on(t.userId)],
 );
 
 export const rooms = pgTable(

@@ -52,11 +52,21 @@ import {
   setMemberRole,
   signUp,
   switchTeam,
-  teamOfOption,
+  projectAccess,
+  sameJson,
+  accessibleProjects,
+  sharedWithMe,
+  projectOfRoom,
+  projectOfOption,
+  getSharing,
+  setGeneralAccess,
+  inviteToProject,
+  setProjectMemberRole,
+  removeProjectMember,
+  type ProjectAccess,
+  type Viewer,
   getSketchRevision,
   markOptionReviewed,
-  teamOfProject,
-  teamOfRoom,
   type SessionInfo,
   type SignedIn,
   ConflictError,
@@ -124,6 +134,9 @@ const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional() });
 const OptionStatusInput = z.object({ status: OptionStatus });
 const ReviewedInput = z.object({ rev: z.number().int().positive() });
+const ProjectRoleInput = z.enum(["view", "edit"]);
+const GeneralAccessInput = z.object({ generalAccess: z.enum(["invited", "team", "link"]), generalRole: ProjectRoleInput });
+const ShareInviteInput = z.object({ emails: z.array(z.string().trim().toLowerCase().email().max(254)).min(1).max(50), role: ProjectRoleInput });
 
 const Email = z.string().trim().email().max(254);
 const Password = z.string().min(1, "Enter a password").max(PASSWORD_MAX, `Use at most ${PASSWORD_MAX} characters`);
@@ -148,7 +161,7 @@ const TeamInput = z.object({ name: z.string().trim().min(1).max(100) });
 
 export const SESSION_COOKIE = "signal_session";
 
-type Env = { Variables: { session: SessionInfo; token: string } };
+type Env = { Variables: { session: SessionInfo; token: string; access: ProjectAccess } };
 
 /** A small fixed-window limiter for sign-in attempts (per instance; good enough to slow guessing). */
 function limiter(max: number, windowMs: number) {
@@ -231,10 +244,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const mailer = opts.mailer ?? mailerFromEnv();
   const media = opts.media === false ? null : (opts.media ?? (process.env.VITEST ? null : mediaFromEnv()));
   /** Projects as listed, with a short-lived link to any uploaded cover image. */
-  const projectList = async (teamId: string) =>
+  /** Project cards for one team (or, with no team, any), each with this person's access; only those they can open. */
+  const projectList = async (teamId: string | undefined, access: Map<string, ProjectAccess>) =>
     Promise.all(
-      (await listProjects(db, teamId)).map(async ({ coverImage, ...p }) => ({
+      (await listProjects(db, teamId, new Set(access.keys()))).map(async ({ coverImage, ...p }) => ({
         ...p,
+        access: { role: access.get(p.id)!.role, canShare: access.get(p.id)!.canShare },
         coverImageUrl: coverImage && media ? await media.readUrl(coverImage).catch(() => null) : null,
       })),
     );
@@ -507,16 +522,36 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const requireAdmin = (c: Context<Env>) => {
     if (!isAdmin(c)) throw new ForbiddenError("Only team owners and admins can do that.");
   };
-  // Records of other teams look the same as missing ones.
-  const own = async (c: Context<Env>, team: Promise<string | null>, what: string) => {
-    if ((await team) !== c.var.session.team.id) throw new NotFoundError(`${what} not found`);
+  // Project access: see packages/db/src/sharing.ts for the rules. Records a
+  // person can't open look the same as missing ones. Viewers may read, mark
+  // things opened or starred, and join live presence; changing anything needs edit.
+  const viewer = (c: Context<Env>): Viewer => c.var.session.user;
+  // A flowmap's design is let through for viewers too: they may comment (checked in its route).
+  const VIEWER_WRITES = /\/(opened|star|live)$|\/options\/[^/]+\/design$/;
+  const guard = (what: string, projectOf: (id: string) => Promise<string | null>) => async (c: Context<Env>, next: () => Promise<void>) => {
+    const projectId = await projectOf(c.req.param("id")!);
+    // Having the address is what "anyone with the link" means, so any visit counts as opening the link.
+    const access = projectId ? await projectAccess(db, viewer(c), projectId, true) : null;
+    if (!access) throw new NotFoundError(`${what} not found`);
+    if (c.req.method !== "GET" && !VIEWER_WRITES.test(c.req.path) && access.role !== "edit")
+      throw new ForbiddenError("You can view this project but not edit it. Ask someone who can edit to give you edit access.");
+    c.set("access", access);
+    await next();
   };
-  app.use("/projects/:id/*", async (c, next) => (await own(c, teamOfProject(db, c.req.param("id")!), "Project"), next()));
-  app.use("/projects/:id", async (c, next) => (await own(c, teamOfProject(db, c.req.param("id")!), "Project"), next()));
-  app.use("/rooms/:id/*", async (c, next) => (await own(c, teamOfRoom(db, c.req.param("id")!), "Room"), next()));
-  app.use("/rooms/:id", async (c, next) => (await own(c, teamOfRoom(db, c.req.param("id")!), "Room"), next()));
-  app.use("/options/:id/*", async (c, next) => (await own(c, teamOfOption(db, c.req.param("id")!), "Option"), next()));
-  app.use("/options/:id", async (c, next) => (await own(c, teamOfOption(db, c.req.param("id")!), "Option"), next()));
+  const ownProject = guard("Project", async (id) => id);
+  const ownRoom = guard("Room", (id) => projectOfRoom(db, id));
+  const ownOption = guard("Option", (id) => projectOfOption(db, id));
+  app.use("/projects/:id/*", ownProject);
+  app.use("/projects/:id", ownProject);
+  app.use("/rooms/:id/*", ownRoom);
+  app.use("/rooms/:id", ownRoom);
+  app.use("/options/:id/*", ownOption);
+  app.use("/options/:id", ownOption);
+  /** The projects this person can open, in any team. */
+  const allowedIds = async (c: Context<Env>, edit = false) =>
+    new Set([...(await accessibleProjects(db, viewer(c))).values()].filter((a) => !edit || a.role === "edit").map((a) => a.projectId));
+  /** What the client needs to know about its own access, sent with a project, room or flowmap. */
+  const accessOf = (c: Context<Env>) => ({ role: c.var.access.role, canShare: c.var.access.canShare });
 
   app.get("/auth/me", (c) => c.json(c.var.session));
   app.post("/auth/verify/resend", async (c) => {
@@ -591,12 +626,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
 
   // The signed-in person's dashboard: files they opened lately, and what they starred.
-  app.get("/me/files", async (c) => c.json(await listMyFiles(db, c.var.session.user.id, c.var.session.team.id)));
+  app.get("/me/files", async (c) => c.json(await listMyFiles(db, c.var.session.user.id, c.var.session.team.id, await allowedIds(c))));
   // Dashboard search across the team's projects, surveys, flowmaps and what's drawn in them.
   app.get("/search", async (c) => {
     const q = c.req.query("q") ?? "";
     const limit = Math.min(Math.max(Number(c.req.query("limit")) || 8, 1), 500);
-    return c.json(await searchTeam(db, c.var.session.team.id, q, await listProducts(db), limit));
+    return c.json(await searchTeam(db, c.var.session.team.id, q, await listProducts(db), limit, await allowedIds(c)));
   });
   // The Trash: what's in it is purged for good after 30 days. Purging runs at
   // most once an hour, on the back of ordinary requests (no timer, so it works serverless too).
@@ -608,7 +643,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   };
   app.get("/trash", async (c) => {
     purgeSoon();
-    return c.json(await listTrash(db, c.var.session.team.id));
+    const editable = await allowedIds(c, true);
+    return c.json((await listTrash(db, c.var.session.team.id)).filter((t) => editable.has(t.projectId)));
   });
   // Take a file off this person's Recent list.
   app.delete("/me/recent/:kind/:id", async (c) => {
@@ -647,17 +683,25 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Projects, rooms, options
   app.get("/projects", async (c) => {
     purgeSoon();
-    return c.json(await projectList(c.var.session.team.id));
+    return c.json(await projectList(c.var.session.team.id, await accessibleProjects(db, viewer(c))));
   });
+  // Projects other teams shared with this person (by email, or by link).
+  app.get("/shared-projects", async (c) => c.json(await projectList(undefined, await sharedWithMe(db, viewer(c)))));
+  /** One project's card, with this person's access. */
+  const card = async (c: Context<Env>, id: string) => {
+    const access = await projectAccess(db, viewer(c), id);
+    return access ? (await projectList(undefined, new Map([[id, access]])))[0] : undefined;
+  };
   app.patch("/projects/:id", async (c) => {
     const { name } = await body(c, NameInput);
     await renameProject(db, c.req.param("id"), name);
-    return c.json((await projectList(c.var.session.team.id)).find((p) => p.id === c.req.param("id")));
+    return c.json(await card(c, c.req.param("id")));
   });
   // Copies: a whole project, a room (sketch and flowmaps), or a flowmap in its room.
   app.post("/projects/:id/duplicate", async (c) => {
-    const copy = await duplicateProject(db, c.req.param("id"), newId);
-    return c.json((await projectList(c.var.session.team.id)).find((p) => p.id === copy.id), 201);
+    // A copy goes to the copier's own team, also when the project was shared from another one.
+    const copy = await duplicateProject(db, c.req.param("id"), newId, c.var.session.team.id);
+    return c.json(await card(c, copy.id), 201);
   });
   app.post("/rooms/:id/duplicate", async (c) => c.json(await duplicateRoom(db, c.req.param("id"), newId), 201));
   app.post("/options/:id/duplicate", async (c) => c.json(await duplicateOption(db, c.req.param("id"), newId("opt")), 201));
@@ -672,8 +716,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
   app.post("/sample-project", async (c) => {
     const id = await seedSampleProject(db, { teamId: c.var.session.team.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
-    const project = (await projectList(c.var.session.team.id)).find((p) => p.id === id);
-    return c.json(project, 201);
+    return c.json(await card(c, id), 201);
   });
   // Cover image: the browser asks for a signed upload form, sends the file
   // straight to storage, then saves the key here. null goes back to the map snapshot.
@@ -693,11 +736,48 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     }
     const previous = await setProjectCover(db, id, key);
     if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
-    return c.json((await projectList(c.var.session.team.id)).find((p) => p.id === id));
+    return c.json(await card(c, id));
   });
   app.get("/projects/:id", async (c) =>
-    c.json(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))),
+    c.json({ ...(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))), access: accessOf(c) }),
   );
+
+  // Sharing: who has access to a project, and how. Anyone with access can see it; changing it needs edit.
+  app.get("/projects/:id/share", async (c) => c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: c.var.access.canShare }));
+  app.put("/projects/:id/share", async (c) => {
+    const { generalAccess, generalRole } = await body(c, GeneralAccessInput);
+    await setGeneralAccess(db, c.req.param("id"), generalAccess, generalRole);
+    return c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: true });
+  });
+  app.post("/projects/:id/share/invites", async (c) => {
+    const { emails, role } = await body(c, ShareInviteInput);
+    const id = c.req.param("id");
+    const added = await inviteToProject(db, id, emails, role, c.var.session.user.id);
+    const sharing = await getSharing(db, id);
+    const from = c.var.session.user.name || c.var.session.user.email;
+    for (const email of added)
+      await send(
+        linkEmail({
+          to: email,
+          name: "",
+          subject: `${from} shared "${sharing.projectName}" with you`,
+          intro: `${from} invited you to ${role === "edit" ? "edit" : "view"} the project "${sharing.projectName}" (${sharing.teamName}) on RiggStudio.`,
+          button: "Open the project",
+          url: `${appUrl(c)}/projects/${encodeURIComponent(id)}`,
+          outro: "New to RiggStudio? Sign up with this email address and confirm it to open the project.",
+        }),
+      );
+    return c.json({ ...sharing, canShare: true });
+  });
+  app.patch("/projects/:id/share/members/:email", async (c) => {
+    const { role } = await body(c, z.object({ role: ProjectRoleInput }));
+    await setProjectMemberRole(db, c.req.param("id"), decodeURIComponent(c.req.param("email")), role);
+    return c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: true });
+  });
+  app.delete("/projects/:id/share/members/:email", async (c) => {
+    await removeProjectMember(db, c.req.param("id"), decodeURIComponent(c.req.param("email")));
+    return c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: true });
+  });
   app.post("/projects/:id/rooms", async (c) => {
     const input = await body(c, RoomInput);
     return c.json(await createRoom(db, { ...input, id: input.id ?? newId("rm"), projectId: c.req.param("id") }), 201);
@@ -706,7 +786,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/rooms/:id", async (c) => {
     const room = await getRoom(db, c.req.param("id"));
     if (room.deletedAt) throw new NotFoundError("This sketch is in the Trash. Restore it from the Trash to open it.");
-    return c.json(room);
+    return c.json({ ...room, access: accessOf(c) });
   });
   app.patch("/rooms/:id", async (c) => {
     const { name, sketchName } = await body(c, RenameRoomInput);
@@ -731,10 +811,17 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/options/:id", async (c) => {
     const option = await getOption(db, c.req.param("id"));
     if (option.deletedAt) throw new NotFoundError("This flowmap is in the Trash. Restore it from the Trash to open it.");
-    return c.json(option);
+    return c.json({ ...option, access: accessOf(c) });
   });
   app.put("/options/:id/design", async (c) => {
     const { baseVersion, design, liveId } = await body(c, SaveDesignInput);
+    // People who can view may add and answer comments, and change nothing else.
+    if (c.var.access.role === "view") {
+      const current = await getOption(db, c.req.param("id"));
+      const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined });
+      if (!sameJson(strip(current.design), strip(design)))
+        throw new ForbiddenError("You can view and comment on this flowmap but not edit it. Ask someone who can edit to give you edit access.");
+    }
     const saved = await saveDesign(db, c.req.param("id"), baseVersion, design);
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, liveId ?? null);
     return c.json(saved);

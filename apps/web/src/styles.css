@@ -1095,3 +1095,23 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .peer-cursor.peer-3 .peer-chat { background: var(--presence-3); }
 .peer-cursor.peer-4 .peer-chat { background: var(--presence-4); }
 .peer-cursor.peer-5 .peer-chat { background: var(--presence-5); }
+
+/* Share dialog: who has access to a project */
+.share-modal { width: min(var(--size-share-modal-w), 92vw); display: flex; flex-direction: column; gap: var(--gap-md); }
+.share-modal .modal-head { margin-bottom: 0; }
+.share-title { display: flex; flex-direction: column; min-width: 0; }
+.share-invite { display: flex; align-items: center; gap: var(--gap-sm); }
+.share-invite .select-wrap { flex: none; }
+.share-note { margin: 0; }
+.share-error { margin-top: 0; }
+.share-section-label { font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); color: var(--text-tertiary); margin-top: var(--gap-xs); }
+.share-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap-xs); max-height: var(--size-popover-max-h); overflow: auto; }
+.share-person, .share-general { display: flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-row-lg); }
+.share-person .select-wrap, .share-general > .select-wrap { flex: none; }
+.share-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.share-fixed { flex: none; }
+.share-general-icon { width: var(--size-control-md); height: var(--size-control-md); border-radius: var(--radius-full); background: var(--bg-surface-subtle); color: var(--icon-muted); }
+.share-general-icon.link { background: var(--bg-selected); color: var(--text-selected); }
+.share-general .share-who > .select-wrap { align-self: flex-start; }
+.share-general .select.inline { margin-left: calc(-1 * var(--inset-sm)); }
+.share-foot { display: flex; align-items: center; gap: var(--gap-sm); padding-top: var(--gap-sm); border-top: 1px solid var(--border-subtle); }

@@ -31,14 +31,15 @@ export function ago(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-export type HomeView = "recent" | "projects" | "favorites" | "search" | "trash";
+export type HomeView = "recent" | "projects" | "shared" | "favorites" | "search" | "trash";
 
 const VIEWS: { view: HomeView; path: string; label: string; icon: IconName }[] = [
   { view: "recent", path: "/", label: "Recent", icon: "clock" },
   { view: "projects", path: "/projects", label: "Projects", icon: "folder" },
+  { view: "shared", path: "/shared", label: "Shared with me", icon: "users" },
   { view: "trash", path: "/trash", label: "Trash", icon: "trash" },
 ];
-const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", favorites: "Favorites", search: "Search", trash: "Trash" };
+const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", shared: "Shared with me", favorites: "Favorites", search: "Search", trash: "Trash" };
 
 /** Where a starred file opens. */
 const filePath = (f: MyFile) => (f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`);
@@ -49,6 +50,8 @@ const filePath = (f: MyFile) => (f.kind === "survey" ? `/rooms/${f.id}/survey` :
  */
 export function HomePage({ view }: { view: HomeView }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  // Projects other teams shared with this person.
+  const [shared, setShared] = useState<ProjectSummary[] | null>(null);
   const [files, setFiles] = useState<MyFiles | null>(null);
   const [error, setError] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -58,12 +61,15 @@ export function HomePage({ view }: { view: HomeView }) {
   const reload = useCallback(() => {
     api.projects().then(setProjects, () => setError(true));
     api.myFiles().then(setFiles, () => setError(true));
+    api.sharedProjects().then(setShared, () => setShared([]));
   }, []);
   useEffect(() => {
     reload();
     api.providers().then((p) => setUploads(!!p.uploads));
   }, [reload]);
   useEffect(() => setCreating(false), [view]);
+  // Who may change what: a project's access decides for its sketches and flowmaps too.
+  const canEdit = (projectId: string) => [...(projects ?? []), ...(shared ?? [])].find((p) => p.id === projectId)?.access?.role !== "view";
   const replace = (next: ProjectSummary) => setProjects((ps) => ps && ps.map((p) => (p.id === next.id ? next : p)));
 
   // Stars change on screen at once and go back if the server says no.
@@ -110,6 +116,7 @@ export function HomePage({ view }: { view: HomeView }) {
     setSel,
     editKey: (f) => editKey(`${f.kind}:${f.id}`),
     onRename: renameFile,
+    canEdit: (f) => canEdit(f.projectId),
     onMenu: (e, f) =>
       menu.open(e, {
         kind: f.kind,
@@ -120,6 +127,8 @@ export function HomePage({ view }: { view: HomeView }) {
         onStar: (on) => starFile(f, on),
         onRename: () => startRename(`${f.kind}:${f.id}`),
         inRecent: view === "recent",
+        projectId: f.projectId,
+        canEdit: canEdit(f.projectId),
       }),
   };
 
@@ -152,12 +161,14 @@ export function HomePage({ view }: { view: HomeView }) {
                 starred: starred.has(p.id),
                 onStar: (on) => starProject(p.id, on),
                 onRename: () => startRename(`project:${p.id}`),
+                projectId: p.id,
+                canEdit: p.access?.role !== "view",
               } satisfies CardTarget)
             }
           >
             <KindTile kind="project" size="lg" />
             <div className="project-tile-name ellipsis">
-              <EditableName value={p.name} readOnly={false} onRename={(n) => renameProject(p, n)} editKey={editKey(`project:${p.id}`)} />
+              <EditableName value={p.name} readOnly={p.access?.role === "view"} onRename={(n) => renameProject(p, n)} editKey={editKey(`project:${p.id}`)} />
             </div>
             <div className="card-foot-sub">{[p.client || p.site, `Edited ${ago(p.editedAt)}`].filter(Boolean).join(" · ")}</div>
           </SelectCard>
@@ -185,6 +196,7 @@ export function HomePage({ view }: { view: HomeView }) {
             <a key={v.view} className={`nav-item ${view === v.view ? "on" : ""}`} aria-current={view === v.view ? "page" : undefined} {...linkProps(v.path)}>
               <Icon name={v.icon} /> <span className="grow">{v.label}</span>
               {v.view === "projects" && projects && <span className="faint">{projects.length}</span>}
+              {v.view === "shared" && shared && shared.length > 0 && <span className="faint">{shared.length}</span>}
             </a>
           ))}
         </nav>
@@ -204,7 +216,20 @@ export function HomePage({ view }: { view: HomeView }) {
         {error && <div className="gaps">Couldn't reach the server. Refresh to try again.</div>}
         {view === "search" && <SearchResultsView q={q} ago={ago} />}
         {view !== "search" && loading && <div className="empty">Loading…</div>}
-        {view !== "search" && projects && files && noProjects && (
+        {view === "shared" &&
+          shared &&
+          (shared.length ? (
+            projectGrid(shared)
+          ) : (
+            <div className="home-empty">
+              <span className="tile lg sketch">
+                <Icon name="users" />
+              </span>
+              <strong>Nothing shared with you yet</strong>
+              <p className="muted">Projects from other teams show up here when someone invites you by email or sends you a link to one.</p>
+            </div>
+          ))}
+        {view !== "search" && view !== "shared" && projects && files && noProjects && (
           <NewProject first onSample={(p) => navigate(`/projects/${p.id}`)} />
         )}
         {projects && files && !noProjects && view === "recent" &&
@@ -389,6 +414,8 @@ type FileCardProps = {
   editKey: (f: MyFile) => number;
   onRename: (f: MyFile, name: string) => void;
   onMenu: (e: MouseEvent | { clientX: number; clientY: number }, f: MyFile) => void;
+  /** False when its project is view-only for this person. */
+  canEdit: (f: MyFile) => boolean;
 };
 
 /** Surveys and flowmaps as drawing sheets; a click selects one, a double-click opens it. */
@@ -414,7 +441,7 @@ function FileGrid({ files, onStar, card }: { files: MyFile[]; onStar: (f: MyFile
               </div>
               <CardFoot
                 kind={f.kind === "survey" ? "survey" : "flowmap"}
-                name={<EditableName value={f.name} readOnly={false} onRename={(n) => card.onRename(f, n)} editKey={card.editKey(f)} />}
+                name={<EditableName value={f.name} readOnly={!card.canEdit(f)} onRename={(n) => card.onRename(f, n)} editKey={card.editKey(f)} />}
                 sub={`${f.projectName} · ${f.roomName} · Edited ${ago(f.editedAt)}`} />
             </SelectCard>
             <div className="cover-tools">

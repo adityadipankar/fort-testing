@@ -209,7 +209,9 @@ export function useEditor(optionId: string) {
     return () => window.removeEventListener("beforeunload", onUnload);
   }, [save]);
 
-  const readOnly = option?.status === "approved";
+  /** Shared with this person to view: they may look and comment, not edit. */
+  const viewOnly = option?.access?.role === "view";
+  const readOnly = option?.status === "approved" || viewOnly;
 
   const apply = useCallback(
     (next: RoomDesign) => {
@@ -287,6 +289,7 @@ export function useEditor(optionId: string) {
     design,
     issues,
     readOnly,
+    viewOnly,
     updateComments,
     saveState,
     loadError,

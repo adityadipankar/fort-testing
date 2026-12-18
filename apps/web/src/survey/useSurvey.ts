@@ -108,17 +108,21 @@ export function useSurvey(roomId: string) {
     return () => window.removeEventListener("beforeunload", onUnload);
   }, [save]);
 
+  /** Shared with this person to view: nothing they do changes the sketch. */
+  const viewOnly = room?.access?.role === "view";
   const apply = useCallback(
     (next: RoomDesign) => {
+      if (viewOnly) return flash("You can view this sketch but not edit it.");
       latest.current = next;
       setHistory((h) => (h ? commit(h, next) : h));
       schedule();
     },
-    [schedule],
+    [schedule, viewOnly, flash],
   );
 
   const step = useCallback(
     (fn: (h: History) => History) => {
+      if (viewOnly) return;
       setHistory((h) => {
         if (!h) return h;
         const n = fn(h);
@@ -127,7 +131,7 @@ export function useSurvey(roomId: string) {
       });
       schedule();
     },
-    [schedule],
+    [schedule, viewOnly],
   );
 
   const setStatus = useCallback(
@@ -146,6 +150,7 @@ export function useSurvey(roomId: string) {
   return {
     room,
     tree,
+    viewOnly,
     design: history?.present ?? null,
     saveState,
     loadError,

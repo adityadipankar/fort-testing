@@ -243,6 +243,8 @@ export const size = {
   "popover-w": 360,
   "popover-max-h": 560,
   "modal-w": 720,
+  /** The Share dialog: a list of people, narrower than other modals. */
+  "share-modal-w": 540,
   // Signal flow map (unscaled px)
   "map-card-w": 280,
   "map-symbol": 28,

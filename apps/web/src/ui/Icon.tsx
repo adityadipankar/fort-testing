@@ -18,6 +18,8 @@ import {
   Info,
   LineSegment,
   LockSimple,
+  UsersThree,
+  ShareNetwork,
   LockSimpleOpen,
   PaperPlaneTilt,
   Polygon,
@@ -125,6 +127,8 @@ const ICONS = {
   send: PaperPlaneTilt,
   star: Star,
   clock: Clock,
+  users: UsersThree,
+  share: ShareNetwork,
   cloudOff: CloudSlash,
   cloudError: CloudWarning,
 } satisfies Record<string, PhosphorIcon>;

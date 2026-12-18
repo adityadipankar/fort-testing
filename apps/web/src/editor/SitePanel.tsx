@@ -14,7 +14,7 @@ import { toast } from "../ui/Toast";
  * surveyor has submitted a newer version it says so and lists what changed;
  * the engineer carries over what they need by hand, then marks it reviewed.
  */
-export function SitePanel({ optionId, onClose, onSite }: { optionId: string; onClose: () => void; onSite?: (s: OptionSite) => void }) {
+export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optionId: string; onClose: () => void; onSite?: (s: OptionSite) => void; canEdit?: boolean }) {
   const [site, setSite] = useState<OptionSite | null>(null);
   const [failed, setFailed] = useState(false);
   const [showing, setShowing] = useState<"base" | "latest">("base");
@@ -85,9 +85,11 @@ export function SitePanel({ optionId, onClose, onSite }: { optionId: string; onC
                     {changesOpen ? "Hide changes" : "See what changed"}
                   </button>
                 )}
-                <button className="btn small" onClick={() => void markReviewed()}>
-                  <Icon name="check" size="sm" /> Mark as reviewed
-                </button>
+                {canEdit && (
+                  <button className="btn small" onClick={() => void markReviewed()}>
+                    <Icon name="check" size="sm" /> Mark as reviewed
+                  </button>
+                )}
               </div>
               {changesOpen && (
                 <ul className="site-changes">

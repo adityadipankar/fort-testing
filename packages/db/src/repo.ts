@@ -91,12 +91,14 @@ export type ProjectSummary = ProjectRow & {
   cover: ProjectCover | null;
 };
 
-export async function listProjects(db: Db, teamId?: string): Promise<ProjectSummary[]> {
-  const rows = await db
-    .select()
-    .from(projects)
-    .where(and(teamId ? eq(projects.teamId, teamId) : undefined, isNull(projects.deletedAt)))
-    .orderBy(asc(projects.name));
+export async function listProjects(db: Db, teamId?: string, allowed?: ReadonlySet<string>): Promise<ProjectSummary[]> {
+  const rows = (
+    await db
+      .select()
+      .from(projects)
+      .where(and(teamId ? eq(projects.teamId, teamId) : undefined, isNull(projects.deletedAt)))
+      .orderBy(asc(projects.name))
+  ).filter((p) => !allowed || allowed.has(p.id));
   if (!rows.length) return [];
   const roomRows = await db
     .select({ id: rooms.id, projectId: rooms.projectId, name: rooms.name, code: rooms.code, updatedAt: rooms.updatedAt })
@@ -236,7 +238,7 @@ export async function renameRoom(db: Db, id: string, names: { name?: string; ske
 }
 
 /** Equal as JSON, whatever order the keys are in (Postgres stores jsonb keys in its own order). */
-function sameJson(a: unknown, b: unknown): boolean {
+export function sameJson(a: unknown, b: unknown): boolean {
   const canon = (v: unknown): unknown =>
     Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])])) : v;
   return JSON.stringify(canon(a)) === JSON.stringify(canon(b));

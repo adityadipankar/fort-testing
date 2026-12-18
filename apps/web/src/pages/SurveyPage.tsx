@@ -28,6 +28,7 @@ import { linkProps, useLocation } from "../router";
 import { SurveyCanvas, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
 import { SurveyPanel } from "../survey/SurveyPanel";
 import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
+import { shareProject } from "../ui/ShareDialog";
 import { KindTile } from "../ui/KindTile";
 import { AccountMenu } from "../ui/AccountMenu";
 import { SaveStatus } from "../ui/SaveStatus";
@@ -377,12 +378,21 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
         <span className={`status ${room.surveyStatus}`}>{STATUS_LABEL[room.surveyStatus]}</span>
       </nav>
       <div className="grow" />
-      <SaveStatus state={ed.saveState} />
+      {ed.viewOnly ? (
+        <span className="chip" title="You can open and read this sketch, but not change it.">
+          <Icon name="eye" size="sm" /> View only
+        </span>
+      ) : (
+        <SaveStatus state={ed.saveState} />
+      )}
       <AccountMenu />
+      <button className="btn" onClick={() => shareProject({ projectId: room.projectId, item: "This sketch", path: `/rooms/${room.id}/survey` })} title="Who has access to this project">
+        <Icon name="share" size="sm" /> Share
+      </button>
       <button className="btn ghost" onClick={onPdf} title="Open the survey report to print or save as PDF">
         <Icon name="pdf" /> Survey PDF
       </button>
-      {!submitted && (
+      {!submitted && !ed.viewOnly && (
         <button
           className="btn primary"
           onClick={() => {
