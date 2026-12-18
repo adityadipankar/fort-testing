@@ -2,6 +2,7 @@ import type { Area, AreaKind, Connection, DeviceObject, Placement, Port, PortRef
 import { getObjectType } from "./objectTypes";
 import { nextName, nextRef, rackUsage, type ProductLookup, type RackSlot } from "./ops";
 import { signalsCompatible } from "./validate";
+import { unpinFromArea } from "./comments";
 
 /**
  * Editing operations for the signal flow map (desktop web app). All are pure:
@@ -379,7 +380,8 @@ export function updateArea(design: RoomDesign, id: string, patch: Partial<Omit<A
 
 /**
  * Remove an area. Its objects stay in the room, outside any area, and keep
- * their spot on the map; comments on the area go with it.
+ * their spot on the map; comments on the area go with it, and pins
+ * dropped on it stay where they are on the map.
  */
 export function removeArea(design: RoomDesign, id: string): RoomDesign {
   const { [id]: box, ...layout } = design.layout ?? {};
@@ -394,7 +396,11 @@ export function removeArea(design: RoomDesign, id: string): RoomDesign {
     ...design,
     areas: design.areas.filter((a) => a.id !== id),
     objects: design.objects.map((o) => (inArea(o) ? { ...o, placement: { kind: "room", position: (o.placement as { position?: { x: number; y: number } }).position } } : o)),
-    comments: design.comments.filter((c) => !(c.target.kind === "area" && c.target.areaId === id)),
+    comments: unpinFromArea(
+      design.comments.filter((c) => !(c.target.kind === "area" && c.target.areaId === id)),
+      id,
+      box,
+    ),
     layout,
   };
 }
