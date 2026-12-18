@@ -5,6 +5,7 @@ import { GalleryPage } from "./pages/GalleryPage";
 import { DeleteAccountPage, PrivacyPage, TermsPage } from "./pages/LegalPage";
 import { OptionPage } from "./pages/OptionPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { SurveyPage } from "./pages/SurveyPage";
 import { ForgotPage, ResetPage, VerifyBanner, VerifyPage } from "./pages/RecoverPages";
 import { JoinPage, TeamPage } from "./pages/TeamPage";
 import { match, useLocation } from "./router";
@@ -40,6 +41,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/join") return <JoinPage />;
   if (path === "/team") return <TeamPage />;
   if ((m = match("/projects/:id", path))) return <GalleryPage projectId={m.id!} />;
+  if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
   return <ProjectsPage />;

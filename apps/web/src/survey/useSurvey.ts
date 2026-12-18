@@ -1,0 +1,163 @@
+import { ApiError, mergeDesigns, type ProjectTree, type Room } from "@signal/client";
+import { RoomDesign, commit, historyOf, redo as redoStep, undo as undoStep, type History, type SurveyStatus } from "@signal/core";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../api";
+import type { SaveState } from "../editor/useEditor";
+
+const SAVE_DELAY_MS = 600;
+
+/**
+ * Loads a room's survey and keeps it editable on the desktop: undo/redo, and
+ * autosave with the same optimistic locking as the Rigg Survey app (a stale
+ * save merges with what was saved elsewhere, then saves again).
+ */
+export function useSurvey(roomId: string) {
+  const [room, setRoom] = useState<Room | null>(null);
+  const [tree, setTree] = useState<ProjectTree | null>(null);
+  const [history, setHistory] = useState<History | null>(null);
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const server = useRef<{ version: number; design: RoomDesign } | null>(null);
+  const latest = useRef<RoomDesign | null>(null);
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saving = useRef(false);
+
+  const flash = useCallback((m: string) => {
+    setMessage(m);
+    setTimeout(() => setMessage((cur) => (cur === m ? null : cur)), 3000);
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const r = await api.room(roomId);
+        if (!live) return;
+        const design = RoomDesign.parse(r.survey);
+        server.current = { version: r.surveyVersion, design };
+        latest.current = design;
+        setRoom(r);
+        setHistory(historyOf(design));
+        setTree(await api.project(r.projectId));
+      } catch (e) {
+        if (live) setLoadError(e instanceof ApiError && e.status === 404 ? "This survey doesn't exist." : "Couldn't reach the server.");
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [roomId]);
+
+  const save = useCallback(async () => {
+    pending.current = null;
+    if (saving.current || !server.current || !latest.current) return;
+    const design = latest.current;
+    if (design === server.current.design) return;
+    saving.current = true;
+    setSaveState("saving");
+    try {
+      try {
+        const saved = await api.saveSurvey(roomId, server.current.version, design);
+        server.current = { version: saved.surveyVersion, design };
+        setRoom((r) => (r ? { ...saved, survey: design } : r));
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 409)) throw e;
+        // Saved elsewhere (the phone on site, or another tab): merge and save once more.
+        const remote = await api.room(roomId);
+        const theirs = RoomDesign.parse(remote.survey);
+        const mine = latest.current ?? design;
+        const merged = mergeDesigns(server.current.design, mine, theirs);
+        const saved = await api.saveSurvey(roomId, remote.surveyVersion, merged);
+        server.current = { version: saved.surveyVersion, design: merged };
+        if (latest.current === mine) {
+          latest.current = merged;
+          setHistory((h) => (h ? { ...h, present: merged } : h));
+        }
+        setRoom({ ...saved, survey: merged });
+        flash("Merged changes made elsewhere");
+      }
+      setSaveState(latest.current === server.current.design ? "saved" : "unsaved");
+    } catch (e) {
+      setSaveState(e instanceof TypeError ? "offline" : "error");
+    } finally {
+      saving.current = false;
+      if (latest.current !== server.current?.design) {
+        if (pending.current) clearTimeout(pending.current);
+        pending.current = setTimeout(() => void save(), SAVE_DELAY_MS * 3);
+      }
+    }
+  }, [roomId, flash]);
+
+  const schedule = useCallback(() => {
+    setSaveState("unsaved");
+    if (pending.current) clearTimeout(pending.current);
+    pending.current = setTimeout(() => void save(), SAVE_DELAY_MS);
+  }, [save]);
+
+  // Save before the tab closes.
+  useEffect(() => {
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (latest.current !== server.current?.design) {
+        void save();
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, [save]);
+
+  const apply = useCallback(
+    (next: RoomDesign) => {
+      latest.current = next;
+      setHistory((h) => (h ? commit(h, next) : h));
+      schedule();
+    },
+    [schedule],
+  );
+
+  const step = useCallback(
+    (fn: (h: History) => History) => {
+      setHistory((h) => {
+        if (!h) return h;
+        const n = fn(h);
+        latest.current = n.present;
+        return n;
+      });
+      schedule();
+    },
+    [schedule],
+  );
+
+  const setStatus = useCallback(
+    async (to: SurveyStatus) => {
+      await save();
+      try {
+        const r = await api.setSurveyStatus(roomId, to);
+        setRoom((cur) => (cur ? { ...r, survey: cur.survey } : cur));
+      } catch {
+        flash("Couldn't change the survey status");
+      }
+    },
+    [roomId, save, flash],
+  );
+
+  return {
+    room,
+    tree,
+    design: history?.present ?? null,
+    saveState,
+    loadError,
+    message,
+    flash,
+    canUndo: (history?.past.length ?? 0) > 0,
+    canRedo: (history?.future.length ?? 0) > 0,
+    apply,
+    undo: useCallback(() => step(undoStep), [step]),
+    redo: useCallback(() => step(redoStep), [step]),
+    setStatus,
+  };
+}
+
+export type SurveyEditor = ReturnType<typeof useSurvey>;
