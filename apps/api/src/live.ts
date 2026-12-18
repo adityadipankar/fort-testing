@@ -29,6 +29,8 @@ export interface PeerState {
   color: number;
   cursor: { x: number; y: number } | null;
   selection: { kind: string; id: string } | null;
+  /** The part of the map on their screen (map coordinates: centre and size), so others can follow them. */
+  view: { x: number; y: number; w: number; h: number } | null;
 }
 
 /** Server → client messages. */
@@ -36,11 +38,11 @@ export type ServerMessage =
   | { type: "welcome"; id: string; peers: PeerState[] }
   | { type: "join"; peer: PeerState }
   | { type: "leave"; id: string }
-  | { type: "peer"; id: string; cursor: PeerState["cursor"]; selection: PeerState["selection"] }
+  | { type: "peer"; id: string; cursor: PeerState["cursor"]; selection: PeerState["selection"]; view: PeerState["view"] }
   | { type: "saved"; version: number; design: unknown; status?: string; by: string | null };
 
 /** Client → server: where my pointer is and what I have selected. */
-export type ClientMessage = { type: "peer"; cursor: PeerState["cursor"]; selection: PeerState["selection"] };
+export type ClientMessage = { type: "peer"; cursor: PeerState["cursor"]; selection: PeerState["selection"]; view: PeerState["view"] };
 
 interface Conn {
   state: PeerState;
@@ -89,7 +91,7 @@ export class LiveHub {
     let color = 0;
     while (used.has(color) && color < PRESENCE_COLOURS - 1) color++;
     if (used.has(color)) color = room.size % PRESENCE_COLOURS;
-    const state: PeerState = { id: rid(9), user, color, cursor: null, selection: null };
+    const state: PeerState = { id: rid(9), user, color, cursor: null, selection: null, view: null };
     const conn: Conn = { state, send };
     send({ type: "welcome", id: state.id, peers: [...room.values()].map((c) => c.state) });
     for (const c of room.values()) c.send({ type: "join", peer: state });
@@ -102,7 +104,8 @@ export class LiveHub {
         if (m.type !== "peer") return;
         state.cursor = m.cursor;
         state.selection = m.selection;
-        for (const c of r.values()) if (c !== conn) c.send({ type: "peer", id: state.id, cursor: state.cursor, selection: state.selection });
+        state.view = m.view;
+        for (const c of r.values()) if (c !== conn) c.send({ type: "peer", id: state.id, cursor: state.cursor, selection: state.selection, view: state.view });
       },
       leave: () => {
         if (!r.delete(state.id)) return;
@@ -136,7 +139,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     return null;
   }
   if (!m || typeof m !== "object" || (m as { type?: unknown }).type !== "peer") return null;
-  const { cursor, selection } = m as { cursor?: unknown; selection?: unknown };
+  const { cursor, selection, view } = m as { cursor?: unknown; selection?: unknown; view?: unknown };
   const point =
     cursor && typeof cursor === "object" && Number.isFinite((cursor as { x?: unknown }).x) && Number.isFinite((cursor as { y?: unknown }).y)
       ? { x: Math.round((cursor as { x: number }).x), y: Math.round((cursor as { y: number }).y) }
@@ -145,7 +148,12 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     selection && typeof selection === "object" && typeof (selection as { kind?: unknown }).kind === "string" && typeof (selection as { id?: unknown }).id === "string"
       ? { kind: (selection as { kind: string }).kind.slice(0, 20), id: (selection as { id: string }).id.slice(0, 80) }
       : null;
-  return { type: "peer", cursor: point, selection: sel };
+  const v = view as { x?: unknown; y?: unknown; w?: unknown; h?: unknown } | null | undefined;
+  const area =
+    v && typeof v === "object" && [v.x, v.y, v.w, v.h].every(Number.isFinite) && (v.w as number) > 0 && (v.h as number) > 0
+      ? { x: Math.round(v.x as number), y: Math.round(v.y as number), w: Math.round(v.w as number), h: Math.round(v.h as number) }
+      : null;
+  return { type: "peer", cursor: point, selection: sel, view: area };
 }
 
 /**

@@ -70,6 +70,10 @@ interface Props extends CanvasActions {
   peers?: Peer[];
   /** My pointer in map coordinates (null when it leaves the map), for teammates' screens. */
   onPointer?: (at: Point | null) => void;
+  /** What part of the map is on my screen (centre and size, map coordinates), whenever it changes. */
+  onView?: (area: ViewArea) => void;
+  /** Following a teammate: show the part of the map that is on their screen. */
+  follow?: ViewArea | null;
   /** Comment pins on the map. */
   pins?: PinProps;
 }
@@ -93,6 +97,8 @@ export interface PinProps {
 /** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted; comment: a click drops a pin. */
 export type Tool = "select" | "hand" | "connect" | "comment";
 export type Point = { x: number; y: number };
+/** A visible part of the map: its centre and size in map coordinates. */
+export type ViewArea = { x: number; y: number; w: number; h: number };
 
 // Map geometry (unscaled px), all from the design tokens.
 const CARD_W = sizes["map-card-w"];
@@ -221,6 +227,23 @@ export function Canvas(p: Props) {
     if (content.current) ro.observe(content.current);
     return () => ro.disconnect();
   }, [measure]);
+
+  // Tell the room what's on my screen, and match a followed teammate's screen.
+  const onView = p.onView;
+  useEffect(() => {
+    const v = viewport.current;
+    if (!onView || !v || p.snapshot || !v.clientWidth) return;
+    onView({ x: (v.clientWidth / 2 - view.x) / view.z, y: (v.clientHeight / 2 - view.y) / view.z, w: v.clientWidth / view.z, h: v.clientHeight / view.z });
+  }, [view, onView, p.snapshot]);
+  const follow = p.follow;
+  useLayoutEffect(() => {
+    const v = viewport.current;
+    if (!follow || !v || !v.clientWidth) return;
+    // Their whole screen fits on mine, centred on the same spot.
+    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(v.clientWidth / follow.w, v.clientHeight / follow.h)));
+    fitted.current = true;
+    setView({ z, x: v.clientWidth / 2 - follow.x * z, y: v.clientHeight / 2 - follow.y * z });
+  }, [follow]);
 
   const fit = useCallback(() => {
     const v = viewport.current;

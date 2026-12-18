@@ -195,7 +195,7 @@ export function useEditor(optionId: string) {
   }, [optionId, loaded]);
 
   /** Share my pointer (map coordinates, null = off the map) and selection with the room. */
-  const share = useCallback((next: { cursor?: Peer["cursor"]; selection?: Peer["selection"] }) => live.current?.update(next), []);
+  const share = useCallback((next: { cursor?: Peer["cursor"]; selection?: Peer["selection"]; view?: Peer["view"] }) => live.current?.update(next), []);
 
   // Save before the tab closes.
   useEffect(() => {

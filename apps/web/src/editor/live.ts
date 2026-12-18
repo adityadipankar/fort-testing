@@ -9,13 +9,15 @@ export interface Peer {
   /** Pointer position in map coordinates, null when off the map. */
   cursor: { x: number; y: number } | null;
   selection: { kind: string; id: string } | null;
+  /** The part of the map on their screen (map coordinates: centre and size), for following them. */
+  view: { x: number; y: number; w: number; h: number } | null;
 }
 
 export type ServerMessage =
   | { type: "welcome"; id: string; peers: Peer[] }
   | { type: "join"; peer: Peer }
   | { type: "leave"; id: string }
-  | { type: "peer"; id: string; cursor: Peer["cursor"]; selection: Peer["selection"] }
+  | { type: "peer"; id: string; cursor: Peer["cursor"]; selection: Peer["selection"]; view: Peer["view"] }
   | { type: "saved"; version: number; design: unknown; status?: string; by: string | null };
 
 /** connecting: joining; live: in the room; retrying: lost, trying again; off: this server has no live rooms. */
@@ -45,7 +47,7 @@ export class LiveRoom {
   private closed = false;
   private retry = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private mine: { cursor: Peer["cursor"]; selection: Peer["selection"] } = { cursor: null, selection: null };
+  private mine: { cursor: Peer["cursor"]; selection: Peer["selection"]; view: Peer["view"] } = { cursor: null, selection: null, view: null };
   private lastSent = 0;
   private sendTimer: ReturnType<typeof setTimeout> | null = null;
   private unsupported = false;
@@ -106,7 +108,7 @@ export class LiveRoom {
         this.emit();
       } else if (m.type === "peer") {
         const p = this.peers.get(m.id);
-        if (p) this.peers.set(m.id, { ...p, cursor: m.cursor, selection: m.selection });
+        if (p) this.peers.set(m.id, { ...p, cursor: m.cursor, selection: m.selection, view: m.view });
         this.emit();
       } else if (m.type === "saved") {
         this.h.onSaved(m);
@@ -130,7 +132,7 @@ export class LiveRoom {
     this.timer = setTimeout(() => void this.connect(), wait);
   }
 
-  /** My pointer (map coordinates) and selection, for everyone else's screen. */
+  /** My pointer (map coordinates), selection and view, for everyone else's screen. */
   update(next: Partial<typeof this.mine>) {
     this.mine = { ...this.mine, ...next };
     this.flush(false);
