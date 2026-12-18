@@ -224,6 +224,13 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               onZoomChange={setZoom}
               select={select}
               portClick={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
+              connectPorts={(from, to) => {
+                if (readOnly) return;
+                const r = connect(design, from, to, newId("cn"), catalog);
+                if ("error" in r) return flash(r.error);
+                apply(r.design);
+                setSelection({ kind: "connection", id: r.connection.id });
+              }}
               addProduct={(objectId, at) => !readOnly && setPopup({ kind: "product", objectId, at })}
               addPort={(objectId, direction, at) => !readOnly && setPopup({ kind: "addPort", objectId, direction, at })}
               freeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
@@ -524,7 +531,7 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
         <span className="mono">{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</span>
       </div>
       <p className="hint">
-        Click a port dot to connect it. Select a card, cable or rack to edit it.
+        Drag from a port dot to another port to connect them. Select a card, cable or rack to edit it.
       </p>
     </div>
   );
@@ -667,7 +674,7 @@ function MapToolbar({
           <button className="icon-btn" title="Add area" onClick={(e) => onAddArea(above(e))}>
             <Icon name="areaPlus" size="lg" />
           </button>
-          <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: click a port dot to wire it" onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
+          <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: drag from a port dot to another port" onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
             <Icon name="flowArrow" size="lg" />
           </button>
           <button className="icon-btn" title="Add rack" onClick={onAddRack}>

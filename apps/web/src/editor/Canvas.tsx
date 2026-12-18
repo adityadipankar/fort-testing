@@ -1,6 +1,7 @@
 import {
   areaKindLabel,
   cableLabel,
+  candidatePorts,
   connectionsAt,
   freeRuns,
   rackSpanFree,
@@ -25,6 +26,8 @@ export type Selection = { kind: "object" | "connection" | "rack" | "area"; id: s
 export interface CanvasActions {
   select: (s: Selection) => void;
   portClick: (ref: PortRef, at: Anchor) => void;
+  /** A cable was dragged from one port and dropped on another. */
+  connectPorts: (from: PortRef, to: PortRef) => void;
   addProduct: (objectId: string, at: Anchor) => void;
   addPort: (objectId: string, direction: "in" | "out", at: Anchor) => void;
   freeSlot: (rackId: string, topU: number, at: Anchor) => void;
@@ -99,6 +102,24 @@ interface PortPoint {
 }
 
 /**
+ * A cable being drawn from a port. `armed`: the dot was clicked rather than
+ * dragged, so the cable follows the pointer until the next click.
+ */
+interface Wire {
+  from: PortRef;
+  /** The viewport's screen rectangle when the cable started. */
+  rect: { left: number; top: number; right: number; bottom: number };
+  client: Point;
+  armed: boolean;
+  /** The port the cable would land on now (a key), if any. */
+  hover: string | null;
+}
+/** A free cable end snaps to a highlighted port within this many screen px. */
+const SNAP = 24;
+/** Pointer this close (screen px) to the edge of the map pans it while drawing a cable. */
+const EDGE = 40;
+
+/**
  * The signal flow map: each area is a column of object cards, the racks sit on
  * the right, and cables are drawn between the port dots. The view pans with a
  * drag on the background or the wheel, and zooms with ctrl/⌘ + wheel.
@@ -110,13 +131,14 @@ export function Canvas(p: Props) {
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [points, setPoints] = useState<Record<string, PortPoint>>({});
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const drag = useRef<{ mode: "pan" | "item"; kind?: string; id?: string; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number } | null>(null);
+  const drag = useRef<{ mode: "pan" | "item" | "wire"; kind?: string; id?: string; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number } | null>(null);
   // While a rack device is dragged: the span it would land on, in its rack's slot column (unscaled px).
   const [rackDrop, setRackDrop] = useState<RackDrop | null>(null);
   const [dragging, setDragging] = useState<{ kind: string; id: string; dx: number; dy: number } | null>(null);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const suppressClick = useRef(false);
   const fitted = useRef(false);
+  const [wire, setWire] = useState<Wire | null>(null);
 
   const { onZoomChange } = p;
   useEffect(() => onZoomChange(view.z), [view.z, onZoomChange]);
@@ -258,6 +280,12 @@ export function Canvas(p: Props) {
   };
   const onMove = (e: MouseEvent) => {
     const d = drag.current;
+    if (wire) {
+      if (d?.mode === "wire" && Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
+      lastClient.current = { x: e.clientX, y: e.clientY };
+      setWire({ ...wire, client: { x: e.clientX, y: e.clientY }, hover: wireTarget(e.clientX, e.clientY) });
+      return;
+    }
     if (!d) return;
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
     if (!d.moved) return;
@@ -294,6 +322,13 @@ export function Canvas(p: Props) {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    if (d.mode === "wire") {
+      noClick();
+      // Dragged: drop it here. Clicked: the cable keeps following the pointer until the next click.
+      if (d.moved) finishWire(wireTarget(e.clientX, e.clientY));
+      else setWire((w) => (w ? { ...w, armed: true } : w));
+      return;
+    }
     if (d.moved) {
       suppressClick.current = true;
       setTimeout(() => (suppressClick.current = false), 0);
@@ -307,6 +342,107 @@ export function Canvas(p: Props) {
   useEffect(() => {
     handlers.current = { move: onMove, up: onUp };
   });
+
+  function noClick() {
+    suppressClick.current = true;
+    setTimeout(() => (suppressClick.current = false), 0);
+  }
+
+  // Ports the cable being drawn can land on: open, other devices, direction fits. Value: signal matches.
+  const wireFrom = wire?.from;
+  const targets = useMemo(() => {
+    if (!wireFrom) return null;
+    return new Map(candidatePorts(design, wireFrom).map((c) => [key(c.ref), { ref: c.ref, match: c.match }]));
+  }, [design, wireFrom]);
+
+  /** Screen point -> unscaled content coordinates. */
+  const toContent = (x: number, y: number, rect: { left: number; top: number }): Point => ({ x: (x - rect.left - view.x) / view.z, y: (y - rect.top - view.y) / view.z });
+
+  /** The highlighted port under (or near) the pointer, preferring a port whose signal matches. */
+  function wireTarget(x: number, y: number): string | null {
+    if (!targets || !wire) return null;
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-target]");
+    if (el && viewport.current?.contains(el)) {
+      const keys = el.dataset.target!.split("|").filter((k) => targets.has(k));
+      const best = keys.find((k) => targets.get(k)!.match) ?? keys[0];
+      if (best) return best;
+    }
+    const pt = toContent(x, y, wire.rect);
+    let best: string | null = null;
+    let bestD = SNAP / view.z;
+    for (const k of targets.keys()) {
+      const q = points[k];
+      if (!q) continue;
+      const d = Math.hypot(q.x - pt.x, q.y - pt.y);
+      if (d < bestD) (best = k), (bestD = d);
+    }
+    return best;
+  }
+
+  function startWire(ref: PortRef, e: RMouseEvent) {
+    e.stopPropagation();
+    e.preventDefault();
+    if (readOnly || p.tool === "hand" || wire || !points[key(ref)]) return;
+    const r = viewport.current!.getBoundingClientRect();
+    drag.current = { mode: "wire", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+    lastClient.current = { x: e.clientX, y: e.clientY };
+    setWire({ from: ref, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, client: { x: e.clientX, y: e.clientY }, armed: false, hover: null });
+  }
+
+  function finishWire(target: string | null) {
+    const w = wire;
+    setWire(null);
+    drag.current = null;
+    const to = target ? targets?.get(target)?.ref : undefined;
+    if (w && to) p.connectPorts(w.from, to);
+  }
+
+  // While a cable is out: Esc or a press outside the map drops it.
+  const lastClient = useRef<Point>({ x: 0, y: 0 });
+  const wiring = wire !== null;
+  useEffect(() => {
+    if (!wiring) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setWire(null);
+      drag.current = null;
+    };
+    const onPress = (e: MouseEvent) => {
+      if (!viewport.current?.contains(e.target as Node)) {
+        setWire(null);
+        drag.current = null;
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("mousedown", onPress, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("mousedown", onPress, true);
+    };
+  }, [wiring]);
+
+  // Pointer near an edge of the map while drawing a cable: pan towards it.
+  const wireMove = useRef<(x: number, y: number) => void>(() => {});
+  useEffect(() => {
+    wireMove.current = (x, y) => handlers.current?.move({ clientX: x, clientY: y } as MouseEvent);
+  });
+  useEffect(() => {
+    if (!wiring) return;
+    const id = setInterval(() => {
+      const v = viewport.current;
+      if (!v) return;
+      const r = v.getBoundingClientRect();
+      const { x, y } = lastClient.current;
+      const push = (d: number) => (d < EDGE ? Math.min(EDGE, EDGE - d) / 3 : 0);
+      const dx = push(x - r.left) - push(r.right - x);
+      const dy = push(y - r.top) - push(r.bottom - y);
+      if (!dx && !dy) return;
+      setView((cur) => ({ ...cur, x: cur.x + dx, y: cur.y + dy }));
+      wireMove.current(x, y);
+    }, 16);
+    return () => clearInterval(id);
+  }, [wiring]);
 
   const areas = useMemo(
     () =>
@@ -476,8 +612,9 @@ export function Canvas(p: Props) {
     return m;
   }, [design.comments]);
 
+  const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
   const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
-  const cardProps = { design, lookup, connected, selection, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop };
+  const cardProps = { design, lookup, connected, selection, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -490,7 +627,15 @@ export function Canvas(p: Props) {
   return (
     <div
       ref={viewport}
-      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${snapshot ? " snapshot" : ""}`}
+      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${wire ? " wiring" : ""}${wire?.hover ? " wire-over" : ""}${snapshot ? " snapshot" : ""}`}
+      onMouseDownCapture={(e) => {
+        // A clicked-out cable lands with the next click: on a highlighted port, or nowhere.
+        if (!wire?.armed || e.button !== 0) return;
+        e.stopPropagation();
+        e.preventDefault();
+        noClick();
+        finishWire(wireTarget(e.clientX, e.clientY));
+      }}
       onMouseDown={onDown}
       onClickCapture={(e) => {
         if (suppressClick.current) {
@@ -554,7 +699,18 @@ export function Canvas(p: Props) {
           return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} {...cardProps} />;
         })}
         <Cables design={design} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
+        {wire && points[key(wire.from)] && (
+          <DraftCable from={points[key(wire.from)]!} to={wire.hover ? points[wire.hover] : undefined} free={toContent(wire.client.x, wire.client.y, wire.rect)} size={size} />
+        )}
       </div>
+      {wire && (
+        <div className="chip floating wire-hint">
+          {targets?.size ? (wire.armed ? "Click a highlighted port to connect" : "Drop on a highlighted port to connect") : "No open port fits this one"}
+          <span className="faint">
+            <kbd>esc</kbd> to cancel
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -569,9 +725,28 @@ interface CardProps {
   actions: CanvasActions;
   issueIds: Set<string>;
   commentCount: Map<string, number>;
+  wire: WireProps;
   /** The rack device being dragged and how far (unscaled px). */
   rackDrag?: { id: string; dy: number } | null;
   rackDrop?: RackDrop | null;
+}
+
+interface WireProps {
+  /** Key of the port the cable starts from, while one is being drawn. */
+  from: string | null;
+  /** Ports it can land on; `match`: the signal types are compatible. */
+  targets: Map<string, { ref: PortRef; match: boolean }> | null;
+  hover: string | null;
+  start: (ref: PortRef, e: RMouseEvent) => void;
+}
+
+/** How a port shows while a cable is being drawn. */
+function wireState(w: WireProps, k: string): string {
+  if (!w.targets) return "";
+  if (w.from === k) return "wire-source";
+  const t = w.targets.get(k);
+  if (!t) return "wire-off";
+  return `wire-target ${t.match ? "" : "mismatch"} ${w.hover === k ? "wire-hover" : ""}`;
 }
 
 interface RackDrop {
@@ -608,12 +783,24 @@ function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; 
   const k = key(ref);
   const on = c.connected.has(k);
   const picking = c.picking?.objectId === object.id && c.picking.portId === port.id;
-  const dot = <span className={`dot ${on ? "on" : ""}`} data-ports={k} data-side={side} />;
+  // An open port's dot starts a cable: drag it to another port, or click it and then click the other port.
+  const canStart = !on && !c.readOnly;
+  const dot = (
+    <span
+      className={`dot ${on ? "on" : ""} ${canStart ? "grab" : ""}`}
+      data-ports={k}
+      data-side={side}
+      title={canStart ? "Drag to another port to connect" : undefined}
+      onMouseDown={canStart ? (e) => e.button === 0 && c.wire.start(ref, e) : undefined}
+    />
+  );
+  const target = c.wire.targets?.has(k);
   return (
     <div
-      className={`port ${side === "r" ? "out" : ""} ${on ? "on" : ""} ${picking ? "picking" : ""}`}
+      className={`port ${side === "r" ? "out" : ""} ${on ? "on" : ""} ${picking ? "picking" : ""} ${wireState(c.wire, k)}`}
       data-hit
-      title={`${port.name} · ${port.signal}${on ? "" : " · open"}`}
+      data-target={target ? k : undefined}
+      title={c.wire.targets ? undefined : `${port.name} · ${port.signal}${on ? "" : " · open"}`}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
@@ -761,16 +948,25 @@ function RackPortsChip({ object, c }: { object: DeviceObject; c: CardProps }) {
   const outs = object.ports.filter((p) => p.direction === "out");
   const anyIn = ins.some((p) => c.connected.has(k(p)));
   const anyOut = outs.some((p) => c.connected.has(k(p)));
+  // While a cable is out, a collapsed slot takes it on its first fitting port of that side.
+  const fits = (list: Port[]) => (c.wire.targets ? list.map(k).filter((x) => c.wire.targets!.has(x)) : []);
+  const chipState = (list: Port[]) => {
+    const f = fits(list);
+    if (!c.wire.targets) return "";
+    if (!f.length) return "wire-off";
+    const hover = c.wire.hover !== null && f.includes(c.wire.hover);
+    return `wire-target ${f.some((x) => c.wire.targets!.get(x)!.match) ? "" : "mismatch"} ${hover ? "wire-hover" : ""}`;
+  };
   return (
     <div className="rack-ports">
       <span className="grp">
-        <span className={`dot ${anyIn ? "on" : ""}`} data-ports={ins.map(k).join("|") || undefined} data-side="l" />
+        <span className={`dot ${anyIn ? "on" : ""} ${chipState(ins)}`} data-ports={ins.map(k).join("|") || undefined} data-target={fits(ins).join("|") || undefined} data-side="l" />
         IN · {ins.length}
       </span>
       <PortMatrix />
       <span className="grp out">
         {outs.length} · OUT
-        <span className={`dot ${anyOut ? "on" : ""}`} data-ports={outs.map(k).join("|") || undefined} data-side="r" />
+        <span className={`dot ${anyOut ? "on" : ""} ${chipState(outs)}`} data-ports={outs.map(k).join("|") || undefined} data-target={fits(outs).join("|") || undefined} data-side="r" />
       </span>
     </div>
   );
@@ -1043,6 +1239,24 @@ function Cables({
           </g>
         );
       })}
+    </svg>
+  );
+}
+
+/**
+ * The cable being drawn: a curve out of the source dot's side to the pointer,
+ * or into the port it would land on (solid once it has snapped to one).
+ */
+function DraftCable({ from, to, free, size }: { from: PortPoint; to?: PortPoint; free: Point; size: { w: number; h: number } }) {
+  const b = to ?? free;
+  const sa = from.side === "r" ? 1 : -1;
+  const sb = to ? (to.side === "r" ? 1 : -1) : b.x >= from.x ? -1 : 1;
+  const k = Math.max(40, Math.abs(b.x - from.x) / 2);
+  const d = `M${from.x},${from.y} C${from.x + sa * k},${from.y} ${b.x + sb * k},${b.y} ${b.x},${b.y}`;
+  return (
+    <svg className="cables draft" width={size.w} height={size.h + 80} aria-hidden>
+      <path d={d} className={`wire draft ${to ? "snapped" : ""}`} />
+      <circle cx={b.x} cy={b.y} r={to ? 5 : 3.5} className={`draft-end ${to ? "snapped" : ""}`} />
     </svg>
   );
 }
