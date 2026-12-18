@@ -123,6 +123,12 @@ const semanticRefs = {
   "map-rack-free": ["info.600", "info.400"],
   "map-port-made": ["success.600", "success.400"],
   "map-port-open": ["neutral.300", "neutral.700"],
+  // Object card (Figma "Object Card", 7858:16022), pinned like the rack.
+  "map-card-bg": ["neutral.50", "neutral.900"],
+  "map-card-band": ["neutral.100", "neutral.850"],
+  "map-card-divider": ["neutral.100", "neutral.800"],
+  "map-card-border": ["neutral.400", "neutral.600"],
+  "map-port-soft": ["neutral.200", "neutral.700"],
 } as const satisfies Record<string, readonly [Ref, Ref]>;
 
 export type ColorToken = keyof typeof semanticRefs;
@@ -192,7 +198,9 @@ export const size = {
   "popover-max-h": 560,
   "modal-w": 720,
   // Signal flow map (unscaled px)
-  "map-card-w": 208,
+  "map-card-w": 280,
+  "map-symbol": 28,
+  "map-logo": 36,
   "map-rack-w": 300,
   "map-rack-radius": 6,
   "map-u": 34,
@@ -244,13 +252,15 @@ export const elevation = {
 } as const;
 
 /** Letter spacing of the small type styles in Figma, as a share of the size (code only). */
-export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em" } as const;
+export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em", symbol: "-0.04em" } as const;
 
 /** Small shadows of the signal flow map, from the Figma rack component (code only). */
 export const mapShadow = {
   card: "0 1px 3px rgb(33 43 41 / 0.06)",
   chip: "0 1px 2px rgb(33 43 41 / 0.05)",
   inset: "inset 0 1px 2px rgb(19 28 25 / 0.05)",
+  /** Selected object card: a soft brand-green glow. */
+  "card-sel": "0 2px 8px rgb(10 128 89 / 0.18)",
 } as const;
 
 export const motion = { fast: "120ms", normal: "200ms" } as const;

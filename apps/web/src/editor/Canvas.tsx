@@ -14,9 +14,9 @@ import {
 } from "@signal/core";
 import { gap, inset, size as sizes, space, textStyle } from "@signal/tokens";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
-import { TypeBadge } from "../ui/Badge";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
+import { TypeSymbol } from "../ui/TypeSymbol";
 import type { Anchor } from "../ui/Popover";
 
 export type Selection = { kind: "object" | "connection" | "rack" | "area"; id: string } | null;
@@ -541,63 +541,13 @@ function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; 
   );
 }
 
-function Ports({ object, c, compact }: { object: DeviceObject; c: CardProps; compact?: boolean }) {
-  const ins = object.ports.filter((p) => p.direction !== "out");
-  const outs = object.ports.filter((p) => p.direction === "out");
-  if (compact) {
-    const inKeys = ins.map((p) => key({ objectId: object.id, portId: p.id })).join("|");
-    const outKeys = outs.map((p) => key({ objectId: object.id, portId: p.id })).join("|");
-    const anyIn = ins.some((p) => c.connected.has(key({ objectId: object.id, portId: p.id })));
-    const anyOut = outs.some((p) => c.connected.has(key({ objectId: object.id, portId: p.id })));
-    return (
-      <div className="ports-compact">
-        <span className={`dot ${anyIn ? "on" : ""}`} data-ports={inKeys || undefined} data-side="l" />
-        IN · {ins.length}
-        <span className="grow" />
-        {outs.length} · OUT
-        <span className={`dot ${anyOut ? "on" : ""}`} data-ports={outKeys || undefined} data-side="r" />
-      </div>
-    );
-  }
-  const rows = Math.max(ins.length, outs.length);
-  return (
-    <>
-      <div className="ports">
-        <div className="colhead">IN</div>
-        <div className="colhead out">OUT</div>
-        {Array.from({ length: rows }, (_, i) => (
-          <PortCells key={i} object={object} a={ins[i]} b={outs[i]} c={c} />
-        ))}
-      </div>
-      {!c.readOnly && (
-        <div className="port-add" onMouseDown={(e) => e.stopPropagation()}>
-          <button className="plus" data-hit title="Add input port" onClick={(e) => (e.stopPropagation(), c.actions.addPort(object.id, "in", at(e)))}>
-            <Icon name="plus" size="xs" />
-          </button>
-          <button className="plus" data-hit title="Add output port" onClick={(e) => (e.stopPropagation(), c.actions.addPort(object.id, "out", at(e)))}>
-            <Icon name="plus" size="xs" />
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-
-function PortCells({ object, a, b, c }: { object: DeviceObject; a?: Port; b?: Port; c: CardProps }) {
-  return (
-    <>
-      {a ? <PortRow object={object} port={a} side="l" c={c} /> : <span />}
-      {b ? <PortRow object={object} port={b} side="r" c={c} /> : <span />}
-    </>
-  );
-}
-
+/** Product band of an object card: brand tile, model and description (Figma Object Card, Stage=Product), or the Add product chip (Stage=Spec). */
 function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
   const product = object.productId ? c.lookup(object.productId) : undefined;
   if (product)
     return (
       <div className="card-product">
-        <Logo brand={product.brand} />
+        <Logo brand={product.brand} size="card" />
         <div className="grow">
           <div className="model ellipsis">{product.sku}</div>
           <div className="desc ellipsis">
@@ -607,12 +557,12 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
       </div>
     );
   return (
-    <div className="add-product">
+    <div className="card-product spec">
       {c.readOnly ? (
         <span className="faint">No product yet</span>
       ) : (
-        <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(object.id, at(e)))}>
-          <Icon name="plus" size="xs" />
+        <button className="add-product-cta" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(object.id, at(e)))}>
+          <Icon name="plus" size="2xs" />
           Add product
         </button>
       )}
@@ -637,8 +587,8 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
       }}
     >
       <div className="card-head">
-        <TypeBadge objectType={object.objectType} />
-        <span className="ellipsis">{object.name}</span>
+        <TypeSymbol object={object} />
+        <span className="name ellipsis">{object.name}</span>
         {comments > 0 && (
           <span className="chip warn" title={`${comments} open comment${comments > 1 ? "s" : ""}`}>
             <Icon name="comment" size="xs" /> {comments}
@@ -647,7 +597,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
         <span className="ref">{object.ref}</span>
       </div>
       <ProductBlock object={object} c={c} />
-      <Ports object={object} c={c} />
+      <PortColumns object={object} c={c} />
     </div>
   );
 }
@@ -686,14 +636,18 @@ function RackPortsChip({ object, c }: { object: DeviceObject; c: CardProps }) {
   );
 }
 
-/** Every port of an expanded rack slot: IN column left, OUT column right (Figma Rack Slot, State=Expanded). */
-function RackPortList({ object, c }: { object: DeviceObject; c: CardProps }) {
+/**
+ * Every port of an object: IN column left, OUT column right, each headed by a
+ * direction label and ended by an add point (Figma Object Card "Connections"
+ * and Rack Slot, State=Expanded).
+ */
+function PortColumns({ object, c }: { object: DeviceObject; c: CardProps }) {
   const cols = [
     { dir: "in" as const, side: "l" as const, label: "IN", ports: object.ports.filter((p) => p.direction !== "out") },
     { dir: "out" as const, side: "r" as const, label: "OUT", ports: object.ports.filter((p) => p.direction === "out") },
   ];
   return (
-    <div className="rack-portlist">
+    <div className="port-cols">
       {cols.map((col) => (
         <div key={col.dir} className={`col ${col.dir}`}>
           <span className="dir-label">{col.label}</span>
@@ -790,7 +744,7 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
               {devSel ? (
                 <>
                   <div className="rack-divider" />
-                  <RackPortList object={obj} c={c} />
+                  <PortColumns object={obj} c={c} />
                 </>
               ) : (
                 <RackPortsChip object={obj} c={c} />
