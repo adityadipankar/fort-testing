@@ -392,6 +392,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .product-btn { width: 100%; display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-md); text-align: left; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface-raised); }
 .product-btn:disabled { cursor: default; }
 .product-btn .sku { font-family: var(--font-mono); font-weight: var(--weight-semibold); font-size: var(--text-mono-body-sm-size); line-height: var(--text-mono-body-sm-line); }
+.spec-source { color: var(--text-link); text-decoration: underline; }
 .comment-add { display: flex; align-items: center; gap: var(--gap-sm); margin-top: var(--gap-sm); }
 
 /* ---------------------------------------------------------------- Login, team page, account menu */
