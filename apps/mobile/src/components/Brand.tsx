@@ -1,27 +1,24 @@
 import { Text, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Path, Rect } from "react-native-svg";
 import { colors, currentScheme } from "../theme";
 
-const PATH = "M9.5 28V16.5A7 7 0 0 1 16.5 9.5H28";
-const JACKET = { light: "#2457d6", dark: "#3d74f5" };
-const INSULATION = "#ff6b1a";
-const CORE = "#c8773a";
+/** Aditya's mark, 24×24: five concentric cable lines, white on a blue square. */
+const PATH =
+  "M21 4.13672H12.2842C7.78453 4.13672 4.13672 7.78456 4.13672 12.2842V21H3V12.2842C3 7.15671 7.15667 3 12.2842 3H21V4.13672ZM21 6.97949H12.2842C9.35426 6.97949 6.97866 9.35432 6.97852 12.2842V21H5.46289V12.2842C5.46303 8.51718 8.51712 5.46387 12.2842 5.46387H21V6.97949ZM21 8.11523H12.2842C9.98208 8.11529 8.11621 9.98208 8.11621 12.2842V21H7.3584V12.2842C7.3584 9.56352 9.56351 7.35748 12.2842 7.35742H21V8.11523ZM21 9.44141H12.2842C10.7147 9.44143 9.44263 10.7138 9.44238 12.2832V20.999H8.30566V12.2832C8.30591 10.0859 10.0869 8.30471 12.2842 8.30469H21V9.44141ZM21 5.08301H12.2842C8.30774 5.08301 5.08398 8.3068 5.08398 12.2832V20.998H4.32617V12.2832C4.32617 7.88823 7.88917 4.3252 12.2842 4.3252H21V5.08301Z";
+const TILE = { light: "#2457d6", dark: "#3d74f5" };
 
 /**
- * The Rigg mark: an "r" drawn as the rounded corner of a square, made of a
- * cable cut along its length (blue jacket, orange insulation, copper core).
- * Same drawing as the web app's.
+ * The Rigg mark: an "r" drawn as the rounded corner of a square, in white
+ * cable lines on a blue square. Same drawing as the web app's.
  */
 export function BrandMark({ size = 32 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32">
-      <Path d={PATH} fill="none" stroke={JACKET[currentScheme()]} strokeWidth={11} />
-      <Path d={PATH} fill="none" stroke={INSULATION} strokeWidth={7} />
-      <Path d={PATH} fill="none" stroke={CORE} strokeWidth={3} />
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect width={24} height={24} fill={TILE[currentScheme()]} />
+      <Path d={PATH} fill="#ffffff" />
     </Svg>
   );
 }
-
 export function BrandLockup({ size = 32 }: { size?: number }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>

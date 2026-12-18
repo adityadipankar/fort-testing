@@ -19,8 +19,8 @@ export const palette = {
   warning: { 50: "#fbf8f4", 100: "#f9f2e7", 150: "#f6ebd8", 200: "#f3e4c9", 250: "#eed8b2", 300: "#e9cc9b", 350: "#e1be85", 400: "#d8b16e", 450: "#d7a450", 500: "#d69729", 550: "#ca8c21", 600: "#bf8118", 650: "#af7513", 700: "#a06a0d", 750: "#8f5f0c", 800: "#7f540a", 850: "#6e490a", 900: "#5d3e09", 950: "#372506" },
   error: { 50: "#fbf4f4", 100: "#f9e7e7", 150: "#f6d8d8", 200: "#f3c9c9", 250: "#efb2b2", 300: "#e99b9b", 350: "#e18584", 400: "#d86e6e", 450: "#d8514e", 500: "#d62929", 550: "#ca2121", 600: "#bf1818", 650: "#af1313", 700: "#a00d0d", 750: "#8f0c0c", 800: "#7f0a0a", 850: "#6e0a0a", 900: "#5d0909", 950: "#370606" },
   info: { 50: "#f4f7fb", 100: "#e7f0f9", 150: "#d8e7f6", 200: "#c9def3", 250: "#b2d0ee", 300: "#9bc2e9", 350: "#85b2e1", 400: "#6ea3d8", 450: "#4f92d7", 500: "#2980d6", 550: "#2175ca", 600: "#186bbf", 650: "#1361af", 700: "#0d57a0", 750: "#0c4e8f", 800: "#0a457f", 850: "#0a3c6e", 900: "#09335d", 950: "#061f37" },
-  /** The Rigg logo's cable: blue jacket (lighter on dark), orange insulation, copper core. Code only. */
-  logo: { blue: "#2457d6", "blue-bright": "#3d74f5", orange: "#ff6b1a", copper: "#c8773a" },
+  /** The Rigg logo: white cable lines on a blue square (the blue is lighter on dark). Code only. */
+  logo: { blue: "#2457d6", "blue-bright": "#3d74f5", white: "#ffffff" },
   violet: { 50: "#f7f4fb", 100: "#eee7f9", 150: "#e5d8f6", 200: "#dac9f3", 250: "#cbb2ee", 300: "#bb9be9", 350: "#ab85e1", 400: "#9a6ed8", 450: "#884fd7", 500: "#7129d6", 550: "#6721ca", 600: "#5d18bf", 650: "#5413af", 700: "#4a0da0", 750: "#430c8f", 800: "#3b0a7f", 850: "#340a6e", 900: "#2c095d", 950: "#1b0637" },
 } as const;
 
@@ -55,9 +55,8 @@ const semanticRefs = {
   "bg-rail": ["neutral.225", "neutral.825"],
   "bg-inverse": ["neutral.900", "neutral.50"],
   "bg-auth": ["neutral.0", "neutral.900"], // login and sign-up page (code only)
-  "logo-jacket": ["logo.blue", "logo.blue-bright"], // the Rigg mark (code only)
-  "logo-insulation": ["logo.orange", "logo.orange"],
-  "logo-core": ["logo.copper", "logo.copper"],
+  "logo-tile": ["logo.blue", "logo.blue-bright"], // the Rigg mark (code only)
+  "logo-lines": ["logo.white", "logo.white"],
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
   "bg-info": ["info.600", "info.400"],

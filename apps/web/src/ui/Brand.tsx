@@ -1,17 +1,16 @@
 /**
- * RiggStudio brand: the mark is an "r" drawn as the rounded corner of a
- * square, made of a cable cut along its length: blue jacket, orange
- * insulation, copper core. Colours come from CSS classes (the jacket is
- * lighter on dark backgrounds).
+ * RiggStudio brand (Aditya's design, 24×24): an "r" drawn as the rounded
+ * corner of a square, in five concentric cable lines, white on a blue
+ * square. The blue comes from --logo-tile so it lightens on dark.
  */
-export const BRAND_MARK_PATH = "M9.5 28V16.5A7 7 0 0 1 16.5 9.5H28";
+export const BRAND_PATH =
+  "M21 4.13672H12.2842C7.78453 4.13672 4.13672 7.78456 4.13672 12.2842V21H3V12.2842C3 7.15671 7.15667 3 12.2842 3H21V4.13672ZM21 6.97949H12.2842C9.35426 6.97949 6.97866 9.35432 6.97852 12.2842V21H5.46289V12.2842C5.46303 8.51718 8.51712 5.46387 12.2842 5.46387H21V6.97949ZM21 8.11523H12.2842C9.98208 8.11529 8.11621 9.98208 8.11621 12.2842V21H7.3584V12.2842C7.3584 9.56352 9.56351 7.35748 12.2842 7.35742H21V8.11523ZM21 9.44141H12.2842C10.7147 9.44143 9.44263 10.7138 9.44238 12.2832V20.999H8.30566V12.2832C8.30591 10.0859 10.0869 8.30471 12.2842 8.30469H21V9.44141ZM21 5.08301H12.2842C8.30774 5.08301 5.08398 8.3068 5.08398 12.2832V20.998H4.32617V12.2832C4.32617 7.88823 7.88917 4.3252 12.2842 4.3252H21V5.08301Z";
 
 export function BrandMark({ size = 32 }: { size?: number }) {
   return (
-    <svg className="brand-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path className="brand-mark-jacket" d={BRAND_MARK_PATH} />
-      <path className="brand-mark-insulation" d={BRAND_MARK_PATH} />
-      <path className="brand-mark-core" d={BRAND_MARK_PATH} />
+    <svg className="brand-mark" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <rect className="brand-mark-tile" width="24" height="24" />
+      <path className="brand-mark-lines" d={BRAND_PATH} />
     </svg>
   );
 }
