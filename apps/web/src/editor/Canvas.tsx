@@ -21,12 +21,13 @@ import {
 } from "@signal/core";
 import { gap, inset, size as sizes, space, textStyle } from "@signal/tokens";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
+import { EditableName } from "../ui/EditableName";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import { PinBubble } from "./Comments";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import type { Anchor } from "../ui/Popover";
-import type { Peer } from "./live";
+import { CHAT_MAX, type Peer } from "./live";
 
 export type Selection = { kind: "object" | "connection" | "rack" | "area"; id: string } | null;
 
@@ -72,6 +73,8 @@ interface Props extends CanvasActions {
   onPointer?: (at: Point | null) => void;
   /** What part of the map is on my screen (centre and size, map coordinates), whenever it changes. */
   onView?: (area: ViewArea) => void;
+  /** My cursor chat bubble (press /), at the spot it was opened, in map coordinates. */
+  chat?: MyChat | null;
   /** Following a teammate: show the part of the map that is on their screen. */
   follow?: ViewArea | null;
   /** Comment pins on the map. */
@@ -97,6 +100,15 @@ export interface PinProps {
 /** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted; comment: a click drops a pin. */
 export type Tool = "select" | "hand" | "connect" | "comment";
 export type Point = { x: number; y: number };
+/** My cursor chat: typing (an input) until done, then shown a few seconds and faded. */
+export interface MyChat {
+  at: Point;
+  text: string;
+  done: boolean;
+  onText: (text: string) => void;
+  onDone: () => void;
+}
+
 /** A visible part of the map: its centre and size in map coordinates. */
 export type ViewArea = { x: number; y: number; w: number; h: number };
 
@@ -958,10 +970,47 @@ export function Canvas(p: Props) {
                   <svg width="18" height="18" viewBox="0 0 16 16">
                     <path d="M1 1 L14 6.5 L8 8 L6.5 14 Z" />
                   </svg>
-                  <span className="peer-name">{q.user.name}</span>
+                  {q.chat ? (
+                    // Cursor chat: shown while they type, then fades out a few seconds after they finish.
+                    <span key={q.chat.done ? "done" : "typing"} className={`peer-chat${q.chat.done ? " done" : ""}`} title={q.user.name}>
+                      {q.chat.text || "…"}
+                    </span>
+                  ) : (
+                    <span className="peer-name">{q.user.name}</span>
+                  )}
                 </div>
               ),
           )}
+        {!snapshot && p.chat && (
+          <div className="peer-cursor my-chat" style={{ left: p.chat.at.x, top: p.chat.at.y, transform: `scale(${1 / view.z})` }} onMouseDown={(e) => e.stopPropagation()}>
+            {p.chat.done ? (
+              <span key="done" className="peer-chat done">
+                {p.chat.text}
+              </span>
+            ) : (
+              <span className="peer-chat typing">
+                <input
+                  autoFocus
+                  aria-label="Say something to everyone on this map"
+                  placeholder="Say something"
+                  maxLength={CHAT_MAX}
+                  size={Math.max(12, p.chat.text.length + 1)}
+                  value={p.chat.text}
+                  onChange={(e) => p.chat!.onText(e.target.value)}
+                  onBlur={() => p.chat!.onDone()}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === "Enter" || e.key === "Escape") {
+                      e.preventDefault();
+                      p.chat!.onDone();
+                    }
+                  }}
+                />
+                <span className="chat-count">{CHAT_MAX - p.chat.text.length}</span>
+              </span>
+            )}
+          </div>
+        )}
       </div>
       {wire && (
         <div className="chip floating wire-hint">
@@ -1135,60 +1184,6 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
       <ProductBlock object={object} c={c} />
       <PortColumns object={object} c={c} />
     </div>
-  );
-}
-
-/**
- * A name on the map that turns into a text box on double-click.
- * Enter or clicking away saves; Escape (or an empty name) keeps the old one.
- */
-function EditableName({ value, readOnly, className, onRename }: { value: string; readOnly: boolean; className?: string; onRename: (name: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const done = useRef(false);
-  if (draft === null) {
-    return (
-      <span
-        className={`map-name ${className ?? ""}`}
-        onDoubleClick={
-          readOnly
-            ? undefined
-            : (e) => {
-                e.stopPropagation();
-                done.current = false;
-                setDraft(value);
-              }
-        }
-      >
-        {value}
-      </span>
-    );
-  }
-  const finish = (save: boolean) => {
-    if (done.current) return;
-    done.current = true;
-    const name = draft.trim();
-    if (save && name && name !== value) onRename(name);
-    setDraft(null);
-  };
-  return (
-    <input
-      className="map-name-input"
-      aria-label="Name"
-      autoFocus
-      value={draft}
-      size={Math.max(draft.length, 4)}
-      onFocus={(e) => e.target.select()}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => finish(true)}
-      onMouseDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Enter") finish(true);
-        if (e.key === "Escape") finish(false);
-      }}
-    />
   );
 }
 

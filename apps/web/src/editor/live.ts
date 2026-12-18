@@ -11,13 +11,17 @@ export interface Peer {
   selection: { kind: string; id: string } | null;
   /** The part of the map on their screen (map coordinates: centre and size), for following them. */
   view: { x: number; y: number; w: number; h: number } | null;
+  /** Cursor chat: what they're saying (30 characters at most); done once they've finished typing. */
+  chat: { text: string; done: boolean } | null;
 }
+
+export const CHAT_MAX = 30;
 
 export type ServerMessage =
   | { type: "welcome"; id: string; peers: Peer[] }
   | { type: "join"; peer: Peer }
   | { type: "leave"; id: string }
-  | { type: "peer"; id: string; cursor: Peer["cursor"]; selection: Peer["selection"]; view: Peer["view"] }
+  | { type: "peer"; id: string; cursor: Peer["cursor"]; selection: Peer["selection"]; view: Peer["view"]; chat: Peer["chat"] }
   | { type: "saved"; version: number; design: unknown; status?: string; by: string | null };
 
 /** connecting: joining; live: in the room; retrying: lost, trying again; off: this server has no live rooms. */
@@ -47,7 +51,7 @@ export class LiveRoom {
   private closed = false;
   private retry = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private mine: { cursor: Peer["cursor"]; selection: Peer["selection"]; view: Peer["view"] } = { cursor: null, selection: null, view: null };
+  private mine: { cursor: Peer["cursor"]; selection: Peer["selection"]; view: Peer["view"]; chat: Peer["chat"] } = { cursor: null, selection: null, view: null, chat: null };
   private lastSent = 0;
   private sendTimer: ReturnType<typeof setTimeout> | null = null;
   private unsupported = false;
@@ -108,7 +112,7 @@ export class LiveRoom {
         this.emit();
       } else if (m.type === "peer") {
         const p = this.peers.get(m.id);
-        if (p) this.peers.set(m.id, { ...p, cursor: m.cursor, selection: m.selection, view: m.view });
+        if (p) this.peers.set(m.id, { ...p, cursor: m.cursor, selection: m.selection, view: m.view, chat: m.chat });
         this.emit();
       } else if (m.type === "saved") {
         this.h.onSaved(m);
