@@ -12,3 +12,4 @@ export * from "./library";
 export * from "./clipboard";
 export * from "./comments";
 export * from "./survey";
+export * from "./sketchDiff";

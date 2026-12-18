@@ -1,4 +1,4 @@
-import { and, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { OBJECT_TYPES, type Product, type RoomDesign } from "@signal/core";
 import type { Db } from "./client";
 import { projects, roomOptions, rooms } from "./schema";
@@ -104,7 +104,8 @@ export async function searchTeam(db: Db, teamId: string, query: string, catalog:
   const productIds = catalog.filter((p) => anyTerm(productText(p))).map((p) => p.id).slice(0, 60);
   const typeKeys = OBJECT_TYPES.filter((t) => anyTerm(t.label)).map((t) => t.key);
 
-  const teamProjects = await db.select().from(projects).where(eq(projects.teamId, teamId));
+  // Things in the Trash are left out.
+  const teamProjects = await db.select().from(projects).where(and(eq(projects.teamId, teamId), isNull(projects.deletedAt)));
   if (!teamProjects.length) return { query, total: 0, counts, hits: [] };
   const projectById = new Map(teamProjects.map((p) => [p.id, p]));
   const projectIds = teamProjects.map((p) => p.id);
@@ -119,7 +120,7 @@ export async function searchTeam(db: Db, teamId: string, query: string, catalog:
   const allRooms = await db
     .select({ id: rooms.id, projectId: rooms.projectId, name: rooms.name, code: rooms.code, updatedAt: rooms.updatedAt })
     .from(rooms)
-    .where(inArray(rooms.projectId, projectIds));
+    .where(and(inArray(rooms.projectId, projectIds), isNull(rooms.deletedAt)));
   const roomById = new Map(allRooms.map((r) => [r.id, r]));
   const roomIds = allRooms.map((r) => r.id);
 
@@ -133,11 +134,11 @@ export async function searchTeam(db: Db, teamId: string, query: string, catalog:
     ? await db
         .select({ id: roomOptions.id, roomId: roomOptions.roomId, name: roomOptions.name, updatedAt: roomOptions.updatedAt, design: roomOptions.design })
         .from(roomOptions)
-        .where(and(inArray(roomOptions.roomId, roomIds), or(named(roomOptions.name), docHas(roomOptions.design))))
+        .where(and(inArray(roomOptions.roomId, roomIds), isNull(roomOptions.deletedAt), or(named(roomOptions.name), docHas(roomOptions.design))))
     : [];
   // Flowmaps whose own name doesn't match still count when their room's does.
   const optionNames = roomIds.length
-    ? await db.select({ id: roomOptions.id, roomId: roomOptions.roomId, name: roomOptions.name, updatedAt: roomOptions.updatedAt }).from(roomOptions).where(inArray(roomOptions.roomId, roomIds))
+    ? await db.select({ id: roomOptions.id, roomId: roomOptions.roomId, name: roomOptions.name, updatedAt: roomOptions.updatedAt }).from(roomOptions).where(and(inArray(roomOptions.roomId, roomIds), isNull(roomOptions.deletedAt)))
     : [];
 
   const hits: SearchHit[] = [];

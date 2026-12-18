@@ -40,6 +40,7 @@ export async function seedSampleProject(db: Db, opts: { teamId: string | null; s
     const survey = r.id === "rm_cr402" ? surveyOnly(sampleDesign()) : undefined;
     await createRoom(db, { ...r, id: idOf(r.id), projectId, surveyedBy: "Site survey team", survey });
   }
+  // Submitting freezes the sketch as v1; both flowmaps below are based on it.
   await setSurveyStatus(db, idOf("rm_cr402"), "submitted");
 
   // Option A is the fully mapped sample; Option B starts fresh from the survey.

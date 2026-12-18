@@ -53,6 +53,8 @@ import {
   signUp,
   switchTeam,
   teamOfOption,
+  getSketchRevision,
+  markOptionReviewed,
   teamOfProject,
   teamOfRoom,
   type SessionInfo,
@@ -77,6 +79,16 @@ import {
   listMyFiles,
   searchTeam,
   markOpened,
+  clearOpened,
+  moveToTrash,
+  restoreFromTrash,
+  listTrash,
+  purgeTrash,
+  renameProject,
+  renameOption,
+  duplicateProject,
+  duplicateRoom,
+  duplicateOption,
   setStarred,
   type Db,
 } from "@signal/db";
@@ -101,13 +113,17 @@ const RoomInput = z.object({
   surveyedBy: z.string().optional(),
   assignedTo: z.string().optional(),
 });
-const RenameRoomInput = z.object({ name: z.string().trim().min(1).max(200) });
+const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
+const RenameRoomInput = z
+  .object({ name: z.string().trim().min(1).max(200).optional(), sketchName: z.string().trim().min(1).max(200).optional() })
+  .refine((v) => v.name !== undefined || v.sketchName !== undefined, { message: "Give a name or a sketchName." });
 const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
 const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
 /** liveId: the saver's live connection, so its own save isn't echoed back to it. */
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional() });
 const OptionStatusInput = z.object({ status: OptionStatus });
+const ReviewedInput = z.object({ rev: z.number().int().positive() });
 
 const Email = z.string().trim().email().max(254);
 const Password = z.string().min(1, "Enter a password").max(PASSWORD_MAX, `Use at most ${PASSWORD_MAX} characters`);
@@ -582,6 +598,25 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const limit = Math.min(Math.max(Number(c.req.query("limit")) || 8, 1), 500);
     return c.json(await searchTeam(db, c.var.session.team.id, q, await listProducts(db), limit));
   });
+  // The Trash: what's in it is purged for good after 30 days. Purging runs at
+  // most once an hour, on the back of ordinary requests (no timer, so it works serverless too).
+  let lastPurge = 0;
+  const purgeSoon = () => {
+    if (Date.now() - lastPurge < 60 * 60 * 1000) return;
+    lastPurge = Date.now();
+    purgeTrash(db).catch((e) => console.error("trash purge", e));
+  };
+  app.get("/trash", async (c) => {
+    purgeSoon();
+    return c.json(await listTrash(db, c.var.session.team.id));
+  });
+  // Take a file off this person's Recent list.
+  app.delete("/me/recent/:kind/:id", async (c) => {
+    const kind = z.enum(["project", "survey", "option"]).parse(c.req.param("kind"));
+    await clearOpened(db, c.var.session.user.id, kind, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+
   // "survey" marks are kept by room id. The team checks above cover every one of these paths.
   const marks = [
     ["projects", "project"],
@@ -598,10 +633,38 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       await setStarred(db, c.var.session.user.id, kind, c.req.param("id"), starred);
       return c.json({ ok: true, starred });
     });
+    // Move to the Trash, and back. A sketch goes with its room and the room's flowmaps.
+    app.post(`/${path}/:id/trash`, async (c) => {
+      await moveToTrash(db, kind, c.req.param("id"));
+      return c.json({ ok: true });
+    });
+    app.post(`/${path}/:id/restore`, async (c) => {
+      await restoreFromTrash(db, kind, c.req.param("id"));
+      return c.json({ ok: true });
+    });
   }
 
   // Projects, rooms, options
-  app.get("/projects", async (c) => c.json(await projectList(c.var.session.team.id)));
+  app.get("/projects", async (c) => {
+    purgeSoon();
+    return c.json(await projectList(c.var.session.team.id));
+  });
+  app.patch("/projects/:id", async (c) => {
+    const { name } = await body(c, NameInput);
+    await renameProject(db, c.req.param("id"), name);
+    return c.json((await projectList(c.var.session.team.id)).find((p) => p.id === c.req.param("id")));
+  });
+  // Copies: a whole project, a room (sketch and flowmaps), or a flowmap in its room.
+  app.post("/projects/:id/duplicate", async (c) => {
+    const copy = await duplicateProject(db, c.req.param("id"), newId);
+    return c.json((await projectList(c.var.session.team.id)).find((p) => p.id === copy.id), 201);
+  });
+  app.post("/rooms/:id/duplicate", async (c) => c.json(await duplicateRoom(db, c.req.param("id"), newId), 201));
+  app.post("/options/:id/duplicate", async (c) => c.json(await duplicateOption(db, c.req.param("id"), newId("opt")), 201));
+  app.patch("/options/:id", async (c) => {
+    const { name } = await body(c, NameInput);
+    return c.json(await renameOption(db, c.req.param("id"), name));
+  });
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
     return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id }), 201);
@@ -640,10 +703,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await createRoom(db, { ...input, id: input.id ?? newId("rm"), projectId: c.req.param("id") }), 201);
   });
   // Room survey (drawn on mobile)
-  app.get("/rooms/:id", async (c) => c.json(await getRoom(db, c.req.param("id"))));
+  app.get("/rooms/:id", async (c) => {
+    const room = await getRoom(db, c.req.param("id"));
+    if (room.deletedAt) throw new NotFoundError("This sketch is in the Trash. Restore it from the Trash to open it.");
+    return c.json(room);
+  });
   app.patch("/rooms/:id", async (c) => {
-    const { name } = await body(c, RenameRoomInput);
-    return c.json(await renameRoom(db, c.req.param("id"), name));
+    const { name, sketchName } = await body(c, RenameRoomInput);
+    return c.json(await renameRoom(db, c.req.param("id"), { name, sketchName }));
   });
   app.put("/rooms/:id/survey", async (c) => {
     const { baseVersion, survey } = await body(c, SaveSurveyInput);
@@ -651,7 +718,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.post("/rooms/:id/survey/status", async (c) => {
     const { status } = await body(c, SurveyStatusInput);
-    return c.json(await setSurveyStatus(db, c.req.param("id"), status));
+    return c.json(await setSurveyStatus(db, c.req.param("id"), status, c.var.session.user.name));
   });
 
   // Options: signal flow maps derived from the survey
@@ -661,7 +728,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
 
   // Option design documents
-  app.get("/options/:id", async (c) => c.json(await getOption(db, c.req.param("id"))));
+  app.get("/options/:id", async (c) => {
+    const option = await getOption(db, c.req.param("id"));
+    if (option.deletedAt) throw new NotFoundError("This flowmap is in the Trash. Restore it from the Trash to open it.");
+    return c.json(option);
+  });
   app.put("/options/:id/design", async (c) => {
     const { baseVersion, design, liveId } = await body(c, SaveDesignInput);
     const saved = await saveDesign(db, c.req.param("id"), baseVersion, design);
@@ -673,6 +744,27 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const saved = await setOptionStatus(db, c.req.param("id"), status);
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status });
     return c.json(saved);
+  });
+  // The site behind a flowmap: the sketch version it is based on and the latest.
+  app.get("/options/:id/site", async (c) => {
+    const option = await getOption(db, c.req.param("id"));
+    const room = await getRoom(db, option.roomId);
+    const base = option.basedOnRev ? await getSketchRevision(db, room.id, option.basedOnRev) : null;
+    const latest = room.sketchRev ? await getSketchRevision(db, room.id, room.sketchRev) : null;
+    return c.json({
+      roomId: room.id,
+      roomName: room.name,
+      sketchName: room.sketchName,
+      basedOnRev: option.basedOnRev,
+      latestRev: room.sketchRev,
+      base,
+      latest,
+      draft: base ? null : room.survey,
+    });
+  });
+  app.post("/options/:id/reviewed", async (c) => {
+    const { rev } = await body(c, ReviewedInput);
+    return c.json(await markOptionReviewed(db, c.req.param("id"), rev));
   });
   // Live editing: a one-use ticket to join this map's room over a WebSocket.
   // url null = connect to /api/live on the page's own host (local development).

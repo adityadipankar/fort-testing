@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   OPTION_TRANSITIONS,
   RoomDesign,
@@ -15,7 +15,7 @@ import {
   type SurveyStatus,
 } from "@signal/core";
 import type { Db } from "./client";
-import { products, projects, roomOptions, rooms } from "./schema";
+import { products, projects, roomOptions, rooms, sketchRevisions } from "./schema";
 
 export type ProjectRow = typeof projects.$inferSelect;
 export type RoomRow = typeof rooms.$inferSelect;
@@ -81,7 +81,7 @@ export async function createProject(
  * most recently edited flowmap, or the latest survey when there is no flowmap.
  */
 export type ProjectCover =
-  | { kind: "flow"; optionId: string; version: number; roomName: string; roomCode: string; optionName: string; sheet: string }
+  | { kind: "flow"; optionId: string; version: number; roomName: string; roomCode: string; optionName: string }
   | { kind: "survey"; roomId: string; stamp: string; roomName: string; roomCode: string };
 export type ProjectSummary = ProjectRow & {
   roomCount: number;
@@ -95,18 +95,18 @@ export async function listProjects(db: Db, teamId?: string): Promise<ProjectSumm
   const rows = await db
     .select()
     .from(projects)
-    .where(teamId ? eq(projects.teamId, teamId) : undefined)
+    .where(and(teamId ? eq(projects.teamId, teamId) : undefined, isNull(projects.deletedAt)))
     .orderBy(asc(projects.name));
   if (!rows.length) return [];
   const roomRows = await db
     .select({ id: rooms.id, projectId: rooms.projectId, name: rooms.name, code: rooms.code, updatedAt: rooms.updatedAt })
     .from(rooms)
-    .where(inArray(rooms.projectId, rows.map((p) => p.id)));
+    .where(and(inArray(rooms.projectId, rows.map((p) => p.id)), isNull(rooms.deletedAt)));
   const optionRows = roomRows.length
     ? await db
         .select({ id: roomOptions.id, roomId: roomOptions.roomId, name: roomOptions.name, version: roomOptions.version, updatedAt: roomOptions.updatedAt })
         .from(roomOptions)
-        .where(inArray(roomOptions.roomId, roomRows.map((r) => r.id)))
+        .where(and(inArray(roomOptions.roomId, roomRows.map((r) => r.id)), isNull(roomOptions.deletedAt)))
         .orderBy(asc(roomOptions.name))
     : [];
   return rows.map((p) => {
@@ -118,11 +118,11 @@ export async function listProjects(db: Db, teamId?: string): Promise<ProjectSumm
       if (r.updatedAt > editedAt) editedAt = r.updatedAt;
       optionRows
         .filter((o) => o.roomId === r.id)
-        .forEach((o, i) => {
+        .forEach((o) => {
           if (o.updatedAt > editedAt) editedAt = o.updatedAt;
           if (cover && o.updatedAt.getTime() <= coverAt) return; // ties keep the first (by room, then name)
           coverAt = o.updatedAt.getTime();
-          cover = { kind: "flow", optionId: o.id, version: o.version, roomName: r.name, roomCode: r.code, optionName: o.name, sheet: `SF-${String(i + 1).padStart(2, "0")}` };
+          cover = { kind: "flow", optionId: o.id, version: o.version, roomName: r.name, roomCode: r.code, optionName: o.name };
         });
     }
     if (!cover) {
@@ -152,13 +152,18 @@ export interface ProjectTree extends ProjectRow {
 export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup): Promise<ProjectTree> {
   const [project] = await db.select().from(projects).where(eq(projects.id, id));
   if (!project) throw new NotFoundError(`Project ${id} not found`);
-  const roomRows = await db.select().from(rooms).where(eq(rooms.projectId, id)).orderBy(asc(rooms.name));
+  if (project.deletedAt) throw new NotFoundError("This project is in the Trash. Restore it from the Trash to open it.");
+  const roomRows = await db
+    .select()
+    .from(rooms)
+    .where(and(eq(rooms.projectId, id), isNull(rooms.deletedAt)))
+    .orderBy(asc(rooms.name));
   const result: ProjectTree = { ...project, rooms: [] };
   for (const { survey, ...room } of roomRows) {
     const optionRows = await db
       .select()
       .from(roomOptions)
-      .where(eq(roomOptions.roomId, room.id))
+      .where(and(eq(roomOptions.roomId, room.id), isNull(roomOptions.deletedAt)))
       .orderBy(asc(roomOptions.name));
     result.rooms.push({
       ...room,
@@ -190,13 +195,31 @@ export async function createRoom(
     survey?: RoomDesign;
   },
 ): Promise<RoomRow> {
-  const [project] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, input.projectId));
+  const [project] = await db.select({ id: projects.id, name: projects.name }).from(projects).where(eq(projects.id, input.projectId));
   if (!project) throw new NotFoundError(`Project ${input.projectId} not found`);
+  const taken = await db.select({ sketchName: rooms.sketchName }).from(rooms).where(eq(rooms.projectId, input.projectId));
+  const sketchName = nextSketchName(project.name, taken.map((r) => r.sketchName));
   const [row] = await db
     .insert(rooms)
-    .values({ ...input, survey: RoomDesign.parse(input.survey ?? emptyDesign()) })
+    .values({ ...input, sketchName, survey: RoomDesign.parse(input.survey ?? emptyDesign()) })
     .returning();
   return row!;
+}
+
+/** A project's initials for sketch names: the first letter of each word, "Frankfurt HQ Refit" → "FHR". */
+export function projectInitials(name: string): string {
+  const letters = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => w[0]!.toUpperCase());
+  return letters.slice(0, 4).join("") || "P";
+}
+
+/** The next free default sketch name in a project: "FHR Sketch 01", "FHR Sketch 02", … */
+export function nextSketchName(projectName: string, taken: string[]): string {
+  const initials = projectInitials(projectName);
+  const used = new Set(taken.map((n) => n.toLowerCase()));
+  for (let n = taken.length + 1; ; n++) {
+    const name = `${initials} Sketch ${String(n).padStart(2, "0")}`;
+    if (!used.has(name.toLowerCase())) return name;
+  }
 }
 
 export async function getRoom(db: Db, id: string): Promise<RoomRow> {
@@ -205,49 +228,102 @@ export async function getRoom(db: Db, id: string): Promise<RoomRow> {
   return row;
 }
 
-/** Rename a room. Leaves the survey and its version alone, so open survey editors don't conflict. */
-export async function renameRoom(db: Db, id: string, name: string): Promise<RoomRow> {
-  const [row] = await db.update(rooms).set({ name, updatedAt: new Date() }).where(eq(rooms.id, id)).returning();
+/** Rename a room or its sketch. Leaves the survey and its version alone, so open survey editors don't conflict. */
+export async function renameRoom(db: Db, id: string, names: { name?: string; sketchName?: string }): Promise<RoomRow> {
+  const [row] = await db.update(rooms).set({ ...names, updatedAt: new Date() }).where(eq(rooms.id, id)).returning();
   if (!row) throw new NotFoundError(`Room ${id} not found`);
   return row;
 }
 
-/** Save the room's survey (whole document, optimistic lock on `surveyVersion`). */
+/** Equal as JSON, whatever order the keys are in (Postgres stores jsonb keys in its own order). */
+function sameJson(a: unknown, b: unknown): boolean {
+  const canon = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])])) : v;
+  return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+}
+
+/**
+ * Save the room's survey (whole document, optimistic lock on `surveyVersion`).
+ * Changing a submitted sketch puts it back to draft: the submitted versions
+ * stay as they were, and submitting again makes the next version.
+ */
 export async function saveSurvey(db: Db, id: string, baseVersion: number, survey: RoomDesign): Promise<RoomRow> {
   const parsed = RoomDesign.parse(survey);
+  const current = await getRoom(db, id);
+  const reopen = current.surveyStatus === "submitted" && !sameJson(current.survey, parsed);
   const [row] = await db
     .update(rooms)
-    .set({ survey: parsed, surveyVersion: baseVersion + 1, updatedAt: new Date() })
+    .set({ survey: parsed, surveyVersion: baseVersion + 1, updatedAt: new Date(), ...(reopen ? { surveyStatus: "surveying" as const, surveySubmittedAt: null } : {}) })
     .where(and(eq(rooms.id, id), eq(rooms.surveyVersion, baseVersion)))
     .returning();
   if (row) return row;
-  const current = await getRoom(db, id);
-  throw new ConflictError(`Survey for ${id} is at version ${current.surveyVersion}, not ${baseVersion}`, current.surveyVersion);
+  const latest = await getRoom(db, id);
+  throw new ConflictError(`Survey for ${id} is at version ${latest.surveyVersion}, not ${baseVersion}`, latest.surveyVersion);
 }
 
-export async function setSurveyStatus(db: Db, id: string, to: SurveyStatus): Promise<RoomRow> {
+/**
+ * Submit or reopen a room's sketch. Submitting freezes the sketch as the next
+ * version (v1, v2…) unless it is unchanged since the last one; reopening lets
+ * the surveyor edit a draft while the submitted versions stay as they were.
+ */
+export async function setSurveyStatus(db: Db, id: string, to: SurveyStatus, by = ""): Promise<RoomRow> {
   const current = await getRoom(db, id);
   if (current.surveyStatus === to) return current;
   if (!canTransition(SURVEY_TRANSITIONS, current.surveyStatus, to))
     throw new InvalidTransitionError(`Cannot move survey from ${current.surveyStatus} to ${to}`);
+  let sketchRev = current.sketchRev;
+  if (to === "submitted") {
+    const last = sketchRev ? await getSketchRevision(db, id, sketchRev) : null;
+    if (!last || !sameJson(last.survey, current.survey)) {
+      sketchRev += 1;
+      await db.insert(sketchRevisions).values({ roomId: id, rev: sketchRev, survey: current.survey, submittedBy: by || current.surveyedBy });
+    }
+  }
   const [row] = await db
     .update(rooms)
-    .set({ surveyStatus: to, surveySubmittedAt: to === "submitted" ? new Date() : null, updatedAt: new Date() })
+    .set({ surveyStatus: to, surveySubmittedAt: to === "submitted" ? new Date() : null, sketchRev, updatedAt: new Date() })
     .where(eq(rooms.id, id))
     .returning();
   return row!;
 }
 
+export type SketchRevisionRow = typeof sketchRevisions.$inferSelect;
+
+/** One submitted version of a room's sketch, or null if there is no such version. */
+export async function getSketchRevision(db: Db, roomId: string, rev: number): Promise<SketchRevisionRow | null> {
+  const [row] = await db
+    .select()
+    .from(sketchRevisions)
+    .where(and(eq(sketchRevisions.roomId, roomId), eq(sketchRevisions.rev, rev)));
+  return row ?? null;
+}
+
 // ---------------------------------------------------------------- options
 
-/** Create an option. Its design starts as a copy of the room's survey unless one is given. */
+/**
+ * Create an option. Its design starts as a copy of the room's latest submitted
+ * sketch (or of the draft, if it was never submitted) unless one is given, and
+ * it records that sketch version.
+ */
 export async function createOption(
   db: Db,
   input: { id: string; roomId: string; name: string; design?: RoomDesign; status?: OptionStatus },
 ): Promise<RoomOptionRow> {
   const room = await getRoom(db, input.roomId);
-  const design = RoomDesign.parse(input.design ?? deriveOptionDesign(room.survey));
-  const [row] = await db.insert(roomOptions).values({ ...input, design }).returning();
+  const base = room.sketchRev ? await getSketchRevision(db, room.id, room.sketchRev) : null;
+  const design = RoomDesign.parse(input.design ?? deriveOptionDesign(base?.survey ?? room.survey));
+  const [row] = await db
+    .insert(roomOptions)
+    .values({ ...input, design, basedOnRev: base ? base.rev : null })
+    .returning();
+  return row!;
+}
+
+/** The engineer has reviewed a newer sketch version: the flowmap now counts as based on it. Its design is unchanged. */
+export async function markOptionReviewed(db: Db, id: string, rev: number): Promise<RoomOptionRow> {
+  const option = await getOption(db, id);
+  if (!(await getSketchRevision(db, option.roomId, rev))) throw new NotFoundError(`Sketch v${rev} not found`);
+  const [row] = await db.update(roomOptions).set({ basedOnRev: rev }).where(eq(roomOptions.id, id)).returning();
   return row!;
 }
 

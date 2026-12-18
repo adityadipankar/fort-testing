@@ -1,5 +1,5 @@
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { Invite, ItemKind, MyFiles, Option, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
+import type { Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -99,6 +99,20 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     opened: (kind: ItemKind, id: string) => call<{ ok: true }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/opened`, {}),
     star: (kind: ItemKind, id: string, starred: boolean) =>
       call<{ ok: true; starred: boolean }>("PUT", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/star`, { starred }),
+    /** Take a file off this person's Recent list. */
+    removeRecent: (kind: ItemKind, id: string) => call<{ ok: true }>("DELETE", `/me/recent/${kind}/${encodeURIComponent(id)}`),
+    /** The Trash: moving there is undone by restore; after 30 days it's gone for good. */
+    trash: () => call<TrashItem[]>("GET", "/trash"),
+    moveToTrash: (kind: ItemKind, id: string) => call<{ ok: true }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/trash`, {}),
+    restore: (kind: ItemKind, id: string) => call<{ ok: true }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/restore`, {}),
+    /** A copy: a project with everything in it, a room ("survey") with its sketch and flowmaps, or a flowmap in the same room. */
+    duplicate: (kind: ItemKind, id: string) => call<{ id: string }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/duplicate`, {}),
+    renameProject: (id: string, name: string) => call<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, { name }),
+    renameOption: (id: string, name: string) => call<Option>("PATCH", `/options/${encodeURIComponent(id)}`, { name }),
+    /** The sketch versions behind a flowmap: the one it is based on and the latest. */
+    optionSite: (id: string) => call<OptionSite>("GET", `/options/${encodeURIComponent(id)}/site`),
+    /** The engineer has looked at a newer sketch version: count the flowmap as based on it. */
+    markReviewed: (id: string, rev: number) => call<Option>("POST", `/options/${encodeURIComponent(id)}/reviewed`, { rev }),
     // Projects
     products: () => call<Product[]>("GET", "/catalog/products"),
     projects: () => call<ProjectSummary[]>("GET", "/projects"),
@@ -116,6 +130,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),
     renameRoom: (id: string, name: string) => call<Room>("PATCH", `/rooms/${id}`, { name }),
+    renameSketch: (id: string, sketchName: string) => call<Room>("PATCH", `/rooms/${id}`, { sketchName }),
     saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>
       call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey }),
     setSurveyStatus: (id: string, status: SurveyStatus) => call<Room>("POST", `/rooms/${id}/survey/status`, { status }),
