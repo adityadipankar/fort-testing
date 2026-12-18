@@ -42,6 +42,7 @@ import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
+import { useExitAnimation } from "../ui/useExitAnimation";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
@@ -816,13 +817,15 @@ function RackDevicePicker({
 
 function SketchModal({ design, title, onClose }: { design: RoomDesign; title: string; onClose: () => void }) {
   const svg = useMemo(() => sketchSvg(design, { width: 680, height: 440 }), [design]);
+  const ref = useRef<HTMLDivElement>(null);
+  useExitAnimation(ref);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="modal-scrim" onMouseDown={onClose}>
+    <div ref={ref} className="modal-scrim" onMouseDown={onClose}>
       <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
         <div className="row mb-md">
           <strong className="grow">{title} · site sketch</strong>
