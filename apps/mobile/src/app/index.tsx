@@ -33,7 +33,7 @@ export default function ProjectsScreen() {
         ListEmptyComponent={
           loaded ? (
             <Text style={st.empty}>
-              No projects on this device yet. Connect to your team&apos;s server in Settings, then pull down to sync.
+              No projects yet. Create one in RiggStudio on the web (rigg.design), then pull down here to sync it.
             </Text>
           ) : undefined
         }

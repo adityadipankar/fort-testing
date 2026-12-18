@@ -1,6 +1,6 @@
 # @signal/tokens
 
-The Signal Mapping design system: colour, type, spacing, radii, sizes and
+The RiggStudio design system: colour, type, spacing, radii, sizes and
 elevation for every app (web planner, mobile survey app, PDF report).
 
 The values come from the Figma file's variables and styles: **Color Primitives**,

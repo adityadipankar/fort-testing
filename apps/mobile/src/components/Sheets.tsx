@@ -1,6 +1,7 @@
 import type { AreaKind, ShapeKind } from "@signal/core";
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { AREA_NAME, isDefaultName } from "../lib/surveyOps";
 import { colors } from "../theme";
 import { Button, Eyebrow, Field, Input, Sheet, Tile } from "./ui";
 
@@ -54,26 +55,26 @@ export function DrawSheet({ visible, onClose, onPick }: { visible: boolean; onCl
   );
 }
 
-const KINDS: { kind: AreaKind; label: string }[] = [
-  { kind: "wall", label: "Wall" },
-  { kind: "floor", label: "Floor" },
-  { kind: "ceiling", label: "Ceiling" },
-  { kind: "table", label: "Table" },
-  { kind: "other", label: "Other" },
-];
+const KINDS: AreaKind[] = ["wall", "floor", "ceiling", "table", "other"];
+const KIND_LABEL: Record<AreaKind, string> = { wall: "Wall", floor: "Floor", ceiling: "Ceiling", table: "Table", other: "Other" };
 
 /** Name a drawn shape as an area: what surface is it, and what is it called. */
 export function AreaSheet({
   visible,
   initial,
+  defaultName,
   onSave,
   onClose,
+  onTop,
   title = "New area",
 }: {
   visible: boolean;
   initial?: { kind: AreaKind; name: string; notes?: string };
+  /** A free name for a new area of this kind, e.g. "Wall 2". */
+  defaultName: (kind: AreaKind) => string;
   onSave: (v: { kind: AreaKind; name: string; notes: string }) => void;
   onClose: () => void;
+  onTop?: (y: number) => void;
   title?: string;
 }) {
   const [kind, setKind] = useState<AreaKind>(initial?.kind ?? "wall");
@@ -84,32 +85,38 @@ export function AreaSheet({
   if (visible !== wasVisible) {
     setWasVisible(visible);
     if (visible) {
-      setKind(initial?.kind ?? "wall");
-      setName(initial?.name ?? "");
+      const k = initial?.kind ?? "wall";
+      setKind(k);
+      setName(initial?.name ?? defaultName(k));
       setNotes(initial?.notes ?? "");
     }
   }
-  const defaultName = KINDS.find((k) => k.kind === kind)!.label;
+  const pickKind = (k: AreaKind) => {
+    // Follow the surface with the name until someone types their own.
+    if (!name.trim() || isDefaultName(name, AREA_NAME[kind])) setName(defaultName(k));
+    setKind(k);
+  };
   return (
     <Sheet
       visible={visible}
       title={title}
       onClose={onClose}
+      onTop={onTop}
       footer={
         <>
           <Button label="Cancel" kind="secondary" onPress={onClose} style={{ flex: 1 }} />
-          <Button label="Save" onPress={() => onSave({ kind, name: name.trim() || defaultName, notes })} style={{ flex: 1 }} />
+          <Button label="Save" onPress={() => onSave({ kind, name: name.trim() || defaultName(kind), notes })} style={{ flex: 1 }} />
         </>
       }
     >
       <Text style={{ color: colors.textMuted, marginTop: 4 }}>Which surface does this outline?</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
         {KINDS.map((k) => (
-          <Button key={k.kind} label={k.label} kind={k.kind === kind ? "primary" : "secondary"} onPress={() => setKind(k.kind)} style={{ height: 38 }} />
+          <Button key={k} label={KIND_LABEL[k]} kind={k === kind ? "primary" : "secondary"} onPress={() => pickKind(k)} style={{ height: 38 }} />
         ))}
       </View>
       <Field label="Name">
-        <Input value={name} onChangeText={setName} placeholder={kind === "wall" ? "e.g. North Wall" : defaultName} />
+        <Input value={name} onChangeText={setName} placeholder={defaultName(kind)} selectTextOnFocus clearButtonMode="while-editing" />
       </Field>
       <Field label="Notes">
         <Input value={notes} onChangeText={setNotes} multiline placeholder="Optional" />

@@ -43,6 +43,8 @@ interface Props extends CanvasActions {
   tool: Tool;
   /** Save new map positions and sizes; `moveTo` re-homes an object into another area, or out of every area (`null`). */
   onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }) => void;
+  /** A still picture of the whole map (gallery thumbnails): always fitted to the frame, no interaction. */
+  snapshot?: boolean;
 }
 
 export type Tool = "select" | "hand" | "connect";
@@ -148,11 +150,32 @@ export function Canvas(p: Props) {
   }, []);
 
   useLayoutEffect(() => {
-    if (!fitted.current && size.w > 0) {
+    if (!fitted.current && size.w > 0 && !p.snapshot) {
       fitted.current = true;
       fit();
     }
-  }, [size.w, fit]);
+  }, [size.w, fit, p.snapshot]);
+
+  // Snapshot: the whole map, centred in the frame at whatever scale fits, refitted when either changes.
+  const fitAll = useCallback(() => {
+    const v = viewport.current;
+    const c = content.current;
+    if (!v || !c || !c.offsetWidth || !v.clientWidth) return;
+    const z = Math.min((v.clientWidth - 2 * gap.md) / c.offsetWidth, (v.clientHeight - 2 * gap.md) / c.offsetHeight);
+    const next = { z, x: (v.clientWidth - c.offsetWidth * z) / 2, y: (v.clientHeight - c.offsetHeight * z) / 2 };
+    setView((cur) => (Math.abs(cur.z - next.z) < 1e-4 && Math.abs(cur.x - next.x) < 0.5 && Math.abs(cur.y - next.y) < 0.5 ? cur : next));
+  }, []);
+  const snapshot = !!p.snapshot;
+  useLayoutEffect(() => {
+    if (snapshot) fitAll();
+  }, [snapshot, size.w, size.h, fitAll]);
+  useEffect(() => {
+    const v = viewport.current;
+    if (!snapshot || !v) return;
+    const ro = new ResizeObserver(() => fitAll());
+    ro.observe(v);
+    return () => ro.disconnect();
+  }, [snapshot, fitAll]);
 
   const zoomAt = useCallback((f: number, cx?: number, cy?: number) => {
     setView((v) => {
@@ -181,7 +204,7 @@ export function Canvas(p: Props) {
   // Wheel: pan, or zoom with ctrl/⌘ (also trackpad pinch). Non-passive so we can preventDefault.
   useEffect(() => {
     const el = viewport.current;
-    if (!el) return;
+    if (!el || snapshot) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
@@ -190,7 +213,7 @@ export function Canvas(p: Props) {
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [zoomAt]);
+  }, [zoomAt, snapshot]);
 
   // While a button is held, follow the mouse anywhere on the page (not just over the canvas).
   const handlers = useRef<{ move: (e: MouseEvent) => void; up: (e: MouseEvent) => void } | null>(null);
@@ -412,7 +435,7 @@ export function Canvas(p: Props) {
   return (
     <div
       ref={viewport}
-      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}`}
+      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${snapshot ? " snapshot" : ""}`}
       onMouseDown={onDown}
       onClickCapture={(e) => {
         if (suppressClick.current) {
@@ -502,7 +525,7 @@ function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; 
   const dot = <span className={`dot ${on ? "on" : ""}`} data-ports={k} data-side={side} />;
   return (
     <div
-      className={`port ${side === "r" ? "out" : ""} ${picking ? "picking" : ""}`}
+      className={`port ${side === "r" ? "out" : ""} ${on ? "on" : ""} ${picking ? "picking" : ""}`}
       data-hit
       title={`${port.name} · ${port.signal}${on ? "" : " · open"}`}
       onMouseDown={(e) => e.stopPropagation()}
@@ -629,12 +652,92 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
   );
 }
 
+/** Four-dot port matrix between the IN and OUT counts of a rack slot (Figma "Port matrix"). */
+function PortMatrix() {
+  return (
+    <svg className="port-matrix" width={sizes["map-glyph"]} height={sizes["map-glyph"]} viewBox="0 0 7 7" aria-hidden>
+      <circle cx="1.5" cy="1.5" r="1.25" />
+      <circle cx="5.5" cy="1.5" r="1.25" />
+      <circle cx="1.5" cy="5.5" r="1.25" />
+      <circle cx="5.5" cy="5.5" r="1.25" />
+    </svg>
+  );
+}
+
+/** Port counts of a collapsed rack slot: IN count left, OUT count right (Figma "Ports chip"). */
+function RackPortsChip({ object, c }: { object: DeviceObject; c: CardProps }) {
+  const k = (p: Port) => key({ objectId: object.id, portId: p.id });
+  const ins = object.ports.filter((p) => p.direction !== "out");
+  const outs = object.ports.filter((p) => p.direction === "out");
+  const anyIn = ins.some((p) => c.connected.has(k(p)));
+  const anyOut = outs.some((p) => c.connected.has(k(p)));
+  return (
+    <div className="rack-ports">
+      <span className="grp">
+        <span className={`dot ${anyIn ? "on" : ""}`} data-ports={ins.map(k).join("|") || undefined} data-side="l" />
+        IN · {ins.length}
+      </span>
+      <PortMatrix />
+      <span className="grp out">
+        {outs.length} · OUT
+        <span className={`dot ${anyOut ? "on" : ""}`} data-ports={outs.map(k).join("|") || undefined} data-side="r" />
+      </span>
+    </div>
+  );
+}
+
+/** Every port of an expanded rack slot: IN column left, OUT column right (Figma Rack Slot, State=Expanded). */
+function RackPortList({ object, c }: { object: DeviceObject; c: CardProps }) {
+  const cols = [
+    { dir: "in" as const, side: "l" as const, label: "IN", ports: object.ports.filter((p) => p.direction !== "out") },
+    { dir: "out" as const, side: "r" as const, label: "OUT", ports: object.ports.filter((p) => p.direction === "out") },
+  ];
+  return (
+    <div className="rack-portlist">
+      {cols.map((col) => (
+        <div key={col.dir} className={`col ${col.dir}`}>
+          <span className="dir-label">{col.label}</span>
+          {col.ports.map((port) => (
+            <PortRow key={port.id} object={object} port={port} side={col.side} c={c} />
+          ))}
+          {!c.readOnly && (
+            <button
+              className="add-cta"
+              data-hit
+              title={col.dir === "in" ? "Add input port" : "Add output port"}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => (e.stopPropagation(), c.actions.addPort(object.id, col.dir, at(e)))}
+            >
+              <Icon name="plus" size="3xs" />
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The U numbers down the left of a rack row: one cell per U, each with a tick at its top edge. */
+function RackBand({ top, count }: { top: number; count: number }) {
+  return (
+    <div className="rack-band" aria-hidden>
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className="rack-u">
+          {top - i}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
   const usage = rackUsage(c.design, rack.id, c.lookup);
   const runs = freeRuns(c.design, rack.id, c.lookup);
   const product = rack.productId ? c.lookup(rack.productId) : undefined;
   const sel = c.selection?.kind === "rack" && c.selection.id === rack.id;
   const rows: ReactNode[] = [];
+  // Capacity track, bottom U on the left: one segment per free U, one per device (as wide as its Us).
+  const track: { u: number; size: number; free: boolean }[] = [];
   let u = rack.sizeU;
   while (u >= 1) {
     const slot = usage.slots.find((s) => s.u === u)!;
@@ -643,43 +746,56 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
       const prod = obj.productId ? c.lookup(obj.productId) : undefined;
       const h = Math.min(prod?.rackUnits ?? 1, u);
       const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
+      track.push({ u, size: h, free: false });
       rows.push(
-        <div key={u} className="u-row" style={{ minHeight: U * h }}>
-          {Array.from({ length: h }, (_, i) => (
-            <span key={i} className="u-num" style={{ top: (U - LABEL.lineHeight) / 2 + i * U }}>
-              {u - i}
-            </span>
-          ))}
-          <div
-            className={`rack-dev ${devSel ? "sel" : ""}`}
-            data-id={obj.id}
-            data-hit
-            onClick={(e) => {
-              e.stopPropagation();
-              c.actions.select({ kind: "object", id: obj.id });
-            }}
-          >
-            <div className="name">
-              <span className="ellipsis">{obj.name}</span>
-              <span className="ref">{obj.ref}</span>
-            </div>
-            {prod ? (
-              <div className="model ellipsis">
-                {prod.brand} {prod.model}
+        <div key={u} className="rack-row" style={{ minHeight: U * h }}>
+          <RackBand top={u} count={h} />
+          <div className="rack-slot">
+            <div
+              className={`rack-dev ${devSel ? "sel" : ""}`}
+              data-id={obj.id}
+              data-hit
+              onClick={(e) => {
+                e.stopPropagation();
+                c.actions.select({ kind: "object", id: obj.id });
+              }}
+            >
+              <div className="name">
+                <span className="ellipsis">{obj.name}</span>
+                <span className="ref">{obj.ref}</span>
+                <button
+                  className="toggle"
+                  data-hit
+                  title={devSel ? "Collapse" : "Show all ports"}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => (e.stopPropagation(), c.actions.select(devSel ? null : { kind: "object", id: obj.id }))}
+                >
+                  <Icon name={devSel ? "collapse" : "expand"} size="xs" />
+                </button>
               </div>
-            ) : (
-              <div className="product">
-                {c.readOnly ? (
-                  <span className="faint text-caption">No product yet</span>
-                ) : (
+              {prod ? (
+                <div className="model ellipsis">
+                  {prod.brand} {prod.model}
+                </div>
+              ) : c.readOnly ? (
+                <div className="model faint">No product yet</div>
+              ) : (
+                <div className="product">
                   <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
                     <Icon name="plus" size="xs" />
                     Add product
                   </button>
-                )}
-              </div>
-            )}
-            {devSel ? <Ports object={obj} c={c} /> : <Ports object={obj} c={c} compact />}
+                </div>
+              )}
+              {devSel ? (
+                <>
+                  <div className="rack-divider" />
+                  <RackPortList object={obj} c={c} />
+                </>
+              ) : (
+                <RackPortsChip object={obj} c={c} />
+              )}
+            </div>
           </div>
         </div>,
       );
@@ -688,21 +804,24 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
       const run = runs.find((r) => r.topU === u);
       const size = run?.size ?? 1;
       const top = u; // `u` keeps changing in this loop; the click handler needs this row's value
+      for (let i = 0; i < size; i++) track.push({ u: u - i, size: 1, free: true });
       rows.push(
-        <div key={u} className="u-row" style={{ minHeight: U * size }}>
-          {Array.from({ length: size }, (_, i) => (
-            <span key={i} className="u-num" style={{ top: (U - LABEL.lineHeight) / 2 + i * U }}>
-              {u - i}
-            </span>
-          ))}
-          {c.readOnly ? (
-            <span className="faint text-caption">{size}U free</span>
-          ) : (
-            <button className="free-chip" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top, at(e)))}>
-              <Icon name="plus" size="xs" />
-              {size}U free
-            </button>
-          )}
+        <div key={u} className="rack-row" style={{ minHeight: U * size }}>
+          <RackBand top={u} count={size} />
+          <div className="rack-slot vacant">
+            {Array.from({ length: size - 1 }, (_, i) => (
+              <i key={i} className="u-line" style={{ top: U * (i + 1) }} />
+            ))}
+            {c.readOnly ? (
+              <span className="free-chip static">{size}U free</span>
+            ) : (
+              <button className="free-chip" data-hit title="Add a device here" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top, at(e)))}>
+                {size}U free
+                <span className="sep" />
+                <Icon name="plus" size="2xs" />
+              </button>
+            )}
+          </div>
         </div>,
       );
       u -= size;
@@ -713,27 +832,27 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
       <div className="rack-head" data-drag={`rack|${rack.id}`} title="Drag to move this rack">
         <div className="rack-title">
           <Icon name="rack" size="sm" />
-          {rack.ref} · {rack.name}
+          <span className="ellipsis">
+            {rack.ref} - {rack.name}
+          </span>
           <span className="size">{rack.sizeU}U</span>
         </div>
-        <div className="rack-meta">
-          {product ? `${product.brand} ${product.model}` : "No rack product"}
-        </div>
-        <div className="rack-stats">
-          <span>{usage.usedU}U used</span>
-          <span className="grow" />
-          <span className="muted">{usage.freeU}U free</span>
-        </div>
-        <div className="usage">
-          {usage.slots
-            .slice()
-            .reverse()
-            .map((s) => (
-              <i key={s.u} className={s.objectId ? "used" : ""} />
+        <div className="rack-meta ellipsis">{product ? `${product.brand} ${product.model}` : "No rack product"}</div>
+        <div className="rack-cap">
+          <div className="labels">
+            <span>{usage.usedU}U used</span>
+            <span className="free">{usage.freeU}U free</span>
+          </div>
+          <div className="usage">
+            {track.reverse().map((t) => (
+              <i key={t.u} className={t.free ? "free" : ""} style={{ flex: `${t.size} 1 ${(t.size - 1) * 2}px` }} />
             ))}
+          </div>
         </div>
       </div>
-      <div className="rack-body">{rows}</div>
+      <div className="rack-body">
+        <div className="rack-slots">{rows}</div>
+      </div>
     </div>
   );
 }

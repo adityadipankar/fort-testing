@@ -5,9 +5,12 @@ import {
   addShape,
   areaAt,
   commit,
+  defaultAreaName,
   deleteShape,
   duplicateObject,
   historyOf,
+  isDefaultName,
+  nextName,
   moveObject,
   moveShape,
   placeObject,
@@ -116,5 +119,29 @@ describe("mergeDesigns", () => {
     const remote = structuredClone(base);
     remote.objects[0]!.name = "Remote";
     expect(mergeDesigns(base, local, remote).objects[0]!.name).toBe("Local");
+  });
+});
+
+describe("default names", () => {
+  it("numbers names so new things never clash", () => {
+    expect(nextName("Wall", [])).toBe("Wall 1");
+    expect(nextName("Wall", ["Wall 1", "wall 2", "Wall 4"])).toBe("Wall 3");
+    expect(isDefaultName("Wall 12", "Wall")).toBe(true);
+    expect(isDefaultName("Wall", "Wall")).toBe(true);
+    expect(isDefaultName("North wall", "Wall")).toBe(false);
+    expect(isDefaultName("Wall (old)", "Wall (old)")).toBe(true);
+  });
+
+  it("names new areas and objects after their kind", () => {
+    const d = room();
+    expect(defaultAreaName(d, "wall")).toBe("Wall 1");
+    expect(defaultAreaName(d, "other")).toBe("Area 1");
+    const a = placeObject(d, "ceiling_speaker", { x: 1000, y: 1000 }, newId);
+    if ("error" in a) throw new Error(a.error);
+    const b = placeObject(a.design, "ceiling_speaker", { x: 1200, y: 1000 }, newId);
+    if ("error" in b) throw new Error(b.error);
+    expect([a.object.name, b.object.name]).toEqual(["Ceiling Speaker 1", "Ceiling Speaker 2"]);
+    const copy = duplicateObject(b.design, b.object.id, newId);
+    expect(copy.objects.at(-1)!.name).toBe("Ceiling Speaker 3");
   });
 });

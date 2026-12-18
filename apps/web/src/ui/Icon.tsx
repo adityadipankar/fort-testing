@@ -1,4 +1,6 @@
 import {
+  ArrowsInLineVertical,
+  ArrowsOutLineVertical,
   ArrowUUpLeft,
   ArrowUUpRight,
   BoundingBox,
@@ -52,6 +54,8 @@ const ICONS = {
   zoomOut: MagnifyingGlassMinus,
   fit: CornersOut,
   rack: HardDrives,
+  expand: ArrowsOutLineVertical,
+  collapse: ArrowsInLineVertical,
   area: BoundingBox,
   chevron: CaretDown,
   caretUp: CaretUp,
@@ -74,8 +78,8 @@ const ICONS = {
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;
-/** Icon sizes from the design tokens: xs 12, sm 16, md 20, lg 24. */
-export type IconSize = "xs" | "sm" | "md" | "lg";
+/** Icon sizes from the design tokens: 3xs 10, 2xs 11, xs 12, sm 16, md 20, lg 24. */
+export type IconSize = "3xs" | "2xs" | "xs" | "sm" | "md" | "lg";
 export const iconPx = (s: IconSize) => size[`icon-${s}`];
 
 export function Icon({ name, size: s = "sm", weight = "regular" }: { name: IconName; size?: IconSize; weight?: "regular" | "bold" | "fill" }) {

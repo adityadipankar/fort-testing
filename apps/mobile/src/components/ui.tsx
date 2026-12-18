@@ -45,6 +45,7 @@ export function Sheet({
   footer,
   header,
   maxHeight = "88%",
+  onTop,
 }: {
   visible: boolean;
   title?: string;
@@ -53,13 +54,15 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
   maxHeight?: `${number}%` | number;
+  /** Where the sheet's top edge sits on screen once laid out (again when the keyboard moves it), so a screen can keep its content clear of it. */
+  onTop?: (y: number) => void;
 }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]}>
+        <View style={[s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]} onLayout={onTop && ((e) => onTop(e.nativeEvent.layout.y))}>
           <View style={s.grab} />
           <View style={s.sheetHeader}>
             {header ?? <Text style={s.sheetTitle}>{title}</Text>}
@@ -214,7 +217,9 @@ export function PromptSheet({
   keyboardType,
   onSubmit,
   onClose,
+  onTop,
   extra,
+  submitLabel = "Save",
 }: {
   visible: boolean;
   title: string;
@@ -224,30 +229,46 @@ export function PromptSheet({
   keyboardType?: TextInputProps["keyboardType"];
   onSubmit: (value: string) => void;
   onClose: () => void;
+  onTop?: (y: number) => void;
+  /** More fields, shown under the main one. */
   extra?: ReactNode;
+  submitLabel?: string;
 }) {
   const [value, setValue] = useState(initial ?? "");
-  const [lastInitial, setLastInitial] = useState(initial);
-  if (initial !== lastInitial) {
-    setLastInitial(initial);
-    setValue(initial ?? "");
+  // Reset to `initial` each time the sheet opens (adjusting state during render).
+  const [wasVisible, setWasVisible] = useState(false);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setValue(initial ?? "");
   }
+  const ok = value.trim().length > 0;
   return (
     <Sheet
       visible={visible}
       title={title}
       onClose={onClose}
+      onTop={onTop}
       footer={
-        <View style={{ flexDirection: "row", gap: 8 }}>
+        <>
           <Button label="Cancel" kind="secondary" onPress={onClose} style={{ flex: 1 }} />
-          <Button label="Save" onPress={() => onSubmit(value)} style={{ flex: 1 }} disabled={!value.trim()} />
-        </View>
+          <Button label={submitLabel} onPress={() => onSubmit(value)} style={{ flex: 1 }} disabled={!ok} />
+        </>
       }
     >
-      {extra}
       <Field label={label}>
-        <Input value={value} onChangeText={setValue} placeholder={placeholder} autoFocus keyboardType={keyboardType} onSubmitEditing={() => value.trim() && onSubmit(value)} />
+        <Input
+          value={value}
+          onChangeText={setValue}
+          placeholder={placeholder}
+          autoFocus
+          selectTextOnFocus
+          clearButtonMode="while-editing"
+          keyboardType={keyboardType}
+          returnKeyType="done"
+          onSubmitEditing={() => ok && onSubmit(value)}
+        />
       </Field>
+      {extra}
     </Sheet>
   );
 }

@@ -34,6 +34,10 @@ your AWS account, and puts its load balancer and TLS in front.
 6. Environment variables (Application → Settings → Environment Variables):
    - `DATABASE_URL` = the production Postgres string
    - `SEED` = `false`
+   - `POSTMARK_SERVER_TOKEN` = the Server API token of the Postmark server that
+     sends app emails (password reset, email verification). Without it the apps
+     hide "Forgot password?". The domain rigg.design must be verified in Postmark
+     (DKIM and Return-Path DNS records in GoDaddy).
 7. Start the deployment. The first build takes 15+ minutes.
 
 ## 3. Check it
