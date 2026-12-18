@@ -52,6 +52,7 @@ import { hint, modKey } from "../editor/shortcuts";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
+import { Presence } from "../editor/Presence";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
@@ -125,6 +126,13 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
     (selection.kind === "object" ? design.objects : selection.kind === "rack" ? design.racks : selection.kind === "area" ? design.areas : design.connections).some((x) => x.id === selection.id)
       ? selection
       : null;
+
+  // Teammates see what I have selected.
+  const { share } = ed;
+  const selKey = liveSelection ? `${liveSelection.kind}:${liveSelection.id}` : "";
+  useEffect(() => {
+    share({ selection: selKey ? { kind: selKey.slice(0, selKey.indexOf(":")), id: selKey.slice(selKey.indexOf(":") + 1) } : null });
+  }, [share, selKey]);
 
   const select = useCallback((s: Selection) => {
     setSelection(s);
@@ -407,6 +415,8 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
           )}
           <div className="stage">
             <Canvas
+              peers={ed.peers}
+              onPointer={(cursor) => share({ cursor })}
               design={design}
               hoverId={hoverId}
               lookup={lookup}
@@ -689,6 +699,7 @@ function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | 
         <Icon name="pencil" /> Site sketch
       </button>
       <div className="grow" />
+      <Presence peers={ed.peers} />
       <span className={`text-caption ${ed.saveState === "error" ? "tone-error" : "faint"}`}>
         {SAVE_LABEL[ed.saveState]}
       </span>

@@ -11,21 +11,37 @@ import {
 } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { LiveRoom, type Peer, type ServerMessage } from "./live";
 
 export type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error";
 
-interface History {
-  past: RoomDesign[];
-  present: RoomDesign;
-  future: RoomDesign[];
+/** One of my own edits. Undo puts back `before` only where I changed things, so teammates' edits stay. */
+interface Step {
+  before: RoomDesign;
+  after: RoomDesign;
 }
 
-const SAVE_DELAY_MS = 700;
+interface History {
+  past: Step[];
+  present: RoomDesign;
+  future: Step[];
+}
+
+/** Short, so teammates see each change about half a second after it's made. */
+const SAVE_DELAY_MS = 300;
+
+const same = (a: RoomDesign, b: RoomDesign) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** Replays a step's change (from → to) onto `present`, keeping everything else in `present`. */
+function replay(from: RoomDesign, to: RoomDesign, present: RoomDesign): RoomDesign {
+  return present === from ? to : mergeDesigns(from, to, present);
+}
 
 /**
  * Loads an option with everything around it and keeps its design editable:
  * undo/redo history, autosave with optimistic locking, and a three-way merge
- * when someone else (e.g. a comment from the mobile app) saved in between.
+ * when someone else saved in between. With a live room, teammates' saves
+ * arrive as they happen and merge into what's on screen, item by item.
  */
 export function useEditor(optionId: string) {
   const [option, setOption] = useState<Option | null>(null);
@@ -42,6 +58,10 @@ export function useEditor(optionId: string) {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef<RoomDesign | null>(null);
   const saving = useRef(false);
+  // A teammate's save that arrived while mine was in flight; merged once mine lands.
+  const incoming = useRef<Extract<ServerMessage, { type: "saved" }> | null>(null);
+  const live = useRef<LiveRoom | null>(null);
+  const [peers, setPeers] = useState<Peer[]>([]);
 
   const flash = useCallback((m: string) => {
     setMessage(m);
@@ -71,6 +91,7 @@ export function useEditor(optionId: string) {
   }, [load]);
 
   const save = useCallback(async () => {
+    pending.current = null;
     if (saving.current || !server.current || !latest.current) return;
     const design = latest.current;
     if (design === server.current.design) return;
@@ -79,27 +100,34 @@ export function useEditor(optionId: string) {
     try {
       let base = server.current;
       try {
-        const saved = await api.saveDesign(optionId, base.version, design);
+        const saved = await api.saveDesign(optionId, base.version, design, live.current?.id ?? undefined);
         server.current = { version: saved.version, design };
         setOption(saved);
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 409)) throw e;
         // Someone else saved: merge their changes with ours and try once more.
+        // Merge into what's on screen now, which may have moved on while saving.
         const remote = await api.option(optionId);
-        const merged = mergeDesigns(base.design, design, RoomDesign.parse(remote.design));
+        const mine = latest.current ?? design;
+        const merged = mergeDesigns(base.design, mine, RoomDesign.parse(remote.design));
         base = { version: remote.version, design: RoomDesign.parse(remote.design) };
-        const saved = await api.saveDesign(optionId, base.version, merged);
+        const saved = await api.saveDesign(optionId, base.version, merged, live.current?.id ?? undefined);
         server.current = { version: saved.version, design: merged };
-        latest.current = merged;
+        if (latest.current === mine) {
+          latest.current = merged;
+          setHistory((h) => (h ? { ...h, present: merged } : h));
+        }
         setOption(saved);
-        setHistory((h) => (h ? { ...h, present: merged } : h));
-        flash("Merged changes made elsewhere");
+        if (!live.current?.id) flash("Merged changes made elsewhere");
       }
       setSaveState(latest.current === server.current.design ? "saved" : "unsaved");
     } catch (e) {
       setSaveState(e instanceof TypeError ? "offline" : "error");
     } finally {
       saving.current = false;
+      const waiting = incoming.current;
+      incoming.current = null;
+      if (waiting) receive.current(waiting);
       if (latest.current !== server.current?.design) {
         if (pending.current) clearTimeout(pending.current);
         pending.current = setTimeout(() => void save(), SAVE_DELAY_MS * 3);
@@ -112,6 +140,60 @@ export function useEditor(optionId: string) {
     if (pending.current) clearTimeout(pending.current);
     pending.current = setTimeout(() => void save(), SAVE_DELAY_MS);
   }, [save]);
+
+  /**
+   * A teammate saved: take their version as the new base and merge it into
+   * what's on screen. Edits not yet saved here stay, and go out on the next save.
+   */
+  const receive = useRef<(m: Extract<ServerMessage, { type: "saved" }>) => void>(() => {});
+  receive.current = (m) => {
+    if (m.status) setOption((o) => (o && o.status !== m.status ? { ...o, status: m.status as OptionStatus } : o));
+    const base = server.current;
+    if (!base || m.version <= base.version) return;
+    if (saving.current) {
+      if (!incoming.current || incoming.current.version < m.version) incoming.current = m;
+      return;
+    }
+    const parsed = RoomDesign.safeParse(m.design);
+    if (!parsed.success) return;
+    const remote = parsed.data;
+    const local = latest.current ?? base.design;
+    let next = local === base.design ? remote : mergeDesigns(base.design, local, remote);
+    if (same(next, remote)) next = remote;
+    server.current = { version: m.version, design: remote };
+    latest.current = next;
+    setHistory((h) => (h ? { ...h, present: next } : h));
+    setOption((o) => (o ? { ...o, version: m.version, design: remote, ...(m.status ? { status: m.status as OptionStatus } : {}) } : o));
+    if (next !== remote) schedule();
+    else if (!pending.current) setSaveState("saved");
+  };
+
+  // The map's live room, once it has loaded.
+  const loaded = option?.id === optionId;
+  useEffect(() => {
+    if (!loaded) return;
+    const room = new LiveRoom(optionId, {
+      onPeers: setPeers,
+      onSaved: (m) => receive.current(m),
+      // After a reconnect, fetch the latest copy in case saves were missed.
+      onConnected: () => {
+        const v = server.current?.version ?? 0;
+        api
+          .option(optionId)
+          .then((o) => o.version > v && receive.current({ type: "saved", version: o.version, design: o.design, status: o.status, by: null }))
+          .catch(() => {});
+      },
+    });
+    live.current = room;
+    return () => {
+      room.close();
+      live.current = null;
+      setPeers([]);
+    };
+  }, [optionId, loaded]);
+
+  /** Share my pointer (map coordinates, null = off the map) and selection with the room. */
+  const share = useCallback((next: { cursor?: Peer["cursor"]; selection?: Peer["selection"] }) => live.current?.update(next), []);
 
   // Save before the tab closes.
   useEffect(() => {
@@ -131,7 +213,7 @@ export function useEditor(optionId: string) {
     (next: RoomDesign) => {
       if (readOnly) return;
       latest.current = next;
-      setHistory((h) => (h ? { past: [...h.past, h.present].slice(-100), present: next, future: [] } : h));
+      setHistory((h) => (h ? { past: [...h.past, { before: h.present, after: next }].slice(-100), present: next, future: [] } : h));
       schedule();
     },
     [schedule, readOnly],
@@ -157,10 +239,11 @@ export function useEditor(optionId: string) {
   const undo = useCallback(() => {
     setHistory((h) => {
       if (!h || h.past.length === 0) return h;
+      const step = h.past[h.past.length - 1]!;
       // Undo never takes back a comment (or brings back a deleted one).
-      const present = { ...h.past[h.past.length - 1]!, comments: h.present.comments };
+      const present = { ...replay(step.after, step.before, h.present), comments: h.present.comments };
       latest.current = present;
-      return { past: h.past.slice(0, -1), present, future: [h.present, ...h.future] };
+      return { past: h.past.slice(0, -1), present, future: [step, ...h.future] };
     });
     schedule();
   }, [schedule]);
@@ -168,9 +251,10 @@ export function useEditor(optionId: string) {
   const redo = useCallback(() => {
     setHistory((h) => {
       if (!h || h.future.length === 0) return h;
-      const present = { ...h.future[0]!, comments: h.present.comments };
+      const step = h.future[0]!;
+      const present = { ...replay(step.before, step.after, h.present), comments: h.present.comments };
       latest.current = present;
-      return { past: [...h.past, h.present], present, future: h.future.slice(1) };
+      return { past: [...h.past, step], present, future: h.future.slice(1) };
     });
     schedule();
   }, [schedule]);
@@ -213,6 +297,9 @@ export function useEditor(optionId: string) {
     redo,
     setStatus,
     reload: load,
+    /** Teammates with this map open (live rooms only). */
+    peers,
+    share,
   };
 }
 

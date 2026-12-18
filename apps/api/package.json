@@ -18,6 +18,10 @@
     "@signal/core": "workspace:*",
     "@signal/db": "workspace:*",
     "hono": "^4.10.0",
+    "ws": "^8.23.3",
     "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
   }
 }
