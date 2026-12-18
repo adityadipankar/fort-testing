@@ -52,11 +52,11 @@ type Point = { x: number; y: number };
 
 // Map geometry (unscaled px), all from the design tokens.
 const CARD_W = sizes["map-card-w"];
-/** Areas pad like every component (inset md) and space cards like related blocks (gap md). */
-const PAD: number = inset.md;
-const GAP: number = gap.md;
-/** First card sits below the area label row. */
-const HEAD: number = PAD + sizes["row-sm"] + GAP;
+/** Areas pad and space their cards 16px apart (Figma "Area", 7859:714). */
+const PAD: number = inset.lg;
+const GAP: number = gap.lg;
+/** First card sits 24px down: the area label straddles the top edge above it. */
+const HEAD: number = space[7];
 const AREA_MIN_W = CARD_W + 2 * PAD;
 const RACK_W = sizes["map-rack-w"];
 const MARGIN: number = space[11];
@@ -463,17 +463,16 @@ export function Canvas(p: Props) {
               style={{ left: pos.x, top: pos.y, width: w, height: h }}
               onClick={(e) => (e.stopPropagation(), p.select({ kind: "area", id: a.id }))}
             >
-              <span className="area-label" title="Drag to move this area">
+              <span className="area-label" title={a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move` : "Drag to move this area"}>
                 <Icon name="area" size="xs" />
                 {a.label}
-                {a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? <span className="faint">· {a.kind}</span> : null}
               </span>
               {a.objects.length === 0 && <div className="area-empty" style={{ left: PAD, top: HEAD }}>No objects here yet.</div>}
               {!readOnly && (
                 <button
                   className="dashed-btn add-object area-add-btn"
                   data-hit
-                  style={{ left: PAD, bottom: PAD, width: Math.min(w - 2 * PAD, CARD_W + space[9]) }}
+                  style={{ left: PAD, bottom: PAD, width: Math.min(w - 2 * PAD, CARD_W) }}
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => (e.stopPropagation(), p.addObject(a.id, at(e)))}
                 >

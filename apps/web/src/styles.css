@@ -170,12 +170,15 @@ kbd { font-family: var(--font-mono); font-size: var(--text-mono-label-size); lin
 .canvas.tool-select .area, .canvas.tool-select:not(.dragging) .card { cursor: grab; }
 .canvas.dragging, .canvas.dragging * { cursor: grabbing !important; user-select: none; }
 .canvas-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; -webkit-user-select: none; }
-.area { position: absolute; border: 1.5px dashed var(--map-area-border); border-radius: var(--radius-lg); padding: var(--inset-md); background: color-mix(in srgb, var(--map-area-fill) 60%, transparent); }
-.area-label { display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-row-sm); margin-left: calc(-1 * var(--inset-xs)); padding: 0 var(--inset-xs); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); font-weight: var(--weight-medium); cursor: grab; border-radius: var(--radius-sm); }
-.area-label:hover { background: var(--overlay-hover); color: var(--text-primary); }
+/* Area: Figma "Area" (7859:714) with its "Area Label" chip (8106:5158, Signal Flow) straddling the top edge. */
+.area { position: absolute; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); transition: border-color var(--motion-fast); }
+.area-label { position: absolute; top: 0; left: var(--inset-md); transform: translateY(-50%); display: inline-flex; align-items: center; gap: var(--gap-xs); padding: 2px var(--inset-xs); border-radius: var(--radius-md); background: var(--line-very-subtle); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-medium); color: var(--text-primary); white-space: nowrap; cursor: grab; }
+.area-label svg { color: var(--icon-default); }
+.area-label:hover { background: var(--bg-surface-subtle); }
+.area.sel .area-label { background: var(--bg-info-subtle); color: var(--text-info); }
 .area-empty { position: absolute; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); }
 .area.drop { border-color: var(--border-selected); background: color-mix(in srgb, var(--bg-selected) 70%, transparent); }
-.area.sel { border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus); }
+.area.sel { border-color: var(--border-focus); }
 .area .resize-handle { position: absolute; right: -1px; bottom: -1px; width: var(--inset-md); height: var(--inset-md); cursor: nwse-resize; border-right: 2px solid var(--border-focus); border-bottom: 2px solid var(--border-focus); border-bottom-right-radius: var(--radius-md); opacity: 0; transition: opacity var(--motion-fast); }
 .area:hover .resize-handle, .area.sel .resize-handle { opacity: 1; }
 .area-add-btn { position: absolute; }
