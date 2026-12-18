@@ -1,4 +1,5 @@
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowsInLineVertical,
@@ -81,6 +82,7 @@ const ICONS = {
   flowArrow: FlowArrow,
   plugs: PlugsConnected,
   device: Circuitry,
+  arrowDown: ArrowDown,
   arrowLeft: ArrowLeft,
   arrowRight: ArrowRight,
 } satisfies Record<string, PhosphorIcon>;

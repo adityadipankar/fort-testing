@@ -429,9 +429,18 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .conn-row .cable { justify-self: start; font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); background: var(--bg-surface-subtle); border-radius: var(--radius-sm); padding: 0 var(--inset-xs); color: var(--text-secondary); }
 .conn-row .cable.missing { color: var(--text-warning); }
 .conn-row .peer { max-width: var(--space-12); }
-.endpoint { display: flex; align-items: center; gap: var(--gap-sm); height: var(--size-row-md); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); cursor: pointer; }
-.endpoint .peer { max-width: calc(var(--space-12) + var(--space-6)); }
-.endpoint-cable { padding: var(--gap-xs) 0 var(--gap-xs) var(--inset-lg); }
+/* Connection inspector flow (Figma "Section: Connection", 8628:13926). */
+.flow { display: flex; gap: var(--gap-sm); }
+.flow-rail { flex: none; display: flex; flex-direction: column; align-items: center; width: var(--size-icon-xs); padding: var(--inset-md) 0; }
+.flow-rail .end-dot { flex: none; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-full); background: var(--icon-success); }
+.flow-rail .rail { flex: 1; width: 2px; background: var(--border-default); }
+.flow-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--gap-sm); }
+.flow-end { display: flex; align-items: center; gap: var(--gap-sm); height: var(--size-control-sm); min-width: 0; padding: 0; border: 0; background: none; text-align: left; font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); color: var(--text-primary); cursor: pointer; }
+.flow-end:hover .ellipsis:first-of-type { text-decoration: underline dotted; text-underline-offset: 3px; }
+.flow-end .sku { color: var(--text-tertiary); max-width: calc(var(--space-12) + var(--space-6)); }
+.dir-label { flex: none; display: grid; place-items: center; width: var(--size-control-sm); height: var(--size-row-sm); border-radius: var(--radius-sm); background: var(--bg-canvas); color: var(--text-tertiary); font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); }
+.cable-chip { display: inline-flex; align-items: center; height: var(--size-row-sm); padding: 0 var(--inset-sm); border-radius: var(--radius-xl); background: var(--bg-info); color: var(--text-on-primary); font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); white-space: nowrap; }
+.cable-chip.none { background: var(--bg-canvas); color: var(--text-secondary); }
 .product-btn { width: 100%; display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-md); text-align: left; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface-raised); }
 .product-btn:disabled { cursor: default; }
 .product-btn .sku { font-family: var(--font-mono); font-weight: var(--weight-semibold); font-size: var(--text-mono-body-sm-size); line-height: var(--text-mono-body-sm-line); }

@@ -8,7 +8,7 @@ import { Icon } from "./Icon";
  * - open: a soft grey dot with a fading stub: a port with nothing attached.
  * The compact 8px dot of card columns is the `.dot` in the canvas.
  */
-export function ConnectionGlyph({ state, direction = "in" }: { state: "made" | "open"; direction?: "in" | "out" }) {
+export function ConnectionGlyph({ state, direction = "in" }: { state: "made" | "open"; direction?: "in" | "out" | "down" }) {
   const id = `stub${useId().replace(/:/g, "")}`;
   if (state === "open")
     return (
@@ -25,7 +25,7 @@ export function ConnectionGlyph({ state, direction = "in" }: { state: "made" | "
     );
   return (
     <span className="glyph-made" aria-hidden>
-      <Icon name={direction === "out" ? "arrowRight" : "arrowLeft"} size="3xs" weight="bold" />
+      <Icon name={direction === "out" ? "arrowRight" : direction === "down" ? "arrowDown" : "arrowLeft"} size="3xs" weight="bold" />
     </span>
   );
 }

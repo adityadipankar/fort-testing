@@ -9,11 +9,10 @@ import { techContext } from "./TechIcon";
  * tick for walls, a plain circle for ceilings and a square for floors.
  * Geometry is the Figma marker's, on its 28px frame.
  */
-export function TypeSymbol({ object }: { object: Pick<DeviceObject, "objectType" | "mount"> }) {
+export function TypeSymbol({ object, px = size["map-symbol"] }: { object: Pick<DeviceObject, "objectType" | "mount">; px?: number }) {
   const type = getObjectType(object.objectType);
   const code = (type?.refPrefix ?? "EQ").slice(0, 2);
   const where = techContext(object.mount ?? type?.defaultMount ?? "wall");
-  const px = size["map-symbol"];
   // The wall marker's circle sits left of centre to make room for the tick.
   const cx = where === "wall" ? 11.67 : 14;
   return (
