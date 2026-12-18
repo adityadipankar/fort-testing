@@ -41,7 +41,7 @@ import {
 } from "@signal/core";
 import { sketchSvg } from "@signal/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { newId } from "../api";
+import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
 import { NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { LayersPanel } from "../editor/LayersPanel";
@@ -102,6 +102,8 @@ function readPanels(): Panels {
 
 export function OptionPage({ optionId, view }: { optionId: string; view: "map" | "bom" }) {
   const ed = useEditor(optionId);
+  // Feeds Recent on the dashboard.
+  useEffect(() => void api.opened("option", optionId).catch(() => {}), [optionId]);
   const [selection, setSelection] = useState<Selection>(null);
   const [popup, setPopup] = useState<Popup>(null);
   /** Area, rack or object hovered in the layers panel, outlined on the canvas. */
@@ -286,7 +288,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
             <button className="btn" onClick={() => void ed.reload()}>
               Try again
             </button>
-            <a className="btn" {...linkProps("/")}>
+            <a className="btn" {...linkProps("/projects")}>
               All projects
             </a>
           </div>

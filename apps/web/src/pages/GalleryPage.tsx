@@ -1,4 +1,4 @@
-import { ApiError, type OptionSummary, type ProjectTree, type Room, type RoomSummary } from "@signal/client";
+import { ApiError, type ItemKind, type MyFiles, type OptionSummary, type ProjectTree, type Room, type RoomSummary } from "@signal/client";
 import { formatMoney } from "@signal/core";
 import { sketchSvg } from "@signal/report";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -6,6 +6,7 @@ import { api, newId } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
+import { StarButton } from "../ui/StarButton";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
 
@@ -34,6 +35,30 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // This person's stars on the project and its files.
+  const [stars, setStars] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    api.myFiles().then(
+      (f: MyFiles) => setStars(new Set([...f.favorites.map((x) => `${x.kind}:${x.id}`), ...f.starredProjects.map((id) => `project:${id}`)])),
+      () => {},
+    );
+  }, [projectId]);
+  const star = (kind: ItemKind, id: string) => ({
+    what: kind === "option" ? "flowmap" : kind,
+    starred: stars.has(`${kind}:${id}`),
+    onChange: (on: boolean) => {
+      const apply = (v: boolean) =>
+        setStars((cur) => {
+          const next = new Set(cur);
+          if (v) next.add(`${kind}:${id}`);
+          else next.delete(`${kind}:${id}`);
+          return next;
+        });
+      apply(on);
+      api.star(kind, id, on).catch(() => apply(!on));
+    },
+  });
 
   const rooms = useMemo(() => (tree?.rooms ?? []).filter((r) => !roomFilter || r.id === roomFilter), [tree, roomFilter]);
   const selRoom = tree?.rooms.find((r) => r.id === sel?.roomId) ?? null;
@@ -70,7 +95,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   if (error)
     return (
       <div className="empty page">
-        {error} <a {...linkProps("/")}>All projects</a>
+        {error} <a {...linkProps("/projects")}>All projects</a>
       </div>
     );
   if (!tree) return <div className="empty page">Loading project…</div>;
@@ -78,12 +103,15 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   return (
     <div className="gallery">
       <aside className="side">
-        <a className="nav-item" {...linkProps("/")}>
+        <a className="nav-item" {...linkProps("/projects")}>
           <Icon name="back" /> All projects
         </a>
         <div className="side-label eyebrow">Project</div>
         <div className="side-title">
-          <div className="w-semibold">{tree.name}</div>
+          <div className="row gap-sm">
+            <span className="w-semibold grow">{tree.name}</span>
+            <StarButton {...star("project", tree.id)} />
+          </div>
           <div className="muted text-caption">
             {[tree.client, tree.site].filter(Boolean).join(" · ")}
           </div>
@@ -126,6 +154,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 onSelect={() => setSel({ kind: "survey", roomId: room.id })}
                 onOpen={() => navigate(`/rooms/${room.id}/survey`)}
                 name="Site survey"
+                star={star("survey", room.id)}
                 meta={`${room.objectCount} objects · ${when(room.updatedAt)}`}
               >
                 <SurveyThumb roomId={room.id} stamp={room.updatedAt} title={room.name} sub={[room.code, "Site survey"].filter(Boolean).join(" · ")} sheet="SV-01" />
@@ -137,6 +166,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   onSelect={() => setSel({ kind: "option", roomId: room.id, optionId: o.id })}
                   onOpen={() => navigate(`/options/${o.id}`)}
                   name={o.name}
+                  star={star("option", o.id)}
                   meta={`${o.connectionCount} connections${o.grandTotal ? ` · ${formatMoney(o.grandTotal)}` : ""} · ${when(o.updatedAt)}`}
                 >
                   <FlowThumb optionId={o.id} version={o.version} title={room.name} sub={[room.code, "Signal flow"].filter(Boolean).join(" · ")} sheet={`SF-${String(i + 1).padStart(2, "0")}`} />
@@ -164,25 +194,46 @@ export function GalleryPage({ projectId }: { projectId: string }) {
 }
 
 /** A drawing-sheet card: the preview, then its name and details underneath. */
-function SheetCard({ selected, onSelect, onOpen, name, meta, children }: { selected: boolean; onSelect: () => void; onOpen?: () => void; name: string; meta: string; children: ReactNode }) {
+function SheetCard({
+  selected,
+  onSelect,
+  onOpen,
+  name,
+  meta,
+  star,
+  children,
+}: {
+  selected: boolean;
+  onSelect: () => void;
+  onOpen?: () => void;
+  name: string;
+  meta: string;
+  star: { what: string; starred: boolean; onChange: (on: boolean) => void };
+  children: ReactNode;
+}) {
   return (
-    <div
-      className={`sheet-card ${selected ? "sel" : ""}`}
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
-      onClick={onSelect}
-      onDoubleClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (onOpen ?? onSelect)();
-        if (e.key === " ") (e.preventDefault(), onSelect());
-      }}
-    >
-      <div className="sheet">{children}</div>
-      <div className="sheet-name">
-        <span className="ellipsis grow">{name}</span>
+    <div className="project-card">
+      <div
+        className={`sheet-card ${selected ? "sel" : ""}`}
+        role="button"
+        tabIndex={0}
+        aria-pressed={selected}
+        onClick={onSelect}
+        onDoubleClick={onOpen}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (onOpen ?? onSelect)();
+          if (e.key === " ") (e.preventDefault(), onSelect());
+        }}
+      >
+        <div className="sheet">{children}</div>
+        <div className="sheet-name">
+          <span className="ellipsis grow">{name}</span>
+        </div>
+        <div className="sheet-meta muted">{meta}</div>
       </div>
-      <div className="sheet-meta muted">{meta}</div>
+      <div className="cover-tools">
+        <StarButton {...star} />
+      </div>
     </div>
   );
 }

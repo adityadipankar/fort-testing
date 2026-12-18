@@ -9,6 +9,7 @@ import {
   ArrowUUpRight,
   ArrowClockwise,
   Circle,
+  Clock,
   Copy,
   Door,
   FilePdf,
@@ -48,6 +49,7 @@ import {
   PlugsConnected,
   Plus,
   SelectionPlus,
+  Star,
   Table,
   Trash,
   Warning,
@@ -115,6 +117,8 @@ const ICONS = {
   rotate: ArrowClockwise,
   pdf: FilePdf,
   send: PaperPlaneTilt,
+  star: Star,
+  clock: Clock,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;

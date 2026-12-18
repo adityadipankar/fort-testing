@@ -4,7 +4,7 @@ import { AuthPage } from "./pages/AuthPage";
 import { GalleryPage } from "./pages/GalleryPage";
 import { DeleteAccountPage, PrivacyPage, TermsPage } from "./pages/LegalPage";
 import { OptionPage } from "./pages/OptionPage";
-import { ProjectsPage } from "./pages/ProjectsPage";
+import { HomePage } from "./pages/HomePage";
 import { SurveyPage } from "./pages/SurveyPage";
 import { ForgotPage, ResetPage, VerifyBanner, VerifyPage } from "./pages/RecoverPages";
 import { JoinPage, TeamPage } from "./pages/TeamPage";
@@ -44,5 +44,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
-  return <ProjectsPage />;
+  if (path === "/projects") return <HomePage view="projects" />;
+  if (path === "/favorites") return <HomePage view="favorites" />;
+  return <HomePage view="recent" />;
 }

@@ -255,3 +255,27 @@ export const roomsRelations = relations(rooms, ({ one, many }) => ({
 export const roomOptionsRelations = relations(roomOptions, ({ one }) => ({
   room: one(rooms, { fields: [roomOptions.roomId], references: [rooms.id] }),
 }));
+
+// ------------------------------------------------------------- per-user
+
+/** What a person can open or star from the dashboard. "survey" is a room's site survey (by room id). */
+export type UserItemKind = "project" | "survey" | "option";
+
+/**
+ * One person's marks on a project or file: when they last opened it (the
+ * dashboard's Recent list) and whether they starred it (Favorites). Private
+ * to that person; teammates each have their own.
+ */
+export const userItems = pgTable(
+  "user_items",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<UserItemKind>().notNull(),
+    itemId: text("item_id").notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    starredAt: timestamp("starred_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.itemId] })],
+);
