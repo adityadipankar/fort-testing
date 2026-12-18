@@ -102,7 +102,6 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
   /** Area, rack or object hovered in the layers panel, outlined on the canvas. */
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [sketchOpen, setSketchOpen] = useState(false);
-  const [zoom, setZoom] = useState(1);
   const [tool, setTool] = useState<Tool>("select");
   const [showResolved, setShowResolved] = useState(false);
   // Space held down: the hand tool until it's let go, like Figma.
@@ -426,7 +425,6 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               picking={popup?.kind === "port" ? popup.from : null}
               issueIds={new Set(ed.issues.flatMap((i) => i.refs))}
               zoomRef={controls}
-              onZoomChange={setZoom}
               select={select}
               portClick={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
               connectPorts={(from, to) => {
@@ -477,30 +475,6 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               onAddRack={addRackNow}
               onReopen={() => void ed.setStatus("bom_review")}
             />
-            <div className="toolbar zoombar">
-              {/* An approved map can't be edited, so undo/redo are left out rather than shown disabled. */}
-              {!readOnly && (
-                <>
-                  <button className="icon-btn" title={`Undo ${hint("Mod", "Z")}`} disabled={!ed.canUndo} onClick={ed.undo}>
-                    <Icon name="undo" size="lg" />
-                  </button>
-                  <button className="icon-btn" title={`Redo ${hint("Mod", "Shift", "Z")}`} disabled={!ed.canRedo} onClick={ed.redo}>
-                    <Icon name="redo" size="lg" />
-                  </button>
-                  <span className="sep" />
-                </>
-              )}
-              <button className="icon-btn" title={`Zoom out ${hint("Mod", "−")}`} onClick={() => controls.current?.zoomBy(1 / 1.2)}>
-                <Icon name="zoomOut" size="lg" />
-              </button>
-              <span className="zoom">{Math.round(zoom * 100)}%</span>
-              <button className="icon-btn" title={`Zoom in ${hint("Mod", "+")}`} onClick={() => controls.current?.zoomBy(1.2)}>
-                <Icon name="zoomIn" size="lg" />
-              </button>
-              <button className="icon-btn" title={`Zoom to fit ${hint("Shift", "1")}`} onClick={() => controls.current?.fit()}>
-                <Icon name="fit" size="lg" />
-              </button>
-            </div>
           </div>
           {panels.props && (
             <PropertiesPanel
@@ -689,7 +663,6 @@ function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | 
         ) : (
           <strong>{option.name}</strong>
         )}
-        <span className={`status ${status}`}>{STATUS_LABEL[status]}</span>
       </nav>
       <div className="grow" />
       <div className="seg">

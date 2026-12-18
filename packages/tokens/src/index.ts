@@ -132,13 +132,17 @@ const semanticRefs = {
   // Equipment rack (Figma "Equipment Rack" component). Pinned to the Figma
   // primitives so the rack keeps its look if the general surfaces change.
   "map-rack-bg": ["neutral.50", "neutral.900"],
-  "map-rack-body": ["neutral.200", "neutral.850"],
-  "map-rack-line": ["neutral.250", "neutral.750"],
-  "map-rack-fill": ["neutral.200", "neutral.800"],
-  "map-rack-card-border": ["neutral.200", "neutral.700"],
+  // Dark mirrors light's depth: slots sit recessed below the rack panel, device cards raised above them.
+  "map-rack-body": ["neutral.200", "neutral.950"],
+  "map-rack-rail": ["neutral.225", "neutral.950"],
+  "map-rack-line": ["neutral.250", "neutral.900"],
+  "map-rack-fill": ["neutral.200", "neutral.750"],
+  "map-rack-card": ["neutral.0", "neutral.800"],
+  "map-rack-card-border": ["neutral.200", "neutral.750"],
+  "map-rack-ports": ["neutral.100", "neutral.850"],
   "map-rack-free": ["info.600", "info.400"],
   "map-port-made": ["success.600", "success.400"],
-  "map-port-open": ["neutral.300", "neutral.700"],
+  "map-port-open": ["neutral.300", "neutral.650"],
   // Object card (Figma "Object Card", 7858:16022), pinned like the rack.
   "map-card-bg": ["neutral.50", "neutral.900"],
   "map-card-band": ["neutral.100", "neutral.850"],
