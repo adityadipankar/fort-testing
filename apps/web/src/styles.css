@@ -213,8 +213,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .canvas-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; -webkit-user-select: none; }
 /* Area: Figma "Area" (7859:714) with its "Area Label" chip (8106:5158, Signal Flow) straddling the top edge. */
 .area { position: absolute; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); transition: border-color var(--motion-fast); }
-.area-label { position: absolute; top: 0; left: var(--inset-md); transform: translateY(-50%); display: inline-flex; align-items: center; gap: var(--gap-xs); padding: 2px var(--inset-xs); border-radius: var(--radius-md); background: var(--line-very-subtle); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-medium); color: var(--text-primary); white-space: nowrap; cursor: grab; }
-.area-label svg { color: var(--icon-default); }
+.area-label { position: absolute; top: 0; left: var(--inset-md); transform: translateY(-50%); transform-origin: 0 0; display: inline-flex; align-items: center; gap: var(--gap-xs); padding: 2px var(--inset-xs); border-radius: var(--radius-md); background: var(--line-very-subtle); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-medium); color: var(--text-primary); white-space: nowrap; cursor: grab; }
+.area-label svg { flex: none; color: var(--icon-default); }
+.area-label .map-name { overflow: hidden; text-overflow: ellipsis; }
 .area-label:hover { background: var(--bg-surface-subtle); }
 .area.sel .area-label { background: var(--bg-info-subtle); color: var(--text-info); }
 .map-name { min-width: 0; }
