@@ -114,6 +114,7 @@ function MapSnapshot({ design }: { design: RoomDesign }) {
         tool="select"
         select={noop}
         portClick={noop}
+        connectPorts={noop}
         addProduct={noop}
         addPort={noop}
         freeSlot={noop}
