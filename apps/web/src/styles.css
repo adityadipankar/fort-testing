@@ -344,7 +344,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 span.bay-empty { cursor: default; }
 .rack-dev.half .rack-ports { gap: var(--gap-sm); }
 .u-split, .u-join { opacity: 0; transition: opacity var(--motion-fast); }
-.u-split { position: absolute; left: var(--inset-sm); display: flex; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.u-split { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
 .u-add:hover + .u-split, .u-split:hover, .rack-row.split:hover .u-join { opacity: 1; }
 .u-split .pill, .u-join { display: inline-flex; align-items: center; gap: 2px; padding: 2px var(--inset-xs); border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--map-rack-bg); box-shadow: var(--shadow-map-chip); font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-mono); color: var(--text-secondary); }
 .u-join { grid-column: 2 / 4; justify-self: center; align-self: center; z-index: 1; cursor: pointer; }
