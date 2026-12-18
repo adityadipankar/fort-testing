@@ -689,10 +689,11 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 }
 
 .brand-mark { flex: none; display: block; }
-.brand-mark-bg { fill: var(--bg-action-primary); }
-.brand-mark-cable { fill: none; stroke: var(--text-on-primary); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.brand-mark-node { fill: var(--text-on-primary); }
-.brand-mark-node.accent { fill: var(--primary-500); }
+.brand-mark-jacket, .brand-mark-insulation, .brand-mark-core { fill: none; }
+.brand-mark-jacket { stroke: #2457d6; stroke-width: 11; }
+.brand-mark-insulation { stroke: #ff6b1a; stroke-width: 7; }
+.brand-mark-core { stroke: #c8773a; stroke-width: 3; }
+[data-theme="dark"] .brand-mark-jacket { stroke: #3d74f5; }
 .hd-node { fill: var(--bg-surface-raised); stroke: var(--border-default); stroke-width: 1; }
 .hd-node.hd-rack { fill: var(--bg-surface); }
 .hd-slot { fill: var(--bg-surface-subtle); }

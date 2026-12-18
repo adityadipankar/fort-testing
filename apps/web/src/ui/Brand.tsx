@@ -1,15 +1,17 @@
 /**
- * RiggStudio brand: the mark (a cable routed between three nodes, like a
- * signal path on a rack) and the wordmark. Colours come from CSS classes.
+ * RiggStudio brand: the mark is an "r" drawn as the rounded corner of a
+ * square, made of a cable cut along its length: blue jacket, orange
+ * insulation, copper core. Colours come from CSS classes (the jacket is
+ * lighter on dark backgrounds).
  */
+export const BRAND_MARK_PATH = "M9.5 28V16.5A7 7 0 0 1 16.5 9.5H28";
+
 export function BrandMark({ size = 32 }: { size?: number }) {
   return (
     <svg className="brand-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <rect className="brand-mark-bg" width="32" height="32" rx="8" />
-      <path className="brand-mark-cable" d="M10 9.5v13M10 9.5h6.5a4.5 4.5 0 0 1 0 9H10M16.5 18.5l5.5 4" />
-      <circle className="brand-mark-node" cx="10" cy="9.5" r="2.4" />
-      <circle className="brand-mark-node" cx="10" cy="22.5" r="2.4" />
-      <circle className="brand-mark-node accent" cx="22" cy="22.5" r="2.4" />
+      <path className="brand-mark-jacket" d={BRAND_MARK_PATH} />
+      <path className="brand-mark-insulation" d={BRAND_MARK_PATH} />
+      <path className="brand-mark-core" d={BRAND_MARK_PATH} />
     </svg>
   );
 }
