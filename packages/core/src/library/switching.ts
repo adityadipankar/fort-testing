@@ -20,6 +20,12 @@ export const LIGHTWARE: BrandLibrary = {
     { model: "HDMI-TPS-RX97", name: "HDBaseT to HDMI receiver with Ethernet, RS-232, IR", category: "extender", price: 700, powerW: 6.1,
       ports: [port("TPS IN (HDBaseT)", "hdbaset", "in"), port("HDMI OUT", "hdmi", "out"), LAN, RS232, port("IR IN/OUT", "ir", "bidirectional"), POWER],
       source: "https://www.lightware.com/hdmi-tps-rx97" },
+    { model: "HDMI20-OPTC-TX220-Pro", name: "HDMI 2.0 over fiber transmitter, 2 in, Ethernet, RS-232", category: "extender", price: 2500,
+      ports: [
+        ...ports(2, "HDMI IN", "hdmi", "in"), port("HDMI loop OUT", "hdmi", "out"), port("Fiber OUT (opticalCON)", "other", "out"),
+        ...ports(2, "Ethernet (etherCON)", "ethernet", "bidirectional"), RS232, port("Mini USB", "usb", "in"), POWER,
+      ],
+      source: "https://www.lightware.com/en/products/Extenders/hdmi20-optc-tx220-pro" },
   ],
 };
 

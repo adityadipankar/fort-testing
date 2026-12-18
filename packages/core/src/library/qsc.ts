@@ -58,5 +58,14 @@ export const QSC: BrandLibrary = {
     { model: "AD-C6T-ZB", name: '6.5" ceiling loudspeaker, 70/100 V', category: "speaker", price: 250,
       ports: [port("SPK IN", "speaker", "in"), port("SPK THRU", "speaker", "out")],
       source: "https://www.qsys.com/resource-files/productresources/spk/ad/ad-c6t-zb/q_spk_ad_c6t_zb_spec_sheet.pdf" },
+    { model: "NL-C4", name: '4" network ceiling loudspeaker, Q-LAN, PoE', category: "speaker", price: 900, powerW: 24,
+      ports: [port("LAN (PoE+, Q-LAN)", "dante", "bidirectional")],
+      source: "https://www.qsys.com/resource-files/productresources/dn/nl_series/q_dn_qsys_nl-c4_specs.pdf" },
+    { model: "NV-21-HU", name: "Q-SYS network video endpoint, HDMI and USB-C", category: "switcher", price: 2000, powerW: 40,
+      ports: [
+        port("HDMI IN", "hdmi", "in"), port("HDMI OUT", "hdmi", "out"), port("USB-C (DP Alt)", "usb", "bidirectional"),
+        port("USB-A", "usb", "out"), port("LAN (PoE++)", "poe", "bidirectional"), RS232, port("Power 12 V DC", "power", "in"),
+      ],
+      source: "https://help.qsys.com/content/Hardware/Video/NV-21-HU.htm" },
   ],
 };

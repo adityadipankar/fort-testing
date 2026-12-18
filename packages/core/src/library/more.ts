@@ -55,5 +55,15 @@ export const CISCO: BrandLibrary = {
         port("Line OUT", "analog_audio", "out"), POWER,
       ],
       source: "https://www.cisco.com/c/en/us/products/collateral/collaboration-endpoints/webex-room-series/room-bar-pro-ds.html" },
+    ...([[55, 9000], [75, 15000]] as const).map(([inch, price]) => ({
+      model: `Board Pro ${inch} G2`, name: `${inch}" interactive video collaboration board`, category: "display" as const, price,
+      ports: [
+        port("HDMI IN", "hdmi", "in"), ...ports(2, "HDMI OUT", "hdmi", "out"), port("USB-C (DP Alt IN)", "usb", "in"),
+        port("USB-A", "usb", "out"), LAN, port("PoE OUT (Room Navigator)", "poe", "out"), port("Camera control (RJ45)", "control", "out"),
+        port("Audio over IP (AES67)", "dante", "bidirectional"), ...ports(2, "Mic IN", "analog_audio", "in"),
+        port("Line OUT 3.5 mm", "analog_audio", "out"), POWER,
+      ],
+      source: "https://www.cisco.com/c/en/us/products/collateral/collaboration-endpoints/webex-board/board-pro-g2-ds.html",
+    })),
   ],
 };

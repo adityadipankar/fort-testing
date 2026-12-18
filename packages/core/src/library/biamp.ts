@@ -33,5 +33,8 @@ export const BIAMP: BrandLibrary = {
     { model: "Parle VBC 2800", name: "Conferencing video bar, USB", category: "camera", price: 1700,
       ports: [port("USB-C", "usb", "bidirectional"), port("Audio IN 3.5 mm", "analog_audio", "in"), port("Assistive listening OUT", "analog_audio", "out"), POWER],
       source: "https://products.biamp.com/catalog/parle-vbc-2800" },
+    { model: "Tesira AMP-450P", name: "4-channel PoE+ plenum amplifier, AVB", category: "speaker", price: 1100,
+      ports: [port("Network (PoE+, AVB)", "ethernet", "in"), ...ports(4, "Amp OUT", "speaker", "out")],
+      source: "https://downloads.biamp.com/assets/docs/default-source/data-sheets/biamp_data_sheet_tesira_amp-450p.pdf" },
   ],
 };

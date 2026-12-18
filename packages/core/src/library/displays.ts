@@ -51,6 +51,12 @@ export const EPSON: BrandLibrary = {
         port("Audio OUT", "analog_audio", "out"), port("USB-A", "usb", "in"), POWER,
       ],
       source: "https://files.support.epson.com/pdf/specs/specifications_ebpu2010series_en_r106.pdf" },
+    { model: "EB-L890E", name: "8,000 lm WUXGA 3LCD laser projector", category: "projector", price: 7000, powerW: 470,
+      ports: [
+        ...ports(2, "HDMI IN", "hdmi", "in"), port("HDBaseT", "hdbaset", "in"), port("HDMI OUT", "hdmi", "out"), RS232, LAN,
+        port("Audio OUT", "analog_audio", "out"), ...ports(2, "USB-A", "usb", "in"), POWER,
+      ],
+      source: "https://files.support.epson.com/docid/cpd6/cpd65465/EN/Product_Info/Reference/EBL890E/projector_parts_interface_ebl890e.html" },
   ],
 };
 

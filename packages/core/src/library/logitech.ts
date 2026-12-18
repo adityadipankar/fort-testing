@@ -36,5 +36,8 @@ export const LOGITECH: BrandLibrary = {
     { model: "Tap IP", name: "Meeting room touch controller, PoE", category: "control", price: 700,
       ports: [port("LAN (PoE)", "poe", "in")],
       source: "https://www.logitech.com/content/dam/logitech/en/video-collaboration/pdf/rally-bar-mini-tap-ip-bundle-datasheet.pdf" },
+    { model: "Tap", name: "Meeting room touch controller, USB, HDMI ingest", category: "control", price: 900,
+      ports: [port("USB-C (to PC)", "usb", "bidirectional"), port("USB-A", "usb", "out"), port("HDMI IN", "hdmi", "in"), POWER],
+      source: "https://www.logitech.com/content/dam/logitech/en/video-collaboration/pdf/tap.pdf" },
   ],
 };

@@ -5,6 +5,7 @@ import type { BrandLibrary, LibraryEntry } from "./define";
 import { BARCO, EPSON, LG, SONY } from "./displays";
 import { MIDDLE_ATLANTIC, NETGEAR, PTZOPTICS } from "./infrastructure";
 import { AUDIO_TECHNICA, CISCO, PANASONIC } from "./more";
+import { BLUSTREAM, BOSE, SHARP_NEC, YAMAHA } from "./batch2";
 import { LOGITECH } from "./logitech";
 import { QSC } from "./qsc";
 import { SENNHEISER } from "./sennheiser";
@@ -15,8 +16,8 @@ export type { BrandLibrary, LibraryEntry } from "./define";
 
 /** Brands in the starter library, in the order they are listed. */
 export const LIBRARY_BRANDS: readonly BrandLibrary[] = [
-  SHURE, BIAMP, QSC, SENNHEISER, AUDIO_TECHNICA, LOGITECH, CISCO, POLY, YEALINK, NEAT,
-  LG, SONY, EPSON, PANASONIC, BARCO, LIGHTWARE, KRAMER, NETGEAR, PTZOPTICS, MIDDLE_ATLANTIC,
+  SHURE, BIAMP, QSC, SENNHEISER, AUDIO_TECHNICA, YAMAHA, BOSE, LOGITECH, CISCO, POLY, YEALINK, NEAT,
+  LG, SONY, SHARP_NEC, EPSON, PANASONIC, BARCO, LIGHTWARE, KRAMER, BLUSTREAM, NETGEAR, PTZOPTICS, MIDDLE_ATLANTIC,
 ];
 
 function slug(s: string): string {
