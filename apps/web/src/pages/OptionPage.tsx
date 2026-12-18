@@ -49,6 +49,7 @@ import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
+import { shareProject } from "../ui/ShareDialog";
 import type { OptionSite } from "@signal/client";
 import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
@@ -420,7 +421,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     const sel = liveSelection;
     const stop = () => e.preventDefault();
     const canEdit = () => {
-      if (readOnly) flash("This option is approved. Reopen it to make changes.");
+      if (readOnly) flash(ed.viewOnly ? "You can view and comment on this flowmap, not edit it." : "This option is approved. Reopen it to make changes.");
       return !readOnly;
     };
 
@@ -603,7 +604,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
             />
             {readOnly && (
               <div className="chip floating">
-                <Icon name="eye" size="xs" /> View only: this option is approved
+                <Icon name="eye" size="xs" /> {ed.viewOnly ? "View only: you can look and comment" : "View only: this option is approved"}
               </div>
             )}
             <MapToolbar
@@ -616,11 +617,11 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               onOutletMenu={(context, at) => setPopup({ kind: "outlets", context, at })}
               onAddArea={(at) => setPopup({ kind: "addArea", at })}
               onAddRack={addRackNow}
-              onReopen={() => void ed.setStatus("bom_review")}
+              onReopen={ed.viewOnly ? undefined : () => void ed.setStatus("bom_review")}
             />
           </div>
           {siteOpen ? (
-            <SitePanel optionId={optionId} onClose={() => setSiteOpen(false)} onSite={setSiteInfo} />
+            <SitePanel optionId={optionId} onClose={() => setSiteOpen(false)} onSite={setSiteInfo} canEdit={!ed.viewOnly} />
           ) : panels.props && (
             <PropertiesPanel
               design={design}
@@ -836,12 +837,16 @@ function TopBar({
       <LiveBadge status={ed.liveStatus} />
       <SaveStatus state={ed.saveState} />
       <AccountMenu />
+      <button type="button" className="btn" onClick={() => shareProject({ projectId: ed.tree?.id ?? "", item: "This flowmap", path: `/options/${option.id}` })} disabled={!ed.tree} title="Who has access to this project">
+        <Icon name="share" size="sm" /> Share
+      </button>
       <StatusActions editor={ed} />
     </header>
   );
 }
 
 function StatusActions({ editor: ed }: { editor: Editor }) {
+  if (ed.viewOnly) return null;
   const s = ed.option!.status;
   const go = (to: OptionStatus) => void ed.setStatus(to);
   if (s === "mapping")
@@ -996,7 +1001,8 @@ function MapToolbar({
   onOutletMenu: (context: TechContext, at: Anchor) => void;
   onAddArea: (at: Anchor) => void;
   onAddRack: () => void;
-  onReopen: () => void;
+  /** Absent for viewers, who can't reopen it. */
+  onReopen?: () => void;
 }) {
   const above = (e: React.MouseEvent): Anchor => {
     // Open just above the toolbar, lined up with the button's left edge.
@@ -1034,9 +1040,11 @@ function MapToolbar({
       <span className="sep" />
       {readOnly ? (
         // Approved: only the viewing tools stay, plus the way back to editing.
-        <button className="btn primary dock-cta" title="Reopen this option for editing (back to BOM review)" onClick={onReopen}>
-          Reopen
-        </button>
+        onReopen && (
+          <button className="btn primary dock-cta" title="Reopen this option for editing (back to BOM review)" onClick={onReopen}>
+            Reopen
+          </button>
+        )
       ) : (
         <>
           {(["wall", "ceiling", "floor"] as const).map(objectBtn)}

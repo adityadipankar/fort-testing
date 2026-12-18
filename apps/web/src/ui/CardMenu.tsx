@@ -3,6 +3,7 @@ import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
 import { api } from "../api";
 import { navigate } from "../router";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
+import { shareProject } from "./ShareDialog";
 import { toast } from "./Toast";
 
 /** What a card's right-click menu acts on. */
@@ -18,6 +19,10 @@ export type CardTarget = {
   onRename: () => void;
   /** Shown on Recent: adds "Remove from Recent". */
   inRecent?: boolean;
+  /** The project it belongs to (itself, for a project): Share opens its access. */
+  projectId: string;
+  /** False for people who can only view: no Duplicate, Rename or Move to Trash. */
+  canEdit?: boolean;
 };
 
 const NOUN: Record<ItemKind, string> = { project: "project", survey: "sketch", option: "flowmap" };
@@ -52,15 +57,12 @@ export function useCardMenu(onChanged: () => void): { open: (e: MouseEvent | { c
       "separator",
       { label: t.starred ? "Remove from Favorites" : "Add to Favorites", onSelect: () => t.onStar(!t.starred) },
       { label: "Copy Link", onSelect: () => void copyLink(t.path) },
-      {
-        label: "Share",
-        onSelect: () => {
-          // The system share sheet where there is one; otherwise the link, ready to paste.
-          if (navigator.share) navigator.share({ title: t.name, url: url(t.path) }).catch(() => {});
-          else void copyLink(t.path, "Link copied. Paste it to share with your team.");
-        },
-      },
+      { label: "Share…", onSelect: () => shareProject({ projectId: t.projectId, item: t.kind === "project" ? undefined : `This ${NOUN[t.kind]}`, path: t.path }) },
     ];
+    if (t.canEdit === false) {
+      if (t.inRecent) items.push("separator", { label: "Remove from Recent", onSelect: () => api.removeRecent(t.kind, t.id).then(onChanged, fail("remove it from Recent")) });
+      return items;
+    }
     // A sketch is its room's: it can't be copied or trashed on its own (the room heading's menu does that).
     if (t.kind === "survey") {
       items.push("separator", { label: "Rename", onSelect: t.onRename });

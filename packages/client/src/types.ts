@@ -18,7 +18,43 @@ export type ProjectCover =
   | { kind: "survey"; roomId: string; stamp: string; roomName: string; roomCode: string };
 
 /** A project as listed: with counts, its last edit and its cover. */
+export type ProjectRole = "view" | "edit";
+export type GeneralAccess = "invited" | "team" | "link";
+
+/** What you may do with a project (and its rooms and flowmaps). */
+export interface Access {
+  role: ProjectRole;
+  /** May change who has access (anyone who can edit). */
+  canShare: boolean;
+}
+
+/** One person in a project's Share dialog. */
+export interface ShareMember {
+  email: string;
+  name: string;
+  /** Has a RiggStudio account with this email, confirmed. */
+  joined: boolean;
+  role: ProjectRole;
+  inTeam: boolean;
+}
+
+/** Who has access to a project, and how. */
+export interface ProjectSharing {
+  projectId: string;
+  projectName: string;
+  teamName: string;
+  /** invited: only invited people; team: anyone in the team; link: also anyone signed in with the link. */
+  generalAccess: GeneralAccess;
+  generalRole: ProjectRole;
+  members: ShareMember[];
+  /** The team's owners and admins: they can always edit. */
+  admins: { email: string; name: string }[];
+  canShare: boolean;
+}
+
 export interface ProjectSummary extends Project {
+  /** Your access; absent in data cached by older clients. */
+  access?: Access;
   roomCount: number;
   optionCount: number;
   editedAt: string;
@@ -144,6 +180,8 @@ export interface OptionSite {
 }
 
 export interface Room extends RoomMeta {
+  /** Your access to its project, sent by the server. */
+  access?: Access;
   survey: RoomDesign;
 }
 
@@ -162,6 +200,8 @@ export interface OptionSummary {
 }
 
 export interface Option extends Omit<OptionSummary, "objectCount" | "connectionCount" | "grandTotal"> {
+  /** Your access to its project, sent by the server. */
+  access?: Access;
   design: RoomDesign;
 }
 
@@ -172,6 +212,8 @@ export interface RoomSummary extends RoomMeta {
 }
 
 export interface ProjectTree extends Project {
+  /** Your access to its project, sent by the server. */
+  access?: Access;
   rooms: RoomSummary[];
 }
 

@@ -91,7 +91,7 @@ const AREA_LABEL: Record<string, string> = { wall: "Wall", floor: "Floor", ceili
  * flowmaps are narrowed in SQL first (by name, or their document's text, or a
  * product or object type whose label matches), then scored here.
  */
-export async function searchTeam(db: Db, teamId: string, query: string, catalog: readonly Product[], limit = 8): Promise<SearchResults> {
+export async function searchTeam(db: Db, teamId: string, query: string, catalog: readonly Product[], limit = 8, allowed?: ReadonlySet<string>): Promise<SearchResults> {
   const terms = searchTerms(query);
   const counts: Record<SearchKind, number> = { project: 0, survey: 0, flowmap: 0, object: 0 };
   if (!terms.length) return { query, total: 0, counts, hits: [] };
@@ -105,7 +105,9 @@ export async function searchTeam(db: Db, teamId: string, query: string, catalog:
   const typeKeys = OBJECT_TYPES.filter((t) => anyTerm(t.label)).map((t) => t.key);
 
   // Things in the Trash are left out.
-  const teamProjects = await db.select().from(projects).where(and(eq(projects.teamId, teamId), isNull(projects.deletedAt)));
+  // Only projects this person can open (`allowed`), or else the team's.
+  const scope = allowed ? (allowed.size ? inArray(projects.id, [...allowed]) : sql`false`) : eq(projects.teamId, teamId);
+  const teamProjects = await db.select().from(projects).where(and(scope, isNull(projects.deletedAt)));
   if (!teamProjects.length) return { query, total: 0, counts, hits: [] };
   const projectById = new Map(teamProjects.map((p) => [p.id, p]));
   const projectIds = teamProjects.map((p) => p.id);

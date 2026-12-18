@@ -11,6 +11,7 @@ import { JoinPage, TeamPage } from "./pages/TeamPage";
 import { match, useLocation } from "./router";
 import { setSession, useSession } from "./session";
 import { ToastHost } from "./ui/Toast";
+import { ShareHost } from "./ui/ShareDialog";
 
 export function App() {
   const { path } = useLocation();
@@ -33,6 +34,7 @@ export function App() {
     <>
       <VerifyBanner />
       <Routes key={session.team.id} path={path} />
+      <ShareHost />
       <ToastHost />
     </>
   );
@@ -52,5 +54,6 @@ function Routes({ path }: { path: string }) {
   if (path === "/favorites") return <HomePage view="favorites" />;
   if (path === "/search") return <HomePage view="search" />;
   if (path === "/trash") return <HomePage view="trash" />;
+  if (path === "/shared") return <HomePage view="shared" />;
   return <HomePage view="recent" />;
 }

@@ -1,5 +1,5 @@
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -116,6 +116,18 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     // Projects
     products: () => call<Product[]>("GET", "/catalog/products"),
     projects: () => call<ProjectSummary[]>("GET", "/projects"),
+    /** Projects other teams shared with you. */
+    sharedProjects: () => call<ProjectSummary[]>("GET", "/shared-projects"),
+    // Sharing
+    sharing: (projectId: string) => call<ProjectSharing>("GET", `/projects/${encodeURIComponent(projectId)}/share`),
+    setGeneralAccess: (projectId: string, generalAccess: GeneralAccess, generalRole: ProjectRole) =>
+      call<ProjectSharing>("PUT", `/projects/${encodeURIComponent(projectId)}/share`, { generalAccess, generalRole }),
+    inviteToProject: (projectId: string, emails: string[], role: ProjectRole) =>
+      call<ProjectSharing>("POST", `/projects/${encodeURIComponent(projectId)}/share/invites`, { emails, role }),
+    setProjectMemberRole: (projectId: string, email: string, role: ProjectRole) =>
+      call<ProjectSharing>("PATCH", `/projects/${encodeURIComponent(projectId)}/share/members/${encodeURIComponent(email)}`, { role }),
+    removeProjectMember: (projectId: string, email: string) =>
+      call<ProjectSharing>("DELETE", `/projects/${encodeURIComponent(projectId)}/share/members/${encodeURIComponent(email)}`),
     project: (id: string) => call<ProjectTree>("GET", `/projects/${id}`),
     createProject: (input: { id?: string; name: string; client?: string; site?: string; description?: string }) =>
       call<Project>("POST", "/projects", input),

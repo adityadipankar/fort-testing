@@ -10,6 +10,7 @@ import { useCardMenu, type CardTarget } from "../ui/CardMenu";
 import { ContextMenu } from "../ui/ContextMenu";
 import { toast } from "../ui/Toast";
 import { EditableName } from "../ui/EditableName";
+import { shareProject } from "../ui/ShareDialog";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
@@ -28,6 +29,8 @@ type Sel = { kind: "survey"; roomId: string } | { kind: "option"; roomId: string
 /** A project's rooms with their survey and flowmap options, like the gallery in the designs. */
 export function GalleryPage({ projectId }: { projectId: string }) {
   const [tree, setTree] = useState<ProjectTree | null>(null);
+  /** Viewers read the project; only editors add, rename, copy or trash things. */
+  const canEdit = tree?.access?.role !== "view";
   const [error, setError] = useState<string | null>(null);
   const [roomFilter, setRoomFilter] = useState<string | null>(null);
   const [sel, setSel] = useCardSelection<NonNullable<Sel>>();
@@ -111,7 +114,18 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const editKey = (key: string) => (renaming?.key === key ? renaming.n : 0);
   const target = (kind: "survey" | "option", id: string, name: string, path: string, extra: Partial<CardTarget> = {}): CardTarget => {
     const s = star(kind, id);
-    return { kind, id, name, path, starred: s.starred, onStar: s.onChange, onRename: () => setRenaming({ key: `${kind}:${id}`, n: (renaming?.n ?? 0) + 1 }), ...extra };
+    return {
+      kind,
+      id,
+      name,
+      path,
+      starred: s.starred,
+      onStar: s.onChange,
+      onRename: () => setRenaming({ key: `${kind}:${id}`, n: (renaming?.n ?? 0) + 1 }),
+      projectId: tree?.id ?? "",
+      canEdit,
+      ...extra,
+    };
   };
 
   // The room heading's own menu: a room (with its sketch and flowmaps) is copied or trashed as one.
@@ -226,14 +240,25 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         <div className="main-head">
           <HistoryArrows fallback="/projects" />
           <h1 className="text-h4 grow ellipsis">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
-          <button className="btn" disabled={busy} onClick={() => void newRoom(false)}>
-            <Icon name="plus" /> New Room
-          </button>
-          <button className="btn" disabled={busy} onClick={() => void newRoom(true)} title="A new room, straight into drawing its sketch">
-            <Icon name="sketch" /> New Sketch
-          </button>
-          <button className="btn" disabled={busy || !tree.rooms.length} onClick={headerFlowmap} title={tree.rooms.length ? undefined : "Add a room first"}>
-            <Icon name="flow" /> New Flowmap
+          {canEdit ? (
+            <>
+              <button className="btn" disabled={busy} onClick={() => void newRoom(false)}>
+                <Icon name="plus" /> New Room
+              </button>
+              <button className="btn" disabled={busy} onClick={() => void newRoom(true)} title="A new room, straight into drawing its sketch">
+                <Icon name="sketch" /> New Sketch
+              </button>
+              <button className="btn" disabled={busy || !tree.rooms.length} onClick={headerFlowmap} title={tree.rooms.length ? undefined : "Add a room first"}>
+                <Icon name="flow" /> New Flowmap
+              </button>
+            </>
+          ) : (
+            <span className="chip" title="You can open and read everything in this project, but not change it.">
+              <Icon name="eye" size="sm" /> View only
+            </span>
+          )}
+          <button className="btn primary" onClick={() => shareProject({ projectId: tree.id })} title="Who has access to this project">
+            <Icon name="share" size="sm" /> Share
           </button>
           <button className="icon-btn" title="Refresh" onClick={() => void load()}>
             <Icon name="history" />
@@ -242,9 +267,9 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         {rooms.length === 0 && <div className="empty">No rooms yet. Add one with New Room or New Sketch, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
         {rooms.map((room) => (
           <section key={room.id} id={`room-${room.id}`} className="room">
-            <div className="room-head" onContextMenu={(e) => (e.preventDefault(), setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
-              <strong className="room-name grow" title="Double-click to rename. Right-click for more.">
-                <EditableName value={room.name} readOnly={false} onRename={(name) => void renameRoom(room, name)} editKey={editKey(`room:${room.id}`)} />
+            <div className="room-head" onContextMenu={(e) => (e.preventDefault(), canEdit && setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
+              <strong className="room-name grow" title={canEdit ? "Double-click to rename. Right-click for more." : undefined}>
+                <EditableName value={room.name} readOnly={!canEdit} onRename={(name) => void renameRoom(room, name)} editKey={editKey(`room:${room.id}`)} />
                 {room.code && <span className="faint mono w-regular">{room.code}</span>}
               </strong>
             </div>
@@ -255,7 +280,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 onOpen={() => navigate(`/rooms/${room.id}/survey`)}
                 kind="survey"
                 name={room.sketchName || "Sketch"}
-                onRename={(n) => void renameSketch(room, n)}
+                onRename={canEdit ? (n) => void renameSketch(room, n) : undefined}
                 editKey={editKey(`survey:${room.id}`)}
                 onMenu={(e) =>
                   menu.open(e, target("survey", room.id, room.sketchName || "Sketch", `/rooms/${room.id}/survey`))
@@ -275,7 +300,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   onOpen={() => navigate(`/options/${o.id}`)}
                   kind="flowmap"
                   name={o.name}
-                  onRename={(n) => void renameOption(o, n)}
+                  onRename={canEdit ? (n) => void renameOption(o, n) : undefined}
                   editKey={editKey(`option:${o.id}`)}
                   onMenu={(e) => menu.open(e, target("option", o.id, o.name, `/options/${o.id}`))}
                   star={star("option", o.id)}
