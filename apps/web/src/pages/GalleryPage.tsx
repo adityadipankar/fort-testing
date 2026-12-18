@@ -9,6 +9,7 @@ import { EditableName } from "../ui/EditableName";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
+import { KindTile, type FileKind } from "../ui/KindTile";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
 
@@ -165,6 +166,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 selected={sel?.kind === "survey" && sel.roomId === room.id}
                 onSelect={() => setSel({ kind: "survey", roomId: room.id })}
                 onOpen={() => navigate(`/rooms/${room.id}/survey`)}
+                kind="survey"
                 name="Site survey"
                 star={star("survey", room.id)}
                 meta={`${room.objectCount} objects · ${when(room.updatedAt)}`}
@@ -177,6 +179,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   selected={sel?.kind === "option" && sel.optionId === o.id}
                   onSelect={() => setSel({ kind: "option", roomId: room.id, optionId: o.id })}
                   onOpen={() => navigate(`/options/${o.id}`)}
+                  kind="flowmap"
                   name={o.name}
                   star={star("option", o.id)}
                   meta={`${o.connectionCount} connections${o.grandTotal ? ` · ${formatMoney(o.grandTotal)}` : ""} · ${when(o.updatedAt)}`}
@@ -207,6 +210,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
 
 /** A drawing-sheet card: the preview, then its name and details underneath. */
 function SheetCard({
+  kind,
   selected,
   onSelect,
   onOpen,
@@ -215,6 +219,7 @@ function SheetCard({
   star,
   children,
 }: {
+  kind: FileKind;
   selected: boolean;
   onSelect: () => void;
   onOpen?: () => void;
@@ -239,6 +244,7 @@ function SheetCard({
       >
         <div className="sheet">{children}</div>
         <div className="sheet-name">
+          <KindTile kind={kind} size="xs" />
           <span className="ellipsis grow">{name}</span>
         </div>
         <div className="sheet-meta muted">{meta}</div>
@@ -268,9 +274,7 @@ function SurveyInfo({ room, onNew }: { room: RoomSummary; onNew: () => void }) {
   return (
     <>
       <div className="row">
-        <span className="tile sketch">
-          <Icon name="pencil" size="sm" />
-        </span>
+        <KindTile kind="survey" />
         <strong>Site survey</strong>
       </div>
       <div className="info-sub">{room.name}</div>
@@ -299,9 +303,7 @@ function OptionInfo({ room, option: o }: { room: RoomSummary; option: OptionSumm
   return (
     <>
       <div className="row">
-        <span className="tile flow">
-          <Icon name="flow" size="sm" />
-        </span>
+        <KindTile kind="flowmap" />
         <strong>{o.name}</strong>
       </div>
       <div className="info-sub">{room.name}</div>
@@ -317,7 +319,7 @@ function OptionInfo({ room, option: o }: { room: RoomSummary; option: OptionSumm
           <Icon name="flow" /> {o.status === "approved" ? "View flowmap" : "Open flowmap"}
         </a>
         <a className="btn" {...linkProps(`/options/${o.id}/bom`)}>
-          <Icon name="bom" /> Bill of materials
+          <KindTile kind="bom" size="xs" /> Bill of materials
         </a>
       </div>
     </>

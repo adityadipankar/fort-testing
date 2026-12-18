@@ -28,6 +28,7 @@ import { linkProps, useLocation } from "../router";
 import { SurveyCanvas, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
 import { SurveyPanel } from "../survey/SurveyPanel";
 import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
+import { KindTile } from "../ui/KindTile";
 import { AccountMenu } from "../ui/AccountMenu";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Icon, type IconName } from "../ui/Icon";
@@ -371,6 +372,7 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
         )}
         <span className="muted ellipsis">{room.name}</span>
         <span className="faint">/</span>
+        <KindTile kind="survey" size="xs" />
         <strong>Site survey</strong>
         <span className={`status ${room.surveyStatus}`}>{STATUS_LABEL[room.surveyStatus]}</span>
       </nav>
