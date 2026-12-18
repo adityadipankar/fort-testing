@@ -206,6 +206,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .tree-add:hover { background: var(--line-extra-subtle); }
 .tree-empty { padding: var(--inset-sm) var(--inset-lg); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
 .tree-foot { padding: var(--inset-sm) var(--inset-lg); background: var(--bg-canvas); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); color: var(--text-tertiary); border-top: 1px solid var(--border-default); }
+.tree-row .map-name-input { flex: 1; width: 100%; height: var(--size-control-sm); }
 .tree-row .area-add { opacity: 0; }
 .tree-row:hover .area-add { opacity: 1; }
 .obj-icon-wrap { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--size-icon-md); height: var(--size-icon-md); color: var(--icon-default); }

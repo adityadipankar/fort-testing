@@ -21,6 +21,7 @@ import {
 } from "@signal/core";
 import { gap, inset, size as sizes, space, textStyle } from "@signal/tokens";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
+import { EditableName } from "../ui/EditableName";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import { PinBubble } from "./Comments";
@@ -1183,60 +1184,6 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
       <ProductBlock object={object} c={c} />
       <PortColumns object={object} c={c} />
     </div>
-  );
-}
-
-/**
- * A name on the map that turns into a text box on double-click.
- * Enter or clicking away saves; Escape (or an empty name) keeps the old one.
- */
-function EditableName({ value, readOnly, className, onRename }: { value: string; readOnly: boolean; className?: string; onRename: (name: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const done = useRef(false);
-  if (draft === null) {
-    return (
-      <span
-        className={`map-name ${className ?? ""}`}
-        onDoubleClick={
-          readOnly
-            ? undefined
-            : (e) => {
-                e.stopPropagation();
-                done.current = false;
-                setDraft(value);
-              }
-        }
-      >
-        {value}
-      </span>
-    );
-  }
-  const finish = (save: boolean) => {
-    if (done.current) return;
-    done.current = true;
-    const name = draft.trim();
-    if (save && name && name !== value) onRename(name);
-    setDraft(null);
-  };
-  return (
-    <input
-      className="map-name-input"
-      aria-label="Name"
-      autoFocus
-      value={draft}
-      size={Math.max(draft.length, 4)}
-      onFocus={(e) => e.target.select()}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => finish(true)}
-      onMouseDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Enter") finish(true);
-        if (e.key === "Escape") finish(false);
-      }}
-    />
   );
 }
 

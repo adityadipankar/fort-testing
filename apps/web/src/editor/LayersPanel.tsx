@@ -1,7 +1,8 @@
 import { inset, space } from "@signal/tokens";
 import { connectionsAt, freeRuns, getObjectType, otherEnd, type DeviceObject, type Port, type PortRef, type Product, type RoomDesign } from "@signal/core";
-import { useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { ConnectionGlyph } from "../ui/Glyph";
+import { EditableName } from "../ui/EditableName";
 import { Icon, type IconName } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import type { Anchor } from "../ui/Popover";
@@ -90,6 +91,7 @@ export function LayersPanel({
   onAddConnection,
   onFreeSlot,
   onHover,
+  onRename,
 }: {
   design: RoomDesign;
   lookup: (id: string) => Product | undefined;
@@ -104,7 +106,26 @@ export function LayersPanel({
   onFreeSlot?: (rackId: string, topU: number, at: Anchor) => void;
   /** The area, rack or object under the pointer (null when it leaves), to outline it on the canvas. */
   onHover?: (id: string | null) => void;
+  /** Rename an area, rack or object (double-click its name). */
+  onRename?: (kind: "area" | "rack" | "object", id: string, name: string) => void;
 }) {
+  const nameOf = (kind: "area" | "rack" | "object", id: string, value: string) => (
+    <EditableName value={value} readOnly={readOnly || !onRename} className="name ellipsis" onRename={(name) => onRename?.(kind, id, name)} />
+  );
+  // A selected object's row opens to show its ports. When the selection moves on, the old row stays open for a
+  // double-click's length, so the rows below don't jump between the two clicks of a rename.
+  const selObject = selection?.kind === "object" ? selection.id : null;
+  const [prevObject, setPrevObject] = useState(selObject);
+  const [held, setHeld] = useState<string | null>(null);
+  if (prevObject !== selObject) {
+    setPrevObject(selObject);
+    setHeld(prevObject);
+  }
+  useEffect(() => {
+    if (!held) return;
+    const t = setTimeout(() => setHeld(null), 500);
+    return () => clearTimeout(t);
+  }, [held]);
   const hoverOf = (id: string) => onHover && ((on: boolean) => onHover(on ? id : null));
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
@@ -178,7 +199,7 @@ export function LayersPanel({
   const objectRows = (o: DeviceObject, depth: number, inRack: boolean): ReactNode => {
     const p = o.productId ? lookup(o.productId) : undefined;
     const sel = selection?.kind === "object" && selection.id === o.id;
-    const expanded = sel || (!!q && hit(o));
+    const expanded = sel || o.id === held || (!!q && hit(o));
     const portsKey = `${o.id}:ports`;
     const made = o.ports.filter((port) => connectionsAt(design, { objectId: o.id, portId: port.id }).length > 0);
     const madeIn = made.filter((x) => x.direction !== "out").length;
@@ -196,7 +217,7 @@ export function LayersPanel({
           onClick={() => onSelect({ kind: "object", id: o.id })}
           children={
             <>
-              <span className="name ellipsis">{o.name}</span>
+              {nameOf("object", o.id, o.name)}
               <span className="ref">{o.ref}</span>
             </>
           }
@@ -292,7 +313,7 @@ export function LayersPanel({
                 onClick={() => (onSelect({ kind: "area", id: a.id }), open(a.id) || toggle(a.id))}
                 onHover={hoverOf(a.id)}
                 icon={<Icon name="area" size="sm" />}
-                children={<span className="name ellipsis">{a.name}</span>}
+                children={nameOf("area", a.id, a.name)}
                 meta={
                   <>
                     {!readOnly && (
@@ -342,9 +363,10 @@ export function LayersPanel({
                 onHover={hoverOf(r.id)}
                 icon={<Icon name="rack" size="sm" />}
                 children={
-                  <span className="name ellipsis">
-                    {r.ref} - {r.name}
-                  </span>
+                  <>
+                    <span className="name">{r.ref} -</span>
+                    {nameOf("rack", r.id, r.name)}
+                  </>
                 }
                 meta={<span className="size">{r.sizeU}U</span>}
               />

@@ -30,6 +30,7 @@ import {
   splitRackUnit,
   type RackBay,
   updateArea,
+  updateRack,
   updateObject,
   type OptionStatus,
   type PortRef,
@@ -480,6 +481,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               onAddConnection={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
               onFreeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
               onHover={setHoverId}
+              onRename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : kind === "rack" ? updateRack(design, id, { name }) : updateObject(design, id, { name }))}
             />
           )}
           <div className="stage" onMouseDownCapture={followed ? stopFollowing : undefined} onWheelCapture={followed ? stopFollowing : undefined}>
