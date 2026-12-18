@@ -1,0 +1,501 @@
+import {
+  addAnnotation,
+  addAreaForShape,
+  addFixture,
+  addShape,
+  areaForShape,
+  boundsOf,
+  defaultAreaName,
+  deleteAnnotation,
+  deleteFixture,
+  deleteObject,
+  deleteShape,
+  duplicateObject,
+  fitViewport,
+  placeObject,
+  productLookup,
+  shapeBounds,
+  type Point,
+  type RoomDesign,
+  type Shape,
+  type ShapeKind,
+  type Viewport,
+} from "@signal/core";
+import { surveyReportHtml } from "@signal/report";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, newId } from "../api";
+import { linkProps } from "../router";
+import { SurveyCanvas, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
+import { SurveyPanel } from "../survey/SurveyPanel";
+import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
+import { AccountMenu } from "../ui/AccountMenu";
+import { Icon, type IconName } from "../ui/Icon";
+import { TechIcon, type TechContext, type TechMark } from "../ui/TechIcon";
+
+/** What a click on the plan adds: the Rigg Survey app's "Add" sheet, as toolbar buttons. */
+type Placing =
+  | { kind: "object"; objectType: string; label: string }
+  | { kind: "fixture"; fixture: "door" | "window"; label: string }
+  | { kind: "annotation"; annotation: "text" | "info"; label: string };
+
+const SAVE_LABEL = { saved: "Saved", unsaved: "Unsaved", saving: "Saving…", offline: "Offline: will retry", error: "Couldn't save" } as const;
+const STATUS_LABEL = { surveying: "Surveying", submitted: "Submitted" } as const;
+
+const DRAW: { kind: ShapeKind; icon: IconName; label: string }[] = [
+  { kind: "rectangle", icon: "rect", label: "Rectangle" },
+  { kind: "polygon", icon: "polygon", label: "Polygon" },
+  { kind: "line", icon: "line", label: "Line" },
+  { kind: "circle", icon: "circle", label: "Circle" },
+];
+const OBJECTS: { context: TechContext; mark: TechMark; objectType: string; label: string }[] = [
+  { context: "wall", mark: "object", objectType: "wall_object", label: "wall object" },
+  { context: "ceiling", mark: "object", objectType: "ceiling_object", label: "ceiling object" },
+  { context: "floor", mark: "object", objectType: "floor_object", label: "floor object" },
+  { context: "wall", mark: "duplex", objectType: "power_duplex", label: "duplex outlet" },
+  { context: "wall", mark: "quad", objectType: "power_quad", label: "quad outlet" },
+  { context: "wall", mark: "clock", objectType: "power_clock", label: "clock outlet" },
+];
+
+function designBounds(d: RoomDesign) {
+  const pts: Point[] = d.sketch.shapes.flatMap((s) => {
+    const b = shapeBounds(s);
+    return [
+      { x: b.minX, y: b.minY },
+      { x: b.maxX, y: b.maxY },
+    ];
+  });
+  return boundsOf(pts);
+}
+
+/**
+ * The survey editor on the desktop: the plan and tools of the Rigg Survey
+ * app, with a toolbar like the flowmap's and details in the right-hand pane.
+ */
+export function SurveyPage({ roomId }: { roomId: string }) {
+  const ed = useSurvey(roomId);
+  const design = ed.design;
+  const [viewport, setViewport] = useState<Viewport | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [tool, setTool] = useState<SurveyTool>("select");
+  const [drawTool, setDrawTool] = useState<ShapeKind>("rectangle");
+  const [placing, setPlacing] = useState<Placing | null>(null);
+  const [selection, setSelection] = useState<SurveySelection>(null);
+  const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info" } | null>(null);
+  const [focusEdge, setFocusEdge] = useState<{ shapeId: string; index: number; n: number } | null>(null);
+  const [spacePan, setSpacePan] = useState(false);
+
+  // Fit the plan to the stage once both are known (leaving room for the toolbar).
+  const fit = useCallback(() => {
+    if (design && size) setViewport(fitViewport(designBounds(design), size.w, size.h - 80, 60));
+  }, [design, size]);
+  if (design && size && !viewport) setViewport(fitViewport(designBounds(design), size.w, size.h - 80, 60));
+
+  // A selection can point at something an undo just removed; treat it as none.
+  const liveSelection: SurveySelection =
+    selection && design && exists(design, selection) ? selection : null;
+
+  const select = useCallback((s: SurveySelection) => {
+    setSelection(s);
+    setPendingNote(null);
+  }, []);
+
+  const chooseTool = (t: SurveyTool) => {
+    setTool(t);
+    if (t !== "place") setPlacing(null);
+  };
+
+  const makeArea = useCallback(
+    (d: RoomDesign, shapeId: string) => {
+      const { design: next, area } = addAreaForShape(d, shapeId, "wall", defaultAreaName(d, "wall"), () => newId("ar"));
+      ed.apply(next);
+      setSelection({ kind: "shape", id: shapeId });
+      setTool("select");
+      ed.flash(`Added ${area.name}. Rename it and pick its surface on the right.`);
+    },
+    [ed],
+  );
+
+  const onShapeDrawn = (shape: Shape) => {
+    if (!design) return;
+    if (shape.kind === "line") {
+      ed.apply(addShape(design, shape));
+      setSelection({ kind: "shape", id: shape.id });
+      setTool("select");
+      return;
+    }
+    makeArea(addShape(design, shape), shape.id);
+  };
+
+  const onPlace = (w: Point) => {
+    if (!design || !placing) return;
+    if (placing.kind === "object") {
+      const r = placeObject(design, placing.objectType, w, () => newId("ob"));
+      if ("error" in r) return ed.flash(r.error.replace("Tap", "Click"));
+      ed.apply(r.design);
+      select({ kind: "object", id: r.object.id });
+    } else if (placing.kind === "fixture") {
+      const fid = newId("fx");
+      ed.apply(addFixture(design, { id: fid, kind: placing.fixture, position: w, rotationDeg: 0, widthMm: placing.fixture === "door" ? 900 : 1200 }));
+      select({ kind: "fixture", id: fid });
+    } else {
+      setSelection(null);
+      setPendingNote({ position: w, kind: placing.annotation });
+    }
+    setPlacing(null);
+    setTool("select");
+  };
+
+  const pick = (p: Placing) => {
+    setPlacing(p);
+    setTool("place");
+    setSelection(null);
+    setPendingNote(null);
+  };
+
+  // Keyboard: the flowmap's shortcuts where the survey has the same thing.
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea, select, [contenteditable]")) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (!design) return;
+    if (mod && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) ed.redo();
+      else ed.undo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "y") return (e.preventDefault(), ed.redo());
+    if (mod && e.key.toLowerCase() === "d" && liveSelection?.kind === "object") {
+      e.preventDefault();
+      return ed.apply(duplicateObject(design, liveSelection.id, () => newId("ob")));
+    }
+    if (mod) return;
+    if (e.key === "Escape") {
+      if (tool !== "select") chooseTool("select");
+      else select(null);
+      return;
+    }
+    if (e.key === "Delete" || e.key === "Backspace") {
+      const s = liveSelection;
+      if (!s) return;
+      e.preventDefault();
+      if (s.kind === "object") ed.apply(deleteObject(design, s.id));
+      else if (s.kind === "fixture") ed.apply(deleteFixture(design, s.id));
+      else if (s.kind === "annotation") ed.apply(deleteAnnotation(design, s.id));
+      else {
+        const area = areaForShape(design, s.id);
+        const n = area ? design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id).length : 0;
+        if (n && !window.confirm(`Delete ${area!.name}? This also deletes the ${n} object${n === 1 ? "" : "s"} in it.`)) return;
+        ed.apply(deleteShape(design, s.id));
+      }
+      select(null);
+      return;
+    }
+    if (e.key === " " && !e.repeat) return (e.preventDefault(), setSpacePan(true));
+    const k = e.key.toLowerCase();
+    if (k === "v") chooseTool("select");
+    else if (k === "h") chooseTool("hand");
+    else if (e.shiftKey && e.key === "!") fit();
+  };
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => onKey.current(e);
+    const up = (e: KeyboardEvent) => e.key === " " && setSpacePan(false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
+
+  if (ed.loadError)
+    return (
+      <div className="empty page">
+        {ed.loadError} <a {...linkProps("/")}>All projects</a>
+      </div>
+    );
+  if (!design || !ed.room) return <div className="empty page">Loading survey…</div>;
+
+  const room = ed.room;
+  const submitted = room.surveyStatus === "submitted";
+  const empty = design.sketch.shapes.length === 0 && tool !== "draw";
+  const hint =
+    tool === "place" && placing
+      ? `Click to place the ${placing.label}`
+      : tool === "draw"
+        ? drawTool === "polygon"
+          ? "Click to add points · click the first point (or press Enter) to close"
+          : `Drag to draw a ${drawTool}`
+        : null;
+
+  const openPdf = async () => {
+    const products = await api.products().catch(() => []);
+    const html = surveyReportHtml({
+      project: { name: ed.tree?.name ?? "", client: ed.tree?.client, site: ed.tree?.site },
+      room: {
+        name: room.name,
+        code: room.code,
+        description: room.description,
+        surveyedBy: room.surveyedBy,
+        assignedTo: room.assignedTo,
+        date: room.surveySubmittedAt ?? new Date().toISOString(),
+      },
+      survey: design,
+      lookup: productLookup(products),
+      units: "css",
+    });
+    const w = window.open("", "_blank");
+    w?.document.write(html);
+    w?.document.close();
+  };
+
+  return (
+    <div className="shell">
+      <SurveyTopBar editor={ed} submitted={submitted} onPdf={() => void openPdf()} />
+      <div className="workspace no-left">
+        <div className="stage">
+          <SurveyCanvas
+            design={design}
+            viewport={viewport ?? fitViewport(null, 0, 0)}
+            onViewport={setViewport}
+            tool={spacePan ? "hand" : tool}
+            drawTool={drawTool}
+            selection={liveSelection}
+            onSelect={select}
+            onChange={ed.apply}
+            onShapeDrawn={onShapeDrawn}
+            onPlace={onPlace}
+            onEdgeClick={(shapeId, index) => setFocusEdge((f) => ({ shapeId, index, n: (f?.n ?? 0) + 1 }))}
+            pendingNote={pendingNote?.position ?? null}
+            newId={() => newId("shp")}
+            onSize={setSize}
+          />
+          {empty && (
+            <div className="sketch-empty">
+              <div className="sketch-empty-icon">
+                <Icon name="pencil" size="lg" />
+              </div>
+              <div className="text-h4">Start your sketch</div>
+              <div className="muted">Draw an area for a wall, floor or ceiling, then drop objects and markers onto it.</div>
+            </div>
+          )}
+          {hint && (
+            <div className="chip floating sketch-hint">
+              {hint}
+              <button className="link-btn" onClick={() => chooseTool("select")}>
+                Cancel
+              </button>
+            </div>
+          )}
+          <SurveyToolbar
+            tool={tool}
+            drawTool={drawTool}
+            placing={placing}
+            noAreas={design.areas.length === 0}
+            editor={ed}
+            onTool={chooseTool}
+            onDraw={(k) => {
+              setDrawTool(k);
+              setTool("draw");
+              setPlacing(null);
+              select(null);
+            }}
+            onPick={pick}
+            onFit={fit}
+          />
+        </div>
+        <SurveyPanel
+          design={design}
+          selection={liveSelection}
+          apply={ed.apply}
+          select={select}
+          flash={ed.flash}
+          makeArea={(id) => makeArea(design, id)}
+          focusEdge={focusEdge}
+          pendingNote={pendingNote}
+          onNoteCancel={() => setPendingNote(null)}
+          onNoteSave={(text) => {
+            if (!pendingNote) return;
+            const aid = newId("an");
+            ed.apply(addAnnotation(design, { id: aid, kind: pendingNote.kind, position: pendingNote.position, text }));
+            setPendingNote(null);
+            setSelection({ kind: "annotation", id: aid });
+          }}
+          overview={<Overview editor={ed} design={design} />}
+        />
+      </div>
+      {ed.message && <div className="toast">{ed.message}</div>}
+    </div>
+  );
+}
+
+function exists(d: RoomDesign, s: NonNullable<SurveySelection>): boolean {
+  if (s.kind === "object") return d.objects.some((o) => o.id === s.id);
+  if (s.kind === "shape") return d.sketch.shapes.some((x) => x.id === s.id);
+  if (s.kind === "fixture") return d.sketch.fixtures.some((x) => x.id === s.id);
+  return d.sketch.annotations.some((x) => x.id === s.id);
+}
+
+function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; submitted: boolean; onPdf: () => void }) {
+  const room = ed.room!;
+  return (
+    <header className="topbar">
+      <a className="icon-btn" title="Back to gallery" {...linkProps(`/projects/${room.projectId}`)}>
+        <Icon name="back" />
+      </a>
+      <nav className="crumbs">
+        {ed.tree && (
+          <>
+            <a {...linkProps(`/projects/${ed.tree.id}`)} className="ellipsis">
+              {ed.tree.name}
+            </a>
+            <span className="faint">/</span>
+          </>
+        )}
+        <span className="muted ellipsis">{room.name}</span>
+        <span className="faint">/</span>
+        <strong>Site survey</strong>
+        <span className={`status ${room.surveyStatus}`}>{STATUS_LABEL[room.surveyStatus]}</span>
+      </nav>
+      <div className="grow" />
+      <span className={`text-caption ${ed.saveState === "error" ? "tone-error" : "faint"}`}>{SAVE_LABEL[ed.saveState]}</span>
+      <AccountMenu />
+      <button className="btn ghost" onClick={onPdf} title="Open the survey report to print or save as PDF">
+        <Icon name="pdf" /> Survey PDF
+      </button>
+      {!submitted && (
+        <button
+          className="btn primary"
+          onClick={() => {
+            if (window.confirm("Submit survey? Engineering will review it and start the signal flow map. You can still make changes afterwards.")) void ed.setStatus("submitted");
+          }}
+        >
+          <Icon name="send" /> Submit survey
+        </button>
+      )}
+    </header>
+  );
+}
+
+function Overview({ editor: ed, design }: { editor: SurveyEditor; design: RoomDesign }) {
+  const room = ed.room!;
+  return (
+    <div className="section">
+      <h3>Survey</h3>
+      <div className="kv">
+        <span>Status</span>
+        <span>{STATUS_LABEL[room.surveyStatus]}</span>
+      </div>
+      <div className="kv">
+        <span>Surveyed by</span>
+        <span>{room.surveyedBy || "—"}</span>
+      </div>
+      <div className="kv">
+        <span>Areas</span>
+        <span>{design.areas.length}</span>
+      </div>
+      <div className="kv">
+        <span>Objects</span>
+        <span>{design.objects.length}</span>
+      </div>
+      <div className="kv">
+        <span>Doors and windows</span>
+        <span>{design.sketch.fixtures.length}</span>
+      </div>
+      <div className="kv">
+        <span>Notes</span>
+        <span>{design.sketch.annotations.length}</span>
+      </div>
+      <p className="hint">
+        Draw an outline to add an area, then pick an object from the toolbar and click inside the area. Select anything on the plan to edit its details here.
+      </p>
+    </div>
+  );
+}
+
+function SurveyToolbar({
+  tool,
+  drawTool,
+  placing,
+  noAreas,
+  editor: ed,
+  onTool,
+  onDraw,
+  onPick,
+  onFit,
+}: {
+  tool: SurveyTool;
+  drawTool: ShapeKind;
+  placing: Placing | null;
+  noAreas: boolean;
+  editor: SurveyEditor;
+  onTool: (t: SurveyTool) => void;
+  onDraw: (k: ShapeKind) => void;
+  onPick: (p: Placing) => void;
+  onFit: () => void;
+}) {
+  const placingType = placing?.kind === "object" ? placing.objectType : placing?.kind === "fixture" ? placing.fixture : placing?.kind === "annotation" ? placing.annotation : null;
+  const areaHint = noAreas ? " (draw an area first)" : "";
+  return (
+    <div className="toolbar maptools">
+      <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select and move (V)" onClick={() => onTool("select")}>
+        <Icon name="select" size="lg" />
+      </button>
+      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the plan (H, or hold Space)" onClick={() => onTool("hand")}>
+        <Icon name="hand" size="lg" />
+      </button>
+      <span className="sep" />
+      {DRAW.map((d) => (
+        <button key={d.kind} className={`icon-btn ${tool === "draw" && drawTool === d.kind ? "on" : ""}`} title={`Draw ${d.label.toLowerCase()}`} onClick={() => onDraw(d.kind)}>
+          <Icon name={d.icon} size="lg" />
+        </button>
+      ))}
+      <span className="sep" />
+      {OBJECTS.map((o) => (
+        <button
+          key={o.objectType}
+          className={`icon-btn ${placingType === o.objectType ? "on" : ""}`}
+          title={`Add ${o.label}${areaHint}`}
+          disabled={noAreas}
+          onClick={() => onPick({ kind: "object", objectType: o.objectType, label: o.label })}
+        >
+          <TechIcon context={o.context} mark={o.mark} size="lg" />
+        </button>
+      ))}
+      <span className="sep" />
+      <button className={`icon-btn ${placingType === "door" ? "on" : ""}`} title="Add door" onClick={() => onPick({ kind: "fixture", fixture: "door", label: "door" })}>
+        <Icon name="door" size="lg" />
+      </button>
+      <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Add window" onClick={() => onPick({ kind: "fixture", fixture: "window", label: "window" })}>
+        <WindowIcon />
+      </button>
+      <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Add text note" onClick={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })}>
+        <Icon name="text" size="lg" />
+      </button>
+      <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Add info marker" onClick={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })}>
+        <Icon name="info" size="lg" />
+      </button>
+      <span className="sep" />
+      <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo} onClick={ed.undo}>
+        <Icon name="undo" size="lg" />
+      </button>
+      <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo} onClick={ed.redo}>
+        <Icon name="redo" size="lg" />
+      </button>
+      <button className="icon-btn" title="Fit to screen (⇧1)" onClick={onFit}>
+        <Icon name="fit" size="lg" />
+      </button>
+    </div>
+  );
+}
+
+/** A window on the plan, drawn like the sketch draws one (a narrow box in the wall line). */
+function WindowIcon() {
+  return (
+    <svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden>
+      <rect x={3} y={9} width={18} height={6} rx={1} />
+      <path d="M3 12h18" />
+    </svg>
+  );
+}

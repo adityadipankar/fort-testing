@@ -61,7 +61,7 @@ interface Props {
 }
 
 /** Text input that commits on blur or Enter, so typing doesn't flood the undo history. */
-function TextField({ value, onCommit, mono, disabled, type = "text", placeholder }: { value: string; onCommit: (v: string) => void; mono?: boolean; disabled?: boolean; type?: string; placeholder?: string }) {
+export function TextField({ value, onCommit, mono, disabled, type = "text", placeholder }: { value: string; onCommit: (v: string) => void; mono?: boolean; disabled?: boolean; type?: string; placeholder?: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft !== null && draft !== value) onCommit(draft);
@@ -84,7 +84,7 @@ function TextField({ value, onCommit, mono, disabled, type = "text", placeholder
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="field">
       <label>{label}</label>
