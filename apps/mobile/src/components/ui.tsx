@@ -14,7 +14,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, mono, radius, shadow } from "../theme";
+import { colors, mono, radius, shadow, themed } from "../theme";
 import { Icon, type IconName } from "./Icon";
 
 export function CircleButton({ icon, onPress, label }: { icon: IconName; onPress: () => void; label: string }) {
@@ -183,7 +183,7 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const bg = { primary: colors.brand, secondary: colors.surfaceSubtle, danger: colors.danger, ghost: "transparent" }[kind];
-  const fg = kind === "primary" || kind === "danger" ? "#fff" : kind === "ghost" ? colors.brand : colors.text;
+  const fg = kind === "primary" || kind === "danger" ? colors.onBrand : kind === "ghost" ? colors.brand : colors.text;
   return (
     <Pressable
       disabled={disabled}
@@ -202,7 +202,7 @@ export function Button({
 export function Chip({ text, live }: { text: string; live?: boolean }) {
   return (
     <View style={[s.chip, live && { backgroundColor: colors.dark }]}>
-      <Text style={[s.chipText, live && { color: "#fff" }]}>{text}</Text>
+      <Text style={[s.chipText, live && { color: colors.onBrand }]}>{text}</Text>
     </View>
   );
 }
@@ -273,19 +273,19 @@ export function PromptSheet({
   );
 }
 
-export const s = StyleSheet.create({
+export const s = themed(() => StyleSheet.create({
   circle: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", ...shadow },
   pressed: { opacity: 0.7 },
   pill: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: 14, height: 34, maxWidth: 230, ...shadow },
   pillText: { fontSize: 13, color: colors.text, fontWeight: "500" },
   modalRoot: { flex: 1, justifyContent: "flex-end" },
-  scrim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(20,28,24,0.28)" },
-  sheet: { backgroundColor: "#f6f8f7", borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: "hidden" },
-  grab: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: "#c9d2cd", marginTop: 8 },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  sheet: { backgroundColor: colors.sheet, borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: "hidden" },
+  grab: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors.grab, marginTop: 8 },
   sheetHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8 },
   sheetTitle: { flex: 1, fontSize: 20, fontWeight: "600", color: colors.text },
   close: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surfaceSubtle, alignItems: "center", justifyContent: "center" },
-  footer: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: "#f6f8f7" },
+  footer: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.sheet },
   sectionRow: { flexDirection: "row", alignItems: "center", marginTop: 18, marginBottom: 8, gap: 6 },
   sectionLabel: { fontSize: 15, fontWeight: "600", color: colors.text },
   count: { backgroundColor: colors.surfaceSubtle, borderRadius: 4, paddingHorizontal: 5 },
@@ -301,4 +301,4 @@ export const s = StyleSheet.create({
   buttonText: { fontSize: 15, fontWeight: "600" },
   chip: { backgroundColor: colors.inkSoft, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
   chipText: { fontFamily: mono, fontSize: 11, color: colors.ink },
-});
+}));

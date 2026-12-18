@@ -513,7 +513,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 
 /* ---------------------------------------------------------------- Login, team page, account menu */
 /* Auth: compact centred form; product collage on an inset panel from 960px. */
-.auth { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--bg-surface-raised); }
+.auth { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--bg-auth); }
 .auth-main { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--inset-2xl) var(--inset-xl); min-height: 100vh; min-height: 100dvh; }
 .auth-panel { width: 100%; max-width: 336px; display: flex; flex-direction: column; align-items: center; }
 .auth-panel > .brand-mark { margin-bottom: var(--gap-lg); }
@@ -652,6 +652,8 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .account-item:hover { background: var(--bg-hover); }
 .account-item.on { font-weight: var(--weight-medium); }
 .account-sep { height: 1px; background: var(--border-default); margin: var(--gap-xs) var(--inset-xs); }
+.account-theme { display: flex; margin: var(--inset-xs) var(--inset-sm); }
+.account-theme button { flex: 1; justify-content: center; }
 
 /* Privacy policy and terms */
 .auth-legal a { color: inherit; text-decoration: underline dotted; text-underline-offset: var(--space-1); }
