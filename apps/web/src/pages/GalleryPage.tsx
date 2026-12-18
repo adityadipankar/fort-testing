@@ -9,7 +9,8 @@ import { EditableName } from "../ui/EditableName";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
-import { KindTile, type FileKind } from "../ui/KindTile";
+import { CardFoot, KindTile, type FileKind } from "../ui/KindTile";
+import { ago } from "./HomePage";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
 
@@ -169,7 +170,9 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 kind="survey"
                 name="Site survey"
                 star={star("survey", room.id)}
-                meta={`${room.objectCount} objects · ${when(room.updatedAt)}`}
+                project={tree.name}
+                edited={room.updatedAt}
+                detail={`${room.objectCount} objects`}
               >
                 <SurveyThumb roomId={room.id} stamp={room.updatedAt} title={room.name} sub={[room.code, "Site survey"].filter(Boolean).join(" · ")} sheet="SV-01" />
               </SheetCard>
@@ -182,7 +185,9 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   kind="flowmap"
                   name={o.name}
                   star={star("option", o.id)}
-                  meta={`${o.connectionCount} connections${o.grandTotal ? ` · ${formatMoney(o.grandTotal)}` : ""} · ${when(o.updatedAt)}`}
+                  project={tree.name}
+                  edited={o.updatedAt}
+                  detail={`${o.connectionCount} connections${o.grandTotal ? ` · ${formatMoney(o.grandTotal)}` : ""}`}
                 >
                   <FlowThumb optionId={o.id} version={o.version} title={room.name} sub={[room.code, "Signal flow"].filter(Boolean).join(" · ")} sheet={`SF-${String(i + 1).padStart(2, "0")}`} />
                 </SheetCard>
@@ -191,8 +196,8 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 <span className="sheet-new-box">
                   <Icon name="plus" />
                   New flowmap
+                  <span className="sheet-meta muted w-regular">{room.options.length ? "Another option from the survey" : "Map signals for this room"}</span>
                 </span>
-                <span className="sheet-meta muted">{room.options.length ? "Another option from the survey" : "Map signals for this room"}</span>
               </button>
             </div>
           </section>
@@ -215,7 +220,9 @@ function SheetCard({
   onSelect,
   onOpen,
   name,
-  meta,
+  project,
+  edited,
+  detail,
   star,
   children,
 }: {
@@ -224,7 +231,10 @@ function SheetCard({
   onSelect: () => void;
   onOpen?: () => void;
   name: string;
-  meta: string;
+  project: string;
+  edited: string;
+  /** Counts shown on hover. */
+  detail: string;
   star: { what: string; starred: boolean; onChange: (on: boolean) => void };
   children: ReactNode;
 }) {
@@ -232,6 +242,7 @@ function SheetCard({
     <div className="project-card">
       <div
         className={`sheet-card ${selected ? "sel" : ""}`}
+        title={detail}
         role="button"
         tabIndex={0}
         aria-pressed={selected}
@@ -243,11 +254,7 @@ function SheetCard({
         }}
       >
         <div className="sheet">{children}</div>
-        <div className="sheet-name">
-          <KindTile kind={kind} size="xs" />
-          <span className="ellipsis grow">{name}</span>
-        </div>
-        <div className="sheet-meta muted">{meta}</div>
+        <CardFoot kind={kind} name={name} sub={`${project} · Edited ${ago(edited)}`} />
       </div>
       <div className="cover-tools">
         <StarButton {...star} />

@@ -77,6 +77,7 @@ const semanticRefs = {
   "bg-stage-sketch": ["violet.600", "violet.600"],
   "bg-stage-flowmap": ["info.600", "info.600"],
   "bg-stage-billing": ["primary.800", "primary.800"],
+  "bg-stage-project": ["warning.600", "warning.600"],
   // Text
   "text-primary": ["neutral.900", "neutral.50"],
   "text-secondary": ["neutral.600", "neutral.300"],

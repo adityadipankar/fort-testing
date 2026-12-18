@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import { Icon, type IconSize } from "./Icon";
 
 /** The three kinds of file in a room. */
-export type FileKind = "survey" | "flowmap" | "bom";
+export type FileKind = "project" | "survey" | "flowmap" | "bom";
 
-const KIND: Record<FileKind, { cls: string; icon: "pencil" | "flow" | "bom"; label: string }> = {
+const KIND: Record<FileKind, { cls: string; icon: "folder" | "pencil" | "flow" | "bom"; label: string }> = {
+  project: { cls: "project", icon: "folder", label: "Project" },
   survey: { cls: "sketch", icon: "pencil", label: "Site survey" },
   flowmap: { cls: "flow", icon: "flow", label: "Flowmap" },
   bom: { cls: "billing", icon: "bom", label: "Bill of materials" },
@@ -11,12 +13,31 @@ const KIND: Record<FileKind, { cls: string; icon: "pencil" | "flow" | "bom"; lab
 
 const ICON: Record<"xs" | "sm" | "lg", IconSize> = { xs: "2xs", sm: "sm", lg: "md" };
 
-/** A file's type: its icon in a rounded square filled with the type's colour (violet survey, blue flowmap, green BOM). */
+/** A file's type: its icon in a rounded square filled with the type's colour (amber project, violet survey, blue flowmap, green BOM). */
 export function KindTile({ kind, size = "sm" }: { kind: FileKind; size?: "xs" | "sm" | "lg" }) {
   const k = KIND[kind];
   return (
     <span className={`tile ${k.cls} ${size === "sm" ? "" : size}`} title={k.label} aria-label={k.label} role="img">
       <Icon name={k.icon} size={ICON[size]} />
     </span>
+  );
+}
+
+/**
+ * The bottom of a project / survey / flowmap card: the type tile, the name, and
+ * the project with a rounded "edited" time underneath.
+ */
+export function CardFoot({ kind, name, sub, children }: { kind: FileKind; name: ReactNode; sub: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="card-foot">
+      <KindTile kind={kind} size="lg" />
+      <div className="card-foot-text">
+        <div className="card-foot-name">
+          <span className="ellipsis">{name}</span>
+          {children}
+        </div>
+        <div className="card-foot-sub">{sub}</div>
+      </div>
+    </div>
   );
 }

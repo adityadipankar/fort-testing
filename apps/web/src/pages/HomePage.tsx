@@ -6,7 +6,7 @@ import { HistoryArrows } from "../ui/HistoryArrows";
 import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark } from "../ui/Brand";
 import { Icon, type IconName } from "../ui/Icon";
-import { KindTile } from "../ui/KindTile";
+import { CardFoot } from "../ui/KindTile";
 import { StarButton } from "../ui/StarButton";
 import { FlowThumb, ProjectCoverThumb, SurveyThumb } from "../ui/Thumbs";
 import { DashboardSearch, SearchResultsView } from "./Search";
@@ -86,15 +86,11 @@ export function HomePage({ view }: { view: HomeView }) {
     <div className="sheets project-sheets">
       {list.map((p) => (
         <div key={p.id} className="project-card">
-          <a className="sheet-card" {...linkProps(`/projects/${p.id}`)}>
+          <a className="sheet-card" title={`${plural(p.roomCount, "room")} · ${plural(p.optionCount, "flowmap")}`} {...linkProps(`/projects/${p.id}`)}>
             <div className="sheet">
               {p.coverImageUrl ? <img className="cover-img" src={p.coverImageUrl} alt="" /> : <ProjectCoverThumb cover={p.cover} name={p.name} />}
             </div>
-            <div className="sheet-name">{p.name}</div>
-            <div className="sheet-meta muted">{[p.client, p.site].filter(Boolean).join(" · ") || "No client yet"}</div>
-            <div className="sheet-meta faint">
-              {plural(p.roomCount, "room")} · {plural(p.optionCount, "flowmap")} · Edited {ago(p.editedAt)}
-            </div>
+            <CardFoot kind="project" name={p.name} sub={`${[p.client || p.site, `Edited ${ago(p.editedAt)}`].filter(Boolean).join(" · ")}`} />
           </a>
           <div className="cover-tools">
             {uploads && <CoverTools project={p} onChange={replace} />}
@@ -145,7 +141,7 @@ export function HomePage({ view }: { view: HomeView }) {
         )}
         {projects && files && !noProjects && view === "recent" &&
           (files.recent.length ? (
-            <FileGrid files={files.recent} meta={(f) => `Opened ${ago(f.openedAt ?? f.editedAt)}`} onStar={starFile} />
+            <FileGrid files={files.recent} onStar={starFile} />
           ) : (
             <div className="home-empty">
               <span className="tile lg sketch">
@@ -234,7 +230,7 @@ function Favorites({
       {files.length > 0 && (
         <section className="home-section">
           <h2 className="home-section-title eyebrow">Files</h2>
-          <FileGrid files={files} meta={(f) => `Edited ${ago(f.editedAt)}`} onStar={onStar} />
+          <FileGrid files={files} onStar={onStar} />
         </section>
       )}
     </>
@@ -242,7 +238,7 @@ function Favorites({
 }
 
 /** Surveys and flowmaps as drawing sheets; a click opens one. */
-function FileGrid({ files, meta, onStar }: { files: MyFile[]; meta: (f: MyFile) => string; onStar: (f: MyFile, starred: boolean) => void }) {
+function FileGrid({ files, onStar }: { files: MyFile[]; onStar: (f: MyFile, starred: boolean) => void }) {
   return (
     <div className="sheets file-sheets">
       {files.map((f) => {
@@ -257,14 +253,7 @@ function FileGrid({ files, meta, onStar }: { files: MyFile[]; meta: (f: MyFile) 
                   <FlowThumb optionId={f.id} version={f.version} title={f.roomName} sub={sub} sheet="SF" />
                 )}
               </div>
-              <div className="sheet-name">
-                <KindTile kind={f.kind === "survey" ? "survey" : "flowmap"} size="xs" />
-                <span className="ellipsis grow">{f.name}</span>
-              </div>
-              <div className="sheet-meta muted">
-                {f.projectName} · {f.roomName}
-              </div>
-              <div className="sheet-meta faint">{meta(f)}</div>
+              <CardFoot kind={f.kind === "survey" ? "survey" : "flowmap"} name={f.name} sub={`${f.projectName} · Edited ${ago(f.editedAt)}`} />
             </a>
             <div className="cover-tools">
               <StarButton starred={f.starred} what={f.kind === "survey" ? "survey" : "flowmap"} onChange={(on) => onStar(f, on)} />
