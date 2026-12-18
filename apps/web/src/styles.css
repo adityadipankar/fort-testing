@@ -143,6 +143,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .seg a:hover, .seg button:hover { color: var(--text-primary); }
 .seg .on { background: var(--bg-surface-raised); color: var(--text-primary); box-shadow: var(--elevation-control); }
 .workspace { display: grid; grid-template-columns: var(--size-panel-w) 1fr var(--size-panel-w); min-height: 0; }
+/* Panels hidden with ⌘\ (both) or ⌥1 (Layers): the map takes their room. */
+.workspace.no-left { grid-template-columns: 1fr var(--size-panel-w); }
+.workspace.no-right { grid-template-columns: var(--size-panel-w) 1fr; }
+.workspace.no-left.no-right { grid-template-columns: 1fr; }
 .stage { position: relative; overflow: hidden; min-width: 0; }
 .panel { background: var(--bg-surface); overflow: auto; min-height: 0; }
 .panel.left { border-right: 1px solid var(--border-default); display: flex; flex-direction: column; }
@@ -225,12 +229,16 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .area-empty { position: absolute; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); }
 .area.drop { border-color: var(--border-selected); background: color-mix(in srgb, var(--bg-selected) 70%, transparent); }
 .area.sel { border-color: var(--border-focus); }
+.area.hover { border-color: var(--border-focus); }
+.area.hover .area-label { background: var(--bg-info-subtle); color: var(--text-info); }
 .area .resize-handle { position: absolute; right: -1px; bottom: -1px; width: var(--inset-md); height: var(--inset-md); cursor: nwse-resize; border-right: 2px solid var(--border-focus); border-bottom: 2px solid var(--border-focus); border-bottom-right-radius: var(--radius-md); opacity: 0; transition: opacity var(--motion-fast); }
 .area:hover .resize-handle, .area.sel .resize-handle { opacity: 1; }
 .area-add-btn { position: absolute; }
 /* Object card: Figma "Object Card" (7858:16022), Stage=Product / Spec, State=Default / Selected. */
 .card { position: absolute; display: flex; flex-direction: column; background: var(--map-card-bg); border: 1px solid var(--map-card-border); border-radius: var(--radius-md); box-shadow: var(--shadow-map-card); overflow: hidden; cursor: pointer; transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
 .card.sel { border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus), var(--shadow-map-card-sel); }
+/* Hovered in the layers panel: a 1px focus outline without the selected shadow, like Figma's hover in the layers list. */
+.card.hover { border-color: var(--border-focus); }
 .card.issue { border-color: var(--border-warning); }
 .card.lifted { box-shadow: var(--elevation-2); z-index: 5; }
 .card.loose { outline: 1px dashed var(--map-area-border); outline-offset: 3px; }
@@ -284,6 +292,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 /* Equipment rack: Figma "Equipment Rack" (8519:5705) and "Rack Slot". */
 .rack { position: absolute; width: var(--size-map-rack-w); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--map-rack-bg); box-shadow: var(--shadow-map-card); overflow: hidden; cursor: pointer; }
 .rack.sel { border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus), 0 0 0 4px var(--bg-info-subtle); }
+.rack.hover { border-color: var(--border-focus); }
 .rack-head { display: flex; flex-direction: column; gap: var(--gap-sm); padding: var(--inset-md); cursor: grab; }
 .rack-title { display: flex; align-items: center; gap: var(--gap-sm); color: var(--icon-default); }
 .rack-title .ellipsis { flex: 1; min-width: 0; font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-medium); color: var(--text-primary); }
@@ -341,6 +350,7 @@ span.bay-empty { cursor: default; }
 .u-add:hover .hint { opacity: 1; }
 .canvas.dragging .u-add { pointer-events: none; }
 .rack-dev.sel { border-color: var(--border-selected); }
+.rack-dev.hover { border-color: var(--border-focus); }
 .rack-dev .name { display: flex; align-items: center; gap: var(--gap-sm); }
 .rack-dev .name .ellipsis { flex: 1; min-width: 0; font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-caption); color: var(--text-primary); }
 .rack-dev .name .ref { flex: none; font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-mono); color: var(--text-tertiary); }
@@ -531,6 +541,12 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .bom-total strong { font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
 .gaps { margin-top: var(--gap-xl); background: var(--bg-warning-subtle); box-shadow: 0 0 0 1px var(--border-warning) inset; border-radius: var(--radius-lg); padding: var(--inset-md) var(--inset-lg); color: var(--text-warning); }
 .gaps ul { margin-top: var(--gap-xs); padding-left: var(--inset-lg); }
+/* Keyboard cheat sheet */
+.shortcuts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg) var(--gap-xl); }
+.shortcuts section { display: flex; flex-direction: column; gap: var(--gap-xs); }
+.shortcuts .eyebrow { margin-bottom: var(--gap-xs); }
+.shortcut-row { display: flex; align-items: center; gap: var(--gap-sm); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
+.shortcut-keys { display: inline-flex; align-items: center; gap: var(--gap-xs); flex: none; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--gap-lg); margin-top: var(--gap-md); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
 .toast { position: fixed; bottom: calc(var(--space-11) + var(--gap-xs)); left: 50%; transform: translateX(-50%); background: var(--bg-inverse); color: var(--text-inverse); padding: var(--inset-sm) var(--inset-md); border-radius: var(--radius-md); z-index: 60; font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 

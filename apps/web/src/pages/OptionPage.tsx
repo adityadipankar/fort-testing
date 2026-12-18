@@ -15,6 +15,9 @@ import {
   getObjectType,
   generateBom,
   bomToCsv,
+  copySelection,
+  pasteClip,
+  type Clip,
   productsFor,
   removeObject,
   removeRack,
@@ -41,6 +44,8 @@ import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { useEditor, type Editor, type SaveState } from "../editor/useEditor";
+import { ShortcutsModal } from "../editor/ShortcutsModal";
+import { hint, modKey } from "../editor/shortcuts";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
@@ -67,13 +72,43 @@ const RACK_PRODUCT = "prd_midatl_ptrk1426";
 
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
+/** What ⌘C copied on the map, kept for the tab's lifetime so it pastes into other flowmaps too. */
+let clipboard: { clip: Clip; pastes: number } | null = null;
+/** A pasted or duplicated copy lands this far (map px) right of and below the original. */
+const PASTE_OFFSET = 24;
+
+type Panels = { layers: boolean; props: boolean };
+const PANELS_KEY = "rigg.editor.panels";
+function readPanels(): Panels {
+  try {
+    const v = JSON.parse(localStorage.getItem(PANELS_KEY) ?? "null") as Partial<Panels> | null;
+    return { layers: v?.layers !== false, props: v?.props !== false };
+  } catch {
+    return { layers: true, props: true };
+  }
+}
+
 export function OptionPage({ optionId, view }: { optionId: string; view: "map" | "bom" }) {
   const ed = useEditor(optionId);
   const [selection, setSelection] = useState<Selection>(null);
   const [popup, setPopup] = useState<Popup>(null);
+  /** Area, rack or object hovered in the layers panel, outlined on the canvas. */
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const [sketchOpen, setSketchOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [tool, setTool] = useState<Tool>("select");
+  // Space held down: the hand tool until it's let go, like Figma.
+  const [spacePan, setSpacePan] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [panels, setPanelsState] = useState<Panels>(readPanels);
+  const setPanels = useCallback((next: Panels) => {
+    setPanelsState(next);
+    try {
+      localStorage.setItem(PANELS_KEY, JSON.stringify(next));
+    } catch {
+      // Private mode: the choice just isn't remembered.
+    }
+  }, []);
   const controls = useRef<CanvasControls | null>(null);
   const { design, apply, lookup, catalog, readOnly, flash } = ed;
 
@@ -93,6 +128,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
   // Stable: a new callback each render would re-subscribe the key listeners mid-event and drop Esc.
   const closePopup = useCallback(() => setPopup(null), []);
   const closeSketch = useCallback(() => setSketchOpen(false), []);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
 
   const removeSelected = useCallback(() => {
     if (!design || !liveSelection || readOnly) return;
@@ -103,38 +139,32 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
     setSelection(null);
   }, [design, liveSelection, readOnly, apply]);
 
-  // Keyboard shortcuts for the map.
+  // Keyboard shortcuts for the map (see editor/shortcuts.ts). The window listener is added once and
+  // calls the latest handler through a ref: re-subscribing on every render can drop a key mid-event.
+  const mapKeys = useRef<((e: KeyboardEvent) => void) | null>(null);
+  const ready = !!design && !!ed.option;
+  useEffect(() => {
+    mapKeys.current = ready ? onMapKey : null;
+  });
   useEffect(() => {
     if (view !== "map") return;
-    const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || popup || sketchOpen) return;
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) ed.redo();
-        else ed.undo();
-      } else if (mod && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        ed.redo();
-      } else if (e.key === "Delete" || e.key === "Backspace") {
-        removeSelected();
-      } else if (e.key === "Escape") {
-        setSelection(null);
-      } else if (!mod && e.key === "v") {
-        setTool("select");
-      } else if (!mod && e.key === "h") {
-        setTool("hand");
-      } else if (!mod && e.key === "f") {
-        controls.current?.fit();
-      } else if (!mod && (e.key === "+" || e.key === "=")) {
-        controls.current?.zoomBy(1.2);
-      } else if (!mod && e.key === "-") {
-        controls.current?.zoomBy(1 / 1.2);
-      }
+    const down = (e: KeyboardEvent) => mapKeys.current?.(e);
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      setSpacePan(false);
+      // Stop a focused button from clicking on the key's release.
+      if (!isTyping(e.target)) e.preventDefault();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [view, popup, sketchOpen, ed, removeSelected]);
+    const blur = () => setSpacePan(false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  }, [view]);
 
   if (ed.loadError) {
     return (
@@ -198,27 +228,170 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
     else setPopup({ kind: "chooseArea", at, context, objectType });
   };
 
+  // Popovers opened from the keyboard: next to the selected thing, else above its toolbar button.
+  const anchorFor = (id: string | null, button: string): Anchor => {
+    const el = id ? document.querySelector<HTMLElement>(`.canvas [data-id="${CSS.escape(id)}"]`) : null;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      return { x: r.right + 8, y: r.top };
+    }
+    const btn = document.querySelector<HTMLElement>(`[data-key="${button}"]`);
+    const bar = btn?.closest(".toolbar")?.getBoundingClientRect();
+    if (btn && bar) return { x: btn.getBoundingClientRect().left, y: bar.top, above: true };
+    return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  };
+
+  const startComment = () => {
+    if (!panels.props) setPanels({ ...panels, props: true });
+    setSelection(null);
+    setTimeout(() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.panel.right input[placeholder^="Add a comment"]')?.focus()));
+  };
+
+  /** Paste a clip as new things on the map and select the copy. */
+  const pasteNow = (clip: Clip, offset: number, areaId?: string) => {
+    const r = pasteClip(design, clip, { newId, lookup, offset, areaId });
+    if ("error" in r) {
+      flash(r.error);
+      return false;
+    }
+    apply(r.design);
+    select(r.select);
+    return true;
+  };
+
+  function onMapKey(e: KeyboardEvent) {
+    if (!design || e.defaultPrevented || isTyping(e.target)) return;
+    if (popup || sketchOpen || helpOpen) return;
+    const mod = modKey(e);
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+    const key = e.key.toLowerCase();
+    const sel = liveSelection;
+    const stop = () => e.preventDefault();
+    const canEdit = () => {
+      if (readOnly) flash("This option is approved. Reopen it to make changes.");
+      return !readOnly;
+    };
+
+    if (e.key === "?" && !mod) {
+      stop();
+      setHelpOpen(true);
+    } else if (e.code === "Space" && !mod) {
+      stop();
+      if (!e.repeat) setSpacePan(true);
+    } else if (mod && !e.altKey) {
+      if (key === "z") {
+        stop();
+        if (e.shiftKey) ed.redo();
+        else ed.undo();
+      } else if (key === "y") {
+        stop();
+        ed.redo();
+      } else if (key === "d") {
+        // Also keeps the browser's bookmark dialog away.
+        stop();
+        const clip = sel && copySelection(design, sel);
+        if (clip && canEdit()) pasteNow(clip, PASTE_OFFSET);
+      } else if (key === "c") {
+        // Selected text copies as usual.
+        if (window.getSelection()?.toString()) return;
+        const clip = sel && copySelection(design, sel);
+        if (!clip) return;
+        stop();
+        clipboard = { clip, pastes: 0 };
+        flash(`Copied ${clip.area?.name ?? clip.rack?.name ?? clip.objects[0]?.name ?? ""}`);
+      } else if (key === "v") {
+        if (!clipboard) return;
+        stop();
+        if (!canEdit()) return;
+        const into = sel?.kind === "area" && clipboard.clip.kind === "object" ? sel.id : undefined;
+        if (pasteNow(clipboard.clip, PASTE_OFFSET * (clipboard.pastes + 1), into)) clipboard.pastes++;
+      } else if (key === "k") {
+        stop();
+        if (sel?.kind === "object") {
+          if (canEdit()) setPopup({ kind: "product", objectId: sel.id, at: anchorFor(sel.id, "object") });
+        } else flash("Select an object to find a product for it");
+      } else if (e.code === "Backslash" || e.key === "\\") {
+        stop();
+        const anyShown = panels.layers || panels.props;
+        setPanels({ layers: !anyShown, props: !anyShown });
+      } else if (e.code === "Equal" || key === "=" || key === "+") {
+        // Zoom the map, not the page.
+        stop();
+        controls.current?.zoomBy(1.2);
+      } else if (e.code === "Minus" || key === "-") {
+        stop();
+        controls.current?.zoomBy(1 / 1.2);
+      }
+    } else if (e.altKey && !mod && e.code === "Digit1") {
+      stop();
+      setPanels({ ...panels, layers: !panels.layers });
+    } else if (e.shiftKey && !mod && !e.altKey && (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit0")) {
+      stop();
+      if (e.code === "Digit1") controls.current?.fit();
+      else if (e.code === "Digit0") controls.current?.zoomTo(1);
+      else if (sel && sel.kind !== "connection") controls.current?.zoomToItem(sel.id);
+      else flash("Select something to zoom to it");
+    } else if (e.key.startsWith("Arrow") && !mod && !e.altKey) {
+      if (!sel || sel.kind === "connection") return;
+      stop();
+      if (!canEdit()) return;
+      const step = e.shiftKey ? 10 : 1;
+      const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+      const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+      controls.current?.nudge(sel, dx, dy);
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      removeSelected();
+    } else if (e.key === "Escape") {
+      setSelection(null);
+    } else if (plain && (key === "+" || key === "=")) {
+      controls.current?.zoomBy(1.2);
+    } else if (plain && key === "-") {
+      controls.current?.zoomBy(1 / 1.2);
+    } else if (plain && !e.shiftKey) {
+      if (key === "v") setTool("select");
+      else if (key === "h") setTool("hand");
+      else if (key === "f") controls.current?.fit();
+      else if (key === "c") startComment();
+      else if (key === "a") {
+        if (canEdit()) setPopup({ kind: "addArea", at: anchorFor(null, "area") });
+      } else if (key === "r") {
+        if (canEdit()) addRackNow();
+      } else if (key === "p") {
+        if (!canEdit()) return;
+        if (sel?.kind === "object") setPopup({ kind: "product", objectId: sel.id, at: anchorFor(sel.id, "object") });
+        else if (sel?.kind === "area") openAddObject(sel.id, anchorFor(sel.id, "object"));
+        else if (design.areas.length === 0) flash("Add an area first (A)");
+        else setPopup({ kind: "chooseArea", at: anchorFor(null, "object") });
+      } else return;
+      stop();
+    }
+  }
+
   const summary = <MapSummary editor={ed} design={design} />;
 
   return (
     <div className="shell">
       <TopBar editor={ed} view={view} onSketch={() => setSketchOpen(true)} />
       {view === "map" ? (
-        <div className="workspace">
-          <LayersPanel
-            design={design}
-            lookup={lookup}
-            selection={liveSelection}
-            onSelect={select}
-            readOnly={readOnly}
-            onAddRack={addRackNow}
-            onAddObject={openAddObject}
-            onAddConnection={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
-            onFreeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
-          />
+        <div className={`workspace${panels.layers ? "" : " no-left"}${panels.props ? "" : " no-right"}`}>
+          {panels.layers && (
+            <LayersPanel
+              design={design}
+              lookup={lookup}
+              selection={liveSelection}
+              onSelect={select}
+              readOnly={readOnly}
+              onAddRack={addRackNow}
+              onAddObject={openAddObject}
+              onAddConnection={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
+              onFreeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+              onHover={setHoverId}
+            />
+          )}
           <div className="stage">
             <Canvas
               design={design}
+              hoverId={hoverId}
               lookup={lookup}
               selection={liveSelection}
               readOnly={readOnly}
@@ -243,7 +416,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               mergeRackUnit={(rackId, u) => !readOnly && apply(mergeRackUnit(design, rackId, u, lookup))}
               addObject={openAddObject}
               rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
-              tool={readOnly && tool === "connect" ? "select" : tool}
+              tool={spacePan ? "hand" : readOnly && tool === "connect" ? "select" : tool}
               onLayout={(patch, moveTo) => {
                 let next: RoomDesign = { ...design, layout: { ...design.layout, ...patch } };
                 if (moveTo) next = moveObjectToArea(next, moveTo.objectId, moveTo.areaId);
@@ -260,10 +433,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               readOnly={readOnly}
               tool={tool}
               setTool={setTool}
-              onComment={() => {
-                setSelection(null);
-                requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.panel.right input[placeholder^="Add a comment"]')?.focus());
-              }}
+              onComment={startComment}
               onTech={(context, objectType, at) => placeObject(context, objectType, at)}
               onOutletMenu={(context, at) => setPopup({ kind: "outlets", context, at })}
               onAddArea={(at) => setPopup({ kind: "addArea", at })}
@@ -274,40 +444,42 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               {/* An approved map can't be edited, so undo/redo are left out rather than shown disabled. */}
               {!readOnly && (
                 <>
-                  <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo} onClick={ed.undo}>
+                  <button className="icon-btn" title={`Undo ${hint("Mod", "Z")}`} disabled={!ed.canUndo} onClick={ed.undo}>
                     <Icon name="undo" size="lg" />
                   </button>
-                  <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo} onClick={ed.redo}>
+                  <button className="icon-btn" title={`Redo ${hint("Mod", "Shift", "Z")}`} disabled={!ed.canRedo} onClick={ed.redo}>
                     <Icon name="redo" size="lg" />
                   </button>
                   <span className="sep" />
                 </>
               )}
-              <button className="icon-btn" title="Zoom out (-)" onClick={() => controls.current?.zoomBy(1 / 1.2)}>
+              <button className="icon-btn" title={`Zoom out ${hint("Mod", "−")}`} onClick={() => controls.current?.zoomBy(1 / 1.2)}>
                 <Icon name="zoomOut" size="lg" />
               </button>
               <span className="zoom">{Math.round(zoom * 100)}%</span>
-              <button className="icon-btn" title="Zoom in (+)" onClick={() => controls.current?.zoomBy(1.2)}>
+              <button className="icon-btn" title={`Zoom in ${hint("Mod", "+")}`} onClick={() => controls.current?.zoomBy(1.2)}>
                 <Icon name="zoomIn" size="lg" />
               </button>
-              <button className="icon-btn" title="Fit to screen (F)" onClick={() => controls.current?.fit()}>
+              <button className="icon-btn" title={`Zoom to fit ${hint("Shift", "1")}`} onClick={() => controls.current?.fit()}>
                 <Icon name="fit" size="lg" />
               </button>
             </div>
           </div>
-          <PropertiesPanel
-            design={design}
-            catalog={catalog}
-            lookup={lookup}
-            selection={liveSelection}
-            readOnly={readOnly}
-            issues={ed.issues}
-            apply={apply}
-            select={select}
-            openProductPicker={(objectId, at) => setPopup({ kind: "product", objectId, at })}
-            openPortPicker={(objectId, portId, at) => setPopup({ kind: "port", from: { objectId, portId }, at })}
-            summary={summary}
-          />
+          {panels.props && (
+            <PropertiesPanel
+              design={design}
+              catalog={catalog}
+              lookup={lookup}
+              selection={liveSelection}
+              readOnly={readOnly}
+              issues={ed.issues}
+              apply={apply}
+              select={select}
+              openProductPicker={(objectId, at) => setPopup({ kind: "product", objectId, at })}
+              openPortPicker={(objectId, portId, at) => setPopup({ kind: "port", from: { objectId, portId }, at })}
+              summary={summary}
+            />
+          )}
         </div>
       ) : (
         <BomView editor={ed} design={design} />
@@ -403,6 +575,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
           onPick={(objectType) => addObjectTo(popup.areaId, objectType, popup.at)}
         />
       )}
+      {helpOpen && <ShortcutsModal onClose={closeHelp} />}
       {sketchOpen && <SketchModal design={design} title={ed.room?.name ?? "Site sketch"} onClose={closeSketch} />}
       {ed.message && <div className="toast">{ed.message}</div>}
     </div>
@@ -528,7 +701,7 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
         <span className="mono">{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</span>
       </div>
       <p className="hint">
-        Drag from a port dot to another port to connect them. Select a card, cable or rack to edit it.
+        Drag from a port dot to another port to connect them. Select a card, cable or rack to edit it. Press <kbd>?</kbd> for keyboard shortcuts.
       </p>
     </div>
   );
@@ -630,7 +803,7 @@ function MapToolbar({
   };
   const noAreas = design.areas.length === 0;
   const objectBtn = (ctx: TechContext) => (
-    <button key={ctx} className="icon-btn" title={`Add ${ctx} object`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
+    <button key={ctx} data-key={ctx === "wall" ? "object" : undefined} className="icon-btn" title={`Add ${ctx} object${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
       <TechIcon context={ctx} mark="object" size="lg" />
     </button>
   );
@@ -649,10 +822,10 @@ function MapToolbar({
       <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select and move (V)" onClick={() => setTool("select")}>
         <Icon name="select" size="lg" />
       </button>
-      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the map (H)" onClick={() => setTool("hand")}>
+      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the map (H, or hold Space)" onClick={() => setTool("hand")}>
         <Icon name="hand" size="lg" />
       </button>
-      <button className="icon-btn" title="Comment" onClick={onComment}>
+      <button className="icon-btn" title="Comment (C)" onClick={onComment}>
         <Icon name="comment" size="lg" />
       </button>
       <span className="sep" />
@@ -668,13 +841,13 @@ function MapToolbar({
           {outletBtn("floor", "clock")}
           {outletBtn("wall", "clock")}
           <span className="sep" />
-          <button className="icon-btn" title="Add area" onClick={(e) => onAddArea(above(e))}>
+          <button className="icon-btn" data-key="area" title="Add area (A)" onClick={(e) => onAddArea(above(e))}>
             <Icon name="areaPlus" size="lg" />
           </button>
           <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: drag from a port dot to another port" onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
             <Icon name="flowArrow" size="lg" />
           </button>
-          <button className="icon-btn" title="Add rack" onClick={onAddRack}>
+          <button className="icon-btn" title="Add rack (R)" onClick={onAddRack}>
             <Icon name="rack" size="lg" />
           </button>
         </>
