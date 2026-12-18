@@ -53,7 +53,6 @@ import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { hint, modKey } from "../editor/shortcuts";
 import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
-import { KindTile } from "../ui/KindTile";
 import { Icon } from "../ui/Icon";
 import { LiveBadge, Presence } from "../editor/Presence";
 import { SaveStatus } from "../ui/SaveStatus";
@@ -781,7 +780,7 @@ function TopBar({
   return (
     <header className="topbar">
       <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
-        <BrandMark size={24} neutral />
+        <BrandMark size={28} neutral />
       </a>
       <nav className="crumbs">
         {roomSummary && roomSummary.options.length > 1 ? (
@@ -799,13 +798,13 @@ function TopBar({
       <div className="grow" />
       <div className="seg">
         <a className={view === "sketch" ? "on" : ""} {...linkProps(`/options/${option.id}/sketch`)} title="The site sketch from the survey">
-          <KindTile kind="survey" size="xs" /> Site sketch
+          <Icon name="pencil" /> Site sketch
         </a>
         <a className={view === "map" ? "on" : ""} {...linkProps(`/options/${option.id}`)}>
-          <KindTile kind="flowmap" size="xs" /> Flowmap
+          <Icon name="flow" /> Flowmap
         </a>
         <a className={view === "bom" ? "on" : ""} {...linkProps(`/options/${option.id}/bom`)}>
-          <KindTile kind="bom" size="xs" /> BOM
+          <Icon name="bom" /> BOM
         </a>
       </div>
       <div className="grow" />
@@ -983,29 +982,29 @@ function MapToolbar({
   };
   const noAreas = design.areas.length === 0;
   const objectBtn = (ctx: TechContext) => (
-    <button key={ctx} data-key={ctx === "wall" ? "object" : undefined} className="icon-btn" title={`Add ${ctx} object${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
+    <button key={ctx} data-key={ctx === "wall" ? "object" : undefined} className="icon-btn" title={`${ctx[0]!.toUpperCase()}${ctx.slice(1)}${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
       <TechIcon context={ctx} mark="object" size="lg" />
     </button>
   );
   const outletBtn = (ctx: TechContext, mark: TechMark) => (
     <span key={ctx} className="tool-caret">
-      <button className="icon-btn" title={`Add ${ctx} ${mark} outlet`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
+      <button className="icon-btn" title="Outlet" disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
         <TechIcon context={ctx} mark={mark} size="lg" />
       </button>
-      <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
+      <button className="caret-btn" title="More" disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
         <Icon name="caretUp" size="xs" weight="bold" />
       </button>
     </span>
   );
   return (
     <div className="toolbar maptools">
-      <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select and move (V)" onClick={() => setTool("select")}>
+      <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select (V)" onClick={() => setTool("select")}>
         <Icon name="select" size="lg" />
       </button>
-      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the map (H, or hold Space)" onClick={() => setTool("hand")}>
+      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan (H)" onClick={() => setTool("hand")}>
         <Icon name="hand" size="lg" />
       </button>
-      <button className={`icon-btn ${tool === "comment" ? "on" : ""}`} title="Comment: click anywhere on the map (C)" onClick={onComment}>
+      <button className={`icon-btn ${tool === "comment" ? "on" : ""}`} title="Comment (C)" onClick={onComment}>
         <Icon name="comment" size="lg" />
       </button>
       <span className="sep" />
@@ -1021,13 +1020,13 @@ function MapToolbar({
           {outletBtn("floor", "clock")}
           {outletBtn("wall", "clock")}
           <span className="sep" />
-          <button className="icon-btn" data-key="area" title="Add area (A)" onClick={(e) => onAddArea(above(e))}>
+          <button className="icon-btn" data-key="area" title="Area (A)" onClick={(e) => onAddArea(above(e))}>
             <Icon name="areaPlus" size="lg" />
           </button>
-          <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: drag from a port dot to another port" onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
+          <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect" onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
             <Icon name="flowArrow" size="lg" />
           </button>
-          <button className="icon-btn" title="Add rack (R)" onClick={onAddRack}>
+          <button className="icon-btn" title="Rack (R)" onClick={onAddRack}>
             <Icon name="rack" size="lg" />
           </button>
         </>

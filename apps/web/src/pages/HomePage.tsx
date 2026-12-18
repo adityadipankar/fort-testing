@@ -106,7 +106,7 @@ export function HomePage({ view }: { view: HomeView }) {
       <aside className="side home-side">
         <div className="side-brand">
           <span className="brand-box">
-            <BrandMark size={24} />
+            <BrandMark size={28} />
           </span>
           <span className="w-semibold grow">RiggStudio</span>
           <AccountMenu />

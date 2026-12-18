@@ -48,13 +48,13 @@ const DRAW: { kind: ShapeKind; icon: IconName; label: string }[] = [
   { kind: "line", icon: "line", label: "Line" },
   { kind: "circle", icon: "circle", label: "Circle" },
 ];
-const OBJECTS: { context: TechContext; mark: TechMark; objectType: string; label: string }[] = [
-  { context: "wall", mark: "object", objectType: "wall_object", label: "wall object" },
-  { context: "ceiling", mark: "object", objectType: "ceiling_object", label: "ceiling object" },
-  { context: "floor", mark: "object", objectType: "floor_object", label: "floor object" },
-  { context: "wall", mark: "duplex", objectType: "power_duplex", label: "duplex outlet" },
-  { context: "wall", mark: "quad", objectType: "power_quad", label: "quad outlet" },
-  { context: "wall", mark: "clock", objectType: "power_clock", label: "clock outlet" },
+const OBJECTS: { context: TechContext; mark: TechMark; objectType: string; label: string; tip: string }[] = [
+  { context: "wall", mark: "object", objectType: "wall_object", label: "wall object", tip: "Wall" },
+  { context: "ceiling", mark: "object", objectType: "ceiling_object", label: "ceiling object", tip: "Ceiling" },
+  { context: "floor", mark: "object", objectType: "floor_object", label: "floor object", tip: "Floor" },
+  { context: "wall", mark: "duplex", objectType: "power_duplex", label: "duplex outlet", tip: "Duplex" },
+  { context: "wall", mark: "quad", objectType: "power_quad", label: "quad outlet", tip: "Quad" },
+  { context: "wall", mark: "clock", objectType: "power_clock", label: "clock outlet", tip: "Clock" },
 ];
 
 function designBounds(d: RoomDesign) {
@@ -454,18 +454,17 @@ function SurveyToolbar({
   onFit: () => void;
 }) {
   const placingType = placing?.kind === "object" ? placing.objectType : placing?.kind === "fixture" ? placing.fixture : placing?.kind === "annotation" ? placing.annotation : null;
-  const areaHint = noAreas ? " (draw an area first)" : "";
   return (
     <div className="toolbar maptools">
-      <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select and move (V)" onClick={() => onTool("select")}>
+      <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select (V)" onClick={() => onTool("select")}>
         <Icon name="select" size="lg" />
       </button>
-      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the plan (H, or hold Space)" onClick={() => onTool("hand")}>
+      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan (H)" onClick={() => onTool("hand")}>
         <Icon name="hand" size="lg" />
       </button>
       <span className="sep" />
       {DRAW.map((d) => (
-        <button key={d.kind} className={`icon-btn ${tool === "draw" && drawTool === d.kind ? "on" : ""}`} title={`Draw ${d.label.toLowerCase()}`} onClick={() => onDraw(d.kind)}>
+        <button key={d.kind} className={`icon-btn ${tool === "draw" && drawTool === d.kind ? "on" : ""}`} title={d.label} onClick={() => onDraw(d.kind)}>
           <Icon name={d.icon} size="lg" />
         </button>
       ))}
@@ -474,7 +473,7 @@ function SurveyToolbar({
         <button
           key={o.objectType}
           className={`icon-btn ${placingType === o.objectType ? "on" : ""}`}
-          title={`Add ${o.label}${areaHint}`}
+          title={o.tip}
           disabled={noAreas}
           onClick={() => onPick({ kind: "object", objectType: o.objectType, label: o.label })}
         >
@@ -482,16 +481,16 @@ function SurveyToolbar({
         </button>
       ))}
       <span className="sep" />
-      <button className={`icon-btn ${placingType === "door" ? "on" : ""}`} title="Add door" onClick={() => onPick({ kind: "fixture", fixture: "door", label: "door" })}>
+      <button className={`icon-btn ${placingType === "door" ? "on" : ""}`} title="Door" onClick={() => onPick({ kind: "fixture", fixture: "door", label: "door" })}>
         <Icon name="door" size="lg" />
       </button>
-      <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Add window" onClick={() => onPick({ kind: "fixture", fixture: "window", label: "window" })}>
+      <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" onClick={() => onPick({ kind: "fixture", fixture: "window", label: "window" })}>
         <WindowIcon />
       </button>
-      <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Add text note" onClick={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })}>
+      <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" onClick={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })}>
         <Icon name="text" size="lg" />
       </button>
-      <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Add info marker" onClick={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })}>
+      <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" onClick={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })}>
         <Icon name="info" size="lg" />
       </button>
       <span className="sep" />
@@ -501,7 +500,7 @@ function SurveyToolbar({
       <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo} onClick={ed.redo}>
         <Icon name="redo" size="lg" />
       </button>
-      <button className="icon-btn" title="Fit to screen (⇧1)" onClick={onFit}>
+      <button className="icon-btn" title="Fit (⇧1)" onClick={onFit}>
         <Icon name="fit" size="lg" />
       </button>
     </div>
