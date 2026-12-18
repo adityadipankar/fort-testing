@@ -920,7 +920,7 @@ export function Canvas(p: Props) {
           const w = dragging?.kind === "rackw" && dragging.id === r.id ? rackWidth(f.w + dragging.dx) : f.w;
           return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} width={w} {...cardProps} />;
         })}
-        <Cables design={design} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
+        <Cables design={design} issueIds={p.issueIds} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
         {wire && points[key(wire.from)] && (
           <DraftCable from={points[key(wire.from)]!} to={wire.hover ? points[wire.hover] : undefined} free={toContent(wire.client.x, wire.client.y, wire.rect)} size={size} />
         )}
@@ -1566,8 +1566,11 @@ function Cables({
   size,
   selection,
   onSelect,
+  issueIds,
 }: {
   design: RoomDesign;
+  /** Things the checks flag; a cable with no issue and a cable product is complete. */
+  issueIds: Set<string>;
   lookup: (id: string) => Product | undefined;
   points: Record<string, PortPoint>;
   size: { w: number; h: number };
@@ -1603,6 +1606,7 @@ function Cables({
   const isActive = (c: RoomDesign["connections"][number]) =>
     (selection?.kind === "connection" && selection.id === c.id) || (selObject !== null && (c.from.objectId === selObject || c.to.objectId === selObject));
   const ordered = [...routes].sort((x, y) => Number(isActive(x.c)) - Number(isActive(y.c)));
+  const anyActive = routes.some((r) => isActive(r.c));
   return (
     <svg className="cables" width={size.w} height={size.h + 80}>
       {ordered.map(({ c, d, label, text }) => {
@@ -1614,7 +1618,10 @@ function Cables({
         };
         const w = text.length * (MICRO.size * 0.6 + MICRO.size * 0.03) + 2 * space[2];
         const h = MICRO.lineHeight + 2 * space[1];
-        const state = `${active ? "active" : ""} ${sel ? "sel" : ""} ${c.cable.productId ? "" : "nocable"}`;
+        // Solid yellow until the cable is fully defined (product chosen, length where it's sold by the metre,
+        // no check flags it), then green. Selecting a card or cable thickens its cables and fades the rest.
+        const done = !!c.cable.productId && !issueIds.has(c.id);
+        const state = `${done ? "done" : "todo"} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""}`;
         return (
           <g key={c.id} data-hit onMouseDown={(e) => e.stopPropagation()} onClick={select}>
             <path d={d} className="hit" />
