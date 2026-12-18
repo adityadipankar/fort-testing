@@ -90,9 +90,9 @@ describe("live editing", () => {
     expect(joined.peer.user.name).toBe("Ravi");
     expect(joined.peer.color).not.toBe(bHello.peers[0]!.color);
 
-    b.ws.send(JSON.stringify({ type: "peer", cursor: { x: 120.4, y: 80 }, selection: { kind: "object", id: "ob_1" }, view: { x: 400, y: 300, w: 1200.6, h: 800 } }));
+    b.ws.send(JSON.stringify({ type: "peer", cursor: { x: 120.4, y: 80 }, selection: { kind: "object", id: "ob_1" }, view: { x: 400, y: 300, w: 1200.6, h: 800 }, chat: { text: "Can we move the rack left? It blocks the door", done: false } }));
     const moved = await a.next("peer");
-    expect(moved).toMatchObject({ id: joined.peer.id, cursor: { x: 120, y: 80 }, selection: { kind: "object", id: "ob_1" }, view: { x: 400, y: 300, w: 1201, h: 800 } });
+    expect(moved).toMatchObject({ id: joined.peer.id, cursor: { x: 120, y: 80 }, selection: { kind: "object", id: "ob_1" }, view: { x: 400, y: 300, w: 1201, h: 800 }, chat: { text: "Can we move the rack left? It ", done: false } });
 
     // Asha saves: Ravi gets the new version, Asha (who sent it) doesn't.
     const opt = (await (await call(tokens[0]!, "GET", `/options/${optionId}`)).json()) as { version: number; design: { areas: { name: string }[] } };
@@ -132,6 +132,6 @@ describe("live editing", () => {
   it("drops malformed client messages", () => {
     expect(parseClientMessage("not json")).toBeNull();
     expect(parseClientMessage(JSON.stringify({ type: "saved" }))).toBeNull();
-    expect(parseClientMessage(JSON.stringify({ type: "peer", cursor: { x: "1", y: 2 }, selection: 5 }))).toEqual({ type: "peer", cursor: null, selection: null, view: null });
+    expect(parseClientMessage(JSON.stringify({ type: "peer", cursor: { x: "1", y: 2 }, selection: 5 }))).toEqual({ type: "peer", cursor: null, selection: null, view: null, chat: null });
   });
 });
