@@ -112,6 +112,17 @@ describe("api", () => {
     expect(again.status).toBe(409);
   });
 
+  it("renames a room without touching its survey version", async () => {
+    const room = await (await req("/projects/prj_frankfurt_hq/rooms", json("POST", { name: "Old name" }))).json();
+    const res = await req(`/rooms/${room.id}`, json("PATCH", { name: "  Training Room  " }));
+    expect(res.status).toBe(200);
+    const renamed = await res.json();
+    expect(renamed.name).toBe("Training Room");
+    expect(renamed.surveyVersion).toBe(room.surveyVersion);
+    expect((await req(`/rooms/${room.id}`, json("PATCH", { name: "  " }))).status).toBe(400);
+    expect((await req("/rooms/nope", json("PATCH", { name: "X" }))).status).toBe(404);
+  });
+
   it("returns 404 for unknown records", async () => {
     expect((await req("/options/nope")).status).toBe(404);
     expect((await req("/projects/nope/rooms", json("POST", { name: "X" }))).status).toBe(404);

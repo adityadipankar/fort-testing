@@ -205,6 +205,13 @@ export async function getRoom(db: Db, id: string): Promise<RoomRow> {
   return row;
 }
 
+/** Rename a room. Leaves the survey and its version alone, so open survey editors don't conflict. */
+export async function renameRoom(db: Db, id: string, name: string): Promise<RoomRow> {
+  const [row] = await db.update(rooms).set({ name, updatedAt: new Date() }).where(eq(rooms.id, id)).returning();
+  if (!row) throw new NotFoundError(`Room ${id} not found`);
+  return row;
+}
+
 /** Save the room's survey (whole document, optimistic lock on `surveyVersion`). */
 export async function saveSurvey(db: Db, id: string, baseVersion: number, survey: RoomDesign): Promise<RoomRow> {
   const parsed = RoomDesign.parse(survey);
