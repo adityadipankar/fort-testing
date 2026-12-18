@@ -29,6 +29,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { label: "Select and move", keys: [["V"]] },
       { label: "Pan the map", keys: [["H"], ["Space"]] },
       { label: "Comment", keys: [["C"]] },
+      { label: "Cursor chat (everyone on the map sees it)", keys: [["/"]] },
       { label: "Add area", keys: [["A"]] },
       { label: "Add object and product", keys: [["P"]] },
       { label: "Add rack", keys: [["R"]] },

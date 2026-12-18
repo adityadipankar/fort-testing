@@ -31,18 +31,22 @@ export interface PeerState {
   selection: { kind: string; id: string } | null;
   /** The part of the map on their screen (map coordinates: centre and size), so others can follow them. */
   view: { x: number; y: number; w: number; h: number } | null;
+  /** Cursor chat (press / in the editor): up to 30 characters; done once they've finished typing. */
+  chat: { text: string; done: boolean } | null;
 }
+
+export const CHAT_MAX = 30;
 
 /** Server → client messages. */
 export type ServerMessage =
   | { type: "welcome"; id: string; peers: PeerState[] }
   | { type: "join"; peer: PeerState }
   | { type: "leave"; id: string }
-  | { type: "peer"; id: string; cursor: PeerState["cursor"]; selection: PeerState["selection"]; view: PeerState["view"] }
+  | { type: "peer"; id: string; cursor: PeerState["cursor"]; selection: PeerState["selection"]; view: PeerState["view"]; chat: PeerState["chat"] }
   | { type: "saved"; version: number; design: unknown; status?: string; by: string | null };
 
 /** Client → server: where my pointer is and what I have selected. */
-export type ClientMessage = { type: "peer"; cursor: PeerState["cursor"]; selection: PeerState["selection"]; view: PeerState["view"] };
+export type ClientMessage = { type: "peer"; cursor: PeerState["cursor"]; selection: PeerState["selection"]; view: PeerState["view"]; chat: PeerState["chat"] };
 
 interface Conn {
   state: PeerState;
@@ -91,7 +95,7 @@ export class LiveHub {
     let color = 0;
     while (used.has(color) && color < PRESENCE_COLOURS - 1) color++;
     if (used.has(color)) color = room.size % PRESENCE_COLOURS;
-    const state: PeerState = { id: rid(9), user, color, cursor: null, selection: null, view: null };
+    const state: PeerState = { id: rid(9), user, color, cursor: null, selection: null, view: null, chat: null };
     const conn: Conn = { state, send };
     send({ type: "welcome", id: state.id, peers: [...room.values()].map((c) => c.state) });
     for (const c of room.values()) c.send({ type: "join", peer: state });
@@ -105,7 +109,9 @@ export class LiveHub {
         state.cursor = m.cursor;
         state.selection = m.selection;
         state.view = m.view;
-        for (const c of r.values()) if (c !== conn) c.send({ type: "peer", id: state.id, cursor: state.cursor, selection: state.selection, view: state.view });
+        state.chat = m.chat;
+        for (const c of r.values())
+          if (c !== conn) c.send({ type: "peer", id: state.id, cursor: state.cursor, selection: state.selection, view: state.view, chat: state.chat });
       },
       leave: () => {
         if (!r.delete(state.id)) return;
@@ -139,7 +145,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     return null;
   }
   if (!m || typeof m !== "object" || (m as { type?: unknown }).type !== "peer") return null;
-  const { cursor, selection, view } = m as { cursor?: unknown; selection?: unknown; view?: unknown };
+  const { cursor, selection, view, chat } = m as { cursor?: unknown; selection?: unknown; view?: unknown; chat?: unknown };
   const point =
     cursor && typeof cursor === "object" && Number.isFinite((cursor as { x?: unknown }).x) && Number.isFinite((cursor as { y?: unknown }).y)
       ? { x: Math.round((cursor as { x: number }).x), y: Math.round((cursor as { y: number }).y) }
@@ -153,7 +159,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     v && typeof v === "object" && [v.x, v.y, v.w, v.h].every(Number.isFinite) && (v.w as number) > 0 && (v.h as number) > 0
       ? { x: Math.round(v.x as number), y: Math.round(v.y as number), w: Math.round(v.w as number), h: Math.round(v.h as number) }
       : null;
-  return { type: "peer", cursor: point, selection: sel, view: area };
+  const c = chat as { text?: unknown; done?: unknown } | null | undefined;
+  const said = c && typeof c === "object" && typeof c.text === "string" ? { text: [...c.text].slice(0, CHAT_MAX).join(""), done: c.done === true } : null;
+  return { type: "peer", cursor: point, selection: sel, view: area, chat: said };
 }
 
 /**
