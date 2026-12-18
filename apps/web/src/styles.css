@@ -533,6 +533,10 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .tile.lg { width: var(--size-tile-md); height: var(--size-tile-md); }
 .tile.sketch { background: var(--bg-stage-sketch); }
 .tile.flow { background: var(--bg-stage-flowmap); }
+.tile.billing { background: var(--bg-stage-billing); }
+.tile.xs { width: var(--size-icon-md); height: var(--size-icon-md); border-radius: var(--radius-sm); }
+.seg .tile { opacity: 0.55; transition: opacity var(--motion-fast); }
+.seg a:hover .tile, .seg .on .tile { opacity: 1; }
 .info { background: var(--bg-surface); border-left: 1px solid var(--border-default); padding: var(--inset-lg); display: flex; flex-direction: column; }
 .info-head { display: flex; align-items: center; gap: var(--gap-sm); }
 .info-sub { margin: var(--gap-xs) 0 var(--gap-lg); color: var(--text-secondary); }

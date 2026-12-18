@@ -53,6 +53,7 @@ import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { hint, modKey } from "../editor/shortcuts";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
+import { KindTile } from "../ui/KindTile";
 import { Icon } from "../ui/Icon";
 import { LiveBadge, Presence } from "../editor/Presence";
 import { SaveStatus } from "../ui/SaveStatus";
@@ -781,13 +782,13 @@ function TopBar({
       <div className="grow" />
       <div className="seg">
         <a className={view === "sketch" ? "on" : ""} {...linkProps(`/options/${option.id}/sketch`)} title="The site sketch from the survey">
-          <Icon name="pencil" /> Site sketch
+          <KindTile kind="survey" size="xs" /> Site sketch
         </a>
         <a className={view === "map" ? "on" : ""} {...linkProps(`/options/${option.id}`)}>
-          <Icon name="flow" /> Flowmap
+          <KindTile kind="flowmap" size="xs" /> Flowmap
         </a>
         <a className={view === "bom" ? "on" : ""} {...linkProps(`/options/${option.id}/bom`)}>
-          <Icon name="bom" /> BOM
+          <KindTile kind="bom" size="xs" /> BOM
         </a>
       </div>
       <div className="grow" />

@@ -5,6 +5,7 @@ import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark } from "../ui/Brand";
 import { Icon, type IconName } from "../ui/Icon";
+import { KindTile } from "../ui/KindTile";
 import { StarButton } from "../ui/StarButton";
 import { FlowThumb, ProjectCoverThumb, SurveyThumb } from "../ui/Thumbs";
 
@@ -215,9 +216,7 @@ function FileGrid({ files, meta, onStar }: { files: MyFile[]; meta: (f: MyFile) 
                 )}
               </div>
               <div className="sheet-name">
-                <span className="file-kind">
-                  <Icon name={f.kind === "survey" ? "pencil" : "flow"} size="xs" />
-                </span>
+                <KindTile kind={f.kind === "survey" ? "survey" : "flowmap"} size="xs" />
                 <span className="ellipsis grow">{f.name}</span>
               </div>
               <div className="sheet-meta muted">
