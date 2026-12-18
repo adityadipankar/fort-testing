@@ -57,8 +57,8 @@ import { Icon } from "../ui/Icon";
 import { LiveBadge, Presence } from "../editor/Presence";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
+import { BrandMark } from "../ui/Brand";
 import { Popover, type Anchor } from "../ui/Popover";
-import { useExitAnimation } from "../ui/useExitAnimation";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
@@ -100,7 +100,9 @@ function readPanels(): Panels {
   }
 }
 
-export function OptionPage({ optionId, view }: { optionId: string; view: "map" | "bom" }) {
+export type EditorView = "sketch" | "map" | "bom";
+
+export function OptionPage({ optionId, view }: { optionId: string; view: EditorView }) {
   const ed = useEditor(optionId);
   // Feeds Recent on the dashboard.
   useEffect(() => void api.opened("option", optionId).catch(() => {}), [optionId]);
@@ -108,7 +110,6 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
   const [popup, setPopup] = useState<Popup>(null);
   /** Area, rack or object hovered in the layers panel, outlined on the canvas. */
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const [sketchOpen, setSketchOpen] = useState(false);
   const [tool, setTool] = useState<Tool>("select");
   const [showResolved, setShowResolved] = useState(false);
   // Space held down: the hand tool until it's let go, like Figma.
@@ -240,7 +241,6 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
 
   // Stable: a new callback each render would re-subscribe the key listeners mid-event and drop Esc.
   const closePopup = useCallback(() => setPopup(null), []);
-  const closeSketch = useCallback(() => setSketchOpen(false), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
 
   const removeSelected = useCallback(() => {
@@ -384,7 +384,8 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
 
   function onMapKey(e: KeyboardEvent) {
     if (!design || e.defaultPrevented || isTyping(e.target)) return;
-    if (popup || sketchOpen || helpOpen) return;
+    // The site sketch tab is read-only: map shortcuts would act on a map that isn't shown.
+    if (view === "sketch" || popup || helpOpen) return;
     const mod = modKey(e);
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
     const key = e.key.toLowerCase();
@@ -498,7 +499,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
 
   return (
     <div className="shell">
-      <TopBar editor={ed} view={view} onSketch={() => setSketchOpen(true)} followId={followed?.id ?? null} onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))} />
+      <TopBar editor={ed} view={view} followId={followed?.id ?? null} onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))} />
       {view === "map" ? (
         <div className={`workspace${panels.layers ? "" : " no-left"}${panels.props ? "" : " no-right"}`}>
           {panels.layers && (
@@ -610,8 +611,10 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
             />
           )}
         </div>
-      ) : (
+      ) : view === "bom" ? (
         <BomView editor={ed} design={design} />
+      ) : (
+        <SketchView editor={ed} design={design} />
       )}
 
       {popup?.kind === "product" &&
@@ -730,7 +733,6 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
         />
       )}
       {helpOpen && <ShortcutsModal onClose={closeHelp} />}
-      {sketchOpen && <SketchModal design={design} title={ed.room?.name ?? "Site sketch"} onClose={closeSketch} />}
       {ed.message && <div className="toast">{ed.message}</div>}
     </div>
   );
@@ -742,16 +744,16 @@ export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, 
   return rackFreeBelow(design, rackId, topU, lookup, bay);
 }
 
+const VIEW_PATH: Record<EditorView, string> = { sketch: "/sketch", map: "", bom: "/bom" };
+
 function TopBar({
   editor: ed,
   view,
-  onSketch,
   followId,
   onFollow,
 }: {
   editor: Editor;
-  view: "map" | "bom";
-  onSketch: () => void;
+  view: EditorView;
   followId: string | null;
   onFollow: (peerId: string) => void;
 }) {
@@ -760,26 +762,12 @@ function TopBar({
   const status = option.status;
   return (
     <header className="topbar">
-      <a className="icon-btn" title="Back to gallery" {...linkProps(ed.tree ? `/projects/${ed.tree.id}` : "/")}>
-        <Icon name="back" />
+      <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
+        <BrandMark size={24} />
       </a>
       <nav className="crumbs">
-        {ed.tree && (
-          <>
-            <a {...linkProps(`/projects/${ed.tree.id}`)} className="ellipsis">
-              {ed.tree.name}
-            </a>
-            <span className="faint">/</span>
-          </>
-        )}
-        <span className="muted ellipsis">{ed.room?.name ?? "…"}</span>
-        <span className="faint">/</span>
         {roomSummary && roomSummary.options.length > 1 ? (
-          <Select
-            inline
-            value={option.id}
-            onChange={(e) => navigate(`/options/${e.target.value}${view === "bom" ? "/bom" : ""}`)}
-          >
+          <Select inline value={option.id} onChange={(e) => navigate(`/options/${e.target.value}${VIEW_PATH[view]}`)}>
             {roomSummary.options.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
@@ -787,11 +775,14 @@ function TopBar({
             ))}
           </Select>
         ) : (
-          <strong>{option.name}</strong>
+          <strong className="ellipsis">{option.name}</strong>
         )}
       </nav>
       <div className="grow" />
       <div className="seg">
+        <a className={view === "sketch" ? "on" : ""} {...linkProps(`/options/${option.id}/sketch`)} title="The site sketch from the survey">
+          <Icon name="pencil" /> Site sketch
+        </a>
         <a className={view === "map" ? "on" : ""} {...linkProps(`/options/${option.id}`)}>
           <Icon name="flow" /> Flowmap
         </a>
@@ -799,9 +790,6 @@ function TopBar({
           <Icon name="bom" /> BOM
         </a>
       </div>
-      <button className="btn ghost" onClick={onSketch} title="See the site sketch from the survey">
-        <Icon name="pencil" /> Site sketch
-      </button>
       <div className="grow" />
       <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
       <LiveBadge status={ed.liveStatus} />
@@ -1197,36 +1185,34 @@ function RackDevicePicker({
   );
 }
 
-function SketchModal({ design, title, onClose }: { design: RoomDesign; title: string; onClose: () => void }) {
-  const svg = useMemo(() => sketchSvg(design, { width: 680, height: 440 }), [design]);
-  const ref = useRef<HTMLDivElement>(null);
-  useExitAnimation(ref);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+/** The Site sketch tab: the room's survey drawing, read-only, with a way into the survey editor. */
+function SketchView({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
+  const svg = useMemo(() => sketchSvg(design, { width: 960, height: 620 }), [design]);
+  const room = ed.room;
   return (
-    <div ref={ref} className="modal-scrim" onMouseDown={onClose}>
-      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="row mb-md">
-          <strong className="grow">{title} · site sketch</strong>
-          <button className="icon-btn" onClick={onClose} title="Close">
-            <Icon name="close" />
-          </button>
+    <div className="bom sketch-view">
+      <div className="bom-head">
+        <div className="grow">
+          <h1 className="text-h3">Site sketch</h1>
+          <div className="muted mt-xs">{room?.name ?? "Room"} · from the site survey</div>
         </div>
-        {design.sketch.shapes.length === 0 ? (
-          <div className="empty">No sketch was drawn for this room.</div>
-        ) : (
-          <div className="preview" dangerouslySetInnerHTML={{ __html: svg }} />
+        {room && (
+          <a className="btn" {...linkProps(`/rooms/${room.id}/survey`)} title="Open the survey for this room">
+            <Icon name="pencil" /> Open survey
+          </a>
         )}
-        <div className="legend">
-          {design.areas.map((a) => (
-            <span key={a.id}>
-              <Icon name="area" size="xs" /> {a.name} · {design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id).length} objects
-            </span>
-          ))}
-        </div>
+      </div>
+      {design.sketch.shapes.length === 0 ? (
+        <div className="empty mt-md">No sketch was drawn for this room.</div>
+      ) : (
+        <div className="preview sketch-preview mt-md" dangerouslySetInnerHTML={{ __html: svg }} />
+      )}
+      <div className="legend">
+        {design.areas.map((a) => (
+          <span key={a.id}>
+            <Icon name="area" size="xs" /> {a.name} · {design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === a.id).length} objects
+          </span>
+        ))}
       </div>
     </div>
   );

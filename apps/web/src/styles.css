@@ -136,6 +136,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 #root:has(> .shell) { display: flex; flex-direction: column; }
 .topbar { display: flex; align-items: center; gap: var(--gap-md); padding: 0 var(--inset-lg); background: var(--bg-surface); border-bottom: 1px solid var(--border-default); }
 .crumbs { display: flex; align-items: center; gap: var(--gap-sm); min-width: 0; }
+/* Editor top bar: the Rigg mark goes home to the dashboard. */
+.topbar-home { display: inline-grid; place-items: center; flex: none; width: var(--size-control-md); height: var(--size-control-md); border-radius: var(--radius-md); transition: background var(--motion-fast); }
+.topbar-home:hover { background: var(--bg-hover); }
+.topbar-home .brand-mark { border-radius: var(--radius-sm); }
 .crumbs a { color: var(--text-secondary); }
 .crumbs a:hover { color: var(--text-primary); }
 .seg { display: inline-flex; gap: 0; padding: 2px; border-radius: var(--radius-md); background: var(--bg-surface-subtle); }
@@ -484,6 +488,8 @@ span.bay-empty { cursor: default; }
 .modal { animation: rise-in var(--motion-normal) var(--ease-out); background: var(--bg-surface-raised); border-radius: var(--radius-xl); padding: var(--inset-xl); width: min(var(--size-modal-w), 92vw); max-height: 88vh; overflow: auto; box-shadow: var(--elevation-2); }
 .modal-head { display: flex; align-items: center; gap: var(--gap-sm); margin: calc(-1 * var(--inset-xs)) 0 var(--gap-md); }
 .preview { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); min-height: calc(var(--space-12) * 2); overflow: hidden; }
+.sketch-preview { max-width: calc(var(--space-12) * 12); }
+.sketch-preview svg { display: block; width: 100%; height: auto; }
 
 /* -------------------------------------------------------------- Gallery */
 .page { max-width: var(--size-page-w); margin: 0 auto; padding: var(--inset-2xl) var(--inset-xl); }
