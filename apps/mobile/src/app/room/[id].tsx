@@ -18,8 +18,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
-import { SketchCanvas, type Selection, type Tool } from "../../components/SketchCanvas";
-import { SyncBadge } from "../../components/SyncBadge";
+import { SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
+import { useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { lerpViewport, revealViewport } from "../../lib/reveal";
@@ -74,11 +74,11 @@ export default function RoomScreen() {
   const [drawTool, setDrawTool] = useState<ShapeKind>("rectangle");
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
-  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "object" | "area" | "areaEdit" | "edge" | "annotation">(null);
-  const [pendingShape, setPendingShape] = useState<Shape | null>(null);
+  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "object" | "areaEdit" | "edge" | "annotation">(null);
   const [edge, setEdge] = useState<{ shapeId: string; index: number } | null>(null);
   const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info"; id?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const syncStatus = useSyncStatus();
 
   // Start editing from the stored survey once it is available, and pick up a
   // newer survey pulled by sync while nothing has been edited here yet.
@@ -178,8 +178,17 @@ export default function RoomScreen() {
       apply(addShape(design, shape));
       return;
     }
-    setPendingShape(shape);
-    setSheet("area");
+    // Drop the outline straight in as an area with a default name ("Wall 2").
+    // Change its surface or name later from the Area button.
+    makeArea(addShape(design, shape), shape.id);
+  };
+
+  const makeArea = (d: typeof design, shapeId: string) => {
+    const { design: next, area } = addAreaForShape(d, shapeId, "wall", defaultAreaName(d, "wall"), () => newId("ar"));
+    apply(next);
+    setSelection({ kind: "shape", id: shapeId });
+    setTool("select");
+    showToast(`Added ${area.name}. Tap Area to rename it.`);
   };
 
   const onPlace = (w: Point) => {
@@ -201,16 +210,26 @@ export default function RoomScreen() {
     setTool("select");
   };
 
-  const actions: { icon: IconName; label: string; onPress: () => void; danger?: boolean; text?: string }[] = [];
+  const actions: { icon: IconName; label: string; onPress: () => void; danger?: boolean; active?: boolean; text?: string }[] = [];
   if (selection?.kind === "object") {
+    const locked = !!selectedObject?.locked;
     actions.push(
       { icon: "pencil", label: "Details", text: "Details", onPress: () => setSheet("object") },
+      {
+        icon: locked ? "lock" : "unlock",
+        label: locked ? "Unlock" : "Lock in place",
+        active: locked,
+        onPress: () => {
+          apply(updateObject(design, selection.id, { locked: !locked || undefined }));
+          showToast(locked ? "Unlocked: drag to move" : "Locked in place");
+        },
+      },
       { icon: "copy", label: "Duplicate", onPress: () => apply(duplicateObject(design, selection.id, () => newId("ob"))) },
       { icon: "trash", label: "Delete", danger: true, onPress: () => (apply(deleteObject(design, selection.id)), setSelection(null)) },
     );
   } else if (selection?.kind === "shape") {
     if (selectedArea) actions.push({ icon: "gear", label: "Area details", text: "Area", onPress: () => setSheet("areaEdit") });
-    else if (selectedShape?.kind !== "line") actions.push({ icon: "plus", label: "Make area", text: "Make area", onPress: () => (setPendingShape(selectedShape!), setSheet("area")) });
+    else if (selectedShape?.kind !== "line") actions.push({ icon: "plus", label: "Make area", text: "Make area", onPress: () => makeArea(design, selectedShape!.id) });
     actions.push({
       icon: "trash",
       label: "Delete",
@@ -255,8 +274,6 @@ export default function RoomScreen() {
           : `Drag to draw a ${drawTool}`
         : null;
 
-  // A just-drawn outline stays on the canvas while its area sheet is open.
-  const canvasDesign = pendingShape && !design.sketch.shapes.some((s) => s.id === pendingShape.id) ? addShape(design, pendingShape) : design;
   const shapeBox = (shape: Shape | undefined): Bounds | undefined => shape && shapeBounds(shape);
   const pointBox = (w: Point | undefined): Bounds | undefined => w && { minX: w.x, minY: w.y, maxX: w.x, maxY: w.y };
   // An object or marker is a point: this much room keeps its symbol, label and toolbar clear too.
@@ -264,13 +281,15 @@ export default function RoomScreen() {
   const objectPos = selectedObject?.placement.kind === "area" ? selectedObject.placement.position : undefined;
 
   const empty = design.sketch.shapes.length === 0 && tool === "select";
+  // How far a selected object's symbol reaches past its default 12 px size, so its toolbar clears it.
+  const reach = selection?.kind === "object" ? Math.max(0, objectRadiusPx(viewport.scale) * 1.6 - 19) : 0;
   const edgeShape = edge ? design.sketch.shapes.find((s) => s.id === edge.shapeId) : undefined;
   const editingNote = pendingNote?.id ? design.sketch.annotations.find((a) => a.id === pendingNote.id) : undefined;
 
   return (
     <View style={st.root}>
       <SketchCanvas
-        design={canvasDesign}
+        design={design}
         viewport={viewport}
         onViewport={setViewport}
         tool={tool}
@@ -299,7 +318,6 @@ export default function RoomScreen() {
         <CircleButton icon="back" label="Back" onPress={() => router.back()} />
         <View style={{ flex: 1, alignItems: "center", gap: 6 }} pointerEvents="box-none">
           <ContextPill icon="pencil" label={local.meta.name} />
-          <SyncBadge />
         </View>
         <CircleButton icon="more" label="Survey menu" onPress={() => setSheet("menu")} />
       </View>
@@ -319,20 +337,14 @@ export default function RoomScreen() {
         </Pressable>
       </View>
 
-      {submitted && (
-        <View style={[st.banner, { top: insets.top + 64 }]} pointerEvents="none">
-          <Text style={st.bannerText}>Submitted for review</Text>
-        </View>
-      )}
-
       {/* Object toolbar */}
       {anchor && actions.length > 0 && (
-        <View style={[st.actions, { left: Math.max(8, Math.min(width - 190, anchor.x - 80)), top: anchor.y < insets.top + 170 ? anchor.y + 30 : anchor.y - 62 }]}>
+        <View style={[st.actions, { left: Math.max(8, Math.min(width - 290, anchor.x - 135)), top: anchor.y - reach < insets.top + 180 ? anchor.y + reach + 30 : anchor.y - reach - 72 }]}>
           {actions.map((a, i) => (
             <View key={a.label} style={{ flexDirection: "row", alignItems: "center" }}>
               {a.danger && i > 0 && <View style={st.actionDivider} />}
               <Pressable onPress={a.onPress} style={st.action} accessibilityLabel={a.label}>
-                <Icon name={a.icon} size={16} color={a.danger ? colors.danger : colors.text} />
+                <Icon name={a.icon} size={20} color={a.danger ? colors.danger : a.active ? colors.brand : colors.text} />
                 {a.text && <Text style={st.actionText}>{a.text}</Text>}
               </Pressable>
             </View>
@@ -341,7 +353,7 @@ export default function RoomScreen() {
       )}
 
       {(hint || toast) && (
-        <View style={[st.hint, { bottom: insets.bottom + 96 }]} pointerEvents={toast ? "none" : "box-none"}>
+        <View style={[st.hint, { bottom: Math.max(insets.bottom, 12) + 72 }]} pointerEvents={toast ? "none" : "box-none"}>
           <Text style={st.hintText}>{toast ?? hint}</Text>
           {!toast && (tool === "place" || tool === "draw") && (
             <Pressable onPress={() => (setTool("select"), setPlacing(null))} accessibilityLabel="Cancel" style={{ paddingLeft: 10 }}>
@@ -352,7 +364,7 @@ export default function RoomScreen() {
       )}
 
       {/* Tool palette */}
-      <View style={[st.palette, { bottom: insets.bottom + 24 }]}>
+      <View style={[st.palette, { bottom: Math.max(insets.bottom, 12) }]}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
@@ -376,28 +388,6 @@ export default function RoomScreen() {
           setTool("place");
           setSelection(null);
           setSheet(null);
-        }}
-      />
-      <AreaSheet
-        visible={sheet === "area"}
-        defaultName={(k) => defaultAreaName(design, k)}
-        onTop={(y) => keepInView(shapeBox(pendingShape ?? undefined), y)}
-        onClose={() => {
-          // Keep the outline even if it isn't named as an area.
-          if (pendingShape && !design.sketch.shapes.some((s) => s.id === pendingShape.id)) apply(addShape(design, pendingShape));
-          setPendingShape(null);
-          setSheet(null);
-          setTool("select");
-        }}
-        onSave={({ kind, name, notes }: { kind: AreaKind; name: string; notes: string }) => {
-          if (!pendingShape) return;
-          const withShape = design.sketch.shapes.some((s) => s.id === pendingShape.id) ? design : addShape(design, pendingShape);
-          const { design: next, area } = addAreaForShape(withShape, pendingShape.id, kind, name, () => newId("ar"));
-          apply(updateArea(next, area.id, { notes }));
-          setSelection({ kind: "shape", id: pendingShape.id });
-          setPendingShape(null);
-          setSheet(null);
-          setTool("select");
         }}
       />
       <AreaSheet
@@ -462,6 +452,7 @@ export default function RoomScreen() {
       <MenuSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
+        status={[syncStatus, ...(submitted ? [{ label: "Submitted for review", tone: colors.brand }] : [])]}
         items={[
           ...(submitted
             ? []
@@ -516,8 +507,6 @@ const st = StyleSheet.create({
   undo: { position: "absolute", left: 16, backgroundColor: colors.surface, borderRadius: 22, width: 44, alignItems: "center", ...shadow },
   undoBtn: { width: 44, height: 42, alignItems: "center", justifyContent: "center" },
   undoDivider: { width: 22, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  banner: { position: "absolute", right: 16, backgroundColor: colors.brandSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-  bannerText: { color: colors.brand, fontSize: 12, fontWeight: "600" },
   empty: { position: "absolute", top: "38%", left: 40, right: 40, alignItems: "center" },
   emptyIcon: { width: 64, height: 64, borderRadius: 12, borderWidth: 1, borderStyle: "dashed", borderColor: colors.textFaint, alignItems: "center", justifyContent: "center", marginBottom: 16 },
   emptyTitle: { fontSize: 18, fontWeight: "600", color: colors.textMuted },
@@ -528,7 +517,7 @@ const st = StyleSheet.create({
   hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 },
   hintText: { color: "#fff", fontSize: 12, fontFamily: mono },
   actions: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.m, padding: 4, ...shadow },
-  action: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 40, height: 36, paddingHorizontal: 10, justifyContent: "center" },
-  actionText: { fontSize: 13, color: colors.text },
-  actionDivider: { width: StyleSheet.hairlineWidth, height: 20, backgroundColor: colors.border, marginHorizontal: 2 },
+  action: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 48, height: 48, paddingHorizontal: 12, justifyContent: "center" },
+  actionText: { fontSize: 15, color: colors.text },
+  actionDivider: { width: StyleSheet.hairlineWidth, height: 26, backgroundColor: colors.border, marginHorizontal: 2 },
 });

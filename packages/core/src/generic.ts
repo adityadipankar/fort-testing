@@ -1,4 +1,5 @@
 import { Product, type PortDirection, type PortSpec, type ProductCategory, type ProductInput, type SignalType } from "./model";
+import { LIBRARY_PRODUCTS } from "./library";
 import { SAMPLE_PRODUCTS } from "./sample";
 
 /**
@@ -411,7 +412,12 @@ function cables(c: CableDef): ProductInput[] {
 
 export const GENERIC_PRODUCTS: Product[] = [...DEVICE_DEFS.map(device), ...CABLE_DEFS.flatMap(cables)].map((p) => Product.parse(p));
 
-/** Everything the app ships with: the demo's branded samples plus the generic library. */
+/**
+ * Everything the app ships with: the demo's branded samples, the generic
+ * library and the starter library of real products from leading brands.
+ */
 export function builtInCatalog(): Product[] {
-  return [...SAMPLE_PRODUCTS, ...GENERIC_PRODUCTS];
+  // Demo designs point at the sample ids, so a sample wins over a library entry with the same SKU.
+  const sampleSkus = new Set(SAMPLE_PRODUCTS.map((p) => p.sku));
+  return [...SAMPLE_PRODUCTS, ...GENERIC_PRODUCTS, ...LIBRARY_PRODUCTS.filter((p) => !sampleSkus.has(p.sku))];
 }

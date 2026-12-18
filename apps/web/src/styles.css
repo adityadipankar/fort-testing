@@ -189,6 +189,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .area { position: absolute; border: 1.5px dashed var(--map-area-border); border-radius: var(--radius-lg); padding: var(--inset-md); background: color-mix(in srgb, var(--map-area-fill) 60%, transparent); }
 .area-label { display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-row-sm); margin-left: calc(-1 * var(--inset-xs)); padding: 0 var(--inset-xs); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); font-weight: var(--weight-medium); cursor: grab; border-radius: var(--radius-sm); }
 .area-label:hover { background: var(--overlay-hover); color: var(--text-primary); }
+.map-name { min-width: 0; }
+.map-name-input { min-width: 0; max-width: 100%; height: var(--size-row-sm); margin: 0; padding: 0 var(--inset-xs); font: inherit; color: var(--text-primary); background: var(--bg-surface-raised); border: 1px solid var(--border-focus); border-radius: var(--radius-sm); outline: none; box-shadow: 0 0 0 2px var(--bg-info-subtle); cursor: text; }
 .area-empty { position: absolute; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); }
 .area.drop { border-color: var(--border-selected); background: color-mix(in srgb, var(--bg-selected) 70%, transparent); }
 .area.sel { border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus); }
@@ -429,6 +431,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .product-btn:hover:not(:disabled) { border-color: var(--line-subtle); box-shadow: var(--elevation-control); }
 .product-btn:disabled { cursor: default; }
 .product-btn .sku { font-family: var(--font-mono); font-weight: var(--weight-semibold); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); }
+.spec-source { color: var(--text-link); text-decoration: underline; }
 .comment-add { display: flex; align-items: center; gap: var(--gap-sm); margin-top: var(--gap-sm); }
 
 /* ---------------------------------------------------------------- Login, team page, account menu */

@@ -28,6 +28,8 @@ export interface CanvasActions {
   addPort: (objectId: string, direction: "in" | "out", at: Anchor) => void;
   freeSlot: (rackId: string, topU: number, at: Anchor) => void;
   addObject: (areaId: string, at: Anchor) => void;
+  /** Rename an area or object in place (double-click its name on the map). */
+  rename: (kind: "area" | "object", id: string, name: string) => void;
 }
 
 interface Props extends CanvasActions {
@@ -461,9 +463,9 @@ export function Canvas(p: Props) {
               style={{ left: pos.x, top: pos.y, width: w, height: h }}
               onClick={(e) => (e.stopPropagation(), p.select({ kind: "area", id: a.id }))}
             >
-              <span className="area-label" title="Drag to move this area">
+              <span className="area-label" title={readOnly ? undefined : "Drag to move · double-click to rename"}>
                 <Icon name="area" size="xs" />
-                {a.label}
+                <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
                 {a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? <span className="faint">· {a.kind}</span> : null}
               </span>
               {a.objects.length === 0 && <div className="area-empty" style={{ left: PAD, top: HEAD }}>No objects here yet.</div>}
@@ -638,7 +640,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
     >
       <div className="card-head">
         <TypeBadge objectType={object.objectType} />
-        <span className="ellipsis">{object.name}</span>
+        <EditableName value={object.name} readOnly={c.readOnly} className="ellipsis" onRename={(name) => c.actions.rename("object", object.id, name)} />
         {comments > 0 && (
           <span className="chip warn" title={`${comments} open comment${comments > 1 ? "s" : ""}`}>
             <Icon name="comment" size="xs" /> {comments}
@@ -649,6 +651,60 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
       <ProductBlock object={object} c={c} />
       <Ports object={object} c={c} />
     </div>
+  );
+}
+
+/**
+ * A name on the map that turns into a text box on double-click.
+ * Enter or clicking away saves; Escape (or an empty name) keeps the old one.
+ */
+function EditableName({ value, readOnly, className, onRename }: { value: string; readOnly: boolean; className?: string; onRename: (name: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const done = useRef(false);
+  if (draft === null) {
+    return (
+      <span
+        className={`map-name ${className ?? ""}`}
+        onDoubleClick={
+          readOnly
+            ? undefined
+            : (e) => {
+                e.stopPropagation();
+                done.current = false;
+                setDraft(value);
+              }
+        }
+      >
+        {value}
+      </span>
+    );
+  }
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const name = draft.trim();
+    if (save && name && name !== value) onRename(name);
+    setDraft(null);
+  };
+  return (
+    <input
+      className="map-name-input"
+      aria-label="Name"
+      autoFocus
+      value={draft}
+      size={Math.max(draft.length, 4)}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => finish(true)}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") finish(true);
+        if (e.key === "Escape") finish(false);
+      }}
+    />
   );
 }
 
