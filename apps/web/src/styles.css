@@ -139,7 +139,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 /* Editor top bar: the Rigg mark goes home to the dashboard. */
 .topbar-home { display: inline-grid; place-items: center; flex: none; width: var(--size-control-md); height: var(--size-control-md); border-radius: var(--radius-md); transition: background var(--motion-fast); }
 .topbar-home:hover { background: var(--bg-hover); }
-.topbar-home .brand-mark { border-radius: var(--radius-sm); }
 .crumbs a { color: var(--text-secondary); }
 .crumbs a:hover { color: var(--text-primary); }
 .seg { display: inline-flex; gap: 0; padding: 2px; border-radius: var(--radius-md); background: var(--bg-surface-subtle); }
@@ -727,6 +726,8 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .brand-mark { flex: none; display: block; }
 .brand-mark-tile { fill: var(--logo-tile); }
 .brand-mark-lines { fill: var(--logo-lines); }
+.brand-mark.neutral .brand-mark-tile { fill: transparent; }
+.brand-mark.neutral .brand-mark-lines { fill: var(--text-primary); }
 
 
 .page-narrow { max-width: var(--size-page-w); margin: 0 auto; padding: var(--inset-2xl) var(--inset-xl); }

@@ -763,7 +763,7 @@ function TopBar({
   return (
     <header className="topbar">
       <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
-        <BrandMark size={24} />
+        <BrandMark size={24} neutral />
       </a>
       <nav className="crumbs">
         {roomSummary && roomSummary.options.length > 1 ? (
