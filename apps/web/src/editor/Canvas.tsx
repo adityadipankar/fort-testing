@@ -100,11 +100,13 @@ export interface PinProps {
 /** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted; comment: a click drops a pin. */
 export type Tool = "select" | "hand" | "connect" | "comment";
 export type Point = { x: number; y: number };
-/** My cursor chat: typing (an input) until done, then shown a few seconds and faded. */
+/** My cursor chat: an input until done (Enter, Esc, click away); fades out when I go idle. */
 export interface MyChat {
   at: Point;
   text: string;
   done: boolean;
+  /** Fading out (no typing or mouse movement for a moment); activity brings it back. */
+  fading: boolean;
   onText: (text: string) => void;
   onDone: () => void;
 }
@@ -971,8 +973,8 @@ export function Canvas(p: Props) {
                     <path d="M1 1 L14 6.5 L8 8 L6.5 14 Z" />
                   </svg>
                   {q.chat ? (
-                    // Cursor chat: shown while they type, then fades out a few seconds after they finish.
-                    <span key={q.chat.done ? "done" : "typing"} className={`peer-chat${q.chat.done ? " done" : ""}`} title={q.user.name}>
+                    // Cursor chat: done = they've gone idle and it's fading; they send null once it's gone.
+                    <span className={`peer-chat${q.chat.done ? " fading" : ""}`} title={q.user.name}>
                       {q.chat.text || "…"}
                     </span>
                   ) : (
@@ -984,11 +986,11 @@ export function Canvas(p: Props) {
         {!snapshot && p.chat && (
           <div className="peer-cursor my-chat" style={{ left: p.chat.at.x, top: p.chat.at.y, transform: `scale(${1 / view.z})` }} onMouseDown={(e) => e.stopPropagation()}>
             {p.chat.done ? (
-              <span key="done" className="peer-chat done">
+              <span key="done" className={`peer-chat${p.chat.fading ? " fading" : ""}`}>
                 {p.chat.text}
               </span>
             ) : (
-              <span className="peer-chat typing">
+              <span className={`peer-chat typing${p.chat.fading ? " fading" : ""}`}>
                 <input
                   autoFocus
                   aria-label="Say something to everyone on this map"

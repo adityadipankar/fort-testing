@@ -78,8 +78,10 @@ export const STATUS_LABEL: Record<OptionStatus, string> = { mapping: "Mapping", 
 const SAVE_LABEL: Record<SaveState, string> = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Offline, will retry", error: "Couldn't save" };
 const RACK_PRODUCT = "prd_midatl_ptrk1426";
 
-/** How long a finished cursor chat message stays before it has faded (matches the CSS fade). */
+/** Cursor chat: gone this long after the last keystroke or mouse move. */
 const CHAT_SHOW_MS = 5000;
+/** Cursor chat: starts fading this long after the last keystroke or mouse move (the CSS fade covers the rest). */
+const CHAT_IDLE_MS = 1000;
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 /** What ⌘C copied on the map, kept for the tab's lifetime so it pastes into other flowmaps too. */
@@ -153,48 +155,76 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
     },
     [share],
   );
+  // Cursor chat (Figma-style): / opens a bubble where the pointer is. What's typed shows to
+  // everyone live. It stays while I type or move the mouse; 1 s after I stop it starts to fade
+  // and is gone 5 s after my last keystroke or mouse move. Any keystroke or mouse move before
+  // then brings it back to full opacity and starts the loop again. Enter, Esc or clicking away
+  // only stops the typing. Peers see `done: true` as "fading".
+  type ChatState = { at: Point; text: string; done: boolean; fading: boolean };
+  const [chat, setChat] = useState<ChatState | null>(null);
+  const chatRef = useRef<ChatState | null>(null);
+  const chatTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const putChat = useCallback(
+    (next: ChatState | null) => {
+      chatRef.current = next;
+      setChat(next);
+      share({ chat: next && { text: next.text, done: next.fading } });
+    },
+    [share],
+  );
+  const closeChat = useCallback(() => {
+    if (chatTimer.current) clearTimeout(chatTimer.current);
+    chatTimer.current = null;
+    if (chatRef.current) putChat(null);
+  }, [putChat]);
+  /** Restart the idle countdown: start fading after CHAT_IDLE_MS, gone CHAT_SHOW_MS after the last activity. */
+  const armChat = useCallback(() => {
+    if (chatTimer.current) clearTimeout(chatTimer.current);
+    chatTimer.current = setTimeout(() => {
+      const c = chatRef.current;
+      if (!c) return;
+      putChat({ ...c, fading: true });
+      chatTimer.current = setTimeout(closeChat, CHAT_SHOW_MS - CHAT_IDLE_MS);
+    }, CHAT_IDLE_MS);
+  }, [putChat, closeChat]);
+  /** A keystroke or mouse move while the bubble is up keeps it at full opacity. */
+  const chatActivity = useCallback(() => {
+    const c = chatRef.current;
+    if (!c) return;
+    if (c.fading) putChat({ ...c, fading: false });
+    armChat();
+  }, [putChat, armChat]);
+  const openChat = useCallback(() => {
+    const at = pointer.current ?? (viewArea.current ? { x: viewArea.current.x, y: viewArea.current.y } : { x: 0, y: 0 });
+    share({ cursor: at });
+    putChat({ at, text: "", done: false, fading: false });
+    armChat();
+  }, [share, putChat, armChat]);
+  const typeChat = useCallback(
+    (text: string) => {
+      const c = chatRef.current;
+      if (!c) return;
+      putChat({ ...c, text, fading: false });
+      armChat();
+    },
+    [putChat, armChat],
+  );
+  const endChat = useCallback(() => {
+    const c = chatRef.current;
+    if (!c || c.done) return;
+    if (!c.text.trim()) return closeChat();
+    putChat({ ...c, done: true });
+  }, [putChat, closeChat]);
+  useEffect(() => () => void (chatTimer.current && clearTimeout(chatTimer.current)), []);
   const sharePointer = useCallback(
     (cursor: Point | null) => {
       if (cursor) pointer.current = cursor;
       share({ cursor });
+      if (cursor) chatActivity();
     },
-    [share],
+    [share, chatActivity],
   );
 
-  // Cursor chat (Figma-style): / opens a bubble where the pointer is. What's typed shows to
-  // everyone live; once finished (Enter, Esc or clicking away) it stays 5 seconds, then fades.
-  const [chat, setChat] = useState<{ at: Point; text: string; done: boolean } | null>(null);
-  const chatTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const openChat = useCallback(() => {
-    if (chatTimer.current) clearTimeout(chatTimer.current);
-    const at = pointer.current ?? (viewArea.current ? { x: viewArea.current.x, y: viewArea.current.y } : { x: 0, y: 0 });
-    setChat({ at, text: "", done: false });
-    share({ cursor: at, chat: { text: "", done: false } });
-  }, [share]);
-  const typeChat = useCallback(
-    (text: string) => {
-      setChat((c) => (c ? { ...c, text } : c));
-      share({ chat: { text, done: false } });
-    },
-    [share],
-  );
-  const endChat = useCallback(() => {
-    setChat((c) => {
-      if (!c || c.done) return c;
-      if (!c.text.trim()) {
-        share({ chat: null });
-        return null;
-      }
-      share({ chat: { text: c.text, done: true } });
-      if (chatTimer.current) clearTimeout(chatTimer.current);
-      chatTimer.current = setTimeout(() => {
-        setChat(null);
-        share({ chat: null });
-      }, CHAT_SHOW_MS);
-      return { ...c, done: true };
-    });
-  }, [share]);
-  useEffect(() => () => void (chatTimer.current && clearTimeout(chatTimer.current)), []);
   const myChat: MyChat | null = chat && { ...chat, onText: typeChat, onDone: endChat };
   const selKey = liveSelection ? `${liveSelection.kind}:${liveSelection.id}` : "";
   useEffect(() => {

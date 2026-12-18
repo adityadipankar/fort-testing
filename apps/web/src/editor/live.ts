@@ -11,7 +11,7 @@ export interface Peer {
   selection: { kind: string; id: string } | null;
   /** The part of the map on their screen (map coordinates: centre and size), for following them. */
   view: { x: number; y: number; w: number; h: number } | null;
-  /** Cursor chat: what they're saying (30 characters at most); done once they've finished typing. */
+  /** Cursor chat: what they're saying (30 characters at most); done = they've gone idle and it's fading out. */
   chat: { text: string; done: boolean } | null;
 }
 
