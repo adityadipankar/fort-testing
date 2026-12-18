@@ -75,6 +75,7 @@ import {
   setProjectCover,
   saveDesign,
   listMyFiles,
+  searchTeam,
   markOpened,
   setStarred,
   type Db,
@@ -575,6 +576,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   // The signed-in person's dashboard: files they opened lately, and what they starred.
   app.get("/me/files", async (c) => c.json(await listMyFiles(db, c.var.session.user.id, c.var.session.team.id)));
+  // Dashboard search across the team's projects, surveys, flowmaps and what's drawn in them.
+  app.get("/search", async (c) => {
+    const q = c.req.query("q") ?? "";
+    const limit = Math.min(Math.max(Number(c.req.query("limit")) || 8, 1), 500);
+    return c.json(await searchTeam(db, c.var.session.team.id, q, await listProducts(db), limit));
+  });
   // "survey" marks are kept by room id. The team checks above cover every one of these paths.
   const marks = [
     ["projects", "project"],

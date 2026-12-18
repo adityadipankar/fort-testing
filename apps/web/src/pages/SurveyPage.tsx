@@ -24,7 +24,7 @@ import {
 import { surveyReportHtml } from "@signal/report";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, newId } from "../api";
-import { linkProps } from "../router";
+import { linkProps, useLocation } from "../router";
 import { SurveyCanvas, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
 import { SurveyPanel } from "../survey/SurveyPanel";
 import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
@@ -100,6 +100,20 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     setSelection(s);
     setPendingNote(null);
   }, []);
+
+  // A search result links here with ?select=object:ID or area:ID: select it once the survey loads.
+  const linked = useLocation().query.get("select");
+  const linkedDone = useRef<string | null>(null);
+  useEffect(() => {
+    if (!design || !linked || linkedDone.current === linked) return;
+    linkedDone.current = linked;
+    const at = linked.indexOf(":");
+    const kind = linked.slice(0, at);
+    const id = linked.slice(at + 1);
+    if (kind === "object" && design.objects.some((o) => o.id === id)) select({ kind: "object", id });
+    const shapeId = kind === "area" ? design.areas.find((a) => a.id === id)?.shapeId : undefined;
+    if (shapeId && design.sketch.shapes.some((x) => x.id === shapeId)) select({ kind: "shape", id: shapeId });
+  }, [design, linked, select]);
 
   const chooseTool = (t: SurveyTool) => {
     setTool(t);

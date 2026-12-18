@@ -47,5 +47,6 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/options/:id/sketch", path))) return <OptionPage optionId={m.id!} view="sketch" />;
   if (path === "/projects") return <HomePage view="projects" />;
   if (path === "/favorites") return <HomePage view="favorites" />;
+  if (path === "/search") return <HomePage view="search" />;
   return <HomePage view="recent" />;
 }

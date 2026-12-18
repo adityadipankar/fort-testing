@@ -1,5 +1,5 @@
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { Invite, ItemKind, MyFiles, Option, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
+import type { Invite, ItemKind, MyFiles, Option, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -93,6 +93,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     removeMember: (userId: string) => call<{ ok: true }>("DELETE", `/team/members/${userId}`),
     // Dashboard: what this person opened lately and starred
     myFiles: () => call<MyFiles>("GET", "/me/files"),
+    /** Projects, surveys, flowmaps and what's drawn in them, best match first. */
+    search: (q: string, limit = 8) => call<SearchResults>("GET", `/search?q=${encodeURIComponent(q)}&limit=${limit}`),
     /** Note that the person opened a project, survey (room id) or flowmap. */
     opened: (kind: ItemKind, id: string) => call<{ ok: true }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/opened`, {}),
     star: (kind: ItemKind, id: string, starred: boolean) =>
