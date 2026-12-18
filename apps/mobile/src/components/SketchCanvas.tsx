@@ -9,6 +9,7 @@ import {
   nearShapeOutline,
   normaliseRect,
   pointInShape,
+  pointOnFixture,
   shapeBounds,
   shapeEdges,
   shapeVertices,
@@ -110,7 +111,10 @@ export function SketchCanvas(p: SketchCanvasProps) {
     const objectHit = Math.max(HIT, objectRadiusPx(view.scale) + 6);
     for (const o of [...d.objects].reverse())
       if (o.placement.kind === "area" && o.placement.position && near(o.placement.position, objectHit)) return { kind: "object", id: o.id };
-    for (const f of d.sketch.fixtures) if (near(f.position)) return { kind: "fixture", id: f.id };
+    // The whole door (leaf and swing) or window is clickable, not just its anchor point.
+    for (const f of d.sketch.fixtures)
+      if (near(f.position) || pointOnFixture(pt, toScreen(f.position, view), f.rotationDeg, f.kind, Math.max(14, (f.widthMm ?? 900) * view.scale), 14))
+        return { kind: "fixture", id: f.id };
     for (const a of d.sketch.annotations) if (near(a.position)) return { kind: "annotation", id: a.id };
     const w = toWorld(pt, view);
     const tol = 12 / view.scale;

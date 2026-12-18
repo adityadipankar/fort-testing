@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  pointOnFixture,
   angleAt,
   edgeLength,
   fitViewport,
@@ -60,5 +61,25 @@ describe("geometry", () => {
     expect(snapOrthogonal({ x: 0, y: 0 }, { x: 50, y: 1000 }).point).toEqual({ x: 0, y: 1000 });
     expect(snapOrthogonal({ x: 0, y: 0 }, { x: 1000, y: 1000 }).snapped).toBe(false);
     expect(angleAt({ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 })).toBeCloseTo(90);
+  });
+});
+
+describe("pointOnFixture", () => {
+  const c = { x: 100, y: 100 };
+  it("hits a door anywhere on its leaf or swing, not beside it", () => {
+    expect(pointOnFixture({ x: 140, y: 101 }, c, 0, "door", 50, 6)).toBe(true); // leaf
+    expect(pointOnFixture({ x: 120, y: 120 }, c, 0, "door", 50, 6)).toBe(true); // swing
+    expect(pointOnFixture({ x: 120, y: 80 }, c, 0, "door", 50, 6)).toBe(false); // behind the wall
+    expect(pointOnFixture({ x: 180, y: 100 }, c, 0, "door", 50, 6)).toBe(false);
+  });
+  it("follows rotation", () => {
+    // Rotated 90° clockwise, the leaf points down the screen.
+    expect(pointOnFixture({ x: 101, y: 140 }, c, 90, "door", 50, 6)).toBe(true);
+    expect(pointOnFixture({ x: 140, y: 101 }, c, 90, "door", 50, 6)).toBe(false);
+  });
+  it("hits a window along its whole length", () => {
+    expect(pointOnFixture({ x: 70, y: 103 }, c, 0, "window", 70, 6)).toBe(true);
+    expect(pointOnFixture({ x: 100, y: 120 }, c, 0, "window", 70, 6)).toBe(false);
+    expect(pointOnFixture({ x: 103, y: 70 }, c, 90, "window", 70, 6)).toBe(true);
   });
 });
