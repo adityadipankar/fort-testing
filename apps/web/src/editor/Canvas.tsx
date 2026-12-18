@@ -4,6 +4,7 @@ import {
   candidatePorts,
   connectionsAt,
   freeRuns,
+  rackSpanFree,
   rackUsage,
   type DeviceObject,
   type LayoutBox,
@@ -30,6 +31,8 @@ export interface CanvasActions {
   addProduct: (objectId: string, at: Anchor) => void;
   addPort: (objectId: string, direction: "in" | "out", at: Anchor) => void;
   freeSlot: (rackId: string, topU: number, at: Anchor) => void;
+  /** Move a rack-mounted device so its top sits at `topU` of `rackId` (dragged on the map). */
+  moveRackDevice?: (objectId: string, rackId: string, topU: number) => void;
   addObject: (areaId: string, at: Anchor) => void;
   /** Rename an area or object in place (double-click its name on the map). */
   rename: (kind: "area" | "object", id: string, name: string) => void;
@@ -128,7 +131,9 @@ export function Canvas(p: Props) {
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [points, setPoints] = useState<Record<string, PortPoint>>({});
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const drag = useRef<{ mode: "pan" | "item" | "wire"; kind?: string; id?: string; x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
+  const drag = useRef<{ mode: "pan" | "item" | "wire"; kind?: string; id?: string; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number } | null>(null);
+  // While a rack device is dragged: the span it would land on, in its rack's slot column (unscaled px).
+  const [rackDrop, setRackDrop] = useState<RackDrop | null>(null);
   const [dragging, setDragging] = useState<{ kind: string; id: string; dx: number; dy: number } | null>(null);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const suppressClick = useRef(false);
@@ -263,6 +268,12 @@ export function Canvas(p: Props) {
       // No text selection or native drag-and-drop: either would swallow the mouse moves.
       e.preventDefault();
       drag.current = { mode: "item", kind, id, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+      if (kind === "rackdev") {
+        // Remember which of the device's units was grabbed, so it moves by the unit under the pointer.
+        const o = design.objects.find((x) => x.id === id);
+        const hit = rackUnitAt(e.clientX, e.clientY);
+        if (o?.placement.kind === "rack" && hit) drag.current.grab = o.placement.startU + heightOf(o) - 1 - hit.u;
+      }
     } else {
       drag.current = { mode: "pan", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
     }
@@ -280,7 +291,33 @@ export function Canvas(p: Props) {
     if (!d.moved) return;
     if (d.mode === "pan") setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
     else setDragging({ kind: d.kind!, id: d.id!, dx: (e.clientX - d.x) / view.z, dy: (e.clientY - d.y) / view.z });
+    if (d.mode === "item" && d.kind === "rackdev") setRackDrop(rackDropAt(d.id!, e.clientX, e.clientY, d.grab ?? 0));
   };
+  const heightOf = (o: DeviceObject) => (o.productId ? lookup(o.productId)?.rackUnits : undefined) ?? 1;
+  // Where a dragged rack device would land: the rack under the pointer, the unit under it, and whether it fits there.
+  function rackDropAt(objectId: string, x: number, y: number, grab: number): RackDrop | null {
+    const o = design.objects.find((q) => q.id === objectId);
+    const hit = rackUnitAt(x, y);
+    if (!o || !hit) return null;
+    const rack = design.racks.find((r) => r.id === hit.rackId);
+    if (!rack) return null;
+    const h = heightOf(o);
+    const topU = Math.min(rack.sizeU, Math.max(h, hit.u + grab));
+    const cells = hit.rackEl.querySelectorAll<HTMLElement>("[data-rack-u]");
+    const cell = (u: number) => [...cells].find((c) => Number(c.dataset.rackU) === u);
+    const a = cell(topU)?.getBoundingClientRect();
+    const b = cell(topU - h + 1)?.getBoundingClientRect();
+    const col = hit.rackEl.querySelector(".rack-slots")?.getBoundingClientRect();
+    if (!a || !b || !col) return null;
+    return {
+      objectId,
+      rackId: rack.id,
+      topU,
+      valid: rackSpanFree(design, rack.id, topU, h, lookup, objectId),
+      top: (a.top - col.top) / view.z,
+      height: (b.bottom - a.top) / view.z,
+    };
+  }
   const onUp = (e: MouseEvent) => {
     const d = drag.current;
     drag.current = null;
@@ -298,6 +335,7 @@ export function Canvas(p: Props) {
     }
     if (d.mode === "item" && d.moved && dragging) commitDrag(dragging);
     setDragging(null);
+    setRackDrop(null);
     if (d.mode === "pan" && !d.moved && !(e.target as Element | null)?.closest?.("[data-hit]")) p.select(null);
   };
 
@@ -535,6 +573,10 @@ export function Canvas(p: Props) {
   })();
 
   function commitDrag(d: { kind: string; id: string; dx: number; dy: number }) {
+    if (d.kind === "rackdev") {
+      if (rackDrop?.valid && rackDrop.objectId === d.id) p.moveRackDevice?.(d.id, rackDrop.rackId, rackDrop.topU);
+      return;
+    }
     const round = (pt: Point) => ({ x: Math.round(pt.x), y: Math.round(pt.y) });
     const L = design.layout ?? {};
     // Canvas position (as drawn) -> stored position.
@@ -571,7 +613,16 @@ export function Canvas(p: Props) {
   }, [design.comments]);
 
   const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
-  const cardProps = { design, lookup, connected, selection, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, wire: wireProps };
+  const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
+  const cardProps = { design, lookup, connected, selection, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop, wire: wireProps };
+
+  // Area names stay the same size on screen at every zoom, like frame names
+  // in Figma: the label is scaled back by the inverse of the canvas zoom.
+  // It is capped at the area's on-screen width (less the inset) and the
+  // name truncates, so a zoomed-out map doesn't stack labels on each other.
+  // Thumbnails (snapshot) scale with the drawing.
+  const labelStyle = (areaW: number) =>
+    snapshot ? undefined : { transform: `scale(${1 / view.z}) translateY(-50%)`, maxWidth: Math.max(0, (areaW - 2 * inset.md) * view.z) };
 
   return (
     <div
@@ -610,7 +661,7 @@ export function Canvas(p: Props) {
               style={{ left: pos.x, top: pos.y, width: w, height: h }}
               onClick={(e) => (e.stopPropagation(), p.select({ kind: "area", id: a.id }))}
             >
-              <span className="area-label" title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
+              <span className="area-label" style={labelStyle(w)} title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
                 <Icon name="area" size="xs" />
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
               </span>
@@ -675,6 +726,9 @@ interface CardProps {
   issueIds: Set<string>;
   commentCount: Map<string, number>;
   wire: WireProps;
+  /** The rack device being dragged and how far (unscaled px). */
+  rackDrag?: { id: string; dy: number } | null;
+  rackDrop?: RackDrop | null;
 }
 
 interface WireProps {
@@ -693,6 +747,35 @@ function wireState(w: WireProps, k: string): string {
   const t = w.targets.get(k);
   if (!t) return "wire-off";
   return `wire-target ${t.match ? "" : "mismatch"} ${w.hover === k ? "wire-hover" : ""}`;
+}
+
+interface RackDrop {
+  objectId: string;
+  rackId: string;
+  topU: number;
+  valid: boolean;
+  /** Where the landing span sits in the rack's slot column (unscaled px). */
+  top: number;
+  height: number;
+}
+
+/** The rack and unit under a screen point (the nearest end unit when the pointer is above or below the slots). */
+function rackUnitAt(x: number, y: number): { rackEl: HTMLElement; rackId: string; u: number } | null {
+  const rackEl = document
+    .elementsFromPoint(x, y)
+    .map((el) => (el as HTMLElement).closest?.<HTMLElement>(".rack[data-id]"))
+    .find((el): el is HTMLElement => !!el);
+  if (!rackEl) return null;
+  const cells = [...rackEl.querySelectorAll<HTMLElement>("[data-rack-u]")];
+  if (cells.length === 0) return null;
+  let best = cells[0]!;
+  for (const c of cells) {
+    const r = c.getBoundingClientRect();
+    if (y >= r.top && y < r.bottom) return { rackEl, rackId: rackEl.dataset.id!, u: Number(c.dataset.rackU) };
+    if (y >= r.bottom) best = c;
+  }
+  if (y < cells[0]!.getBoundingClientRect().top) best = cells[0]!;
+  return { rackEl, rackId: rackEl.dataset.id!, u: Number(best.dataset.rackU) };
 }
 
 function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; side: "l" | "r"; c: CardProps }) {
@@ -929,7 +1012,7 @@ function RackBand({ top, count }: { top: number; count: number }) {
   return (
     <div className="rack-band" aria-hidden>
       {Array.from({ length: count }, (_, i) => (
-        <span key={i} className="rack-u">
+        <span key={i} className="rack-u" data-rack-u={top - i}>
           {top - i}
         </span>
       ))}
@@ -953,14 +1036,17 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
       const prod = obj.productId ? c.lookup(obj.productId) : undefined;
       const h = Math.min(prod?.rackUnits ?? 1, u);
       const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
+      const lifted = c.rackDrag?.id === obj.id;
       track.push({ u, size: h, free: false });
       rows.push(
         <div key={u} className="rack-row" style={{ minHeight: U * h }}>
           <RackBand top={u} count={h} />
           <div className="rack-slot">
             <div
-              className={`rack-dev ${devSel ? "sel" : ""}`}
+              className={`rack-dev ${devSel ? "sel" : ""} ${lifted ? "lifted" : ""}`}
               data-id={obj.id}
+              data-drag={`rackdev|${obj.id}`}
+              style={lifted ? { transform: `translateY(${c.rackDrag!.dy}px)` } : undefined}
               data-hit
               onClick={(e) => {
                 e.stopPropagation();
@@ -1019,6 +1105,23 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
             {Array.from({ length: size - 1 }, (_, i) => (
               <i key={i} className="u-line" style={{ top: U * (i + 1) }} />
             ))}
+            {!c.readOnly &&
+              Array.from({ length: size }, (_, i) => (
+                <button
+                  key={`add${i}`}
+                  className="u-add"
+                  data-u-add={top - i}
+                  data-hit
+                  aria-label={`Add a device at U${top - i}`}
+                  style={{ top: U * i, height: U }}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top - i, at(e)))}
+                >
+                  <span className="hint">
+                    <Icon name="plus" size="3xs" />U{top - i}
+                  </span>
+                </button>
+              ))}
             {c.readOnly ? (
               <span className="free-chip static">{size}U free</span>
             ) : (
@@ -1058,7 +1161,12 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
         </div>
       </div>
       <div className="rack-body">
-        <div className="rack-slots">{rows}</div>
+        <div className="rack-slots">
+          {rows}
+          {c.rackDrop?.rackId === rack.id && (
+            <div className={`rack-drop ${c.rackDrop.valid ? "" : "bad"}`} style={{ top: c.rackDrop.top, height: c.rackDrop.height }} />
+          )}
+        </div>
       </div>
     </div>
   );

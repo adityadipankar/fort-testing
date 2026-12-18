@@ -199,6 +199,8 @@ export const size = {
   "control-sm": 24,
   "control-md": 28,
   "control-lg": 40,
+  /** Bottom tool dock buttons (benchmark: Figma and Rayon toolbars, 24px icons). */
+  "dock-btn": 36,
   "row-sm": 20,
   "row-md": 28,
   "row-lg": 32,

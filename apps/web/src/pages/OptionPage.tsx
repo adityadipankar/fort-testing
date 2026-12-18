@@ -20,6 +20,7 @@ import {
   removeRack,
   removeArea,
   moveObjectToArea,
+  moveRackDevice,
   updateArea,
   updateObject,
   type OptionStatus,
@@ -233,6 +234,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               addProduct={(objectId, at) => !readOnly && setPopup({ kind: "product", objectId, at })}
               addPort={(objectId, direction, at) => !readOnly && setPopup({ kind: "addPort", objectId, direction, at })}
               freeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+              moveRackDevice={(objectId, rackId, topU) => !readOnly && apply(moveRackDevice(design, objectId, rackId, topU, lookup))}
               addObject={openAddObject}
               rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
               tool={readOnly && tool === "connect" ? "select" : tool}
@@ -260,24 +262,30 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               onOutletMenu={(context, at) => setPopup({ kind: "outlets", context, at })}
               onAddArea={(at) => setPopup({ kind: "addArea", at })}
               onAddRack={addRackNow}
+              onReopen={() => void ed.setStatus("bom_review")}
             />
             <div className="toolbar zoombar">
-              <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo || readOnly} onClick={ed.undo}>
-                <Icon name="undo" />
-              </button>
-              <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo || readOnly} onClick={ed.redo}>
-                <Icon name="redo" />
-              </button>
-              <span className="sep" />
+              {/* An approved map can't be edited, so undo/redo are left out rather than shown disabled. */}
+              {!readOnly && (
+                <>
+                  <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo} onClick={ed.undo}>
+                    <Icon name="undo" size="lg" />
+                  </button>
+                  <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo} onClick={ed.redo}>
+                    <Icon name="redo" size="lg" />
+                  </button>
+                  <span className="sep" />
+                </>
+              )}
               <button className="icon-btn" title="Zoom out (-)" onClick={() => controls.current?.zoomBy(1 / 1.2)}>
-                <Icon name="zoomOut" />
+                <Icon name="zoomOut" size="lg" />
               </button>
               <span className="zoom">{Math.round(zoom * 100)}%</span>
               <button className="icon-btn" title="Zoom in (+)" onClick={() => controls.current?.zoomBy(1.2)}>
-                <Icon name="zoomIn" />
+                <Icon name="zoomIn" size="lg" />
               </button>
               <button className="icon-btn" title="Fit to screen (F)" onClick={() => controls.current?.fit()}>
-                <Icon name="fit" />
+                <Icon name="fit" size="lg" />
               </button>
             </div>
           </div>
@@ -604,6 +612,7 @@ function MapToolbar({
   onOutletMenu,
   onAddArea,
   onAddRack,
+  onReopen,
 }: {
   design: RoomDesign;
   readOnly: boolean;
@@ -614,6 +623,7 @@ function MapToolbar({
   onOutletMenu: (context: TechContext, at: Anchor) => void;
   onAddArea: (at: Anchor) => void;
   onAddRack: () => void;
+  onReopen: () => void;
 }) {
   const above = (e: React.MouseEvent): Anchor => {
     // Open just above the toolbar, lined up with the button's left edge.
@@ -624,13 +634,13 @@ function MapToolbar({
   const noAreas = design.areas.length === 0;
   const objectBtn = (ctx: TechContext) => (
     <button key={ctx} className="icon-btn" title={`Add ${ctx} object`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
-      <TechIcon context={ctx} mark="object" size="md" />
+      <TechIcon context={ctx} mark="object" size="lg" />
     </button>
   );
   const outletBtn = (ctx: TechContext, mark: TechMark) => (
     <span key={ctx} className="tool-caret">
       <button className="icon-btn" title={`Add ${ctx} ${mark} outlet`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
-        <TechIcon context={ctx} mark={mark} size="md" />
+        <TechIcon context={ctx} mark={mark} size="lg" />
       </button>
       <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
         <Icon name="caretUp" size="xs" weight="bold" />
@@ -640,29 +650,38 @@ function MapToolbar({
   return (
     <div className="toolbar maptools">
       <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select and move (V)" onClick={() => setTool("select")}>
-        <Icon name="select" />
+        <Icon name="select" size="lg" />
       </button>
       <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the map (H)" onClick={() => setTool("hand")}>
-        <Icon name="hand" />
+        <Icon name="hand" size="lg" />
       </button>
       <button className="icon-btn" title="Comment" onClick={onComment}>
-        <Icon name="comment" />
+        <Icon name="comment" size="lg" />
       </button>
       <span className="sep" />
-      {(["wall", "ceiling", "floor"] as const).map(objectBtn)}
-      {outletBtn("ceiling", "clock")}
-      {outletBtn("floor", "clock")}
-      {outletBtn("wall", "clock")}
-      <span className="sep" />
-      <button className="icon-btn" title="Add area" disabled={readOnly} onClick={(e) => onAddArea(above(e))}>
-        <Icon name="areaPlus" />
-      </button>
-      <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: drag from a port dot to another port" disabled={readOnly} onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
-        <Icon name="flowArrow" />
-      </button>
-      <button className="icon-btn" title="Add rack" disabled={readOnly} onClick={onAddRack}>
-        <Icon name="rack" />
-      </button>
+      {readOnly ? (
+        // Approved: only the viewing tools stay, plus the way back to editing.
+        <button className="btn primary dock-cta" title="Reopen this option for editing (back to BOM review)" onClick={onReopen}>
+          Reopen
+        </button>
+      ) : (
+        <>
+          {(["wall", "ceiling", "floor"] as const).map(objectBtn)}
+          {outletBtn("ceiling", "clock")}
+          {outletBtn("floor", "clock")}
+          {outletBtn("wall", "clock")}
+          <span className="sep" />
+          <button className="icon-btn" title="Add area" onClick={(e) => onAddArea(above(e))}>
+            <Icon name="areaPlus" size="lg" />
+          </button>
+          <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: drag from a port dot to another port" onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
+            <Icon name="flowArrow" size="lg" />
+          </button>
+          <button className="icon-btn" title="Add rack" onClick={onAddRack}>
+            <Icon name="rack" size="lg" />
+          </button>
+        </>
+      )}
     </div>
   );
 }
