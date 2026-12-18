@@ -53,6 +53,20 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     }
   };
 
+  const newRoom = async () => {
+    const name = window.prompt("Name for the new room", `Room ${(tree?.rooms.length ?? 0) + 1}`);
+    if (!name?.trim()) return;
+    setBusy(true);
+    try {
+      const r = await api.createRoom(projectId, { id: newId("rm"), name: name.trim() });
+      navigate(`/rooms/${r.id}/survey`);
+    } catch {
+      window.alert("Couldn't create the room. Check the connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (error)
     return (
       <div className="empty page">
@@ -90,12 +104,15 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       <main className="main">
         <div className="main-head">
           <h1 className="text-h4 grow">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
+          <button className="btn" disabled={busy} onClick={() => void newRoom()} title="Add a room and draw its site survey here">
+            <Icon name="plus" /> New room
+          </button>
           <button className="icon-btn" title="Refresh" onClick={() => void load()}>
             <Icon name="history" />
           </button>
           <AccountMenu />
         </div>
-        {rooms.length === 0 && <div className="empty">No rooms yet. Add rooms and survey them on site with the Rigg Survey app; they appear here once synced.</div>}
+        {rooms.length === 0 && <div className="empty">No rooms yet. Add a room and draw its survey here with New room, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
         {rooms.map((room) => (
           <section key={room.id} className="room">
             <div className="room-head">
@@ -107,6 +124,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               <SheetCard
                 selected={sel?.kind === "survey" && sel.roomId === room.id}
                 onSelect={() => setSel({ kind: "survey", roomId: room.id })}
+                onOpen={() => navigate(`/rooms/${room.id}/survey`)}
                 name="Site survey"
                 meta={`${room.objectCount} objects · ${when(room.updatedAt)}`}
               >
@@ -202,9 +220,14 @@ function SurveyInfo({ room, onNew }: { room: RoomSummary; onNew: () => void }) {
         <div className="kv"><span>Submitted</span><span>{room.surveySubmittedAt ? when(room.surveySubmittedAt) : "Not yet"}</span></div>
       </div>
       <div className="grow" />
-      <button className="btn primary" onClick={onNew}>
-        <Icon name="plus" /> New flowmap from this survey
-      </button>
+      <div className="col gap-sm">
+        <a className="btn primary" {...linkProps(`/rooms/${room.id}/survey`)}>
+          <Icon name="pencil" /> Open survey
+        </a>
+        <button className="btn" onClick={onNew}>
+          <Icon name="plus" /> New flowmap from this survey
+        </button>
+      </div>
     </>
   );
 }

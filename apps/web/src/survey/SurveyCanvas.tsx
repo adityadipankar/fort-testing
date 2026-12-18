@@ -1,0 +1,570 @@
+import {
+  angleAt,
+  areaKindLabel,
+  distance,
+  edgeLength,
+  formatMetres,
+  getObjectType,
+  isClosedShape,
+  moveFixture,
+  moveObject,
+  moveShape,
+  nearShapeOutline,
+  normaliseRect,
+  pointInShape,
+  shapeBounds,
+  shapeEdges,
+  shapeVertices,
+  snapOrthogonal,
+  toScreen,
+  toWorld,
+  zoomAt,
+  type Point,
+  type RoomDesign,
+  type Shape,
+  type ShapeKind,
+  type Viewport,
+} from "@signal/core";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+/**
+ * The survey sketch canvas for the desktop: the same plan as the Rigg Survey
+ * app (apps/mobile SketchCanvas), driven by a mouse instead of touches. Drag
+ * empty space or scroll to pan, pinch or ⌘/Ctrl + scroll to zoom.
+ */
+
+export type SurveySelection = { kind: "object" | "shape" | "fixture" | "annotation"; id: string } | null;
+export type SurveyTool = "select" | "hand" | "draw" | "place";
+
+export interface SurveyCanvasProps {
+  design: RoomDesign;
+  viewport: Viewport;
+  onViewport: (v: Viewport) => void;
+  tool: SurveyTool;
+  drawTool: ShapeKind;
+  selection: SurveySelection;
+  onSelect: (s: SurveySelection) => void;
+  /** A finished edit (drag, vertex move). */
+  onChange: (d: RoomDesign) => void;
+  onShapeDrawn: (shape: Shape) => void;
+  /** A click while placing an object, fixture or note. */
+  onPlace: (world: Point) => void;
+  /** A measurement chip of the selected shape was clicked. */
+  onEdgeClick: (shapeId: string, edgeIndex: number) => void;
+  /** Where the pending note (not yet saved) sits. */
+  pendingNote?: Point | null;
+  newId: () => string;
+  onSize?: (size: { w: number; h: number }) => void;
+}
+
+const CLICK_SLOP = 4;
+const HIT = 14;
+
+/** Object symbols have a real size on the plan (a 640 mm circle or square), as on mobile. */
+const OBJECT_RADIUS_MM = 320;
+export function objectRadiusPx(scale: number): number {
+  return Math.max(3, OBJECT_RADIUS_MM * scale);
+}
+
+type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "draw";
+interface Gesture {
+  mode: Mode;
+  start: Point;
+  last: Point;
+  moved: boolean;
+  startViewport: Viewport;
+  item?: SurveySelection;
+  vertex?: { shapeId: string; index: number };
+}
+
+const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+function chipPos(a: Point, b: Point, v: Viewport): Point {
+  const sa = toScreen(a, v);
+  const sb = toScreen(b, v);
+  const m = mid(sa, sb);
+  const len = Math.max(1, distance(sa, sb));
+  return { x: m.x + ((sb.y - sa.y) / len) * -14, y: m.y + ((sa.x - sb.x) / len) * -14 };
+}
+
+export function SurveyCanvas(p: SurveyCanvasProps) {
+  const { design, viewport: v, selection } = p;
+  const root = useRef<HTMLDivElement>(null);
+  const g = useRef<Gesture | null>(null);
+  const [live, setLive] = useState<RoomDesign | null>(null);
+  const [liveViewport, setLiveViewport] = useState<Viewport | null>(null);
+  const [draft, setDraft] = useState<{ kind: ShapeKind; points: Point[]; cursor?: Point } | null>(null);
+  const [hover, setHover] = useState<Point | null>(null);
+
+  const shown = live ?? design;
+  const vp = liveViewport ?? v;
+  const latest = useRef({ p, shown, vp, draft, live, liveViewport });
+  useLayoutEffect(() => {
+    latest.current = { p, shown, vp, draft, live, liveViewport };
+  });
+
+  // A polygon in progress or a half-drawn shape goes away when the tool changes.
+  const [drawKey, setDrawKey] = useState(`${p.tool}:${p.drawTool}`);
+  if (drawKey !== `${p.tool}:${p.drawTool}`) {
+    setDrawKey(`${p.tool}:${p.drawTool}`);
+    setDraft(null);
+  }
+
+  // Esc drops a polygon in progress; Enter closes it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const dr = latest.current.draft;
+      if (!dr || dr.kind !== "polygon") return;
+      if (e.key === "Escape") {
+        setDraft(null);
+        e.stopPropagation();
+      } else if (e.key === "Enter" && dr.points.length >= 3) {
+        setDraft(null);
+        latest.current.p.onShapeDrawn({ id: latest.current.p.newId(), kind: "polygon", points: dr.points, closed: true, edgeLengthsMm: {} });
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  // Size reports, for fitting the plan to the stage.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => latest.current.p.onSize?.({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Wheel: pan, or zoom with ctrl/⌘ (also trackpad pinch). Non-passive so the page doesn't scroll.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const cur = latest.current.p.viewport;
+      if (e.ctrlKey || e.metaKey) latest.current.p.onViewport(zoomAt(cur, { x: e.clientX - r.left, y: e.clientY - r.top }, Math.exp(-e.deltaY * 0.01)));
+      else latest.current.p.onViewport({ ...cur, tx: cur.tx - e.deltaX, ty: cur.ty - e.deltaY });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const local = (e: { clientX: number; clientY: number }): Point => {
+    const r = root.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+
+  /** Topmost thing under a screen point, for the select tool. */
+  const hitTest = (pt: Point): SurveySelection => {
+    const { shown: d, vp: view } = latest.current;
+    const near = (w: Point, r = HIT) => distance(toScreen(w, view), pt) <= r;
+    const objectHit = Math.max(HIT, objectRadiusPx(view.scale) + 4);
+    for (const o of [...d.objects].reverse())
+      if (o.placement.kind === "area" && o.placement.position && near(o.placement.position, objectHit)) return { kind: "object", id: o.id };
+    for (const f of d.sketch.fixtures) if (near(f.position)) return { kind: "fixture", id: f.id };
+    for (const a of d.sketch.annotations) {
+      if (near(a.position)) return { kind: "annotation", id: a.id };
+      if (a.kind === "text") {
+        const s = toScreen(a.position, view);
+        if (pt.x >= s.x - 4 && pt.x <= s.x + a.text.length * 7 + 4 && pt.y >= s.y - 14 && pt.y <= s.y + 6) return { kind: "annotation", id: a.id };
+      }
+    }
+    const w = toWorld(pt, view);
+    const tol = 8 / view.scale;
+    let best: { id: string; size: number } | null = null;
+    for (const s of d.sketch.shapes) {
+      if (!pointInShape(w, s) && !nearShapeOutline(w, s, tol)) continue;
+      const b = shapeBounds(s);
+      const size = (b.maxX - b.minX) * (b.maxY - b.minY);
+      if (!best || size < best.size) best = { id: s.id, size };
+    }
+    return best ? { kind: "shape", id: best.id } : null;
+  };
+
+  const selectedShape = (): Shape | undefined => {
+    const sel = latest.current.p.selection;
+    return sel?.kind === "shape" ? latest.current.shown.sketch.shapes.find((s) => s.id === sel.id) : undefined;
+  };
+
+  const vertexAt = (pt: Point): { shapeId: string; index: number } | undefined => {
+    const s = selectedShape();
+    if (!s) return;
+    const pts = s.kind === "circle" ? [s.points[1]!] : shapeVertices(s);
+    const i = pts.findIndex((w) => distance(toScreen(w, latest.current.vp), pt) <= 9);
+    if (i < 0) return;
+    return { shapeId: s.id, index: s.kind === "circle" ? 1 : i };
+  };
+
+  const chipAt = (pt: Point): number | undefined => {
+    const s = selectedShape();
+    if (!s || s.kind === "circle") return;
+    const i = shapeEdges(s).findIndex(([a, b]) => distance(chipPos(a, b, latest.current.vp), pt) <= 12);
+    return i >= 0 ? i : undefined;
+  };
+
+  const applyVertex = (d: RoomDesign, vx: { shapeId: string; index: number }, w: Point): RoomDesign => ({
+    ...d,
+    sketch: {
+      ...d.sketch,
+      shapes: d.sketch.shapes.map((s) => {
+        if (s.id !== vx.shapeId) return s;
+        if (s.kind === "rectangle") {
+          const c = shapeVertices(s);
+          return { ...s, points: normaliseRect(c[(vx.index + 2) % 4]!, w) };
+        }
+        return { ...s, points: s.points.map((pt, i) => (i === vx.index ? w : pt)) };
+      }),
+    },
+  });
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    e.preventDefault();
+    root.current?.focus();
+    const pt = local(e);
+    const props = latest.current.p;
+    const base: Gesture = { mode: "pan", start: pt, last: pt, moved: false, startViewport: latest.current.vp };
+    if (e.button === 1 || props.tool === "hand") base.mode = "pan";
+    else if (props.tool === "select") {
+      const vx = vertexAt(pt);
+      const chip = vx ? undefined : chipAt(pt);
+      if (vx) {
+        base.mode = "drag-vertex";
+        base.vertex = vx;
+      } else if (chip !== undefined) {
+        base.mode = "none";
+        props.onEdgeClick(props.selection!.id, chip);
+      } else {
+        const hit = hitTest(pt);
+        const locked = hit?.kind === "object" && latest.current.shown.objects.find((o) => o.id === hit.id)?.locked;
+        base.item = hit;
+        base.mode = hit && !locked ? "drag-item" : "pan";
+      }
+    } else if (props.tool === "draw") {
+      if (props.drawTool === "polygon") base.mode = "none";
+      else {
+        base.mode = "draw";
+        const w = toWorld(pt, latest.current.vp);
+        setDraft({ kind: props.drawTool, points: [w, w] });
+      }
+    }
+    g.current = base;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const pt = local(e);
+    const props = latest.current.p;
+    const view = latest.current.vp;
+    if (props.tool === "place") setHover(pt);
+    if (props.tool === "draw" && props.drawTool === "polygon")
+      setDraft((dr) => {
+        const prev = dr?.points[dr.points.length - 1];
+        if (!prev) return dr;
+        const w = toWorld(pt, view);
+        return { ...dr!, cursor: snapOrthogonal(prev, w).point };
+      });
+    const cur = g.current;
+    if (!cur) return;
+    if (!cur.moved && distance(pt, cur.start) < CLICK_SLOP) return;
+    cur.moved = true;
+    cur.last = pt;
+    const dx = (pt.x - cur.start.x) / view.scale;
+    const dy = (pt.y - cur.start.y) / view.scale;
+    const d = props.design;
+    switch (cur.mode) {
+      case "pan":
+        setLiveViewport({ ...cur.startViewport, tx: cur.startViewport.tx + pt.x - cur.start.x, ty: cur.startViewport.ty + pt.y - cur.start.y });
+        break;
+      case "drag-item": {
+        const it = cur.item!;
+        if (it.kind === "object") {
+          const o = d.objects.find((x) => x.id === it.id);
+          if (o?.placement.kind === "area" && o.placement.position) setLive(moveObject(d, it.id, { x: o.placement.position.x + dx, y: o.placement.position.y + dy }));
+        } else if (it.kind === "fixture") {
+          const f = d.sketch.fixtures.find((x) => x.id === it.id)!;
+          setLive(moveFixture(d, it.id, { x: f.position.x + dx, y: f.position.y + dy }));
+        } else if (it.kind === "annotation") {
+          const a = d.sketch.annotations.find((x) => x.id === it.id)!;
+          setLive({ ...d, sketch: { ...d.sketch, annotations: d.sketch.annotations.map((x) => (x.id === it.id ? { ...x, position: { x: a.position.x + dx, y: a.position.y + dy } } : x)) } });
+        } else setLive(moveShape(d, it.id, dx, dy));
+        break;
+      }
+      case "drag-vertex":
+        setLive(applyVertex(d, cur.vertex!, toWorld(pt, view)));
+        break;
+      case "draw":
+        setDraft((dr) => (dr ? { ...dr, points: [dr.points[0]!, toWorld(pt, view)] } : dr));
+        break;
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const cur = g.current;
+    g.current = null;
+    if (!cur) return;
+    const { p: props, vp: view, live: liveDesign, liveViewport: lv, draft: dr } = latest.current;
+    const pt = cur.moved ? cur.last : local(e);
+    if (cur.mode === "pan") {
+      if (lv) props.onViewport(lv);
+      setLiveViewport(null);
+      if (!cur.moved) {
+        if (props.tool === "place") props.onPlace(toWorld(pt, view));
+        else if (props.tool === "select") props.onSelect(cur.item ?? null);
+      }
+      return;
+    }
+    if (cur.mode === "drag-item" || cur.mode === "drag-vertex") {
+      if (cur.moved && liveDesign) props.onChange(liveDesign);
+      else if (cur.mode === "drag-item") props.onSelect(cur.item ?? null);
+      setLive(null);
+      return;
+    }
+    if (cur.mode === "draw") {
+      setDraft(null);
+      if (!dr || !cur.moved) return;
+      const [a, b] = dr.points as [Point, Point];
+      if (distance(toScreen(a, view), toScreen(b, view)) < 12) return;
+      const points = dr.kind === "rectangle" ? normaliseRect(a, b) : [a, b];
+      props.onShapeDrawn({ id: props.newId(), kind: dr.kind, points, closed: false, edgeLengthsMm: {} });
+      return;
+    }
+    if (props.tool === "draw" && props.drawTool === "polygon" && !cur.moved) {
+      const d0 = dr ?? { kind: "polygon" as const, points: [] };
+      const w = toWorld(pt, view);
+      const first = d0.points[0];
+      if (first && d0.points.length >= 3 && distance(toScreen(first, view), pt) <= HIT) {
+        setDraft(null);
+        props.onShapeDrawn({ id: props.newId(), kind: "polygon", points: d0.points, closed: true, edgeLengthsMm: {} });
+        return;
+      }
+      const prev = d0.points[d0.points.length - 1];
+      const next = prev ? snapOrthogonal(prev, w).point : w;
+      setDraft({ kind: "polygon", points: [...d0.points, next], cursor: next });
+    }
+  };
+
+  const selShape = selection?.kind === "shape" ? shown.sketch.shapes.find((s) => s.id === selection.id) : undefined;
+  const panning = !!liveViewport;
+
+  return (
+    <div
+      ref={root}
+      tabIndex={-1}
+      className={`sketch-canvas tool-${p.tool}${panning ? " panning" : ""}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onPointerLeave={() => setHover(null)}
+    >
+      <svg width="100%" height="100%">
+        <defs>
+          <pattern id="sk-hatch" width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1={0} y1={0} x2={0} y2={7} className="sk-hatch" />
+          </pattern>
+        </defs>
+
+        {shown.sketch.shapes.map((s) => (
+          <ShapeView key={s.id} shape={s} v={vp} selected={s.id === selShape?.id} />
+        ))}
+        {shown.areas.map((a) => {
+          const s = shown.sketch.shapes.find((x) => x.id === a.shapeId);
+          if (!s) return null;
+          const b = shapeBounds(s);
+          const pos = toScreen({ x: b.minX, y: b.minY }, vp);
+          const kind = areaKindLabel(a.kind);
+          const label = (a.name.trim().toLowerCase() === kind.toLowerCase() || !a.name.trim() ? kind : a.name).toUpperCase();
+          const w = label.length * 7 + 24;
+          return (
+            <g key={a.id} className={`sk-area-tag${s.id === selShape?.id ? " faded" : ""}`}>
+              <rect x={pos.x - 1} y={pos.y - 19} width={w} height={18} className="sk-tag-bg" />
+              <rect x={pos.x + 5} y={pos.y - 13.5} width={7} height={7} className="sk-tag-box" />
+              <text x={pos.x + 17} y={pos.y - 6} className="sk-tag-text">
+                {label}
+              </text>
+            </g>
+          );
+        })}
+
+        {shown.sketch.fixtures.map((f) => {
+          const c = toScreen(f.position, vp);
+          const w = Math.max(14, (f.widthMm ?? 900) * vp.scale);
+          const sel = selection?.kind === "fixture" && selection.id === f.id;
+          return (
+            <g key={f.id} transform={`rotate(${f.rotationDeg} ${c.x} ${c.y})`} className={`sk-fixture${sel ? " sel" : ""}`}>
+              {f.kind === "door" ? (
+                <path d={`M${c.x},${c.y} h${w} M${c.x},${c.y} m${w},0 a${w},${w} 0 0,1 ${-w},${w}`} className="door" />
+              ) : (
+                <rect x={c.x - w / 2} y={c.y - 4} width={w} height={8} rx={2} className="window" />
+              )}
+            </g>
+          );
+        })}
+
+        {shown.sketch.annotations.map((a) => {
+          const c = toScreen(a.position, vp);
+          const sel = selection?.kind === "annotation" && selection.id === a.id;
+          return a.kind === "info" ? (
+            <g key={a.id} className={`sk-info${sel ? " sel" : ""}`}>
+              <circle cx={c.x} cy={c.y} r={10} />
+              <text x={c.x} y={c.y + 4}>
+                i
+              </text>
+            </g>
+          ) : (
+            <g key={a.id} className="sk-note">
+              {sel && <rect x={c.x - 4} y={c.y - 14} width={a.text.length * 7 + 8} height={20} className="sk-note-sel" />}
+              <text x={c.x} y={c.y}>
+                {a.text}
+              </text>
+            </g>
+          );
+        })}
+
+        {shown.objects.map((o) => {
+          if (o.placement.kind !== "area" || !o.placement.position) return null;
+          const c = toScreen(o.placement.position, vp);
+          const sel = selection?.kind === "object" && selection.id === o.id;
+          const type = getObjectType(o.objectType);
+          const prefix = type?.refPrefix ?? o.ref.split("-")[0] ?? "";
+          const r = objectRadiusPx(vp.scale);
+          const k = r / 12;
+          return (
+            <g key={o.id} className={`sk-object${sel ? " sel" : ""}`}>
+              {sel && <circle cx={c.x} cy={c.y} r={r + Math.max(4, 7 * k)} className="sk-ring" />}
+              {o.mount === "floor" ? <rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} className="body" /> : <circle cx={c.x} cy={c.y} r={r} className="body" />}
+              {o.mount === "wall" && <path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} className="tick" />}
+              {r >= 7 && (
+                <text x={c.x} y={c.y + 3.5 * k} fontSize={9 * k} className="sk-prefix">
+                  {prefix}
+                </text>
+              )}
+              {o.locked && (
+                <g className="sk-lock">
+                  <circle cx={c.x + r * 0.92} cy={c.y - r * 0.92} r={7} />
+                  <path d={`M${c.x + r * 0.92 - 3},${c.y - r * 0.92} h6 v4 h-6 z M${c.x + r * 0.92 - 1.5},${c.y - r * 0.92} v-1.5 a1.5,1.5 0 0 1 3,0 v1.5`} />
+                </g>
+              )}
+              {sel && (
+                <text x={c.x} y={c.y + r + Math.max(4, 7 * k) + 13} className="sk-ref">
+                  {o.ref}
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+        {p.pendingNote && (() => {
+          const c = toScreen(p.pendingNote, vp);
+          return <circle cx={c.x} cy={c.y} r={10} className="sk-pending" />;
+        })()}
+        {selShape && <SelectionHandles shape={selShape} v={vp} />}
+        {selShape && <Measurements shape={selShape} v={vp} />}
+        {draft && <DraftView draft={draft} v={vp} />}
+        {p.tool === "place" && hover && <circle cx={hover.x} cy={hover.y} r={Math.max(6, objectRadiusPx(vp.scale))} className="sk-ghost" />}
+      </svg>
+    </div>
+  );
+}
+
+function Chip({ at, text, live }: { at: Point; text: string; live?: boolean }) {
+  const w = text.length * 6.8 + 10;
+  return (
+    <g className={`sk-chip${live ? " live" : ""}`}>
+      <rect x={at.x - w / 2} y={at.y - 9} width={w} height={18} rx={4} />
+      <text x={at.x} y={at.y + 4}>
+        {text}
+      </text>
+    </g>
+  );
+}
+
+function ShapeView({ shape, v, selected }: { shape: Shape; v: Viewport; selected: boolean }) {
+  const cls = `sk-shape${selected ? " sel" : ""}${isClosedShape(shape) || shape.kind === "circle" ? " closed" : ""}`;
+  if (shape.kind === "circle") {
+    const [c, e] = shape.points as [Point, Point];
+    const sc = toScreen(c, v);
+    return <circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} className={cls} />;
+  }
+  const pts = shapeVertices(shape).map((p) => toScreen(p, v));
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ") + (isClosedShape(shape) ? " Z" : "");
+  return <path d={d} className={cls} />;
+}
+
+function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {
+  const pts = shape.kind === "circle" ? [shape.points[1]!] : shapeVertices(shape);
+  return (
+    <g className="sk-handles">
+      {pts.map((p, i) => {
+        const s = toScreen(p, v);
+        return <circle key={i} cx={s.x} cy={s.y} r={5} />;
+      })}
+    </g>
+  );
+}
+
+function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
+  if (shape.kind === "circle") {
+    const [c, e] = shape.points as [Point, Point];
+    const at = toScreen(e, v);
+    return <Chip at={{ x: at.x, y: at.y - 18 }} text={`⌀ ${formatMetres(distance(c, e) * 2)}`} />;
+  }
+  return (
+    <g className="sk-measure">
+      {shapeEdges(shape).map(([a, b], i) => {
+        const len = edgeLength(shape, i);
+        return <Chip key={i} at={chipPos(a, b, v)} text={`${formatMetres(len.mm)}${len.measured ? "" : "~"}`} />;
+      })}
+    </g>
+  );
+}
+
+function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cursor?: Point }; v: Viewport }) {
+  const pts = draft.points;
+  if (draft.kind === "polygon") {
+    const all = draft.cursor && pts.length ? [...pts, draft.cursor] : pts;
+    const s = all.map((p) => toScreen(p, v));
+    const fixed = pts.map((p) => toScreen(p, v));
+    const angle = all.length >= 3 ? angleAt(all[all.length - 3]!, all[all.length - 2]!, all[all.length - 1]!) : null;
+    const corner = all.length >= 3 ? s[s.length - 2]! : null;
+    return (
+      <g className="sk-draft">
+        {fixed.length > 1 && <path d={fixed.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ")} className="sk-draft-line" />}
+        {draft.cursor && fixed.length > 0 && <line x1={fixed[fixed.length - 1]!.x} y1={fixed[fixed.length - 1]!.y} x2={s[s.length - 1]!.x} y2={s[s.length - 1]!.y} className="sk-draft-line dashed" />}
+        {all.slice(1).map((p, i) => (
+          <Chip key={i} at={chipPos(all[i]!, p, v)} text={formatMetres(distance(all[i]!, p))} live={!!draft.cursor && i === all.length - 2} />
+        ))}
+        {fixed.map((p, i) => (
+          <circle key={i} cx={p.x} cy={p.y} r={i === 0 && pts.length >= 3 ? 7 : 3.5} className={i === 0 && pts.length >= 3 ? "sk-draft-start" : "sk-draft-pt"} />
+        ))}
+        {corner && angle !== null && (
+          <text x={corner.x + 10} y={corner.y + 18} className="sk-angle">
+            {`${Math.round(angle)}°`}
+          </text>
+        )}
+      </g>
+    );
+  }
+  const [a, b] = pts as [Point, Point];
+  const shape: Shape = { id: "draft", kind: draft.kind, points: draft.kind === "rectangle" ? normaliseRect(a, b) : [a, b], closed: false, edgeLengthsMm: {} };
+  if (draft.kind === "rectangle") {
+    const [tl, br] = shape.points as [Point, Point];
+    const at = toScreen({ x: (tl.x + br.x) / 2, y: br.y }, v);
+    return (
+      <g>
+        <ShapeView shape={shape} v={v} selected={false} />
+        <Chip at={{ x: at.x, y: at.y + 16 }} text={`${formatMetres(br.x - tl.x)} × ${formatMetres(br.y - tl.y)}`} live />
+      </g>
+    );
+  }
+  const sb = toScreen(b, v);
+  return (
+    <g>
+      <ShapeView shape={shape} v={v} selected={false} />
+      <Chip at={{ x: sb.x, y: sb.y - 20 }} text={draft.kind === "circle" ? `⌀ ${formatMetres(distance(a, b) * 2)}` : formatMetres(distance(a, b))} live />
+    </g>
+  );
+}
