@@ -279,19 +279,40 @@ export const Connection = z.object({
 export type Connection = z.infer<typeof Connection>;
 
 export const CommentTarget = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("canvas"), position: Point }),
+  /**
+   * The map itself. `pinned`: a pin dropped on the map (Figma-style) at
+   * `position`, in map layout coordinates; with `areaId` the position is
+   * relative to that area, so the pin moves with it. Without `pinned` it is a
+   * general comment on the whole flowmap (older comments, the mobile app).
+   */
+  z.object({ kind: z.literal("canvas"), position: Point, pinned: z.boolean().optional(), areaId: Id.optional() }),
   z.object({ kind: z.literal("object"), objectId: Id }),
   z.object({ kind: z.literal("connection"), connectionId: Id }),
   z.object({ kind: z.literal("area"), areaId: Id }),
 ]);
 
+/**
+ * A comment. Threads are flat: a reply is its own record pointing at the
+ * thread's first comment with `parentId` (and carrying the same target), so
+ * people replying at the same time never edit the same record. Resolving is
+ * kept on the first comment.
+ */
+export type CommentTarget = z.infer<typeof CommentTarget>;
+
 export const Comment = z.object({
   id: Id,
   target: CommentTarget,
+  /** The thread's first comment, when this is a reply. */
+  parentId: Id.optional(),
   author: z.string().min(1),
+  /** The signed-in user who wrote it (comments from before accounts have none). */
+  authorId: Id.optional(),
   text: z.string().min(1),
   createdAt: z.string(), // ISO timestamp
+  editedAt: z.string().optional(),
   resolved: z.boolean().default(false),
+  resolvedBy: z.string().optional(),
+  resolvedAt: z.string().optional(),
 });
 export type Comment = z.infer<typeof Comment>;
 

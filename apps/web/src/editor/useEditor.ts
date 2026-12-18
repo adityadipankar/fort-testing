@@ -6,6 +6,7 @@ import {
   productLookup,
   validateDesign,
   type OptionStatus,
+  type Comment,
   type Product,
 } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -136,10 +137,28 @@ export function useEditor(optionId: string) {
     [schedule, readOnly],
   );
 
+  /**
+   * Change the comments. Like Figma, comments sit outside undo/redo, and they
+   * can be added even when the map itself is view-only (approved).
+   */
+  const updateComments = useCallback(
+    (change: (comments: Comment[]) => Comment[]) => {
+      setHistory((h) => {
+        if (!h) return h;
+        const present = { ...h.present, comments: change(h.present.comments) };
+        latest.current = present;
+        return { ...h, present };
+      });
+      schedule();
+    },
+    [schedule],
+  );
+
   const undo = useCallback(() => {
     setHistory((h) => {
       if (!h || h.past.length === 0) return h;
-      const present = h.past[h.past.length - 1]!;
+      // Undo never takes back a comment (or brings back a deleted one).
+      const present = { ...h.past[h.past.length - 1]!, comments: h.present.comments };
       latest.current = present;
       return { past: h.past.slice(0, -1), present, future: [h.present, ...h.future] };
     });
@@ -149,7 +168,7 @@ export function useEditor(optionId: string) {
   const redo = useCallback(() => {
     setHistory((h) => {
       if (!h || h.future.length === 0) return h;
-      const present = h.future[0]!;
+      const present = { ...h.future[0]!, comments: h.present.comments };
       latest.current = present;
       return { past: [...h.past, h.present], present, future: h.future.slice(1) };
     });
@@ -182,6 +201,7 @@ export function useEditor(optionId: string) {
     design,
     issues,
     readOnly,
+    updateComments,
     saveState,
     loadError,
     message,

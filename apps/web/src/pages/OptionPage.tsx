@@ -30,11 +30,14 @@ import {
   type PortRef,
   type Product,
   type RoomDesign,
+  commentThreads,
+  moveCommentPin,
 } from "@signal/core";
 import { sketchSvg } from "@signal/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newId } from "../api";
-import { Canvas, type CanvasControls, type Selection, type Tool } from "../editor/Canvas";
+import { Canvas, type CanvasControls, type PinTarget, type Selection, type Tool } from "../editor/Canvas";
+import { NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
@@ -60,6 +63,8 @@ type Popup =
   | { kind: "chooseArea"; at: Anchor; context?: TechContext; objectType?: string }
   | { kind: "outlets"; context: TechContext; at: Anchor }
   | { kind: "addArea"; at: Anchor }
+  | { kind: "thread"; id: string; at: Anchor }
+  | { kind: "newComment"; target: PinTarget; at: Anchor }
   | null;
 
 export const STATUS_LABEL: Record<OptionStatus, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
@@ -91,6 +96,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
   const [sketchOpen, setSketchOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [tool, setTool] = useState<Tool>("select");
+  const [showResolved, setShowResolved] = useState(false);
   // Space held down: the hand tool until it's let go, like Figma.
   const [spacePan, setSpacePan] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -235,10 +241,20 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
     return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   };
 
+  // Comment tool (C): click anywhere on the map to drop a pin; C or Esc again goes back to select.
   const startComment = () => {
-    if (!panels.props) setPanels({ ...panels, props: true });
     setSelection(null);
-    setTimeout(() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.panel.right input[placeholder^="Add a comment"]')?.focus()));
+    setTool(tool === "comment" ? "select" : "comment");
+  };
+  const commentActions = makeCommentActions(ed.updateComments, currentCommenter());
+  const openThread = (id: string, at?: Anchor) => {
+    const el = document.querySelector<HTMLElement>(`.canvas [data-pin="${CSS.escape(id)}"]`);
+    const r = el?.getBoundingClientRect();
+    setPopup({ kind: "thread", id, at: at ?? (r ? { x: r.right + 8, y: r.top } : { x: window.innerWidth / 2, y: window.innerHeight / 3 }) });
+  };
+  /** From the comments list: bring the pin into view and open it. */
+  const showThread = (id: string) => {
+    openThread(id, controls.current?.revealPin(id) ?? undefined);
   };
 
   /** Paste a clip as new things on the map and select the copy. */
@@ -337,6 +353,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
       removeSelected();
     } else if (e.key === "Escape") {
       setSelection(null);
+      if (tool === "comment") setTool("select");
     } else if (plain && (key === "+" || key === "=")) {
       controls.current?.zoomBy(1.2);
     } else if (plain && key === "-") {
@@ -407,6 +424,15 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               addObject={openAddObject}
               rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
               tool={spacePan ? "hand" : readOnly && tool === "connect" ? "select" : tool}
+              pins={{
+                comments: design.comments,
+                openId: popup?.kind === "thread" ? popup.id : null,
+                draft: popup?.kind === "newComment" ? popup.target : null,
+                showResolved,
+                open: (id, at) => openThread(id, at),
+                place: (target, at) => setPopup({ kind: "newComment", target, at }),
+                move: (id, target) => ed.updateComments((cs) => moveCommentPin(cs, id, target.position, target.areaId)),
+              }}
               onLayout={(patch, moveTo) => {
                 let next: RoomDesign = { ...design, layout: { ...design.layout, ...patch } };
                 if (moveTo) next = moveObjectToArea(next, moveTo.objectId, moveTo.areaId);
@@ -468,6 +494,10 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               openProductPicker={(objectId, at) => setPopup({ kind: "product", objectId, at })}
               openPortPicker={(objectId, portId, at) => setPopup({ kind: "port", from: { objectId, portId }, at })}
               summary={summary}
+              comments={commentActions}
+              showThread={showThread}
+              showResolved={showResolved}
+              setShowResolved={setShowResolved}
             />
           )}
         </div>
@@ -479,6 +509,27 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
         (() => {
           const o = design.objects.find((x) => x.id === popup.objectId);
           return o ? <ProductPicker object={o} catalog={catalog} anchor={popup.at} onPick={pick.product} onClose={closePopup} /> : null;
+        })()}
+      {popup?.kind === "newComment" && (
+        <Popover anchor={popup.at} onClose={closePopup} width="md">
+          <NewThread
+            me={commentActions.me}
+            onCancel={closePopup}
+            onPost={(text) => {
+              const id = commentActions.post(popup.target, text);
+              setPopup({ kind: "thread", id, at: popup.at });
+            }}
+          />
+        </Popover>
+      )}
+      {popup?.kind === "thread" &&
+        (() => {
+          const t = commentThreads(design.comments).find((x) => x.root.id === popup.id);
+          return t ? (
+            <Popover anchor={popup.at} onClose={closePopup} width="md">
+              <ThreadView thread={t} actions={commentActions} onClose={closePopup} autoFocus />
+            </Popover>
+          ) : null;
         })()}
       {popup?.kind === "port" && <PortPicker design={design} from={popup.from} lookup={lookup} anchor={popup.at} onPick={pick.port} onClose={closePopup} />}
       {popup?.kind === "addPort" && (
@@ -824,7 +875,7 @@ function MapToolbar({
       <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the map (H, or hold Space)" onClick={() => setTool("hand")}>
         <Icon name="hand" size="lg" />
       </button>
-      <button className="icon-btn" title="Comment (C)" onClick={onComment}>
+      <button className={`icon-btn ${tool === "comment" ? "on" : ""}`} title="Comment: click anywhere on the map (C)" onClick={onComment}>
         <Icon name="comment" size="lg" />
       </button>
       <span className="sep" />

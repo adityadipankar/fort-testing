@@ -1,6 +1,7 @@
 import {
   areaKindLabel,
   cableLabel,
+  commentThreads,
   formatMoney,
   generateBom,
   productLookup,
@@ -80,7 +81,9 @@ export default function OptionScreen() {
     void store.sync();
   };
 
-  const openComments = design.comments.filter((c) => !c.resolved).length;
+  const openComments = design.comments.filter((c) => !c.resolved && !c.parentId).length;
+  const where = (t: Comment["target"]) =>
+    t.kind === "object" ? ` · on ${objRef(t.objectId)}` : t.kind === "canvas" && t.pinned ? " · pinned on the map" : t.kind === "connection" ? " · on a cable" : "";
 
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
@@ -236,14 +239,22 @@ export default function OptionScreen() {
         {tab === "comments" && (
           <>
             {design.comments.length === 0 ? <Text style={st.muted}>No comments yet.</Text> : null}
-            {design.comments.map((c) => (
+            {commentThreads(design.comments).map(({ root: c, replies }) => (
               <View key={c.id} style={[st.card, { marginBottom: 8 }, c.resolved && { opacity: 0.55 }]}>
                 <Text style={st.connMeta}>
                   {c.author} · {new Date(c.createdAt).toLocaleString()}
-                  {c.target.kind === "object" ? ` · on ${objRef(c.target.objectId)}` : ""}
+                  {where(c.target)}
                   {c.resolved ? " · resolved" : ""}
                 </Text>
                 <Text style={st.commentText}>{c.text}</Text>
+                {replies.map((r) => (
+                  <View key={r.id} style={st.reply}>
+                    <Text style={st.connMeta}>
+                      {r.author} · {new Date(r.createdAt).toLocaleString()}
+                    </Text>
+                    <Text style={st.commentText}>{r.text}</Text>
+                  </View>
+                ))}
                 <Pressable
                   onPress={() =>
                     store.updateOptionDesign(id, {
@@ -298,7 +309,7 @@ function ObjectCard({
 }) {
   const p = obj.productId ? lookup(obj.productId) : undefined;
   const connected = new Set(design.connections.flatMap((c) => [c.from, c.to]).filter((r) => r.objectId === obj.id).map((r) => r.portId));
-  const comments = design.comments.filter((c) => c.target.kind === "object" && c.target.objectId === obj.id && !c.resolved).length;
+  const comments = design.comments.filter((c) => c.target.kind === "object" && c.target.objectId === obj.id && !c.resolved && !c.parentId).length;
   return (
     <Pressable onPress={onPress} style={[st.card, { marginTop: 8 }, focused && { borderColor: colors.brand }]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -356,6 +367,7 @@ const st = themed(() => StyleSheet.create({
   bomName: { fontWeight: "600", color: colors.text },
   bomTotal: { fontWeight: "700", color: colors.text, fontVariant: ["tabular-nums"] },
   commentText: { color: colors.text, marginTop: 4, fontSize: 15 },
+  reply: { marginTop: 10, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: colors.border },
   link: { color: colors.brand, fontWeight: "600", marginTop: 6 },
   composer: {
     position: "absolute",

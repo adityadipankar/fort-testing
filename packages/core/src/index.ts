@@ -10,3 +10,4 @@ export * from "./password";
 export * from "./generic";
 export * from "./library";
 export * from "./clipboard";
+export * from "./comments";
