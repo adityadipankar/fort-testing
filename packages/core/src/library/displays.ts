@@ -1,3 +1,4 @@
+import { SONY_CAMERAS } from "./batch3";
 import { type BrandLibrary, type LibraryEntry, LAN, POWER, RS232, port, ports } from "./define";
 
 const LG_UH5N = "https://media.us.lg.com/asset/e88a5d9d-d836-4683-9572-4f6feef829ea/-UH5N-E-Series-Spec-Sheet.pdf";
@@ -36,7 +37,7 @@ export const SONY: BrandLibrary = {
   brand: "Sony",
   code: "SONY",
   checked: "2026-12-18",
-  entries: [sonyBz40l(55, 1800, 201), sonyBz40l(65, 2600, 229), sonyBz40l(75, 3800, 299), sonyBz40l(85, 5500, 373)],
+  entries: [sonyBz40l(55, 1800, 201), sonyBz40l(65, 2600, 229), sonyBz40l(75, 3800, 299), sonyBz40l(85, 5500, 373), ...SONY_CAMERAS],
 };
 
 export const EPSON: BrandLibrary = {
