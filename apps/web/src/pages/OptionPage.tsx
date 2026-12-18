@@ -41,7 +41,7 @@ import {
 import { sketchSvg } from "@signal/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newId } from "../api";
-import { Canvas, type CanvasControls, type PinTarget, type Selection, type Tool } from "../editor/Canvas";
+import { Canvas, type CanvasControls, type PinTarget, type Selection, type Tool, type ViewArea } from "../editor/Canvas";
 import { NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
@@ -53,7 +53,7 @@ import { hint, modKey } from "../editor/shortcuts";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
-import { Presence } from "../editor/Presence";
+import { LiveBadge, Presence } from "../editor/Presence";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
@@ -129,6 +129,18 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
 
   // Teammates see what I have selected.
   const { share } = ed;
+  // Following a teammate (Figma-style): my map shows what's on their screen until I pan, zoom, click or press Esc.
+  const [followId, setFollowId] = useState<string | null>(null);
+  const followed = followId ? ed.peers.find((q) => q.id === followId) : undefined;
+  if (followId && ed.peers.length && !followed) setFollowId(null);
+  const stopFollowing = useCallback(() => setFollowId(null), []);
+  useEffect(() => {
+    if (!followId) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && stopFollowing();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [followId, stopFollowing]);
+  const shareView = useCallback((v: ViewArea) => share({ view: v }), [share]);
   const selKey = liveSelection ? `${liveSelection.kind}:${liveSelection.id}` : "";
   useEffect(() => {
     share({ selection: selKey ? { kind: selKey.slice(0, selKey.indexOf(":")), id: selKey.slice(selKey.indexOf(":") + 1) } : null });
@@ -396,7 +408,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
 
   return (
     <div className="shell">
-      <TopBar editor={ed} view={view} onSketch={() => setSketchOpen(true)} />
+      <TopBar editor={ed} view={view} onSketch={() => setSketchOpen(true)} followId={followed?.id ?? null} onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))} />
       {view === "map" ? (
         <div className={`workspace${panels.layers ? "" : " no-left"}${panels.props ? "" : " no-right"}`}>
           {panels.layers && (
@@ -413,10 +425,20 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               onHover={setHoverId}
             />
           )}
-          <div className="stage">
+          <div className="stage" onMouseDownCapture={followed ? stopFollowing : undefined} onWheelCapture={followed ? stopFollowing : undefined}>
+            {followed && (
+              <div className={`follow-frame peer-${followed.color}`}>
+                <span className="follow-chip">
+                  Following {followed.user.name}
+                  <span className="follow-hint">· Esc or click to stop</span>
+                </span>
+              </div>
+            )}
             <Canvas
               peers={ed.peers}
               onPointer={(cursor) => share({ cursor })}
+              onView={shareView}
+              follow={followed?.view ?? null}
               design={design}
               hoverId={hoverId}
               lookup={lookup}
@@ -628,7 +650,19 @@ export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, 
   return rackFreeBelow(design, rackId, topU, lookup, bay);
 }
 
-function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | "bom"; onSketch: () => void }) {
+function TopBar({
+  editor: ed,
+  view,
+  onSketch,
+  followId,
+  onFollow,
+}: {
+  editor: Editor;
+  view: "map" | "bom";
+  onSketch: () => void;
+  followId: string | null;
+  onFollow: (peerId: string) => void;
+}) {
   const option = ed.option!;
   const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
   const status = option.status;
@@ -677,7 +711,8 @@ function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | 
         <Icon name="pencil" /> Site sketch
       </button>
       <div className="grow" />
-      <Presence peers={ed.peers} />
+      <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
+      <LiveBadge status={ed.liveStatus} />
       <span className={`text-caption ${ed.saveState === "error" ? "tone-error" : "faint"}`}>
         {SAVE_LABEL[ed.saveState]}
       </span>

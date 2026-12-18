@@ -70,6 +70,10 @@ interface Props extends CanvasActions {
   peers?: Peer[];
   /** My pointer in map coordinates (null when it leaves the map), for teammates' screens. */
   onPointer?: (at: Point | null) => void;
+  /** What part of the map is on my screen (centre and size, map coordinates), whenever it changes. */
+  onView?: (area: ViewArea) => void;
+  /** Following a teammate: show the part of the map that is on their screen. */
+  follow?: ViewArea | null;
   /** Comment pins on the map. */
   pins?: PinProps;
 }
@@ -93,6 +97,8 @@ export interface PinProps {
 /** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted; comment: a click drops a pin. */
 export type Tool = "select" | "hand" | "connect" | "comment";
 export type Point = { x: number; y: number };
+/** A visible part of the map: its centre and size in map coordinates. */
+export type ViewArea = { x: number; y: number; w: number; h: number };
 
 // Map geometry (unscaled px), all from the design tokens.
 const CARD_W = sizes["map-card-w"];
@@ -221,6 +227,23 @@ export function Canvas(p: Props) {
     if (content.current) ro.observe(content.current);
     return () => ro.disconnect();
   }, [measure]);
+
+  // Tell the room what's on my screen, and match a followed teammate's screen.
+  const onView = p.onView;
+  useEffect(() => {
+    const v = viewport.current;
+    if (!onView || !v || p.snapshot || !v.clientWidth) return;
+    onView({ x: (v.clientWidth / 2 - view.x) / view.z, y: (v.clientHeight / 2 - view.y) / view.z, w: v.clientWidth / view.z, h: v.clientHeight / view.z });
+  }, [view, onView, p.snapshot]);
+  const follow = p.follow;
+  useLayoutEffect(() => {
+    const v = viewport.current;
+    if (!follow || !v || !v.clientWidth) return;
+    // Their whole screen fits on mine, centred on the same spot.
+    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(v.clientWidth / follow.w, v.clientHeight / follow.h)));
+    fitted.current = true;
+    setView({ z, x: v.clientWidth / 2 - follow.x * z, y: v.clientHeight / 2 - follow.y * z });
+  }, [follow]);
 
   const fit = useCallback(() => {
     const v = viewport.current;
@@ -897,7 +920,7 @@ export function Canvas(p: Props) {
           const w = dragging?.kind === "rackw" && dragging.id === r.id ? rackWidth(f.w + dragging.dx) : f.w;
           return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} width={w} {...cardProps} />;
         })}
-        <Cables design={design} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
+        <Cables design={design} issueIds={p.issueIds} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
         {wire && points[key(wire.from)] && (
           <DraftCable from={points[key(wire.from)]!} to={wire.hover ? points[wire.hover] : undefined} free={toContent(wire.client.x, wire.client.y, wire.rect)} size={size} />
         )}
@@ -1543,8 +1566,11 @@ function Cables({
   size,
   selection,
   onSelect,
+  issueIds,
 }: {
   design: RoomDesign;
+  /** Things the checks flag; a cable with no issue and a cable product is complete. */
+  issueIds: Set<string>;
   lookup: (id: string) => Product | undefined;
   points: Record<string, PortPoint>;
   size: { w: number; h: number };
@@ -1580,6 +1606,7 @@ function Cables({
   const isActive = (c: RoomDesign["connections"][number]) =>
     (selection?.kind === "connection" && selection.id === c.id) || (selObject !== null && (c.from.objectId === selObject || c.to.objectId === selObject));
   const ordered = [...routes].sort((x, y) => Number(isActive(x.c)) - Number(isActive(y.c)));
+  const anyActive = routes.some((r) => isActive(r.c));
   return (
     <svg className="cables" width={size.w} height={size.h + 80}>
       {ordered.map(({ c, d, label, text }) => {
@@ -1591,7 +1618,10 @@ function Cables({
         };
         const w = text.length * (MICRO.size * 0.6 + MICRO.size * 0.03) + 2 * space[2];
         const h = MICRO.lineHeight + 2 * space[1];
-        const state = `${active ? "active" : ""} ${sel ? "sel" : ""} ${c.cable.productId ? "" : "nocable"}`;
+        // Solid yellow until the cable is fully defined (product chosen, length where it's sold by the metre,
+        // no check flags it), then green. Selecting a card or cable thickens its cables and fades the rest.
+        const done = !!c.cable.productId && !issueIds.has(c.id);
+        const state = `${done ? "done" : "todo"} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""}`;
         return (
           <g key={c.id} data-hit onMouseDown={(e) => e.stopPropagation()} onClick={select}>
             <path d={d} className="hit" />

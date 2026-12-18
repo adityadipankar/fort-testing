@@ -123,12 +123,15 @@ const semanticRefs = {
   "map-port-active": ["primary.600", "primary.500"],
   // Cables (Figma "Cable" vectors and "Cable Label" 8520:6860): a quiet neutral
   // line at rest, brand green when its object or the cable itself is selected.
+  // Web map lines now show status instead: map-cable-missing until defined, map-cable-done after.
   "map-cable": ["primary.600", "primary.500"],
   "map-cable-rest": ["neutral.400", "neutral.600"],
   "map-cable-label": ["neutral.50", "neutral.950"],
   "map-cable-label-bg": ["neutral.400", "neutral.600"],
   "map-cable-label-active-bg": ["success.650", "success.500"],
   "map-cable-missing": ["warning.500", "warning.400"],
+  /** A cable with everything defined (product, length where needed, no check flags it). */
+  "map-cable-done": ["success.600", "success.400"],
   // Equipment rack (Figma "Equipment Rack" component). Pinned to the Figma
   // primitives so the rack keeps its look if the general surfaces change.
   "map-rack-bg": ["neutral.50", "neutral.900"],
