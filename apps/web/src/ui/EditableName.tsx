@@ -1,0 +1,55 @@
+import { useRef, useState } from "react";
+
+/**
+ * A name (on the map or in the Layers panel) that turns into a text box on double-click.
+ * Enter or clicking away saves; Escape (or an empty name) keeps the old one.
+ */
+export function EditableName({ value, readOnly, className, onRename }: { value: string; readOnly: boolean; className?: string; onRename: (name: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const done = useRef(false);
+  if (draft === null) {
+    return (
+      <span
+        className={`map-name ${className ?? ""}`}
+        onDoubleClick={
+          readOnly
+            ? undefined
+            : (e) => {
+                e.stopPropagation();
+                done.current = false;
+                setDraft(value);
+              }
+        }
+      >
+        {value}
+      </span>
+    );
+  }
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const name = draft.trim();
+    if (save && name && name !== value) onRename(name);
+    setDraft(null);
+  };
+  return (
+    <input
+      className="map-name-input"
+      aria-label="Name"
+      autoFocus
+      value={draft}
+      size={Math.max(draft.length, 4)}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => finish(true)}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") finish(true);
+        if (e.key === "Escape") finish(false);
+      }}
+    />
+  );
+}
