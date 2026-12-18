@@ -253,15 +253,21 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               onOutletMenu={(context, at) => setPopup({ kind: "outlets", context, at })}
               onAddArea={(at) => setPopup({ kind: "addArea", at })}
               onAddRack={addRackNow}
+              onReopen={() => void ed.setStatus("bom_review")}
             />
             <div className="toolbar zoombar">
-              <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo || readOnly} onClick={ed.undo}>
-                <Icon name="undo" size="lg" />
-              </button>
-              <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo || readOnly} onClick={ed.redo}>
-                <Icon name="redo" size="lg" />
-              </button>
-              <span className="sep" />
+              {/* An approved map can't be edited, so undo/redo are left out rather than shown disabled. */}
+              {!readOnly && (
+                <>
+                  <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo} onClick={ed.undo}>
+                    <Icon name="undo" size="lg" />
+                  </button>
+                  <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo} onClick={ed.redo}>
+                    <Icon name="redo" size="lg" />
+                  </button>
+                  <span className="sep" />
+                </>
+              )}
               <button className="icon-btn" title="Zoom out (-)" onClick={() => controls.current?.zoomBy(1 / 1.2)}>
                 <Icon name="zoomOut" size="lg" />
               </button>
@@ -597,6 +603,7 @@ function MapToolbar({
   onOutletMenu,
   onAddArea,
   onAddRack,
+  onReopen,
 }: {
   design: RoomDesign;
   readOnly: boolean;
@@ -607,6 +614,7 @@ function MapToolbar({
   onOutletMenu: (context: TechContext, at: Anchor) => void;
   onAddArea: (at: Anchor) => void;
   onAddRack: () => void;
+  onReopen: () => void;
 }) {
   const above = (e: React.MouseEvent): Anchor => {
     // Open just above the toolbar, lined up with the button's left edge.
@@ -642,20 +650,29 @@ function MapToolbar({
         <Icon name="comment" size="lg" />
       </button>
       <span className="sep" />
-      {(["wall", "ceiling", "floor"] as const).map(objectBtn)}
-      {outletBtn("ceiling", "clock")}
-      {outletBtn("floor", "clock")}
-      {outletBtn("wall", "clock")}
-      <span className="sep" />
-      <button className="icon-btn" title="Add area" disabled={readOnly} onClick={(e) => onAddArea(above(e))}>
-        <Icon name="areaPlus" size="lg" />
-      </button>
-      <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: click a port dot to wire it" disabled={readOnly} onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
-        <Icon name="flowArrow" size="lg" />
-      </button>
-      <button className="icon-btn" title="Add rack" disabled={readOnly} onClick={onAddRack}>
-        <Icon name="rack" size="lg" />
-      </button>
+      {readOnly ? (
+        // Approved: only the viewing tools stay, plus the way back to editing.
+        <button className="btn primary dock-cta" title="Reopen this option for editing (back to BOM review)" onClick={onReopen}>
+          Reopen
+        </button>
+      ) : (
+        <>
+          {(["wall", "ceiling", "floor"] as const).map(objectBtn)}
+          {outletBtn("ceiling", "clock")}
+          {outletBtn("floor", "clock")}
+          {outletBtn("wall", "clock")}
+          <span className="sep" />
+          <button className="icon-btn" title="Add area" onClick={(e) => onAddArea(above(e))}>
+            <Icon name="areaPlus" size="lg" />
+          </button>
+          <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: click a port dot to wire it" onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
+            <Icon name="flowArrow" size="lg" />
+          </button>
+          <button className="icon-btn" title="Add rack" onClick={onAddRack}>
+            <Icon name="rack" size="lg" />
+          </button>
+        </>
+      )}
     </div>
   );
 }
