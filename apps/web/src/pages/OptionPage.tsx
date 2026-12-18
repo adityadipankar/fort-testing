@@ -256,21 +256,21 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
             />
             <div className="toolbar zoombar">
               <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo || readOnly} onClick={ed.undo}>
-                <Icon name="undo" />
+                <Icon name="undo" size="lg" />
               </button>
               <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo || readOnly} onClick={ed.redo}>
-                <Icon name="redo" />
+                <Icon name="redo" size="lg" />
               </button>
               <span className="sep" />
               <button className="icon-btn" title="Zoom out (-)" onClick={() => controls.current?.zoomBy(1 / 1.2)}>
-                <Icon name="zoomOut" />
+                <Icon name="zoomOut" size="lg" />
               </button>
               <span className="zoom">{Math.round(zoom * 100)}%</span>
               <button className="icon-btn" title="Zoom in (+)" onClick={() => controls.current?.zoomBy(1.2)}>
-                <Icon name="zoomIn" />
+                <Icon name="zoomIn" size="lg" />
               </button>
               <button className="icon-btn" title="Fit to screen (F)" onClick={() => controls.current?.fit()}>
-                <Icon name="fit" />
+                <Icon name="fit" size="lg" />
               </button>
             </div>
           </div>
@@ -617,13 +617,13 @@ function MapToolbar({
   const noAreas = design.areas.length === 0;
   const objectBtn = (ctx: TechContext) => (
     <button key={ctx} className="icon-btn" title={`Add ${ctx} object`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
-      <TechIcon context={ctx} mark="object" size="md" />
+      <TechIcon context={ctx} mark="object" size="lg" />
     </button>
   );
   const outletBtn = (ctx: TechContext, mark: TechMark) => (
     <span key={ctx} className="tool-caret">
       <button className="icon-btn" title={`Add ${ctx} ${mark} outlet`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
-        <TechIcon context={ctx} mark={mark} size="md" />
+        <TechIcon context={ctx} mark={mark} size="lg" />
       </button>
       <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
         <Icon name="caretUp" size="xs" weight="bold" />
@@ -633,13 +633,13 @@ function MapToolbar({
   return (
     <div className="toolbar maptools">
       <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select and move (V)" onClick={() => setTool("select")}>
-        <Icon name="select" />
+        <Icon name="select" size="lg" />
       </button>
       <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan the map (H)" onClick={() => setTool("hand")}>
-        <Icon name="hand" />
+        <Icon name="hand" size="lg" />
       </button>
       <button className="icon-btn" title="Comment" onClick={onComment}>
-        <Icon name="comment" />
+        <Icon name="comment" size="lg" />
       </button>
       <span className="sep" />
       {(["wall", "ceiling", "floor"] as const).map(objectBtn)}
@@ -648,13 +648,13 @@ function MapToolbar({
       {outletBtn("wall", "clock")}
       <span className="sep" />
       <button className="icon-btn" title="Add area" disabled={readOnly} onClick={(e) => onAddArea(above(e))}>
-        <Icon name="areaPlus" />
+        <Icon name="areaPlus" size="lg" />
       </button>
       <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect: click a port dot to wire it" disabled={readOnly} onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
-        <Icon name="flowArrow" />
+        <Icon name="flowArrow" size="lg" />
       </button>
       <button className="icon-btn" title="Add rack" disabled={readOnly} onClick={onAddRack}>
-        <Icon name="rack" />
+        <Icon name="rack" size="lg" />
       </button>
     </div>
   );
