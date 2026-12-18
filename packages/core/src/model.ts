@@ -246,6 +246,8 @@ export const DeviceObject = z.object({
   productId: Id.optional(),
   bomQuantity: z.number().int().positive().default(1),
   ports: z.array(Port).default([]),
+  /** Pinned in place on the survey sketch: a drag on it pans instead of moving it. */
+  locked: z.boolean().optional(),
 });
 export type DeviceObject = z.infer<typeof DeviceObject>;
 

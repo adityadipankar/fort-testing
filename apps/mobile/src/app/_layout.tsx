@@ -23,7 +23,14 @@ function Gate() {
   const loaded = useStore((s) => s.loaded);
   const signedIn = useStore((s) => s.auth !== null);
   if (loaded && !signedIn) return <LoginScreen />;
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }} />;
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
+      {/* On the sketch canvas a drag to the right moves an object or the plan. iOS would
+          read it as "swipe back" (from the edge, and from anywhere on iOS 26), so the
+          back gesture is off there; the Back button stays. */}
+      <Stack.Screen name="room/[id]" options={{ gestureEnabled: false }} />
+    </Stack>
+  );
 }
 
 function SplashGate() {
