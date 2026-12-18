@@ -66,6 +66,7 @@ import {
   getOption,
   getProjectTree,
   getRoom,
+  renameRoom,
   saveSurvey,
   setOptionStatus,
   setSurveyStatus,
@@ -100,6 +101,7 @@ const RoomInput = z.object({
   surveyedBy: z.string().optional(),
   assignedTo: z.string().optional(),
 });
+const RenameRoomInput = z.object({ name: z.string().trim().min(1).max(200) });
 const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
 const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
@@ -639,6 +641,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   // Room survey (drawn on mobile)
   app.get("/rooms/:id", async (c) => c.json(await getRoom(db, c.req.param("id"))));
+  app.patch("/rooms/:id", async (c) => {
+    const { name } = await body(c, RenameRoomInput);
+    return c.json(await renameRoom(db, c.req.param("id"), name));
+  });
   app.put("/rooms/:id/survey", async (c) => {
     const { baseVersion, survey } = await body(c, SaveSurveyInput);
     return c.json(await saveSurvey(db, c.req.param("id"), baseVersion, survey));

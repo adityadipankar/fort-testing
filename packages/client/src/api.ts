@@ -115,6 +115,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createRoom: (projectId: string, room: { id: string; name: string; code?: string; surveyedBy?: string }) =>
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),
+    renameRoom: (id: string, name: string) => call<Room>("PATCH", `/rooms/${id}`, { name }),
     saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>
       call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey }),
     setSurveyStatus: (id: string, status: SurveyStatus) => call<Room>("POST", `/rooms/${id}/survey/status`, { status }),

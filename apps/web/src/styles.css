@@ -552,7 +552,10 @@ button.nav-item { width: 100%; border: 0; font: inherit; cursor: pointer; text-a
 button.nav-item:not(.on):not(:hover) { background: none; }
 .main { overflow: auto; padding: 0 var(--inset-xl) var(--inset-xl); }
 .main-head { display: flex; align-items: center; gap: var(--gap-md); height: calc(var(--size-control-md) + 2 * var(--inset-lg)); position: sticky; top: 0; background: var(--bg-canvas); z-index: 1; }
-.room + .room { margin-top: var(--gap-xl); }
+.room + .room { margin-top: var(--gap-xl); padding-top: var(--gap-xl); border-top: 1px solid var(--border-default); }
+.room-name { display: flex; align-items: baseline; gap: var(--gap-sm); min-width: 0; }
+.room-name .map-name { cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-name .map-name-input { height: auto; font-weight: inherit; }
 .room-head { display: flex; align-items: center; gap: var(--gap-sm); margin-bottom: var(--gap-sm); }
 .list { background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: 0 0 0 1px var(--border-default); overflow: hidden; }
 .list-row { display: flex; align-items: center; gap: var(--gap-md); min-height: calc(var(--size-row-lg) + 2 * var(--inset-sm)); padding: var(--inset-sm) var(--inset-lg); border-top: 1px solid var(--border-default); cursor: pointer; transition: background var(--motion-fast); }

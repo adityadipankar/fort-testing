@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { api, newId } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
+import { EditableName } from "../ui/EditableName";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
@@ -64,6 +65,17 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const rooms = useMemo(() => (tree?.rooms ?? []).filter((r) => !roomFilter || r.id === roomFilter), [tree, roomFilter]);
   const selRoom = tree?.rooms.find((r) => r.id === sel?.roomId) ?? null;
   const selOption = sel?.kind === "option" ? selRoom?.options.find((o) => o.id === sel.optionId) ?? null : null;
+
+  const renameRoom = async (room: RoomSummary, name: string) => {
+    const setName = (n: string) => setTree((t) => t && { ...t, rooms: t.rooms.map((r) => (r.id === room.id ? { ...r, name: n } : r)) });
+    setName(name);
+    try {
+      await api.renameRoom(room.id, name);
+    } catch {
+      setName(room.name);
+      window.alert("Couldn't rename the room. Check the connection and try again.");
+    }
+  };
 
   const newFlowmap = async (room: RoomSummary) => {
     const name = window.prompt("Name for the new flowmap option", `Option ${String.fromCharCode(65 + room.options.length)}`);
@@ -143,8 +155,9 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         {rooms.map((room) => (
           <section key={room.id} className="room">
             <div className="room-head">
-              <strong className="grow">
-                {room.name} {room.code && <span className="faint mono w-regular">{room.code}</span>}
+              <strong className="room-name grow" title="Double-click to rename">
+                <EditableName value={room.name} readOnly={false} onRename={(name) => void renameRoom(room, name)} />
+                {room.code && <span className="faint mono w-regular">{room.code}</span>}
               </strong>
             </div>
             <div className="sheets">
