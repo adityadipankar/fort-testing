@@ -4,6 +4,7 @@ import {
   shapeBounds,
   toScreen,
   type AreaKind,
+  type Bounds,
   type Point,
   type RoomDesign,
   type Shape,
@@ -11,7 +12,7 @@ import {
   type Viewport,
 } from "@signal/core";
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../components/Icon";
@@ -21,6 +22,7 @@ import { SketchCanvas, type Selection, type Tool } from "../../components/Sketch
 import { SyncBadge } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
+import { lerpViewport, revealViewport } from "../../lib/reveal";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import {
   addAnnotation,
@@ -33,6 +35,7 @@ import {
   deleteFixture,
   deleteObject,
   deleteShape,
+  defaultAreaName,
   duplicateObject,
   historyOf,
   placeObject,
@@ -86,6 +89,33 @@ export default function RoomScreen() {
 
   const design = history?.present;
   if (design && !viewport) setViewport(fitViewport(designBounds(design), width, height - 200, 40, insets.top + 120));
+
+  // Glide the canvas so `bounds` sits between the top bar and a sheet whose
+  // top edge is at `sheetTop`, e.g. the item just added while its details sheet is open.
+  const viewportRef = useRef(viewport);
+  const glide = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    viewportRef.current = viewport;
+  });
+  useEffect(() => () => void (glide.current !== null && cancelAnimationFrame(glide.current)), []);
+  const keepInView = useCallback(
+    (bounds: Bounds | undefined, sheetTop: number, pad = 28) => {
+      const from = viewportRef.current;
+      if (!bounds || !from) return;
+      const to = revealViewport(from, bounds, { left: 0, right: width, top: insets.top + 100, bottom: sheetTop }, pad);
+      if (to === from) return;
+      if (glide.current !== null) cancelAnimationFrame(glide.current);
+      const start = Date.now();
+      const tick = () => {
+        const t = Math.min(1, (Date.now() - start) / 300);
+        const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2; // ease-in-out
+        setViewport(lerpViewport(from, to, eased));
+        glide.current = t < 1 ? requestAnimationFrame(tick) : null;
+      };
+      glide.current = requestAnimationFrame(tick);
+    },
+    [width, insets.top],
+  );
 
   const showToast = useCallback((t: string) => {
     setToast(t);
@@ -225,6 +255,14 @@ export default function RoomScreen() {
           : `Drag to draw a ${drawTool}`
         : null;
 
+  // A just-drawn outline stays on the canvas while its area sheet is open.
+  const canvasDesign = pendingShape && !design.sketch.shapes.some((s) => s.id === pendingShape.id) ? addShape(design, pendingShape) : design;
+  const shapeBox = (shape: Shape | undefined): Bounds | undefined => shape && shapeBounds(shape);
+  const pointBox = (w: Point | undefined): Bounds | undefined => w && { minX: w.x, minY: w.y, maxX: w.x, maxY: w.y };
+  // An object or marker is a point: this much room keeps its symbol, label and toolbar clear too.
+  const POINT_PAD = 72;
+  const objectPos = selectedObject?.placement.kind === "area" ? selectedObject.placement.position : undefined;
+
   const empty = design.sketch.shapes.length === 0 && tool === "select";
   const edgeShape = edge ? design.sketch.shapes.find((s) => s.id === edge.shapeId) : undefined;
   const editingNote = pendingNote?.id ? design.sketch.annotations.find((a) => a.id === pendingNote.id) : undefined;
@@ -232,7 +270,7 @@ export default function RoomScreen() {
   return (
     <View style={st.root}>
       <SketchCanvas
-        design={design}
+        design={canvasDesign}
         viewport={viewport}
         onViewport={setViewport}
         tool={tool}
@@ -342,6 +380,8 @@ export default function RoomScreen() {
       />
       <AreaSheet
         visible={sheet === "area"}
+        defaultName={(k) => defaultAreaName(design, k)}
+        onTop={(y) => keepInView(shapeBox(pendingShape ?? undefined), y)}
         onClose={() => {
           // Keep the outline even if it isn't named as an area.
           if (pendingShape && !design.sketch.shapes.some((s) => s.id === pendingShape.id)) apply(addShape(design, pendingShape));
@@ -363,6 +403,8 @@ export default function RoomScreen() {
       <AreaSheet
         visible={sheet === "areaEdit"}
         title="Area"
+        defaultName={(k) => defaultAreaName(design, k, selectedArea?.id)}
+        onTop={(y) => keepInView(shapeBox(selectedShape), y)}
         initial={selectedArea ? { kind: selectedArea.kind, name: selectedArea.name, notes: selectedArea.notes } : undefined}
         onClose={() => setSheet(null)}
         onSave={(v) => {
@@ -372,6 +414,7 @@ export default function RoomScreen() {
       />
       <ObjectSheet
         visible={sheet === "object"}
+        onTop={(y) => keepInView(pointBox(objectPos), y, POINT_PAD)}
         object={selectedObject}
         design={design}
         roomId={id}
@@ -384,6 +427,7 @@ export default function RoomScreen() {
       <PromptSheet
         visible={sheet === "edge"}
         title="Measured length"
+        onTop={(y) => keepInView(shapeBox(edgeShape), y)}
         label="Length in metres"
         keyboardType="decimal-pad"
         initial={edgeShape && edge ? ((edgeShape.edgeLengthsMm[String(edge.index)] ?? 0) / 1000 || "").toString() : ""}
@@ -398,6 +442,7 @@ export default function RoomScreen() {
       <PromptSheet
         visible={sheet === "annotation"}
         title={pendingNote?.kind === "info" ? "Info marker" : "Text note"}
+        onTop={(y) => keepInView(pointBox(pendingNote?.position), y, POINT_PAD)}
         label="Note"
         initial={editingNote?.text ?? ""}
         placeholder="e.g. Existing conduit behind wall"
