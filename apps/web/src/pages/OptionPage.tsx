@@ -3,6 +3,8 @@ import {
   OBJECT_TYPES,
   SignalType,
   addAreaObject,
+  addMapArea,
+  areaKindLabel,
   addPort,
   addRack,
   addRackDevice,
@@ -18,6 +20,7 @@ import {
   removeRack,
   removeArea,
   moveObjectToArea,
+  updateArea,
   updateObject,
   type OptionStatus,
   type PortRef,
@@ -39,6 +42,7 @@ import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
+import { useExitAnimation } from "../ui/useExitAnimation";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
@@ -196,7 +200,17 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
       <TopBar editor={ed} view={view} onSketch={() => setSketchOpen(true)} />
       {view === "map" ? (
         <div className="workspace">
-          <LayersPanel design={design} lookup={lookup} selection={liveSelection} onSelect={select} readOnly={readOnly} onAddRack={addRackNow} onAddObject={openAddObject} />
+          <LayersPanel
+            design={design}
+            lookup={lookup}
+            selection={liveSelection}
+            onSelect={select}
+            readOnly={readOnly}
+            onAddRack={addRackNow}
+            onAddObject={openAddObject}
+            onAddConnection={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
+            onFreeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+          />
           <div className="stage">
             <Canvas
               design={design}
@@ -213,6 +227,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               addPort={(objectId, direction, at) => !readOnly && setPopup({ kind: "addPort", objectId, direction, at })}
               freeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
               addObject={openAddObject}
+              rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
               tool={readOnly && tool === "connect" ? "select" : tool}
               onLayout={(patch, moveTo) => {
                 let next: RoomDesign = { ...design, layout: { ...design.layout, ...patch } };
@@ -348,11 +363,13 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
         <AddAreaPopover
           anchor={popup.at}
           onClose={closePopup}
-          onAdd={(name, kind) => {
-            const id = newId("ar");
-            apply({ ...design, areas: [...design.areas, { id, name, kind, notes: "" }] });
+          onAdd={(kind) => {
+            // Drop it on the map with a default name ("Wall 2"); double-click the name to rename it.
+            const { design: next, area } = addMapArea(design, kind, newId("ar"));
+            apply(next);
             setPopup(null);
-            flash(`Added ${name}`);
+            select({ kind: "area", id: area.id });
+            flash(`Added ${area.name}. Double-click its name to rename it.`);
           }}
         />
       )}
@@ -643,33 +660,20 @@ function MapToolbar({
   );
 }
 
-function AddAreaPopover({ anchor, onAdd, onClose }: { anchor: Anchor; onAdd: (name: string, kind: AreaKind) => void; onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<AreaKind>("wall");
-  const submit = () => name.trim() && onAdd(name.trim(), kind);
+/** Add an area: pick its kind and it goes straight onto the map with a default name. */
+function AddAreaPopover({ anchor, onAdd, onClose }: { anchor: Anchor; onAdd: (kind: AreaKind) => void; onClose: () => void }) {
   return (
-    <Popover anchor={anchor} onClose={onClose} width="md">
+    <Popover anchor={anchor} onClose={onClose} width="sm">
       <div className="popover-head">
         <div className="eyebrow">Add area</div>
       </div>
-      <div className="pad-section">
-        <div className="field">
-          <label>Name</label>
-          <input autoFocus className="input" placeholder="e.g. South Wall" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
-        </div>
-        <div className="field">
-          <label>Kind</label>
-          <Select value={kind} onChange={(e) => setKind(e.target.value as AreaKind)}>
-            {AreaKind.options.map((k) => (
-              <option key={k} value={k}>
-                {k.charAt(0).toUpperCase() + k.slice(1)}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <button className="btn primary" disabled={!name.trim()} onClick={submit}>
-          Add area
-        </button>
+      <div className="popover-list">
+        {AreaKind.options.map((k) => (
+          <button key={k} className="popover-item" onClick={() => onAdd(k)}>
+            <Icon name="area" size="sm" />
+            <span className="grow">{areaKindLabel(k)}</span>
+          </button>
+        ))}
       </div>
     </Popover>
   );
@@ -823,13 +827,15 @@ function RackDevicePicker({
 
 function SketchModal({ design, title, onClose }: { design: RoomDesign; title: string; onClose: () => void }) {
   const svg = useMemo(() => sketchSvg(design, { width: 680, height: 440 }), [design]);
+  const ref = useRef<HTMLDivElement>(null);
+  useExitAnimation(ref);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="modal-scrim" onMouseDown={onClose}>
+    <div ref={ref} className="modal-scrim" onMouseDown={onClose}>
       <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
         <div className="row mb-md">
           <strong className="grow">{title} · site sketch</strong>

@@ -5,6 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { initTheme } from "./theme";
+import { Tooltip } from "./ui/Tooltip";
 import "./styles.css";
 
 // Design tokens as CSS custom properties, ahead of the app's own styles.
@@ -17,5 +18,6 @@ initTheme();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
+    <Tooltip />
   </StrictMode>,
 );

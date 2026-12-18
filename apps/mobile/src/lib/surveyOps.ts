@@ -1,5 +1,8 @@
 import {
   getObjectType,
+  AREA_NAME,
+  defaultAreaName,
+  nextName,
   nextRef,
   type Annotation,
   type Area,
@@ -19,22 +22,14 @@ export type NewId = () => string;
 
 const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** "Wall 1", "Wall 2"…: the first numbered name not already taken (case-insensitive). */
-export function nextName(base: string, taken: Iterable<string>): string {
-  const used = new Set([...taken].map((t) => t.trim().toLowerCase()));
-  for (let i = 1; ; i++) if (!used.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
-}
+export { nextName };
 
 /** True for a name the app made up from `base` ("Wall" or "Wall 3"), so it can be replaced freely. */
 export function isDefaultName(name: string, base: string): boolean {
   return new RegExp(`^${escape(base)}( \\d+)?$`, "i").test(name.trim());
 }
 
-export const AREA_NAME: Record<AreaKind, string> = { wall: "Wall", floor: "Floor", ceiling: "Ceiling", table: "Table", other: "Area" };
-
-export function defaultAreaName(d: RoomDesign, kind: AreaKind, exceptId?: string): string {
-  return nextName(AREA_NAME[kind], d.areas.filter((a) => a.id !== exceptId).map((a) => a.name));
-}
+export { AREA_NAME, defaultAreaName };
 
 export function defaultObjectName(d: RoomDesign, objectType: string, exceptId?: string): string {
   return nextName(getObjectType(objectType)?.label ?? "Object", d.objects.filter((o) => o.id !== exceptId).map((o) => o.name));
@@ -119,6 +114,7 @@ export function duplicateObject(d: RoomDesign, objectId: string, newId: NewId, o
   const copy: DeviceObject = {
     ...structuredClone(src),
     id: newId(),
+    locked: undefined,
     ref: nextRef(d, type?.refPrefix ?? src.ref.split("-")[0] ?? "OB"),
     // "Speaker 2" copies as "Speaker 3"; "Main display" as "Main display 1".
     name: nextName(src.name.replace(/ \d+$/, "") || "Object", d.objects.map((o) => o.name)),

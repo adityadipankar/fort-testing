@@ -31,6 +31,9 @@ import { newId, setUserName, userName } from "../api";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
+import { ConnectionGlyph } from "../ui/Glyph";
+import { TypeSymbol } from "../ui/TypeSymbol";
+import { size as tokenSize } from "@signal/tokens";
 import type { Anchor } from "../ui/Popover";
 import type { Selection } from "./Canvas";
 
@@ -275,8 +278,15 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           />
         </Field>
         {product && (
-          <Field label="Line total">
+          <Field label={product.priceBasis === "estimate" ? "Line total (estimate)" : "Line total"}>
             <span className="mono">{formatMoney({ ...product.unitPrice, amount: product.unitPrice.amount * o.bomQuantity })}</span>
+          </Field>
+        )}
+        {product?.source && (
+          <Field label="Specs">
+            <a className="spec-source" href={product.source.url} target="_blank" rel="noreferrer noopener">
+              Manufacturer page, checked {product.source.checked}
+            </a>
           </Field>
         )}
       </div>
@@ -314,19 +324,20 @@ function ConnectionProps(p: Props & { connectionId: string }) {
   const cables = cablesFor(catalog, a?.port.signal);
   const cable = c.cable.productId ? lookup(c.cable.productId) : undefined;
   const set = (patch: Partial<typeof c>) => apply(updateConnection(design, c.id, patch));
-  const end = (dir: string, info: typeof a) =>
+  // Figma "Section: Connection" (8628:13926): a flow rail on the left (source
+  // dot, made-connection glyph, target dot) beside the two endpoint rows and
+  // the cable chip between them.
+  const end = (dir: "OUT" | "IN", info: typeof a) =>
     info && (
-      <div className="endpoint" onClick={() => p.select({ kind: "object", id: info.object.id })}>
-        <span className="dot on" />
-        <span className="faint">{dir}</span>
-        <span>
+      <button className="flow-end" onClick={() => p.select({ kind: "object", id: info.object.id })}>
+        <span className="dir-label">{dir}</span>
+        <span className="ellipsis">
           {info.object.ref} · {info.port.name}
         </span>
         <span className="grow" />
-        <span className="muted ellipsis peer">
-          {info.object.productId ? lookup(info.object.productId)?.model : ""}
-        </span>
-      </div>
+        <span className="sku ellipsis">{info.object.productId ? lookup(info.object.productId)?.model : ""}</span>
+        <TypeSymbol object={info.object} px={tokenSize["icon-sm"]} />
+      </button>
     );
   return (
     <aside className="panel right">
@@ -338,11 +349,22 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             <Icon name="close" />
           </button>
         </div>
-        {end("OUT", a)}
-        <div className="mt-xs mb-sm">
-          <span className="chip match">{(cable ? cable.model : "no cable").toUpperCase()}</span>
+        <div className="flow">
+          <div className="flow-rail" aria-hidden>
+            <span className="end-dot" />
+            <span className="rail" />
+            <ConnectionGlyph state="made" direction="down" />
+            <span className="rail" />
+            <span className="end-dot" />
+          </div>
+          <div className="flow-rows">
+            {end("OUT", a)}
+            <div>
+              <span className={`cable-chip ${cable ? "" : "none"}`}>{(cable ? cable.model : "No cable").toUpperCase()}</span>
+            </div>
+            {end("IN", b)}
+          </div>
         </div>
-        {end("IN", b)}
       </div>
       <div className="section">
         <Field label="Model">
