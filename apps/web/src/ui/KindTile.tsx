@@ -5,10 +5,10 @@ import { Icon, type IconSize } from "./Icon";
 export type FileKind = "project" | "survey" | "flowmap" | "bom";
 
 const KIND: Record<FileKind, { cls: string; icon: "folder" | "pencil" | "flow" | "bom"; label: string }> = {
-  project: { cls: "project", icon: "folder", label: "Project" },
-  survey: { cls: "sketch", icon: "pencil", label: "Site survey" },
-  flowmap: { cls: "flow", icon: "flow", label: "Flowmap" },
-  bom: { cls: "billing", icon: "bom", label: "Bill of materials" },
+  project: { cls: "kind-project", icon: "folder", label: "Project" },
+  survey: { cls: "kind-survey", icon: "pencil", label: "Site survey" },
+  flowmap: { cls: "kind-flowmap", icon: "flow", label: "Flowmap" },
+  bom: { cls: "kind-bom", icon: "bom", label: "Bill of materials" },
 };
 
 const ICON: Record<"xs" | "sm" | "lg", IconSize> = { xs: "2xs", sm: "sm", lg: "md" };

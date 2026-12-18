@@ -500,7 +500,9 @@ span.bay-empty { cursor: default; }
 .side-nav .nav-item { color: var(--text-primary); text-decoration: none; }
 /* Dashboard left navigation: brand row with the account button, search, pages, then Favorites under a line. */
 .home-side { min-height: 0; }
-.home-side .side-brand { padding-right: 0; margin-bottom: var(--gap-sm); }
+/* The brand row is as tall as the editor top bar, so the Rigg mark sits at the same spot (16px in, centred) on the dashboard and in the editor. */
+.side.home-side { padding-top: 0; }
+.home-side .side-brand { height: var(--size-topbar); padding-right: 0; margin-bottom: var(--gap-sm); }
 .brand-box { display: inline-grid; flex: none; border-radius: var(--radius-sm); overflow: hidden; }
 .home-side .account-menu { right: 0; }
 .home-search { margin: 0 0 var(--gap-md); }
@@ -570,11 +572,12 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .tile.lg { width: var(--size-tile-md); height: var(--size-tile-md); }
 .tile.sketch { background: var(--bg-stage-sketch); }
 .tile.flow { background: var(--bg-stage-flowmap); }
-.tile.billing { background: var(--bg-stage-billing); }
-.tile.project { background: var(--bg-stage-project); }
+/* Type tiles (KindTile). Prefixed so page classes like .flow or .bom can't restyle them. */
+.tile.kind-survey { background: var(--bg-stage-sketch); }
+.tile.kind-flowmap { background: var(--bg-stage-flowmap); }
+.tile.kind-bom { background: var(--bg-stage-billing); }
+.tile.kind-project { background: var(--bg-stage-project); }
 .tile.xs { width: var(--size-icon-md); height: var(--size-icon-md); border-radius: var(--radius-sm); }
-.seg .tile { opacity: 0.55; transition: opacity var(--motion-fast); }
-.seg a:hover .tile, .seg .on .tile { opacity: 1; }
 .info { background: var(--bg-surface); border-left: 1px solid var(--border-default); padding: var(--inset-lg); display: flex; flex-direction: column; }
 .info-head { display: flex; align-items: center; gap: var(--gap-sm); }
 .info-sub { margin: var(--gap-xs) 0 var(--gap-lg); color: var(--text-secondary); }
@@ -906,7 +909,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .tip { position: fixed; z-index: 70; max-width: var(--size-popover-sm); display: flex; align-items: center; gap: var(--gap-sm); padding: var(--inset-xs) var(--inset-sm); border-radius: var(--radius-md); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); color: var(--text-primary); font-weight: var(--weight-medium); pointer-events: none; animation: fade-in var(--motion-normal) var(--ease-standard); }
 .tip.below { transform: translateX(-50%); }
 .tip.above { transform: translate(-50%, -100%); }
-.tip-key { color: var(--text-tertiary); }
+.tip-key { color: color-mix(in srgb, var(--text-tertiary) 60%, transparent); font-weight: var(--weight-regular); }
 @media (prefers-reduced-motion: reduce) {
   .popover, .account-menu, .tip, .modal, .modal-scrim { animation: none; }
   *, *::before, *::after { transition-duration: 0s !important; }

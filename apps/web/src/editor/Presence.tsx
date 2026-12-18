@@ -1,15 +1,15 @@
 import { initials } from "../pages/TeamPage";
 import type { LiveStatus, Peer } from "./live";
 
-const STATUS: Record<Exclude<LiveStatus, "off">, { label: string; tip: string }> = {
-  live: { label: "Live", tip: "Connected: teammates on this map see your cursor and changes as you work" },
+const STATUS: Record<Exclude<LiveStatus, "off" | "live">, { label: string; tip: string }> = {
   connecting: { label: "Connecting…", tip: "Joining this map's live session" },
   retrying: { label: "Reconnecting…", tip: "Lost the live connection. Your changes still save; trying to reconnect" },
 };
 
 /** Whether this tab is in the map's live session (hidden where the server has none). */
 export function LiveBadge({ status }: { status: LiveStatus }) {
-  if (status === "off") return null;
+  // Connected is the normal state: the teammates' avatars already say so. Only a problem gets a badge.
+  if (status === "off" || status === "live") return null;
   const s = STATUS[status];
   return (
     <span className={`live-badge ${status}`} title={s.tip}>
