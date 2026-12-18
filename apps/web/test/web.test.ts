@@ -1,4 +1,5 @@
 import { SAMPLE_PRODUCTS, productLookup, sampleDesign, splitRackUnit } from "@signal/core";
+import { fetchDeployedVersion, isNewVersion } from "@signal/client";
 import { describe, expect, it } from "vitest";
 import { freeUnitsFrom } from "../src/pages/OptionPage";
 import { match } from "../src/router";
@@ -40,5 +41,25 @@ describe("mergeRecord (map layout)", () => {
     const local = { a: { x: 5, y: 5 }, b: { x: 0, y: 0 }, c: { x: 1, y: 1 } };
     const remote = { a: { x: 9, y: 9 }, b: { x: 7, y: 7 } };
     expect(mergeRecord(base, local, remote)).toEqual({ a: { x: 5, y: 5 }, b: { x: 7, y: 7 }, c: { x: 1, y: 1 } });
+  });
+});
+
+describe("new version check", () => {
+  const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+  it("reads the deployed build id", async () => {
+    expect(await fetchDeployedVersion("/version.json", reply(200, { version: "abc123" }))).toBe("abc123");
+  });
+  it("gives null when the file is missing, malformed or unreachable", async () => {
+    expect(await fetchDeployedVersion("/version.json", reply(404, {}))).toBeNull();
+    expect(await fetchDeployedVersion("/version.json", reply(200, { version: 3 }))).toBeNull();
+    const offline = (async () => { throw new TypeError("offline"); }) as unknown as typeof fetch;
+    expect(await fetchDeployedVersion("/version.json", offline)).toBeNull();
+  });
+  it("only flags a different, known build", () => {
+    expect(isNewVersion("abc", "def")).toBe(true);
+    expect(isNewVersion("abc", "abc")).toBe(false);
+    expect(isNewVersion("abc", null)).toBe(false);
+    expect(isNewVersion(undefined, "def")).toBe(false);
+    expect(isNewVersion("", "def")).toBe(false);
   });
 });

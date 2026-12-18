@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LoginScreen } from "../components/LoginScreen";
 import { Splash } from "../components/Splash";
+import { UpdateBanner } from "../components/UpdateBanner";
 import { StoreProvider, useStore } from "../lib/StoreContext";
 import { ThemeProvider, useTheme } from "../lib/ThemeContext";
 import { colors } from "../theme";
@@ -15,6 +16,7 @@ export default function RootLayout() {
           <Bars />
           <Gate />
           <SplashGate />
+          <UpdateBanner />
         </StoreProvider>
       </ThemeProvider>
     </SafeAreaProvider>

@@ -7,6 +7,9 @@
 //    With API_ORIGIN set (e.g. https://api.rigg.design), /api is proxied to that
 //    server instead, so browsers keep one origin and first-party cookies.
 //    Live editing connects to <API_ORIGIN>/live directly (with a one-use ticket).
+//  - version.json (and _survey-host/version.json): this build's id. Both web
+//    apps bake the same id in and poll the file, so an open tab can offer a
+//    refresh once a newer build is live.
 import { execSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -16,6 +19,8 @@ import { build } from "esbuild";
 const out = ".vercel/output";
 const apiOrigin = process.env.API_ORIGIN?.replace(/\/+$/, "");
 const surveyHost = process.env.SURVEY_HOST;
+// One id per deployment: the commit on Vercel, else the build time.
+const appVersion = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || `build-${Date.now()}`;
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
@@ -23,20 +28,23 @@ execSync(`npx vite build --outDir ../../${out}/static --emptyOutDir`, {
   cwd: "apps/web",
   stdio: "inherit",
   // Live editing sockets go straight to the API server: the /api proxy can't carry a WebSocket.
-  env: { ...process.env, VITE_API_URL: "/api", ...(apiOrigin ? { VITE_LIVE_URL: `${apiOrigin.replace(/^http/, "ws")}/live` } : {}) },
+  env: { ...process.env, VITE_APP_VERSION: appVersion, VITE_API_URL: "/api", ...(apiOrigin ? { VITE_LIVE_URL: `${apiOrigin.replace(/^http/, "ws")}/live` } : {}) },
 });
 execSync(`npx expo export --platform web --output-dir ../../${out}/static/survey`, {
   cwd: "apps/mobile",
   stdio: "inherit",
-  env: { ...process.env, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "/survey" },
+  env: { ...process.env, EXPO_PUBLIC_APP_VERSION: appVersion, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "/survey" },
 });
 if (surveyHost) {
   execSync(`npx expo export --platform web --output-dir ../../${out}/static/_survey-host`, {
     cwd: "apps/mobile",
     stdio: "inherit",
-    env: { ...process.env, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "" },
+    env: { ...process.env, EXPO_PUBLIC_APP_VERSION: appVersion, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "" },
   });
 }
+const versionJson = JSON.stringify({ version: appVersion });
+writeFileSync(`${out}/static/version.json`, versionJson);
+if (surveyHost) writeFileSync(`${out}/static/_survey-host/version.json`, versionJson);
 
 const fn = `${out}/functions/api.func`;
 await build({
@@ -63,6 +71,8 @@ writeFileSync(
     {
       version: 3,
       routes: [
+        // Never cached, so open tabs see a new deployment as soon as it is live.
+        { src: "^/(_survey-host/)?version\\.json$", headers: { "cache-control": "no-store" }, continue: true },
         apiOrigin ? { src: "^/api/?(.*)$", dest: `${apiOrigin}/$1` } : { src: "^/api/?(.*)$", dest: "/api?__path=$1" },
         ...(surveyHost
           ? [

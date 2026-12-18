@@ -784,6 +784,13 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .verify-banner .auth-link { color: inherit; font-size: inherit; }
 .verify-banner-error { color: var(--text-error); }
 .verify-banner-close { display: grid; place-items: center; width: var(--size-icon-md); height: var(--size-icon-md); border: 0; background: none; color: inherit; border-radius: var(--radius-sm); }
+/* "New version available": floats bottom-right above everything, including the editor's panels. */
+.update-banner { position: fixed; right: var(--inset-lg); bottom: var(--inset-lg); z-index: 70; display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-sm) var(--inset-sm) var(--inset-sm) var(--inset-md); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-2); animation: rise-in var(--motion-normal) var(--ease-out); }
+.update-banner-text { display: flex; flex-direction: column; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
+.update-banner-text strong { color: var(--text-primary); font-weight: var(--weight-medium); }
+.update-banner-close { display: grid; place-items: center; width: var(--size-icon-md); height: var(--size-icon-md); border: 0; background: none; color: var(--text-secondary); border-radius: var(--radius-sm); }
+.update-banner-close:hover { background: var(--bg-hover); color: var(--text-primary); }
+@media (prefers-reduced-motion: reduce) { .update-banner { animation: none; } }
 
 /* New project (and the first-run empty state) */
 .new-project { background: var(--bg-surface-raised); border: 1px solid var(--border-default); border-radius: var(--radius-lg); padding: var(--inset-xl); margin-bottom: var(--gap-lg); }
