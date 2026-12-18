@@ -89,6 +89,8 @@ export function validateDesign(design: RoomDesign, lookup: ProductLookup): Issue
       add("error", "rack_overlap", `${rack.ref} U${o.u} is used by more than one device`, [rack.id, ...o.objectIds]);
     for (const id of usage.outOfBounds)
       add("error", "rack_overflow", `${objects.get(id)?.ref ?? id} does not fit in ${rack.ref}`, [rack.id, id]);
+    for (const id of usage.misplaced)
+      add("error", "rack_bay", `${objects.get(id)?.ref ?? id} doesn't match the split of its units in ${rack.ref}`, [rack.id, id]);
   }
 
   const usedPorts = new Map<string, string[]>();

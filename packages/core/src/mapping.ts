@@ -1,6 +1,6 @@
-import type { Area, AreaKind, Connection, DeviceObject, Port, PortRef, Product, Rack, RoomDesign } from "./model";
+import type { Area, AreaKind, Connection, DeviceObject, Placement, Port, PortRef, Product, Rack, RackBay, RoomDesign } from "./model";
 import { getObjectType } from "./objectTypes";
-import { nextName, nextRef, rackUsage, type ProductLookup } from "./ops";
+import { nextName, nextRef, rackUsage, type ProductLookup, type RackSlot } from "./ops";
 import { signalsCompatible } from "./validate";
 
 /**
@@ -152,8 +152,11 @@ export function addPort(design: RoomDesign, objectId: string, port: Port): RoomD
   return { ...design, objects: design.objects.map((o) => (o.id === objectId ? { ...o, ports: [...o.ports, port] } : o)) };
 }
 
-export function addRack(design: RoomDesign, rack: Omit<Rack, "ref" | "location"> & { ref?: string; location?: string }): RoomDesign {
-  const full: Rack = { location: "", ...rack, ref: rack.ref ?? nextRef(design, "RK") };
+export function addRack(
+  design: RoomDesign,
+  rack: Omit<Rack, "ref" | "location" | "splitUs"> & { ref?: string; location?: string; splitUs?: number[] },
+): RoomDesign {
+  const full: Rack = { location: "", splitUs: [], ...rack, ref: rack.ref ?? nextRef(design, "RK") };
   return { ...design, racks: [...design.racks, full] };
 }
 
@@ -180,7 +183,7 @@ export function freeRuns(design: RoomDesign, rackId: string, lookup: ProductLook
   const runs: FreeRun[] = [];
   let cur: FreeRun | null = null;
   for (const s of slots) {
-    if (s.objectId) {
+    if (s.objectId || s.split) {
       cur = null;
       continue;
     }
@@ -195,10 +198,18 @@ export function freeRuns(design: RoomDesign, rackId: string, lookup: ProductLook
   return runs;
 }
 
+/** Whether unit `s` can take `objectId` (or a new device) full width, or in `bay` of a split unit. */
+function unitTakes(s: RackSlot, objectId: string | null, bay?: RackBay): boolean {
+  const mine = (id?: string) => !id || id === objectId;
+  if (bay) return s.split && mine(s[bay]);
+  return !s.split && mine(s.objectId);
+}
+
 /**
  * Whether `objectId` (or a new device `height` U tall when objectId is null) fits
  * in `rackId` with its top at `topU`: inside the rack and over free units only
- * (the units the device itself already holds count as free).
+ * (the units the device itself already holds count as free). With `bay`, every
+ * unit must be split and that half free; without, every unit must be whole.
  */
 export function rackSpanFree(
   design: RoomDesign,
@@ -207,28 +218,59 @@ export function rackSpanFree(
   height: number,
   lookup: ProductLookup,
   objectId: string | null = null,
+  bay?: RackBay,
 ): boolean {
   const rack = design.racks.find((r) => r.id === rackId);
   if (!rack || topU > rack.sizeU || topU - height + 1 < 1) return false;
   const { slots } = rackUsage(design, rackId, lookup);
-  return slots.every((s) => s.u > topU || s.u < topU - height + 1 || !s.objectId || s.objectId === objectId);
+  return slots.every((s) => s.u > topU || s.u < topU - height + 1 || unitTakes(s, objectId, bay));
+}
+
+/** How many units, from `topU` down, could take a new device (full width, or in `bay`). */
+export function rackFreeBelow(design: RoomDesign, rackId: string, topU: number, lookup: ProductLookup, bay?: RackBay): number {
+  const { slots } = rackUsage(design, rackId, lookup);
+  let n = 0;
+  for (const s of slots) {
+    if (s.u > topU) continue;
+    if (!unitTakes(s, null, bay)) break;
+    n++;
+  }
+  return n;
 }
 
 /**
  * Move a rack-mounted device so its top sits at `topU` of `rackId` (the same
- * rack or another). Returns the design unchanged when it doesn't fit there.
+ * rack or another), full width or in `bay` of split units. Returns the design
+ * unchanged when it doesn't fit there.
  */
-export function moveRackDevice(design: RoomDesign, objectId: string, rackId: string, topU: number, lookup: ProductLookup): RoomDesign {
+export function moveRackDevice(design: RoomDesign, objectId: string, rackId: string, topU: number, lookup: ProductLookup, bay?: RackBay): RoomDesign {
   const o = design.objects.find((x) => x.id === objectId);
   if (!o || o.placement.kind !== "rack") return design;
   const height = (o.productId && lookup(o.productId)?.rackUnits) || 1;
-  if (!rackSpanFree(design, rackId, topU, height, lookup, objectId)) return design;
+  if (!rackSpanFree(design, rackId, topU, height, lookup, objectId, bay)) return design;
   const startU = topU - height + 1;
-  if (o.placement.rackId === rackId && o.placement.startU === startU) return design;
-  return { ...design, objects: design.objects.map((x) => (x.id === objectId ? { ...x, placement: { kind: "rack", rackId, startU } } : x)) };
+  if (o.placement.rackId === rackId && o.placement.startU === startU && o.placement.bay === bay) return design;
+  const placement: Placement = bay ? { kind: "rack", rackId, startU, bay } : { kind: "rack", rackId, startU };
+  return { ...design, objects: design.objects.map((x) => (x.id === objectId ? { ...x, placement } : x)) };
 }
 
-/** Mount a new device of `objectType` in a rack with its top at `topU`. */
+/** Split a free, whole unit into two half-width bays. Unchanged when the unit holds a device. */
+export function splitRackUnit(design: RoomDesign, rackId: string, u: number, lookup: ProductLookup): RoomDesign {
+  const rack = design.racks.find((r) => r.id === rackId);
+  if (!rack || u < 1 || u > rack.sizeU) return design;
+  const slot = rackUsage(design, rackId, lookup).slots.find((s) => s.u === u);
+  if (!slot || slot.split || slot.objectId) return design;
+  return { ...design, racks: design.racks.map((r) => (r.id === rackId ? { ...r, splitUs: [...(r.splitUs ?? []), u].sort((a, b) => b - a) } : r)) };
+}
+
+/** Join a split unit back into one whole unit. Unchanged while either half holds a device. */
+export function mergeRackUnit(design: RoomDesign, rackId: string, u: number, lookup: ProductLookup): RoomDesign {
+  const slot = design.racks.some((r) => r.id === rackId) ? rackUsage(design, rackId, lookup).slots.find((s) => s.u === u) : undefined;
+  if (!slot?.split || slot.left || slot.right) return design;
+  return { ...design, racks: design.racks.map((r) => (r.id === rackId ? { ...r, splitUs: (r.splitUs ?? []).filter((x) => x !== u) } : r)) };
+}
+
+/** Mount a new device of `objectType` in a rack with its top at `topU`, full width or in `bay` of split units. */
 export function addRackDevice(
   design: RoomDesign,
   rackId: string,
@@ -237,15 +279,17 @@ export function addRackDevice(
   id: string,
   product?: Product,
   newId?: () => string,
+  bay?: RackBay,
 ): { design: RoomDesign; object: DeviceObject } {
   const t = getObjectType(objectType);
   const height = product?.rackUnits ?? 1;
+  const startU = Math.max(1, topU - height + 1);
   const object: DeviceObject = {
     id,
     ref: nextRef(design, t?.refPrefix ?? "EQ"),
     name: t?.label ?? "Device",
     objectType,
-    placement: { kind: "rack", rackId, startU: Math.max(1, topU - height + 1) },
+    placement: bay ? { kind: "rack", rackId, startU, bay } : { kind: "rack", rackId, startU },
     mount: "rack",
     notes: "",
     media: [],

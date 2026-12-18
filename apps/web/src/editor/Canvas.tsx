@@ -12,6 +12,8 @@ import {
   type PortRef,
   type Product,
   type Rack,
+  type RackBay,
+  type RackSlot,
   type RoomDesign,
 } from "@signal/core";
 import { gap, inset, size as sizes, space, textStyle } from "@signal/tokens";
@@ -30,9 +32,13 @@ export interface CanvasActions {
   connectPorts: (from: PortRef, to: PortRef) => void;
   addProduct: (objectId: string, at: Anchor) => void;
   addPort: (objectId: string, direction: "in" | "out", at: Anchor) => void;
-  freeSlot: (rackId: string, topU: number, at: Anchor) => void;
-  /** Move a rack-mounted device so its top sits at `topU` of `rackId` (dragged on the map). */
-  moveRackDevice?: (objectId: string, rackId: string, topU: number) => void;
+  /** Add a device in a free rack unit, full width or in `bay` of a split unit. */
+  freeSlot: (rackId: string, topU: number, at: Anchor, bay?: RackBay) => void;
+  /** Move a rack-mounted device so its top sits at `topU` of `rackId` (dragged on the map), full width or in `bay`. */
+  moveRackDevice?: (objectId: string, rackId: string, topU: number, bay?: RackBay) => void;
+  /** Split a free rack unit into two half-width bays, or join an empty one back. */
+  splitRackUnit?: (rackId: string, u: number) => void;
+  mergeRackUnit?: (rackId: string, u: number) => void;
   addObject: (areaId: string, at: Anchor) => void;
   /** Rename an area or object in place (double-click its name on the map). */
   rename: (kind: "area" | "object", id: string, name: string) => void;
@@ -67,6 +73,9 @@ const GAP: number = gap.lg;
 const HEAD: number = space[7];
 const AREA_MIN_W = CARD_W + 2 * PAD;
 const RACK_W = sizes["map-rack-w"];
+/** Racks can be widened up to twice their standard width. */
+const RACK_MAX_W = 2 * RACK_W;
+const rackWidth = (w: number) => Math.min(RACK_MAX_W, Math.max(RACK_W, Math.round(w)));
 const MARGIN: number = space[11];
 const COL_GAP: number = space[9];
 const U = sizes["map-u"];
@@ -309,11 +318,16 @@ export function Canvas(p: Props) {
     const b = cell(topU - h + 1)?.getBoundingClientRect();
     const col = hit.rackEl.querySelector(".rack-slots")?.getBoundingClientRect();
     if (!a || !b || !col) return null;
+    // Over a split unit the device goes in the half under the pointer.
+    const split = rackUsage(design, rack.id, lookup).slots.find((s) => s.u === topU)?.split;
+    const band = sizes["map-u-band"] * view.z;
+    const bay: RackBay | undefined = split ? (x < col.left + band + (col.width - band) / 2 ? "left" : "right") : undefined;
     return {
       objectId,
       rackId: rack.id,
       topU,
-      valid: rackSpanFree(design, rack.id, topU, h, lookup, objectId),
+      bay,
+      valid: rackSpanFree(design, rack.id, topU, h, lookup, objectId, bay),
       top: (a.top - col.top) / view.z,
       height: (b.bottom - a.top) / view.z,
     };
@@ -516,8 +530,9 @@ export function Canvas(p: Props) {
     if (looseCol) cursor += CARD_W + COL_GAP;
     const racks: Frame[] = design.racks.map((r) => {
       const pos = L[r.id] ?? { x: cursor, y: MARGIN };
-      if (!L[r.id]) cursor += RACK_W + COL_GAP;
-      return { id: r.id, x: pos.x, y: pos.y, w: RACK_W, h: heights[r.id] ?? 400 };
+      const w = rackWidth(L[r.id]?.w ?? RACK_W);
+      if (!L[r.id]) cursor += w + COL_GAP;
+      return { id: r.id, x: pos.x, y: pos.y, w, h: heights[r.id] ?? 400 };
     });
     const looseFrames = loose.map((o) => ({ id: o.id, x: free[o.id]!.x, y: free[o.id]!.y, w: CARD_W, h: heights[o.id] ?? 120 }));
     // Things can be dragged above or left of the start; shift the drawing so nothing is cut off.
@@ -574,7 +589,7 @@ export function Canvas(p: Props) {
 
   function commitDrag(d: { kind: string; id: string; dx: number; dy: number }) {
     if (d.kind === "rackdev") {
-      if (rackDrop?.valid && rackDrop.objectId === d.id) p.moveRackDevice?.(d.id, rackDrop.rackId, rackDrop.topU);
+      if (rackDrop?.valid && rackDrop.objectId === d.id) p.moveRackDevice?.(d.id, rackDrop.rackId, rackDrop.topU, rackDrop.bay);
       return;
     }
     const round = (pt: Point) => ({ x: Math.round(pt.x), y: Math.round(pt.y) });
@@ -589,6 +604,11 @@ export function Canvas(p: Props) {
     if (d.kind === "area" || d.kind === "rack") {
       const f = [...layout.frames, ...layout.racks].find((x) => x.id === d.id);
       if (f) p.onLayout({ ...pins, [d.id]: { ...L[d.id], ...store({ x: f.x + d.dx, y: f.y + d.dy }) } });
+      return;
+    }
+    if (d.kind === "rackw") {
+      const f = layout.racks.find((x) => x.id === d.id);
+      if (f) p.onLayout({ ...pins, [d.id]: { ...store(f), w: rackWidth(f.w + d.dx) } });
       return;
     }
     if (d.kind === "resize") {
@@ -696,7 +716,8 @@ export function Canvas(p: Props) {
         ))}
         {design.racks.map((r) => {
           const f = layout.racks.find((x) => x.id === r.id)!;
-          return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} {...cardProps} />;
+          const w = dragging?.kind === "rackw" && dragging.id === r.id ? rackWidth(f.w + dragging.dx) : f.w;
+          return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} width={w} {...cardProps} />;
         })}
         <Cables design={design} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
         {wire && points[key(wire.from)] && (
@@ -753,6 +774,8 @@ interface RackDrop {
   objectId: string;
   rackId: string;
   topU: number;
+  /** The half of a split unit it would land in. */
+  bay?: RackBay;
   valid: boolean;
   /** Where the landing span sits in the rack's slot column (unscaled px). */
   top: number;
@@ -941,8 +964,11 @@ function PortMatrix() {
   );
 }
 
-/** Port counts of a collapsed rack slot: IN count left, OUT count right (Figma "Ports chip"). */
-function RackPortsChip({ object, c }: { object: DeviceObject; c: CardProps }) {
+/**
+ * Port counts of a collapsed rack slot: IN count left, OUT count right (Figma
+ * "Ports chip"). `compact`: counts only, for a half-width slot (Figma Width=Half).
+ */
+function RackPortsChip({ object, c, compact }: { object: DeviceObject; c: CardProps; compact?: boolean }) {
   const k = (p: Port) => key({ objectId: object.id, portId: p.id });
   const ins = object.ports.filter((p) => p.direction !== "out");
   const outs = object.ports.filter((p) => p.direction === "out");
@@ -961,11 +987,11 @@ function RackPortsChip({ object, c }: { object: DeviceObject; c: CardProps }) {
     <div className="rack-ports">
       <span className="grp">
         <span className={`dot ${anyIn ? "on" : ""} ${chipState(ins)}`} data-ports={ins.map(k).join("|") || undefined} data-target={fits(ins).join("|") || undefined} data-side="l" />
-        IN · {ins.length}
+        {compact ? ins.length : `IN · ${ins.length}`}
       </span>
       <PortMatrix />
       <span className="grp out">
-        {outs.length} · OUT
+        {compact ? outs.length : `${outs.length} · OUT`}
         <span className={`dot ${anyOut ? "on" : ""} ${chipState(outs)}`} data-ports={outs.map(k).join("|") || undefined} data-target={fits(outs).join("|") || undefined} data-side="r" />
       </span>
     </div>
@@ -1020,79 +1046,176 @@ function RackBand({ top, count }: { top: number; count: number }) {
   );
 }
 
-function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
+/** A device mounted in a rack: full width, or half width in one bay of a split unit (Figma Rack Slot, Width=Half). */
+function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: CardProps }) {
+  const prod = obj.productId ? c.lookup(obj.productId) : undefined;
+  const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
+  const lifted = c.rackDrag?.id === obj.id;
+  return (
+    <div
+      className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${lifted ? "lifted" : ""}`}
+      data-id={obj.id}
+      data-drag={`rackdev|${obj.id}`}
+      style={lifted ? { transform: `translateY(${c.rackDrag!.dy}px)` } : undefined}
+      data-hit
+      onClick={(e) => {
+        e.stopPropagation();
+        c.actions.select({ kind: "object", id: obj.id });
+      }}
+    >
+      <div className="name">
+        <span className="ellipsis">{obj.name}</span>
+        {!half && <span className="ref">{obj.ref}</span>}
+        {!half && (
+          <button
+            className="toggle"
+            data-hit
+            title={devSel ? "Collapse" : "Show all ports"}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => (e.stopPropagation(), c.actions.select(devSel ? null : { kind: "object", id: obj.id }))}
+          >
+            <Icon name={devSel ? "collapse" : "expand"} size="xs" />
+          </button>
+        )}
+      </div>
+      {prod ? (
+        <div className="model ellipsis">
+          {prod.brand} {prod.model}
+        </div>
+      ) : c.readOnly ? (
+        <div className="model faint ellipsis">No product yet</div>
+      ) : (
+        <div className="product">
+          <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
+            <Icon name="plus" size="xs" />
+            Add product
+          </button>
+        </div>
+      )}
+      {devSel ? (
+        <>
+          <div className="rack-divider" />
+          <PortColumns object={obj} c={c} />
+        </>
+      ) : (
+        <RackPortsChip object={obj} c={c} compact={half} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * A run of split units: the U band, then a left and a right bay. Each bay
+ * holds half-width devices or empty halves that take a new one; a unit whose
+ * halves are both empty can be joined back into one.
+ */
+function SplitUnits({ rack, slots, c }: { rack: Rack; slots: RackSlot[]; c: CardProps }) {
+  const top = slots[0]!.u;
+  const cells: ReactNode[] = [];
+  for (const bay of ["left", "right"] as const) {
+    const column = bay === "left" ? 2 : 3;
+    for (let i = 0; i < slots.length; ) {
+      const id = slots[i]![bay];
+      const u = top - i;
+      if (id) {
+        let span = 1;
+        while (i + span < slots.length && slots[i + span]![bay] === id) span++;
+        const obj = c.design.objects.find((o) => o.id === id)!;
+        cells.push(
+          <div key={`${bay}${u}`} className={`bay ${bay}`} style={{ gridRow: `${i + 1} / span ${span}`, gridColumn: column }}>
+            <RackDevCard obj={obj} half c={c} />
+          </div>,
+        );
+        i += span;
+        continue;
+      }
+      cells.push(
+        <div key={`${bay}${u}`} className={`bay ${bay}`} style={{ gridRow: i + 1, gridColumn: column }}>
+          {c.readOnly ? (
+            <span className="bay-empty" />
+          ) : (
+            <button
+              className="bay-empty"
+              data-bay-add={`${u}${bay[0]}`}
+              data-hit
+              aria-label={`Add a device in the ${bay} half of U${u}`}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, u, at(e), bay))}
+            >
+              <Icon name="plus" size="3xs" />
+            </button>
+          )}
+        </div>,
+      );
+      i++;
+    }
+  }
+  return (
+    <div className="rack-row split">
+      {slots.map((s, i) => (
+        <span key={s.u} className="rack-u" data-rack-u={s.u} style={{ gridRow: i + 1 }}>
+          {s.u}
+        </span>
+      ))}
+      <i className="split-bg" style={{ gridRow: `1 / span ${slots.length}` }} />
+      {cells}
+      {!c.readOnly &&
+        c.actions.mergeRackUnit &&
+        slots.map((s, i) =>
+          s.left || s.right ? null : (
+            <button
+              key={`join${s.u}`}
+              className="u-join"
+              data-u-join={s.u}
+              data-hit
+              aria-label={`Join the halves of U${s.u}`}
+              style={{ gridRow: i + 1 }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => (e.stopPropagation(), c.actions.mergeRackUnit!(rack.id, s.u))}
+            >
+              <Icon name="join" size="3xs" />
+              Join
+            </button>
+          ),
+        )}
+    </div>
+  );
+}
+
+function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: number } & CardProps) {
   const usage = rackUsage(c.design, rack.id, c.lookup);
   const runs = freeRuns(c.design, rack.id, c.lookup);
   const product = rack.productId ? c.lookup(rack.productId) : undefined;
   const sel = c.selection?.kind === "rack" && c.selection.id === rack.id;
+  const slotAt = (u: number) => usage.slots[rack.sizeU - u]!;
   const rows: ReactNode[] = [];
   // Capacity track, bottom U on the left: one segment per free U, one per device (as wide as its Us).
   const track: { u: number; size: number; free: boolean }[] = [];
   let u = rack.sizeU;
   while (u >= 1) {
-    const slot = usage.slots.find((s) => s.u === u)!;
+    const slot = slotAt(u);
     if (slot.objectId) {
       const obj = c.design.objects.find((o) => o.id === slot.objectId)!;
       const prod = obj.productId ? c.lookup(obj.productId) : undefined;
-      const h = Math.min(prod?.rackUnits ?? 1, u);
-      const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
-      const lifted = c.rackDrag?.id === obj.id;
+      let h = Math.min(prod?.rackUnits ?? 1, u);
+      // A full-width device stops where the units below it stop holding it (another device, or a split unit).
+      for (let k = 1; k < h; k++) if (slotAt(u - k).objectId !== obj.id) h = k;
       track.push({ u, size: h, free: false });
       rows.push(
         <div key={u} className="rack-row" style={{ minHeight: U * h }}>
           <RackBand top={u} count={h} />
           <div className="rack-slot">
-            <div
-              className={`rack-dev ${devSel ? "sel" : ""} ${lifted ? "lifted" : ""}`}
-              data-id={obj.id}
-              data-drag={`rackdev|${obj.id}`}
-              style={lifted ? { transform: `translateY(${c.rackDrag!.dy}px)` } : undefined}
-              data-hit
-              onClick={(e) => {
-                e.stopPropagation();
-                c.actions.select({ kind: "object", id: obj.id });
-              }}
-            >
-              <div className="name">
-                <span className="ellipsis">{obj.name}</span>
-                <span className="ref">{obj.ref}</span>
-                <button
-                  className="toggle"
-                  data-hit
-                  title={devSel ? "Collapse" : "Show all ports"}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => (e.stopPropagation(), c.actions.select(devSel ? null : { kind: "object", id: obj.id }))}
-                >
-                  <Icon name={devSel ? "collapse" : "expand"} size="xs" />
-                </button>
-              </div>
-              {prod ? (
-                <div className="model ellipsis">
-                  {prod.brand} {prod.model}
-                </div>
-              ) : c.readOnly ? (
-                <div className="model faint">No product yet</div>
-              ) : (
-                <div className="product">
-                  <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
-                    <Icon name="plus" size="xs" />
-                    Add product
-                  </button>
-                </div>
-              )}
-              {devSel ? (
-                <>
-                  <div className="rack-divider" />
-                  <PortColumns object={obj} c={c} />
-                </>
-              ) : (
-                <RackPortsChip object={obj} c={c} />
-              )}
-            </div>
+            <RackDevCard obj={obj} c={c} />
           </div>
         </div>,
       );
       u -= h;
+    } else if (slot.split) {
+      const block: RackSlot[] = [];
+      for (let k = u; k >= 1 && slotAt(k).split && !slotAt(k).objectId; k--) block.push(slotAt(k));
+      for (const s of block) track.push({ u: s.u, size: 1, free: !s.left && !s.right });
+      rows.push(<SplitUnits key={u} rack={rack} slots={block} c={c} />);
+      u -= block.length;
     } else {
       const run = runs.find((r) => r.topU === u);
       const size = run?.size ?? 1;
@@ -1106,7 +1229,7 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
               <i key={i} className="u-line" style={{ top: U * (i + 1) }} />
             ))}
             {!c.readOnly &&
-              Array.from({ length: size }, (_, i) => (
+              Array.from({ length: size }, (_, i) => [
                 <button
                   key={`add${i}`}
                   className="u-add"
@@ -1120,8 +1243,25 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
                   <span className="hint">
                     <Icon name="plus" size="3xs" />U{top - i}
                   </span>
-                </button>
-              ))}
+                </button>,
+                c.actions.splitRackUnit && (
+                  <button
+                    key={`split${i}`}
+                    className="u-split"
+                    data-u-split={top - i}
+                    data-hit
+                    aria-label={`Split U${top - i} into two halves`}
+                    style={{ top: U * i, height: U }}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => (e.stopPropagation(), c.actions.splitRackUnit!(rack.id, top - i))}
+                  >
+                    <span className="pill">
+                      <Icon name="split" size="3xs" />
+                      Split
+                    </span>
+                  </button>
+                ),
+              ])}
             {c.readOnly ? (
               <span className="free-chip static">{size}U free</span>
             ) : (
@@ -1137,8 +1277,16 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
       u -= size;
     }
   }
+  const drop = c.rackDrop?.rackId === rack.id ? c.rackDrop : null;
   return (
-    <div className={`rack ${sel ? "sel" : ""}`} data-id={rack.id} data-card={rack.id} style={{ left: pos.x, top: pos.y }} data-hit onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}>
+    <div
+      className={`rack ${sel ? "sel" : ""}`}
+      data-id={rack.id}
+      data-card={rack.id}
+      style={{ left: pos.x, top: pos.y, width }}
+      data-hit
+      onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}
+    >
       <div className="rack-head" data-drag={`rack|${rack.id}`} title="Drag to move this rack">
         <div className="rack-title">
           <Icon name="rack" size="sm" />
@@ -1163,11 +1311,10 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
       <div className="rack-body">
         <div className="rack-slots">
           {rows}
-          {c.rackDrop?.rackId === rack.id && (
-            <div className={`rack-drop ${c.rackDrop.valid ? "" : "bad"}`} style={{ top: c.rackDrop.top, height: c.rackDrop.height }} />
-          )}
+          {drop && <div className={`rack-drop ${drop.bay ?? ""} ${drop.valid ? "" : "bad"}`} style={{ top: drop.top, height: drop.height }} />}
         </div>
       </div>
+      {!c.readOnly && <span className="rack-wgrip" data-drag={`rackw|${rack.id}`} aria-label="Drag to change the rack's width" />}
     </div>
   );
 }

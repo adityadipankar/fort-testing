@@ -309,6 +309,32 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .rack-dev.lifted { z-index: 2; cursor: grabbing; box-shadow: var(--elevation-1); }
 .rack-drop { position: absolute; left: var(--size-map-u-band); right: 0; z-index: 1; border: 1px dashed var(--border-selected); border-radius: var(--radius-md); background: var(--bg-selected); opacity: 0.6; pointer-events: none; }
 .rack-drop.bad { border-color: var(--border-error); background: var(--bg-error-subtle); }
+.rack-drop.left { right: calc((100% - var(--size-map-u-band)) / 2); }
+.rack-drop.right { left: calc(var(--size-map-u-band) + (100% - var(--size-map-u-band)) / 2); }
+/* Width handle on the rack's right edge: wider racks give each half-width device more room (300 to 600px). */
+.rack-wgrip { position: absolute; top: 0; right: 0; bottom: 0; width: var(--inset-sm); cursor: ew-resize; }
+.rack-wgrip::after { content: ""; position: absolute; top: 50%; right: 2px; width: 3px; height: var(--size-control-md); transform: translateY(-50%); border-radius: var(--radius-full); background: var(--border-strong); opacity: 0; transition: opacity var(--motion-fast); }
+.rack:hover .rack-wgrip::after, .rack.sel .rack-wgrip::after { opacity: 1; }
+.rack-wgrip:hover::after, .canvas.dragging .rack-wgrip::after { background: var(--border-focus); }
+.canvas.dragging .rack-wgrip { cursor: ew-resize; }
+/* Split units: the U band, then a left and a right bay (Figma Rack Slot, Width=Half). */
+.rack-row.split { position: relative; display: grid; grid-template-columns: var(--size-map-u-band) minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: minmax(var(--size-map-u), auto); }
+.rack-row.split .rack-u { grid-column: 1; background: var(--bg-rail); }
+.split-bg { grid-column: 2 / 4; border-top: 1px solid var(--map-rack-line); background: var(--bg-rail); }
+.bay { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--inset-xs); }
+.bay.left { padding-right: 2px; }
+.bay.right { padding-left: 2px; }
+.bay-empty { flex: 1; display: grid; place-items: center; width: 100%; padding: 0; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--map-rack-body); color: var(--icon-muted); cursor: pointer; transition: background var(--motion-fast), border-color var(--motion-fast); }
+.bay-empty:hover { border-color: var(--border-selected); background: var(--bg-selected); color: var(--text-link); }
+span.bay-empty { cursor: default; }
+.rack-dev.half .rack-ports { gap: var(--gap-sm); }
+.u-split, .u-join { opacity: 0; transition: opacity var(--motion-fast); }
+.u-split { position: absolute; left: var(--inset-sm); display: flex; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.u-add:hover + .u-split, .u-split:hover, .rack-row.split:hover .u-join { opacity: 1; }
+.u-split .pill, .u-join { display: inline-flex; align-items: center; gap: 2px; padding: 2px var(--inset-xs); border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--map-rack-bg); box-shadow: var(--shadow-map-chip); font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-mono); color: var(--text-secondary); }
+.u-join { grid-column: 2 / 4; justify-self: center; align-self: center; z-index: 1; cursor: pointer; }
+.u-split:hover .pill, .u-join:hover { border-color: var(--border-selected); color: var(--text-link); }
+.canvas.dragging .u-split, .canvas.dragging .u-join, .canvas.dragging .bay-empty { pointer-events: none; }
 .u-add { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: flex-end; padding: 0 var(--inset-sm); border: 0; background: none; cursor: pointer; }
 .u-add .hint { display: inline-flex; align-items: center; gap: 2px; font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-mono); color: var(--text-link); opacity: 0; }
 .u-add:hover { background: var(--bg-selected); }
