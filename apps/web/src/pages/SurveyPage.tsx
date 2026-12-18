@@ -29,6 +29,7 @@ import { SurveyCanvas, type SurveySelection, type SurveyTool } from "../survey/S
 import { SurveyPanel } from "../survey/SurveyPanel";
 import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
 import { AccountMenu } from "../ui/AccountMenu";
+import { SaveStatus } from "../ui/SaveStatus";
 import { Icon, type IconName } from "../ui/Icon";
 import { TechIcon, type TechContext, type TechMark } from "../ui/TechIcon";
 
@@ -38,7 +39,6 @@ type Placing =
   | { kind: "fixture"; fixture: "door" | "window"; label: string }
   | { kind: "annotation"; annotation: "text" | "info"; label: string };
 
-const SAVE_LABEL = { saved: "Saved", unsaved: "Unsaved", saving: "Saving…", offline: "Offline: will retry", error: "Couldn't save" } as const;
 const STATUS_LABEL = { surveying: "Surveying", submitted: "Submitted" } as const;
 
 const DRAW: { kind: ShapeKind; icon: IconName; label: string }[] = [
@@ -361,7 +361,7 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
         <span className={`status ${room.surveyStatus}`}>{STATUS_LABEL[room.surveyStatus]}</span>
       </nav>
       <div className="grow" />
-      <span className={`text-caption ${ed.saveState === "error" ? "tone-error" : "faint"}`}>{SAVE_LABEL[ed.saveState]}</span>
+      <SaveStatus state={ed.saveState} />
       <AccountMenu />
       <button className="btn ghost" onClick={onPdf} title="Open the survey report to print or save as PDF">
         <Icon name="pdf" /> Survey PDF

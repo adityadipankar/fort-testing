@@ -10,6 +10,8 @@ import {
   ArrowClockwise,
   Circle,
   Clock,
+  CloudSlash,
+  CloudWarning,
   Copy,
   Door,
   FilePdf,
@@ -119,6 +121,8 @@ const ICONS = {
   send: PaperPlaneTilt,
   star: Star,
   clock: Clock,
+  cloudOff: CloudSlash,
+  cloudError: CloudWarning,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;

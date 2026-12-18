@@ -48,13 +48,14 @@ import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
-import { useEditor, type Editor, type SaveState } from "../editor/useEditor";
+import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { hint, modKey } from "../editor/shortcuts";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
 import { LiveBadge, Presence } from "../editor/Presence";
+import { SaveStatus } from "../ui/SaveStatus";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { BrandMark } from "../ui/Brand";
@@ -75,7 +76,6 @@ type Popup =
   | null;
 
 export const STATUS_LABEL: Record<OptionStatus, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
-const SAVE_LABEL: Record<SaveState, string> = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Offline, will retry", error: "Couldn't save" };
 const RACK_PRODUCT = "prd_midatl_ptrk1426";
 
 /** Cursor chat: gone this long after the last keystroke or mouse move. */
@@ -793,9 +793,7 @@ function TopBar({
       <div className="grow" />
       <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
       <LiveBadge status={ed.liveStatus} />
-      <span className={`text-caption ${ed.saveState === "error" ? "tone-error" : "faint"}`}>
-        {SAVE_LABEL[ed.saveState]}
-      </span>
+      <SaveStatus state={ed.saveState} />
       <AccountMenu />
       <StatusActions editor={ed} />
     </header>

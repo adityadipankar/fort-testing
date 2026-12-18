@@ -884,6 +884,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .peer-cursor.peer-5 svg { fill: var(--presence-5); }
 [data-peer="5"] { outline-color: var(--presence-5); }
 .live-badge { display: inline-flex; align-items: center; gap: var(--gap-xs); flex: none; color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.save-status { display: inline-flex; align-items: center; flex: none; }
 .live-badge.live { color: var(--text-success); }
 .live-badge .live-dot { width: var(--space-3); height: var(--space-3); border-radius: var(--radius-full); background: var(--icon-muted); }
 .live-badge.live .live-dot { background: var(--icon-success); }
