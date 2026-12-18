@@ -171,7 +171,7 @@ export function SurveyThumb({ roomId, stamp, title, sub, sheet }: { roomId: stri
       {plan ? <div className="thumb-plan" dangerouslySetInnerHTML={{ __html: plan }} /> : null}
       <svg className="thumb-svg" viewBox={`0 0 ${W} ${SHEET_H}`} role="img" aria-label={`Survey preview: ${title}`}>
         {!design && <rect className="th-loading" x="14" y="14" width={W - 28} height={DRAW_H - 28} rx="6" />}
-        {blank && <EmptyFrame label="No survey yet" />}
+        {blank && <EmptyFrame label="No sketch yet" />}
         <TitleBlock title={title} sub={sub} sheet={sheet} />
       </svg>
     </div>
@@ -183,7 +183,7 @@ export function ProjectCoverThumb({ cover, name }: { cover: ProjectCover | null;
   if (cover?.kind === "flow")
     return <FlowThumb optionId={cover.optionId} version={cover.version} title={`${cover.roomName} · ${cover.optionName}`} sub={[cover.roomCode, "Signal flow"].filter(Boolean).join(" · ")} sheet={cover.sheet} />;
   if (cover?.kind === "survey")
-    return <SurveyThumb roomId={cover.roomId} stamp={cover.stamp} title={cover.roomName} sub={[cover.roomCode, "Site survey"].filter(Boolean).join(" · ")} sheet="SV-01" />;
+    return <SurveyThumb roomId={cover.roomId} stamp={cover.stamp} title={cover.roomName} sub={[cover.roomCode, "Sketch"].filter(Boolean).join(" · ")} sheet="SV-01" />;
   return (
     <svg className="thumb-svg" viewBox={`0 0 ${W} ${SHEET_H}`} role="img" aria-label={`New project: ${name}`}>
       <rect className="th-sheet-bg" width={W} height={SHEET_H} />

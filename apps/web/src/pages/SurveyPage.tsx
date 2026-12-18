@@ -373,7 +373,7 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
         <span className="muted ellipsis">{room.name}</span>
         <span className="faint">/</span>
         <KindTile kind="survey" size="xs" />
-        <strong>Site survey</strong>
+        <strong>Sketch</strong>
         <span className={`status ${room.surveyStatus}`}>{STATUS_LABEL[room.surveyStatus]}</span>
       </nav>
       <div className="grow" />

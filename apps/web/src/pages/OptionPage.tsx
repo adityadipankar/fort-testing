@@ -797,8 +797,8 @@ function TopBar({
       </nav>
       <div className="grow" />
       <div className="seg">
-        <a className={view === "sketch" ? "on" : ""} {...linkProps(`/options/${option.id}/sketch`)} title="The site sketch from the survey">
-          <Icon name="pencil" /> Site sketch
+        <a className={view === "sketch" ? "on" : ""} {...linkProps(`/options/${option.id}/sketch`)} title="Sketch">
+          <Icon name="pencil" /> Sketch
         </a>
         <a className={view === "map" ? "on" : ""} {...linkProps(`/options/${option.id}`)}>
           <Icon name="flow" /> Flowmap
@@ -1208,12 +1208,12 @@ function SketchView({ editor: ed, design }: { editor: Editor; design: RoomDesign
     <div className="bom sketch-view">
       <div className="bom-head">
         <div className="grow">
-          <h1 className="text-h3">Site sketch</h1>
-          <div className="muted mt-xs">{room?.name ?? "Room"} · from the site survey</div>
+          <h1 className="text-h3">Sketch</h1>
+          <div className="muted mt-xs">{room?.name ?? "Room"}</div>
         </div>
         {room && (
           <a className="btn" {...linkProps(`/rooms/${room.id}/survey`)} title="Open the survey for this room">
-            <Icon name="pencil" /> Open survey
+            <Icon name="pencil" /> Edit sketch
           </a>
         )}
       </div>

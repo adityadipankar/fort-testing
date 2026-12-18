@@ -95,7 +95,7 @@ export async function listMyFiles(db: Db, userId: string, teamId: string): Promi
       .where(and(inArray(rooms.id, roomIds), eq(projects.teamId, teamId)));
     for (const { r, p } of rows) {
       const m = mark("survey", r.id);
-      files.push({ kind: "survey", id: r.id, name: "Site survey", projectId: p.id, projectName: p.name, roomId: r.id, roomName: r.name, roomCode: r.code, version: r.version, status: r.status, editedAt: r.updatedAt, openedAt: m.openedAt, starred: !!m.starredAt });
+      files.push({ kind: "survey", id: r.id, name: "Sketch", projectId: p.id, projectName: p.name, roomId: r.id, roomName: r.name, roomCode: r.code, version: r.version, status: r.status, editedAt: r.updatedAt, openedAt: m.openedAt, starred: !!m.starredAt });
     }
   }
   const time = (d: Date | null) => d?.getTime() ?? 0;

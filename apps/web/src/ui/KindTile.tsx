@@ -6,7 +6,7 @@ export type FileKind = "project" | "survey" | "flowmap" | "bom";
 
 const KIND: Record<FileKind, { cls: string; icon: "folder" | "pencil" | "flow" | "bom"; label: string }> = {
   project: { cls: "kind-project", icon: "folder", label: "Project" },
-  survey: { cls: "kind-survey", icon: "pencil", label: "Site survey" },
+  survey: { cls: "kind-survey", icon: "pencil", label: "Sketch" },
   flowmap: { cls: "kind-flowmap", icon: "flow", label: "Flowmap" },
   bom: { cls: "kind-bom", icon: "bom", label: "Bill of materials" },
 };

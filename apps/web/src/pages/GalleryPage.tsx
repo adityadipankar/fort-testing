@@ -10,6 +10,7 @@ import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
 import { CardFoot, KindTile, type FileKind } from "../ui/KindTile";
+import { Popover, type Anchor } from "../ui/Popover";
 import { ago } from "./HomePage";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
@@ -79,6 +80,16 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     }
   };
 
+  // New Flowmap in the header: for the room in view or selected, else pick one.
+  const [pickRoom, setPickRoom] = useState<Anchor | null>(null);
+  const headerFlowmap = (e: React.MouseEvent) => {
+    const all = tree?.rooms ?? [];
+    const room = all.find((r) => r.id === (roomFilter ?? sel?.roomId)) ?? (all.length === 1 ? all[0] : null);
+    if (room) return void newFlowmap(room);
+    const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setPickRoom({ x: b.left, y: b.bottom + 4 });
+  };
+
   const newFlowmap = async (room: RoomSummary) => {
     const name = window.prompt("Name for the new flowmap option", `Option ${String.fromCharCode(65 + room.options.length)}`);
     if (!name?.trim()) return;
@@ -93,13 +104,17 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     }
   };
 
-  const newRoom = async () => {
+  /** New Room adds the room here (rename it with a double-click); New Sketch also opens its sketch to draw. */
+  const newRoom = async (openSketch: boolean) => {
     const name = window.prompt("Name for the new room", `Room ${(tree?.rooms.length ?? 0) + 1}`);
     if (!name?.trim()) return;
     setBusy(true);
     try {
       const r = await api.createRoom(projectId, { id: newId("rm"), name: name.trim() });
-      navigate(`/rooms/${r.id}/survey`);
+      if (openSketch) return navigate(`/rooms/${r.id}/survey`);
+      setRoomFilter(null);
+      await load();
+      requestAnimationFrame(() => document.getElementById(`room-${r.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch {
       window.alert("Couldn't create the room. Check the connection and try again.");
     } finally {
@@ -145,17 +160,23 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         <div className="main-head">
           <HistoryArrows fallback="/projects" />
           <h1 className="text-h4 grow">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
-          <button className="btn" disabled={busy} onClick={() => void newRoom()} title="Add a room and draw its site survey here">
-            <Icon name="plus" /> New room
+          <button className="btn" disabled={busy} onClick={() => void newRoom(false)}>
+            <Icon name="plus" /> New Room
+          </button>
+          <button className="btn" disabled={busy} onClick={() => void newRoom(true)} title="A new room, straight into drawing its sketch">
+            <Icon name="pencil" /> New Sketch
+          </button>
+          <button className="btn" disabled={busy || !tree.rooms.length} onClick={headerFlowmap} title={tree.rooms.length ? undefined : "Add a room first"}>
+            <Icon name="flow" /> New Flowmap
           </button>
           <button className="icon-btn" title="Refresh" onClick={() => void load()}>
             <Icon name="history" />
           </button>
           <AccountMenu />
         </div>
-        {rooms.length === 0 && <div className="empty">No rooms yet. Add a room and draw its survey here with New room, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
+        {rooms.length === 0 && <div className="empty">No rooms yet. Add one with New Room or New Sketch, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
         {rooms.map((room) => (
-          <section key={room.id} className="room">
+          <section key={room.id} id={`room-${room.id}`} className="room">
             <div className="room-head">
               <strong className="room-name grow" title="Double-click to rename">
                 <EditableName value={room.name} readOnly={false} onRename={(name) => void renameRoom(room, name)} />
@@ -168,13 +189,13 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 onSelect={() => setSel({ kind: "survey", roomId: room.id })}
                 onOpen={() => navigate(`/rooms/${room.id}/survey`)}
                 kind="survey"
-                name="Site survey"
+                name="Sketch"
                 star={star("survey", room.id)}
                 project={tree.name}
                 edited={room.updatedAt}
                 detail={`${room.objectCount} objects`}
               >
-                <SurveyThumb roomId={room.id} stamp={room.updatedAt} title={room.name} sub={[room.code, "Site survey"].filter(Boolean).join(" · ")} sheet="SV-01" />
+                <SurveyThumb roomId={room.id} stamp={room.updatedAt} title={room.name} sub={[room.code, "Sketch"].filter(Boolean).join(" · ")} sheet="SV-01" />
               </SheetCard>
               {room.options.map((o, i) => (
                 <SheetCard
@@ -196,7 +217,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 <span className="sheet-new-box">
                   <Icon name="plus" />
                   New flowmap
-                  <span className="sheet-meta muted w-regular">{room.options.length ? "Another option from the survey" : "Map signals for this room"}</span>
+                  <span className="sheet-meta muted w-regular">{room.options.length ? "Another option from the sketch" : "Map signals for this room"}</span>
                 </span>
               </button>
             </div>
@@ -204,8 +225,24 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         ))}
       </main>
 
+      {pickRoom && (
+        <Popover anchor={pickRoom} onClose={() => setPickRoom(null)} width="sm">
+          <div className="popover-head">
+            <div className="eyebrow">New flowmap for</div>
+          </div>
+          <div className="popover-list">
+            {tree.rooms.map((r) => (
+              <button key={r.id} className="popover-item" onClick={() => (setPickRoom(null), void newFlowmap(r))}>
+                <Icon name="area" size="sm" />
+                <span className="grow ellipsis">{r.name}</span>
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+
       <aside className="info">
-        {!selRoom && <div className="empty">Select the survey or a flowmap to see its details.</div>}
+        {!selRoom && <div className="empty">Select a sketch or a flowmap to see its details.</div>}
         {selRoom && sel?.kind === "survey" && <SurveyInfo room={selRoom} onNew={() => void newFlowmap(selRoom)} />}
         {selRoom && selOption && <OptionInfo room={selRoom} option={selOption} />}
       </aside>
@@ -282,7 +319,7 @@ function SurveyInfo({ room, onNew }: { room: RoomSummary; onNew: () => void }) {
     <>
       <div className="row">
         <KindTile kind="survey" />
-        <strong>Site survey</strong>
+        <strong>Sketch</strong>
       </div>
       <div className="info-sub">{room.name}</div>
       <div className="preview" dangerouslySetInnerHTML={{ __html: svg }} />
@@ -296,10 +333,10 @@ function SurveyInfo({ room, onNew }: { room: RoomSummary; onNew: () => void }) {
       <div className="grow" />
       <div className="col gap-sm">
         <a className="btn primary" {...linkProps(`/rooms/${room.id}/survey`)}>
-          <Icon name="pencil" /> Open survey
+          <Icon name="pencil" /> Open sketch
         </a>
         <button className="btn" onClick={onNew}>
-          <Icon name="plus" /> New flowmap from this survey
+          <Icon name="plus" /> New flowmap from this sketch
         </button>
       </div>
     </>
