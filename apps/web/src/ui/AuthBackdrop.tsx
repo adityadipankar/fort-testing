@@ -37,14 +37,14 @@ function ObjectCard({ c }: { c: Card }) {
     <g transform={`translate(${c.x} ${c.y})`}>
       <rect className="ab-card" width={CARD_W} height={h} rx="8" />
       <circle className="ab-sym" cx="18" cy={HEAD / 2} r="8.5" />
-      <text className="ab-sym-t" x="18" y={HEAD / 2 + 3} textAnchor="middle">
+      <text className="ab-sym-t" fontSize={7} x="18" y={HEAD / 2 + 3} textAnchor="middle">
         {sym}
       </text>
-      <text className="ab-name" x="34" y={HEAD / 2 + 4}>
+      <text className="ab-name" fontSize={12} x="34" y={HEAD / 2 + 4}>
         {c.name}
       </text>
       <text
-        className="ab-mono"
+        className="ab-mono" fontSize={9}
         x={CARD_W - 12}
         y={HEAD / 2 + 3}
         textAnchor="end"
@@ -66,20 +66,20 @@ function ObjectCard({ c }: { c: Card }) {
         height="28"
         rx="4"
       />
-      <text className="ab-maker-t" x="26" y={HEAD + 26} textAnchor="middle">
+      <text className="ab-maker-t" fontSize={12} x="26" y={HEAD + 26} textAnchor="middle">
         {c.maker}
       </text>
-      <text className="ab-model" x="50" y={HEAD + 20}>
+      <text className="ab-model" fontSize={11} x="50" y={HEAD + 20}>
         {c.model}
       </text>
-      <text className="ab-sub" x="50" y={HEAD + 33}>
+      <text className="ab-sub" fontSize={9} x="50" y={HEAD + 33}>
         {c.name}
       </text>
-      <text className="ab-io" x="12" y={HEAD + BAND + 16}>
+      <text className="ab-io" fontSize={9} x="12" y={HEAD + BAND + 16}>
         IN
       </text>
       <text
-        className="ab-io"
+        className="ab-io" fontSize={9}
         x={CARD_W - 12}
         y={HEAD + BAND + 16}
         textAnchor="end"
@@ -94,7 +94,7 @@ function ObjectCard({ c }: { c: Card }) {
             cy={HEAD + BAND + 28 + i * ROW}
             r="3"
           />
-          <text className="ab-port-t" x="12" y={HEAD + BAND + 31 + i * ROW}>
+          <text className="ab-port-t" fontSize={9} x="12" y={HEAD + BAND + 31 + i * ROW}>
             {p.name}
           </text>
         </g>
@@ -108,7 +108,7 @@ function ObjectCard({ c }: { c: Card }) {
             r="3"
           />
           <text
-            className="ab-port-t"
+            className="ab-port-t" fontSize={9}
             x={CARD_W - 12}
             y={HEAD + BAND + 31 + i * ROW}
             textAnchor="end"
@@ -153,7 +153,7 @@ function Area({
         height="10"
         rx="2"
       />
-      <text className="ab-area-t" x={x + 34} y={y + 5}>
+      <text className="ab-area-t" fontSize={15} x={x + 34} y={y + 5}>
         {label}
       </text>
     </g>
@@ -314,11 +314,11 @@ export function AuthBackdrop() {
               height={46 + RACK.slots.length * 34 + 10}
               rx="8"
             />
-            <text className="ab-name" x={RACK.x + 16} y={RACK.y + 27}>
+            <text className="ab-name" fontSize={12} x={RACK.x + 16} y={RACK.y + 27}>
               RK-01 · Main Rack
             </text>
             <text
-              className="ab-mono"
+              className="ab-mono" fontSize={9}
               x={RACK.x + RACK.w - 16}
               y={RACK.y + 26}
               textAnchor="end"
@@ -336,7 +336,7 @@ export function AuthBackdrop() {
                   rx="4"
                 />
                 <text
-                  className="ab-port-t"
+                  className="ab-port-t" fontSize={9}
                   x={RACK.x + 24}
                   y={RACK.y + 46 + i * 34 + 17}
                 >

@@ -674,7 +674,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .auth-link:hover { text-decoration-style: solid; }
 .auth-join { width: 100%; display: flex; flex-direction: column; align-items: center; }
 .auth-actions { width: 100%; display: flex; flex-direction: column; gap: var(--gap-sm); margin-top: var(--gap-xl); }
-.auth-legal { position: absolute; left: var(--inset-lg); bottom: var(--inset-lg); padding: var(--space-1) var(--inset-xs); border-radius: var(--radius-sm); background: var(--bg-auth); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); }
+.auth-legal { position: absolute; left: var(--inset-lg); bottom: var(--inset-lg); padding: 0 var(--inset-xs); border-radius: var(--radius-sm); background: var(--bg-auth); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); }
 /* The canvas: fixed behind the form, faded out where the form sits. */
 .auth-backdrop { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
 .auth-backdrop svg { width: 100%; height: 100%; display: block; opacity: 0.7; }
@@ -684,18 +684,18 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .ab-area { fill: var(--map-area-fill); fill-opacity: 0.5; stroke: var(--map-area-border); stroke-width: 1; stroke-dasharray: 4 4; }
 .ab-area-chip { fill: var(--bg-auth); }
 .ab-area-ico { fill: none; stroke: var(--text-secondary); stroke-width: 1.4; }
-.ab-area-t { fill: var(--text-primary); font-size: 15px; font-weight: var(--weight-medium); }
+.ab-area-t { fill: var(--text-primary); font-weight: var(--weight-medium); }
 .ab-card { fill: var(--map-card-bg); stroke: var(--map-card-border); stroke-width: 1; }
 .ab-band { fill: var(--map-card-band); }
 .ab-sym { fill: none; stroke: var(--text-secondary); stroke-width: 1.2; }
-.ab-sym-t { fill: var(--text-secondary); font-family: var(--font-mono); font-size: 7px; }
-.ab-name { fill: var(--text-primary); font-size: 12px; font-weight: var(--weight-medium); }
-.ab-mono, .ab-io, .ab-port-t { fill: var(--text-tertiary); font-family: var(--font-mono); font-size: 9px; }
+.ab-sym-t { fill: var(--text-secondary); font-family: var(--font-mono); }
+.ab-name { fill: var(--text-primary); font-weight: var(--weight-medium); }
+.ab-mono, .ab-io, .ab-port-t { fill: var(--text-tertiary); font-family: var(--font-mono); }
 .ab-port-t { fill: var(--text-secondary); }
 .ab-maker { fill: var(--text-secondary); }
-.ab-maker-t { fill: var(--map-card-bg); font-size: 12px; font-weight: var(--weight-bold); }
-.ab-model { fill: var(--text-primary); font-family: var(--font-mono); font-size: 11px; font-weight: var(--weight-semibold); }
-.ab-sub { fill: var(--text-tertiary); font-size: 9px; }
+.ab-maker-t { fill: var(--map-card-bg); font-weight: var(--weight-bold); }
+.ab-model { fill: var(--text-primary); font-family: var(--font-mono); font-weight: var(--weight-semibold); }
+.ab-sub { fill: var(--text-tertiary); }
 .ab-slot { fill: var(--map-card-band); }
 .ab-port { fill: var(--map-port-open); }
 .ab-port.made { fill: var(--map-port-made); }
@@ -710,10 +710,9 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 
 .brand-mark { flex: none; display: block; }
 .brand-mark-jacket, .brand-mark-insulation, .brand-mark-core { fill: none; }
-.brand-mark-jacket { stroke: #2457d6; stroke-width: 11; }
-.brand-mark-insulation { stroke: #ff6b1a; stroke-width: 7; }
-.brand-mark-core { stroke: #c8773a; stroke-width: 3; }
-[data-theme="dark"] .brand-mark-jacket { stroke: #3d74f5; }
+.brand-mark-jacket { stroke: var(--logo-jacket); stroke-width: 11; }
+.brand-mark-insulation { stroke: var(--logo-insulation); stroke-width: 7; }
+.brand-mark-core { stroke: var(--logo-core); stroke-width: 3; }
 
 
 .page-narrow { max-width: var(--size-page-w); margin: 0 auto; padding: var(--inset-2xl) var(--inset-xl); }
