@@ -23,7 +23,11 @@ import {
   removeRack,
   removeArea,
   moveObjectToArea,
+  mergeRackUnit,
   moveRackDevice,
+  rackFreeBelow,
+  splitRackUnit,
+  type RackBay,
   updateArea,
   updateObject,
   type OptionStatus,
@@ -55,7 +59,7 @@ type Popup =
   | { kind: "product"; objectId: string; at: Anchor }
   | { kind: "port"; from: PortRef; at: Anchor }
   | { kind: "addPort"; objectId: string; direction: "in" | "out"; at: Anchor }
-  | { kind: "rackSlot"; rackId: string; topU: number; at: Anchor }
+  | { kind: "rackSlot"; rackId: string; topU: number; at: Anchor; bay?: RackBay }
   | { kind: "addObject"; areaId: string; at: Anchor }
   | { kind: "chooseArea"; at: Anchor; context?: TechContext; objectType?: string }
   | { kind: "outlets"; context: TechContext; at: Anchor }
@@ -406,8 +410,10 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               }}
               addProduct={(objectId, at) => !readOnly && setPopup({ kind: "product", objectId, at })}
               addPort={(objectId, direction, at) => !readOnly && setPopup({ kind: "addPort", objectId, direction, at })}
-              freeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
-              moveRackDevice={(objectId, rackId, topU) => !readOnly && apply(moveRackDevice(design, objectId, rackId, topU, lookup))}
+              freeSlot={(rackId, topU, at, bay) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at, bay })}
+              moveRackDevice={(objectId, rackId, topU, bay) => !readOnly && apply(moveRackDevice(design, objectId, rackId, topU, lookup, bay))}
+              splitRackUnit={(rackId, u) => !readOnly && apply(splitRackUnit(design, rackId, u, lookup))}
+              mergeRackUnit={(rackId, u) => !readOnly && apply(mergeRackUnit(design, rackId, u, lookup))}
               addObject={openAddObject}
               rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
               tool={spacePan ? "hand" : readOnly && tool === "connect" ? "select" : tool}
@@ -500,11 +506,11 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
         <RackDevicePicker
           catalog={catalog}
           anchor={popup.at}
-          freeU={freeUnitsFrom(design, popup.rackId, popup.topU, lookup)}
+          freeU={freeUnitsFrom(design, popup.rackId, popup.topU, lookup, popup.bay)}
           onClose={closePopup}
           onPick={(objectType, product) => {
             const id = newId("ob");
-            const r = addRackDevice(design, popup.rackId, popup.topU, objectType, id, product, () => newId("pt"));
+            const r = addRackDevice(design, popup.rackId, popup.topU, objectType, id, product, () => newId("pt"), popup.bay);
             apply(r.design);
             setPopup(null);
             select({ kind: "object", id });
@@ -576,19 +582,10 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
   );
 }
 
-/** How many free units run downwards from `topU` (a device must fit below its top). */
-export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, lookup: (id: string) => Product | undefined): number {
-  const rack = design.racks.find((r) => r.id === rackId);
-  if (!rack) return 0;
-  const used = new Set<number>();
-  for (const o of design.objects) {
-    if (o.placement.kind !== "rack" || o.placement.rackId !== rackId) continue;
-    const h = (o.productId ? lookup(o.productId)?.rackUnits : undefined) ?? 1;
-    for (let u = o.placement.startU; u < o.placement.startU + h; u++) used.add(u);
-  }
-  let n = 0;
-  for (let u = topU; u >= 1 && !used.has(u); u--) n++;
-  return n;
+/** How many free units run downwards from `topU` (a device must fit below its top), full width or in `bay` of split units. */
+export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, lookup: (id: string) => Product | undefined, bay?: RackBay): number {
+  if (!design.racks.some((r) => r.id === rackId)) return 0;
+  return rackFreeBelow(design, rackId, topU, lookup, bay);
 }
 
 function TopBar({ editor: ed, view, onSketch }: { editor: Editor; view: "map" | "bom"; onSketch: () => void }) {

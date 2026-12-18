@@ -1,4 +1,4 @@
-import { SAMPLE_PRODUCTS, productLookup, sampleDesign } from "@signal/core";
+import { SAMPLE_PRODUCTS, productLookup, sampleDesign, splitRackUnit } from "@signal/core";
 import { describe, expect, it } from "vitest";
 import { freeUnitsFrom } from "../src/pages/OptionPage";
 import { match } from "../src/router";
@@ -23,6 +23,13 @@ describe("freeUnitsFrom", () => {
   it("returns 0 for an occupied unit or unknown rack", () => {
     expect(freeUnitsFrom(design, rack.id, 17, lookup)).toBe(0);
     expect(freeUnitsFrom(design, "nope", 5, lookup)).toBe(0);
+  });
+  it("counts half-width bays of split units separately", () => {
+    let d = splitRackUnit(design, rack.id, 11, lookup);
+    d = splitRackUnit(d, rack.id, 10, lookup);
+    expect(freeUnitsFrom(d, rack.id, 11, lookup)).toBe(0); // U11 is split: no full-width device
+    expect(freeUnitsFrom(d, rack.id, 11, lookup, "left")).toBe(2);
+    expect(freeUnitsFrom(d, rack.id, 9, lookup)).toBe(9);
   });
 });
 

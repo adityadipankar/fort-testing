@@ -14,6 +14,10 @@ import {
   disconnect,
   freeRuns,
   moveRackDevice,
+  mergeRackUnit,
+  rackFreeBelow,
+  rackUsage,
+  splitRackUnit,
   rackSpanFree,
   productLookup,
   productsFor,
@@ -93,6 +97,37 @@ describe("signal flow mapping ops", () => {
     // A new 1U device fits on any single free unit.
     expect(rackSpanFree(d, "rk_01", 1, 1, lookup)).toBe(true);
     expect(rackSpanFree(d, "rk_01", takenTop, 1, lookup)).toBe(false);
+  });
+
+  it("splits a free unit into two bays that each take a half-width device", () => {
+    const d = sampleDesign();
+    const free = freeRuns(d, "rk_01", lookup).at(-1)!.bottomU; // a free unit low in the rack
+    const split = splitRackUnit(d, "rk_01", free, lookup);
+    expect(split.racks[0]!.splitUs).toEqual([free]);
+    expect(freeRuns(split, "rk_01", lookup).some((r) => r.topU >= free && r.bottomU <= free)).toBe(false);
+    // A unit that holds a device can't be split.
+    const taken = (d.objects.find((o) => o.placement.kind === "rack")!.placement as { startU: number }).startU;
+    expect(splitRackUnit(d, "rk_01", taken, lookup)).toBe(d);
+    // One device per bay; full width doesn't fit on a split unit.
+    expect(rackFreeBelow(split, "rk_01", free, lookup, "left")).toBe(1);
+    expect(rackSpanFree(split, "rk_01", free, 1, lookup)).toBe(false);
+    const a = addRackDevice(split, "rk_01", free, "network_switch", "ob_l", undefined, newId, "left");
+    const b = addRackDevice(a.design, "rk_01", free, "network_switch", "ob_r", undefined, newId, "right");
+    const slot = rackUsage(b.design, "rk_01", lookup).slots.find((s) => s.u === free)!;
+    expect(slot).toMatchObject({ split: true, left: "ob_l", right: "ob_r" });
+    expect(validateDesign(b.design, lookup).filter((i) => i.code.startsWith("rack_"))).toEqual([]);
+    expect(rackSpanFree(b.design, "rk_01", free, 1, lookup, null, "left")).toBe(false);
+    // Can't merge while a half is used; can once both are empty.
+    expect(mergeRackUnit(b.design, "rk_01", free, lookup)).toBe(b.design);
+    expect(mergeRackUnit(split, "rk_01", free, lookup).racks[0]!.splitUs).toEqual([]);
+    // A half device moves to the other bay, or out to a whole unit (becoming full width).
+    const one = a.design;
+    expect(moveRackDevice(one, "ob_l", "rk_01", free, lookup, "right").objects.find((o) => o.id === "ob_l")!.placement).toEqual({ kind: "rack", rackId: "rk_01", startU: free, bay: "right" });
+    const out = moveRackDevice(one, "ob_l", "rk_01", 18, lookup);
+    expect(out.objects.find((o) => o.id === "ob_l")!.placement).toEqual({ kind: "rack", rackId: "rk_01", startU: 18 });
+    // A half device on a whole unit is flagged.
+    const bad = { ...one, racks: one.racks.map((r) => ({ ...r, splitUs: [] })) };
+    expect(validateDesign(bad, lookup).some((i) => i.code === "rack_bay")).toBe(true);
   });
 
   it("removes objects and racks with their connections", () => {

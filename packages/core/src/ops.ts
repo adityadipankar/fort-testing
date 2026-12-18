@@ -72,41 +72,59 @@ export function assignProduct(
 export interface RackSlot {
   /** U number, 1 = bottom. */
   u: number;
+  /** Full-width device on this unit. */
   objectId?: string;
+  /** The unit is split into two half-width bays. */
+  split: boolean;
+  /** Half-width devices in the left and right bays of a split unit. */
+  left?: string;
+  right?: string;
 }
 
 export interface RackUsage {
   rack: Rack;
+  /** Units holding at least one device (a split unit with one half filled counts as used). */
   usedU: number;
   freeU: number;
   /** Slots from top (sizeU) to bottom (1). */
   slots: RackSlot[];
   overlaps: { u: number; objectIds: string[] }[];
   outOfBounds: string[];
+  /** Half-width devices on units that aren't split, or full-width devices on split units. */
+  misplaced: string[];
 }
 
 /** Rack fill, using each device's product rackUnits (1U when unknown). */
 export function rackUsage(design: RoomDesign, rackId: string, lookup: ProductLookup): RackUsage {
   const rack = design.racks.find((r) => r.id === rackId);
   if (!rack) throw new Error(`Unknown rack ${rackId}`);
-  const occupants = new Map<number, string[]>();
+  const split = new Set((rack.splitUs ?? []).filter((u) => u >= 1 && u <= rack.sizeU));
+  const occ = new Map<number, { full: string[]; left: string[]; right: string[] }>();
   const outOfBounds: string[] = [];
+  const misplaced = new Set<string>();
   for (const obj of design.objects) {
     if (obj.placement.kind !== "rack" || obj.placement.rackId !== rackId) continue;
     const height = (obj.productId && lookup(obj.productId)?.rackUnits) || 1;
     const start = obj.placement.startU;
+    const bay = obj.placement.bay;
     if (start + height - 1 > rack.sizeU) outOfBounds.push(obj.id);
     for (let u = start; u < start + height && u <= rack.sizeU; u++) {
-      occupants.set(u, [...(occupants.get(u) ?? []), obj.id]);
+      const e = occ.get(u) ?? { full: [], left: [], right: [] };
+      e[bay ?? "full"].push(obj.id);
+      occ.set(u, e);
+      if (bay ? !split.has(u) : split.has(u)) misplaced.add(obj.id);
     }
   }
   const slots: RackSlot[] = [];
-  for (let u = rack.sizeU; u >= 1; u--) slots.push({ u, objectId: occupants.get(u)?.[0] });
-  const usedU = slots.filter((s) => s.objectId).length;
-  const overlaps = [...occupants.entries()]
-    .filter(([, ids]) => ids.length > 1)
-    .map(([u, objectIds]) => ({ u, objectIds }));
-  return { rack, usedU, freeU: rack.sizeU - usedU, slots, overlaps, outOfBounds };
+  const overlaps: { u: number; objectIds: string[] }[] = [];
+  for (let u = rack.sizeU; u >= 1; u--) {
+    const e = occ.get(u);
+    slots.push({ u, split: split.has(u), objectId: e?.full[0], left: e?.left[0], right: e?.right[0] });
+    if (e && (e.full.length > 1 || e.left.length > 1 || e.right.length > 1 || (e.full.length > 0 && e.left.length + e.right.length > 0)))
+      overlaps.push({ u, objectIds: [...e.full, ...e.left, ...e.right] });
+  }
+  const usedU = slots.filter((s) => s.objectId || s.left || s.right).length;
+  return { rack, usedU, freeU: rack.sizeU - usedU, slots, overlaps, outOfBounds, misplaced: [...misplaced] };
 }
 
 /** Human label for a cable: explicit label, else the cable product's model. */

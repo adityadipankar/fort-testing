@@ -157,6 +157,25 @@ export default function OptionScreen() {
                       if (prevSame) return null;
                       const p = obj?.productId ? lookup(obj.productId) : undefined;
                       const h = (p?.rackUnits ?? 1) as number;
+                      if (slot.split) {
+                        // A split unit: the left and right half-width devices side by side.
+                        const half = (id?: string) => {
+                          const o = id ? design.objects.find((x) => x.id === id) : undefined;
+                          const hp = o?.productId ? lookup(o.productId) : undefined;
+                          return o ? `${o.ref}  ${hp ? hp.model : o.name}` : "Empty";
+                        };
+                        return (
+                          <View key={slot.u} style={[st.slot, (slot.left || slot.right) && st.slotUsed]}>
+                            <Text style={st.u}>{slot.u}</Text>
+                            <Text style={[st.slotText, !slot.left && { color: colors.textFaint }]} numberOfLines={1}>
+                              {half(slot.left)}
+                            </Text>
+                            <Text style={[st.slotText, !slot.right && { color: colors.textFaint }]} numberOfLines={1}>
+                              {half(slot.right)}
+                            </Text>
+                          </View>
+                        );
+                      }
                       return (
                         <View key={slot.u} style={[st.slot, obj && st.slotUsed, obj && { minHeight: 26 * h }]}>
                           <Text style={st.u}>{obj && h > 1 ? `${slot.u}–${slot.u - h + 1}` : slot.u}</Text>
