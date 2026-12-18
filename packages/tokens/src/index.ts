@@ -115,9 +115,13 @@ const semanticRefs = {
   "map-area-fill": ["neutral.100", "neutral.900"],
   "map-area-border": ["neutral.350", "neutral.600"],
   "map-port-active": ["primary.600", "primary.500"],
+  // Cables (Figma "Cable" vectors and "Cable Label" 8520:6860): a quiet neutral
+  // line at rest, brand green when its object or the cable itself is selected.
   "map-cable": ["primary.600", "primary.500"],
-  "map-cable-label": ["primary.900", "primary.200"],
-  "map-cable-label-bg": ["primary.100", "primary.950"],
+  "map-cable-rest": ["neutral.400", "neutral.600"],
+  "map-cable-label": ["neutral.50", "neutral.950"],
+  "map-cable-label-bg": ["neutral.400", "neutral.600"],
+  "map-cable-label-active-bg": ["success.650", "success.500"],
   "map-cable-missing": ["warning.500", "warning.400"],
   // Equipment rack (Figma "Equipment Rack" component). Pinned to the Figma
   // primitives so the rack keeps its look if the general surfaces change.
@@ -129,6 +133,12 @@ const semanticRefs = {
   "map-rack-free": ["info.600", "info.400"],
   "map-port-made": ["success.600", "success.400"],
   "map-port-open": ["neutral.300", "neutral.700"],
+  // Object card (Figma "Object Card", 7858:16022), pinned like the rack.
+  "map-card-bg": ["neutral.50", "neutral.900"],
+  "map-card-band": ["neutral.100", "neutral.850"],
+  "map-card-divider": ["neutral.100", "neutral.800"],
+  "map-card-border": ["neutral.400", "neutral.600"],
+  "map-port-soft": ["neutral.200", "neutral.700"],
 } as const satisfies Record<string, readonly [Ref, Ref]>;
 
 export type ColorToken = keyof typeof semanticRefs;
@@ -185,6 +195,7 @@ export const size = {
   "row-md": 28,
   "row-lg": 32,
   "tile-sm": 24,
+  "tile-row": 28,
   "tile-md": 32,
   "tile-lg": 40,
   topbar: 48,
@@ -198,7 +209,11 @@ export const size = {
   "popover-max-h": 560,
   "modal-w": 720,
   // Signal flow map (unscaled px)
-  "map-card-w": 208,
+  "map-card-w": 280,
+  "map-symbol": 28,
+  // Layers tree row (Figma "Layer Row", Size=Default)
+  "map-row": 29,
+  "map-logo": 36,
   "map-rack-w": 300,
   "map-rack-radius": 6,
   "map-u": 34,
@@ -235,6 +250,8 @@ export const textStyle = {
   "mono-caption": { family: "mono", size: 12, lineHeight: 16 },
   "mono-caption-sm": { family: "mono", size: 11, lineHeight: 16 },
   "mono-label": { family: "mono", size: 10, lineHeight: 14 },
+  /** Cable labels on the map (Figma "Cable Label": JetBrains Mono Medium 8/10). */
+  "mono-micro": { family: "mono", size: 8, lineHeight: 10 },
 } as const;
 export type TextStyleToken = keyof typeof textStyle;
 
@@ -258,13 +275,15 @@ export const elevation = {
 } as const;
 
 /** Letter spacing of the small type styles in Figma, as a share of the size (code only). */
-export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em" } as const;
+export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em", symbol: "-0.04em", micro: "0.03em" } as const;
 
 /** Small shadows of the signal flow map, from the Figma rack component (code only). */
 export const mapShadow = {
   card: "0 1px 3px rgb(33 43 41 / 0.06)",
   chip: "0 1px 2px rgb(33 43 41 / 0.05)",
   inset: "inset 0 1px 2px rgb(19 28 25 / 0.05)",
+  /** Selected object card: a soft brand-green glow. */
+  "card-sel": "0 2px 8px rgb(10 128 89 / 0.18)",
 } as const;
 
 /**

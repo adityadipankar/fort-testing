@@ -200,7 +200,17 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
       <TopBar editor={ed} view={view} onSketch={() => setSketchOpen(true)} />
       {view === "map" ? (
         <div className="workspace">
-          <LayersPanel design={design} lookup={lookup} selection={liveSelection} onSelect={select} readOnly={readOnly} onAddRack={addRackNow} onAddObject={openAddObject} />
+          <LayersPanel
+            design={design}
+            lookup={lookup}
+            selection={liveSelection}
+            onSelect={select}
+            readOnly={readOnly}
+            onAddRack={addRackNow}
+            onAddObject={openAddObject}
+            onAddConnection={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
+            onFreeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+          />
           <div className="stage">
             <Canvas
               design={design}
