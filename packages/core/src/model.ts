@@ -224,6 +224,8 @@ export const Placement = z.discriminatedUnion("kind", [
     rackId: Id,
     /** Lowest U the device occupies (1 = bottom). */
     startU: z.number().int().positive(),
+    /** Half-width device: which side of a split unit it sits in. Absent = full width. */
+    bay: z.enum(["left", "right"]).optional(),
   }),
   /** In the room but not in any area (dragged out of an area on the map). */
   z.object({ kind: z.literal("room"), position: Point.optional() }),
@@ -258,8 +260,11 @@ export const Rack = z.object({
   productId: Id.optional(),
   sizeU: z.number().int().positive(),
   location: z.string().default(""),
+  /** Units split into two half-width bays (left and right), each holding its own device. */
+  splitUs: z.array(z.number().int().positive()).default([]),
 });
 export type Rack = z.infer<typeof Rack>;
+export type RackBay = "left" | "right";
 
 export const Cable = z.object({
   productId: Id.optional(),

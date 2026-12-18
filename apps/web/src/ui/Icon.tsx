@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowsInLineVertical,
+  ArrowsMerge,
   ArrowsOutLineVertical,
   ArrowUUpLeft,
   ArrowUUpRight,
@@ -13,6 +14,7 @@ import {
   CaretUp,
   ChatCircle,
   Circuitry,
+  Columns,
   Check,
   ClockCounterClockwise,
   CornersOut,
@@ -85,6 +87,8 @@ const ICONS = {
   arrowDown: ArrowDown,
   arrowLeft: ArrowLeft,
   arrowRight: ArrowRight,
+  split: Columns,
+  join: ArrowsMerge,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;
