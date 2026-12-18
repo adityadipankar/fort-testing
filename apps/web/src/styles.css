@@ -885,3 +885,26 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .peer-avatar.peer-5, .peer-cursor.peer-5 .peer-name { background: var(--presence-5); }
 .peer-cursor.peer-5 svg { fill: var(--presence-5); }
 [data-peer="5"] { outline-color: var(--presence-5); }
+.live-badge { display: inline-flex; align-items: center; gap: var(--gap-xs); flex: none; color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.live-badge.live { color: var(--text-success); }
+.live-badge .live-dot { width: var(--space-3); height: var(--space-3); border-radius: var(--radius-full); background: var(--icon-muted); }
+.live-badge.live .live-dot { background: var(--icon-success); }
+.live-badge.retrying .live-dot { background: var(--icon-warning); }
+button.peer-avatar { border: 0; padding: 0; cursor: pointer; }
+button.peer-avatar:hover { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3px var(--border-strong); }
+button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3px var(--border-focus); }
+.follow-frame { position: absolute; inset: 0; z-index: 20; pointer-events: none; border-width: 2px; border-style: solid; }
+.follow-chip { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: var(--gap-sm); padding: var(--inset-xs) var(--inset-sm); border-radius: 0 0 var(--radius-md) var(--radius-md); color: var(--text-on-marker); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); white-space: nowrap; }
+.follow-chip .follow-hint { font-weight: var(--weight-regular); }
+.follow-frame.peer-0 { border-color: var(--presence-0); }
+.follow-frame.peer-0 .follow-chip { background: var(--presence-0); }
+.follow-frame.peer-1 { border-color: var(--presence-1); }
+.follow-frame.peer-1 .follow-chip { background: var(--presence-1); }
+.follow-frame.peer-2 { border-color: var(--presence-2); }
+.follow-frame.peer-2 .follow-chip { background: var(--presence-2); }
+.follow-frame.peer-3 { border-color: var(--presence-3); }
+.follow-frame.peer-3 .follow-chip { background: var(--presence-3); }
+.follow-frame.peer-4 { border-color: var(--presence-4); }
+.follow-frame.peer-4 .follow-chip { background: var(--presence-4); }
+.follow-frame.peer-5 { border-color: var(--presence-5); }
+.follow-frame.peer-5 .follow-chip { background: var(--presence-5); }
