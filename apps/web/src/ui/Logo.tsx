@@ -26,8 +26,8 @@ const BRANDS: Record<string, { bg: string; fg?: string; text: string }> = {
 };
 
 /** Logo tile sizes from the design tokens: xs 16, sm 24, md 32, lg 40. */
-export type LogoSize = "xs" | "sm" | "md" | "card" | "lg";
-const PX: Record<LogoSize, number> = { xs: tokenSize["icon-sm"], sm: tokenSize["tile-sm"], md: tokenSize["tile-md"], card: tokenSize["map-logo"], lg: tokenSize["tile-lg"] };
+export type LogoSize = "xs" | "sm" | "row" | "md" | "card" | "lg";
+const PX: Record<LogoSize, number> = { xs: tokenSize["icon-sm"], sm: tokenSize["tile-sm"], row: tokenSize["tile-row"], md: tokenSize["tile-md"], card: tokenSize["map-logo"], lg: tokenSize["tile-lg"] };
 
 export function Logo({ brand, size: s = "sm" }: { brand: string; size?: LogoSize }) {
   const size = PX[s];

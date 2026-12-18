@@ -189,6 +189,7 @@ export const size = {
   "row-md": 28,
   "row-lg": 36,
   "tile-sm": 24,
+  "tile-row": 28,
   "tile-md": 32,
   "tile-lg": 40,
   topbar: 56,
