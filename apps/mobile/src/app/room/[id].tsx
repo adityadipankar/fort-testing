@@ -48,7 +48,8 @@ import {
   updateObject,
   type History,
 } from "../../lib/surveyOps";
-import { colors, mono, radius, shadow } from "../../theme";
+import { colors, mono, radius, shadow, themed } from "../../theme";
+import { useTheme } from "../../lib/ThemeContext";
 
 function designBounds(d: RoomDesign) {
   const pts: Point[] = d.sketch.shapes.flatMap((s) => {
@@ -62,6 +63,7 @@ function designBounds(d: RoomDesign) {
 }
 
 export default function RoomScreen() {
+  useTheme(); // re-render with the new colours when the scheme changes
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -345,7 +347,7 @@ export default function RoomScreen() {
           <Text style={st.hintText}>{toast ?? hint}</Text>
           {!toast && (tool === "place" || tool === "draw") && (
             <Pressable onPress={() => (setTool("select"), setPlacing(null))} accessibilityLabel="Cancel" style={{ paddingLeft: 10 }}>
-              <Text style={[st.hintText, { color: "#9fe3c4" }]}>Cancel</Text>
+              <Text style={[st.hintText, { color: colors.onDarkAccent }]}>Cancel</Text>
             </Pressable>
           )}
         </View>
@@ -510,7 +512,7 @@ function PaletteButton({ icon, label, active, onPress }: { icon: IconName; label
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   top: { position: "absolute", left: 16, right: 16, flexDirection: "row", alignItems: "flex-start" },
   undo: { position: "absolute", left: 16, backgroundColor: colors.surface, borderRadius: 22, width: 44, alignItems: "center", ...shadow },
@@ -526,9 +528,9 @@ const st = StyleSheet.create({
   paletteBtn: { width: 70, height: 52, borderRadius: radius.m, alignItems: "center", justifyContent: "center", gap: 3 },
   paletteText: { fontSize: 11, color: colors.textMuted },
   hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 },
-  hintText: { color: "#fff", fontSize: 12, fontFamily: mono },
+  hintText: { color: colors.onBrand, fontSize: 12, fontFamily: mono },
   actions: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.m, padding: 4, ...shadow },
   action: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 40, height: 36, paddingHorizontal: 10, justifyContent: "center" },
   actionText: { fontSize: 13, color: colors.text },
   actionDivider: { width: StyleSheet.hairlineWidth, height: 20, backgroundColor: colors.border, marginHorizontal: 2 },
-});
+}));

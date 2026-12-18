@@ -1,8 +1,9 @@
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
 import { Animated, Easing, Platform, StyleSheet, Text } from "react-native";
-import { colors } from "../theme";
+import { colors, themed } from "../theme";
 import { BrandMark } from "./Brand";
+import { useTheme } from "../lib/ThemeContext";
 
 // Keep the native splash (the mark on the canvas colour) up until the
 // in-app splash below has drawn the same mark in the same place.
@@ -18,6 +19,7 @@ const MARK = 96; // same width as the native splash image (app.json)
  * fully drawn instead of popping in.
  */
 export function Splash({ ready }: { ready: boolean }) {
+  useTheme(); // re-render with the new colours when the scheme changes
   const [shownAt] = useState(() => Date.now());
   const [gone, setGone] = useState(false);
   const [screen] = useState(() => new Animated.Value(1));
@@ -55,10 +57,10 @@ export function Splash({ ready }: { ready: boolean }) {
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => StyleSheet.create({
   root: { backgroundColor: colors.canvas, alignItems: "center", justifyContent: "center", zIndex: 100 },
   // Absolutely placed so the mark stays exactly centred, where the native splash drew it.
   below: { position: "absolute", top: "50%", marginTop: MARK / 2 + 20, alignItems: "center" },
   name: { fontSize: 22, color: colors.text, letterSpacing: -0.3 },
   tag: { fontSize: 13, color: colors.textMuted, marginTop: 6 },
-});
+}));

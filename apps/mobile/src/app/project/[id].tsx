@@ -8,7 +8,8 @@ import { Field, Input, PromptSheet } from "../../components/ui";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { nextName } from "../../lib/surveyOps";
 import type { OptionSummary, RoomSummary } from "../../lib/types";
-import { colors, radius } from "../../theme";
+import { colors, radius, themed } from "../../theme";
+import { useTheme } from "../../lib/ThemeContext";
 
 type Row = { kind: "room"; room: RoomSummary } | { kind: "option"; room: RoomSummary; option: OptionSummary };
 
@@ -21,6 +22,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function ProjectScreen() {
+  useTheme(); // re-render with the new colours when the scheme changes
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const store = useStoreApi();
@@ -100,7 +102,7 @@ export default function ProjectScreen() {
             return (
               <Pressable style={[st.row, first && st.first, last && st.last]} onPress={() => router.push(`/room/${r.id}`)}>
                 <View style={[st.badge, { backgroundColor: colors.sketchIcon }]}>
-                  <Icon name="pencil" size={16} color="#fff" />
+                  <Icon name="pencil" size={16} color={colors.onBrand} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={st.rowTitle}>{r.name}</Text>
@@ -117,7 +119,7 @@ export default function ProjectScreen() {
           return (
             <Pressable style={[st.row, first && st.first, last && st.last]} onPress={() => router.push(`/option/${o.id}`)}>
               <View style={[st.badge, { backgroundColor: colors.flowIcon }]}>
-                <Icon name="flow" size={16} color="#fff" />
+                <Icon name="flow" size={16} color={colors.onBrand} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={st.rowTitle}>{o.name}</Text>
@@ -150,7 +152,7 @@ export default function ProjectScreen() {
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   nav: { flexDirection: "row", alignItems: "center", height: 44, paddingHorizontal: 12 },
   back: { flexDirection: "row", alignItems: "center", gap: 2, height: 44 },
@@ -167,4 +169,4 @@ const st = StyleSheet.create({
   rowTitle: { fontSize: 16, color: colors.text },
   rowSub: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   empty: { color: colors.textMuted, textAlign: "center", marginTop: 40 },
-});
+}));

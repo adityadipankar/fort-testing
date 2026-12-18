@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors } from "../theme";
+import { colors, themed } from "../theme";
 import { Icon } from "./Icon";
 
 /** Shows whether changes are on the server; tap to sync now. */
@@ -28,8 +28,8 @@ export function SyncBadge() {
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => StyleSheet.create({
   badge: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: colors.surface },
   dot: { width: 7, height: 7, borderRadius: 4 },
   text: { fontSize: 12, color: colors.textMuted },
-});
+}));

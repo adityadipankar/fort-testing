@@ -33,15 +33,21 @@ export function resolve(ref: Ref): string {
 
 // ------------------------------------------------------------ semantic colour
 
-/** [light, dark] for each semantic colour, named as in Figma ("bg/canvas" → "bg-canvas"). */
+/**
+ * [light, dark] for each semantic colour, named as in Figma ("bg/canvas" → "bg-canvas").
+ * Dark tweaks made in code when dark mode shipped (not yet in Figma): bg-surface-subtle
+ * is neutral.750 (filled controls sit lighter than raised surfaces) and the bg-*-subtle
+ * status fills use the 950 step so banners stay quiet.
+ */
 const semanticRefs = {
   // Backgrounds
   "bg-canvas": ["neutral.100", "neutral.950"],
   "bg-surface": ["neutral.50", "neutral.900"],
   "bg-surface-raised": ["neutral.0", "neutral.800"],
-  "bg-surface-subtle": ["neutral.200", "neutral.800"],
+  "bg-surface-subtle": ["neutral.200", "neutral.750"],
   "bg-rail": ["neutral.225", "neutral.825"],
   "bg-inverse": ["neutral.900", "neutral.50"],
+  "bg-auth": ["neutral.0", "neutral.900"], // login and sign-up page (code only)
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
   "bg-info": ["info.600", "info.400"],
@@ -55,10 +61,10 @@ const semanticRefs = {
   "bg-action-destructive": ["error.600", "error.600"],
   "bg-action-destructive-hover": ["error.700", "error.700"],
   "bg-action-destructive-active": ["error.800", "error.800"],
-  "bg-success-subtle": ["success.100", "success.900"],
-  "bg-warning-subtle": ["warning.100", "warning.900"],
-  "bg-error-subtle": ["error.100", "error.900"],
-  "bg-info-subtle": ["info.100", "info.900"],
+  "bg-success-subtle": ["success.100", "success.950"],
+  "bg-warning-subtle": ["warning.100", "warning.950"],
+  "bg-error-subtle": ["error.100", "error.950"],
+  "bg-info-subtle": ["info.100", "info.950"],
   "bg-stage-sketch": ["violet.600", "violet.600"],
   "bg-stage-flowmap": ["info.600", "info.600"],
   "bg-stage-billing": ["primary.800", "primary.800"],
@@ -135,6 +141,8 @@ export function colors(theme: Theme = "light"): Record<ColorToken, string> {
 
 /** Overlay behind modals (code only): neutral.950 at 30%. */
 export const overlay = { scrim: "rgb(17 24 21 / 0.3)", hover: "rgb(17 24 21 / 0.04)" } as const;
+/** Dark theme overlays (code only): a deeper scrim, and hover lightens instead of darkening. */
+export const overlayDark = { scrim: "rgb(0 0 0 / 0.5)", hover: "rgb(249 251 250 / 0.06)" } as const;
 
 // ------------------------------------------------------------------ spacing
 
@@ -243,6 +251,12 @@ export const elevation = {
   2: "0 0 12px rgb(173 188 198 / 0.6)",
 } as const;
 
+/** Dark theme elevation (code only): soft shadows read as a dark halo plus a faint light edge. */
+export const elevationDark = {
+  1: "0 0 0 1px rgb(249 251 250 / 0.06), 0 2px 8px rgb(0 0 0 / 0.5)",
+  2: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6)",
+} as const;
+
 /** Letter spacing of the small type styles in Figma, as a share of the size (code only). */
 export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em" } as const;
 
@@ -251,6 +265,13 @@ export const mapShadow = {
   card: "0 1px 3px rgb(33 43 41 / 0.06)",
   chip: "0 1px 2px rgb(33 43 41 / 0.05)",
   inset: "inset 0 1px 2px rgb(19 28 25 / 0.05)",
+} as const;
+
+/** Dark theme map shadows (code only). */
+export const mapShadowDark = {
+  card: "0 1px 3px rgb(0 0 0 / 0.4)",
+  chip: "0 1px 2px rgb(0 0 0 / 0.35)",
+  inset: "inset 0 1px 2px rgb(0 0 0 / 0.3)",
 } as const;
 
 export const motion = { fast: "120ms", normal: "200ms" } as const;
@@ -284,5 +305,11 @@ export function tokensCss(): string {
     ...Object.entries(motion).map(([k, v]) => [`motion-${k}`, v] as [string, string]),
   ];
   const themed = (t: Theme) => Object.entries(colors(t)) as [string, string][];
-  return `:root {\n${decl(shared)}\n${decl(themed("light"))}\n}\n[data-theme="dark"] {\n${decl(themed("dark"))}\n}\n`;
+  const darkEffects: [string, string][] = [
+    ...Object.entries(mapShadowDark).map(([k, v]) => [`shadow-map-${k}`, v] as [string, string]),
+    ...Object.entries(elevationDark).map(([k, v]) => [`elevation-${k}`, v] as [string, string]),
+    ...Object.entries(overlayDark).map(([k, v]) => [`overlay-${k}`, v] as [string, string]),
+  ];
+  // color-scheme makes scrollbars, form controls and the caret follow the theme.
+  return `:root {\n  color-scheme: light;\n${decl(shared)}\n${decl(themed("light"))}\n}\n[data-theme="dark"] {\n  color-scheme: dark;\n${decl(themed("dark"))}\n${decl(darkEffects)}\n}\n`;
 }

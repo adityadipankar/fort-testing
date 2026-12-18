@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDuration, keepRecording, pickMedia } from "../lib/media";
 import { defaultObjectName, isDefaultName } from "../lib/surveyOps";
-import { colors, mono, radius } from "../theme";
+import { colors, mono, radius, themed } from "../theme";
 import { Icon } from "./Icon";
 import { Button, Field, Input, SectionLabel, Select, Sheet } from "./ui";
 
@@ -198,7 +198,7 @@ export function ObjectSheet({
 function AddButton({ label, onPress, recording }: { label: string; onPress: () => void; recording?: boolean }) {
   return (
     <Pressable onPress={onPress} style={[st.add, recording && { backgroundColor: colors.danger }]} accessibilityLabel={label}>
-      <Icon name={recording ? "stop" : label.startsWith("Record") ? "mic" : "plus"} size={16} color="#fff" strokeWidth={2.2} />
+      <Icon name={recording ? "stop" : label.startsWith("Record") ? "mic" : "plus"} size={16} color={colors.onBrand} strokeWidth={2.2} />
     </Pressable>
   );
 }
@@ -226,7 +226,7 @@ function AudioRow({ media, onRemove }: { media: MediaRef; onRemove: () => void }
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => StyleSheet.create({
   name: { fontSize: 17, fontWeight: "600", color: colors.text },
   ref: { fontSize: 12, color: colors.textMuted, fontFamily: mono, marginTop: 2 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: 18 },
@@ -240,4 +240,4 @@ const st = StyleSheet.create({
   fileMeta: { fontSize: 12, color: colors.textMuted, fontFamily: mono },
   hint: { color: colors.textFaint, fontSize: 13 },
   recording: { color: colors.danger, marginBottom: 8, fontFamily: mono },
-});
+}));

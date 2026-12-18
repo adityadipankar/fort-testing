@@ -3,12 +3,20 @@ import { api } from "../api";
 import { initials } from "../pages/TeamPage";
 import { linkProps, navigate } from "../router";
 import { setSession, useSession } from "../session";
+import { setThemePreference, useThemePreference, type ThemePreference } from "../theme";
 import { Icon } from "./Icon";
+
+const THEMES: { value: ThemePreference; label: string }[] = [
+  { value: "system", label: "Auto" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 
 /** Avatar button with the user's teams, team settings and log out. */
 export function AccountMenu() {
   const session = useSession();
   const [open, setOpen] = useState(false);
+  const theme = useThemePreference();
   if (!session) return null;
   return (
     <div className="account">
@@ -43,6 +51,15 @@ export function AccountMenu() {
                 {t.id === session.team.id && <Icon name="check" size="xs" />}
               </button>
             ))}
+            <div className="account-sep" />
+            <div className="account-label">Appearance</div>
+            <div className="seg account-theme" role="radiogroup" aria-label="Appearance">
+              {THEMES.map((t) => (
+                <button key={t.value} role="radio" aria-checked={theme === t.value} className={theme === t.value ? "on" : ""} onClick={() => setThemePreference(t.value)}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
             <div className="account-sep" />
             <a className="account-item" {...linkProps("/team")} onClick={(e) => (setOpen(false), linkProps("/team").onClick(e))}>
               Team and invites
