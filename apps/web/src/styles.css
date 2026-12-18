@@ -218,13 +218,18 @@ kbd { font-family: var(--font-mono); font-size: var(--text-mono-label-size); lin
 .popover-item .plus { margin: 0 var(--inset-xs); }
 .cables { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 .cables g { pointer-events: auto; cursor: pointer; }
-.cables path { fill: none; stroke: var(--map-cable); stroke-width: 1.4; pointer-events: stroke; cursor: pointer; }
-.cables path.nocable { stroke: var(--map-cable-missing); stroke-dasharray: 4 3; }
-.cables path.sel { stroke: var(--border-focus); stroke-width: 2.4; }
+/* Cables: Figma "Cable" vectors and "Cable Label" (8520:6860). Neutral at rest; brand green when selected or on the selected object. */
+.cables path { fill: none; pointer-events: stroke; cursor: pointer; }
+.cables path.wire { stroke: var(--map-cable-rest); stroke-width: 1; transition: stroke var(--motion-fast); }
+.cables path.wire.active { stroke: var(--map-cable); }
+.cables path.wire.sel { stroke-width: 2; }
+.cables path.wire.nocable { stroke: var(--map-cable-missing); stroke-dasharray: 4 3; }
 .cables path.hit { stroke: transparent; stroke-width: 10; }
-.cable-label { font-family: var(--font-mono); font-size: var(--text-mono-label-size); fill: var(--map-cable-label); }
-.cable-label-bg { fill: var(--map-cable-label-bg); stroke: var(--map-cable); stroke-width: 0.8; }
-.cable-label-bg.sel { stroke: var(--border-focus); }
+.cables g:hover path.wire:not(.active):not(.nocable) { stroke: var(--icon-default); }
+.cable-label { font-family: var(--font-mono); font-size: var(--text-mono-micro-size); font-weight: var(--weight-medium); letter-spacing: var(--tracking-micro); fill: var(--map-cable-label); pointer-events: none; }
+.cable-label-bg { fill: var(--map-cable-label-bg); transition: fill var(--motion-fast); }
+.cable-label-bg.active { fill: var(--map-cable-label-active-bg); }
+.cable-label-bg.nocable { fill: var(--map-cable-missing); }
 
 /* ----------------------------------------------------------------- Rack */
 /* Equipment rack: Figma "Equipment Rack" (8519:5705) and "Rack Slot". */

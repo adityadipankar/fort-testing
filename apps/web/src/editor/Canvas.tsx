@@ -62,8 +62,10 @@ const RACK_W = sizes["map-rack-w"];
 const MARGIN: number = space[11];
 const COL_GAP: number = space[9];
 const U = sizes["map-u"];
-/** Cable labels: mono label text; JetBrains Mono glyphs are 0.6em wide. */
-const LABEL = textStyle["mono-label"];
+/** Cable labels: mono micro text; JetBrains Mono glyphs are 0.6em wide. */
+const MICRO = textStyle["mono-micro"];
+/** Cables bend with a 7px radius, as in Figma. */
+const CABLE_RADIUS = 7;
 
 interface Frame {
   id: string;
@@ -833,43 +835,46 @@ function Cables({
     const sa = a.side === "r" ? 1 : -1;
     const sb = b.side === "r" ? 1 : -1;
     const stub = 14 + (i % 6) * 4;
-    let d: string;
+    let pts: Point[];
     let label: { x: number; y: number };
-    if (sa === 1 && sb === -1 && b.x - a.x > 2 * stub) {
+    if ((sa === 1 && sb === -1 && b.x - a.x > 2 * stub) || (sa === -1 && sb === 1 && a.x - b.x > 2 * stub)) {
       const mx = (a.x + b.x) / 2 + ((i % 5) - 2) * 6;
-      d = `M${a.x},${a.y} H${mx} V${b.y} H${b.x}`;
-      label = { x: mx, y: (a.y + b.y) / 2 };
-    } else if (sa === -1 && sb === 1 && a.x - b.x > 2 * stub) {
-      const mx = (a.x + b.x) / 2 + ((i % 5) - 2) * 6;
-      d = `M${a.x},${a.y} H${mx} V${b.y} H${b.x}`;
+      pts = [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b];
       label = { x: mx, y: (a.y + b.y) / 2 };
     } else {
       // Route underneath everything, in its own lane.
       const yc = size.h - 20 + (i % 8) * 7;
       const ax = a.x + sa * stub;
       const bx = b.x + sb * stub;
-      d = `M${a.x},${a.y} H${ax} V${yc} H${bx} V${b.y} H${b.x}`;
+      pts = [a, { x: ax, y: a.y }, { x: ax, y: yc }, { x: bx, y: yc }, { x: bx, y: b.y }, b];
       label = { x: (ax + bx) / 2, y: yc };
     }
     const text = c.cable.productId ? cableLabel(design, c.id, lookup) + (c.cable.lengthM ? ` ${c.cable.lengthM}` : "") : "no cable";
-    return [{ c, d, label, text }];
+    return [{ c, d: roundedPath(pts, CABLE_RADIUS), label, text }];
   });
+  const selObject = selection?.kind === "object" ? selection.id : null;
+  // A cable lights up when it is selected or one of its ends is the selected object; lit cables draw on top.
+  const isActive = (c: RoomDesign["connections"][number]) =>
+    (selection?.kind === "connection" && selection.id === c.id) || (selObject !== null && (c.from.objectId === selObject || c.to.objectId === selObject));
+  const ordered = [...routes].sort((x, y) => Number(isActive(x.c)) - Number(isActive(y.c)));
   return (
     <svg className="cables" width={size.w} height={size.h + 80}>
-      {routes.map(({ c, d, label, text }) => {
+      {ordered.map(({ c, d, label, text }) => {
         const sel = selection?.kind === "connection" && selection.id === c.id;
+        const active = isActive(c);
         const select = (e: RMouseEvent) => {
           e.stopPropagation();
           onSelect({ kind: "connection", id: c.id });
         };
-        const w = text.length * LABEL.size * 0.6 + 2 * inset.xs;
-        const h = LABEL.lineHeight;
+        const w = text.length * (MICRO.size * 0.6 + MICRO.size * 0.03) + 2 * space[2];
+        const h = MICRO.lineHeight + 2 * space[1];
+        const state = `${active ? "active" : ""} ${sel ? "sel" : ""} ${c.cable.productId ? "" : "nocable"}`;
         return (
           <g key={c.id} data-hit onMouseDown={(e) => e.stopPropagation()} onClick={select}>
             <path d={d} className="hit" />
-            <path d={d} className={`${sel ? "sel" : ""} ${c.cable.productId ? "" : "nocable"}`} />
-            <rect className={`cable-label-bg ${sel ? "sel" : ""}`} x={label.x - w / 2} y={label.y - h / 2} width={w} height={h} rx={h / 2} />
-            <text className="cable-label" x={label.x} y={label.y} dominantBaseline="central" textAnchor="middle">
+            <path d={d} className={`wire ${state}`} />
+            <rect className={`cable-label-bg ${state}`} x={label.x - w / 2} y={label.y - h / 2} width={w} height={h} rx={h / 2} />
+            <text className="cable-label" x={label.x} y={label.y + 0.5} dominantBaseline="central" textAnchor="middle">
               {text.toUpperCase()}
             </text>
           </g>
@@ -879,7 +884,30 @@ function Cables({
   );
 }
 
-/** Ports of an object that have a connection, for the properties panel. */
+/** An orthogonal route through `pts` with each elbow rounded (Figma "Cable": 7px bends). */
+function roundedPath(pts: Point[], r: number): string {
+  let d = `M${pts[0]!.x},${pts[0]!.y}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i - 1]!;
+    const q = pts[i]!;
+    const n = pts[i + 1]!;
+    const lin = Math.hypot(q.x - p.x, q.y - p.y);
+    const lout = Math.hypot(n.x - q.x, n.y - q.y);
+    const k = Math.min(r, lin / 2, lout / 2);
+    if (k < 0.5) {
+      d += ` L${q.x},${q.y}`;
+      continue;
+    }
+    const ax = q.x - ((q.x - p.x) / lin) * k;
+    const ay = q.y - ((q.y - p.y) / lin) * k;
+    const bx = q.x + ((n.x - q.x) / lout) * k;
+    const by = q.y + ((n.y - q.y) / lout) * k;
+    d += ` L${ax},${ay} Q${q.x},${q.y} ${bx},${by}`;
+  }
+  const last = pts[pts.length - 1]!;
+  return `${d} L${last.x},${last.y}`;
+}
+
 export function portConnections(design: RoomDesign, object: DeviceObject) {
   return object.ports.map((port) => ({ port, connections: connectionsAt(design, { objectId: object.id, portId: port.id }) }));
 }

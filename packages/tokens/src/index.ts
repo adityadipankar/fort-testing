@@ -109,9 +109,13 @@ const semanticRefs = {
   "map-area-fill": ["neutral.100", "neutral.900"],
   "map-area-border": ["neutral.350", "neutral.600"],
   "map-port-active": ["primary.600", "primary.500"],
+  // Cables (Figma "Cable" vectors and "Cable Label" 8520:6860): a quiet neutral
+  // line at rest, brand green when its object or the cable itself is selected.
   "map-cable": ["primary.600", "primary.500"],
-  "map-cable-label": ["primary.900", "primary.200"],
-  "map-cable-label-bg": ["primary.100", "primary.950"],
+  "map-cable-rest": ["neutral.400", "neutral.600"],
+  "map-cable-label": ["neutral.50", "neutral.950"],
+  "map-cable-label-bg": ["neutral.400", "neutral.600"],
+  "map-cable-label-active-bg": ["success.650", "success.500"],
   "map-cable-missing": ["warning.500", "warning.400"],
   // Equipment rack (Figma "Equipment Rack" component). Pinned to the Figma
   // primitives so the rack keeps its look if the general surfaces change.
@@ -237,6 +241,8 @@ export const textStyle = {
   "mono-caption": { family: "mono", size: 12, lineHeight: 16 },
   "mono-caption-sm": { family: "mono", size: 11, lineHeight: 16 },
   "mono-label": { family: "mono", size: 10, lineHeight: 14 },
+  /** Cable labels on the map (Figma "Cable Label": JetBrains Mono Medium 8/10). */
+  "mono-micro": { family: "mono", size: 8, lineHeight: 10 },
 } as const;
 export type TextStyleToken = keyof typeof textStyle;
 
@@ -252,7 +258,7 @@ export const elevation = {
 } as const;
 
 /** Letter spacing of the small type styles in Figma, as a share of the size (code only). */
-export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em", symbol: "-0.04em" } as const;
+export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em", symbol: "-0.04em", micro: "0.03em" } as const;
 
 /** Small shadows of the signal flow map, from the Figma rack component (code only). */
 export const mapShadow = {
