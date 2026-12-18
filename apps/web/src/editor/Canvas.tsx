@@ -40,6 +40,8 @@ export interface CanvasActions {
 
 interface Props extends CanvasActions {
   design: RoomDesign;
+  /** Id of the area, rack or object hovered in the layers panel: outlined on the canvas too. */
+  hoverId?: string | null;
   lookup: (id: string) => Product | undefined;
   selection: Selection;
   readOnly: boolean;
@@ -669,7 +671,7 @@ export function Canvas(p: Props) {
 
   const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
   const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
-  const cardProps = { design, lookup, connected, selection, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop, wire: wireProps };
+  const cardProps = { design, lookup, connected, selection, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -709,7 +711,7 @@ export function Canvas(p: Props) {
           return (
             <div
               key={a.id}
-              className={`area ${sel ? "sel" : ""} ${drop ? "drop" : ""}`}
+              className={`area ${sel ? "sel" : ""} ${p.hoverId === a.id && !sel ? "hover" : ""} ${drop ? "drop" : ""}`}
               data-id={a.id}
               data-hit
               data-drag={`area|${a.id}`}
@@ -772,6 +774,7 @@ export function Canvas(p: Props) {
 
 interface CardProps {
   design: RoomDesign;
+  hoverId: string | null;
   lookup: (id: string) => Product | undefined;
   connected: Set<string>;
   selection: Selection;
@@ -903,7 +906,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
   const comments = c.commentCount.get(object.id) ?? 0;
   return (
     <div
-      className={`card ${sel ? "sel" : ""} ${c.issueIds.has(object.id) && !sel ? "issue" : ""} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
+      className={`card ${sel ? "sel" : ""} ${c.hoverId === object.id && !sel ? "hover" : ""} ${c.issueIds.has(object.id) && !sel ? "issue" : ""} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
       data-id={object.id}
       data-card={object.id}
       data-drag={`card|${object.id}`}
@@ -1098,7 +1101,7 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
           <RackBand top={u} count={h} />
           <div className="rack-slot">
             <div
-              className={`rack-dev ${devSel ? "sel" : ""} ${lifted ? "lifted" : ""}`}
+              className={`rack-dev ${devSel ? "sel" : ""} ${c.hoverId === obj.id && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""}`}
               data-id={obj.id}
               data-drag={`rackdev|${obj.id}`}
               style={lifted ? { transform: `translateY(${c.rackDrag!.dy}px)` } : undefined}
@@ -1193,7 +1196,7 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
     }
   }
   return (
-    <div className={`rack ${sel ? "sel" : ""}`} data-id={rack.id} data-card={rack.id} style={{ left: pos.x, top: pos.y }} data-hit onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}>
+    <div className={`rack ${sel ? "sel" : ""} ${c.hoverId === rack.id && !sel ? "hover" : ""}`} data-id={rack.id} data-card={rack.id} style={{ left: pos.x, top: pos.y }} data-hit onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}>
       <div className="rack-head" data-drag={`rack|${rack.id}`} title="Drag to move this rack">
         <div className="rack-title">
           <Icon name="rack" size="sm" />

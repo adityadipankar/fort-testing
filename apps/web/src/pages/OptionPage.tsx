@@ -88,6 +88,8 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
   const ed = useEditor(optionId);
   const [selection, setSelection] = useState<Selection>(null);
   const [popup, setPopup] = useState<Popup>(null);
+  /** Area, rack or object hovered in the layers panel, outlined on the canvas. */
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const [sketchOpen, setSketchOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [tool, setTool] = useState<Tool>("select");
@@ -379,11 +381,13 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               onAddObject={openAddObject}
               onAddConnection={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
               onFreeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+              onHover={setHoverId}
             />
           )}
           <div className="stage">
             <Canvas
               design={design}
+              hoverId={hoverId}
               lookup={lookup}
               selection={liveSelection}
               readOnly={readOnly}
