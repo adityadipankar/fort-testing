@@ -73,6 +73,9 @@ import {
   listProjects,
   setProjectCover,
   saveDesign,
+  listMyFiles,
+  markOpened,
+  setStarred,
   type Db,
 } from "@signal/db";
 
@@ -567,6 +570,26 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (parsed && !parsed.success) throw new HTTPException(400, { message: `Unknown category ${category}` });
     return c.json(await listProducts(db, { category: parsed?.data }));
   });
+
+  // The signed-in person's dashboard: files they opened lately, and what they starred.
+  app.get("/me/files", async (c) => c.json(await listMyFiles(db, c.var.session.user.id, c.var.session.team.id)));
+  // "survey" marks are kept by room id. The team checks above cover every one of these paths.
+  const marks = [
+    ["projects", "project"],
+    ["rooms", "survey"],
+    ["options", "option"],
+  ] as const;
+  for (const [path, kind] of marks) {
+    app.post(`/${path}/:id/opened`, async (c) => {
+      await markOpened(db, c.var.session.user.id, kind, c.req.param("id"));
+      return c.json({ ok: true });
+    });
+    app.put(`/${path}/:id/star`, async (c) => {
+      const { starred } = await body(c, z.object({ starred: z.boolean() }));
+      await setStarred(db, c.var.session.user.id, kind, c.req.param("id"), starred);
+      return c.json({ ok: true, starred });
+    });
+  }
 
   // Projects, rooms, options
   app.get("/projects", async (c) => c.json(await projectList(c.var.session.team.id)));

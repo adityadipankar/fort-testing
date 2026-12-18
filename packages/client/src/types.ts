@@ -27,6 +27,34 @@ export interface ProjectSummary extends Project {
   coverImageUrl: string | null;
 }
 
+/** A survey or flowmap on the dashboard, with what this person last did with it. */
+export interface MyFile {
+  kind: "survey" | "option";
+  /** Room id for a survey, option id for a flowmap. */
+  id: string;
+  name: string;
+  projectId: string;
+  projectName: string;
+  roomId: string;
+  roomName: string;
+  roomCode: string;
+  version: number;
+  status: SurveyStatus | OptionStatus;
+  editedAt: string;
+  openedAt: string | null;
+  starred: boolean;
+}
+
+/** The signed-in person's Recent and Favorites in the current team. */
+export interface MyFiles {
+  recent: MyFile[];
+  favorites: MyFile[];
+  starredProjects: string[];
+}
+
+/** Things a person can star or that show in Recent. "survey" is keyed by room id. */
+export type ItemKind = "project" | "survey" | "option";
+
 export interface RoomMeta {
   id: string;
   projectId: string;

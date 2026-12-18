@@ -1,5 +1,5 @@
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { Invite, Option, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
+import type { Invite, ItemKind, MyFiles, Option, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -91,6 +91,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     revokeInvite: (id: string) => call<{ ok: true }>("DELETE", `/team/invites/${id}`),
     setRole: (userId: string, role: TeamRole) => call<unknown>("PATCH", `/team/members/${userId}`, { role }),
     removeMember: (userId: string) => call<{ ok: true }>("DELETE", `/team/members/${userId}`),
+    // Dashboard: what this person opened lately and starred
+    myFiles: () => call<MyFiles>("GET", "/me/files"),
+    /** Note that the person opened a project, survey (room id) or flowmap. */
+    opened: (kind: ItemKind, id: string) => call<{ ok: true }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/opened`, {}),
+    star: (kind: ItemKind, id: string, starred: boolean) =>
+      call<{ ok: true; starred: boolean }>("PUT", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/star`, { starred }),
     // Projects
     products: () => call<Product[]>("GET", "/catalog/products"),
     projects: () => call<ProjectSummary[]>("GET", "/projects"),
@@ -122,5 +128,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     bomCsv: (id: string) => call<string>("GET", `/options/${id}/bom?format=csv`, undefined, true),
   };
 }
+
+const ITEM_PATH = { project: "projects", survey: "rooms", option: "options" } as const;
 
 export type Api = ReturnType<typeof createApi>;

@@ -47,7 +47,7 @@ export function TeamPage() {
   return (
     <div className="page-narrow">
       <div className="row page-narrow-head">
-        <a className="icon-btn" title="Back to projects" {...linkProps("/")}>
+        <a className="icon-btn" title="Back to the dashboard" {...linkProps("/")}>
           <Icon name="back" />
         </a>
         <h1 className="grow text-h2">

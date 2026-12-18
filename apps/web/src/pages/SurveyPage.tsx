@@ -73,6 +73,8 @@ function designBounds(d: RoomDesign) {
  */
 export function SurveyPage({ roomId }: { roomId: string }) {
   const ed = useSurvey(roomId);
+  // Feeds Recent on the dashboard.
+  useEffect(() => void api.opened("survey", roomId).catch(() => {}), [roomId]);
   const design = ed.design;
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -212,7 +214,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   if (ed.loadError)
     return (
       <div className="empty page">
-        {ed.loadError} <a {...linkProps("/")}>All projects</a>
+        {ed.loadError} <a {...linkProps("/projects")}>All projects</a>
       </div>
     );
   if (!design || !ed.room) return <div className="empty page">Loading survey…</div>;
