@@ -728,8 +728,8 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .legal-body h1 { font-size: var(--text-h2-size); line-height: var(--text-h2-line); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); color: var(--text-primary); }
 .legal-updated { margin-top: var(--gap-xs); color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .legal-body h2 { margin-top: var(--gap-xl); font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-semibold); color: var(--text-primary); }
-.legal-body p, .legal-body ul { margin-top: var(--gap-sm); }
-.legal-body ul { padding-left: var(--indent); display: flex; flex-direction: column; gap: var(--gap-xs); }
+.legal-body p, .legal-body ul, .legal-body ol { margin-top: var(--gap-sm); }
+.legal-body ul, .legal-body ol { padding-left: var(--indent); display: flex; flex-direction: column; gap: var(--gap-xs); }
 .legal-body strong { color: var(--text-primary); font-weight: var(--weight-medium); }
 .legal-body a { color: var(--text-primary); text-decoration: underline dotted; text-underline-offset: var(--space-1); }
 

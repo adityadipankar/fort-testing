@@ -20,6 +20,7 @@ function LegalLayout({ title, children }: { title: string; children: ReactNode }
         <nav className="legal-nav">
           <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
+          <a href="/delete-account">Delete account</a>
         </nav>
       </header>
       <main className="legal-body">
@@ -152,6 +153,50 @@ export function TermsPage() {
       <h2>Contact</h2>
       <p>
         <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
+      </p>
+    </LegalLayout>
+  );
+}
+
+/** Linked from Google Play's data safety form ("account deletion URL"). */
+export function DeleteAccountPage() {
+  return (
+    <LegalLayout title="Delete your RiggStudio account">
+      <p>
+        This page explains how to delete an account you use in the <strong>Rigg Survey</strong> app (Android and iPhone) or the RiggStudio web app,
+        both made by RiggStudio.
+      </p>
+
+      <h2>How to ask</h2>
+      <ol>
+        <li>
+          Email <a href={`mailto:${CONTACT}?subject=Delete%20my%20account`}>{CONTACT}</a> from the address you sign in with, with the subject
+          "Delete my account".
+        </li>
+        <li>We reply to confirm it's you, then delete the account within 30 days and tell you when it's done.</li>
+      </ol>
+
+      <h2>What gets deleted</h2>
+      <ul>
+        <li>Your name, email address, password hash and Google account link.</li>
+        <li>All your sign-in sessions, so every device is logged out.</li>
+        <li>Your team memberships and any invite links you created.</li>
+      </ul>
+
+      <h2>What stays</h2>
+      <ul>
+        <li>
+          Projects, surveys, maps and bills of materials that belong to a team stay with that team, because other members rely on them. If you're
+          the only member of a team, the team and its work are deleted too.
+        </li>
+        <li>Photos, audio and video you took in Rigg Survey were never uploaded; delete them by removing the app from your phone.</li>
+        <li>Server backups that contain your data are overwritten within 30 days.</li>
+      </ul>
+
+      <h2>Only want some data removed?</h2>
+      <p>
+        You can delete projects and surveys yourself in the app, or email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> and tell us what to
+        remove without closing your account.
       </p>
     </LegalLayout>
   );
