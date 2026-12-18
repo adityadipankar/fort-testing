@@ -148,6 +148,18 @@ export function removeObject(design: RoomDesign, id: string): RoomDesign {
   };
 }
 
+/**
+ * Default name for a port added by hand: the device's reference, the
+ * direction and the next free number, e.g. "MX-01-IN-1" or "MX-01-OUT-2"
+ * ("IO" for a port that works both ways).
+ */
+export function defaultPortName(object: Pick<DeviceObject, "ref" | "ports">, direction: Port["direction"]): string {
+  const dir = direction === "in" ? "IN" : direction === "out" ? "OUT" : "IO";
+  const base = `${object.ref}-${dir}-`;
+  const taken = new Set(object.ports.map((p) => p.name.trim().toUpperCase()));
+  for (let n = 1; ; n++) if (!taken.has(`${base}${n}`.toUpperCase())) return `${base}${n}`;
+}
+
 /** Add a port by hand (e.g. a device whose product isn't in the catalog). */
 export function addPort(design: RoomDesign, objectId: string, port: Port): RoomDesign {
   return { ...design, objects: design.objects.map((o) => (o.id === objectId ? { ...o, ports: [...o.ports, port] } : o)) };
