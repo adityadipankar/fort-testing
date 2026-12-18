@@ -479,6 +479,14 @@ export function Canvas(p: Props) {
   const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
   const cardProps = { design, lookup, connected, selection, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop };
 
+  // Area names stay the same size on screen at every zoom, like frame names
+  // in Figma: the label is scaled back by the inverse of the canvas zoom.
+  // It is capped at the area's on-screen width (less the inset) and the
+  // name truncates, so a zoomed-out map doesn't stack labels on each other.
+  // Thumbnails (snapshot) scale with the drawing.
+  const labelStyle = (areaW: number) =>
+    snapshot ? undefined : { transform: `scale(${1 / view.z}) translateY(-50%)`, maxWidth: Math.max(0, (areaW - 2 * inset.md) * view.z) };
+
   return (
     <div
       ref={viewport}
@@ -508,7 +516,7 @@ export function Canvas(p: Props) {
               style={{ left: pos.x, top: pos.y, width: w, height: h }}
               onClick={(e) => (e.stopPropagation(), p.select({ kind: "area", id: a.id }))}
             >
-              <span className="area-label" title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
+              <span className="area-label" style={labelStyle(w)} title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
                 <Icon name="area" size="xs" />
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
               </span>
