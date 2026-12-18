@@ -20,6 +20,7 @@ import {
   removeRack,
   removeArea,
   moveObjectToArea,
+  moveRackDevice,
   updateArea,
   updateObject,
   type OptionStatus,
@@ -226,6 +227,7 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
               addProduct={(objectId, at) => !readOnly && setPopup({ kind: "product", objectId, at })}
               addPort={(objectId, direction, at) => !readOnly && setPopup({ kind: "addPort", objectId, direction, at })}
               freeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+              moveRackDevice={(objectId, rackId, topU) => !readOnly && apply(moveRackDevice(design, objectId, rackId, topU, lookup))}
               addObject={openAddObject}
               rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
               tool={readOnly && tool === "connect" ? "select" : tool}
