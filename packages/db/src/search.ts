@@ -160,13 +160,14 @@ export async function searchTeam(db: Db, teamId: string, query: string, catalog:
     const score = scoreFields(terms, [
       [r.name, 1],
       [r.code, 0.9],
+      ["Sketch", 0.5],
       ["Site survey", 0.5],
       [p.name, 0.5],
     ]);
     add(
-      { kind: "survey", key: `survey:${r.id}`, id: r.id, title: r.name, detail: `Site survey · ${p.name}`, projectId: p.id, projectName: p.name, roomId: r.id, roomName: r.name, roomCode: r.code, editedAt: r.updatedAt },
+      { kind: "survey", key: `survey:${r.id}`, id: r.id, title: r.name, detail: `Sketch · ${p.name}`, projectId: p.id, projectName: p.name, roomId: r.id, roomName: r.name, roomCode: r.code, editedAt: r.updatedAt },
       // Only on the room itself: a project-name match alone would list every room in it.
-      scoreFields(terms, [[r.name, 1], [r.code, 1], ["survey", 1]]) ? score : 0,
+      scoreFields(terms, [[r.name, 1], [r.code, 1], ["sketch", 1], ["survey", 1]]) ? score : 0,
     );
   }
 

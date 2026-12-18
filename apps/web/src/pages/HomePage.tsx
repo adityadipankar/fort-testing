@@ -187,7 +187,7 @@ function SideFavorites({ projects, files, on }: { projects: ProjectSummary[]; fi
           </a>
         ))}
         {(files ?? []).map((f) => (
-          <a key={`${f.kind}:${f.id}`} className="nav-item fav-item" title={`${f.projectName} · ${f.roomName} · ${f.kind === "survey" ? "Site survey" : f.name}`} {...linkProps(filePath(f))}>
+          <a key={`${f.kind}:${f.id}`} className="nav-item fav-item" title={`${f.projectName} · ${f.roomName} · ${f.kind === "survey" ? "Sketch" : f.name}`} {...linkProps(filePath(f))}>
             <Icon name={f.kind === "survey" ? "pencil" : "flow"} />
             <span className="ellipsis grow">{f.kind === "survey" ? f.roomName : f.name}</span>
             <span className="faint text-caption fav-sub ellipsis">{f.kind === "survey" ? "Survey" : f.roomName}</span>
@@ -242,7 +242,7 @@ function FileGrid({ files, onStar }: { files: MyFile[]; onStar: (f: MyFile, star
   return (
     <div className="sheets file-sheets">
       {files.map((f) => {
-        const sub = [f.roomCode, f.kind === "survey" ? "Site survey" : "Signal flow"].filter(Boolean).join(" · ");
+        const sub = [f.roomCode, f.kind === "survey" ? "Sketch" : "Signal flow"].filter(Boolean).join(" · ");
         return (
           <div key={`${f.kind}:${f.id}`} className="project-card">
             <a className="sheet-card" {...linkProps(f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`)}>

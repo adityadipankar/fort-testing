@@ -50,7 +50,7 @@ describe("dashboard: recent files and favorites", () => {
     await req("POST", `/options/${b}/opened`, token);
     let files = await json("GET", "/me/files", token);
     expect(files.recent.map((f: { kind: string; id: string }) => `${f.kind}:${f.id}`)).toEqual([`option:${b}`, `survey:${roomId}`, `option:${a}`]);
-    expect(files.recent[1]).toMatchObject({ name: "Site survey", projectId, projectName: "Studio", roomName: "Boardroom", roomCode: "BR-1", starred: false });
+    expect(files.recent[1]).toMatchObject({ name: "Sketch", projectId, projectName: "Studio", roomName: "Boardroom", roomCode: "BR-1", starred: false });
 
     // Opening again moves it to the top.
     await req("POST", `/options/${a}/opened`, token);
