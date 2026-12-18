@@ -1,24 +1,39 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { initials } from "../pages/TeamPage";
 import { linkProps, navigate } from "../router";
 import { setSession, useSession } from "../session";
+import { setThemePreference, useThemePreference, type ThemePreference } from "../theme";
 import { Icon } from "./Icon";
+import { useExitAnimation } from "./useExitAnimation";
+
+const THEMES: { value: ThemePreference; label: string }[] = [
+  { value: "system", label: "Auto" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 
 /** Avatar button with the user's teams, team settings and log out. */
 export function AccountMenu() {
   const session = useSession();
   const [open, setOpen] = useState(false);
+  const theme = useThemePreference();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
   if (!session) return null;
   return (
     <div className="account">
-      <button className="avatar-btn" title={`${session.user.name || session.user.email} · ${session.team.name}`} onClick={() => setOpen((o) => !o)}>
+      <button className="avatar-btn" aria-haspopup="menu" aria-expanded={open} title={`${session.user.name || session.user.email} · ${session.team.name}`} onClick={() => setOpen((o) => !o)}>
         <span className="avatar">{initials(session.user.name || session.user.email)}</span>
       </button>
       {open && (
         <>
           <div className="popover-scrim" onMouseDown={() => setOpen(false)} />
-          <div className="account-menu">
+          <AccountMenuPanel>
             <div className="account-head">
               <div className="ellipsis w-semibold">
                 {session.user.name || session.user.email}
@@ -44,6 +59,15 @@ export function AccountMenu() {
               </button>
             ))}
             <div className="account-sep" />
+            <div className="account-label">Appearance</div>
+            <div className="seg account-theme" role="radiogroup" aria-label="Appearance">
+              {THEMES.map((t) => (
+                <button key={t.value} role="radio" aria-checked={theme === t.value} className={theme === t.value ? "on" : ""} onClick={() => setThemePreference(t.value)}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <div className="account-sep" />
             <a className="account-item" {...linkProps("/team")} onClick={(e) => (setOpen(false), linkProps("/team").onClick(e))}>
               Team and invites
             </a>
@@ -58,9 +82,20 @@ export function AccountMenu() {
             >
               Log out
             </button>
-          </div>
+          </AccountMenuPanel>
         </>
       )}
+    </div>
+  );
+}
+
+/** The menu panel itself, kept separate so it can animate out after the menu closes. */
+function AccountMenuPanel({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitAnimation(ref);
+  return (
+    <div ref={ref} className="account-menu" role="menu">
+      {children}
     </div>
   );
 }

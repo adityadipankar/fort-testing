@@ -34,6 +34,10 @@ your AWS account, and puts its load balancer and TLS in front.
 6. Environment variables (Application → Settings → Environment Variables):
    - `DATABASE_URL` = the production Postgres string
    - `SEED` = `false`
+   - `POSTMARK_SERVER_TOKEN` = the Server API token of the Postmark server that
+     sends app emails (password reset, email verification). Without it the apps
+     hide "Forgot password?". The domain rigg.design must be verified in Postmark
+     (DKIM and Return-Path DNS records in GoDaddy).
 7. Start the deployment. The first build takes 15+ minutes.
 
 ## 3. Check it
@@ -55,3 +59,10 @@ docker run --rm -p 8787:8787 -e DATABASE_URL=postgres://… -e SEED=false signal
 curl localhost:8787/health
 ```
 Migrations run automatically on start.
+
+## How clients reach it
+Vercel proxies `/api` to this server when the Vercel project has
+`API_ORIGIN=https://api.rigg.design`, so the web app (app.rigg.design) and the
+survey web app (survey.rigg.design, via `SURVEY_HOST`) keep first-party cookies.
+Release builds of the mobile app use `https://app.rigg.design/api`.
+`PUBLIC_API_URL` tells the API that public address (used for Google sign-in).

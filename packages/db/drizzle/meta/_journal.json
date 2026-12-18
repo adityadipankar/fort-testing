@@ -22,6 +22,20 @@
       "when": 1797519441080,
       "tag": "0002_google_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797526510201,
+      "tag": "0003_email_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797535302311,
+      "tag": "0004_project_cover_image",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,8 @@ import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAu
 import { useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDuration, keepRecording, pickMedia } from "../lib/media";
-import { colors, mono, radius } from "../theme";
+import { defaultObjectName, isDefaultName } from "../lib/surveyOps";
+import { colors, mono, radius, themed } from "../theme";
 import { Icon } from "./Icon";
 import { Button, Field, Input, SectionLabel, Select, Sheet } from "./ui";
 
@@ -25,8 +26,10 @@ export function ObjectSheet({
   roomId,
   onSave,
   onClose,
+  onTop,
 }: {
   visible: boolean;
+  onTop?: (y: number) => void;
   object: DeviceObject | undefined;
   design: RoomDesign;
   roomId: string;
@@ -82,14 +85,16 @@ export function ObjectSheet({
 
   const save = () => {
     const mm = parseFloat(height.replace(",", "."));
-    onSave({ ...draft, heightAffMm: Number.isFinite(mm) ? Math.round(mm * 1000) : undefined });
+    onSave({ ...draft, name: draft.name.trim() || defaultObjectName(design, draft.objectType, draft.id), heightAffMm: Number.isFinite(mm) ? Math.round(mm * 1000) : undefined });
   };
 
   return (
     <Sheet
       visible={visible}
       onClose={onClose}
-      maxHeight="92%"
+      onTop={onTop}
+      // Leaves the top third of the screen for the canvas, so the object stays in sight.
+      maxHeight="64%"
       header={
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Icon name={draft.mount === "floor" ? "floorObj" : draft.mount === "wall" ? "wallObj" : "ceilingObj"} size={30} color={colors.textMuted} />
@@ -112,7 +117,7 @@ export function ObjectSheet({
       }
     >
       <Field label="Label">
-        <Input value={draft.name} onChangeText={(name) => set({ name })} placeholder="e.g. Main display – front wall" />
+        <Input value={draft.name} onChangeText={(name) => set({ name })} placeholder={defaultObjectName(design, draft.objectType, draft.id)} selectTextOnFocus clearButtonMode="while-editing" />
       </Field>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <Field label="Type">
@@ -121,9 +126,9 @@ export function ObjectSheet({
             value={draft.objectType}
             options={TYPE_OPTIONS}
             onChange={(objectType) => {
-              const t = getObjectType(objectType);
-              const generic = getObjectType(draft.objectType)?.group === "technical";
-              set({ objectType, name: generic || draft.name === getObjectType(draft.objectType)?.label ? (t?.label ?? draft.name) : draft.name });
+              // Keep a name someone typed; rename one the app made up ("Wall object 2" → "Projector 1").
+              const auto = !draft.name.trim() || isDefaultName(draft.name, getObjectType(draft.objectType)?.label ?? "Object");
+              set({ objectType, name: auto ? defaultObjectName(design, objectType, draft.id) : draft.name });
             }}
           />
         </Field>
@@ -193,7 +198,7 @@ export function ObjectSheet({
 function AddButton({ label, onPress, recording }: { label: string; onPress: () => void; recording?: boolean }) {
   return (
     <Pressable onPress={onPress} style={[st.add, recording && { backgroundColor: colors.danger }]} accessibilityLabel={label}>
-      <Icon name={recording ? "stop" : label.startsWith("Record") ? "mic" : "plus"} size={16} color="#fff" strokeWidth={2.2} />
+      <Icon name={recording ? "stop" : label.startsWith("Record") ? "mic" : "plus"} size={16} color={colors.onBrand} strokeWidth={2.2} />
     </Pressable>
   );
 }
@@ -221,7 +226,7 @@ function AudioRow({ media, onRemove }: { media: MediaRef; onRemove: () => void }
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => StyleSheet.create({
   name: { fontSize: 17, fontWeight: "600", color: colors.text },
   ref: { fontSize: 12, color: colors.textMuted, fontFamily: mono, marginTop: 2 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: 18 },
@@ -235,4 +240,4 @@ const st = StyleSheet.create({
   fileMeta: { fontSize: 12, color: colors.textMuted, fontFamily: mono },
   hint: { color: colors.textFaint, fontSize: 13 },
   recording: { color: colors.danger, marginBottom: 8, fontFamily: mono },
-});
+}));

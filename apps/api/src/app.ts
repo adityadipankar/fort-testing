@@ -18,6 +18,8 @@ import {
   PASSWORD_MAX,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
+import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import {
   AuthError,
@@ -28,6 +30,14 @@ import {
   googleAccount,
   openSession,
   redeemLoginCode,
+  peekPasswordReset,
+  requestEmailVerification,
+  requestPasswordReset,
+  resetPassword,
+  verifyEmail,
+  RESET_MINUTES,
+  VERIFY_DAYS,
+  type PublicUser,
   describeInvite,
   getSession,
   listInvites,
@@ -60,6 +70,7 @@ import {
   setSurveyStatus,
   listProducts,
   listProjects,
+  setProjectCover,
   saveDesign,
   type Db,
 } from "@signal/db";
@@ -103,6 +114,9 @@ const SignUpInput = z.object({
   client: z.literal("app").optional(),
 });
 const LogInInput = z.object({ email: Email, password: z.string().min(1).max(200), client: z.literal("app").optional() });
+const ForgotInput = z.object({ email: Email });
+const ResetInput = z.object({ token: z.string().min(1).max(200), password: Password, client: z.literal("app").optional() });
+const VerifyInput = z.object({ token: z.string().min(1).max(200) });
 const SwitchTeamInput = z.object({ teamId: z.string().min(1) });
 const InviteInput = z.object({ role: Role.default("member"), email: z.union([Email, z.literal("")]).optional() });
 const RoleInput = z.object({ role: Role });
@@ -138,7 +152,10 @@ async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown
 }
 
 export interface AppOptions {
-  /** Give each new team a copy of the sample project (default true). */
+  /**
+   * Give each new team a copy of the sample project at sign-up (default false:
+   * new teams start empty and can add the sample from the projects page).
+   */
   sampleProject?: boolean;
   /**
    * Reject sign-up passwords found in known breaches. Defaults to the Have I
@@ -147,6 +164,15 @@ export interface AppOptions {
   breachCheck?: BreachCheck | false;
   /** Sign in with Google. Defaults to GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET; off when unset. */
   google?: GoogleConfig | false;
+  /**
+   * Sends password reset and verification emails. Defaults to Postmark when
+   * POSTMARK_SERVER_TOKEN is set (console output in development); false turns email off.
+   */
+  mailer?: Mailer | false;
+  /** The web app's address for links in emails. Defaults to APP_URL, else the request's own origin. */
+  appUrl?: string;
+  /** File storage for uploads (project covers). Defaults to S3 when MEDIA_BUCKET is set; false turns uploads off. */
+  media?: MediaStore | false;
 }
 
 const GOOGLE_COOKIE = "signal_google";
@@ -164,7 +190,23 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Browser clients. Cookies are SameSite=Lax and CORS sends no credentials, so
   // other sites can't use a browser's session; the mobile app sends a Bearer token.
   app.use("*", cors());
+  // Every answer depends on who is signed in: never let a browser or CDN keep a copy.
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("Cache-Control", "private, no-store");
+  });
   const allowAttempt = limiter(10, 15 * 60 * 1000);
+  const allowEmail = limiter(3, 15 * 60 * 1000);
+  const mailer = opts.mailer ?? mailerFromEnv();
+  const media = opts.media === false ? null : (opts.media ?? (process.env.VITEST ? null : mediaFromEnv()));
+  /** Projects as listed, with a short-lived link to any uploaded cover image. */
+  const projectList = async (teamId: string) =>
+    Promise.all(
+      (await listProjects(db, teamId)).map(async ({ coverImage, ...p }) => ({
+        ...p,
+        coverImageUrl: coverImage && media ? await media.readUrl(coverImage).catch(() => null) : null,
+      })),
+    );
   const breached =
     opts.breachCheck ?? (process.env.VITEST || process.env.PASSWORD_BREACH_CHECK === "off" ? false : hibpBreached);
 
@@ -207,6 +249,32 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ session, ...(wantsToken ? { token: s.token } : {}) }, 200);
   };
 
+  const appUrl = (c: Context) => (opts.appUrl ?? process.env.APP_URL ?? publicBase(c).origin).replace(/\/+$/, "");
+  /** Send an email without failing the request if the provider is down (logged instead). */
+  const send = async (mail: Mail) => {
+    if (!mailer) return;
+    try {
+      await mailer(mail);
+    } catch (e) {
+      console.error("email", e);
+    }
+  };
+  const sendVerification = async (c: Context, user: PublicUser) => {
+    const v = await requestEmailVerification(db, user.id);
+    if (!v) return;
+    await send(
+      linkEmail({
+        to: v.user.email,
+        name: v.user.name,
+        subject: "Confirm your email for RiggStudio",
+        intro: "Confirm this is your email address, so you can reset your password and get team invites here.",
+        button: "Confirm email",
+        url: `${appUrl(c)}/verify?token=${encodeURIComponent(v.token)}`,
+        outro: `The link works for ${VERIFY_DAYS} days. If you didn't create a RiggStudio account, ignore this email.`,
+      }),
+    );
+  };
+
   app.post("/auth/signup", async (c) => {
     const input = await body(c, SignUpInput);
     if (!allowAttempt(clientKey(c, input.email))) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
@@ -217,8 +285,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         message: "This password has appeared in a known data breach. Choose a different one.",
       });
     const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
-    if (s.newTeam && opts.sampleProject !== false)
+    if (s.newTeam && opts.sampleProject === true)
       await seedSampleProject(db, { teamId: s.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    await sendVerification(c, s.user);
     return signedIn(c, s, input.client === "app");
   });
   app.post("/auth/login", async (c) => {
@@ -232,7 +301,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // callback hands back a one-time code that /auth/google/exchange swaps for
   // a session token, given the matching verifier.
   const google = opts.google ?? googleFromEnv();
+  // PUBLIC_API_URL (e.g. https://app.rigg.design/api) fixes the public address
+  // when the API sits behind a proxy that hides the original host.
+  const publicApiUrl = process.env.PUBLIC_API_URL ? new URL(process.env.PUBLIC_API_URL) : null;
   const publicBase = (c: Context) => {
+    if (publicApiUrl) return { origin: publicApiUrl.origin, prefix: publicApiUrl.pathname.replace(/\/+$/, "") };
     const u = new URL(c.req.url);
     const proto = c.req.header("x-forwarded-proto") ?? u.protocol.replace(":", "");
     const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? u.host;
@@ -259,10 +332,59 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   };
   type GoogleState = { state: string; nonce: string; verifier: string; invite?: string; ret?: string; challenge?: string };
 
-  app.get("/auth/providers", (c) => c.json({ google: !!google }));
+  app.get("/auth/providers", (c) => c.json({ google: !!google, passwordReset: !!mailer, uploads: !!media }));
+
+  // Password reset by email. The answer is the same whether or not the email
+  // has an account, so this can't be used to find out who has one.
+  app.post("/auth/password/forgot", async (c) => {
+    const { email } = await body(c, ForgotInput);
+    if (!mailer) throw new HTTPException(503, { message: "Password reset isn't available yet. Contact hey@rigg.design." });
+    if (!allowEmail(clientKey(c, email))) throw new HTTPException(429, { message: "Too many requests. Try again in a few minutes." });
+    const r = await requestPasswordReset(db, email);
+    if (r)
+      await send(
+        linkEmail({
+          to: r.user.email,
+          name: r.user.name,
+          subject: "Reset your RiggStudio password",
+          intro: "Someone asked to reset the password for your RiggStudio account. Choose a new password with the button below.",
+          button: "Choose a new password",
+          url: `${appUrl(c)}/reset?token=${encodeURIComponent(r.token)}`,
+          outro: `The link works once, for ${RESET_MINUTES} minutes. If you didn't ask for this, ignore this email; your password stays the same.`,
+        }),
+      );
+    return c.json({ ok: true });
+  });
+  app.get("/auth/password/reset/:token", async (c) => {
+    const who = await peekPasswordReset(db, c.req.param("token"));
+    if (!who) return c.json({ error: "This reset link is invalid or has expired. Ask for a new one." }, 404);
+    return c.json(who);
+  });
+  app.post("/auth/password/reset", async (c) => {
+    const input = await body(c, ResetInput);
+    const who = await peekPasswordReset(db, input.token);
+    if (!who) throw new AuthError("This reset link is invalid or has expired. Ask for a new one.");
+    const check = checkPassword(input.password, { email: who.email, name: who.name });
+    if (!check.ok) throw new HTTPException(400, { message: check.problems[0] });
+    if (breached && (await breached(input.password)))
+      throw new HTTPException(400, { message: "This password has appeared in a known data breach. Choose a different one." });
+    return signedIn(c, await resetPassword(db, input.token, input.password, c.req.header("User-Agent")), input.client === "app");
+  });
+  // Email verification links work in any browser, signed in or not.
+  app.post("/auth/verify", async (c) => {
+    const { token } = await body(c, VerifyInput);
+    return c.json({ user: await verifyEmail(db, token) });
+  });
 
   app.get("/auth/google", (c) => {
     if (!google) throw new HTTPException(404, { message: "Sign in with Google isn't set up on this server." });
+    // The state cookie must be set on the host Google returns to. When the web
+    // app is opened on another host (e.g. rigg.design rather than app.rigg.design),
+    // start again on the public host first.
+    const fwdHost = c.req.header("x-forwarded-host");
+    if (publicApiUrl && fwdHost && fwdHost !== publicApiUrl.host) {
+      return c.redirect(`${publicBase(c).origin}${publicBase(c).prefix}/auth/google${new URL(c.req.url).search}`);
+    }
     const app_ = c.req.query("client") === "app";
     const ret = c.req.query("return");
     const challenge = c.req.query("challenge");
@@ -315,7 +437,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (e instanceof AuthError) return fail(e.message);
       throw e;
     }
-    if (account.newTeam && opts.sampleProject !== false)
+    if (account.newTeam && opts.sampleProject === true)
       await seedSampleProject(db, { teamId: account.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
     if (st.ret && st.challenge) {
       if (!allowedReturn(c, st.ret)) return fail("Missing or invalid return address");
@@ -366,6 +488,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/options/:id", async (c, next) => (await own(c, teamOfOption(db, c.req.param("id")!), "Option"), next()));
 
   app.get("/auth/me", (c) => c.json(c.var.session));
+  app.post("/auth/verify/resend", async (c) => {
+    const user = c.var.session.user;
+    if (user.emailVerified) return c.json({ ok: true, sent: false });
+    if (!mailer) throw new HTTPException(503, { message: "Email isn't set up on this server yet." });
+    if (!allowEmail(`verify|${user.id}`)) throw new HTTPException(429, { message: "Too many requests. Try again in a few minutes." });
+    await sendVerification(c, user);
+    return c.json({ ok: true, sent: true });
+  });
   app.post("/auth/team", async (c) => {
     const { teamId } = await body(c, SwitchTeamInput);
     await switchTeam(db, c.var.token, c.var.session.user.id, teamId);
@@ -430,10 +560,36 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
 
   // Projects, rooms, options
-  app.get("/projects", async (c) => c.json(await listProjects(db, c.var.session.team.id)));
+  app.get("/projects", async (c) => c.json(await projectList(c.var.session.team.id)));
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
     return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id }), 201);
+  });
+  // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
+  app.post("/sample-project", async (c) => {
+    const id = await seedSampleProject(db, { teamId: c.var.session.team.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    const project = (await projectList(c.var.session.team.id)).find((p) => p.id === id);
+    return c.json(project, 201);
+  });
+  // Cover image: the browser asks for a signed upload form, sends the file
+  // straight to storage, then saves the key here. null goes back to the map snapshot.
+  app.post("/projects/:id/cover/upload", async (c) => {
+    if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
+    const key = `covers/${c.req.param("id")}/${randomUUID()}.${IMAGE_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_IMAGE_BYTES, ...(await media.uploadForm(key, contentType, MAX_IMAGE_BYTES)) });
+  });
+  app.put("/projects/:id/cover", async (c) => {
+    const id = c.req.param("id");
+    const { key } = await body(c, z.object({ key: z.string().max(300).nullable() }));
+    if (key !== null) {
+      if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+      if (!key.startsWith(`covers/${id}/`) || key.includes("..")) throw new HTTPException(400, { message: "That image doesn't belong to this project." });
+      if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
+    }
+    const previous = await setProjectCover(db, id, key);
+    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    return c.json((await projectList(c.var.session.team.id)).find((p) => p.id === id));
   });
   app.get("/projects/:id", async (c) =>
     c.json(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))),

@@ -1,0 +1,61 @@
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+/** Images people can upload (project covers for now). */
+export const IMAGE_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+export type ImageType = keyof typeof IMAGE_TYPES;
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Private file storage. Browsers upload straight to it with a short-lived signed
+ * form, and read files through short-lived signed links; the bucket stays private.
+ */
+export interface MediaStore {
+  /** A signed form for one upload of at most `maxBytes` to `key`. */
+  uploadForm(key: string, contentType: string, maxBytes: number): Promise<{ url: string; fields: Record<string, string> }>;
+  /** Whether an object exists (the upload finished). */
+  exists(key: string): Promise<boolean>;
+  /** A link that reads the object for about an hour. */
+  readUrl(key: string): Promise<string>;
+  remove(key: string): Promise<void>;
+}
+
+/** S3 storage. Credentials come from the usual AWS chain (env keys or the server's role). */
+export function s3Media(bucket: string, region: string): MediaStore {
+  const s3 = new S3Client({ region });
+  return {
+    async uploadForm(key, contentType, maxBytes) {
+      const { url, fields } = await createPresignedPost(s3, {
+        Bucket: bucket,
+        Key: key,
+        Conditions: [
+          ["content-length-range", 1, maxBytes],
+          ["eq", "$Content-Type", contentType],
+        ],
+        Fields: { "Content-Type": contentType },
+        Expires: 300,
+      });
+      return { url, fields };
+    },
+    async exists(key) {
+      try {
+        await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    readUrl: (key) => getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 3600 }),
+    async remove(key) {
+      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    },
+  };
+}
+
+/** MEDIA_BUCKET (and AWS_REGION, default ap-southeast-1) turns uploads on. */
+export function mediaFromEnv(): MediaStore | null {
+  const bucket = process.env.MEDIA_BUCKET?.trim();
+  if (!bucket) return null;
+  return s3Media(bucket, process.env.AWS_REGION?.trim() || "ap-southeast-1");
+}

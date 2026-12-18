@@ -13,11 +13,13 @@ describe("surveyReportHtml", () => {
   it("renders a survey-only report", () => {
     const survey = surveyOnly(sampleDesign());
     const html = surveyReportHtml({ ...base, survey });
-    const pages = html.match(/<section class="page">/g)!.length;
-    expect(pages).toBe(2 + survey.areas.length + 1); // cover, overview, areas, notes
-    expect(html).toContain("PAGE 1 OF " + pages);
+    const pages = html.match(/<section class="page"/g)!.length;
+    expect(pages).toBe(3 + survey.areas.length + 1 + 1); // cover, contents, overview, areas, schedule, notes
+    expect(html).toContain(`data-pages="${pages}"`);
+    expect(html).toContain("Survey drawings - 4"); // running header: section - page
     expect(html).toContain("North Wall");
     expect(html).toContain("FP-01");
+    expect(html).toContain("Equipment schedule");
     expect(html).not.toContain("Bill of materials</h2>");
     expect(html).toContain("Stefan &lt;B&gt;"); // escaped
     expect(html).toContain("Existing conduit behind north wall");
@@ -31,6 +33,33 @@ describe("surveyReportHtml", () => {
     expect(html).toContain("Grand total");
     expect(html).toContain("FB-01 · OUT 2");
     expect(html).toContain("Not priced yet");
+  });
+
+  it("puts site photos in the schedule and on the cover", () => {
+    const design = sampleDesign();
+    const o = design.objects[0]!;
+    o.media.push({ id: "m1", kind: "photo", uri: "file:///x.jpg", name: "", uploaded: false });
+    const html = surveyReportHtml({ ...base, survey: surveyOnly(design), photos: { m1: "data:image/jpeg;base64,AAAA" } });
+    expect(html).toContain('url("data:image/jpeg;base64,AAAA")');
+    expect(html).toContain('class="cover-hero ph0"');
+    expect(html).toContain('class="thumb ph0"');
+  });
+
+  it("splits long tables over several pages", () => {
+    const design = sampleDesign();
+    const many = Array.from({ length: 40 }, (_, i) => ({ ...design.objects[0]!, id: `x${i}`, ref: `X-${i}` }));
+    const html = surveyReportHtml({ ...base, survey: surveyOnly({ ...design, objects: many, connections: [] }) });
+    const schedulePages = html.match(/Equipment schedule - \d+/g)!;
+    expect(schedulePages.length).toBeGreaterThan(2);
+  });
+
+  it("rewrites lengths to points for iOS, leaving image data alone", () => {
+    const design = sampleDesign();
+    design.objects[0]!.media.push({ id: "m1", kind: "photo", uri: "f", name: "", uploaded: false });
+    const html = surveyReportHtml({ ...base, survey: surveyOnly(design), units: "points", photos: { m1: "data:image/png;base64,12mm+9pt/" } });
+    expect(html).toContain("12mm+9pt/");
+    expect(html).toContain("width: 841.89px");
+    expect(html).not.toMatch(/\d(mm|pt);/);
   });
 });
 

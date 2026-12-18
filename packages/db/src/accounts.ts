@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Db } from "./client";
-import { invites, loginCodes, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
+import type { EmailTokenKind } from "./schema";
+import { emailTokens, invites, loginCodes, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
 
 /**
  * Accounts: users sign in with email and password; everything they make
@@ -14,7 +15,7 @@ export class ForbiddenError extends Error {}
 
 export type UserRow = typeof users.$inferSelect;
 export type TeamRow = typeof teams.$inferSelect;
-export type PublicUser = Pick<UserRow, "id" | "email" | "name">;
+export type PublicUser = Pick<UserRow, "id" | "email" | "name"> & { emailVerified: boolean };
 
 export const SESSION_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
@@ -24,7 +25,7 @@ const id = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("base64url");
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
-const publicUser = (u: UserRow): PublicUser => ({ id: u.id, email: u.email, name: u.name });
+const publicUser = (u: UserRow): PublicUser => ({ id: u.id, email: u.email, name: u.name, emailVerified: !!u.emailVerifiedAt });
 
 // ------------------------------------------------------------- passwords
 
@@ -108,6 +109,7 @@ export async function logOut(db: Db, sessionToken: string): Promise<void> {
 export async function pruneSessions(db: Db): Promise<void> {
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
   await db.delete(loginCodes).where(lt(loginCodes.expiresAt, new Date()));
+  await db.delete(emailTokens).where(lt(emailTokens.expiresAt, new Date()));
 }
 
 export async function switchTeam(db: Db, sessionToken: string, userId: string, teamId: string): Promise<void> {
@@ -224,7 +226,7 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
     if (byEmail) {
       [user] = await db
         .update(users)
-        .set({ googleId: profile.sub, passwordHash: "", name: byEmail.name || profile.name, updatedAt: new Date() })
+        .set({ googleId: profile.sub, passwordHash: "", name: byEmail.name || profile.name, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(), updatedAt: new Date() })
         .where(eq(users.id, byEmail.id))
         .returning();
       await db.delete(sessions).where(eq(sessions.userId, byEmail.id));
@@ -236,7 +238,7 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
   if (!user) {
     [user] = await db
       .insert(users)
-      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub })
+      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub, emailVerifiedAt: new Date() })
       .returning();
     if (!invite) {
       const teamId = id("team");
@@ -285,6 +287,88 @@ export async function redeemLoginCode(db: Db, code: string, verifier: string, us
   if (!user) throw new AuthError("This sign-in has expired. Try again.");
   const s = await startSession(db, user.id, row.teamId, userAgent);
   return { ...s, user: publicUser(user), teamId: row.teamId, newTeam: row.newTeam };
+}
+
+// ------------------------------------------------- email links (reset / verify)
+
+export const RESET_MINUTES = 60;
+export const VERIFY_DAYS = 7;
+
+/** A one-time link token for this user, replacing any earlier one of the same kind. */
+async function issueEmailToken(db: Db, user: UserRow, kind: EmailTokenKind, ttlMs: number): Promise<string> {
+  await db.delete(emailTokens).where(and(eq(emailTokens.userId, user.id), eq(emailTokens.kind, kind)));
+  const t = token();
+  await db.insert(emailTokens).values({ id: sha256(t), userId: user.id, kind, email: user.email, expiresAt: new Date(Date.now() + ttlMs) });
+  return t;
+}
+
+/** Use up a link token. Returns its user, or throws when it is unknown, used, expired or for an old address. */
+async function redeemEmailToken(db: Db, t: string, kind: EmailTokenKind): Promise<UserRow> {
+  const expired = kind === "reset" ? "This reset link is invalid or has expired. Ask for a new one." : "This verification link is invalid or has expired.";
+  if (!t) throw new AuthError(expired);
+  const [row] = await db.delete(emailTokens).where(and(eq(emailTokens.id, sha256(t)), eq(emailTokens.kind, kind))).returning();
+  if (!row || row.expiresAt < new Date()) throw new AuthError(expired);
+  const [user] = await db.select().from(users).where(eq(users.id, row.userId));
+  if (!user || user.email !== row.email) throw new AuthError(expired);
+  return user;
+}
+
+/**
+ * Start a password reset. Returns who to email and the link token, or null
+ * when no account has this email (the caller must answer the same either way).
+ * Google-only accounts can set a password this way too.
+ */
+export async function requestPasswordReset(db: Db, emailRaw: string): Promise<{ user: PublicUser; token: string } | null> {
+  const [user] = await db.select().from(users).where(eq(users.email, normalizeEmail(emailRaw)));
+  if (!user) return null;
+  return { user: publicUser(user), token: await issueEmailToken(db, user, "reset", RESET_MINUTES * 60 * 1000) };
+}
+
+/** Who a reset link is for, so the page can greet them (does not use the link up). */
+export async function peekPasswordReset(db: Db, t: string): Promise<{ email: string; name: string } | null> {
+  const [row] = await db
+    .select({ email: users.email, name: users.name, tokenEmail: emailTokens.email })
+    .from(emailTokens)
+    .innerJoin(users, eq(users.id, emailTokens.userId))
+    .where(and(eq(emailTokens.id, sha256(t)), eq(emailTokens.kind, "reset"), gt(emailTokens.expiresAt, new Date())));
+  if (!row || row.email !== row.tokenEmail) return null;
+  return { email: row.email, name: row.name };
+}
+
+/**
+ * Finish a password reset: set the new password, sign out every session,
+ * and start a new one. The link proves the inbox, so the email counts as verified.
+ */
+export async function resetPassword(db: Db, t: string, password: string, userAgent = ""): Promise<SignedIn> {
+  const user = await redeemEmailToken(db, t, "reset");
+  const [updated] = await db
+    .update(users)
+    .set({ passwordHash: await hashPassword(password), emailVerifiedAt: user.emailVerifiedAt ?? new Date(), updatedAt: new Date() })
+    .where(eq(users.id, user.id))
+    .returning();
+  await db.delete(sessions).where(eq(sessions.userId, user.id));
+  await db.delete(emailTokens).where(eq(emailTokens.userId, user.id));
+  const [first] = await teamsOf(db, user.id);
+  if (!first) throw new AuthError("This account is not in any team. Ask a teammate for an invite.");
+  const s = await startSession(db, user.id, first.id, userAgent);
+  return { ...s, user: publicUser(updated!), teamId: first.id, newTeam: false };
+}
+
+/** A verification link token for a user, or null when they are already verified. */
+export async function requestEmailVerification(db: Db, userId: string): Promise<{ user: PublicUser; token: string } | null> {
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user || user.emailVerifiedAt) return null;
+  return { user: publicUser(user), token: await issueEmailToken(db, user, "verify", VERIFY_DAYS * DAY) };
+}
+
+export async function verifyEmail(db: Db, t: string): Promise<PublicUser> {
+  const user = await redeemEmailToken(db, t, "verify");
+  const [updated] = await db
+    .update(users)
+    .set({ emailVerifiedAt: user.emailVerifiedAt ?? new Date(), updatedAt: new Date() })
+    .where(eq(users.id, user.id))
+    .returning();
+  return publicUser(updated!);
 }
 
 // ------------------------------------------------------------------ team

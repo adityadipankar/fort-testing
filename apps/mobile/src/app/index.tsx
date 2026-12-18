@@ -4,9 +4,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
 import { SyncBadge } from "../components/SyncBadge";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors, radius } from "../theme";
+import { colors, radius, themed } from "../theme";
+import { useTheme } from "../lib/ThemeContext";
 
 export default function ProjectsScreen() {
+  useTheme(); // re-render with the new colours when the scheme changes
   const insets = useSafeAreaInsets();
   const store = useStoreApi();
   const projects = useStore((s) => s.projects);
@@ -33,7 +35,7 @@ export default function ProjectsScreen() {
         ListEmptyComponent={
           loaded ? (
             <Text style={st.empty}>
-              No projects on this device yet. Connect to your team&apos;s server in Settings, then pull down to sync.
+              No projects yet. Create one in RiggStudio on the web (rigg.design), then pull down here to sync it.
             </Text>
           ) : undefined
         }
@@ -51,7 +53,7 @@ export default function ProjectsScreen() {
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   topRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, height: 44 },
   iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
@@ -61,4 +63,4 @@ const st = StyleSheet.create({
   card: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.m, padding: 16, marginBottom: 10 },
   cardTitle: { fontSize: 17, fontWeight: "600", color: colors.text },
   cardSub: { fontSize: 13, color: colors.textMuted, marginTop: 3 },
-});
+}));

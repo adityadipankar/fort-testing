@@ -7,7 +7,7 @@ name: Android release build
 on:
   workflow_dispatch:
   push:
-    branches: [claude/project-thread-m0kf9l]
+    branches: [main]
     paths:
       - "apps/mobile/**"
       - "packages/**"

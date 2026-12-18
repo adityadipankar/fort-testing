@@ -19,7 +19,8 @@ import { Icon } from "../../components/Icon";
 import { SyncBadge } from "../../components/SyncBadge";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
-import { colors, mono, radius } from "../../theme";
+import { colors, mono, radius, themed } from "../../theme";
+import { useTheme } from "../../lib/ThemeContext";
 
 type Tab = "map" | "bom" | "comments";
 
@@ -31,6 +32,7 @@ const STATUS_LABEL: Record<string, string> = { mapping: "Mapping", bom_review: "
  * Comments are the only edit allowed here; they sync like any other change.
  */
 export default function OptionScreen() {
+  useTheme(); // re-render with the new colours when the scheme changes
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -274,7 +276,7 @@ export default function OptionScreen() {
           returnKeyType="send"
         />
         <Pressable onPress={addComment} style={st.send} accessibilityLabel="Send comment">
-          <Icon name="send" size={18} color="#fff" />
+          <Icon name="send" size={18} color={colors.onBrand} />
         </Pressable>
       </View>
     </View>
@@ -320,7 +322,7 @@ function ObjectCard({
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, height: 48, gap: 6 },
   back: { flexDirection: "row", alignItems: "center", gap: 4, padding: 8 },
@@ -331,7 +333,7 @@ const st = StyleSheet.create({
   readOnly: { color: colors.textFaint, fontSize: 12, marginTop: 4 },
   tabs: { flexDirection: "row", marginHorizontal: 16, backgroundColor: colors.surfaceSubtle, borderRadius: radius.m, padding: 3 },
   tab: { flex: 1, paddingVertical: 8, alignItems: "center", borderRadius: radius.s },
-  tabOn: { backgroundColor: colors.surface },
+  tabOn: { backgroundColor: colors.segmentOn },
   tabText: { color: colors.textMuted, fontWeight: "600", fontSize: 13 },
   tabTextOn: { color: colors.text },
   card: { backgroundColor: colors.surface, borderRadius: radius.m, padding: 12, borderWidth: 1, borderColor: colors.border },
@@ -339,7 +341,7 @@ const st = StyleSheet.create({
   muted: { color: colors.textMuted, textAlign: "center", paddingHorizontal: 24 },
   mono: { fontFamily: mono },
   ref: { color: colors.flowIcon, fontWeight: "700" },
-  badge: { backgroundColor: colors.warning, color: "#fff", fontSize: 11, fontWeight: "700", paddingHorizontal: 6, borderRadius: 8, overflow: "hidden" },
+  badge: { backgroundColor: colors.warning, color: colors.onBrand, fontSize: 11, fontWeight: "700", paddingHorizontal: 6, borderRadius: 8, overflow: "hidden" },
   ports: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 8 },
   port: { fontSize: 11, color: colors.textMuted, backgroundColor: colors.surfaceSubtle, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: "hidden" },
   portOn: { backgroundColor: colors.inkSoft, color: colors.ink },
@@ -373,4 +375,4 @@ const st = StyleSheet.create({
   targetText: { color: colors.brand, fontWeight: "600", fontSize: 12 },
   input: { flex: 1, backgroundColor: colors.canvas, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 10, color: colors.text },
   send: { backgroundColor: colors.brand, width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
-});
+}));

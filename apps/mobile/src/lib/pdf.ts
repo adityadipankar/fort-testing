@@ -1,9 +1,43 @@
 import { productLookup, type RoomDesign } from "@signal/core";
-import { surveyReportHtml } from "@signal/report";
+import { REPORT_PAGE, surveyReportHtml } from "@signal/report";
+import { File } from "expo-file-system";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
 import type { State } from "./store";
+
+// One photo per object goes into the PDF; cap what is embedded so a big survey still renders.
+const MAX_PHOTOS = 40;
+const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 40 * 1024 * 1024;
+
+/** First photo of each object as a data: URI (the print renderer can't read app files). */
+async function reportPhotos(designs: RoomDesign[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const seen = new Set<string>();
+  let total = 0;
+  for (const design of designs)
+    for (const o of design.objects) {
+      const m = o.media.find((x) => x.kind === "photo");
+      if (!m || seen.has(m.id) || seen.size >= MAX_PHOTOS) continue;
+      seen.add(m.id);
+      if (Platform.OS === "web" || /^https?:|^data:|^blob:/.test(m.uri)) {
+        out[m.id] = m.uri;
+        continue;
+      }
+      try {
+        const file = new File(m.uri);
+        const size = file.exists ? file.size : 0;
+        if (!size || size > MAX_PHOTO_BYTES || total + size > MAX_TOTAL_BYTES) continue;
+        total += size;
+        const type = /\.png$/i.test(m.uri) ? "image/png" : /\.heic$/i.test(m.uri) ? "image/heic" : "image/jpeg";
+        out[m.id] = `data:${type};base64,${await file.base64()}`;
+      } catch {
+        // A missing or unreadable photo is left out of the report.
+      }
+    }
+  return out;
+}
 
 /** Build the survey review PDF for a room and open the share sheet. */
 export async function shareSurveyPdf(state: State, roomId: string, option?: { name: string; design: RoomDesign }): Promise<void> {
@@ -23,6 +57,9 @@ export async function shareSurveyPdf(state: State, roomId: string, option?: { na
     survey: local.survey,
     option,
     lookup: productLookup(state.catalog),
+    photos: await reportPhotos(option ? [local.survey, option.design] : [local.survey]),
+    // iOS lays HTML out at 1px = 1pt; Android and the browser use CSS inches.
+    units: Platform.OS === "ios" ? "points" : "css",
   });
   if (Platform.OS === "web") {
     const w = window.open("", "_blank");
@@ -30,7 +67,7 @@ export async function shareSurveyPdf(state: State, roomId: string, option?: { na
     w?.document.close();
     return;
   }
-  const { uri } = await Print.printToFileAsync({ html });
+  const { uri } = await Print.printToFileAsync({ html, width: REPORT_PAGE.widthPt, height: REPORT_PAGE.heightPt, margins: { top: 0, right: 0, bottom: 0, left: 0 } });
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(uri, { UTI: ".pdf", mimeType: "application/pdf", dialogTitle: `${local.meta.name} survey` });
   } else {

@@ -14,7 +14,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, mono, radius, shadow } from "../theme";
+import { colors, mono, radius, shadow, themed } from "../theme";
 import { Icon, type IconName } from "./Icon";
 
 export function CircleButton({ icon, onPress, label }: { icon: IconName; onPress: () => void; label: string }) {
@@ -45,6 +45,7 @@ export function Sheet({
   footer,
   header,
   maxHeight = "88%",
+  onTop,
 }: {
   visible: boolean;
   title?: string;
@@ -53,13 +54,15 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
   maxHeight?: `${number}%` | number;
+  /** Where the sheet's top edge sits on screen once laid out (again when the keyboard moves it), so a screen can keep its content clear of it. */
+  onTop?: (y: number) => void;
 }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]}>
+        <View style={[s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]} onLayout={onTop && ((e) => onTop(e.nativeEvent.layout.y))}>
           <View style={s.grab} />
           <View style={s.sheetHeader}>
             {header ?? <Text style={s.sheetTitle}>{title}</Text>}
@@ -180,7 +183,7 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const bg = { primary: colors.brand, secondary: colors.surfaceSubtle, danger: colors.danger, ghost: "transparent" }[kind];
-  const fg = kind === "primary" || kind === "danger" ? "#fff" : kind === "ghost" ? colors.brand : colors.text;
+  const fg = kind === "primary" || kind === "danger" ? colors.onBrand : kind === "ghost" ? colors.brand : colors.text;
   return (
     <Pressable
       disabled={disabled}
@@ -199,7 +202,7 @@ export function Button({
 export function Chip({ text, live }: { text: string; live?: boolean }) {
   return (
     <View style={[s.chip, live && { backgroundColor: colors.dark }]}>
-      <Text style={[s.chipText, live && { color: "#fff" }]}>{text}</Text>
+      <Text style={[s.chipText, live && { color: colors.onBrand }]}>{text}</Text>
     </View>
   );
 }
@@ -214,7 +217,9 @@ export function PromptSheet({
   keyboardType,
   onSubmit,
   onClose,
+  onTop,
   extra,
+  submitLabel = "Save",
 }: {
   visible: boolean;
   title: string;
@@ -224,47 +229,63 @@ export function PromptSheet({
   keyboardType?: TextInputProps["keyboardType"];
   onSubmit: (value: string) => void;
   onClose: () => void;
+  onTop?: (y: number) => void;
+  /** More fields, shown under the main one. */
   extra?: ReactNode;
+  submitLabel?: string;
 }) {
   const [value, setValue] = useState(initial ?? "");
-  const [lastInitial, setLastInitial] = useState(initial);
-  if (initial !== lastInitial) {
-    setLastInitial(initial);
-    setValue(initial ?? "");
+  // Reset to `initial` each time the sheet opens (adjusting state during render).
+  const [wasVisible, setWasVisible] = useState(false);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setValue(initial ?? "");
   }
+  const ok = value.trim().length > 0;
   return (
     <Sheet
       visible={visible}
       title={title}
       onClose={onClose}
+      onTop={onTop}
       footer={
-        <View style={{ flexDirection: "row", gap: 8 }}>
+        <>
           <Button label="Cancel" kind="secondary" onPress={onClose} style={{ flex: 1 }} />
-          <Button label="Save" onPress={() => onSubmit(value)} style={{ flex: 1 }} disabled={!value.trim()} />
-        </View>
+          <Button label={submitLabel} onPress={() => onSubmit(value)} style={{ flex: 1 }} disabled={!ok} />
+        </>
       }
     >
-      {extra}
       <Field label={label}>
-        <Input value={value} onChangeText={setValue} placeholder={placeholder} autoFocus keyboardType={keyboardType} onSubmitEditing={() => value.trim() && onSubmit(value)} />
+        <Input
+          value={value}
+          onChangeText={setValue}
+          placeholder={placeholder}
+          autoFocus
+          selectTextOnFocus
+          clearButtonMode="while-editing"
+          keyboardType={keyboardType}
+          returnKeyType="done"
+          onSubmitEditing={() => ok && onSubmit(value)}
+        />
       </Field>
+      {extra}
     </Sheet>
   );
 }
 
-export const s = StyleSheet.create({
+export const s = themed(() => StyleSheet.create({
   circle: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", ...shadow },
   pressed: { opacity: 0.7 },
   pill: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: 14, height: 34, maxWidth: 230, ...shadow },
   pillText: { fontSize: 13, color: colors.text, fontWeight: "500" },
   modalRoot: { flex: 1, justifyContent: "flex-end" },
-  scrim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(20,28,24,0.28)" },
-  sheet: { backgroundColor: "#f6f8f7", borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: "hidden" },
-  grab: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: "#c9d2cd", marginTop: 8 },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  sheet: { backgroundColor: colors.sheet, borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: "hidden" },
+  grab: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors.grab, marginTop: 8 },
   sheetHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8 },
   sheetTitle: { flex: 1, fontSize: 20, fontWeight: "600", color: colors.text },
   close: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surfaceSubtle, alignItems: "center", justifyContent: "center" },
-  footer: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: "#f6f8f7" },
+  footer: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.sheet },
   sectionRow: { flexDirection: "row", alignItems: "center", marginTop: 18, marginBottom: 8, gap: 6 },
   sectionLabel: { fontSize: 15, fontWeight: "600", color: colors.text },
   count: { backgroundColor: colors.surfaceSubtle, borderRadius: 4, paddingHorizontal: 5 },
@@ -280,4 +301,4 @@ export const s = StyleSheet.create({
   buttonText: { fontSize: 15, fontWeight: "600" },
   chip: { backgroundColor: colors.inkSoft, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
   chipText: { fontFamily: mono, fontSize: 11, color: colors.ink },
-});
+}));

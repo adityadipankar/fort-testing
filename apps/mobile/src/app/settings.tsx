@@ -6,9 +6,11 @@ import { Icon } from "../components/Icon";
 import { Button, Field, Input } from "../components/ui";
 import { createApi } from "../lib/api";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors } from "../theme";
+import { colors, themed } from "../theme";
+import { useTheme, type Preference } from "../lib/ThemeContext";
 
 export default function SettingsScreen() {
+  const { preference, setPreference } = useTheme();
   const insets = useSafeAreaInsets();
   const store = useStoreApi();
   const settings = useStore((s) => s.settings);
@@ -63,6 +65,18 @@ export default function SettingsScreen() {
           <Button label={confirmLogOut ? "Log out anyway" : "Log out"} kind={confirmLogOut ? "danger" : "secondary"} onPress={() => void logOut()} style={{ marginTop: 12 }} />
         </View>
       )}
+      <Field label="Appearance">
+        <View style={st.segments} accessibilityRole="radiogroup">
+          {APPEARANCE.map((o) => {
+            const on = preference === o.value;
+            return (
+              <Pressable key={o.value} onPress={() => setPreference(o.value)} style={[st.segment, on && st.segmentOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                <Text style={[st.segmentText, on && st.segmentTextOn]}>{o.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Field>
       <Field label="Your name (shown as Surveyed by)">
         <Input value={userName} onChangeText={setUserName} placeholder="e.g. Stefan Brandt" autoCapitalize="words" />
       </Field>
@@ -78,10 +92,21 @@ export default function SettingsScreen() {
   );
 }
 
-const st = StyleSheet.create({
+const APPEARANCE: { value: Preference; label: string }[] = [
+  { value: "system", label: "Automatic" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+const st = themed(() => StyleSheet.create({
   back: { flexDirection: "row", alignItems: "center", gap: 4, height: 44 },
   title: { fontSize: 30, fontWeight: "700", color: colors.text, marginBottom: 4 },
   account: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, marginTop: 10, borderWidth: 1, borderColor: colors.border },
   accountName: { fontSize: 17, fontWeight: "600", color: colors.text },
   muted: { color: colors.textMuted },
-});
+  segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: 10, padding: 3, gap: 3 },
+  segment: { flex: 1, height: 36, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  segmentOn: { backgroundColor: colors.segmentOn },
+  segmentText: { fontSize: 14, color: colors.textMuted },
+  segmentTextOn: { color: colors.text, fontWeight: "600" },
+}));

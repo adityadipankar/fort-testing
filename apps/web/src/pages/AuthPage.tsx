@@ -57,9 +57,13 @@ export function AuthPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [google, setGoogle] = useState(false);
+  const [canReset, setCanReset] = useState(false);
 
   useEffect(() => {
-    void api.providers().then((p) => setGoogle(p.google));
+    void api.providers().then((p) => {
+      setGoogle(p.google);
+      setCanReset(!!p.passwordReset);
+    });
     // Coming back from a Google sign-in that didn't work.
     const failed = new URLSearchParams(location.search).get("auth_error");
     if (failed) {
@@ -145,7 +149,21 @@ export function AuthPage() {
           <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={form.email} onChange={set("email")} placeholder="Enter your email address" autoFocus={mode === "login"} />
         </label>
         <label className="auth-field">
-          <span className="auth-label">Password</span>
+          <span className="auth-label-row">
+            <span className="auth-label">Password</span>
+            {mode === "login" && canReset && (
+              <a
+                className="auth-link auth-forgot"
+                href="/forgot"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate(`/forgot${form.email ? `?email=${encodeURIComponent(form.email)}` : ""}`);
+                }}
+              >
+                Forgot password?
+              </a>
+            )}
+          </span>
           <span className="auth-password">
             <input
               className="input"

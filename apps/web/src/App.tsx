@@ -5,6 +5,7 @@ import { GalleryPage } from "./pages/GalleryPage";
 import { DeleteAccountPage, PrivacyPage, TermsPage } from "./pages/LegalPage";
 import { OptionPage } from "./pages/OptionPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { ForgotPage, ResetPage, VerifyBanner, VerifyPage } from "./pages/RecoverPages";
 import { JoinPage, TeamPage } from "./pages/TeamPage";
 import { match, useLocation } from "./router";
 import { setSession, useSession } from "./session";
@@ -19,10 +20,19 @@ export function App() {
   if (path === "/privacy") return <PrivacyPage />;
   if (path === "/terms") return <TermsPage />;
   if (path === "/delete-account") return <DeleteAccountPage />;
+  // Links from emails and "Forgot password?".
+  if (path === "/forgot") return <ForgotPage />;
+  if (path === "/reset") return <ResetPage />;
+  if (path === "/verify") return <VerifyPage />;
   if (session === undefined) return <div className="empty">Loading…</div>;
   if (session === null) return <AuthPage />;
   // Keyed by team so switching teams reloads every page's data.
-  return <Routes key={session.team.id} path={path} />;
+  return (
+    <>
+      <VerifyBanner />
+      <Routes key={session.team.id} path={path} />
+    </>
+  );
 }
 
 function Routes({ path }: { path: string }) {

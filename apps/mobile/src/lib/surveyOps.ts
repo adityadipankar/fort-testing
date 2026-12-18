@@ -1,5 +1,8 @@
 import {
   getObjectType,
+  AREA_NAME,
+  defaultAreaName,
+  nextName,
   nextRef,
   type Annotation,
   type Area,
@@ -16,6 +19,21 @@ import { pointInShape, shapeBounds, translatePoint } from "@signal/core";
 /** Pure edits to a room survey. Each returns a new design (for undo/redo). */
 
 export type NewId = () => string;
+
+const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export { nextName };
+
+/** True for a name the app made up from `base` ("Wall" or "Wall 3"), so it can be replaced freely. */
+export function isDefaultName(name: string, base: string): boolean {
+  return new RegExp(`^${escape(base)}( \\d+)?$`, "i").test(name.trim());
+}
+
+export { AREA_NAME, defaultAreaName };
+
+export function defaultObjectName(d: RoomDesign, objectType: string, exceptId?: string): string {
+  return nextName(getObjectType(objectType)?.label ?? "Object", d.objects.filter((o) => o.id !== exceptId).map((o) => o.name));
+}
 
 export function addShape(d: RoomDesign, shape: Shape): RoomDesign {
   return { ...d, sketch: { ...d.sketch, shapes: [...d.sketch.shapes, shape] } };
@@ -60,7 +78,7 @@ export function placeObject(
   const object: DeviceObject = {
     id: newId(),
     ref: nextRef(d, type?.refPrefix ?? "OB"),
-    name: type?.label ?? "Object",
+    name: defaultObjectName(d, objectType),
     objectType,
     placement: { kind: "area", areaId: area.id, position },
     mount: type?.defaultMount,
@@ -96,7 +114,10 @@ export function duplicateObject(d: RoomDesign, objectId: string, newId: NewId, o
   const copy: DeviceObject = {
     ...structuredClone(src),
     id: newId(),
+    locked: undefined,
     ref: nextRef(d, type?.refPrefix ?? src.ref.split("-")[0] ?? "OB"),
+    // "Speaker 2" copies as "Speaker 3"; "Main display" as "Main display 1".
+    name: nextName(src.name.replace(/ \d+$/, "") || "Object", d.objects.map((o) => o.name)),
     media: [],
     placement: { ...src.placement, position: pos },
   };
