@@ -10,6 +10,7 @@ import { ForgotPage, ResetPage, VerifyBanner, VerifyPage } from "./pages/Recover
 import { JoinPage, TeamPage } from "./pages/TeamPage";
 import { match, useLocation } from "./router";
 import { setSession, useSession } from "./session";
+import { ToastHost } from "./ui/Toast";
 
 export function App() {
   const { path } = useLocation();
@@ -32,6 +33,7 @@ export function App() {
     <>
       <VerifyBanner />
       <Routes key={session.team.id} path={path} />
+      <ToastHost />
     </>
   );
 }
@@ -44,9 +46,11 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
-  if ((m = match("/options/:id/sketch", path))) return <OptionPage optionId={m.id!} view="sketch" />;
+  // The old Sketch tab: now the Site panel beside the map.
+  if ((m = match("/options/:id/sketch", path))) return <OptionPage optionId={m.id!} view="map" site />;
   if (path === "/projects") return <HomePage view="projects" />;
   if (path === "/favorites") return <HomePage view="favorites" />;
   if (path === "/search") return <HomePage view="search" />;
+  if (path === "/trash") return <HomePage view="trash" />;
   return <HomePage view="recent" />;
 }

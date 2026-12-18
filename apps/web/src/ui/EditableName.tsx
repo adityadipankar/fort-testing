@@ -1,12 +1,20 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * A name (on the map or in the Layers panel) that turns into a text box on double-click.
  * Enter or clicking away saves; Escape (or an empty name) keeps the old one.
+ * Changing `editKey` (e.g. from a menu's Rename) opens the text box too.
  */
-export function EditableName({ value, readOnly, className, onRename }: { value: string; readOnly: boolean; className?: string; onRename: (name: string) => void }) {
+export function EditableName({ value, readOnly, className, onRename, editKey }: { value: string; readOnly: boolean; className?: string; onRename: (name: string) => void; editKey?: number }) {
   const [draft, setDraft] = useState<string | null>(null);
   const done = useRef(false);
+  useEffect(() => {
+    if (!editKey || readOnly) return;
+    done.current = false;
+    setDraft(value);
+    // Only a new request opens it, not a new value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editKey]);
   if (draft === null) {
     return (
       <span
