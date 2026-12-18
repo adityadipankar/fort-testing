@@ -15,7 +15,8 @@ the generic library. Each brand has a `BrandLibrary` in this folder.
   rejects automated requests), Crestron (terms forbid reproducing product
   information without consent), Samsung (robots.txt asks crawlers to stay
   out), Netgear's www site (robots.txt; the downloads site was used instead),
-  Ubiquiti and Panasonic pro-av (robots.txt could not be read). Jabra, Huddly, Crown/JBL, Vaddio
+  Ubiquiti and Panasonic pro-av (robots.txt could not be read), ViewSonic
+  (robots.txt blocks Claude by name). Jabra, Huddly, Crown/JBL, Vaddio
   and AVer were tried but their public pages did not list connectors.
 - Link every entry to the page or document it was checked against, and set
   the brand's `checked` date.
