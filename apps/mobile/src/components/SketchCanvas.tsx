@@ -172,7 +172,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
             }
             else {
               const hit = hitTest(pt);
-              if (hit) {
+              const locked = hit?.kind === "object" && state.current.shown.objects.find((o) => o.id === hit.id)?.locked;
+              if (hit && locked) {
+                // A locked object can be tapped to select it, but a drag on it pans the plan.
+                base.mode = "pan";
+                base.item = hit;
+              } else if (hit) {
                 base.mode = "drag-item";
                 base.item = hit;
               } else base.mode = "pan";
@@ -272,7 +277,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
             setLiveViewport(null);
             if (!cur.moved) {
               if (props.tool === "place") props.onPlace(toWorld(pt, view));
-              else if (props.tool === "select") props.onSelect(null);
+              else if (props.tool === "select") props.onSelect(cur.item ?? null);
             }
             return;
           }
@@ -429,6 +434,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
               <SvgText x={c.x} y={c.y + 3.5} fontSize={9} fontFamily={mono} textAnchor="middle" fill={colors.text}>
                 {prefix}
               </SvgText>
+              {o.locked && (
+                <G>
+                  <Circle cx={c.x + 11} cy={c.y - 11} r={7} fill={colors.surface} stroke={colors.textMuted} strokeWidth={0.8} />
+                  <Path d={`M${c.x + 8},${c.y - 11} h6 v4 h-6 z M${c.x + 9.5},${c.y - 11} v-1.5 a1.5,1.5 0 0 1 3,0 v1.5`} fill="none" stroke={colors.text} strokeWidth={0.9} />
+                </G>
+              )}
               {sel && (
                 <SvgText x={c.x} y={c.y + 32} fontSize={10} fontFamily={mono} textAnchor="middle" fill={colors.brand}>
                   {o.ref}

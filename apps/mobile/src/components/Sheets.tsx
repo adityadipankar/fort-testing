@@ -125,9 +125,30 @@ export function AreaSheet({
   );
 }
 
-export function MenuSheet({ visible, onClose, items }: { visible: boolean; onClose: () => void; items: { label: string; icon: Parameters<typeof Button>[0]["icon"]; onPress: () => void; kind?: "primary" | "secondary" | "danger" }[] }) {
+export function MenuSheet({
+  visible,
+  onClose,
+  items,
+  status,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  items: { label: string; icon: Parameters<typeof Button>[0]["icon"]; onPress: () => void; kind?: "primary" | "secondary" | "danger" }[];
+  /** Short status lines shown above the actions, each with a coloured dot. */
+  status?: { label: string; tone: string }[];
+}) {
   return (
     <Sheet visible={visible} title="Survey" onClose={onClose} maxHeight="60%">
+      {status && status.length > 0 && (
+        <View style={{ gap: 6, marginTop: 2, marginBottom: 6 }}>
+          {status.map((s) => (
+            <View key={s.label} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: s.tone }} />
+              <Text style={{ fontSize: 13, color: colors.textMuted }}>{s.label}</Text>
+            </View>
+          ))}
+        </View>
+      )}
       <View style={{ gap: 8, marginTop: 4 }}>
         {items.map((i) => (
           <Button key={i.label} label={i.label} icon={i.icon} kind={i.kind ?? "secondary"} onPress={i.onPress} />

@@ -41,6 +41,8 @@ const PATHS: Record<string, string> = {
   search: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
   pdf: "M6 3h9l4 4v14H6zM14 3v5h5",
   fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+  lock: "M6 11h12v9H6zM9 11V8a3 3 0 016 0v3",
+  unlock: "M6 11h12v9H6zM9 11V8a3 3 0 015.8-1",
 };
 
 export type IconName = keyof typeof PATHS | "wallObj" | "ceilingObj" | "floorObj" | "duplex" | "quad" | "clock";

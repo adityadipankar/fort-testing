@@ -119,6 +119,7 @@ export function duplicateObject(d: RoomDesign, objectId: string, newId: NewId, o
   const copy: DeviceObject = {
     ...structuredClone(src),
     id: newId(),
+    locked: undefined,
     ref: nextRef(d, type?.refPrefix ?? src.ref.split("-")[0] ?? "OB"),
     // "Speaker 2" copies as "Speaker 3"; "Main display" as "Main display 1".
     name: nextName(src.name.replace(/ \d+$/, "") || "Object", d.objects.map((o) => o.name)),
