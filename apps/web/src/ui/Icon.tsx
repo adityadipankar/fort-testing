@@ -1,4 +1,6 @@
 import {
+  ArrowLeft,
+  ArrowRight,
   ArrowsInLineVertical,
   ArrowsOutLineVertical,
   ArrowUUpLeft,
@@ -9,6 +11,7 @@ import {
   CaretRight,
   CaretUp,
   ChatCircle,
+  Circuitry,
   Check,
   ClockCounterClockwise,
   CornersOut,
@@ -26,6 +29,7 @@ import {
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
   PencilSimple,
+  PlugsConnected,
   Plus,
   SelectionPlus,
   Table,
@@ -75,6 +79,10 @@ const ICONS = {
   list: ListBullets,
   areaPlus: SelectionPlus,
   flowArrow: FlowArrow,
+  plugs: PlugsConnected,
+  device: Circuitry,
+  arrowLeft: ArrowLeft,
+  arrowRight: ArrowRight,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;

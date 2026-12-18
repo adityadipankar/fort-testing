@@ -204,6 +204,8 @@ export const size = {
   // Signal flow map (unscaled px)
   "map-card-w": 280,
   "map-symbol": 28,
+  // Layers tree row (Figma "Layer Row", Size=Default)
+  "map-row": 29,
   "map-logo": 36,
   "map-rack-w": 300,
   "map-rack-radius": 6,

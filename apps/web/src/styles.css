@@ -146,20 +146,48 @@ kbd { font-family: var(--font-mono); font-size: var(--text-mono-label-size); lin
 .hint { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); margin-top: var(--gap-sm); }
 
 /* ---------------------------------------------------------- Layers tree */
+/* Layers tree: Figma "Layers Panel" (8888:10611), "Layer Row" (7850:15671) and "Tree Add Row" (8638:4961). */
 .tree { padding-bottom: var(--inset-lg); flex: 1; }
-.tree-group { display: flex; align-items: center; gap: var(--gap-sm); height: var(--size-row-lg); padding: 0 var(--inset-sm) 0 var(--inset-lg); font-weight: var(--weight-semibold); background: var(--bg-surface-subtle); border-top: 1px solid var(--border-default); }
+.tree-group { display: flex; align-items: center; gap: var(--gap-sm); padding: var(--inset-sm) var(--inset-sm) var(--inset-sm) var(--inset-lg); min-height: var(--size-panel-head); background: var(--bg-canvas); border-top: 1px solid var(--border-default); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-medium); color: var(--text-primary); }
 .tree-group:first-child { border-top: 0; }
-.tree-row { display: flex; align-items: center; gap: var(--gap-sm); height: var(--size-row-md); padding: 0 var(--inset-lg); cursor: pointer; white-space: nowrap; }
+.tree-group .icon-btn { width: var(--size-control-sm); height: var(--size-control-sm); }
+.tree-row { position: relative; display: flex; align-items: center; gap: var(--gap-xs); height: var(--size-map-row); padding-right: var(--inset-sm); cursor: pointer; white-space: nowrap; font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); color: var(--text-primary); }
+.tree-row.compact { height: var(--size-control-sm); }
 .tree-row:hover { background: var(--line-extra-subtle); }
-.tree-row.sel { background: var(--bg-selected); box-shadow: 3px 0 0 var(--border-selected) inset; }
-.tree-row.sub { color: var(--text-secondary); }
-.tree-row .count { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); color: var(--text-secondary); background: var(--bg-surface-subtle); border-radius: var(--radius-sm); padding: 0 var(--inset-xs); }
-.tree-row .ref { font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); color: var(--text-tertiary); }
-.tree-row .rule { flex: 1; border-top: 1px solid var(--border-default); }
+.tree-row.sel { background: var(--bg-selected); }
+.tree-row.sel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--primary-700); }
+.tree-row.sel > .label .name { font-weight: var(--weight-medium); color: var(--text-selected); }
+.tree-row .disclosure { flex: none; display: grid; place-items: center; width: var(--size-icon-sm); height: var(--size-icon-sm); color: var(--icon-default); }
+.tree-row .type-icon { flex: none; display: grid; place-items: center; width: var(--size-icon-sm); height: var(--size-icon-sm); color: var(--icon-default); }
+.tree-row .label { display: flex; align-items: center; gap: var(--gap-xs); min-width: 0; flex: none; max-width: 70%; }
+.tree-row .meta { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--gap-xs); }
+.tree-row .ref, .tree-row .mono, .tree-row .port-name, .tree-row .far, .tree-row .size, .tree-row .io-summary { font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-mono); }
+.tree-row .ref { flex: none; color: var(--text-tertiary); }
+.tree-row .mono { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
+.tree-row .port-name { color: var(--text-secondary); }
+.tree-row .group-label { font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-medium); color: var(--text-secondary); }
+.tree-row .count { flex: none; padding: 0 var(--inset-sm); border-radius: var(--radius-xl); background: var(--bg-canvas); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-medium); color: var(--text-secondary); }
+.tree-row .size { flex: none; padding: 0 var(--inset-xs); border: 1px solid var(--border-default); border-radius: var(--radius-sm); color: var(--text-tertiary); }
+.tree-row .route { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--gap-xs); }
+.tree-row .wire { flex: 1; min-width: var(--space-3); height: 1px; background: var(--line-very-subtle); }
+.tree-row .far { flex: none; color: var(--text-tertiary); }
+.tree-row.sel .far { color: var(--text-secondary); }
+.tree-row .io-summary { display: flex; gap: var(--gap-sm); color: var(--text-tertiary); }
+.tree-row .io-summary > span { display: inline-flex; align-items: center; gap: 2px; }
+.tree-row .add-cta.solid { border-style: solid; border-color: var(--icon-default); opacity: 0; transition: opacity var(--motion-fast); }
+.tree-row:hover .add-cta.solid, .tree-row .add-cta.solid:focus-visible { opacity: 1; }
+.tree-row .chip.warn { flex: none; height: auto; padding: 0 var(--inset-xs); border-radius: var(--radius-sm); font-family: var(--font-sans); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-medium); }
+.glyph-made { flex: none; display: grid; place-items: center; width: var(--size-icon-xs); height: var(--size-icon-xs); border-radius: var(--radius-full); background: var(--icon-success); color: var(--text-on-primary); }
+.glyph-open { flex: none; display: block; }
+.glyph-open .soft { fill: var(--map-port-soft); }
+.glyph-open .fade { stop-color: var(--map-port-soft); stop-opacity: 0; }
+.glyph-open .full { stop-color: var(--map-port-soft); }
+.tree-add { display: flex; align-items: center; gap: var(--gap-xs); width: 100%; height: var(--size-control-sm); padding-right: var(--inset-sm); border: 0; background: none; font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-medium); color: var(--text-link); cursor: pointer; text-align: left; }
+.tree-add .mono { font-family: var(--font-mono); letter-spacing: var(--tracking-mono); }
+.tree-add:hover { background: var(--line-extra-subtle); }
 .tree-empty { padding: var(--inset-sm) var(--inset-lg); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
-.caret { display: inline-grid; place-items: center; width: var(--size-icon-sm); height: var(--size-icon-sm); color: var(--icon-muted); flex: none; }
-.tree-foot { padding: var(--inset-sm) var(--inset-lg); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); border-top: 1px solid var(--border-default); }
-.tree-row .area-add { opacity: 0; margin-right: calc(-1 * var(--gap-xs)); }
+.tree-foot { padding: var(--inset-sm) var(--inset-lg); background: var(--bg-canvas); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); color: var(--text-tertiary); border-top: 1px solid var(--border-default); }
+.tree-row .area-add { opacity: 0; }
 .tree-row:hover .area-add { opacity: 1; }
 .obj-icon-wrap { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--size-icon-md); height: var(--size-icon-md); color: var(--icon-default); }
 

@@ -1,15 +1,73 @@
-import { indent as indentStep, inset } from "@signal/tokens";
-import { connectionsAt, getObjectType, otherEnd, type DeviceObject, type Product, type RoomDesign } from "@signal/core";
-import { useState, type ReactNode } from "react";
-import { Icon } from "../ui/Icon";
+import { inset, space } from "@signal/tokens";
+import { connectionsAt, freeRuns, getObjectType, otherEnd, type DeviceObject, type Port, type PortRef, type Product, type RoomDesign } from "@signal/core";
+import { useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
+import { ConnectionGlyph } from "../ui/Glyph";
+import { Icon, type IconName } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
+import type { Anchor } from "../ui/Popover";
 import type { Selection } from "./Canvas";
 import { ObjectIcon } from "../ui/ObjectIcon";
 
-/** Left panel: site areas and racks as a tree, with each object's product and connections. */
+/**
+ * Left panel: site areas and racks as a tree, with each object's product and
+ * ports (Figma "Layers Panel", 8888:10611, built from "Layer Row" 7850:15671
+ * and "Tree Add Row" 8638:4961). Default rows are 29px on the 12px tier
+ * (areas, objects, racks); compact rows are 24px on the 10px mono tier
+ * (product, connections and port rows).
+ */
 
-/** Each tree level steps in by one indent (a caret plus its gap), so a child lines up under its parent's icon. */
-const indent = (depth: number) => ({ paddingLeft: inset.lg + depth * indentStep });
+/** Each tree level steps in 16px, so a child's caret lines up under its parent's icon. */
+const indent = (depth: number) => ({ paddingLeft: inset.lg + depth * space[5] });
+const at = (e: RMouseEvent): Anchor => ({ x: e.clientX + 12, y: e.clientY - 20 });
+
+/** One tree row: disclosure, type icon, label and right-hand meta. */
+function Row({
+  depth,
+  compact,
+  sel,
+  dim,
+  caret,
+  onCaret,
+  icon,
+  children,
+  meta,
+  title,
+  onClick,
+}: {
+  depth: number;
+  compact?: boolean;
+  sel?: boolean;
+  dim?: boolean;
+  /** undefined: no disclosure (an empty slot keeps the column). */
+  caret?: "open" | "closed";
+  onCaret?: () => void;
+  icon?: ReactNode;
+  children: ReactNode;
+  meta?: ReactNode;
+  title?: string;
+  onClick?: (e: RMouseEvent) => void;
+}) {
+  return (
+    <div className={`tree-row ${compact ? "compact" : ""} ${sel ? "sel" : ""} ${dim ? "dim" : ""}`} style={indent(depth)} title={title} onClick={onClick}>
+      <span
+        className="disclosure"
+        onClick={
+          onCaret
+            ? (e) => {
+                e.stopPropagation();
+                onCaret();
+              }
+            : undefined
+        }
+      >
+        {caret && <Icon name={caret === "open" ? "chevron" : "right"} size="3xs" />}
+      </span>
+      {icon && <span className="type-icon">{icon}</span>}
+      <span className="label">{children}</span>
+      <span className="meta">{meta}</span>
+    </div>
+  );
+}
 
 export function LayersPanel({
   design,
@@ -19,6 +77,8 @@ export function LayersPanel({
   readOnly,
   onAddRack,
   onAddObject,
+  onAddConnection,
+  onFreeSlot,
 }: {
   design: RoomDesign;
   lookup: (id: string) => Product | undefined;
@@ -26,7 +86,11 @@ export function LayersPanel({
   onSelect: (s: Selection) => void;
   readOnly: boolean;
   onAddRack: () => void;
-  onAddObject: (areaId: string, at: { x: number; y: number }) => void;
+  onAddObject: (areaId: string, at: Anchor) => void;
+  /** Open the Add connection picker for an open port. */
+  onAddConnection?: (ref: PortRef, at: Anchor) => void;
+  /** Open the Add device picker for a rack's free space. */
+  onFreeSlot?: (rackId: string, topU: number, at: Anchor) => void;
 }) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
@@ -39,59 +103,125 @@ export function LayersPanel({
     return `${o.name} ${o.ref} ${p?.brand ?? ""} ${p?.model ?? ""}`.toLowerCase().includes(q.toLowerCase());
   };
 
-  const objectRows = (o: DeviceObject, depth: number): ReactNode => {
+  /** A port's rows: one per connection (glyph, wire, far end), or one open row with an add point on hover. */
+  const portRows = (o: DeviceObject, port: Port, depth: number): ReactNode => {
+    const ref = { objectId: o.id, portId: port.id };
+    const conns = connectionsAt(design, ref);
+    const dir = port.direction === "out" ? "out" : "in";
+    if (conns.length === 0)
+      return (
+        <Row
+          key={port.id}
+          depth={depth}
+          compact
+          children={
+            <>
+              <span className="port-name">{port.name}</span>
+              <ConnectionGlyph state="open" />
+            </>
+          }
+          meta={
+            !readOnly &&
+            onAddConnection && (
+              <button className="add-cta solid" title={`Connect ${port.name}`} onClick={(e) => (e.stopPropagation(), onAddConnection(ref, at(e)))}>
+                <Icon name="plus" size="3xs" />
+              </button>
+            )
+          }
+        />
+      );
+    return conns.map((c) => {
+      const other = otherEnd(c, ref);
+      const oo = design.objects.find((x) => x.id === other.objectId);
+      const op = oo?.ports.find((x) => x.id === other.portId);
+      const csel = selection?.kind === "connection" && selection.id === c.id;
+      return (
+        <Row
+          key={c.id + port.id}
+          depth={depth}
+          compact
+          sel={csel}
+          onClick={(e) => (e.stopPropagation(), onSelect({ kind: "connection", id: c.id }))}
+          children={
+            <>
+              <span className="port-name">{port.name}</span>
+              <ConnectionGlyph state="made" direction={dir} />
+            </>
+          }
+          meta={
+            <span className="route">
+              <span className="wire" />
+              <span className="far">
+                {oo?.ref} · {op?.name}
+              </span>
+            </span>
+          }
+        />
+      );
+    });
+  };
+
+  const objectRows = (o: DeviceObject, depth: number, inRack: boolean): ReactNode => {
     const p = o.productId ? lookup(o.productId) : undefined;
     const sel = selection?.kind === "object" && selection.id === o.id;
-    const conns = o.ports.flatMap((port) => connectionsAt(design, { objectId: o.id, portId: port.id }).map((c) => ({ port, c })));
-    const expanded = sel || (q && hit(o));
+    const expanded = sel || (!!q && hit(o));
+    const portsKey = `${o.id}:ports`;
+    const made = o.ports.filter((port) => connectionsAt(design, { objectId: o.id, portId: port.id }).length > 0);
+    const madeIn = made.filter((x) => x.direction !== "out").length;
+    const madeOut = made.length - madeIn;
+    const linked = o.ports.reduce((n, port) => n + connectionsAt(design, { objectId: o.id, portId: port.id }).length, 0);
     return (
       <div key={o.id}>
-        <div className={`tree-row ${sel ? "sel" : ""}`} style={indent(depth)} onClick={() => onSelect({ kind: "object", id: o.id })}>
-          <span className="caret"><Icon name={expanded ? "chevron" : "right"} size="xs" /></span>
-          <span className="obj-icon-wrap" title={getObjectType(o.objectType)?.label ?? o.objectType}>
-            <ObjectIcon object={o} size="md" />
-          </span>
-          <span className="ellipsis">{o.name}</span>
-          <span className="ref">{o.ref}</span>
-          {!p && !readOnly && <span className="chip warn ml-auto">no product</span>}
-        </div>
+        <Row
+          depth={depth}
+          sel={sel}
+          caret={expanded ? "open" : "closed"}
+          onCaret={() => onSelect(sel ? null : { kind: "object", id: o.id })}
+          icon={inRack ? <Icon name="device" size="sm" /> : <ObjectIcon object={o} size="sm" />}
+          title={getObjectType(o.objectType)?.label ?? o.objectType}
+          onClick={() => onSelect({ kind: "object", id: o.id })}
+          children={
+            <>
+              <span className="name ellipsis">{o.name}</span>
+              <span className="ref">{o.ref}</span>
+            </>
+          }
+          meta={
+            <>
+              {!p && !readOnly && <span className="chip warn">no product</span>}
+              {inRack && p?.rackUnits ? <span className="size">{p.rackUnits}U</span> : null}
+            </>
+          }
+        />
         {expanded && (
           <>
             {p && (
-              <div className="tree-row" style={indent(depth + 1)}>
-                <Logo brand={p.brand} size="xs" />
-                <span className="text-mono-xs">
-                  {p.sku}
-                </span>
-              </div>
+              <Row depth={depth + 1} compact icon={<Logo brand={p.brand} size="xs" />} children={<span className="mono">{p.sku}</span>} />
             )}
-            <div className="tree-row sub muted" style={indent(depth + 1)}>
-              <Icon name="link" size="xs" /> {conns.length} connection{conns.length === 1 ? "" : "s"}
-            </div>
-            {conns.map(({ port, c }) => {
-              const other = otherEnd(c, { objectId: o.id, portId: port.id });
-              const oo = design.objects.find((x) => x.id === other.objectId);
-              const op = oo?.ports.find((x) => x.id === other.portId);
-              const csel = selection?.kind === "connection" && selection.id === c.id;
-              return (
-                <div
-                  key={c.id + port.id}
-                  className={`tree-row text-mono-xs ${csel ? "sel" : ""}`}
-                  style={indent(depth + 2)}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelect({ kind: "connection", id: c.id });
-                  }}
-                >
-                  <span>{port.name}</span>
-                  <span className="dot on" />
-                  <span className="rule" />
-                  <span className="muted">
-                    {oo?.ref} · {op?.name}
+            <Row
+              depth={depth + 1}
+              compact
+              caret={open(portsKey) ? "open" : "closed"}
+              onCaret={() => toggle(portsKey)}
+              onClick={() => toggle(portsKey)}
+              icon={<Icon name="plugs" size="sm" />}
+              children={<span className="group-label">{inRack ? "Connections" : `${linked} Connection${linked === 1 ? "" : "s"}`}</span>}
+              meta={
+                inRack && (
+                  <span className="io-summary">
+                    <span>
+                      <Icon name="arrowRight" size="2xs" />
+                      {madeIn}
+                    </span>
+                    <span>
+                      <Icon name="arrowLeft" size="2xs" />
+                      {madeOut}
+                    </span>
                   </span>
-                </div>
-              );
-            })}
+                )
+              }
+            />
+            {open(portsKey) && o.ports.map((port) => portRows(o, port, depth + 2))}
           </>
         )}
       </div>
@@ -105,6 +235,18 @@ export function LayersPanel({
     design.objects
       .filter((o) => o.placement.kind === "rack" && o.placement.rackId === rackId && hit(o))
       .sort((a, b) => (b.placement.kind === "rack" ? b.placement.startU : 0) - (a.placement.kind === "rack" ? a.placement.startU : 0));
+
+  const section = (label: string, add?: { title: string; onClick: (e: RMouseEvent) => void; icon?: IconName }) => (
+    <div className="tree-group">
+      {label}
+      <span className="grow" />
+      {add && !readOnly && (
+        <button className="icon-btn" title={add.title} onClick={add.onClick}>
+          <Icon name={add.icon ?? "plus"} />
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <aside className="panel left">
@@ -121,80 +263,90 @@ export function LayersPanel({
         </div>
       )}
       <div className="tree">
-        <div className="tree-group">Site</div>
+        {section("Site")}
         {design.areas.map((a) => {
           const objs = areaObjects(a.id);
           if (q && objs.length === 0) return null;
           const sel = selection?.kind === "area" && selection.id === a.id;
           return (
             <div key={a.id}>
-              <div className={`tree-row ${sel ? "sel" : ""}`} onClick={() => (onSelect({ kind: "area", id: a.id }), open(a.id) || toggle(a.id))}>
-                <span className="caret" onClick={(e) => (e.stopPropagation(), toggle(a.id))}>
-                  <Icon name={open(a.id) ? "chevron" : "right"} size="xs" />
-                </span>
-                <Icon name="area" size="xs" />
-                <span>{a.name}</span>
-                <span className="grow" />
-                {!readOnly && (
-                  <button
-                    className="icon-btn small area-add"
-                    title={`Add object to ${a.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onAddObject(a.id, { x: e.clientX + 12, y: e.clientY - 20 });
-                    }}
-                  >
-                    <Icon name="plus" size="xs" />
-                  </button>
-                )}
-                <span className="count">{objs.length}</span>
-              </div>
-              {open(a.id) && objs.map((o) => objectRows(o, 1))}
+              <Row
+                depth={0}
+                sel={sel}
+                caret={open(a.id) ? "open" : "closed"}
+                onCaret={() => toggle(a.id)}
+                onClick={() => (onSelect({ kind: "area", id: a.id }), open(a.id) || toggle(a.id))}
+                icon={<Icon name="area" size="sm" />}
+                children={<span className="name ellipsis">{a.name}</span>}
+                meta={
+                  <>
+                    {!readOnly && (
+                      <button className="icon-btn small area-add" title={`Add object to ${a.name}`} onClick={(e) => (e.stopPropagation(), onAddObject(a.id, at(e)))}>
+                        <Icon name="plus" size="xs" />
+                      </button>
+                    )}
+                    <span className="count">{objs.length}</span>
+                  </>
+                }
+              />
+              {open(a.id) && objs.map((o) => objectRows(o, 1, false))}
             </div>
           );
         })}
         {loose.length > 0 && (
           <div>
-            <div className="tree-row" title="Objects in the room but in no area. Drag one into an area on the map to place it there." onClick={() => toggle("_room")}>
-              <span className="caret"><Icon name={open("_room") ? "chevron" : "right"} size="xs" /></span>
-              <Icon name="area" size="xs" />
-              <span className="muted">Room (no area)</span>
-              <span className="grow" />
-              <span className="count">{loose.length}</span>
-            </div>
-            {open("_room") && loose.map((o) => objectRows(o, 1))}
+            <Row
+              depth={0}
+              caret={open("_room") ? "open" : "closed"}
+              onCaret={() => toggle("_room")}
+              onClick={() => toggle("_room")}
+              title="Objects in the room but in no area. Drag one into an area on the map to place it there."
+              icon={<Icon name="area" size="sm" />}
+              children={<span className="name muted">Room (no area)</span>}
+              meta={<span className="count">{loose.length}</span>}
+            />
+            {open("_room") && loose.map((o) => objectRows(o, 1, false))}
           </div>
         )}
-        <div className="tree-group">
-          Equipment Racks
-          <span className="grow" />
-          {!readOnly && (
-            <button className="icon-btn" title="Add rack" onClick={onAddRack}>
-              <Icon name="plus" />
-            </button>
-          )}
-        </div>
+        {section("Equipment Racks", { title: "Add rack", onClick: onAddRack })}
         {design.racks.length === 0 && <div className="tree-empty">No rack yet.</div>}
         {design.racks.map((r) => {
           const objs = rackObjects(r.id);
           const sel = selection?.kind === "rack" && selection.id === r.id;
+          const runs = freeRuns(design, r.id, lookup);
+          const free = runs.reduce((n, run) => n + run.size, 0);
+          const top = runs[0];
           return (
             <div key={r.id}>
-              <div className={`tree-row ${sel ? "sel" : ""}`} onClick={() => (onSelect({ kind: "rack", id: r.id }), toggle(r.id))}>
-                <span className="caret"><Icon name={open(r.id) ? "chevron" : "right"} size="xs" /></span>
-                <Icon name="rack" size="xs" />
-                <span>
-                  {r.ref} · {r.name}
-                </span>
-                <span className="count">{r.sizeU}U</span>
-              </div>
-              {open(r.id) && objs.map((o) => objectRows(o, 1))}
+              <Row
+                depth={0}
+                sel={sel}
+                caret={open(r.id) ? "open" : "closed"}
+                onCaret={() => toggle(r.id)}
+                onClick={() => onSelect({ kind: "rack", id: r.id })}
+                icon={<Icon name="rack" size="sm" />}
+                children={
+                  <span className="name ellipsis">
+                    {r.ref} - {r.name}
+                  </span>
+                }
+                meta={<span className="size">{r.sizeU}U</span>}
+              />
+              {open(r.id) && objs.map((o) => objectRows(o, 1, true))}
+              {open(r.id) && !readOnly && !q && top && onFreeSlot && (
+                <button className="tree-add" style={{ paddingLeft: inset.lg + 2 * space[5] + space[2] }} onClick={(e) => onFreeSlot(r.id, top.topU, at(e))}>
+                  <Icon name="plus" size="xs" />
+                  <span className="grow">Add device</span>
+                  <span className="mono">{free}U free</span>
+                </button>
+              )}
             </div>
           );
         })}
       </div>
       <div className="tree-foot">
-        {design.areas.length} areas · {design.objects.length} objects · {design.racks.length} rack{design.racks.length === 1 ? "" : "s"} · {design.connections.length} connections
+        {design.areas.length} area{design.areas.length === 1 ? "" : "s"} · {design.objects.length} objects · {design.racks.length} rack{design.racks.length === 1 ? "" : "s"} ·{" "}
+        {design.connections.length} connections
       </div>
     </aside>
   );
