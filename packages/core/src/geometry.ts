@@ -179,3 +179,22 @@ export function normaliseRect(a: Point, b: Point): [Point, Point] {
     { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) },
   ];
 }
+
+/**
+ * Whether a screen point lands on a door or window as the sketch draws it,
+ * with `tol` px of slack. `center` is the fixture's position on screen and
+ * `width` its drawn width in px. A door is its leaf (from the hinge along +x)
+ * plus the quarter circle it swings through; a window is an 8 px tall bar
+ * centred on its position. Rotation is clockwise in degrees, as SVG rotates.
+ */
+export function pointOnFixture(pt: Point, center: Point, rotationDeg: number, kind: "door" | "window", width: number, tol: number): boolean {
+  const a = (-rotationDeg * Math.PI) / 180;
+  const dx = pt.x - center.x;
+  const dy = pt.y - center.y;
+  const x = dx * Math.cos(a) - dy * Math.sin(a);
+  const y = dx * Math.sin(a) + dy * Math.cos(a);
+  if (kind === "window") return Math.abs(x) <= width / 2 + tol && Math.abs(y) <= 4 + tol;
+  const onLeaf = x >= -tol && x <= width + tol && Math.abs(y) <= tol;
+  const inSwing = x >= -tol && y >= -tol && Math.hypot(x, y) <= width + tol;
+  return onLeaf || inSwing;
+}
