@@ -687,7 +687,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .comment-add { display: flex; align-items: center; gap: var(--gap-sm); margin-top: var(--gap-sm); }
 
 /* ---------------------------------------------------------------- Login, team page, account menu */
-/* Auth: compact centred form over a faint flowmap canvas (ui/AuthBackdrop). */
+/* Auth: compact centred form over a plain dotted canvas (ui/AuthBackdrop). */
 .auth { position: relative; isolation: isolate; min-height: 100vh; min-height: 100dvh; background: var(--bg-auth); }
 .auth-main { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--inset-2xl) var(--inset-xl); min-height: 100vh; min-height: 100dvh; }
 .auth-panel { width: 100%; max-width: 336px; display: flex; flex-direction: column; align-items: center; }
@@ -743,26 +743,6 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .auth-backdrop svg { width: 100%; height: 100%; display: block; opacity: 0.7; }
 .auth-backdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 380px 420px at 50% 50%, var(--bg-auth) 55%, transparent 100%); }
 .ab-dot { fill: var(--map-grid); }
-@media (max-width: 719px) { .ab-content { display: none; } }
-.ab-area { fill: var(--map-area-fill); fill-opacity: 0.5; stroke: var(--map-area-border); stroke-width: 1; stroke-dasharray: 4 4; }
-.ab-area-chip { fill: var(--bg-auth); }
-.ab-area-ico { fill: none; stroke: var(--text-secondary); stroke-width: 1.4; }
-.ab-area-t { fill: var(--text-primary); font-weight: var(--weight-medium); }
-.ab-card { fill: var(--map-card-bg); stroke: var(--map-card-border); stroke-width: 1; }
-.ab-band { fill: var(--map-card-band); }
-.ab-sym { fill: none; stroke: var(--text-secondary); stroke-width: 1.2; }
-.ab-sym-t { fill: var(--text-secondary); font-family: var(--font-mono); }
-.ab-name { fill: var(--text-primary); font-weight: var(--weight-medium); }
-.ab-mono, .ab-io, .ab-port-t { fill: var(--text-tertiary); font-family: var(--font-mono); }
-.ab-port-t { fill: var(--text-secondary); }
-.ab-maker { fill: var(--text-secondary); }
-.ab-maker-t { fill: var(--map-card-bg); font-weight: var(--weight-bold); }
-.ab-model { fill: var(--text-primary); font-family: var(--font-mono); font-weight: var(--weight-semibold); }
-.ab-sub { fill: var(--text-tertiary); }
-.ab-slot { fill: var(--map-card-band); }
-.ab-port { fill: var(--map-port-open); }
-.ab-port.made { fill: var(--map-port-made); }
-.ab-cable { fill: none; stroke: var(--map-port-made); stroke-width: 1.5; stroke-linejoin: round; }
 @media (max-width: 599px) {
   .auth-main { justify-content: flex-start; padding-top: calc(var(--inset-2xl) * 2); }
   .auth .input { font-size: var(--text-body-size); line-height: var(--text-body-line); }
