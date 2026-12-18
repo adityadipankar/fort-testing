@@ -59,7 +59,7 @@ interface Props extends CanvasActions {
   picking: PortRef | null;
   issueIds: Set<string>;
   zoomRef: React.RefObject<CanvasControls | null>;
-  onZoomChange: (z: number) => void;
+  onZoomChange?: (z: number) => void;
   /** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted. */
   tool: Tool;
   /** Save new map positions and sizes; `moveTo` re-homes an object into another area, or out of every area (`null`). */
@@ -197,7 +197,7 @@ export function Canvas(p: Props) {
   const [wire, setWire] = useState<Wire | null>(null);
 
   const { onZoomChange } = p;
-  useEffect(() => onZoomChange(view.z), [view.z, onZoomChange]);
+  useEffect(() => onZoomChange?.(view.z), [view.z, onZoomChange]);
 
   // Measure port dots after every layout change, in unscaled content coordinates.
   const measure = useCallback(() => {
@@ -1077,7 +1077,7 @@ function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; 
   );
 }
 
-/** Product band of an object card: brand tile, model and description (Figma Object Card, Stage=Product), or the Add product chip (Stage=Spec). */
+/** Product band of an object card: brand tile, model and description (Figma Object Card, Stage=Product), or the "+ Product" chip (Stage=Spec). */
 function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
   const product = object.productId ? c.lookup(object.productId) : undefined;
   if (product)
@@ -1099,7 +1099,7 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
       ) : (
         <button className="add-product-cta" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(object.id, at(e)))}>
           <Icon name="plus" size="2xs" />
-          Add product
+          Product
         </button>
       )}
     </div>
@@ -1328,7 +1328,7 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
         <div className="product">
           <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
             <Icon name="plus" size="xs" />
-            Add product
+            Product
           </button>
         </div>
       )}

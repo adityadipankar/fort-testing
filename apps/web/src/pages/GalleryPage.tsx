@@ -109,7 +109,6 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 onSelect={() => setSel({ kind: "survey", roomId: room.id })}
                 name="Site survey"
                 meta={`${room.objectCount} objects · ${when(room.updatedAt)}`}
-                status={<span className={`status ${room.surveyStatus}`}>{SURVEY_LABEL[room.surveyStatus]}</span>}
               >
                 <SurveyThumb roomId={room.id} stamp={room.updatedAt} title={room.name} sub={[room.code, "Site survey"].filter(Boolean).join(" · ")} sheet="SV-01" />
               </SheetCard>
@@ -121,7 +120,6 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   onOpen={() => navigate(`/options/${o.id}`)}
                   name={o.name}
                   meta={`${o.connectionCount} connections${o.grandTotal ? ` · ${formatMoney(o.grandTotal)}` : ""} · ${when(o.updatedAt)}`}
-                  status={<span className={`status ${o.status}`}>{STATUS_LABEL[o.status]}</span>}
                 >
                   <FlowThumb optionId={o.id} version={o.version} title={room.name} sub={[room.code, "Signal flow"].filter(Boolean).join(" · ")} sheet={`SF-${String(i + 1).padStart(2, "0")}`} />
                 </SheetCard>
@@ -147,8 +145,8 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   );
 }
 
-/** A drawing-sheet card: the preview, then its name, status and details underneath. */
-function SheetCard({ selected, onSelect, onOpen, name, meta, status, children }: { selected: boolean; onSelect: () => void; onOpen?: () => void; name: string; meta: string; status: ReactNode; children: ReactNode }) {
+/** A drawing-sheet card: the preview, then its name and details underneath. */
+function SheetCard({ selected, onSelect, onOpen, name, meta, children }: { selected: boolean; onSelect: () => void; onOpen?: () => void; name: string; meta: string; children: ReactNode }) {
   return (
     <div
       className={`sheet-card ${selected ? "sel" : ""}`}
@@ -165,7 +163,6 @@ function SheetCard({ selected, onSelect, onOpen, name, meta, status, children }:
       <div className="sheet">{children}</div>
       <div className="sheet-name">
         <span className="ellipsis grow">{name}</span>
-        {status}
       </div>
       <div className="sheet-meta muted">{meta}</div>
     </div>
