@@ -3,7 +3,8 @@ import { checkPassword, PASSWORD_MAX, PASSWORD_MIN, type PasswordCheck } from "@
 import { api, ApiError } from "../api";
 import { navigate, useLocation } from "../router";
 import { setSession } from "../session";
-import { BrandMark, ProductCollage } from "../ui/Brand";
+import { AuthBackdrop } from "../ui/AuthBackdrop";
+import { BrandMark } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
 
 type Invite = { teamName: string; email: string; role: string };
@@ -26,10 +27,11 @@ export function PasswordMeter({ check, id }: { check: PasswordCheck; id: string 
   );
 }
 
-/** A compact form on the left; the product collage on the right on wide screens. */
+/** A compact form in the middle of the page, over a faint flowmap canvas. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="auth">
+      <AuthBackdrop />
       <main className="auth-main">
         <div className="auth-panel">
           <BrandMark size={40} />
@@ -39,9 +41,6 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           © {new Date().getFullYear()} RiggStudio · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
         </footer>
       </main>
-      <aside className="auth-side">
-        <ProductCollage />
-      </aside>
     </div>
   );
 }
