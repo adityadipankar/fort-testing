@@ -709,10 +709,8 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 }
 
 .brand-mark { flex: none; display: block; }
-.brand-mark-jacket, .brand-mark-insulation, .brand-mark-core { fill: none; }
-.brand-mark-jacket { stroke: var(--logo-jacket); stroke-width: 11; }
-.brand-mark-insulation { stroke: var(--logo-insulation); stroke-width: 7; }
-.brand-mark-core { stroke: var(--logo-core); stroke-width: 3; }
+.brand-mark-tile { fill: var(--logo-tile); }
+.brand-mark-lines { fill: var(--logo-lines); }
 
 
 .page-narrow { max-width: var(--size-page-w); margin: 0 auto; padding: var(--inset-2xl) var(--inset-xl); }
