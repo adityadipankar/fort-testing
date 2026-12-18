@@ -74,8 +74,7 @@ export default function RoomScreen() {
   const [drawTool, setDrawTool] = useState<ShapeKind>("rectangle");
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
-  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "object" | "area" | "areaEdit" | "edge" | "annotation">(null);
-  const [pendingShape, setPendingShape] = useState<Shape | null>(null);
+  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "object" | "areaEdit" | "edge" | "annotation">(null);
   const [edge, setEdge] = useState<{ shapeId: string; index: number } | null>(null);
   const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info"; id?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -178,8 +177,17 @@ export default function RoomScreen() {
       apply(addShape(design, shape));
       return;
     }
-    setPendingShape(shape);
-    setSheet("area");
+    // Drop the outline straight in as an area with a default name ("Wall 2").
+    // Change its surface or name later from the Area button.
+    makeArea(addShape(design, shape), shape.id);
+  };
+
+  const makeArea = (d: typeof design, shapeId: string) => {
+    const { design: next, area } = addAreaForShape(d, shapeId, "wall", defaultAreaName(d, "wall"), () => newId("ar"));
+    apply(next);
+    setSelection({ kind: "shape", id: shapeId });
+    setTool("select");
+    showToast(`Added ${area.name}. Tap Area to rename it.`);
   };
 
   const onPlace = (w: Point) => {
@@ -210,7 +218,7 @@ export default function RoomScreen() {
     );
   } else if (selection?.kind === "shape") {
     if (selectedArea) actions.push({ icon: "gear", label: "Area details", text: "Area", onPress: () => setSheet("areaEdit") });
-    else if (selectedShape?.kind !== "line") actions.push({ icon: "plus", label: "Make area", text: "Make area", onPress: () => (setPendingShape(selectedShape!), setSheet("area")) });
+    else if (selectedShape?.kind !== "line") actions.push({ icon: "plus", label: "Make area", text: "Make area", onPress: () => makeArea(design, selectedShape!.id) });
     actions.push({
       icon: "trash",
       label: "Delete",
@@ -255,8 +263,6 @@ export default function RoomScreen() {
           : `Drag to draw a ${drawTool}`
         : null;
 
-  // A just-drawn outline stays on the canvas while its area sheet is open.
-  const canvasDesign = pendingShape && !design.sketch.shapes.some((s) => s.id === pendingShape.id) ? addShape(design, pendingShape) : design;
   const shapeBox = (shape: Shape | undefined): Bounds | undefined => shape && shapeBounds(shape);
   const pointBox = (w: Point | undefined): Bounds | undefined => w && { minX: w.x, minY: w.y, maxX: w.x, maxY: w.y };
   // An object or marker is a point: this much room keeps its symbol, label and toolbar clear too.
@@ -270,7 +276,7 @@ export default function RoomScreen() {
   return (
     <View style={st.root}>
       <SketchCanvas
-        design={canvasDesign}
+        design={design}
         viewport={viewport}
         onViewport={setViewport}
         tool={tool}
@@ -376,28 +382,6 @@ export default function RoomScreen() {
           setTool("place");
           setSelection(null);
           setSheet(null);
-        }}
-      />
-      <AreaSheet
-        visible={sheet === "area"}
-        defaultName={(k) => defaultAreaName(design, k)}
-        onTop={(y) => keepInView(shapeBox(pendingShape ?? undefined), y)}
-        onClose={() => {
-          // Keep the outline even if it isn't named as an area.
-          if (pendingShape && !design.sketch.shapes.some((s) => s.id === pendingShape.id)) apply(addShape(design, pendingShape));
-          setPendingShape(null);
-          setSheet(null);
-          setTool("select");
-        }}
-        onSave={({ kind, name, notes }: { kind: AreaKind; name: string; notes: string }) => {
-          if (!pendingShape) return;
-          const withShape = design.sketch.shapes.some((s) => s.id === pendingShape.id) ? design : addShape(design, pendingShape);
-          const { design: next, area } = addAreaForShape(withShape, pendingShape.id, kind, name, () => newId("ar"));
-          apply(updateArea(next, area.id, { notes }));
-          setSelection({ kind: "shape", id: pendingShape.id });
-          setPendingShape(null);
-          setSheet(null);
-          setTool("select");
         }}
       />
       <AreaSheet

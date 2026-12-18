@@ -7,6 +7,12 @@ export function productLookup(products: readonly Product[]): ProductLookup {
   return (id) => map.get(id);
 }
 
+/** "Wall 1", "Wall 2"…: the first numbered name not already taken (case-insensitive). */
+export function nextName(base: string, taken: Iterable<string>): string {
+  const used = new Set([...taken].map((t) => t.trim().toLowerCase()));
+  for (let i = 1; ; i++) if (!used.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
+}
+
 /** Next free reference for a prefix, e.g. "FP-03" when FP-01 and FP-02 exist. */
 export function nextRef(design: RoomDesign, prefix: string): string {
   const used = new Set([...design.objects.map((o) => o.ref), ...design.racks.map((r) => r.ref)]);

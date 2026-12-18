@@ -1,6 +1,6 @@
-import type { Area, Connection, DeviceObject, Port, PortRef, Product, Rack, RoomDesign } from "./model";
+import type { Area, AreaKind, Connection, DeviceObject, Port, PortRef, Product, Rack, RoomDesign } from "./model";
 import { getObjectType } from "./objectTypes";
-import { nextRef, rackUsage, type ProductLookup } from "./ops";
+import { nextName, nextRef, rackUsage, type ProductLookup } from "./ops";
 import { signalsCompatible } from "./validate";
 
 /**
@@ -223,6 +223,20 @@ export function addRackDevice(
   return { design: { ...design, objects: [...design.objects, object] }, object };
 }
 
+/** The base of a new area's default name, by kind ("Wall 2", "Ceiling 1"). */
+export const AREA_NAME: Record<AreaKind, string> = { wall: "Wall", floor: "Floor", ceiling: "Ceiling", table: "Table", other: "Area" };
+
+/** A free default name for a new area of `kind`, e.g. "Wall 2". */
+export function defaultAreaName(d: RoomDesign, kind: AreaKind, exceptId?: string): string {
+  return nextName(AREA_NAME[kind], d.areas.filter((a) => a.id !== exceptId).map((a) => a.name));
+}
+
+/** Add an area with a default name (renamed later on the map). */
+export function addMapArea(design: RoomDesign, kind: AreaKind, id: string): { design: RoomDesign; area: Area } {
+  const area: Area = { id, name: defaultAreaName(design, kind), kind, notes: "" };
+  return { design: { ...design, areas: [...design.areas, area] }, area };
+}
+
 /** Add a new object of `objectType` to an area (no sketch position: it was added on the map, not on site). */
 export function addAreaObject(
   design: RoomDesign,
@@ -238,7 +252,8 @@ export function addAreaObject(
   const object: DeviceObject = {
     id,
     ref: nextRef(design, t?.refPrefix ?? "EQ"),
-    name: t?.label ?? "Object",
+    // A default name ("Display 2") that can be renamed later on the map.
+    name: nextName(t?.label ?? "Object", design.objects.map((o) => o.name)),
     objectType,
     placement: { kind: "area", areaId },
     mount: area?.kind ?? t?.defaultMount,

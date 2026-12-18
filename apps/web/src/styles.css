@@ -204,6 +204,8 @@ kbd { font-family: var(--font-mono); font-size: var(--text-mono-label-size); lin
 .area-label svg { color: var(--icon-default); }
 .area-label:hover { background: var(--bg-surface-subtle); }
 .area.sel .area-label { background: var(--bg-info-subtle); color: var(--text-info); }
+.map-name { min-width: 0; }
+.map-name-input { min-width: 0; max-width: 100%; height: var(--size-row-sm); margin: 0; padding: 0 var(--inset-xs); font: inherit; color: var(--text-primary); background: var(--bg-surface-raised); border: 1px solid var(--border-focus); border-radius: var(--radius-sm); outline: none; box-shadow: 0 0 0 2px var(--bg-info-subtle); cursor: text; }
 .area-empty { position: absolute; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); }
 .area.drop { border-color: var(--border-selected); background: color-mix(in srgb, var(--bg-selected) 70%, transparent); }
 .area.sel { border-color: var(--border-focus); }
@@ -472,6 +474,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .product-btn { width: 100%; display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-md); text-align: left; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface-raised); }
 .product-btn:disabled { cursor: default; }
 .product-btn .sku { font-family: var(--font-mono); font-weight: var(--weight-semibold); font-size: var(--text-mono-body-sm-size); line-height: var(--text-mono-body-sm-line); }
+.spec-source { color: var(--text-link); text-decoration: underline; }
 .comment-add { display: flex; align-items: center; gap: var(--gap-sm); margin-top: var(--gap-sm); }
 
 /* ---------------------------------------------------------------- Login, team page, account menu */
