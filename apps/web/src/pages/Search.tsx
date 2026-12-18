@@ -26,7 +26,7 @@ export function hitPath(h: SearchHit): string {
   }
 }
 
-const KIND_ICON: Record<SearchKind, IconName> = { project: "folder", survey: "pencil", flowmap: "flow", object: "device" };
+const KIND_ICON: Record<SearchKind, IconName> = { project: "folder", survey: "sketch", flowmap: "flow", object: "device" };
 export function hitIcon(h: SearchHit): IconName {
   if (h.kind !== "object") return KIND_ICON[h.kind];
   return h.objectKind === "area" ? "area" : h.objectKind === "rack" ? "rack" : "device";

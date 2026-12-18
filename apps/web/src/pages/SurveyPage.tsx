@@ -291,7 +291,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
           {empty && (
             <div className="sketch-empty">
               <div className="sketch-empty-icon">
-                <Icon name="pencil" size="lg" />
+                <Icon name="sketch" size="lg" />
               </div>
               <div className="text-h4">Start your sketch</div>
               <div className="muted">Draw an area for a wall, floor or ceiling, then drop objects and markers onto it.</div>

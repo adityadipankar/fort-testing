@@ -16,8 +16,8 @@ import { onAccountChange } from "../session";
 
 const W = 300;
 const SHEET_H = 200;
-const BLOCK_H = 34;
-const DRAW_H = SHEET_H - BLOCK_H;
+/** The preview fills the whole sheet: no caption strip under it. */
+const DRAW_H = SHEET_H;
 
 
 /** Design documents for the thumbnails, fetched once per option version. */
@@ -37,26 +37,6 @@ function useOptionDesign(id: string, version: number): RoomDesign | null {
     };
   }, [id, key]);
   return design?.key === key ? design.d : null;
-}
-
-function TitleBlock({ title, sub, sheet }: { title: string; sub: string; sheet: string }) {
-  const y = DRAW_H;
-  return (
-    <g className="th-block">
-      <rect className="th-sheet-bg" x="0" y={y} width={W} height={BLOCK_H} />
-      <line className="th-rule" x1="0" y1={y} x2={W} y2={y} />
-      <line className="th-rule" x1={W - 62} y1={y} x2={W - 62} y2={SHEET_H} />
-      <text className="th-title" x="12" y={y + 15}>
-        {title.length > 34 ? `${title.slice(0, 33)}…` : title}
-      </text>
-      <text className="th-sub" x="12" y={y + 27}>
-        {sub}
-      </text>
-      <text className="th-sheet" x={W - 12} y={y + 23} textAnchor="end">
-        {sheet}
-      </text>
-    </g>
-  );
 }
 
 function EmptyFrame({ label }: { label: string }) {
@@ -126,8 +106,8 @@ function MapSnapshot({ design }: { design: RoomDesign }) {
   );
 }
 
-/** A flowmap option as a sheet: a snapshot of its signal flow map, with the option and sheet number in the title block. */
-export function FlowThumb({ optionId, version, title, sub, sheet }: { optionId: string; version: number; title: string; sub: string; sheet: string }) {
+/** A flowmap option as a sheet: a snapshot of its signal flow map. */
+export function FlowThumb({ optionId, version, title }: { optionId: string; version: number; title: string }) {
   const design = useOptionDesign(optionId, version);
   const blank = !!design && !design.objects.length && !design.areas.length && !design.racks.length;
   return (
@@ -136,7 +116,6 @@ export function FlowThumb({ optionId, version, title, sub, sheet }: { optionId: 
       <svg className="thumb-svg" viewBox={`0 0 ${W} ${SHEET_H}`} role="img" aria-label={`Signal flow map: ${title}`}>
         {!design && <rect className="th-loading" x="14" y="14" width={W - 28} height={DRAW_H - 28} rx="6" />}
         {blank && <EmptyFrame label="Empty flowmap" />}
-        <TitleBlock title={title} sub={sub} sheet={sheet} />
       </svg>
     </div>
   );
@@ -161,8 +140,8 @@ function useRoomSurvey(id: string, stamp: string): RoomDesign | null {
   return survey?.key === key ? survey.d : null;
 }
 
-/** The room's site survey as a sheet: the plan sketch, with the survey sheet number. */
-export function SurveyThumb({ roomId, stamp, title, sub, sheet }: { roomId: string; stamp: string; title: string; sub: string; sheet: string }) {
+/** The room's site survey as a sheet: the plan sketch. */
+export function SurveyThumb({ roomId, stamp, title }: { roomId: string; stamp: string; title: string }) {
   const design = useRoomSurvey(roomId, stamp);
   const blank = !!design && isBlank(design);
   const plan = useMemo(() => (design && !isBlank(design) ? sketchSvg(design, { width: W, height: DRAW_H }) : ""), [design]);
@@ -172,7 +151,6 @@ export function SurveyThumb({ roomId, stamp, title, sub, sheet }: { roomId: stri
       <svg className="thumb-svg" viewBox={`0 0 ${W} ${SHEET_H}`} role="img" aria-label={`Survey preview: ${title}`}>
         {!design && <rect className="th-loading" x="14" y="14" width={W - 28} height={DRAW_H - 28} rx="6" />}
         {blank && <EmptyFrame label="No sketch yet" />}
-        <TitleBlock title={title} sub={sub} sheet={sheet} />
       </svg>
     </div>
   );
@@ -181,14 +159,13 @@ export function SurveyThumb({ roomId, stamp, title, sub, sheet }: { roomId: stri
 /** A project's cover: its latest flowmap or survey sheet, or a blank sheet for a new project. */
 export function ProjectCoverThumb({ cover, name }: { cover: ProjectCover | null; name: string }) {
   if (cover?.kind === "flow")
-    return <FlowThumb optionId={cover.optionId} version={cover.version} title={`${cover.roomName} · ${cover.optionName}`} sub={[cover.roomCode, "Signal flow"].filter(Boolean).join(" · ")} sheet={cover.sheet} />;
+    return <FlowThumb optionId={cover.optionId} version={cover.version} title={`${cover.roomName} · ${cover.optionName}`} />;
   if (cover?.kind === "survey")
-    return <SurveyThumb roomId={cover.roomId} stamp={cover.stamp} title={cover.roomName} sub={[cover.roomCode, "Sketch"].filter(Boolean).join(" · ")} sheet="SV-01" />;
+    return <SurveyThumb roomId={cover.roomId} stamp={cover.stamp} title={cover.roomName} />;
   return (
     <svg className="thumb-svg" viewBox={`0 0 ${W} ${SHEET_H}`} role="img" aria-label={`New project: ${name}`}>
       <rect className="th-sheet-bg" width={W} height={SHEET_H} />
       <EmptyFrame label="No rooms yet" />
-      <TitleBlock title={name} sub="Cover sheet" sheet="00" />
     </svg>
   );
 }
