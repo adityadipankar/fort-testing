@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
-import { SketchCanvas, type Selection, type Tool } from "../../components/SketchCanvas";
+import { SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
 import { useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
@@ -275,6 +275,8 @@ export default function RoomScreen() {
   const objectPos = selectedObject?.placement.kind === "area" ? selectedObject.placement.position : undefined;
 
   const empty = design.sketch.shapes.length === 0 && tool === "select";
+  // How far a selected object's symbol reaches past its default 12 px size, so its toolbar clears it.
+  const reach = selection?.kind === "object" ? Math.max(0, objectRadiusPx(viewport.scale) * 1.6 - 19) : 0;
   const edgeShape = edge ? design.sketch.shapes.find((s) => s.id === edge.shapeId) : undefined;
   const editingNote = pendingNote?.id ? design.sketch.annotations.find((a) => a.id === pendingNote.id) : undefined;
 
@@ -331,12 +333,12 @@ export default function RoomScreen() {
 
       {/* Object toolbar */}
       {anchor && actions.length > 0 && (
-        <View style={[st.actions, { left: Math.max(8, Math.min(width - 190, anchor.x - 80)), top: anchor.y < insets.top + 170 ? anchor.y + 30 : anchor.y - 62 }]}>
+        <View style={[st.actions, { left: Math.max(8, Math.min(width - 290, anchor.x - 135)), top: anchor.y - reach < insets.top + 180 ? anchor.y + reach + 30 : anchor.y - reach - 72 }]}>
           {actions.map((a, i) => (
             <View key={a.label} style={{ flexDirection: "row", alignItems: "center" }}>
               {a.danger && i > 0 && <View style={st.actionDivider} />}
               <Pressable onPress={a.onPress} style={st.action} accessibilityLabel={a.label}>
-                <Icon name={a.icon} size={16} color={a.danger ? colors.danger : a.active ? colors.brand : colors.text} />
+                <Icon name={a.icon} size={20} color={a.danger ? colors.danger : a.active ? colors.brand : colors.text} />
                 {a.text && <Text style={st.actionText}>{a.text}</Text>}
               </Pressable>
             </View>
@@ -531,7 +533,7 @@ const st = StyleSheet.create({
   hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 },
   hintText: { color: "#fff", fontSize: 12, fontFamily: mono },
   actions: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.m, padding: 4, ...shadow },
-  action: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 40, height: 36, paddingHorizontal: 10, justifyContent: "center" },
-  actionText: { fontSize: 13, color: colors.text },
-  actionDivider: { width: StyleSheet.hairlineWidth, height: 20, backgroundColor: colors.border, marginHorizontal: 2 },
+  action: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 48, height: 48, paddingHorizontal: 12, justifyContent: "center" },
+  actionText: { fontSize: 15, color: colors.text },
+  actionDivider: { width: StyleSheet.hairlineWidth, height: 26, backgroundColor: colors.border, marginHorizontal: 2 },
 });
