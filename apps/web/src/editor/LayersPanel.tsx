@@ -33,6 +33,7 @@ function Row({
   meta,
   title,
   onClick,
+  onHover,
 }: {
   depth: number;
   compact?: boolean;
@@ -46,9 +47,18 @@ function Row({
   meta?: ReactNode;
   title?: string;
   onClick?: (e: RMouseEvent) => void;
+  /** Called with true / false as the pointer enters and leaves the row. */
+  onHover?: (on: boolean) => void;
 }) {
   return (
-    <div className={`tree-row ${compact ? "compact" : ""} ${sel ? "sel" : ""} ${dim ? "dim" : ""}`} style={indent(depth)} title={title} onClick={onClick}>
+    <div
+      className={`tree-row ${compact ? "compact" : ""} ${sel ? "sel" : ""} ${dim ? "dim" : ""}`}
+      style={indent(depth)}
+      title={title}
+      onClick={onClick}
+      onMouseEnter={onHover && (() => onHover(true))}
+      onMouseLeave={onHover && (() => onHover(false))}
+    >
       <span
         className="disclosure"
         onClick={
@@ -79,6 +89,7 @@ export function LayersPanel({
   onAddObject,
   onAddConnection,
   onFreeSlot,
+  onHover,
 }: {
   design: RoomDesign;
   lookup: (id: string) => Product | undefined;
@@ -91,7 +102,10 @@ export function LayersPanel({
   onAddConnection?: (ref: PortRef, at: Anchor) => void;
   /** Open the Add device picker for a rack's free space. */
   onFreeSlot?: (rackId: string, topU: number, at: Anchor) => void;
+  /** The area, rack or object under the pointer (null when it leaves), to outline it on the canvas. */
+  onHover?: (id: string | null) => void;
 }) {
+  const hoverOf = (id: string) => onHover && ((on: boolean) => onHover(on ? id : null));
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
@@ -171,7 +185,7 @@ export function LayersPanel({
     const madeOut = made.length - madeIn;
     const linked = o.ports.reduce((n, port) => n + connectionsAt(design, { objectId: o.id, portId: port.id }).length, 0);
     return (
-      <div key={o.id}>
+      <div key={o.id} onMouseEnter={onHover && (() => onHover(o.id))} onMouseLeave={onHover && (() => onHover(null))}>
         <Row
           depth={depth}
           sel={sel}
@@ -276,6 +290,7 @@ export function LayersPanel({
                 caret={open(a.id) ? "open" : "closed"}
                 onCaret={() => toggle(a.id)}
                 onClick={() => (onSelect({ kind: "area", id: a.id }), open(a.id) || toggle(a.id))}
+                onHover={hoverOf(a.id)}
                 icon={<Icon name="area" size="sm" />}
                 children={<span className="name ellipsis">{a.name}</span>}
                 meta={
@@ -324,6 +339,7 @@ export function LayersPanel({
                 caret={open(r.id) ? "open" : "closed"}
                 onCaret={() => toggle(r.id)}
                 onClick={() => onSelect({ kind: "rack", id: r.id })}
+                onHover={hoverOf(r.id)}
                 icon={<Icon name="rack" size="sm" />}
                 children={
                   <span className="name ellipsis">
