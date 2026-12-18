@@ -42,7 +42,7 @@ import {
 import { sketchSvg } from "@signal/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newId } from "../api";
-import { Canvas, type CanvasControls, type PinTarget, type Selection, type Tool, type ViewArea } from "../editor/Canvas";
+import { Canvas, type CanvasControls, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
 import { NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
@@ -78,6 +78,8 @@ export const STATUS_LABEL: Record<OptionStatus, string> = { mapping: "Mapping", 
 const SAVE_LABEL: Record<SaveState, string> = { saved: "Saved", unsaved: "Unsaved changes", saving: "Saving…", offline: "Offline, will retry", error: "Couldn't save" };
 const RACK_PRODUCT = "prd_midatl_ptrk1426";
 
+/** How long a finished cursor chat message stays before it has faded (matches the CSS fade). */
+const CHAT_SHOW_MS = 5000;
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 /** What ⌘C copied on the map, kept for the tab's lifetime so it pastes into other flowmaps too. */
@@ -141,7 +143,59 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [followId, stopFollowing]);
-  const shareView = useCallback((v: ViewArea) => share({ view: v }), [share]);
+  const pointer = useRef<Point | null>(null);
+  const viewArea = useRef<ViewArea | null>(null);
+  // Stable callbacks: the canvas re-reports its view whenever these change.
+  const shareView = useCallback(
+    (v: ViewArea) => {
+      viewArea.current = v;
+      share({ view: v });
+    },
+    [share],
+  );
+  const sharePointer = useCallback(
+    (cursor: Point | null) => {
+      if (cursor) pointer.current = cursor;
+      share({ cursor });
+    },
+    [share],
+  );
+
+  // Cursor chat (Figma-style): / opens a bubble where the pointer is. What's typed shows to
+  // everyone live; once finished (Enter, Esc or clicking away) it stays 5 seconds, then fades.
+  const [chat, setChat] = useState<{ at: Point; text: string; done: boolean } | null>(null);
+  const chatTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openChat = useCallback(() => {
+    if (chatTimer.current) clearTimeout(chatTimer.current);
+    const at = pointer.current ?? (viewArea.current ? { x: viewArea.current.x, y: viewArea.current.y } : { x: 0, y: 0 });
+    setChat({ at, text: "", done: false });
+    share({ cursor: at, chat: { text: "", done: false } });
+  }, [share]);
+  const typeChat = useCallback(
+    (text: string) => {
+      setChat((c) => (c ? { ...c, text } : c));
+      share({ chat: { text, done: false } });
+    },
+    [share],
+  );
+  const endChat = useCallback(() => {
+    setChat((c) => {
+      if (!c || c.done) return c;
+      if (!c.text.trim()) {
+        share({ chat: null });
+        return null;
+      }
+      share({ chat: { text: c.text, done: true } });
+      if (chatTimer.current) clearTimeout(chatTimer.current);
+      chatTimer.current = setTimeout(() => {
+        setChat(null);
+        share({ chat: null });
+      }, CHAT_SHOW_MS);
+      return { ...c, done: true };
+    });
+  }, [share]);
+  useEffect(() => () => void (chatTimer.current && clearTimeout(chatTimer.current)), []);
+  const myChat: MyChat | null = chat && { ...chat, onText: typeChat, onDone: endChat };
   const selKey = liveSelection ? `${liveSelection.kind}:${liveSelection.id}` : "";
   useEffect(() => {
     share({ selection: selKey ? { kind: selKey.slice(0, selKey.indexOf(":")), id: selKey.slice(selKey.indexOf(":") + 1) } : null });
@@ -312,6 +366,9 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
     if (e.key === "?" && !mod) {
       stop();
       setHelpOpen(true);
+    } else if (e.key === "/" && plain) {
+      stop();
+      openChat();
     } else if (e.code === "Space" && !mod) {
       stop();
       if (!e.repeat) setSpacePan(true);
@@ -438,8 +495,9 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
             )}
             <Canvas
               peers={ed.peers}
-              onPointer={(cursor) => share({ cursor })}
+              onPointer={sharePointer}
               onView={shareView}
+              chat={myChat}
               follow={followed?.view ?? null}
               design={design}
               hoverId={hoverId}
