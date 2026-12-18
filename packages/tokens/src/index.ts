@@ -145,6 +145,14 @@ const semanticRefs = {
   "map-card-divider": ["neutral.100", "neutral.800"],
   "map-card-border": ["neutral.400", "neutral.600"],
   "map-port-soft": ["neutral.200", "neutral.700"],
+  // Live editing: each teammate on a map gets one of these for their cursor,
+  // selection ring and avatar (code only). Mid steps read on light and dark.
+  "presence-0": ["violet.500", "violet.400"],
+  "presence-1": ["info.550", "info.400"],
+  "presence-2": ["warning.550", "warning.450"],
+  "presence-3": ["error.450", "error.400"],
+  "presence-4": ["primary.750", "primary.550"],
+  "presence-5": ["neutral.650", "neutral.400"],
 } as const satisfies Record<string, readonly [Ref, Ref]>;
 
 export type ColorToken = keyof typeof semanticRefs;

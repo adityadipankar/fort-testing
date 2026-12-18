@@ -20,6 +20,7 @@ import {
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
+import type { LiveHub } from "./live";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import {
   AuthError,
@@ -98,7 +99,8 @@ const RoomInput = z.object({
 const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
 const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
-const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign });
+/** liveId: the saver's live connection, so its own save isn't echoed back to it. */
+const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional() });
 const OptionStatusInput = z.object({ status: OptionStatus });
 
 const Email = z.string().trim().email().max(254);
@@ -173,6 +175,13 @@ export interface AppOptions {
   appUrl?: string;
   /** File storage for uploads (project covers). Defaults to S3 when MEDIA_BUCKET is set; false turns uploads off. */
   media?: MediaStore | false;
+  /**
+   * Live editing rooms (see live.ts). Only a long-running server has one; the
+   * serverless function leaves it out and the editor falls back to plain saves.
+   */
+  live?: LiveHub;
+  /** Public WebSocket address of the live rooms (LIVE_URL, e.g. wss://api.rigg.design/live). */
+  liveUrl?: string;
 }
 
 const GOOGLE_COOKIE = "signal_google";
@@ -618,12 +627,24 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Option design documents
   app.get("/options/:id", async (c) => c.json(await getOption(db, c.req.param("id"))));
   app.put("/options/:id/design", async (c) => {
-    const { baseVersion, design } = await body(c, SaveDesignInput);
-    return c.json(await saveDesign(db, c.req.param("id"), baseVersion, design));
+    const { baseVersion, design, liveId } = await body(c, SaveDesignInput);
+    const saved = await saveDesign(db, c.req.param("id"), baseVersion, design);
+    opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, liveId ?? null);
+    return c.json(saved);
   });
   app.post("/options/:id/status", async (c) => {
     const { status } = await body(c, OptionStatusInput);
-    return c.json(await setOptionStatus(db, c.req.param("id"), status));
+    const saved = await setOptionStatus(db, c.req.param("id"), status);
+    opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status });
+    return c.json(saved);
+  });
+  // Live editing: a one-use ticket to join this map's room over a WebSocket.
+  // url null = connect to /api/live on the page's own host (local development).
+  app.post("/options/:id/live", (c) => {
+    if (!opts.live) return c.json({ ticket: null, url: null });
+    const { user } = c.var.session;
+    const ticket = opts.live.issueTicket({ id: user.id, name: user.name }, c.req.param("id"));
+    return c.json({ ticket, url: opts.liveUrl ?? process.env.LIVE_URL ?? null });
   });
 
   // Derived views

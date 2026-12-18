@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { openDb, seed } from "@signal/db";
 import { createApp } from "./app";
+import { LiveHub, attachLive } from "./live";
 
 // DATABASE_URL: postgres://… for Neon/Postgres/RDS, a folder path for on-disk PGlite,
 // unset uses ./.pglite on disk. The demo project is seeded unless SEED=false.
@@ -11,13 +12,17 @@ const { db, close } = await openDb(process.env.DATABASE_URL ?? ".pglite", {
 if (process.env.SEED !== "false") await seed(db);
 
 const port = Number(process.env.PORT ?? 8787);
-const server = serve({ fetch: createApp(db).fetch, port });
+const live = new LiveHub();
+const server = serve({ fetch: createApp(db, { live }).fetch, port });
+// Live editing rooms over WebSockets at /live (see live.ts).
+const wss = attachLive(server, live);
 console.log(`API listening on http://localhost:${port}`);
 
 // Let in-flight requests finish when the host stops the container.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
     console.log(`${signal} received, shutting down`);
+    for (const ws of wss.clients) ws.close(1012, "Server restarting");
     server.close(() => void close().finally(() => process.exit(0)));
     setTimeout(() => process.exit(1), 10_000).unref();
   });

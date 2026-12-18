@@ -111,8 +111,11 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey }),
     setSurveyStatus: (id: string, status: SurveyStatus) => call<Room>("POST", `/rooms/${id}/survey/status`, { status }),
     option: (id: string) => call<Option>("GET", `/options/${id}`),
-    saveDesign: (id: string, baseVersion: number, design: RoomDesign) =>
-      call<Option>("PUT", `/options/${id}/design`, { baseVersion, design }),
+    /** liveId: this editor's live connection, so the server doesn't echo the save back to it. */
+    saveDesign: (id: string, baseVersion: number, design: RoomDesign, liveId?: string) =>
+      call<Option>("PUT", `/options/${id}/design`, { baseVersion, design, ...(liveId ? { liveId } : {}) }),
+    /** A one-use ticket for the map's live room; ticket null when the server has no live editing. */
+    liveTicket: (id: string) => call<{ ticket: string | null; url: string | null }>("POST", `/options/${id}/live`),
     createOption: (roomId: string, option: { id?: string; name: string }) => call<Option>("POST", `/rooms/${roomId}/options`, option),
     setOptionStatus: (id: string, status: OptionStatus) => call<Option>("POST", `/options/${id}/status`, { status }),
     issues: (id: string) => call<Issue[]>("GET", `/options/${id}/issues`),

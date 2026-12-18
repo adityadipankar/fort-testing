@@ -6,6 +6,7 @@
 //  - functions/api.func: the API bundled into one file, plus DB migrations.
 //    With API_ORIGIN set (e.g. https://api.rigg.design), /api is proxied to that
 //    server instead, so browsers keep one origin and first-party cookies.
+//    Live editing connects to <API_ORIGIN>/live directly (with a one-use ticket).
 import { execSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -21,7 +22,8 @@ mkdirSync(out, { recursive: true });
 execSync(`npx vite build --outDir ../../${out}/static --emptyOutDir`, {
   cwd: "apps/web",
   stdio: "inherit",
-  env: { ...process.env, VITE_API_URL: "/api" },
+  // Live editing sockets go straight to the API server: the /api proxy can't carry a WebSocket.
+  env: { ...process.env, VITE_API_URL: "/api", ...(apiOrigin ? { VITE_LIVE_URL: `${apiOrigin.replace(/^http/, "ws")}/live` } : {}) },
 });
 execSync(`npx expo export --platform web --output-dir ../../${out}/static/survey`, {
   cwd: "apps/mobile",

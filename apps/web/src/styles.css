@@ -777,3 +777,32 @@ button.nav-item:not(.on):not(:hover) { background: none; }
   .popover, .account-menu, .tip, .modal, .modal-scrim { animation: none; }
   *, *::before, *::after { transition-duration: 0s !important; }
 }
+
+/* ---------------------------------------------------------------- live editing */
+/* Teammates on the same map: avatars in the top bar, named cursors and selection rings, each in their presence colour. */
+.presence { display: flex; align-items: center; flex: none; }
+.presence .peer-avatar { color: var(--text-on-marker); box-shadow: 0 0 0 2px var(--bg-surface); }
+.presence .peer-avatar + .peer-avatar { margin-left: calc(-1 * var(--gap-xs)); }
+.presence .peer-avatar.more { background: var(--bg-surface-subtle); color: var(--text-secondary); }
+.peer-cursor { position: absolute; z-index: 30; pointer-events: none; transform-origin: 0 0; transition: left var(--motion-fast) linear, top var(--motion-fast) linear; display: flex; align-items: flex-start; }
+.peer-cursor svg { display: block; flex: none; stroke: var(--bg-surface); stroke-width: 1px; }
+.peer-cursor .peer-name { margin-top: var(--gap-md); margin-left: calc(-1 * var(--gap-xs)); padding: 0 var(--inset-xs); border-radius: var(--radius-sm); color: var(--text-on-marker); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); white-space: nowrap; }
+[data-peer] { outline-width: 2px; outline-style: solid; outline-offset: 2px; }
+.peer-avatar.peer-0, .peer-cursor.peer-0 .peer-name { background: var(--presence-0); }
+.peer-cursor.peer-0 svg { fill: var(--presence-0); }
+[data-peer="0"] { outline-color: var(--presence-0); }
+.peer-avatar.peer-1, .peer-cursor.peer-1 .peer-name { background: var(--presence-1); }
+.peer-cursor.peer-1 svg { fill: var(--presence-1); }
+[data-peer="1"] { outline-color: var(--presence-1); }
+.peer-avatar.peer-2, .peer-cursor.peer-2 .peer-name { background: var(--presence-2); }
+.peer-cursor.peer-2 svg { fill: var(--presence-2); }
+[data-peer="2"] { outline-color: var(--presence-2); }
+.peer-avatar.peer-3, .peer-cursor.peer-3 .peer-name { background: var(--presence-3); }
+.peer-cursor.peer-3 svg { fill: var(--presence-3); }
+[data-peer="3"] { outline-color: var(--presence-3); }
+.peer-avatar.peer-4, .peer-cursor.peer-4 .peer-name { background: var(--presence-4); }
+.peer-cursor.peer-4 svg { fill: var(--presence-4); }
+[data-peer="4"] { outline-color: var(--presence-4); }
+.peer-avatar.peer-5, .peer-cursor.peer-5 .peer-name { background: var(--presence-5); }
+.peer-cursor.peer-5 svg { fill: var(--presence-5); }
+[data-peer="5"] { outline-color: var(--presence-5); }

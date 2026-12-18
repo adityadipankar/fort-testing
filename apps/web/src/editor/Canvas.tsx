@@ -20,6 +20,7 @@ import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import type { Anchor } from "../ui/Popover";
+import type { Peer } from "./live";
 
 export type Selection = { kind: "object" | "connection" | "rack" | "area"; id: string } | null;
 
@@ -53,10 +54,14 @@ interface Props extends CanvasActions {
   onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }) => void;
   /** A still picture of the whole map (gallery thumbnails): always fitted to the frame, no interaction. */
   snapshot?: boolean;
+  /** Teammates on this map: their cursors and selections are drawn on top. */
+  peers?: Peer[];
+  /** My pointer in map coordinates (null when it leaves the map), for teammates' screens. */
+  onPointer?: (at: Point | null) => void;
 }
 
 export type Tool = "select" | "hand" | "connect";
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 
 // Map geometry (unscaled px), all from the design tokens.
 const CARD_W = sizes["map-card-w"];
@@ -624,9 +629,35 @@ export function Canvas(p: Props) {
   const labelStyle = (areaW: number) =>
     snapshot ? undefined : { transform: `scale(${1 / view.z}) translateY(-50%)`, maxWidth: Math.max(0, (areaW - 2 * inset.md) * view.z) };
 
+  // Teammates' selections: a ring in their colour on the item (data-peer = colour index).
+  const peerSel = (p.peers ?? [])
+    .filter((q) => q.selection)
+    .map((q) => `${q.selection!.id}:${q.color}`)
+    .join("|");
+  useLayoutEffect(() => {
+    const c = content.current;
+    if (!c) return;
+    c.querySelectorAll<HTMLElement>("[data-peer]").forEach((el) => delete el.dataset.peer);
+    for (const part of peerSel ? peerSel.split("|") : []) {
+      const cut = part.lastIndexOf(":");
+      const el = c.querySelector<HTMLElement>(`[data-id="${CSS.escape(part.slice(0, cut))}"]`);
+      if (el) el.dataset.peer = part.slice(cut + 1);
+    }
+  });
+
+  const pointer = p.onPointer;
+  const onPointerMove = (e: RMouseEvent) => {
+    if (!pointer || snapshot) return;
+    const r = viewport.current!.getBoundingClientRect();
+    const pt = toContent(e.clientX, e.clientY, r);
+    pointer({ x: Math.round(pt.x), y: Math.round(pt.y) });
+  };
+
   return (
     <div
       ref={viewport}
+      onMouseMove={onPointerMove}
+      onMouseLeave={() => pointer?.(null)}
       className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${wire ? " wiring" : ""}${wire?.hover ? " wire-over" : ""}${snapshot ? " snapshot" : ""}`}
       onMouseDownCapture={(e) => {
         // A clicked-out cable lands with the next click: on a highlighted port, or nowhere.
@@ -702,6 +733,19 @@ export function Canvas(p: Props) {
         {wire && points[key(wire.from)] && (
           <DraftCable from={points[key(wire.from)]!} to={wire.hover ? points[wire.hover] : undefined} free={toContent(wire.client.x, wire.client.y, wire.rect)} size={size} />
         )}
+        {!snapshot &&
+          p.peers?.map(
+            (q) =>
+              q.cursor && (
+                // Cursors keep their size on screen at every zoom, like Figma's.
+                <div key={q.id} className={`peer-cursor peer-${q.color}`} style={{ left: q.cursor.x, top: q.cursor.y, transform: `scale(${1 / view.z})` }} aria-hidden>
+                  <svg width="18" height="18" viewBox="0 0 16 16">
+                    <path d="M1 1 L14 6.5 L8 8 L6.5 14 Z" />
+                  </svg>
+                  <span className="peer-name">{q.user.name}</span>
+                </div>
+              ),
+          )}
       </div>
       {wire && (
         <div className="chip floating wire-hint">
