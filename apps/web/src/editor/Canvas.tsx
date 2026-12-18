@@ -90,8 +90,14 @@ interface Frame {
 
 export interface CanvasControls {
   zoomBy: (f: number) => void;
+  /** Set the zoom (1 = 100%), keeping the middle of the view where it is. */
+  zoomTo: (z: number) => void;
   fit: () => void;
+  /** Zoom and pan so one thing fills the view (Figma's Shift+2). */
+  zoomToItem: (id: string) => void;
   reveal: (id: string) => void;
+  /** Move a selected area, rack or card by (dx, dy) map px; a rack device moves by whole units (dy only). */
+  nudge: (sel: NonNullable<Selection>, dx: number, dy: number) => void;
 }
 
 const key = (r: PortRef) => `${encodeURIComponent(r.objectId)}~${encodeURIComponent(r.portId)}`;
@@ -118,6 +124,9 @@ interface Wire {
 }
 /** A free cable end snaps to a highlighted port within this many screen px. */
 const SNAP = 24;
+/** Zoom limits (1 = 100%). */
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 2.5;
 /** Pointer this close (screen px) to the edge of the map pans it while drawing a cable. */
 const EDGE = 40;
 
@@ -210,13 +219,32 @@ export function Canvas(p: Props) {
     return () => ro.disconnect();
   }, [snapshot, fitAll]);
 
-  const zoomAt = useCallback((f: number, cx?: number, cy?: number) => {
+  const zoomAt = useCallback((f: number | ((z: number) => number), cx?: number, cy?: number) => {
     setView((v) => {
       const el = viewport.current;
       const px = cx ?? (el?.clientWidth ?? 0) / 2;
       const py = cy ?? (el?.clientHeight ?? 0) / 2;
-      const z = Math.min(2.5, Math.max(0.25, v.z * f));
+      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, typeof f === "function" ? f(v.z) : v.z * f));
       return { z, x: px - ((px - v.x) * z) / v.z, y: py - ((py - v.y) * z) / v.z };
+    });
+  }, []);
+
+  const zoomToItem = useCallback((id: string) => {
+    const el = content.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+    const v = viewport.current;
+    if (!el || !v) return;
+    setView((cur) => {
+      const r = el.getBoundingClientRect();
+      const vr = v.getBoundingClientRect();
+      // The item in unscaled content coordinates.
+      const x = (r.left - vr.left - cur.x) / cur.z;
+      const y = (r.top - vr.top - cur.y) / cur.z;
+      const w = r.width / cur.z;
+      const h = r.height / cur.z;
+      // Leave room for the floating toolbars at the bottom, as fit() does.
+      const roomH = v.clientHeight - 60;
+      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((v.clientWidth - 2 * gap.xl) / w, (roomH - 2 * gap.xl) / h)));
+      return { z, x: v.clientWidth / 2 - (x + w / 2) * z, y: roomH / 2 - (y + h / 2) * z };
     });
   }, []);
 
@@ -231,7 +259,7 @@ export function Canvas(p: Props) {
   }, []);
 
   useEffect(() => {
-    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), fit, reveal };
+    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), zoomTo: (z) => zoomAt(() => z), fit, zoomToItem, reveal, nudge };
   });
 
   // Wheel: pan, or zoom with ctrl/⌘ (also trackpad pinch). Non-passive so we can preventDefault.
@@ -574,20 +602,47 @@ export function Canvas(p: Props) {
     return { homeId, target, abs };
   })();
 
+  const round = (pt: Point) => ({ x: Math.round(pt.x), y: Math.round(pt.y) });
+  // Canvas position (as drawn) -> stored position.
+  const store = (pt: Point) => round({ x: pt.x - layout.origin.x, y: pt.y - layout.origin.y });
+  // Pin everything that's auto-placed, so the auto layout doesn't reshuffle around a change.
+  function autoPins() {
+    const L = design.layout ?? {};
+    const pins: Record<string, LayoutBox> = {};
+    for (const f of [...layout.frames, ...layout.racks]) if (!L[f.id]) pins[f.id] = store(f);
+    for (const [id, pt] of Object.entries(layout.cards)) if (!L[id]) pins[id] = pt;
+    for (const [id, pt] of Object.entries(layout.free)) if (!L[id]) pins[id] = store(pt);
+    return pins;
+  }
+
+  function nudge(sel: NonNullable<Selection>, dx: number, dy: number) {
+    if (readOnly || sel.kind === "connection") return;
+    const L = design.layout ?? {};
+    if (sel.kind === "area" || sel.kind === "rack") {
+      const f = [...layout.frames, ...layout.racks].find((x) => x.id === sel.id);
+      if (f) p.onLayout({ ...autoPins(), [sel.id]: { ...L[sel.id], ...store({ x: f.x + dx, y: f.y + dy }) } });
+      return;
+    }
+    const o = design.objects.find((x) => x.id === sel.id);
+    if (!o) return;
+    if (o.placement.kind === "rack") {
+      // Up/down a unit at a time; it stays put when the next unit is taken.
+      if (dy) p.moveRackDevice?.(o.id, o.placement.rackId, o.placement.startU + heightOf(o) - 1 - Math.sign(dy));
+      return;
+    }
+    const card = layout.cards[o.id];
+    const free = layout.free[o.id];
+    if (card) p.onLayout({ ...autoPins(), [o.id]: round({ x: Math.max(PAD, card.x + dx), y: Math.max(HEAD, card.y + dy) }) });
+    else if (free) p.onLayout({ ...autoPins(), [o.id]: store({ x: free.x + dx, y: free.y + dy }) });
+  }
+
   function commitDrag(d: { kind: string; id: string; dx: number; dy: number }) {
     if (d.kind === "rackdev") {
       if (rackDrop?.valid && rackDrop.objectId === d.id) p.moveRackDevice?.(d.id, rackDrop.rackId, rackDrop.topU);
       return;
     }
-    const round = (pt: Point) => ({ x: Math.round(pt.x), y: Math.round(pt.y) });
     const L = design.layout ?? {};
-    // Canvas position (as drawn) -> stored position.
-    const store = (pt: Point) => round({ x: pt.x - layout.origin.x, y: pt.y - layout.origin.y });
-    // Pin everything that's auto-placed, so the auto layout doesn't reshuffle around the change.
-    const pins: Record<string, LayoutBox> = {};
-    for (const f of [...layout.frames, ...layout.racks]) if (!L[f.id]) pins[f.id] = store(f);
-    for (const [id, pt] of Object.entries(layout.cards)) if (!L[id]) pins[id] = pt;
-    for (const [id, pt] of Object.entries(layout.free)) if (!L[id]) pins[id] = store(pt);
+    const pins = autoPins();
     if (d.kind === "area" || d.kind === "rack") {
       const f = [...layout.frames, ...layout.racks].find((x) => x.id === d.id);
       if (f) p.onLayout({ ...pins, [d.id]: { ...L[d.id], ...store({ x: f.x + d.dx, y: f.y + d.dy }) } });

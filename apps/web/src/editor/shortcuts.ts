@@ -1,0 +1,70 @@
+/**
+ * Map editor keyboard shortcuts, modelled on Figma's. ⌘ on a Mac, Ctrl on
+ * Windows and Linux. The list drives the cheat sheet (press ?), so keep it in
+ * step with the key handler in OptionPage.
+ */
+export const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** ⌘ on a Mac, Ctrl elsewhere. Ctrl on a Mac is left alone (it right-clicks). */
+export const modKey = (e: KeyboardEvent) => (IS_MAC ? e.metaKey : e.ctrlKey);
+
+/** Key names as they read on this platform's keyboard. */
+const MAC: Record<string, string> = { Mod: "⌘", Shift: "⇧", Alt: "⌥", Delete: "⌫" };
+const PC: Record<string, string> = { Mod: "Ctrl", Shift: "Shift", Alt: "Alt", Delete: "Del" };
+export const keyLabel = (k: string) => (IS_MAC ? MAC : PC)[k] ?? k;
+
+/** A tooltip suffix such as "(⌘D)" or "(Ctrl+D)". */
+export const hint = (...keys: string[]) => `(${keys.map(keyLabel).join(IS_MAC ? "" : "+")})`;
+
+export interface Shortcut {
+  label: string;
+  /** Alternatives, each a list of keys pressed together. */
+  keys: string[][];
+}
+
+export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
+  {
+    group: "Tools",
+    items: [
+      { label: "Select and move", keys: [["V"]] },
+      { label: "Pan the map", keys: [["H"], ["Space"]] },
+      { label: "Comment", keys: [["C"]] },
+      { label: "Add area", keys: [["A"]] },
+      { label: "Add object and product", keys: [["P"]] },
+      { label: "Add rack", keys: [["R"]] },
+    ],
+  },
+  {
+    group: "View",
+    items: [
+      { label: "Zoom to fit", keys: [["Shift", "1"], ["F"]] },
+      { label: "Zoom to selection", keys: [["Shift", "2"]] },
+      { label: "Zoom to 100%", keys: [["Shift", "0"]] },
+      { label: "Zoom in", keys: [["Mod", "+"], ["+"]] },
+      { label: "Zoom out", keys: [["Mod", "−"], ["−"]] },
+    ],
+  },
+  {
+    group: "Edit",
+    items: [
+      { label: "Undo", keys: [["Mod", "Z"]] },
+      { label: "Redo", keys: [["Mod", "Shift", "Z"]] },
+      { label: "Duplicate", keys: [["Mod", "D"]] },
+      { label: "Copy", keys: [["Mod", "C"]] },
+      { label: "Paste", keys: [["Mod", "V"]] },
+      { label: "Delete", keys: [["Delete"]] },
+      { label: "Nudge (rack devices move a unit)", keys: [["←"], ["→"], ["↑"], ["↓"]] },
+      { label: "Nudge 10px", keys: [["Shift", "Arrow"]] },
+      { label: "Deselect", keys: [["Esc"]] },
+    ],
+  },
+  {
+    group: "Panels",
+    items: [
+      { label: "Show or hide panels", keys: [["Mod", "\\"]] },
+      { label: "Show or hide Layers", keys: [["Alt", "1"]] },
+      { label: "Find a product for the selected object", keys: [["Mod", "K"]] },
+      { label: "Keyboard shortcuts", keys: [["?"]] },
+    ],
+  },
+];
