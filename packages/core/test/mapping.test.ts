@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addAreaObject,
+  defaultPortName,
   addMapArea,
   moveObjectToArea,
   removeArea,
@@ -175,6 +176,16 @@ describe("signal flow mapping ops", () => {
     expect(added.area.name).toMatch(/^Wall \d+$/);
     expect(d.areas.map((a) => a.name.toLowerCase())).not.toContain(added.area.name.toLowerCase());
     expect(added.design.areas).toHaveLength(d.areas.length + 1);
+  });
+
+  it("names hand-added ports <ref>-<direction>-<n>", () => {
+    const ports = [
+      { id: "p1", name: "MX-01-IN-1", signal: "hdmi" as const, direction: "in" as const },
+      { id: "p2", name: "HDMI Out", signal: "hdmi" as const, direction: "out" as const },
+    ];
+    expect(defaultPortName({ ref: "MX-01", ports }, "in")).toBe("MX-01-IN-2");
+    expect(defaultPortName({ ref: "MX-01", ports }, "out")).toBe("MX-01-OUT-1");
+    expect(defaultPortName({ ref: "MX-01", ports: [] }, "bidirectional")).toBe("MX-01-IO-1");
   });
 
   it("moves objects out of an area into the room and back", () => {

@@ -6,6 +6,7 @@ import {
   addMapArea,
   areaKindLabel,
   addPort,
+  defaultPortName,
   addRack,
   addRackDevice,
   assignProduct,
@@ -556,6 +557,10 @@ export function OptionPage({ optionId, view }: { optionId: string; view: "map" |
         <AddPortPopover
           anchor={popup.at}
           direction={popup.direction}
+          defaultName={(direction) => {
+            const o = design.objects.find((x) => x.id === popup.objectId);
+            return o ? defaultPortName(o, direction) : "";
+          }}
           onClose={closePopup}
           onAdd={(name, signal, direction) => {
             apply(addPort(design, popup.objectId, { id: newId("pt"), name, signal, direction }));
@@ -772,18 +777,27 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
 function AddPortPopover({
   anchor,
   direction: initial,
+  defaultName,
   onAdd,
   onClose,
 }: {
   anchor: Anchor;
   direction: "in" | "out";
+  /** The name a port gets if none is typed, e.g. "MX-01-IN-1". */
+  defaultName: (direction: "in" | "out" | "bidirectional") => string;
   onAdd: (name: string, signal: SignalType, direction: "in" | "out" | "bidirectional") => void;
   onClose: () => void;
 }) {
-  const [name, setName] = useState("");
+  // Starts filled in with the default ("MX-01-IN-1"), which follows the direction until someone types their own.
+  const [name, setName] = useState(() => defaultName(initial));
   const [signal, setSignal] = useState<SignalType>("hdmi");
   const [direction, setDirection] = useState<"in" | "out" | "bidirectional">(initial);
-  const submit = () => name.trim() && onAdd(name.trim(), signal, direction);
+  const fallback = defaultName(direction);
+  const pickDirection = (d: typeof direction) => {
+    if (!name.trim() || name === defaultName(direction)) setName(defaultName(d));
+    setDirection(d);
+  };
+  const submit = () => onAdd(name.trim() || fallback, signal, direction);
   return (
     <Popover anchor={anchor} onClose={onClose} width="md">
       <div className="popover-head">
@@ -792,7 +806,7 @@ function AddPortPopover({
       <div className="pad-section">
         <div className="field">
           <label>Name</label>
-          <input autoFocus className="input" placeholder="e.g. HDMI 2" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
+          <input className="input mono" placeholder={fallback} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
         </div>
         <div className="field">
           <label>Signal</label>
@@ -806,13 +820,13 @@ function AddPortPopover({
         </div>
         <div className="field">
           <label>Direction</label>
-          <Select value={direction} onChange={(e) => setDirection(e.target.value as typeof direction)}>
+          <Select value={direction} onChange={(e) => pickDirection(e.target.value as typeof direction)}>
             <option value="in">Input</option>
             <option value="out">Output</option>
             <option value="bidirectional">Both ways</option>
           </Select>
         </div>
-        <button className="btn primary" disabled={!name.trim()} onClick={submit}>
+        <button className="btn primary" autoFocus onClick={submit}>
           Add port
         </button>
       </div>
