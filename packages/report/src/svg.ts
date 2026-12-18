@@ -16,35 +16,55 @@ export const esc = (s: string | number) =>
 
 // Sketch colours from the design tokens (resolved to hex: these SVGs also go into PDFs).
 const C = colors("light");
-const INK = palette.info[600];
-const MARKER = C["bg-marker"];
-const HATCH = C["line-subtle"];
-const PAPER = C["bg-surface-raised"];
-const FILL = C["bg-canvas"];
 const MONO = fontFamily.mono.replace(/"/g, "'");
+
+interface Tone {
+  ink: string;
+  marker: string;
+  hatch: string;
+  paper: string;
+  fill: string;
+  /** Solid fill under the hatch of closed shapes. */
+  floor: string;
+  line: number;
+}
+const TONES: Record<"app" | "print", Tone> = {
+  app: { ink: palette.info[600], marker: C["bg-marker"], hatch: C["line-subtle"], paper: C["bg-surface-raised"], fill: C["bg-canvas"], floor: "none", line: 1.5 },
+  // Exported PDFs: architectural drawing look (dark ink, warm sand floor) to match the report pages.
+  print: { ink: "#061c29", marker: "#061c29", hatch: "#d8cdbf", paper: "#f9f7f5", fill: "#f9f7f5", floor: "#ece5db", line: 1.2 },
+};
 
 function unionBounds(list: Bounds[]): Bounds | null {
   if (list.length === 0) return null;
   return boundsOf(list.flatMap((b) => [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.maxY }]));
 }
 
-function shapePath(s: Shape, map: (p: Point) => Point): string {
+function shapePath(s: Shape, map: (p: Point) => Point, t: Tone, hatch: string): string {
   if (s.kind === "circle") {
     const [c, e] = s.points as [Point, Point];
     const cc = map(c);
     const r = Math.hypot(map(e).x - cc.x, map(e).y - cc.y);
-    return `<circle cx="${cc.x}" cy="${cc.y}" r="${r}" fill="url(#hatch)" stroke="${INK}" stroke-width="1.5"/>`;
+    const under = t.floor === "none" ? "" : `<circle cx="${cc.x}" cy="${cc.y}" r="${r}" fill="${t.floor}"/>`;
+    return `${under}<circle cx="${cc.x}" cy="${cc.y}" r="${r}" fill="url(#${hatch})" stroke="${t.ink}" stroke-width="${t.line}"/>`;
   }
   const pts = shapeVertices(s).map(map);
-  const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") + (isClosedShape(s) ? " Z" : "");
-  return `<path d="${d}" fill="${isClosedShape(s) ? "url(#hatch)" : "none"}" stroke="${INK}" stroke-width="1.5"/>`;
+  const closed = isClosedShape(s);
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") + (closed ? " Z" : "");
+  const under = closed && t.floor !== "none" ? `<path d="${d}" fill="${t.floor}"/>` : "";
+  return `${under}<path d="${d}" fill="${closed ? `url(#${hatch})` : "none"}" stroke="${t.ink}" stroke-width="${t.line}"/>`;
 }
 
 /**
  * Plan view of a survey as an SVG string (for the PDF report).
  * When `areaId` is given only that area's shape and objects are drawn.
  */
-export function sketchSvg(design: RoomDesign, opts: { areaId?: string; width?: number; height?: number } = {}): string {
+export function sketchSvg(
+  design: RoomDesign,
+  opts: { areaId?: string; width?: number; height?: number; tone?: "app" | "print" } = {},
+): string {
+  const tone = opts.tone ?? "app";
+  const t = TONES[tone];
+  const hatch = `hatch-${tone}`;
   const width = opts.width ?? 480;
   const height = opts.height ?? 220;
   const area = opts.areaId ? design.areas.find((a) => a.id === opts.areaId) : undefined;
@@ -77,15 +97,15 @@ export function sketchSvg(design: RoomDesign, opts: { areaId?: string; width?: n
 
   const parts: string[] = [];
   parts.push(
-    `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="${HATCH}" stroke-width="1"/></pattern></defs>`,
+    `<defs><pattern id="${hatch}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="${t.hatch}" stroke-width="1"/></pattern></defs>`,
   );
-  for (const s of shapes) parts.push(shapePath(s, map));
+  for (const s of shapes) parts.push(shapePath(s, map, t, hatch));
   for (const f of design.sketch.fixtures.filter((f) => inArea(f.position))) {
     const p = map(f.position);
     parts.push(
       f.kind === "door"
-        ? `<path d="M${p.x},${p.y} h12 a12,12 0 0,1 -12,12" fill="none" stroke="${MARKER}" stroke-dasharray="2 2" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`
-        : `<rect x="${p.x - 9}" y="${p.y - 3}" width="18" height="6" fill="${PAPER}" stroke="${MARKER}" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`,
+        ? `<path d="M${p.x},${p.y} h12 a12,12 0 0,1 -12,12" fill="none" stroke="${t.marker}" stroke-dasharray="2 2" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`
+        : `<rect x="${p.x - 9}" y="${p.y - 3}" width="18" height="6" fill="${t.paper}" stroke="${t.marker}" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`,
     );
   }
   for (const o of objects) {
@@ -94,9 +114,9 @@ export function sketchSvg(design: RoomDesign, opts: { areaId?: string; width?: n
     const square = o.mount === "floor";
     parts.push(
       square
-        ? `<rect x="${p.x - 8}" y="${p.y - 8}" width="16" height="16" fill="${FILL}" stroke="${MARKER}"/>`
-        : `<circle cx="${p.x}" cy="${p.y}" r="8" fill="${FILL}" stroke="${MARKER}"/>`,
-      `<text x="${p.x}" y="${p.y + 2.5}" font-size="6.5" text-anchor="middle" font-family="${MONO}" fill="${MARKER}">${label}</text>`,
+        ? `<rect x="${p.x - 8}" y="${p.y - 8}" width="16" height="16" fill="${t.fill}" stroke="${t.marker}"/>`
+        : `<circle cx="${p.x}" cy="${p.y}" r="8" fill="${t.fill}" stroke="${t.marker}"/>`,
+      `<text x="${p.x}" y="${p.y + 2.5}" font-size="6.5" text-anchor="middle" font-family="${MONO}" fill="${t.marker}">${label}</text>`,
     );
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${parts.join("")}</svg>`;
