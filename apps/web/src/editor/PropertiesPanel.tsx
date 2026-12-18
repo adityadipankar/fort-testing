@@ -19,7 +19,9 @@ import {
   updateConnection,
   updateObject,
   updateRack,
+  isPin,
   type Comment,
+  type CommentThread,
   type DeviceObject,
   type Issue,
   type Product,
@@ -27,7 +29,7 @@ import {
   type RoomDesign,
 } from "@signal/core";
 import { useState, type ReactNode } from "react";
-import { newId, setUserName, userName } from "../api";
+import { ThreadView, initials, timeAgo, useThreads, type CommentActions } from "./Comments";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
@@ -51,6 +53,11 @@ interface Props {
   openProductPicker: (objectId: string, at: Anchor) => void;
   openPortPicker: (objectId: string, portId: string, at: Anchor) => void;
   summary: ReactNode;
+  comments: CommentActions;
+  /** Open a pinned thread on the map. */
+  showThread: (id: string) => void;
+  showResolved: boolean;
+  setShowResolved: (v: boolean) => void;
 }
 
 /** Text input that commits on blur or Enter, so typing doesn't flood the undo history. */
@@ -573,66 +580,104 @@ function sameTarget(a: CommentTargetT, b: CommentTargetT): boolean {
   if (a.kind === "object" && b.kind === "object") return a.objectId === b.objectId;
   if (a.kind === "connection" && b.kind === "connection") return a.connectionId === b.connectionId;
   if (a.kind === "area" && b.kind === "area") return a.areaId === b.areaId;
-  return a.kind === "canvas";
+  return a.kind === "canvas" && b.kind === "canvas" && !a.pinned && !b.pinned;
 }
 
+/**
+ * Comments in the side panel. With nothing selected: every thread on the
+ * flowmap, newest activity first; a pin's thread opens on the map. With an
+ * object, cable or area selected: its threads, with replies, and a box to
+ * start one.
+ */
 function Comments(p: Props & { target: CommentTargetT; title: string; all?: boolean }) {
-  const { design, apply } = p;
-  const [text, setText] = useState("");
-  const list = p.all ? design.comments : design.comments.filter((c) => sameTarget(c.target, p.target));
-  const add = () => {
-    const t = text.trim();
-    if (!t) return;
-    let author = userName();
-    if (author === "Engineer") {
-      const typed = window.prompt("Your name, shown on comments", "")?.trim();
-      if (typed) {
-        setUserName(typed);
-        author = typed;
-      }
-    }
-    apply({ ...design, comments: [...design.comments, { id: newId("cm"), target: p.target, author, text: t, createdAt: new Date().toISOString(), resolved: false }] });
-    setText("");
+  const { design, comments: actions } = p;
+  const [open, setOpen] = useState<string | null>(null);
+  const threads = useThreads(design.comments);
+  const mine = p.all ? threads : threads.filter((t) => sameTarget(t.root.target, p.target));
+  const shown = mine.filter((t) => !t.root.resolved || p.showResolved || open === t.root.id);
+  const resolvedCount = mine.filter((t) => t.root.resolved).length;
+  const where = (c: Comment) => {
+    const t = c.target;
+    if (t.kind === "object") return design.objects.find((o) => o.id === t.objectId)?.ref ?? "object";
+    if (t.kind === "connection") return "cable";
+    if (t.kind === "area") return design.areas.find((a) => a.id === t.areaId)?.name ?? "area";
+    if (t.pinned) return t.areaId ? `map · ${design.areas.find((a) => a.id === t.areaId)?.name ?? "area"}` : "map";
+    return "flowmap";
   };
-  const targetLabel = (c: Comment) => {
-    if (c.target.kind === "object") {
-      const id = c.target.objectId;
-      return design.objects.find((o) => o.id === id)?.ref;
-    }
-    if (c.target.kind === "connection") return "cable";
-    return undefined;
+  const show = (c: Comment) => {
+    const t = c.target;
+    if (isPin(c)) p.showThread(c.id);
+    else if (t.kind === "object") p.select({ kind: "object", id: t.objectId });
+    else if (t.kind === "connection") p.select({ kind: "connection", id: t.connectionId });
+    else if (t.kind === "area") p.select({ kind: "area", id: t.areaId });
+    else setOpen(open === c.id ? null : c.id);
   };
+  const last = (t: CommentThread) => (t.replies.length ? t.replies[t.replies.length - 1]!.createdAt : t.root.createdAt);
   return (
     <div className="section">
       <h3>
-        {p.title} {list.length > 0 && <span className="muted">· {list.filter((c) => !c.resolved).length} open</span>}
+        <span>
+          {p.title} {mine.length > 0 && <span className="muted">· {mine.length - resolvedCount} open</span>}
+        </span>
+        <span className="grow" />
+        {resolvedCount > 0 && (
+          <label className="check-label muted">
+            <input type="checkbox" checked={p.showResolved} onChange={(e) => p.setShowResolved(e.target.checked)} /> Resolved ({resolvedCount})
+          </label>
+        )}
       </h3>
-      {list.map((c) => (
-        <div key={c.id} className={`comment ${c.resolved ? "resolved" : ""}`}>
-          <div className="meta">
-            {c.author} · {new Date(c.createdAt).toLocaleDateString()}
-            {p.all && targetLabel(c) ? ` · on ${targetLabel(c)}` : ""}
-          </div>
-          <div className="body">{c.text}</div>
-          <button
-            className="btn small ghost"
-            onClick={() => apply({ ...design, comments: design.comments.map((x) => (x.id === c.id ? { ...x, resolved: !x.resolved } : x)) })}
-          >
-            {c.resolved ? "Reopen" : "Resolve"}
-          </button>
-          {p.all && c.target.kind === "object" && (
-            <button className="btn small ghost" onClick={() => c.target.kind === "object" && p.select({ kind: "object", id: c.target.objectId })}>
-              Show
-            </button>
+      {p.all ? (
+        <>
+          {[...shown]
+            .sort((a, b) => last(b).localeCompare(last(a)))
+            .map((t) =>
+              open === t.root.id ? (
+                <ThreadView key={t.root.id} thread={t} actions={actions} compact />
+              ) : (
+                <button key={t.root.id} className={`comment-item${t.root.resolved ? " resolved" : ""}`} onClick={() => show(t.root)}>
+                  <span className="avatar small">{initials(t.root.author)}</span>
+                  <span className="comment-item-main">
+                    <span className="comment-msg-head">
+                      <span className="comment-author ellipsis">{t.root.author}</span>
+                      <span className="comment-time">{timeAgo(t.root.createdAt)}</span>
+                    </span>
+                    <span className="comment-item-text">{t.root.text}</span>
+                    <span className="comment-item-meta">
+                      on {where(t.root)}
+                      {t.replies.length ? ` · ${t.replies.length} ${t.replies.length === 1 ? "reply" : "replies"}` : ""}
+                      {t.root.resolved ? " · resolved" : ""}
+                    </span>
+                  </span>
+                </button>
+              ),
+            )}
+          {mine.length === 0 && (
+            <p className="muted comment-empty">
+              Press <kbd>C</kbd> and click anywhere on the map to leave a comment.
+            </p>
           )}
-        </div>
-      ))}
-      <div className="row mt-sm">
-        <input className="input" placeholder="Add a comment…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
-        <button className="btn" onClick={add} disabled={!text.trim()}>
-          Post
-        </button>
-      </div>
+        </>
+      ) : (
+        shown.map((t) => <ThreadView key={t.root.id} thread={t} actions={actions} compact />)
+      )}
+      <NewGeneral placeholder={p.all ? "Comment on the whole flowmap…" : "Add a comment…"} onPost={(text) => actions.post(p.target, text)} />
+    </div>
+  );
+}
+
+function NewGeneral({ placeholder, onPost }: { placeholder: string; onPost: (text: string) => void }) {
+  const [text, setText] = useState("");
+  const add = () => {
+    if (!text.trim()) return;
+    onPost(text);
+    setText("");
+  };
+  return (
+    <div className="row mt-sm">
+      <input className="input" placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+      <button className="btn" onClick={add} disabled={!text.trim()}>
+        Post
+      </button>
     </div>
   );
 }

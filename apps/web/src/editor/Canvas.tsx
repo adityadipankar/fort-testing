@@ -6,18 +6,24 @@ import {
   freeRuns,
   rackSpanFree,
   rackUsage,
+  commentThreads,
+  isPin,
+  type Comment,
   type DeviceObject,
   type LayoutBox,
   type Port,
   type PortRef,
   type Product,
   type Rack,
+  type RackBay,
+  type RackSlot,
   type RoomDesign,
 } from "@signal/core";
 import { gap, inset, size as sizes, space, textStyle } from "@signal/tokens";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
+import { PinBubble } from "./Comments";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import type { Anchor } from "../ui/Popover";
 import type { Peer } from "./live";
@@ -31,9 +37,13 @@ export interface CanvasActions {
   connectPorts: (from: PortRef, to: PortRef) => void;
   addProduct: (objectId: string, at: Anchor) => void;
   addPort: (objectId: string, direction: "in" | "out", at: Anchor) => void;
-  freeSlot: (rackId: string, topU: number, at: Anchor) => void;
-  /** Move a rack-mounted device so its top sits at `topU` of `rackId` (dragged on the map). */
-  moveRackDevice?: (objectId: string, rackId: string, topU: number) => void;
+  /** Add a device in a free rack unit, full width or in `bay` of a split unit. */
+  freeSlot: (rackId: string, topU: number, at: Anchor, bay?: RackBay) => void;
+  /** Move a rack-mounted device so its top sits at `topU` of `rackId` (dragged on the map), full width or in `bay`. */
+  moveRackDevice?: (objectId: string, rackId: string, topU: number, bay?: RackBay) => void;
+  /** Split a free rack unit into two half-width bays, or join an empty one back. */
+  splitRackUnit?: (rackId: string, u: number) => void;
+  mergeRackUnit?: (rackId: string, u: number) => void;
   addObject: (areaId: string, at: Anchor) => void;
   /** Rename an area or object in place (double-click its name on the map). */
   rename: (kind: "area" | "object", id: string, name: string) => void;
@@ -41,6 +51,8 @@ export interface CanvasActions {
 
 interface Props extends CanvasActions {
   design: RoomDesign;
+  /** Id of the area, rack or object hovered in the layers panel: outlined on the canvas too. */
+  hoverId?: string | null;
   lookup: (id: string) => Product | undefined;
   selection: Selection;
   readOnly: boolean;
@@ -58,9 +70,28 @@ interface Props extends CanvasActions {
   peers?: Peer[];
   /** My pointer in map coordinates (null when it leaves the map), for teammates' screens. */
   onPointer?: (at: Point | null) => void;
+  /** Comment pins on the map. */
+  pins?: PinProps;
 }
 
-export type Tool = "select" | "hand" | "connect";
+/** Where a pin sits: map layout coordinates, or relative to an area so it moves with it. */
+export type PinTarget = { kind: "canvas"; pinned: true; position: Point; areaId?: string };
+
+export interface PinProps {
+  comments: Comment[];
+  /** The thread open in a popover (its pin is shown even when resolved). */
+  openId: string | null;
+  /** The spot of a new comment being written. */
+  draft: PinTarget | null;
+  showResolved: boolean;
+  open: (id: string, at: Anchor) => void;
+  /** Comment tool: a click on the map. */
+  place: (target: PinTarget, at: Anchor) => void;
+  move: (id: string, target: PinTarget) => void;
+}
+
+/** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted; comment: a click drops a pin. */
+export type Tool = "select" | "hand" | "connect" | "comment";
 export type Point = { x: number; y: number };
 
 // Map geometry (unscaled px), all from the design tokens.
@@ -72,6 +103,9 @@ const GAP: number = gap.lg;
 const HEAD: number = space[7];
 const AREA_MIN_W = CARD_W + 2 * PAD;
 const RACK_W = sizes["map-rack-w"];
+/** Racks can be widened up to twice their standard width. */
+const RACK_MAX_W = 2 * RACK_W;
+const rackWidth = (w: number) => Math.min(RACK_MAX_W, Math.max(RACK_W, Math.round(w)));
 const MARGIN: number = space[11];
 const COL_GAP: number = space[9];
 const U = sizes["map-u"];
@@ -93,8 +127,16 @@ interface Frame {
 
 export interface CanvasControls {
   zoomBy: (f: number) => void;
+  /** Set the zoom (1 = 100%), keeping the middle of the view where it is. */
+  zoomTo: (z: number) => void;
   fit: () => void;
+  /** Zoom and pan so one thing fills the view (Figma's Shift+2). */
+  zoomToItem: (id: string) => void;
   reveal: (id: string) => void;
+  /** Move a selected area, rack or card by (dx, dy) map px; a rack device moves by whole units (dy only). */
+  nudge: (sel: NonNullable<Selection>, dx: number, dy: number) => void;
+  /** Pan a comment pin into view if needed; returns where its thread should open on screen. */
+  revealPin: (id: string) => Anchor | null;
 }
 
 const key = (r: PortRef) => `${encodeURIComponent(r.objectId)}~${encodeURIComponent(r.portId)}`;
@@ -121,6 +163,9 @@ interface Wire {
 }
 /** A free cable end snaps to a highlighted port within this many screen px. */
 const SNAP = 24;
+/** Zoom limits (1 = 100%). */
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 2.5;
 /** Pointer this close (screen px) to the edge of the map pans it while drawing a cable. */
 const EDGE = 40;
 
@@ -136,7 +181,7 @@ export function Canvas(p: Props) {
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [points, setPoints] = useState<Record<string, PortPoint>>({});
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const drag = useRef<{ mode: "pan" | "item" | "wire"; kind?: string; id?: string; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number } | null>(null);
+  const drag = useRef<{ mode: "pan" | "item" | "wire" | "pin"; kind?: string; id?: string; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number } | null>(null);
   // While a rack device is dragged: the span it would land on, in its rack's slot column (unscaled px).
   const [rackDrop, setRackDrop] = useState<RackDrop | null>(null);
   const [dragging, setDragging] = useState<{ kind: string; id: string; dx: number; dy: number } | null>(null);
@@ -213,13 +258,32 @@ export function Canvas(p: Props) {
     return () => ro.disconnect();
   }, [snapshot, fitAll]);
 
-  const zoomAt = useCallback((f: number, cx?: number, cy?: number) => {
+  const zoomAt = useCallback((f: number | ((z: number) => number), cx?: number, cy?: number) => {
     setView((v) => {
       const el = viewport.current;
       const px = cx ?? (el?.clientWidth ?? 0) / 2;
       const py = cy ?? (el?.clientHeight ?? 0) / 2;
-      const z = Math.min(2.5, Math.max(0.25, v.z * f));
+      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, typeof f === "function" ? f(v.z) : v.z * f));
       return { z, x: px - ((px - v.x) * z) / v.z, y: py - ((py - v.y) * z) / v.z };
+    });
+  }, []);
+
+  const zoomToItem = useCallback((id: string) => {
+    const el = content.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+    const v = viewport.current;
+    if (!el || !v) return;
+    setView((cur) => {
+      const r = el.getBoundingClientRect();
+      const vr = v.getBoundingClientRect();
+      // The item in unscaled content coordinates.
+      const x = (r.left - vr.left - cur.x) / cur.z;
+      const y = (r.top - vr.top - cur.y) / cur.z;
+      const w = r.width / cur.z;
+      const h = r.height / cur.z;
+      // Leave room for the floating toolbars at the bottom, as fit() does.
+      const roomH = v.clientHeight - 60;
+      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((v.clientWidth - 2 * gap.xl) / w, (roomH - 2 * gap.xl) / h)));
+      return { z, x: v.clientWidth / 2 - (x + w / 2) * z, y: roomH / 2 - (y + h / 2) * z };
     });
   }, []);
 
@@ -234,7 +298,7 @@ export function Canvas(p: Props) {
   }, []);
 
   useEffect(() => {
-    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), fit, reveal };
+    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), zoomTo: (z) => zoomAt(() => z), fit, zoomToItem, reveal, nudge, revealPin };
   });
 
   // Wheel: pan, or zoom with ctrl/⌘ (also trackpad pinch). Non-passive so we can preventDefault.
@@ -314,11 +378,16 @@ export function Canvas(p: Props) {
     const b = cell(topU - h + 1)?.getBoundingClientRect();
     const col = hit.rackEl.querySelector(".rack-slots")?.getBoundingClientRect();
     if (!a || !b || !col) return null;
+    // Over a split unit the device goes in the half under the pointer.
+    const split = rackUsage(design, rack.id, lookup).slots.find((s) => s.u === topU)?.split;
+    const band = sizes["map-u-band"] * view.z;
+    const bay: RackBay | undefined = split ? (x < col.left + band + (col.width - band) / 2 ? "left" : "right") : undefined;
     return {
       objectId,
       rackId: rack.id,
       topU,
-      valid: rackSpanFree(design, rack.id, topU, h, lookup, objectId),
+      bay,
+      valid: rackSpanFree(design, rack.id, topU, h, lookup, objectId, bay),
       top: (a.top - col.top) / view.z,
       height: (b.bottom - a.top) / view.z,
     };
@@ -337,6 +406,17 @@ export function Canvas(p: Props) {
     if (d.moved) {
       suppressClick.current = true;
       setTimeout(() => (suppressClick.current = false), 0);
+    }
+    if (d.mode === "pin") {
+      finishPinDrag(d.id!, d.moved ? dragging : null);
+      setDragging(null);
+      return;
+    }
+    // Comment tool: a click (not a drag) anywhere on the map starts a comment there.
+    if (d.mode === "pan" && !d.moved && p.tool === "comment" && p.pins && viewport.current) {
+      const pt = toContent(e.clientX, e.clientY, viewport.current.getBoundingClientRect());
+      p.pins.place(pinTargetAt(pt), { x: e.clientX + 12, y: e.clientY - 12 });
+      return;
     }
     if (d.mode === "item" && d.moved && dragging) commitDrag(dragging);
     setDragging(null);
@@ -521,8 +601,9 @@ export function Canvas(p: Props) {
     if (looseCol) cursor += CARD_W + COL_GAP;
     const racks: Frame[] = design.racks.map((r) => {
       const pos = L[r.id] ?? { x: cursor, y: MARGIN };
-      if (!L[r.id]) cursor += RACK_W + COL_GAP;
-      return { id: r.id, x: pos.x, y: pos.y, w: RACK_W, h: heights[r.id] ?? 400 };
+      const w = rackWidth(L[r.id]?.w ?? RACK_W);
+      if (!L[r.id]) cursor += w + COL_GAP;
+      return { id: r.id, x: pos.x, y: pos.y, w, h: heights[r.id] ?? 400 };
     });
     const looseFrames = loose.map((o) => ({ id: o.id, x: free[o.id]!.x, y: free[o.id]!.y, w: CARD_W, h: heights[o.id] ?? 120 }));
     // Things can be dragged above or left of the start; shift the drawing so nothing is cut off.
@@ -577,23 +658,55 @@ export function Canvas(p: Props) {
     return { homeId, target, abs };
   })();
 
-  function commitDrag(d: { kind: string; id: string; dx: number; dy: number }) {
-    if (d.kind === "rackdev") {
-      if (rackDrop?.valid && rackDrop.objectId === d.id) p.moveRackDevice?.(d.id, rackDrop.rackId, rackDrop.topU);
-      return;
-    }
-    const round = (pt: Point) => ({ x: Math.round(pt.x), y: Math.round(pt.y) });
+  const round = (pt: Point) => ({ x: Math.round(pt.x), y: Math.round(pt.y) });
+  // Canvas position (as drawn) -> stored position.
+  const store = (pt: Point) => round({ x: pt.x - layout.origin.x, y: pt.y - layout.origin.y });
+  // Pin everything that's auto-placed, so the auto layout doesn't reshuffle around a change.
+  function autoPins() {
     const L = design.layout ?? {};
-    // Canvas position (as drawn) -> stored position.
-    const store = (pt: Point) => round({ x: pt.x - layout.origin.x, y: pt.y - layout.origin.y });
-    // Pin everything that's auto-placed, so the auto layout doesn't reshuffle around the change.
     const pins: Record<string, LayoutBox> = {};
     for (const f of [...layout.frames, ...layout.racks]) if (!L[f.id]) pins[f.id] = store(f);
     for (const [id, pt] of Object.entries(layout.cards)) if (!L[id]) pins[id] = pt;
     for (const [id, pt] of Object.entries(layout.free)) if (!L[id]) pins[id] = store(pt);
+    return pins;
+  }
+
+  function nudge(sel: NonNullable<Selection>, dx: number, dy: number) {
+    if (readOnly || sel.kind === "connection") return;
+    const L = design.layout ?? {};
+    if (sel.kind === "area" || sel.kind === "rack") {
+      const f = [...layout.frames, ...layout.racks].find((x) => x.id === sel.id);
+      if (f) p.onLayout({ ...autoPins(), [sel.id]: { ...L[sel.id], ...store({ x: f.x + dx, y: f.y + dy }) } });
+      return;
+    }
+    const o = design.objects.find((x) => x.id === sel.id);
+    if (!o) return;
+    if (o.placement.kind === "rack") {
+      // Up/down a unit at a time; it stays put when the next unit is taken.
+      if (dy) p.moveRackDevice?.(o.id, o.placement.rackId, o.placement.startU + heightOf(o) - 1 - Math.sign(dy));
+      return;
+    }
+    const card = layout.cards[o.id];
+    const free = layout.free[o.id];
+    if (card) p.onLayout({ ...autoPins(), [o.id]: round({ x: Math.max(PAD, card.x + dx), y: Math.max(HEAD, card.y + dy) }) });
+    else if (free) p.onLayout({ ...autoPins(), [o.id]: store({ x: free.x + dx, y: free.y + dy }) });
+  }
+
+  function commitDrag(d: { kind: string; id: string; dx: number; dy: number }) {
+    if (d.kind === "rackdev") {
+      if (rackDrop?.valid && rackDrop.objectId === d.id) p.moveRackDevice?.(d.id, rackDrop.rackId, rackDrop.topU, rackDrop.bay);
+      return;
+    }
+    const L = design.layout ?? {};
+    const pins = autoPins();
     if (d.kind === "area" || d.kind === "rack") {
       const f = [...layout.frames, ...layout.racks].find((x) => x.id === d.id);
       if (f) p.onLayout({ ...pins, [d.id]: { ...L[d.id], ...store({ x: f.x + d.dx, y: f.y + d.dy }) } });
+      return;
+    }
+    if (d.kind === "rackw") {
+      const f = layout.racks.find((x) => x.id === d.id);
+      if (f) p.onLayout({ ...pins, [d.id]: { ...store(f), w: rackWidth(f.w + d.dx) } });
       return;
     }
     if (d.kind === "resize") {
@@ -613,13 +726,67 @@ export function Canvas(p: Props) {
   const connected = useMemo(() => new Set(design.connections.flatMap((c) => [key(c.from), key(c.to)])), [design.connections]);
   const commentCount = useMemo(() => {
     const m = new Map<string, number>();
-    for (const c of design.comments) if (!c.resolved && c.target.kind === "object") m.set(c.target.objectId, (m.get(c.target.objectId) ?? 0) + 1);
+    for (const c of design.comments) if (!c.resolved && !c.parentId && c.target.kind === "object") m.set(c.target.objectId, (m.get(c.target.objectId) ?? 0) + 1);
     return m;
   }, [design.comments]);
 
+  // Comment pins: drawn at their spot (on top of an area, they move with it), constant size on screen.
+  const pinThreads = useMemo(() => (p.pins && !snapshot ? commentThreads(p.pins.comments).filter((t) => isPin(t.root)) : []), [p.pins, snapshot]);
+  function pinAt(t: { position: Point; areaId?: string }): Point {
+    const f = t.areaId ? layout.frames.find((x) => x.id === t.areaId) : undefined;
+    if (f) {
+      const pos = shift("area", f.id, f);
+      return { x: pos.x + t.position.x, y: pos.y + t.position.y };
+    }
+    return { x: t.position.x + layout.origin.x, y: t.position.y + layout.origin.y };
+  }
+  /** A spot on the map (as drawn) -> a pin target; inside an area (the smallest, if they overlap), relative to it. */
+  function pinTargetAt(pt: Point): PinTarget {
+    const f = layout.frames
+      .filter((x) => pt.x >= x.x && pt.x <= x.x + x.w && pt.y >= x.y && pt.y <= x.y + x.h)
+      .sort((a, b) => a.w * a.h - b.w * b.h)[0];
+    return f ? { kind: "canvas", pinned: true, position: round({ x: pt.x - f.x, y: pt.y - f.y }), areaId: f.id } : { kind: "canvas", pinned: true, position: store(pt) };
+  }
+  function startPinDrag(id: string, e: RMouseEvent) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    drag.current = { mode: "pin", kind: "pin", id, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+  }
+  function finishPinDrag(id: string, moved: { kind: string; id: string; dx: number; dy: number } | null) {
+    const t = pinThreads.find((x) => x.root.id === id)?.root.target;
+    if (!p.pins || !t || t.kind !== "canvas") return;
+    if (moved?.kind === "pin" && moved.id === id) {
+      const from = pinAt(t);
+      p.pins.move(id, pinTargetAt({ x: from.x + moved.dx, y: from.y + moved.dy }));
+      return;
+    }
+    const el = content.current?.querySelector<HTMLElement>(`[data-pin="${CSS.escape(id)}"]`);
+    const r = el?.getBoundingClientRect();
+    p.pins.open(id, r ? { x: r.right + 8, y: r.top } : { x: window.innerWidth / 2, y: window.innerHeight / 3 });
+  }
+  function revealPin(id: string): Anchor | null {
+    const t = pinThreads.find((x) => x.root.id === id)?.root.target;
+    const v = viewport.current;
+    if (!t || t.kind !== "canvas" || !v) return null;
+    const pt = pinAt(t);
+    let { x, y } = view;
+    const sx = x + pt.x * view.z;
+    const sy = y + pt.y * view.z;
+    const m = gap.xl * 2;
+    if (sx < m || sx > v.clientWidth - m - sizes["popover-md"] || sy < m || sy > v.clientHeight - 60 - m) {
+      x = v.clientWidth / 3 - pt.x * view.z;
+      y = v.clientHeight / 3 - pt.y * view.z;
+      setView({ ...view, x, y });
+    }
+    const r = v.getBoundingClientRect();
+    return { x: r.left + x + pt.x * view.z + 24, y: r.top + y + pt.y * view.z - 32 };
+  }
+  const pinScale = { transform: `scale(${1 / view.z}) translateY(-100%)` };
+
   const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
   const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
-  const cardProps = { design, lookup, connected, selection, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop, wire: wireProps };
+  const cardProps = { design, lookup, connected, selection, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -685,7 +852,7 @@ export function Canvas(p: Props) {
           return (
             <div
               key={a.id}
-              className={`area ${sel ? "sel" : ""} ${drop ? "drop" : ""}`}
+              className={`area ${sel ? "sel" : ""} ${p.hoverId === a.id && !sel ? "hover" : ""} ${drop ? "drop" : ""}`}
               data-id={a.id}
               data-hit
               data-drag={`area|${a.id}`}
@@ -727,11 +894,37 @@ export function Canvas(p: Props) {
         ))}
         {design.racks.map((r) => {
           const f = layout.racks.find((x) => x.id === r.id)!;
-          return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} {...cardProps} />;
+          const w = dragging?.kind === "rackw" && dragging.id === r.id ? rackWidth(f.w + dragging.dx) : f.w;
+          return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} width={w} {...cardProps} />;
         })}
         <Cables design={design} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
         {wire && points[key(wire.from)] && (
           <DraftCable from={points[key(wire.from)]!} to={wire.hover ? points[wire.hover] : undefined} free={toContent(wire.client.x, wire.client.y, wire.rect)} size={size} />
+        )}
+        {pinThreads.map(({ root, replies }) => {
+          const open = p.pins!.openId === root.id;
+          if (root.resolved && !open && !p.pins!.showResolved) return null;
+          const t = root.target as PinTarget;
+          const pos = shift("pin", root.id, pinAt(t));
+          return (
+            <button
+              key={root.id}
+              className={`pin${open ? " open" : ""}${dragging?.kind === "pin" && dragging.id === root.id ? " lifted" : ""}`}
+              data-pin={root.id}
+              data-hit
+              style={{ left: pos.x, top: pos.y, ...pinScale }}
+              title={`${root.author}: ${root.text}${replies.length ? ` (${replies.length} ${replies.length === 1 ? "reply" : "replies"})` : ""}`}
+              onMouseDown={(e) => startPinDrag(root.id, e)}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <PinBubble name={root.author} resolved={root.resolved} active={open} count={replies.length} />
+            </button>
+          );
+        })}
+        {p.pins?.draft && (
+          <span className="pin draft" style={{ left: pinAt(p.pins.draft).x, top: pinAt(p.pins.draft).y, ...pinScale }}>
+            <PinBubble name="+" active />
+          </span>
         )}
         {!snapshot &&
           p.peers?.map(
@@ -761,6 +954,7 @@ export function Canvas(p: Props) {
 
 interface CardProps {
   design: RoomDesign;
+  hoverId: string | null;
   lookup: (id: string) => Product | undefined;
   connected: Set<string>;
   selection: Selection;
@@ -797,6 +991,8 @@ interface RackDrop {
   objectId: string;
   rackId: string;
   topU: number;
+  /** The half of a split unit it would land in. */
+  bay?: RackBay;
   valid: boolean;
   /** Where the landing span sits in the rack's slot column (unscaled px). */
   top: number;
@@ -892,7 +1088,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
   const comments = c.commentCount.get(object.id) ?? 0;
   return (
     <div
-      className={`card ${sel ? "sel" : ""} ${c.issueIds.has(object.id) && !sel ? "issue" : ""} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
+      className={`card ${sel ? "sel" : ""} ${c.hoverId === object.id && !sel ? "hover" : ""} ${c.issueIds.has(object.id) && !sel ? "issue" : ""} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
       data-id={object.id}
       data-card={object.id}
       data-drag={`card|${object.id}`}
@@ -985,8 +1181,11 @@ function PortMatrix() {
   );
 }
 
-/** Port counts of a collapsed rack slot: IN count left, OUT count right (Figma "Ports chip"). */
-function RackPortsChip({ object, c }: { object: DeviceObject; c: CardProps }) {
+/**
+ * Port counts of a collapsed rack slot: IN count left, OUT count right (Figma
+ * "Ports chip"). `compact`: counts only, for a half-width slot (Figma Width=Half).
+ */
+function RackPortsChip({ object, c, compact }: { object: DeviceObject; c: CardProps; compact?: boolean }) {
   const k = (p: Port) => key({ objectId: object.id, portId: p.id });
   const ins = object.ports.filter((p) => p.direction !== "out");
   const outs = object.ports.filter((p) => p.direction === "out");
@@ -1005,11 +1204,11 @@ function RackPortsChip({ object, c }: { object: DeviceObject; c: CardProps }) {
     <div className="rack-ports">
       <span className="grp">
         <span className={`dot ${anyIn ? "on" : ""} ${chipState(ins)}`} data-ports={ins.map(k).join("|") || undefined} data-target={fits(ins).join("|") || undefined} data-side="l" />
-        IN · {ins.length}
+        {compact ? ins.length : `IN · ${ins.length}`}
       </span>
       <PortMatrix />
       <span className="grp out">
-        {outs.length} · OUT
+        {compact ? outs.length : `${outs.length} · OUT`}
         <span className={`dot ${anyOut ? "on" : ""} ${chipState(outs)}`} data-ports={outs.map(k).join("|") || undefined} data-target={fits(outs).join("|") || undefined} data-side="r" />
       </span>
     </div>
@@ -1064,79 +1263,176 @@ function RackBand({ top, count }: { top: number; count: number }) {
   );
 }
 
-function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
+/** A device mounted in a rack: full width, or half width in one bay of a split unit (Figma Rack Slot, Width=Half). */
+function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: CardProps }) {
+  const prod = obj.productId ? c.lookup(obj.productId) : undefined;
+  const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
+  const lifted = c.rackDrag?.id === obj.id;
+  return (
+    <div
+      className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${c.hoverId === obj.id && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""}`}
+      data-id={obj.id}
+      data-drag={`rackdev|${obj.id}`}
+      style={lifted ? { transform: `translateY(${c.rackDrag!.dy}px)` } : undefined}
+      data-hit
+      onClick={(e) => {
+        e.stopPropagation();
+        c.actions.select({ kind: "object", id: obj.id });
+      }}
+    >
+      <div className="name">
+        <span className="ellipsis">{obj.name}</span>
+        {!half && <span className="ref">{obj.ref}</span>}
+        {!half && (
+          <button
+            className="toggle"
+            data-hit
+            title={devSel ? "Collapse" : "Show all ports"}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => (e.stopPropagation(), c.actions.select(devSel ? null : { kind: "object", id: obj.id }))}
+          >
+            <Icon name={devSel ? "collapse" : "expand"} size="xs" />
+          </button>
+        )}
+      </div>
+      {prod ? (
+        <div className="model ellipsis">
+          {prod.brand} {prod.model}
+        </div>
+      ) : c.readOnly ? (
+        <div className="model faint ellipsis">No product yet</div>
+      ) : (
+        <div className="product">
+          <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
+            <Icon name="plus" size="xs" />
+            Add product
+          </button>
+        </div>
+      )}
+      {devSel ? (
+        <>
+          <div className="rack-divider" />
+          <PortColumns object={obj} c={c} />
+        </>
+      ) : (
+        <RackPortsChip object={obj} c={c} compact={half} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * A run of split units: the U band, then a left and a right bay. Each bay
+ * holds half-width devices or empty halves that take a new one; a unit whose
+ * halves are both empty can be joined back into one.
+ */
+function SplitUnits({ rack, slots, c }: { rack: Rack; slots: RackSlot[]; c: CardProps }) {
+  const top = slots[0]!.u;
+  const cells: ReactNode[] = [];
+  for (const bay of ["left", "right"] as const) {
+    const column = bay === "left" ? 2 : 3;
+    for (let i = 0; i < slots.length; ) {
+      const id = slots[i]![bay];
+      const u = top - i;
+      if (id) {
+        let span = 1;
+        while (i + span < slots.length && slots[i + span]![bay] === id) span++;
+        const obj = c.design.objects.find((o) => o.id === id)!;
+        cells.push(
+          <div key={`${bay}${u}`} className={`bay ${bay}`} style={{ gridRow: `${i + 1} / span ${span}`, gridColumn: column }}>
+            <RackDevCard obj={obj} half c={c} />
+          </div>,
+        );
+        i += span;
+        continue;
+      }
+      cells.push(
+        <div key={`${bay}${u}`} className={`bay ${bay}`} style={{ gridRow: i + 1, gridColumn: column }}>
+          {c.readOnly ? (
+            <span className="bay-empty" />
+          ) : (
+            <button
+              className="bay-empty"
+              data-bay-add={`${u}${bay[0]}`}
+              data-hit
+              aria-label={`Add a device in the ${bay} half of U${u}`}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, u, at(e), bay))}
+            >
+              <Icon name="plus" size="3xs" />
+            </button>
+          )}
+        </div>,
+      );
+      i++;
+    }
+  }
+  return (
+    <div className="rack-row split">
+      {slots.map((s, i) => (
+        <span key={s.u} className="rack-u" data-rack-u={s.u} style={{ gridRow: i + 1 }}>
+          {s.u}
+        </span>
+      ))}
+      <i className="split-bg" style={{ gridRow: `1 / span ${slots.length}` }} />
+      {cells}
+      {!c.readOnly &&
+        c.actions.mergeRackUnit &&
+        slots.map((s, i) =>
+          s.left || s.right ? null : (
+            <button
+              key={`join${s.u}`}
+              className="u-join"
+              data-u-join={s.u}
+              data-hit
+              aria-label={`Join the halves of U${s.u}`}
+              style={{ gridRow: i + 1 }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => (e.stopPropagation(), c.actions.mergeRackUnit!(rack.id, s.u))}
+            >
+              <Icon name="join" size="3xs" />
+              Join
+            </button>
+          ),
+        )}
+    </div>
+  );
+}
+
+function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: number } & CardProps) {
   const usage = rackUsage(c.design, rack.id, c.lookup);
   const runs = freeRuns(c.design, rack.id, c.lookup);
   const product = rack.productId ? c.lookup(rack.productId) : undefined;
   const sel = c.selection?.kind === "rack" && c.selection.id === rack.id;
+  const slotAt = (u: number) => usage.slots[rack.sizeU - u]!;
   const rows: ReactNode[] = [];
   // Capacity track, bottom U on the left: one segment per free U, one per device (as wide as its Us).
   const track: { u: number; size: number; free: boolean }[] = [];
   let u = rack.sizeU;
   while (u >= 1) {
-    const slot = usage.slots.find((s) => s.u === u)!;
+    const slot = slotAt(u);
     if (slot.objectId) {
       const obj = c.design.objects.find((o) => o.id === slot.objectId)!;
       const prod = obj.productId ? c.lookup(obj.productId) : undefined;
-      const h = Math.min(prod?.rackUnits ?? 1, u);
-      const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
-      const lifted = c.rackDrag?.id === obj.id;
+      let h = Math.min(prod?.rackUnits ?? 1, u);
+      // A full-width device stops where the units below it stop holding it (another device, or a split unit).
+      for (let k = 1; k < h; k++) if (slotAt(u - k).objectId !== obj.id) h = k;
       track.push({ u, size: h, free: false });
       rows.push(
         <div key={u} className="rack-row" style={{ minHeight: U * h }}>
           <RackBand top={u} count={h} />
           <div className="rack-slot">
-            <div
-              className={`rack-dev ${devSel ? "sel" : ""} ${lifted ? "lifted" : ""}`}
-              data-id={obj.id}
-              data-drag={`rackdev|${obj.id}`}
-              style={lifted ? { transform: `translateY(${c.rackDrag!.dy}px)` } : undefined}
-              data-hit
-              onClick={(e) => {
-                e.stopPropagation();
-                c.actions.select({ kind: "object", id: obj.id });
-              }}
-            >
-              <div className="name">
-                <span className="ellipsis">{obj.name}</span>
-                <span className="ref">{obj.ref}</span>
-                <button
-                  className="toggle"
-                  data-hit
-                  title={devSel ? "Collapse" : "Show all ports"}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => (e.stopPropagation(), c.actions.select(devSel ? null : { kind: "object", id: obj.id }))}
-                >
-                  <Icon name={devSel ? "collapse" : "expand"} size="xs" />
-                </button>
-              </div>
-              {prod ? (
-                <div className="model ellipsis">
-                  {prod.brand} {prod.model}
-                </div>
-              ) : c.readOnly ? (
-                <div className="model faint">No product yet</div>
-              ) : (
-                <div className="product">
-                  <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
-                    <Icon name="plus" size="xs" />
-                    Add product
-                  </button>
-                </div>
-              )}
-              {devSel ? (
-                <>
-                  <div className="rack-divider" />
-                  <PortColumns object={obj} c={c} />
-                </>
-              ) : (
-                <RackPortsChip object={obj} c={c} />
-              )}
-            </div>
+            <RackDevCard obj={obj} c={c} />
           </div>
         </div>,
       );
       u -= h;
+    } else if (slot.split) {
+      const block: RackSlot[] = [];
+      for (let k = u; k >= 1 && slotAt(k).split && !slotAt(k).objectId; k--) block.push(slotAt(k));
+      for (const s of block) track.push({ u: s.u, size: 1, free: !s.left && !s.right });
+      rows.push(<SplitUnits key={u} rack={rack} slots={block} c={c} />);
+      u -= block.length;
     } else {
       const run = runs.find((r) => r.topU === u);
       const size = run?.size ?? 1;
@@ -1150,7 +1446,7 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
               <i key={i} className="u-line" style={{ top: U * (i + 1) }} />
             ))}
             {!c.readOnly &&
-              Array.from({ length: size }, (_, i) => (
+              Array.from({ length: size }, (_, i) => [
                 <button
                   key={`add${i}`}
                   className="u-add"
@@ -1164,8 +1460,25 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
                   <span className="hint">
                     <Icon name="plus" size="3xs" />U{top - i}
                   </span>
-                </button>
-              ))}
+                </button>,
+                c.actions.splitRackUnit && (
+                  <button
+                    key={`split${i}`}
+                    className="u-split"
+                    data-u-split={top - i}
+                    data-hit
+                    aria-label={`Split U${top - i} into two halves`}
+                    style={{ top: U * i, height: U }}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => (e.stopPropagation(), c.actions.splitRackUnit!(rack.id, top - i))}
+                  >
+                    <span className="pill">
+                      <Icon name="split" size="3xs" />
+                      Split
+                    </span>
+                  </button>
+                ),
+              ])}
             {c.readOnly ? (
               <span className="free-chip static">{size}U free</span>
             ) : (
@@ -1181,8 +1494,16 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
       u -= size;
     }
   }
+  const drop = c.rackDrop?.rackId === rack.id ? c.rackDrop : null;
   return (
-    <div className={`rack ${sel ? "sel" : ""}`} data-id={rack.id} data-card={rack.id} style={{ left: pos.x, top: pos.y }} data-hit onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}>
+    <div
+      className={`rack ${sel ? "sel" : ""} ${c.hoverId === rack.id && !sel ? "hover" : ""}`}
+      data-id={rack.id}
+      data-card={rack.id}
+      style={{ left: pos.x, top: pos.y, width }}
+      data-hit
+      onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}
+    >
       <div className="rack-head" data-drag={`rack|${rack.id}`} title="Drag to move this rack">
         <div className="rack-title">
           <Icon name="rack" size="sm" />
@@ -1207,11 +1528,10 @@ function RackView({ rack, pos, ...c }: { rack: Rack; pos: Point } & CardProps) {
       <div className="rack-body">
         <div className="rack-slots">
           {rows}
-          {c.rackDrop?.rackId === rack.id && (
-            <div className={`rack-drop ${c.rackDrop.valid ? "" : "bad"}`} style={{ top: c.rackDrop.top, height: c.rackDrop.height }} />
-          )}
+          {drop && <div className={`rack-drop ${drop.bay ?? ""} ${drop.valid ? "" : "bad"}`} style={{ top: drop.top, height: drop.height }} />}
         </div>
       </div>
+      {!c.readOnly && <span className="rack-wgrip" data-drag={`rackw|${rack.id}`} aria-label="Drag to change the rack's width" />}
     </div>
   );
 }
