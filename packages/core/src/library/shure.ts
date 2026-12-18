@@ -36,5 +36,9 @@ export const SHURE: BrandLibrary = {
       ports: [...ports(4, "Line OUT", "analog_audio", "out"), DANTE_POE], source: "https://pubs.shure.com/view/guide/ANI4OUT/en-US.pdf" },
     { model: "ANI4OUT-BLOCK", name: "4-channel Dante to analog interface, block", category: "dsp", price: 800, powerW: 10,
       ports: [...ports(4, "Line OUT", "analog_audio", "out"), DANTE_POE], source: "https://pubs.shure.com/view/guide/ANI4OUT/en-US.pdf" },
+    { model: "SLXD4", name: "SLX-D digital wireless receiver, single channel", category: "microphone", price: 600,
+      ports: [...ports(2, "Antenna (BNC)", "other", "in"), port("XLR OUT", "analog_audio", "out"), port('1/4" OUT', "analog_audio", "out"),
+        port("Ethernet", "ethernet", "bidirectional"), port("Power 15 V DC", "power", "in")],
+      source: "https://pubs.shure.com/view/guide/SLXD/en-US.pdf" },
   ],
 };
