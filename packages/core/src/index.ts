@@ -8,3 +8,4 @@ export * from "./geometry";
 export * from "./mapping";
 export * from "./password";
 export * from "./generic";
+export * from "./library";

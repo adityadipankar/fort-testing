@@ -275,8 +275,15 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           />
         </Field>
         {product && (
-          <Field label="Line total">
+          <Field label={product.priceBasis === "estimate" ? "Line total (estimate)" : "Line total"}>
             <span className="mono">{formatMoney({ ...product.unitPrice, amount: product.unitPrice.amount * o.bomQuantity })}</span>
+          </Field>
+        )}
+        {product?.source && (
+          <Field label="Specs">
+            <a className="spec-source" href={product.source.url} target="_blank" rel="noreferrer noopener">
+              Manufacturer page, checked {product.source.checked}
+            </a>
           </Field>
         )}
       </div>

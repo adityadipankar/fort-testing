@@ -104,6 +104,17 @@ export type Money = z.infer<typeof Money>;
 export const PriceUnit = z.enum(["each", "meter"]);
 export type PriceUnit = z.infer<typeof PriceUnit>;
 
+/** Where a catalog price comes from: our rough budget estimate, a published list price, or a quote. */
+export const PriceBasis = z.enum(["estimate", "list", "quote"]);
+export type PriceBasis = z.infer<typeof PriceBasis>;
+
+/** Where a product's facts were checked: the manufacturer's own page or document, and when. */
+export const ProductSource = z.object({
+  url: z.string().url(),
+  checked: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), // YYYY-MM-DD
+});
+export type ProductSource = z.infer<typeof ProductSource>;
+
 export const Product = z.object({
   id: Id,
   sku: z.string().min(1),
@@ -121,6 +132,10 @@ export const Product = z.object({
   capacityU: z.number().int().positive().optional(),
   /** For cables: the signal the cable carries. */
   cableSignal: SignalType.optional(),
+  priceBasis: PriceBasis.optional(),
+  /** Maximum power draw in watts, where the manufacturer states it. */
+  powerW: z.number().positive().optional(),
+  source: ProductSource.optional(),
 });
 export type Product = z.infer<typeof Product>;
 export type ProductInput = z.input<typeof Product>;
