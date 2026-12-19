@@ -3,7 +3,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, PixelRatio, StyleSheet, useWindowDimensions } from "react-native";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Circle, G, Path } from "react-native-svg";
 import { motion, opacity, size, space } from "../theme";
 import { MARK_PATH } from "./Brand";
 import { SURVEY_WORDMARK } from "./wordmark";
@@ -26,20 +26,24 @@ const WORD_H = (WORD_W * WH) / WW;
 const WORD_GAP = space[7];
 
 /**
- * The R drawn from the grid: dots fill the screen one R-stem apart, a line runs
- * from dot to dot around the R's outline, the R fills in from it, the grid goes,
- * and the name appears. Every beat is a step of the motion ramp.
+ * The R built on a grid, like a drawing: the dots come in row by row from the
+ * top, each row flashing a little before it settles; four faint guide lines are
+ * ruled one after another along the R's stem and bar (two down, two across);
+ * the R is traced along them and filled in; the guides go, then the dots, and
+ * the name appears. Every beat is a step of the motion ramp.
  */
 const BEAT = {
-  grid: [0, motion.spin],
-  trace: [motion.slow, motion.slow + motion.draw],
-  fill: [motion.slow + motion.draw, motion.slow + motion.draw + motion.spin],
-  gridOut: [motion.slow + motion.draw + motion.slow, motion.slow + motion.draw + motion.slow + motion.spin],
-  word: [motion.slow + motion.draw + motion.spin, motion.slow + motion.draw + motion.spin * 2],
+  rows: [0, motion.spin],
+  guides: [motion.spin - motion.normal, motion.spin + motion.normal * 2],
+  trace: [motion.spin + motion.slow * 2 + motion.normal, motion.spin + motion.slow * 2 + motion.normal + motion.draw],
+  guidesOut: [motion.spin + motion.slow * 2 + motion.normal + motion.draw, motion.spin + motion.slow * 3 + motion.normal + motion.draw],
+  fill: [motion.spin + motion.slow * 2 + motion.normal + motion.draw, motion.spin * 2 + motion.slow * 2 + motion.normal + motion.draw],
+  gridOut: [motion.spin + motion.slow * 3 + motion.normal + motion.draw, motion.spin * 2 + motion.slow * 3 + motion.normal + motion.draw],
+  word: [motion.spin * 2 + motion.slow * 2 + motion.normal + motion.draw, motion.spin * 3 + motion.slow * 2 + motion.normal + motion.draw],
 } as const;
 const TOTAL = BEAT.word[1];
-/** The mark and wordmark stay a moment before the first screen fades in (about 4 s in all). */
-const HOLD = motion.spin;
+/** The mark and wordmark stay a moment before the first screen fades in (about 4.5 s in all). */
+const HOLD = motion.slow;
 /** If the app is still loading this long after, a small loader appears, so fast launches never see one. */
 const LOADER_AFTER_MS = TOTAL + HOLD + 600;
 
@@ -60,6 +64,7 @@ const OUTLINE = `M3 21 V12.2842 A${OUTER_R} ${OUTER_R} 0 0 1 12.2842 3 H21 V9.44
 const OUTLINE_LEN = 4 * (21 - 12.2842) + 2 * (9.44141 - 3) + (Math.PI / 2) * (OUTER_R + INNER_R);
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedG = Animated.createAnimatedComponent(G);
 
 /**
  * The launch screen. The native splash is plain green; the in-app one draws the
@@ -112,19 +117,31 @@ export function Splash({ ready }: { ready: boolean }) {
   // The mark's top-left, on a whole device pixel, and the grid measured from it, so the R sits on the dots exactly.
   const left = PixelRatio.roundToNearestPixel((width - MARK) / 2);
   const top = PixelRatio.roundToNearestPixel((height - MARK) / 2);
-  const dots = useMemo(() => {
-    const ox = left + EDGE * UNIT;
-    const oy = top + EDGE * UNIT;
-    const out: [number, number][] = [];
-    for (let x = ox - Math.ceil(ox / PITCH) * PITCH; x <= width; x += PITCH)
-      for (let y = oy - Math.ceil(oy / PITCH) * PITCH; y <= height; y += PITCH) out.push([x, y]);
+  const ox = left + EDGE * UNIT;
+  const oy = top + EDGE * UNIT;
+  // Rows of dots, top to bottom, on the grid that runs along the R's stem and bar edges.
+  const rows = useMemo(() => {
+    const xs: number[] = [];
+    for (let x = ox - Math.ceil(ox / PITCH) * PITCH; x <= width; x += PITCH) xs.push(x);
+    const out: { y: number; xs: number[] }[] = [];
+    for (let y = oy - Math.ceil(oy / PITCH) * PITCH; y <= height; y += PITCH) out.push({ y, xs });
     return out;
-  }, [width, height, left, top]);
-  const gridOpacity = t.interpolate({
-    inputRange: [BEAT.grid[0], BEAT.grid[1], BEAT.gridOut[0], BEAT.gridOut[1]],
-    outputRange: [0, opacity.muted, opacity.muted, 0],
-    extrapolate: "clamp",
-  });
+  }, [width, height, ox, oy]);
+  /** Each row comes in a little after the one above, brightens, then settles. */
+  const rowOpacity = (i: number) => {
+    const s0 = BEAT.rows[0] + ((BEAT.rows[1] - BEAT.rows[0]) * i) / Math.max(1, rows.length - 1);
+    return t.interpolate({ inputRange: [s0, s0 + motion.normal, s0 + motion.normal + motion.slow], outputRange: [0, 1, opacity.muted], extrapolate: "clamp" });
+  };
+  // The four guides: down the stem's two edges, then across the bar's two edges, one after another.
+  const guides = [
+    { d: `M${ox} 0 V${height}`, len: height },
+    { d: `M${ox + PITCH} 0 V${height}`, len: height },
+    { d: `M0 ${oy} H${width}`, len: width },
+    { d: `M0 ${oy + PITCH} H${width}`, len: width },
+  ];
+  const guideStep = (BEAT.guides[1] - BEAT.guides[0]) / guides.length;
+  const guidesOpacity = t.interpolate({ inputRange: [BEAT.guidesOut[0], BEAT.guidesOut[1]], outputRange: [opacity.disabled, 0], extrapolate: "clamp" });
+  const gridOpacity = during(BEAT.gridOut, 1, 0);
 
   if (gone) return null;
   return (
@@ -136,12 +153,28 @@ export function Splash({ ready }: { ready: boolean }) {
     >
       <StatusBar style="light" />
 
-      {/* The grid, across the screen, one R-stem apart and lined up with the mark. */}
+      {/* The grid, across the screen, one R-stem apart and lined up with the mark, and the guides the R is drawn on. */}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: gridOpacity }]} pointerEvents="none">
         <Svg width={width} height={height}>
-          {dots.map(([x, y]) => (
-            <Circle key={`${x}-${y}`} cx={x} cy={y} r={size["status-dot"] / 4} fill={LINE} />
+          {rows.map((row, i) => (
+            <AnimatedG key={row.y} opacity={rowOpacity(i)}>
+              {row.xs.map((x) => (
+                <Circle key={x} cx={x} cy={row.y} r={size["status-dot"] / 4} fill={LINE} />
+              ))}
+            </AnimatedG>
           ))}
+          <AnimatedG opacity={guidesOpacity}>
+            {guides.map((g, i) => (
+              <AnimatedPath
+                key={g.d}
+                d={g.d}
+                stroke={LINE}
+                strokeWidth={StyleSheet.hairlineWidth * 2}
+                strokeDasharray={[g.len, g.len]}
+                strokeDashoffset={during([BEAT.guides[0] + guideStep * i, BEAT.guides[0] + guideStep * i + motion.slow + motion.normal], g.len, 0, Easing.inOut(Easing.cubic))}
+              />
+            ))}
+          </AnimatedG>
         </Svg>
       </Animated.View>
 
