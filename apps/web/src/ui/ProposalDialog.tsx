@@ -39,7 +39,7 @@ function defaultFlowmap(options: OptionSummary[]): OptionSummary | undefined {
  * Print an HTML document from a hidden frame, so the browser's print dialog
  * opens on it with "Save as PDF"; the document's title is the suggested file name.
  */
-function printHtml(html: string): Promise<void> {
+export function printHtml(html: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.className = "print-frame";

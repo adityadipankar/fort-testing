@@ -295,3 +295,44 @@ export interface TeamSettings {
 }
 
 export type { Product };
+
+// ------------------------------------------------- client approval links
+
+/** open: waiting for the client; superseded: the flowmap changed since; revoked: the team withdrew it. */
+export type ApprovalState = "open" | "approved" | "changes_requested" | "superseded" | "revoked";
+export type ApprovalDecision = "approved" | "changes_requested";
+
+/** A client approval link, as the team sees it. `token` is empty for people who can only view. */
+export interface ApprovalLink {
+  id: string;
+  token: string;
+  version: number;
+  state: ApprovalState;
+  clientName: string;
+  clientEmail: string;
+  createdByName: string;
+  createdAt: string;
+  decision: ApprovalDecision | null;
+  decidedName: string;
+  decidedEmail: string;
+  decidedAt: string | null;
+  comment: string;
+}
+
+/** The flowmap as it was when the link was made. */
+export interface ApprovalSnapshot {
+  team: { name: string };
+  preparedBy: string;
+  project: { name: string; client: string; site: string; description: string };
+  room: { name: string; code: string; description: string; sketchRev: number; survey: RoomDesign };
+  flowmap: { name: string; status: OptionStatus; version: number; design: RoomDesign };
+  catalog: Product[];
+}
+
+/** What a client sees at /review/<token>. */
+export interface ApprovalReview {
+  state: ApprovalState;
+  version: number;
+  snapshot: ApprovalSnapshot;
+  decision: { decision: ApprovalDecision; name: string; at: string; comment: string } | null;
+}

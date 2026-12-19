@@ -1221,6 +1221,47 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .labels-form { padding-bottom: var(--inset-md); }
 .pattern-error { color: var(--text-error); }
 
+/* Client review page (/review/<token>): a flowmap and BOM a client approves without an account. */
+.review-shell { height: 100%; display: grid; grid-template-rows: var(--size-topbar) 1fr; min-height: 0; background: var(--bg-surface); }
+.review-top { gap: var(--gap-sm); }
+.review-main { display: grid; grid-template-columns: 1fr var(--size-site-panel-w); min-height: 0; }
+.review-content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.review-title { display: flex; align-items: center; gap: var(--gap-md); flex-wrap: wrap; padding: var(--inset-lg) var(--inset-xl); border-bottom: 1px solid var(--border-default); }
+.review-title .grow { display: flex; flex-direction: column; gap: var(--gap-xs); min-width: 0; }
+.review-map { position: relative; flex: 1; min-height: 0; }
+.review-zoom { position: absolute; right: var(--inset-md); bottom: var(--inset-md); display: flex; gap: var(--gap-xs); padding: var(--inset-xs); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); z-index: var(--layer-raised); }
+.review-bom { flex: 1; padding-bottom: var(--inset-xl); }
+.review-bom table { margin-top: 0; }
+.review-total { display: flex; align-items: baseline; justify-content: flex-end; gap: var(--gap-sm); padding: var(--inset-md); }
+.review-side { border-left: 1px solid var(--border-default); background: var(--bg-surface-raised); overflow: auto; }
+.review-panel { display: flex; flex-direction: column; gap: var(--gap-md); padding: var(--inset-xl); }
+.review-panel p { margin: 0; }
+.review-panel .field { margin-bottom: 0; }
+.review-actions { display: flex; justify-content: flex-end; gap: var(--gap-sm); }
+.review-state { width: var(--size-tile-md); height: var(--size-tile-md); border-radius: var(--radius-full); }
+.review-state.approved { background: var(--bg-success-subtle); color: var(--text-success); }
+.review-state.changes { background: var(--bg-warning-subtle); color: var(--text-warning); }
+.review-state.closed { background: var(--bg-surface-subtle); color: var(--icon-muted); }
+.review-quote { margin: 0; padding: var(--inset-sm) var(--inset-md); border-left: 2px solid var(--border-default); color: var(--text-secondary); white-space: pre-wrap; }
+@media (max-width: 599px) {
+  .review-shell { height: auto; min-height: 100%; }
+  .review-main { grid-template-columns: 1fr; }
+  .review-top .text-caption { display: none; }
+  .review-title { padding: var(--inset-md) var(--inset-lg); }
+  .review-title .grow { flex-basis: 100%; }
+  .review-map { min-height: 60vh; }
+  .review-side { border-left: 0; border-top: 1px solid var(--border-default); }
+}
+
+/* Client approval dialog (flowmap top bar). */
+.approval-form { display: flex; flex-direction: column; gap: var(--gap-sm); }
+.approval-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-sm); }
+.approval-link { display: flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-row-lg); padding: var(--inset-xs) 0; }
+.approval-comment { color: var(--text-secondary); white-space: pre-wrap; }
+.approval-state { flex: none; padding: var(--inset-xs) var(--inset-sm); border-radius: var(--radius-full); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-semibold); background: var(--bg-surface-subtle); color: var(--text-secondary); }
+.approval-state.open { background: var(--bg-info-subtle); color: var(--text-info); }
+.approval-state.approved { background: var(--bg-success-subtle); color: var(--text-success); }
+.approval-state.changes_requested { background: var(--bg-warning-subtle); color: var(--text-warning); }
 /* Checks: flagged ports while the Checks panel is open, and the issue in focus (hovered or picked in the panel). */
 .canvas .dot.flag-warning { background: var(--icon-warning); box-shadow: 0 0 0 var(--ring-halo) var(--bg-warning-subtle); }
 .canvas .dot.flag-error { background: var(--icon-error); box-shadow: 0 0 0 var(--ring-halo) var(--bg-error-subtle); }

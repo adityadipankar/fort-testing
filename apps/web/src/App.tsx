@@ -14,6 +14,8 @@ import { setSession, useSession } from "./session";
 import { ToastHost } from "./ui/Toast";
 import { ShareHost } from "./ui/ShareDialog";
 import { ProposalHost } from "./ui/ProposalDialog";
+import { ReviewPage } from "./pages/ReviewPage";
+import { ApprovalHost } from "./ui/ApprovalDialog";
 
 export function App() {
   const { path } = useLocation();
@@ -29,6 +31,9 @@ export function App() {
   if (path === "/forgot") return <ForgotPage />;
   if (path === "/reset") return <ResetPage />;
   if (path === "/verify") return <VerifyPage />;
+  // A client approval link: no account needed, signed in or not.
+  const review = match("/review/:token", path);
+  if (review) return <ReviewPage token={review.token!} />;
   if (session === undefined) return <div className="empty">Loading…</div>;
   if (session === null) return <AuthPage />;
   // New accounts answer a few questions first (once; "Skip for now" counts).
@@ -41,6 +46,7 @@ export function App() {
       <Routes key={session.team.id} path={path} />
       <ShareHost />
       <ProposalHost />
+      <ApprovalHost />
       <ToastHost />
     </>
   );

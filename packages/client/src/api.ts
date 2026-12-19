@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ApprovalLink, ApprovalReview, ApprovalDecision } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -191,6 +191,17 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createOption: (roomId: string, option: { id?: string; name: string }) => call<Option>("POST", `/rooms/${roomId}/options`, option),
     setOptionStatus: (id: string, status: OptionStatus) => call<Option>("POST", `/options/${id}/status`, { status }),
     issues: (id: string) => call<Issue[]>("GET", `/options/${id}/issues`),
+    // Client approval links
+    approvalLinks: (optionId: string) => call<ApprovalLink[]>("GET", `/options/${encodeURIComponent(optionId)}/approval-links`),
+    /** send: email the link to clientEmail, with `message`. */
+    createApprovalLink: (optionId: string, input: { clientName?: string; clientEmail?: string; send?: boolean; message?: string }) =>
+      call<ApprovalLink & { sent: boolean }>("POST", `/options/${encodeURIComponent(optionId)}/approval-links`, input),
+    revokeApprovalLink: (optionId: string, linkId: string) =>
+      call<ApprovalLink>("DELETE", `/options/${encodeURIComponent(optionId)}/approval-links/${encodeURIComponent(linkId)}`),
+    /** Public: the review page of a link (no account). */
+    review: (token: string) => call<ApprovalReview>("GET", `/review/${encodeURIComponent(token)}`),
+    decide: (token: string, input: { decision: ApprovalDecision; name: string; email: string; comment?: string }) =>
+      call<ApprovalReview>("POST", `/review/${encodeURIComponent(token)}/decision`, input),
     bomCsv: (id: string) => call<string>("GET", `/options/${id}/bom?format=csv`, undefined, true),
   };
 }
