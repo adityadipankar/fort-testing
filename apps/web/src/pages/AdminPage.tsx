@@ -6,6 +6,7 @@ import { timeAgo } from "../editor/Comments";
 import { linkProps } from "../router";
 import { useSession } from "../session";
 import { AccountMenu } from "../ui/AccountMenu";
+import { BrandMark } from "../ui/Brand";
 import { downloadFile } from "../ui/download";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
@@ -179,7 +180,14 @@ const PAGE = 25;
 
 const METHOD_LABEL: Record<InsightUser["method"], string> = { password: "Email", google: "Google", both: "Email + Google" };
 
-export function AdminPage() {
+export type AdminSection = "overview" | "users";
+
+const SECTIONS: { section: AdminSection; label: string; path: string; icon: "chart" | "users" }[] = [
+  { section: "overview", label: "Overview", path: "/admin", icon: "chart" },
+  { section: "users", label: "Users", path: "/admin/users", icon: "users" },
+];
+
+export function AdminPage({ section }: { section: AdminSection }) {
   const session = useSession();
   const [days, setDays] = useState<InsightRange>(30);
   const [includeInternal, setIncludeInternal] = useState(false);
@@ -187,8 +195,6 @@ export function AdminPage() {
   const [error, setError] = useState("");
   const [notStaff, setNotStaff] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [query, setQuery] = useState("");
-  const [shown, setShown] = useState(PAGE);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -214,12 +220,6 @@ export function AdminPage() {
     }
   };
 
-  const signups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!data) return [];
-    return q ? data.signups.filter((u) => `${u.name} ${u.email} ${u.team?.name ?? ""}`.toLowerCase().includes(q)) : data.signups;
-  }, [data, query]);
-
   if (notStaff || (session && session.staff === false))
     return (
       <div className="page-narrow">
@@ -227,267 +227,314 @@ export function AdminPage() {
       </div>
     );
 
-  const t = data?.totals;
-  const p = data?.period;
-  const step = days === 365 ? 7 : 1;
-  const paying = data?.subscriptions.filter((s) => s.effective !== "free") ?? [];
-  const lapsed = data?.subscriptions.filter((s) => s.effective === "free") ?? [];
-  const risk = paying.filter((s) => s.status === "past_due" || s.cancelAt);
-
+  const current = SECTIONS.find((s) => s.section === section)!;
   return (
-    <div className="page-wide admin-page">
-      <div className="row page-narrow-head">
-        <a className="icon-btn" title="Back to the dashboard" {...linkProps("/")}>
-          <Icon name="back" />
-        </a>
-        <h1 className="grow text-h2">Admin</h1>
-        <AccountMenu />
-      </div>
-
-      <div className="row admin-filters">
-        <div className="seg" role="radiogroup" aria-label="Time range">
-          {RANGES.map((r) => (
-            <button key={r.days} role="radio" aria-checked={days === r.days} className={days === r.days ? "on" : ""} onClick={() => setDays(r.days)}>
-              {r.label}
-            </button>
+    <div className="home admin-page">
+      <aside className="side home-side">
+        <div className="side-brand">
+          <span className="brand-box" role="img" aria-label="RiggStudio" title="RiggStudio">
+            <BrandMark size={28} />
+          </span>
+          <span className="grow ellipsis w-semibold">Admin</span>
+          <AccountMenu />
+        </div>
+        <nav className="side-nav" aria-label="Admin">
+          {SECTIONS.map((s) => (
+            <a key={s.section} className={`nav-item ${section === s.section ? "on" : ""}`} aria-current={section === s.section ? "page" : undefined} {...linkProps(s.path)}>
+              <Icon name={s.icon} /> <span className="grow">{s.label}</span>
+              {s.section === "users" && data && <span className="faint">{data.totals.users.toLocaleString()}</span>}
+            </a>
           ))}
-        </div>
-        <label className="row admin-toggle" title="Staff and test accounts: the admin emails and INTERNAL_EMAILS on the server">
-          <input type="checkbox" checked={includeInternal} onChange={(e) => setIncludeInternal(e.target.checked)} />
-          Include internal accounts
-          {data && !includeInternal && data.internalHidden > 0 && <span className="chip">{data.internalHidden} hidden</span>}
-        </label>
-        <span className="grow" />
-        {data && <span className="faint text-caption">{loading ? "Updating…" : `Updated ${timeAgo(data.generatedAt)}`}</span>}
-        <button className="icon-btn" title="Refresh" onClick={() => void load()} disabled={loading}>
-          <Icon name="rotate" />
-        </button>
-        <button className="btn" onClick={() => void exportCsv()}>
-          <Icon name="download" /> Export accounts
-        </button>
-      </div>
-
-      {error && (
-        <div className="auth-error" role="alert">
-          <Icon name="alert" />
-          <span>{error}</span>
-        </div>
-      )}
-      {!data && !error && <div className="empty">Loading…</div>}
-
-      {data && t && p && (
-        <>
-          <div className="admin-stats">
-            <Stat label="Monthly revenue (est.)" value={usd(t.mrr)}>
-              <span className="faint">{usd(t.mrr * 12)} a year at list price</span>
-            </Stat>
-            <Stat label="Paying teams" value={t.payingTeams.toLocaleString()}>
-              <span className="faint">
-                {pct(t.payingTeams, t.teams)} of {t.teams.toLocaleString()} teams · {t.paidSeats} seats
-              </span>
-            </Stat>
-            <Stat label="Sign-ups" value={p.signups.toLocaleString()}>
-              <Delta now={p.signups} before={p.signupsPrev} days={days} />
-            </Stat>
-            <Stat label="New subscriptions" value={p.newSubscriptions.toLocaleString()}>
-              <Delta now={p.newSubscriptions} before={p.newSubscriptionsPrev} days={days} />
-            </Stat>
-            <Stat label="Active people" value={p.activeUsers.toLocaleString()}>
-              <span className="faint">
-                {t.activeUsers7.toLocaleString()} this week · {pct(p.activeUsers, t.users)} of accounts
-              </span>
-            </Stat>
-            <Stat label="Accounts" value={t.users.toLocaleString()}>
-              <span className="faint">
-                {pct(t.verified, t.users)} verified · {t.projects.toLocaleString()} projects
-              </span>
-            </Stat>
-          </div>
-
-          <div className="admin-grid">
-            <section className="card-block admin-span-2">
-              <h3>Sign-ups</h3>
-              <BarChart series={data.series} step={step} bars={[{ key: "signups", label: "Sign-ups", tone: "primary" }]} />
-            </section>
-            <section className="card-block">
-              <h3>Subscriptions</h3>
-              <BarChart
-                series={data.series}
-                step={step}
-                stacked
-                bars={[
-                  { key: "subscriptions", label: "Started", tone: "good" },
-                  { key: "cancellations", label: "Cancelled", tone: "bad" },
-                ]}
-              />
-            </section>
-          </div>
-
-          <div className="admin-grid">
-            <section className="card-block">
-              <h3>From sign-up to paying</h3>
-              <p className="text-caption">People who signed up in this range.</p>
-              <Funnel
-                steps={[
-                  { label: "Signed up", n: p.signups },
-                  { label: "Confirmed their email", n: p.signupsVerified },
-                  { label: "Finished onboarding", n: p.signupsOnboarded },
-                  { label: "On a paid team", n: data.signups.filter((u) => u.team && u.team.plan !== "free").length },
-                ]}
-              />
-            </section>
-            <section className="card-block">
-              <h3>Plans</h3>
-              <p className="text-caption">Paying teams now. Revenue is list price in USD, before tax and Paddle's fee.</p>
-              {data.plans.length ? (
-                <table className="admin-table compact">
-                  <thead>
-                    <tr>
-                      <th>Plan</th>
-                      <th className="num">Teams</th>
-                      <th className="num">Seats</th>
-                      <th className="num">MRR</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.plans.map((r) => (
-                      <tr key={`${r.plan}:${r.interval}`}>
-                        <td>
-                          {PLANS[r.plan].name} <span className="faint">{r.interval === "year" ? "yearly" : "monthly"}</span>
-                        </td>
-                        <td className="num">{r.teams}</td>
-                        <td className="num">{r.seats}</td>
-                        <td className="num">{usd(r.mrr)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <div className="empty compact">No paying teams yet.</div>
-              )}
-              {p.cancellations > 0 && (
-                <p className="text-caption mt-sm">
-                  {p.cancellations} cancelled in this range. <Delta now={p.cancellations} before={p.cancellationsPrev} days={days} invert />
-                </p>
-              )}
-            </section>
-            <section className="card-block">
-              <h3>Activity</h3>
-              <p className="text-caption">What people are doing in RiggStudio.</p>
-              <div className="admin-mini-stats">
-                <div>
-                  <div className="admin-legend-value">{p.projectsCreated.toLocaleString()}</div>
-                  <div className="faint text-caption">{p.projectsCreated === 1 ? "project" : "projects"} started</div>
-                  <Delta now={p.projectsCreated} before={p.projectsCreatedPrev} days={days} />
-                </div>
-                <div>
-                  <div className="admin-legend-value">{t.activeUsers30.toLocaleString()}</div>
-                  <div className="faint text-caption">active in the last 30 days</div>
-                </div>
-                <div>
-                  <div className="admin-legend-value">{pct(t.onboarded, t.users)}</div>
-                  <div className="faint text-caption">answered the sign-up questions</div>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <section className="card-block">
-            <h3>Who signs up</h3>
-            <p className="text-caption">Every account, from the questions after sign-up and how they signed in.</p>
-            <div className="admin-breakdowns">
-              <Breakdown title="Organisation" items={data.onboarding.organization} total={t.users} />
-              <Breakdown title="Team size" items={data.onboarding.teamSize} total={t.users} />
-              <Breakdown title="Wanted to try first" items={data.onboarding.explore} total={t.users} />
-              <Breakdown title="Signs in with" items={data.signupMethods} total={0} />
-            </div>
-          </section>
-
-          <section className="card-block">
-            <div className="row">
-              <h3 className="grow">
-                Paying teams <span className="chip">{paying.length}</span>
-              </h3>
-              {risk.length > 0 && <span className="chip warn">{risk.length} need attention</span>}
-            </div>
-            {paying.length ? (
-              <SubscriptionTable rows={paying} />
-            ) : (
-              <div className="empty compact">No paying teams yet. They'll show here as soon as someone upgrades.</div>
-            )}
-            {lapsed.length > 0 && (
-              <>
-                <h4 className="mt-md">Lapsed</h4>
-                <SubscriptionTable rows={lapsed} />
-              </>
-            )}
-          </section>
-
-          <section className="card-block">
-            <div className="row admin-table-head">
-              <h3 className="grow">
-                Sign-ups in the last {days === 365 ? "12 months" : `${days} days`} <span className="chip">{p.signups}</span>
-              </h3>
-              <div className="search admin-search">
-                <span className="search-icon">
-                  <Icon name="search" size="sm" />
-                </span>
-                <input className="input" placeholder="Search name, email or team" value={query} onChange={(e) => (setQuery(e.target.value), setShown(PAGE))} aria-label="Search sign-ups" />
-              </div>
-            </div>
-            {signups.length ? (
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Person</th>
-                      <th>Team</th>
-                      <th>Plan</th>
-                      <th>Organisation</th>
-                      <th>Signed in with</th>
-                      <th>Signed up</th>
-                      <th>Last seen</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {signups.slice(0, shown).map((u) => (
-                      <tr key={u.id}>
-                        <td>
-                          <div className="ellipsis">
-                            {u.name || u.email} {u.internal && <span className="chip">Internal</span>}
-                          </div>
-                          <div className="faint ellipsis text-caption">
-                            {u.email}
-                            {!u.verified && " · not confirmed"}
-                          </div>
-                        </td>
-                        <td>
-                          <div className="ellipsis">{u.team?.name ?? "–"}</div>
-                          {u.team && <div className="faint text-caption">{u.team.projects} projects</div>}
-                        </td>
-                        <td>{u.team ? <span className={`chip ${u.team.plan !== "free" ? "ok" : ""}`}>{PLANS[u.team.plan].name}</span> : "–"}</td>
-                        <td className="ellipsis">{orgLabel(data, u.organization) ?? <span className="faint">{u.onboarded ? "Skipped" : "Not yet"}</span>}</td>
-                        <td>{METHOD_LABEL[u.method]}</td>
-                        <td title={new Date(u.createdAt).toLocaleString()}>{fmtDay(u.createdAt)}</td>
-                        <td>{u.lastSeenAt ? timeAgo(u.lastSeenAt) : <span className="faint">–</span>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="empty compact">{query ? "No sign-ups match." : "No sign-ups in this range."}</div>
-            )}
-            {signups.length > shown && (
-              <button className="btn admin-more" onClick={() => setShown((n) => n + PAGE * 4)}>
-                Show more ({(signups.length - shown).toLocaleString()} left)
+        </nav>
+        <div className="grow" />
+        <a className="nav-item admin-back" {...linkProps("/")}>
+          <Icon name="back" /> <span className="grow">Back to RiggStudio</span>
+        </a>
+      </aside>
+      <main className="main">
+        <div className="admin-main">
+          <div className="main-head row admin-head">
+            <h1 className="text-h4 grow ellipsis">{current.label}</h1>
+            {data && <span className="faint text-caption">{loading ? "Updating…" : `Updated ${timeAgo(data.generatedAt)}`}</span>}
+            <button className="icon-btn" title="Refresh" onClick={() => void load()} disabled={loading}>
+              <Icon name="rotate" />
+            </button>
+            {section === "users" && (
+              <button className="btn" onClick={() => void exportCsv()}>
+                <Icon name="download" /> Export accounts
               </button>
             )}
-            {p.signups > data.signups.length && <p className="text-caption mt-sm">Showing the newest {data.signups.length}. Export accounts for everyone.</p>}
-          </section>
-        </>
-      )}
+          </div>
+
+          <div className="row admin-filters">
+            <div className="seg" role="radiogroup" aria-label="Time range">
+              {RANGES.map((r) => (
+                <button key={r.days} role="radio" aria-checked={days === r.days} className={days === r.days ? "on" : ""} onClick={() => setDays(r.days)}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            <label className="row admin-toggle" title="Staff and test accounts: the admin emails and INTERNAL_EMAILS on the server">
+              <input type="checkbox" checked={includeInternal} onChange={(e) => setIncludeInternal(e.target.checked)} />
+              Include internal accounts
+              {data && !includeInternal && data.internalHidden > 0 && <span className="chip">{data.internalHidden} hidden</span>}
+            </label>
+          </div>
+
+          {error && (
+            <div className="auth-error" role="alert">
+              <Icon name="alert" />
+              <span>{error}</span>
+            </div>
+          )}
+          {!data && !error && <div className="empty">Loading…</div>}
+          {data && section === "overview" && <Overview data={data} days={days} />}
+          {data && section === "users" && <Users data={data} days={days} />}
+        </div>
+      </main>
     </div>
+  );
+}
+
+const rangeWords = (days: number) => (days === 365 ? "12 months" : `${days} days`);
+
+/** Revenue, growth and paying teams at a glance. */
+function Overview({ data, days }: { data: Insights; days: InsightRange }) {
+  const t = data.totals;
+  const p = data.period;
+  const step = days === 365 ? 7 : 1;
+  const paying = data.subscriptions.filter((s) => s.effective !== "free");
+  const lapsed = data.subscriptions.filter((s) => s.effective === "free");
+  const risk = paying.filter((s) => s.status === "past_due" || s.cancelAt);
+  return (
+    <>
+      <div className="admin-stats">
+        <Stat label="Monthly revenue (est.)" value={usd(t.mrr)}>
+          <span className="faint">{usd(t.mrr * 12)} a year at list price</span>
+        </Stat>
+        <Stat label="Paying teams" value={t.payingTeams.toLocaleString()}>
+          <span className="faint">
+            {pct(t.payingTeams, t.teams)} of {t.teams.toLocaleString()} teams · {t.paidSeats} seats
+          </span>
+        </Stat>
+        <Stat label="Sign-ups" value={p.signups.toLocaleString()}>
+          <Delta now={p.signups} before={p.signupsPrev} days={days} />
+        </Stat>
+        <Stat label="New subscriptions" value={p.newSubscriptions.toLocaleString()}>
+          <Delta now={p.newSubscriptions} before={p.newSubscriptionsPrev} days={days} />
+        </Stat>
+      </div>
+
+      <div className="admin-grid">
+        <section className="card-block admin-span-2">
+          <h3>Sign-ups</h3>
+          <BarChart series={data.series} step={step} bars={[{ key: "signups", label: "Sign-ups", tone: "primary" }]} />
+        </section>
+        <section className="card-block">
+          <h3>Subscriptions</h3>
+          <BarChart
+            series={data.series}
+            step={step}
+            stacked
+            bars={[
+              { key: "subscriptions", label: "Started", tone: "good" },
+              { key: "cancellations", label: "Cancelled", tone: "bad" },
+            ]}
+          />
+        </section>
+      </div>
+
+      <div className="admin-grid">
+        <section className="card-block">
+          <h3>From sign-up to paying</h3>
+          <p className="text-caption">People who signed up in this range.</p>
+          <Funnel
+            steps={[
+              { label: "Signed up", n: p.signups },
+              { label: "Confirmed their email", n: p.signupsVerified },
+              { label: "Got past the sign-up questions", n: p.signupsOnboarded },
+              { label: "On a paid team", n: data.signups.filter((u) => u.team && u.team.plan !== "free").length },
+            ]}
+          />
+        </section>
+        <section className="card-block">
+          <h3>Plans</h3>
+          <p className="text-caption">Paying teams now. Revenue is list price in USD, before tax and Paddle's fee.</p>
+          {data.plans.length ? (
+            <table className="admin-table compact">
+              <thead>
+                <tr>
+                  <th>Plan</th>
+                  <th className="num">Teams</th>
+                  <th className="num">Seats</th>
+                  <th className="num">MRR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.plans.map((r) => (
+                  <tr key={`${r.plan}:${r.interval}`}>
+                    <td>
+                      {PLANS[r.plan].name} <span className="faint">{r.interval === "year" ? "yearly" : "monthly"}</span>
+                    </td>
+                    <td className="num">{r.teams}</td>
+                    <td className="num">{r.seats}</td>
+                    <td className="num">{usd(r.mrr)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="empty compact">No paying teams yet.</div>
+          )}
+          {p.cancellations > 0 && (
+            <p className="text-caption mt-sm">
+              {p.cancellations} cancelled in this range. <Delta now={p.cancellations} before={p.cancellationsPrev} days={days} invert />
+            </p>
+          )}
+        </section>
+        <section className="card-block">
+          <h3>Activity</h3>
+          <p className="text-caption">What people are doing in RiggStudio.</p>
+          <div className="admin-mini-stats">
+            <div>
+              <div className="admin-legend-value">{p.activeUsers.toLocaleString()}</div>
+              <div className="faint text-caption">active in the last {rangeWords(days)}</div>
+            </div>
+            <div>
+              <div className="admin-legend-value">{p.projectsCreated.toLocaleString()}</div>
+              <div className="faint text-caption">{p.projectsCreated === 1 ? "project" : "projects"} started</div>
+              <Delta now={p.projectsCreated} before={p.projectsCreatedPrev} days={days} />
+            </div>
+            <div>
+              <div className="admin-legend-value">{t.projects.toLocaleString()}</div>
+              <div className="faint text-caption">projects in all</div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section className="card-block">
+        <div className="row">
+          <h3 className="grow">
+            Paying teams <span className="chip">{paying.length}</span>
+          </h3>
+          {risk.length > 0 && <span className="chip warn">{risk.length} need attention</span>}
+        </div>
+        {paying.length ? <SubscriptionTable rows={paying} /> : <div className="empty compact">No paying teams yet. They'll show here as soon as someone upgrades.</div>}
+        {lapsed.length > 0 && (
+          <>
+            <h4 className="mt-md">Lapsed</h4>
+            <SubscriptionTable rows={lapsed} />
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+/** Who has an account: numbers, who they are, and the newest sign-ups. */
+function Users({ data, days }: { data: Insights; days: InsightRange }) {
+  const t = data.totals;
+  const p = data.period;
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const signups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? data.signups.filter((u) => `${u.name} ${u.email} ${u.team?.name ?? ""}`.toLowerCase().includes(q)) : data.signups;
+  }, [data, query]);
+  return (
+    <>
+      <div className="admin-stats">
+        <Stat label="Accounts" value={t.users.toLocaleString()}>
+          <span className="faint">{pct(t.verified, t.users)} confirmed their email</span>
+        </Stat>
+        <Stat label="Sign-ups" value={p.signups.toLocaleString()}>
+          <Delta now={p.signups} before={p.signupsPrev} days={days} />
+        </Stat>
+        <Stat label="Active people" value={p.activeUsers.toLocaleString()}>
+          <span className="faint">
+            {t.activeUsers7.toLocaleString()} this week · {pct(p.activeUsers, t.users)} of accounts
+          </span>
+        </Stat>
+        <Stat label="Answered the sign-up questions" value={pct(t.answered, t.users)}>
+          <span className="faint">{t.answered.toLocaleString()} people</span>
+        </Stat>
+      </div>
+
+      <section className="card-block">
+        <h3>Who signs up</h3>
+        <p className="text-caption">Every account, from the questions after sign-up and how they signed in.</p>
+        <div className="admin-breakdowns">
+          <Breakdown title="Organisation" items={data.onboarding.organization} total={t.users} />
+          <Breakdown title="Team size" items={data.onboarding.teamSize} total={t.users} />
+          <Breakdown title="Wanted to try first" items={data.onboarding.explore} total={t.users} />
+          <Breakdown title="Signs in with" items={data.signupMethods} total={0} />
+        </div>
+      </section>
+
+      <section className="card-block">
+        <div className="row admin-table-head">
+          <h3 className="grow">
+            Sign-ups in the last {rangeWords(days)} <span className="chip">{p.signups}</span>
+          </h3>
+          <div className="search admin-search">
+            <span className="search-icon">
+              <Icon name="search" size="sm" />
+            </span>
+            <input className="input" placeholder="Search name, email or team" value={query} onChange={(e) => (setQuery(e.target.value), setShown(PAGE))} aria-label="Search sign-ups" />
+          </div>
+        </div>
+        {signups.length ? (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Person</th>
+                  <th>Team</th>
+                  <th>Plan</th>
+                  <th>Organisation</th>
+                  <th>Signed in with</th>
+                  <th>Signed up</th>
+                  <th>Last seen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {signups.slice(0, shown).map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <div className="ellipsis">
+                        {u.name || u.email} {u.internal && <span className="chip">Internal</span>}
+                      </div>
+                      <div className="faint ellipsis text-caption">
+                        {u.email}
+                        {!u.verified && " · not confirmed"}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="ellipsis">{u.team?.name ?? "–"}</div>
+                      {u.team && <div className="faint text-caption">{u.team.projects} projects</div>}
+                    </td>
+                    <td>{u.team ? <span className={`chip ${u.team.plan !== "free" ? "ok" : ""}`}>{PLANS[u.team.plan].name}</span> : "–"}</td>
+                    <td className="ellipsis">{orgLabel(data, u.organization) ?? <span className="faint">{u.onboarded ? "Skipped" : "Not yet"}</span>}</td>
+                    <td>{METHOD_LABEL[u.method]}</td>
+                    <td title={new Date(u.createdAt).toLocaleString()}>{fmtDay(u.createdAt)}</td>
+                    <td>{u.lastSeenAt ? timeAgo(u.lastSeenAt) : <span className="faint">–</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="empty compact">{query ? "No sign-ups match." : "No sign-ups in this range."}</div>
+        )}
+        {signups.length > shown && (
+          <button className="btn admin-more" onClick={() => setShown((n) => n + PAGE * 4)}>
+            Show more ({(signups.length - shown).toLocaleString()} left)
+          </button>
+        )}
+        {p.signups > data.signups.length && <p className="text-caption mt-sm">Showing the newest {data.signups.length}. Export accounts for everyone.</p>}
+      </section>
+    </>
   );
 }
 
