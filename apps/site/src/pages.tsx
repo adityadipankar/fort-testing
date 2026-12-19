@@ -598,7 +598,7 @@ export const MAC_DOWNLOAD_PATH = "/download/mac";
  * first open, so the page shows how to allow it. Set true once releases are
  * signed with a Developer ID (apps/desktop/README.md).
  */
-const MAC_APP_NOTARIZED = false;
+const MAC_APP_NOTARIZED = true;
 
 function Download(c: SiteConfig) {
   return (
