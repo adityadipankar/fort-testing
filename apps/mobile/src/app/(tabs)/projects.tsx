@@ -1,0 +1,68 @@
+import { useState } from "react";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { EmptyState } from "../../components/EmptyState";
+import { ProjectCard, st as cardSt } from "../../components/ProjectCard";
+import { TabHeader } from "../../components/TabHeader";
+import { useStore, useStoreApi } from "../../lib/StoreContext";
+import { useTheme } from "../../lib/ThemeContext";
+import { colors, radius, size, space, themed, type, weight } from "../../theme";
+
+type Filter = "all" | "shared";
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "shared", label: "Shared with me" },
+];
+
+/** Every project on this device: the team's, and those other teams shared (filter: Shared with me). */
+export default function ProjectsScreen() {
+  useTheme(); // re-render with the new colours when the scheme changes
+  const store = useStoreApi();
+  const projects = useStore((s) => s.projects);
+  const shared = useStore((s) => s.shared);
+  const loaded = useStore((s) => s.loaded);
+  const syncing = useStore((s) => s.sync.state === "syncing");
+  const [filter, setFilter] = useState<Filter>("all");
+  const sharedIds = new Set(shared.map((p) => p.id));
+  const list = filter === "shared" ? shared : [...projects, ...shared.filter((p) => !projects.some((o) => o.id === p.id))];
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <TabHeader title="Projects" />
+      <View style={st.segments} accessibilityRole="radiogroup">
+        {FILTERS.map((f) => {
+          const on = filter === f.value;
+          return (
+            <Pressable key={f.value} onPress={() => setFilter(f.value)} style={[st.segment, on && st.segmentOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+              <Text style={[st.segmentText, on && st.segmentTextOn]}>
+                {f.label}
+                {f.value === "shared" && shared.length ? ` (${shared.length})` : ""}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <FlatList
+        data={list}
+        keyExtractor={(p) => p.id}
+        refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void store.sync()} />}
+        contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[7], flexGrow: 1 }}
+        ListEmptyComponent={
+          !loaded ? undefined : filter === "shared" ? (
+            <EmptyState icon="users" title="Nothing shared with you yet" text="Projects from other teams show up here when someone invites you by email or sends you a link to one." />
+          ) : (
+            <Text style={[cardSt.empty, { marginTop: space[9] }]}>No projects yet. Start one with New survey, or create one in RiggStudio on the web, then pull down here to sync it.</Text>
+          )
+        }
+        renderItem={({ item }) => <ProjectCard project={item} from="Projects" shared={sharedIds.has(item.id)} />}
+      />
+    </View>
+  );
+}
+
+const st = themed(() => StyleSheet.create({
+  segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1], marginHorizontal: space[5], marginBottom: space[4] },
+  segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
+  segmentOn: { backgroundColor: colors.segmentOn },
+  segmentText: { fontSize: type.label, color: colors.textMuted },
+  segmentTextOn: { color: colors.text, fontWeight: weight.semibold },
+}));

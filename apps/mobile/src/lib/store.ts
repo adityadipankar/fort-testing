@@ -1,7 +1,7 @@
 import { RoomDesign, emptyDesign, type Product, type SurveyStatus } from "@signal/core";
 import { ApiError, createApi, type Api, type ApiOptions } from "./api";
 import { mergeDesigns } from "./merge";
-import type { Option, Project, ProjectTree, Room, RoomMeta, RoomSummary, Session } from "./types";
+import type { ItemKind, MyFile, MyFiles, Option, Project, ProjectSummary, ProjectTree, Room, RoomMeta, RoomSummary, Session, TrashItem } from "./types";
 
 /**
  * Offline-first local store. Everything the app shows comes from here; the
@@ -9,6 +9,8 @@ import type { Option, Project, ProjectTree, Room, RoomMeta, RoomSummary, Session
  * marked dirty, then pushed with optimistic locking. On a version conflict
  * the server copy is fetched and three-way merged with the local edits.
  */
+
+const NO_FILES: MyFiles = { recent: [], favorites: [], starredProjects: [] };
 
 export interface KeyValue {
   getItem(key: string): Promise<string | null>;
@@ -50,6 +52,10 @@ export interface State {
   loaded: boolean;
   settings: Settings;
   projects: Project[];
+  /** Projects other teams shared with this person (the Shared tab). */
+  shared: ProjectSummary[];
+  /** Recent and starred files, as on the dashboard (the Recent tab). */
+  files: MyFiles;
   trees: Record<string, ProjectTree>;
   rooms: Record<string, LocalRoom>;
   options: Record<string, LocalOption>;
@@ -63,6 +69,8 @@ const K = {
   settings: "settings",
   session: "session",
   projects: "projects",
+  shared: "shared",
+  files: "files",
   catalog: "catalog",
   tree: (id: string) => `tree:${id}`,
   room: (id: string) => `room:${id}`,
@@ -83,6 +91,8 @@ export function createStore(
     loaded: false,
     settings: defaults,
     projects: [],
+    shared: [],
+    files: NO_FILES,
     trees: {},
     rooms: {},
     options: {},
@@ -125,6 +135,8 @@ export function createStore(
       auth: token && session ? { token, session } : null,
       settings: { ...defaults, ...(await read<Settings>(K.settings)) },
       projects: (await read<Project[]>(K.projects)) ?? [],
+      shared: (await read<ProjectSummary[]>(K.shared)) ?? [],
+      files: (await read<MyFiles>(K.files)) ?? NO_FILES,
       catalog: (await read<Product[]>(K.catalog)) ?? [],
       trees,
       rooms,
@@ -287,11 +299,14 @@ export function createStore(
         for (const r of Object.values(state.rooms)) if (r.dirty || r.pendingCreate || r.pendingStatus) await pushRoom(client, r);
         for (const o of Object.values(state.options)) if (o.dirty) await pushOption(client, o);
 
-        const [projects, catalog] = await Promise.all([client.projects(), client.products()]);
-        set({ projects, catalog });
+        const [projects, shared, catalog, files] = await Promise.all([client.projects(), client.sharedProjects(), client.products(), client.myFiles()]);
+        set({ projects, shared, catalog, files });
         await save(K.projects, projects);
+        await save(K.shared, shared);
         await save(K.catalog, catalog);
-        for (const p of projects) {
+        await save(K.files, files);
+        // Shared projects are kept on the device too, so they open offline.
+        for (const p of [...projects, ...shared]) {
           const tree = await client.project(p.id);
           set({ trees: { ...state.trees, [p.id]: tree } });
           await save(K.tree(p.id), tree);
@@ -335,6 +350,103 @@ export function createStore(
     return running;
   }
 
+  // ------------------------------------------------------------ dashboard
+
+  function putFiles(files: MyFiles) {
+    set({ files });
+    void save(K.files, files);
+  }
+
+  /** A survey (room id) or flowmap as a dashboard file, from what is on this device. */
+  function fileOf(kind: "survey" | "option", id: string): MyFile | null {
+    const known = [...state.files.recent, ...state.files.favorites].find((f) => f.kind === kind && f.id === id);
+    const roomId = kind === "survey" ? id : state.options[id]?.option.roomId;
+    const room = roomId ? state.rooms[roomId] : undefined;
+    if (!room) return known ?? null;
+    const project = state.trees[room.meta.projectId] ?? [...state.projects, ...state.shared].find((p) => p.id === room.meta.projectId);
+    const base = {
+      projectId: room.meta.projectId,
+      projectName: project?.name ?? known?.projectName ?? "",
+      roomId: room.meta.id,
+      roomName: room.meta.name,
+      roomCode: room.meta.code,
+      openedAt: known?.openedAt ?? null,
+      starred: known?.starred ?? false,
+    };
+    if (kind === "survey")
+      return { ...base, kind, id, name: room.meta.sketchName || "Sketch", version: room.meta.surveyVersion, status: room.pendingStatus ?? room.meta.surveyStatus, editedAt: room.meta.updatedAt };
+    const o = state.options[id]!.option;
+    return { ...base, kind, id, name: o.name, version: o.version, status: o.status, editedAt: o.updatedAt };
+  }
+
+  /** Note that a survey or flowmap was opened: it moves to the top of Recent, here and on the server. */
+  function opened(kind: "survey" | "option", id: string) {
+    const file = fileOf(kind, id);
+    if (file) {
+      const now = { ...file, openedAt: new Date().toISOString() };
+      putFiles({ ...state.files, recent: [now, ...state.files.recent.filter((f) => !(f.kind === kind && f.id === id))] });
+    }
+    if (state.auth) void api().opened(kind, id).catch(() => {}); // offline: the next sync brings the server's list back
+  }
+
+  /** Star or unstar a project, survey or flowmap. Shown at once; undone if the server says no. */
+  async function star(kind: ItemKind, id: string, starred: boolean) {
+    const before = state.files;
+    const mark = (f: MyFile) => (f.kind === kind && f.id === id ? { ...f, starred } : f);
+    const others = before.favorites.filter((f) => !(f.kind === kind && f.id === id));
+    const file = kind === "project" ? null : fileOf(kind, id);
+    putFiles({
+      recent: before.recent.map(mark),
+      favorites: starred && file ? [{ ...file, starred }, ...others] : others,
+      starredProjects: kind !== "project" ? before.starredProjects : starred ? [...new Set([id, ...before.starredProjects])] : before.starredProjects.filter((p) => p !== id),
+    });
+    try {
+      await api().star(kind, id, starred);
+    } catch (e) {
+      putFiles(before);
+      throw e;
+    }
+  }
+
+  /**
+   * Sketches to pick up again on the Surveys tab: ones with changes not yet on
+   * the server, then the ones opened lately (newest first), each once.
+   */
+  function continueList(limit = 12): LocalRoom[] {
+    const out: LocalRoom[] = [];
+    const seen = new Set<string>();
+    const add = (r: LocalRoom | undefined) => {
+      if (!r || seen.has(r.meta.id)) return;
+      seen.add(r.meta.id);
+      out.push(r);
+    };
+    Object.values(state.rooms)
+      .filter((r) => r.dirty || r.pendingCreate || r.pendingStatus)
+      .sort((a, b) => b.meta.updatedAt.localeCompare(a.meta.updatedAt))
+      .forEach(add);
+    state.files.recent.filter((f) => f.kind === "survey").forEach((f) => add(state.rooms[f.id]));
+    return out.slice(0, limit);
+  }
+
+  /** Name of a project on this device (own team's or shared). */
+  const projectName = (id: string) => (state.trees[id] ?? [...state.projects, ...state.shared].find((p) => p.id === id))?.name ?? "";
+
+  /** Start a project from the phone (needs the server), then sync it down. */
+  async function createProject(name: string): Promise<string> {
+    const project = await api().createProject({ name });
+    await sync();
+    return project.id;
+  }
+
+  /** The team's Trash (online only: it isn't kept on the device). */
+  const trash = (): Promise<TrashItem[]> => api().trash();
+
+  /** Bring something back from the Trash, then sync so it shows up again. */
+  async function restore(item: Pick<TrashItem, "kind" | "id">) {
+    await api().restore(item.kind, item.id);
+    void sync();
+  }
+
   async function setAuth(auth: Auth | null) {
     set({ auth });
     if (auth) {
@@ -348,8 +460,8 @@ export function createStore(
 
   /** Forget the team's cached projects (on sign out, or signing in to another team). */
   async function clearData() {
-    for (const key of await kv.getAllKeys()) if (/^(tree|room|option):/.test(key) || key === K.projects) await kv.removeItem(key);
-    set({ projects: [], trees: {}, rooms: {}, options: {} });
+    for (const key of await kv.getAllKeys()) if (/^(tree|room|option):/.test(key) || key === K.projects || key === K.shared || key === K.files) await kv.removeItem(key);
+    set({ projects: [], shared: [], files: NO_FILES, trees: {}, rooms: {}, options: {} });
   }
 
   async function signedIn(out: { session: Session; token?: string }) {
@@ -408,6 +520,13 @@ export function createStore(
     updateOptionDesign,
     updateSettings,
     sync,
+    opened,
+    star,
+    continueList,
+    projectName,
+    createProject,
+    trash,
+    restore,
   };
 }
 

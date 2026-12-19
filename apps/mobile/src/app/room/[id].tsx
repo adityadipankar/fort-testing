@@ -68,6 +68,8 @@ export default function RoomScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const store = useStoreApi();
+  // Recent, as on the dashboard: this sketch moves to the top.
+  useEffect(() => { store.opened("survey", id); }, [store, id]);
   const local = useStore((s) => s.rooms[id]);
 
   const [history, setHistory] = useState<History | null>(null);

@@ -18,7 +18,7 @@ import {
 } from "@signal/core";
 import { sketchSvg } from "@signal/report";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SvgXml } from "react-native-svg";
@@ -48,6 +48,8 @@ export default function OptionScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const store = useStoreApi();
+  // Recent, as on the dashboard: this flowmap moves to the top.
+  useEffect(() => { store.opened("option", id); }, [store, id]);
   const local = useStore((s) => s.options[id]);
   const catalog = useStore((s) => s.catalog);
   const userName = useStore((s) => s.settings.userName);

@@ -5,6 +5,8 @@ import { Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, Vi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
 import { Field, Input, PromptSheet } from "../../components/ui";
+import { StarButton } from "../../components/ProjectCard";
+import { STATUS_LABEL } from "../../lib/labels";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { nextName } from "../../lib/surveyOps";
 import type { OptionSummary, RoomSummary } from "../../lib/types";
@@ -13,17 +15,9 @@ import { useTheme } from "../../lib/ThemeContext";
 
 type Row = { kind: "room"; room: RoomSummary } | { kind: "option"; room: RoomSummary; option: OptionSummary };
 
-const STATUS_LABEL: Record<string, string> = {
-  surveying: "In progress",
-  submitted: "In review",
-  mapping: "Mapping",
-  bom_review: "BOM review",
-  approved: "Approved",
-};
-
 export default function ProjectScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const insets = useSafeAreaInsets();
   const store = useStoreApi();
   const project = useStore((s) => s.trees[id] ?? s.projects.find((p) => p.id === id));
@@ -37,18 +31,21 @@ export default function ProjectScreen() {
   // roomsOf reads trees and rooms from the store; list them so this recomputes after a sync.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const roomList = useMemo(() => store.roomsOf(id), [store, id, trees, rooms]);
-  const rows: Row[] = useMemo(() => {
+  const starred = useStore((s) => s.files.favorites);
+  const [designsOpen, setDesignsOpen] = useState(false);
+  // Rooms (one sketch each) come first; the flowmaps and BOMs made from them sit in Designs, folded away.
+  const { roomRows, designRows } = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const out: Row[] = [];
+    const roomRows: Row[] = [];
+    const designRows: Row[] = [];
     for (const room of roomList) {
       const roomHit = !q || room.name.toLowerCase().includes(q) || room.code.toLowerCase().includes(q);
-      const options = room.options.filter((o) => roomHit || o.name.toLowerCase().includes(q));
-      if (!roomHit && options.length === 0) continue;
-      out.push({ kind: "room", room });
-      for (const option of options) out.push({ kind: "option", room, option });
+      if (roomHit) roomRows.push({ kind: "room", room });
+      for (const option of room.options) if (roomHit || option.name.toLowerCase().includes(q)) designRows.push({ kind: "option", room, option });
     }
-    return out;
+    return { roomRows, designRows };
   }, [roomList, query]);
+  const showDesigns = designsOpen || (query.trim() !== "" && roomRows.length === 0);
 
   if (!project) {
     return (
@@ -70,9 +67,9 @@ export default function ProjectScreen() {
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
       <View style={st.nav}>
-        <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back to projects">
+        <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel={`Back to ${from ?? "Projects"}`}>
           <Icon name="back" size={18} color={colors.brand} />
-          <Text style={st.backText}>Projects</Text>
+          <Text style={st.backText}>{from ?? "Projects"}</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
         <Pressable onPress={() => setAdding(true)} style={st.add} accessibilityLabel="Add room">
@@ -88,29 +85,48 @@ export default function ProjectScreen() {
         </View>
       </View>
       <SectionList
-        sections={[{ title: "rooms", data: rows }]}
+        sections={[
+          { key: "rooms", data: roomRows },
+          ...(designRows.length ? [{ key: "designs", data: showDesigns ? designRows : [] }] : []),
+        ]}
         keyExtractor={(r) => (r.kind === "room" ? r.room.id : r.option.id)}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void store.sync()} />}
-        contentContainerStyle={{ marginHorizontal: space[5], paddingBottom: insets.bottom + 24 }}
-        renderSectionHeader={() => null}
-        ListEmptyComponent={<Text style={st.empty}>No rooms yet. Tap + to start a survey.</Text>}
-        renderItem={({ item, index }) => {
+        contentContainerStyle={{ marginHorizontal: space[5], paddingBottom: insets.bottom + space[7] }}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) =>
+          section.key === "rooms" ? (
+            roomRows.length === 0 ? <Text style={st.empty}>{query.trim() ? "No rooms match." : "No rooms yet. Tap + to start a survey."}</Text> : null
+          ) : (
+            <Pressable style={st.designsHead} onPress={() => setDesignsOpen(!showDesigns)} accessibilityRole="button" accessibilityState={{ expanded: showDesigns }} accessibilityLabel={`Designs, ${designRows.length}`}>
+              <Icon name={showDesigns ? "caretDown" : "caretRight"} size={size["icon-sm"]} color={colors.textMuted} />
+              <Text style={st.designsTitle}>Designs</Text>
+              <Text style={st.designsCount}>{designRows.length}</Text>
+              <View style={{ flex: 1 }} />
+              <Text style={st.designsNote}>Flowmaps and BOMs · view only</Text>
+            </Pressable>
+          )
+        }
+        renderItem={({ item, index, section }) => {
           const first = index === 0;
-          const last = index === rows.length - 1;
+          const last = index === section.data.length - 1;
           if (item.kind === "room") {
             const r = item.room;
+            const isStarred = starred.some((f) => f.kind === "survey" && f.id === r.id);
             return (
               <Pressable style={[st.row, first && st.first, last && st.last]} onPress={() => router.push(`/room/${r.id}`)}>
                 <View style={[st.badge, { backgroundColor: colors.sketchIcon }]}>
-                  <Icon name="pencil" size={16} color={colors.onBrand} />
+                  <Icon name="sketch" size={size["icon-sm"]} color={colors.onBrand} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={st.rowTitle}>{r.name}</Text>
-                  <Text style={st.rowSub}>
+                  <Text style={st.rowSub} numberOfLines={1}>
+                    {r.sketchName || "Sketch"} · {STATUS_LABEL[r.surveyStatus] ?? r.surveyStatus}
+                  </Text>
+                  <Text style={st.rowSub} numberOfLines={1}>
                     {r.areaCount} areas · {r.objectCount} objects
-                    {r.surveyStatus === "submitted" ? " · In review" : ""}
                   </Text>
                 </View>
+                <StarButton starred={isStarred} onPress={() => void store.star("survey", r.id, !isStarred).catch(() => {})} />
                 <Icon name="chevron" size={14} color={colors.textFaint} />
               </Pressable>
             );
@@ -119,7 +135,7 @@ export default function ProjectScreen() {
           return (
             <Pressable style={[st.row, first && st.first, last && st.last]} onPress={() => router.push(`/option/${o.id}`)}>
               <View style={[st.badge, { backgroundColor: colors.flowIcon }]}>
-                <Icon name="flow" size={16} color={colors.onBrand} />
+                <Icon name="flowmap" size={size["icon-sm"]} color={colors.onBrand} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={st.rowTitle}>{o.name}</Text>
@@ -168,5 +184,9 @@ const st = themed(() => StyleSheet.create({
   badge: { width: space[8], height: space[8], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   rowTitle: { fontSize: type.callout, color: colors.text },
   rowSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
-  empty: { color: colors.textMuted, textAlign: "center", marginTop: space[9] },
+  empty: { color: colors.textMuted, textAlign: "center", marginTop: space[9], marginBottom: space[9] },
+  designsHead: { flexDirection: "row", alignItems: "center", gap: space[3], height: size["control-xl"], marginTop: space[5] },
+  designsTitle: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted },
+  designsCount: { fontSize: type.footnote, color: colors.textFaint },
+  designsNote: { fontSize: type.caption, color: colors.textFaint },
 }));
