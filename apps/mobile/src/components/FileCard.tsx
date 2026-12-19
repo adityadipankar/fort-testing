@@ -5,8 +5,8 @@ import { Icon } from "./Icon";
 import { StarButton } from "./ProjectCard";
 export { ago } from "../lib/labels";
 
-/** Plan previews are drawn at this size and scaled into the 3:2 sheet. */
-export const SKETCH_THUMB = { width: 360, height: 240 } as const;
+/** Plan previews are drawn at this size and scaled into the 4:3 sheet. */
+export const SKETCH_THUMB = { width: 360, height: 270 } as const;
 
 /**
  * A file in a project, as the web gallery's card: a 3:2 preview on top, then the
@@ -37,7 +37,7 @@ export function FileCard({
   /** Shows "Not synced" under the name. */
   pending?: boolean;
 }) {
-  const sheetH = Math.round((width * 2) / 3);
+  const sheetH = Math.round((width * 3) / 4);
   return (
     <Pressable style={[st.card, { width }]} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${kind === "sketch" ? "Sketch" : "Flowmap"} ${name}`}>
       <View style={[st.sheet, { height: sheetH }]}>

@@ -36,7 +36,7 @@ export default function ProjectScreen() {
   const options = useStore((s) => s.options);
   const { width } = useWindowDimensions();
   // Two cards a row, as the web gallery's grid on a phone.
-  const cardW = Math.floor((width - space[5] * 2 - space[4]) / 2);
+  const cardW = width - space[5] * 2;
   // Each room is a section: its name, then its files as cards (the sketch, then its flowmaps), as on the web.
   const roomRows = useMemo(() => {
     const q = query.trim().toLowerCase();

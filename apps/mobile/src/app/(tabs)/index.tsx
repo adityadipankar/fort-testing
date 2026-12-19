@@ -33,7 +33,7 @@ export default function SketchesScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, rooms, files, trees]);
   const { width } = useWindowDimensions();
-  const cardW = Math.floor((width - space[5] * 2 - space[4]) / 2);
+  const cardW = width - space[5] * 2;
   const starredIds = new Set(files.favorites.filter((f) => f.kind === "survey").map((f) => f.id));
 
   return (
