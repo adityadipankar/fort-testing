@@ -1,4 +1,5 @@
 import { formatMoney, productUseCount, type Product, type RoomDesign } from "@signal/core";
+import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { Field, TextField } from "./PropertiesPanel";
 
@@ -19,6 +20,7 @@ export function ProductFields({
   rackUnits,
   priceUnit,
   loads,
+  currency,
 }: {
   product: Product;
   design: RoomDesign;
@@ -39,6 +41,8 @@ export function ProductFields({
    * switch), weight alone for a rack.
    */
   loads?: "device" | "poe-draw" | "poe-supply" | "rack";
+  /** The project's currency: a product priced for the first time takes it. */
+  currency?: string;
 }) {
   const uses = productUseCount(design, product.id);
   const price = product.unitPrice.amount ? String(product.unitPrice.amount / 100) : "";
@@ -66,10 +70,23 @@ export function ProductFields({
             placeholder="0.00"
             onCommit={(v) => {
               const n = Number(v);
-              if (v === "" || (Number.isFinite(n) && n >= 0)) onChange({ unitPrice: { ...product.unitPrice, amount: Math.round((Number(v) || 0) * 100) } });
+              if (v === "" || (Number.isFinite(n) && n >= 0))
+                onChange({
+                  unitPrice: {
+                    // A first price is in the project's currency; after that the currency stays as set.
+                    currency: !product.unitPrice.amount && currency ? currency : product.unitPrice.currency,
+                    amount: Math.round((Number(v) || 0) * 100),
+                  },
+                });
             }}
           />
-          <span className="muted mono nowrap">{product.unitPrice.currency}</span>
+          <CurrencySelect
+            inline
+            label="Price currency"
+            value={!product.unitPrice.amount && currency ? currency : product.unitPrice.currency}
+            disabled={readOnly}
+            onChange={(code) => onChange({ unitPrice: { ...product.unitPrice, currency: code } })}
+          />
         </div>
       </Field>
       {priceUnit && (

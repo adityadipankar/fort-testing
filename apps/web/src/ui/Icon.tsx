@@ -1,5 +1,6 @@
 import {
   ArrowDown,
+  Stack,
   ArrowLeft,
   ArrowRight,
   ArrowsInLineVertical,
@@ -15,6 +16,7 @@ import {
   Clock,
   CloudSlash,
   CloudWarning,
+  Coins,
   Copy,
   Door,
   FilePdf,
@@ -75,6 +77,8 @@ const ICONS = {
   /** A flowmap: a source branching out to devices. */
   flow: TreeStructure,
   bom: Table,
+  /** Currency and tax. */
+  coins: Coins,
   pencil: PencilSimple,
   /** A sketch: a freehand line. */
   sketch: Scribble,
@@ -125,6 +129,8 @@ const ICONS = {
   lock: LockSimple,
   unlock: LockSimpleOpen,
   copy: Copy,
+  /** A room template: a saved room setup, stacked ready to reuse. */
+  template: Stack,
   rotate: ArrowClockwise,
   pdf: FilePdf,
   send: PaperPlaneTilt,

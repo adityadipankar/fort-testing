@@ -110,8 +110,22 @@
     {
       "idx": 15,
       "version": "7",
-      "when": 1797670592693,
-      "tag": "0015_api_webhooks",
+      "when": 1797670508837,
+      "tag": "0015_room_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797671279286,
+      "tag": "0016_project_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797671468837,
+      "tag": "0017_api_webhooks",
       "breakpoints": true
     }
   ]

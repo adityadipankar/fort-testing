@@ -270,12 +270,16 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
         target: t,
         rest: d.url ? ` (was ${str((d.url as { from?: string }).from)})` : "",
       };
+    case "team.template_saved":
+      return { verb: "saved the room template", target: t, rest: d.fromRoom ? ` from ${str(d.fromRoom)}` : "" };
+    case "team.template_deleted":
+      return { verb: "deleted the room template", target: t, rest: "" };
     case "team.role_changed":
       return { verb: `changed the role of`, target: t, rest: ` from ${ROLE_WORD[str(d.from)] ?? str(d.from)} to ${ROLE_WORD[str(d.to)] ?? str(d.to)}` };
   }
   switch (what) {
     case "created":
-      return { verb: d.sample ? "added the sample project" : d.copyOf ? `made a copy of a ${k}:` : `created ${k}`, target: t, rest: "" };
+      return { verb: d.sample ? "added the sample project" : d.copyOf ? `made a copy of a ${k}:` : `created ${k}`, target: t, rest: d.fromTemplate ? ` from the template ${str(d.fromTemplate)}` : "" };
     case "renamed":
       return { verb: `renamed ${k}`, target: str(d.from), rest: ` to ${t}` };
     case "trashed":

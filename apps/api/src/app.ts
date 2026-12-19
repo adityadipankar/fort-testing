@@ -24,6 +24,10 @@ import {
   isCableIdPattern,
   CABLE_ID_PATTERN_MAX,
   DEFAULT_CABLE_ID_PATTERN,
+  CurrencyCode,
+  DEFAULT_CURRENCY,
+  TaxRate,
+  ProjectPricing,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -56,6 +60,9 @@ import {
   removeMember,
   renameTeam,
   getTeamSettings,
+  projectPricing,
+  getProjectRow,
+  setProjectPricing,
   updateTeamSettings,
   revokeInvite,
   seedSampleProject,
@@ -110,6 +117,11 @@ import {
   listLibrary,
   saveLibraryItem,
   deleteLibraryItem,
+  listRoomTemplates,
+  saveRoomAsTemplate,
+  createRoomFromTemplate,
+  renameRoomTemplate,
+  deleteRoomTemplate,
   listProjects,
   setProjectCover,
   saveDesign,
@@ -178,6 +190,7 @@ const RoomInput = z.object({
   assignedTo: z.string().optional(),
 });
 const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
+const FromTemplateInput = z.object({ templateId: z.string().min(1).max(100), name: z.string().trim().max(200).optional() });
 /** A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…). */
 const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional() });
 const RenameRoomInput = z
@@ -251,6 +264,18 @@ const TeamSettingsInput = z.object({
     .string()
     .trim()
     .refine((p) => p === "" || isCableIdPattern(p), `Use one run of # for the number, up to ${CABLE_ID_PATTERN_MAX} characters, e.g. C-###`)
+    .nullable()
+    .optional(),
+  currency: CurrencyCode.nullable().optional(),
+  exchangeRates: z
+    .record(CurrencyCode, z.number().positive().max(1e9))
+    .refine((r) => Object.keys(r).length <= 50, "Up to 50 exchange rates")
+    .nullable()
+    .optional(),
+  taxRates: z
+    .array(TaxRate)
+    .max(20)
+    .refine((ts) => new Set(ts.map((t) => t.id)).size === ts.length, "Each tax rate needs its own id")
     .nullable()
     .optional(),
 });
@@ -1079,6 +1104,23 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ok: true });
   });
 
+  // Room templates: a room's sketch and flowmaps saved by the team, to start
+  // new rooms from in any of its projects. Saved into the saver's own team.
+  app.get("/templates", async (c) => c.json(await listRoomTemplates(db, c.var.session.team.id)));
+  app.patch("/templates/:id", async (c) => {
+    const { name } = await body(c, NameInput);
+    return c.json(await renameRoomTemplate(db, c.var.session.team.id, c.req.param("id"), name));
+  });
+  app.delete("/templates/:id", async (c) => {
+    const teamId = c.var.session.team.id;
+    const mine = (await listRoomTemplates(db, teamId)).find((t) => t.id === c.req.param("id"));
+    if (!mine) throw new NotFoundError("Template not found");
+    if (mine.createdById !== c.var.session.user.id && !isAdmin(c)) throw new ForbiddenError("Only whoever saved this template, or a team owner or admin, can delete it.");
+    const gone = await deleteRoomTemplate(db, teamId, mine.id);
+    await audit.team(teamId, c.var.session.user, "team.template_deleted", { kind: "template", id: mine.id, name: gone.name });
+    return c.json({ ok: true });
+  });
+
   // The signed-in person's dashboard: files they opened lately, and what they starred.
   app.get("/me/files", async (c) => c.json(await listMyFiles(db, c.var.session.user.id, c.var.session.team.id, await allowedIds(c))));
   // Dashboard search across the team's projects, surveys, flowmaps and what's drawn in them.
@@ -1161,6 +1203,27 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await renameProject(db, c.req.param("id"), name);
     if (before !== name) await audit.item(c.var.session.user, "project", c.req.param("id"), "project.renamed", { from: before });
     return c.json(await card(c, c.req.param("id")));
+  });
+  // The project's BOM currency and taxes. Fields left out follow the team.
+  // The team's side comes from the team that owns the project, also for people from other teams.
+  app.get("/projects/:id/pricing", async (c) => {
+    const [settings, tree] = await Promise.all([getTeamSettings(db, c.var.access.teamId), getProjectRow(db, c.req.param("id"))]);
+    return c.json({
+      project: tree.pricing,
+      team: { currency: settings.currency ?? DEFAULT_CURRENCY, exchangeRates: settings.exchangeRates ?? {}, taxRates: settings.taxRates ?? [] },
+      resolved: await projectPricing(db, c.req.param("id")),
+    });
+  });
+  app.put("/projects/:id/pricing", async (c) => {
+    const input = await body(c, ProjectPricing);
+    const settings = await getTeamSettings(db, c.var.access.teamId);
+    const known = new Set((settings.taxRates ?? []).map((t) => t.id));
+    const pricing: ProjectPricing = {
+      ...(input.currency ? { currency: input.currency } : {}),
+      ...(input.taxIds ? { taxIds: input.taxIds.filter((id) => known.has(id)) } : {}),
+    };
+    await setProjectPricing(db, c.req.param("id"), pricing);
+    return c.json(await projectPricing(db, c.req.param("id")));
   });
   // Copies: a whole project, a room (sketch and flowmaps), or a flowmap in its room.
   app.post("/projects/:id/duplicate", async (c) => {
@@ -1291,6 +1354,23 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await audit.item(c.var.session.user, "sketch", row.id, "sketch.created");
     return c.json(row, 201);
   });
+  app.post("/projects/:id/rooms/from-template", async (c) => {
+    const { templateId, name } = await body(c, FromTemplateInput);
+    const teamId = c.var.session.team.id;
+    const template = (await listRoomTemplates(db, teamId)).find((t) => t.id === templateId);
+    if (!template) throw new NotFoundError("Template not found");
+    const row = await createRoomFromTemplate(db, { templateId, teamId, projectId: c.req.param("id"), name, newId });
+    await audit.item(c.var.session.user, "sketch", row.id, "sketch.created", { fromTemplate: template.name });
+    return c.json(row, 201);
+  });
+  app.post("/rooms/:id/template", async (c) => {
+    const { name } = await body(c, NameInput);
+    const room = await getRoom(db, c.req.param("id"));
+    const teamId = c.var.session.team.id;
+    const t = await saveRoomAsTemplate(db, { id: newId("tpl"), teamId, roomId: room.id, name, userId: c.var.session.user.id });
+    await audit.team(teamId, c.var.session.user, "team.template_saved", { kind: "template", id: t.id, name: t.name }, { fromRoom: room.name });
+    return c.json(t, 201);
+  });
   // Room survey (drawn on mobile)
   app.get("/rooms/:id", async (c) => {
     const room = await getRoom(db, c.req.param("id"));
@@ -1345,7 +1425,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (option.deletedAt) throw new NotFoundError("This flowmap is in the Trash. Restore it from the Trash to open it.");
     // Cables are numbered with the pattern of the team that owns the project, whoever opens it.
     const settings = await getTeamSettings(db, c.var.access.teamId);
-    return c.json({ ...option, access: accessOf(c), cableIdPattern: settings.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN });
+    return c.json({
+      ...option,
+      access: accessOf(c),
+      cableIdPattern: settings.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN,
+      pricing: await projectPricing(db, c.var.access.projectId),
+    });
   });
   app.put("/options/:id/design", async (c) => {
     const input = await body(c, SaveDesignInput);
@@ -1461,7 +1546,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Derived views
   app.get("/options/:id/bom", async (c) => {
     const [option, catalog] = await Promise.all([getOption(db, c.req.param("id")), listProducts(db)]);
-    const bom = generateBom(option.design, productLookup(catalog));
+    const bom = generateBom(option.design, productLookup(catalog), await projectPricing(db, c.var.access.projectId));
     if (c.req.query("format") === "csv") {
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", `attachment; filename="bom-${option.id}.csv"`);

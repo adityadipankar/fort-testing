@@ -10,6 +10,7 @@ import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { RemoveMemberDialog, TeamActivity, TeamProjects } from "./TeamAdmin";
 import { TeamIntegrations } from "./TeamIntegrations";
+import { PricingBlock } from "./TeamPricing";
 
 const ROLE_LABEL: Record<TeamRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
 const ROLE_HELP: Record<TeamRole, string> = {
@@ -138,6 +139,7 @@ export function TeamPage() {
           </div>
 
           <CableIdBlock current={info.settings?.cableIdPattern} canEdit={isAdmin} run={run} />
+          <PricingBlock settings={info.settings} canEdit={isAdmin} run={run} />
 
           {isAdmin && (
             <div className="card-block">

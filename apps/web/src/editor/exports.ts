@@ -1,4 +1,4 @@
-import { bomTable, generateBom, type ProductLookup, type RoomDesign } from "@signal/core";
+import { bomTable, generateBom, type Pricing, type ProductLookup, type RoomDesign } from "@signal/core";
 import type { ItemKind } from "@signal/client";
 import { drawingSheetHtml, flowDrawingSvg, flowDxf, flowSheetSvg, sketchDrawingSvg, sketchDxf, sketchSheetSvg } from "@signal/report";
 import { api } from "../api";
@@ -57,8 +57,8 @@ export async function exportSketch(format: DrawingFormat, design: RoomDesign, ct
  * Download a flowmap's BOM. CSV follows the grouping on screen; the Excel
  * workbook has both, one sheet each.
  */
-export function exportBom(format: "csv" | "xlsx", design: RoomDesign, lookup: ProductLookup, ctx: DrawingContext & { optionId: string; grouping: "area" | "product" }) {
-  const bom = generateBom(design, lookup);
+export function exportBom(format: "csv" | "xlsx", design: RoomDesign, lookup: ProductLookup, ctx: DrawingContext & { optionId: string; grouping: "area" | "product"; pricing?: Pricing }) {
+  const bom = generateBom(design, lookup, ctx.pricing);
   const name = fileName([...base(ctx), "BOM"], format);
   if (format === "csv") downloadCsv(name, { name: "BOM", ...bomTable(bom, ctx.grouping) });
   else

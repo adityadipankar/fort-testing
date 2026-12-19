@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { Product, RoomDesign } from "@signal/core";
 import type { Db } from "./client";
-import { NotFoundError, getOption } from "./repo";
+import { NotFoundError, getOption, projectPricing } from "./repo";
 import { approvalLinks, products, projects, roomOptions, rooms, teams, users, type ApprovalDecision, type ApprovalSnapshot } from "./schema";
 
 /**
@@ -95,6 +95,7 @@ export async function createApprovalLink(
     // The team's own comments stay with the team.
     flowmap: { name: option.name, status: option.status, version: option.version, design: { ...option.design, comments: [] } },
     catalog: await catalogFor(db, [option.design, ctx.room.survey]),
+    pricing: await projectPricing(db, ctx.project.id),
   };
   const [row] = await db
     .insert(approvalLinks)

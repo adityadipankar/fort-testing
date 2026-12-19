@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from "@signal/core";
-import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ApprovalLink, ApprovalReview, ApprovalDecision, ApiKeyInfo, WebhookInfo, WebhookDelivery } from "./types";
+import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, SurveyStatus } from "@signal/core";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, ApiKeyInfo, WebhookInfo, WebhookDelivery } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -99,7 +99,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     team: () => call<TeamInfo>("GET", "/team"),
     renameTeam: (name: string) => call<{ id: string; name: string }>("PATCH", "/team", { name }),
     /** Change team preferences (owners and admins); null puts a field back to its default. */
-    updateTeamSettings: (patch: { cableIdPattern?: string | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
+    updateTeamSettings: (patch: { [K in keyof TeamSettings]?: TeamSettings[K] | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
     createInvite: (input: { role?: TeamRole; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
     revokeInvite: (id: string) => call<{ ok: true }>("DELETE", `/team/invites/${id}`),
     setRole: (userId: string, role: TeamRole) => call<unknown>("PATCH", `/team/members/${userId}`, { role }),
@@ -150,6 +150,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** A copy: a project with everything in it, a room ("survey") with its sketch and flowmaps, or a flowmap in the same room. */
     duplicate: (kind: ItemKind, id: string) => call<{ id: string }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/duplicate`, {}),
     renameProject: (id: string, name: string) => call<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, { name }),
+    projectPricing: (id: string) => call<ProjectPricingInfo>("GET", `/projects/${encodeURIComponent(id)}/pricing`),
+    /** A project's currency and taxes (needs edit access). Fields left out follow the team. */
+    setProjectPricing: (id: string, pricing: ProjectPricing) => call<Pricing>("PUT", `/projects/${encodeURIComponent(id)}/pricing`, pricing),
     renameOption: (id: string, name: string) => call<Option>("PATCH", `/options/${encodeURIComponent(id)}`, { name }),
     /** The sketch versions behind a flowmap: the one it is based on and the latest. */
     optionSite: (id: string) => call<OptionSite>("GET", `/options/${encodeURIComponent(id)}/site`),
@@ -162,6 +165,13 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     library: () => call<Product[]>("GET", "/library"),
     saveLibraryItem: (item: Product) => call<Product>("PUT", `/library/${encodeURIComponent(item.id)}`, item),
     deleteLibraryItem: (id: string) => call<{ ok: true }>("DELETE", `/library/${encodeURIComponent(id)}`),
+    /** The team's room templates: a room's sketch and flowmaps, saved to start new rooms from. */
+    templates: () => call<RoomTemplate[]>("GET", "/templates"),
+    saveRoomAsTemplate: (roomId: string, name: string) => call<RoomTemplate>("POST", `/rooms/${encodeURIComponent(roomId)}/template`, { name }),
+    roomFromTemplate: (projectId: string, templateId: string, name?: string) =>
+      call<Room>("POST", `/projects/${encodeURIComponent(projectId)}/rooms/from-template`, { templateId, name }),
+    renameTemplate: (id: string, name: string) => call<RoomTemplate>("PATCH", `/templates/${encodeURIComponent(id)}`, { name }),
+    deleteTemplate: (id: string) => call<{ ok: true }>("DELETE", `/templates/${encodeURIComponent(id)}`),
     projects: () => call<ProjectSummary[]>("GET", "/projects"),
     /** Projects other teams shared with you. */
     sharedProjects: () => call<ProjectSummary[]>("GET", "/shared-projects"),

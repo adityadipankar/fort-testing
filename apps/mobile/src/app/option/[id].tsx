@@ -3,6 +3,7 @@ import {
   cableLabel,
   commentThreads,
   formatMoney,
+  taxLabel,
   generateBom,
   designLookup,
   productLabel,
@@ -58,7 +59,9 @@ export default function OptionScreen() {
   // Products kept in the design first, then the retired catalog for older designs.
   const designProducts = design?.products;
   const lookup = useMemo(() => designLookup({ products: designProducts }, productLookup(catalog)), [designProducts, catalog]);
-  const bom = useMemo(() => (design ? generateBom(design, lookup) : null), [design, lookup]);
+  // The project's currency and taxes, as the server sent them with the flowmap.
+  const pricing = local?.option.pricing;
+  const bom = useMemo(() => (design ? generateBom(design, lookup, pricing) : null), [design, lookup, pricing]);
   const loads = useMemo(() => (design ? designLoads(design, lookup) : null), [design, lookup]);
   const plan = useMemo(() => (design ? sketchSvg(design, PLAN_VIEWPORT) : ""), [design]);
 
@@ -110,7 +113,7 @@ export default function OptionScreen() {
           accessibilityLabel="Share PDF"
           style={st.iconBtn}
           onPress={() =>
-            void shareSurveyPdf(store.getState(), option.roomId, { name: option.name, design }).then(
+            void shareSurveyPdf(store.getState(), option.roomId, { name: option.name, design, pricing }).then(
               () => void store.api().exported("option", option.id, "pdf", "survey-report"),
             )
           }
@@ -263,8 +266,18 @@ export default function OptionScreen() {
                 </View>
               </View>
             ))}
+            {bom.subtotal && bom.taxes.length > 0 && (
+              <View style={[st.card, { marginBottom: space[3] }]}>
+                {[{ label: "Subtotal", m: bom.subtotal }, ...bom.taxes.map((t) => ({ label: taxLabel(t), m: t.amount }))].map((r) => (
+                  <View key={r.label} style={st.bomRow}>
+                    <Text style={[st.connMeta, { flex: 1 }]}>{r.label}</Text>
+                    <Text style={st.bomTotal}>{formatMoney(r.m)}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
             <View style={[st.card, st.bomRow, { marginBottom: space[5] }]}>
-              <Text style={[st.bomName, { flex: 1 }]}>Grand total</Text>
+              <Text style={[st.bomName, { flex: 1 }]}>{bom.taxes.length ? "Grand total incl. tax" : "Grand total"}</Text>
               <Text style={[st.bomTotal, { fontSize: type.body }]}>{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</Text>
             </View>
             {bom.gaps.length > 0 && (

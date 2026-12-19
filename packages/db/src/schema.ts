@@ -15,7 +15,11 @@ import type {
   OnboardingAnswers,
   Product,
   ProductCategory,
+  Pricing,
+  ProjectPricing,
   RoomDesign,
+  TeamPricing,
+  RoomTemplateContent,
   SurveyStatus,
 } from "@signal/core";
 
@@ -79,7 +83,7 @@ export const teams = pgTable("teams", {
 });
 
 /** Team-wide preferences. Every field is optional; missing ones use the app's defaults. */
-export interface TeamSettings {
+export interface TeamSettings extends TeamPricing {
   /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
   cableIdPattern?: string;
 }
@@ -204,6 +208,8 @@ export const projects = pgTable(
     description: text("description").notNull().default(""),
     /** Storage key of an uploaded cover image; null shows the latest flowmap instead. */
     coverImage: text("cover_image"),
+    /** The project's currency and taxes; {} follows the team's. See ProjectPricing. */
+    pricing: jsonb("pricing").$type<ProjectPricing>().notNull().default({}),
     /**
      * Who has access besides the people invited: "team" = anyone in the
      * owning team, "link" = also anyone signed in who opens its link,
@@ -354,6 +360,8 @@ export interface ApprovalSnapshot {
   flowmap: { name: string; status: OptionStatus; version: number; design: RoomDesign };
   /** Products of the retired built-in catalog that this design still points at. */
   catalog: Product[];
+  /** The currency and taxes the BOM was sent with. Missing on links made before currencies. */
+  pricing?: Pricing;
 }
 
 export type ApprovalDecision = "approved" | "changes_requested";
@@ -451,6 +459,30 @@ export const libraryItems = pgTable(
     ...timestamps,
   },
   (t) => [index("library_items_team_idx").on(t.teamId)],
+);
+
+// ------------------------------------------------------------- room templates
+
+/**
+ * A team's saved room setups: a room's sketch and flowmaps (with their BOMs),
+ * saved once and used to start new rooms in any of the team's projects.
+ * A new room gets copies, so changing or deleting a template never changes a
+ * room. What belongs to the original site (photos, floor plan, comments) is
+ * left out when it is saved. The content lives in `data`.
+ */
+export const roomTemplates = pgTable(
+  "room_templates",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    data: jsonb("data").$type<RoomTemplateContent>().notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("room_templates_team_idx").on(t.teamId)],
 );
 
 // ------------------------------------------------------------- audit log
