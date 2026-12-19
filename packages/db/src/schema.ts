@@ -73,8 +73,16 @@ export const users = pgTable(
 export const teams = pgTable("teams", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  /** Team-wide preferences, e.g. the cable ID pattern. See TeamSettings. */
+  settings: jsonb("settings").$type<TeamSettings>().notNull().default({}),
   ...timestamps,
 });
+
+/** Team-wide preferences. Every field is optional; missing ones use the app's defaults. */
+export interface TeamSettings {
+  /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
+  cableIdPattern?: string;
+}
 
 export const teamMembers = pgTable(
   "team_members",
