@@ -316,7 +316,7 @@ const st = themed(() => StyleSheet.create({
   lockup: { flexDirection: "row", alignItems: "center", gap: space[5] },
   title: { fontSize: type.title1, lineHeight: line.title1, fontWeight: weight.semibold, color: colors.text, letterSpacing: tracking.tighter, marginTop: space[7] },
   sub: { color: colors.textMuted, fontSize: type.subhead, lineHeight: line.subhead, marginTop: space[3] },
-  label: { fontSize: type.label, fontWeight: weight.medium, color: colors.text, marginBottom: space[4] },
+  label: { fontSize: type.callout, lineHeight: line.callout, fontWeight: weight.medium, color: colors.text, marginBottom: space[4] },
   optional: { fontWeight: weight.regular, color: colors.textFaint },
   inputWrap: { flexDirection: "row", alignItems: "center", backgroundColor: colors.fieldFill, borderWidth: 1, borderColor: colors.fieldFill, borderRadius: radius.lg, minHeight: size["m-input"] },
   inputFocused: { borderColor: colors.ink2, backgroundColor: colors.surface },
