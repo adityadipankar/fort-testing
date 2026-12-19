@@ -38,6 +38,8 @@ describe("website", () => {
     for (const f of ["privacy", "terms", "delete-account"]) expect(html(f)).toContain("hey@rigg.design");
     expect(html("delete-account")).toContain("Delete my account");
     expect(html("refunds")).toContain("14 days");
+    expect(html("refunds")).toContain("first payment");
+    expect(html("refunds")).toContain("prorate");
     expect(html("terms")).toContain("Merchant of Record");
     expect(html("pricing")).toContain('href="/refunds"');
   });
