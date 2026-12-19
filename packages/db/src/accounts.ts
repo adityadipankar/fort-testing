@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Db } from "./client";
-import type { EmailTokenKind } from "./schema";
+import type { EmailTokenKind, TeamSettings } from "./schema";
 import { emailTokens, invites, loginCodes, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
 
 /**
@@ -387,6 +387,23 @@ export async function listMembers(db: Db, teamId: string) {
 export async function renameTeam(db: Db, teamId: string, name: string) {
   const [row] = await db.update(teams).set({ name, updatedAt: new Date() }).where(eq(teams.id, teamId)).returning();
   return row!;
+}
+
+/** A team's preferences (cable ID pattern…); {} for a team that set none. */
+export async function getTeamSettings(db: Db, teamId: string): Promise<TeamSettings> {
+  const [row] = await db.select({ settings: teams.settings }).from(teams).where(eq(teams.id, teamId));
+  return row?.settings ?? {};
+}
+
+/** Change some of a team's preferences. A field set to null goes back to the default. */
+export async function updateTeamSettings(db: Db, teamId: string, patch: { [K in keyof TeamSettings]?: TeamSettings[K] | null }): Promise<TeamSettings> {
+  const next: Record<string, unknown> = { ...(await getTeamSettings(db, teamId)) };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null || v === undefined || v === "") delete next[k];
+    else next[k] = v;
+  }
+  const [row] = await db.update(teams).set({ settings: next as TeamSettings, updatedAt: new Date() }).where(eq(teams.id, teamId)).returning();
+  return row?.settings ?? {};
 }
 
 async function owners(db: Db, teamId: string) {

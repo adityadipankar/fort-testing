@@ -51,6 +51,7 @@ import { ProductPicker } from "../editor/ProductPicker";
 import { productTitle } from "../editor/ProductFields";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
+import { CablesView } from "./CablesView";
 import { shareProject } from "../ui/ShareDialog";
 import type { OptionSite } from "@signal/client";
 import { useEditor, type Editor } from "../editor/useEditor";
@@ -106,7 +107,7 @@ function readPanels(): Panels {
   }
 }
 
-export type EditorView = "map" | "bom";
+export type EditorView = "map" | "bom" | "cables";
 
 export function OptionPage({ optionId, view, site = false }: { optionId: string; view: EditorView; site?: boolean }) {
   const ed = useEditor(optionId);
@@ -651,6 +652,15 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
             />
           )}
         </div>
+      ) : view === "cables" ? (
+        <CablesView
+          editor={ed}
+          design={design}
+          onShow={(id) => {
+            setSelection({ kind: "connection", id });
+            navigate(`/options/${optionId}`);
+          }}
+        />
       ) : (
         <BomView editor={ed} design={design} />
       )}
@@ -792,7 +802,7 @@ export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, 
   return rackFreeBelow(design, rackId, topU, lookup, bay);
 }
 
-const VIEW_PATH: Record<EditorView, string> = { map: "", bom: "/bom" };
+const VIEW_PATH: Record<EditorView, string> = { map: "", bom: "/bom", cables: "/cables" };
 
 function TopBar({
   editor: ed,
@@ -839,6 +849,9 @@ function TopBar({
         </a>
         <a className={view === "bom" ? "on" : ""} {...linkProps(`/options/${option.id}/bom`)}>
           <Icon name="bom" /> BOM
+        </a>
+        <a className={view === "cables" ? "on" : ""} {...linkProps(`/options/${option.id}/cables`)}>
+          <Icon name="plugs" /> Cables
         </a>
       </div>
       <button

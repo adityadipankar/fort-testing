@@ -394,6 +394,15 @@ function ConnectionProps(p: Props & { connectionId: string }) {
         </div>
       </div>
       <div className="section">
+        <Field label="Cable ID">
+          <TextField
+            value={c.cable.tag ?? ""}
+            mono
+            placeholder="Numbered automatically"
+            disabled={readOnly}
+            onCommit={(v) => set({ cable: { ...c.cable, tag: v.trim().slice(0, 40) || undefined } })}
+          />
+        </Field>
         <Field label="Cable">
           <Select
             disabled={readOnly}

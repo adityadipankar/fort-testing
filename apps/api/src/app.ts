@@ -21,6 +21,9 @@ import {
   checkPassword,
   PASSWORD_MAX,
   OnboardingAnswers,
+  isCableIdPattern,
+  CABLE_ID_PATTERN_MAX,
+  DEFAULT_CABLE_ID_PATTERN,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -52,6 +55,8 @@ import {
   logOut,
   removeMember,
   renameTeam,
+  getTeamSettings,
+  updateTeamSettings,
   revokeInvite,
   seedSampleProject,
   saveOnboarding,
@@ -170,6 +175,14 @@ const OnboardingInput = OnboardingAnswers.extend({ skipped: z.boolean().optional
 const InviteInput = z.object({ role: Role.default("member"), email: z.union([Email, z.literal("")]).optional() });
 const RoleInput = z.object({ role: Role });
 const TeamInput = z.object({ name: z.string().trim().min(1).max(100) });
+const TeamSettingsInput = z.object({
+  cableIdPattern: z
+    .string()
+    .trim()
+    .refine((p) => p === "" || isCableIdPattern(p), `Use one run of # for the number, up to ${CABLE_ID_PATTERN_MAX} characters, e.g. C-###`)
+    .nullable()
+    .optional(),
+});
 
 export const SESSION_COOKIE = "signal_session";
 
@@ -604,7 +617,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       role: c.var.session.role,
       members: await listMembers(db, teamId),
       invites: isAdmin(c) ? await listInvites(db, teamId) : [],
+      settings: await getTeamSettings(db, teamId),
     });
+  });
+  app.patch("/team/settings", async (c) => {
+    requireAdmin(c);
+    const input = await body(c, TeamSettingsInput);
+    return c.json(await updateTeamSettings(db, c.var.session.team.id, input));
   });
   app.patch("/team", async (c) => {
     requireAdmin(c);
@@ -851,7 +870,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/options/:id", async (c) => {
     const option = await getOption(db, c.req.param("id"));
     if (option.deletedAt) throw new NotFoundError("This flowmap is in the Trash. Restore it from the Trash to open it.");
-    return c.json({ ...option, access: accessOf(c) });
+    // Cables are numbered with the pattern of the team that owns the project, whoever opens it.
+    const settings = await getTeamSettings(db, c.var.access.teamId);
+    return c.json({ ...option, access: accessOf(c), cableIdPattern: settings.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN });
   });
   app.put("/options/:id/design", async (c) => {
     const input = await body(c, SaveDesignInput);

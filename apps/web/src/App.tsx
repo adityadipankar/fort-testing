@@ -54,6 +54,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
+  if ((m = match("/options/:id/cables", path))) return <OptionPage optionId={m.id!} view="cables" />;
   // The old Sketch tab: now the Site panel beside the map.
   if ((m = match("/options/:id/sketch", path))) return <OptionPage optionId={m.id!} view="map" site />;
   if (path === "/projects") return <HomePage view="projects" />;
