@@ -1,4 +1,18 @@
 import {
+  Question,
+  Keyboard,
+  ChatTeardropText,
+  Lifebuoy,
+  AlignBottom,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignLeft,
+  AlignRight,
+  AlignTop,
+  ArrowsHorizontal,
+  ArrowsVertical,
+  SelectionAll,
+  SelectionSlash,
   ArrowDown,
   ArrowUp,
   ChartBar,
@@ -150,6 +164,22 @@ const ICONS = {
   ruler: Ruler,
   /** Speaker and camera coverage. */
   coverage: Broadcast,
+  /** Line up and space out several selected things; group them. */
+  alignLeft: AlignLeft,
+  alignHCenter: AlignCenterHorizontal,
+  alignRight: AlignRight,
+  alignTop: AlignTop,
+  alignVCenter: AlignCenterVertical,
+  alignBottom: AlignBottom,
+  spaceH: ArrowsHorizontal,
+  spaceV: ArrowsVertical,
+  group: SelectionAll,
+  /** The help menu (bottom right of the editor) and its items. */
+  help: Question,
+  keyboard: Keyboard,
+  feedback: ChatTeardropText,
+  support: Lifebuoy,
+  ungroup: SelectionSlash,
   /** Tidy cables: let every cable route itself again. */
   tidy: MagicWand,
 } satisfies Record<string, PhosphorIcon>;

@@ -20,7 +20,12 @@ import {
   shapeBounds,
   shapeEdges,
   shapeVertices,
+  SKETCH_OBJECT_RADIUS_MM,
+  sketchItemBox,
+  sketchSnapTargets,
+  snapBox,
   snapOrthogonal,
+  type SnapGuide,
   toScreen,
   toWorld,
   zoomAt,
@@ -72,10 +77,12 @@ export interface SurveyCanvasProps {
 }
 
 const CLICK_SLOP = 4;
+/** Dragged things snap into line when an edge or centre comes within this many screen px. */
+const SNAP_PX = 6;
 const HIT = 14;
 
 /** Object symbols have a real size on the plan (a 640 mm circle or square), as on mobile. */
-const OBJECT_RADIUS_MM = 320;
+const OBJECT_RADIUS_MM = SKETCH_OBJECT_RADIUS_MM;
 export function objectRadiusPx(scale: number): number {
   return Math.max(3, OBJECT_RADIUS_MM * scale);
 }
@@ -109,6 +116,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [liveViewport, setLiveViewport] = useState<Viewport | null>(null);
   const [draft, setDraft] = useState<{ kind: ShapeKind; points: Point[]; cursor?: Point } | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
+  // Alignment guides while dragging (mm on the plan).
+  const [guides, setGuides] = useState<SnapGuide[]>([]);
 
   const shown = live ?? design;
   const vp = liveViewport ?? v;
@@ -295,9 +304,18 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     if (!cur.moved && distance(pt, cur.start) < CLICK_SLOP) return;
     cur.moved = true;
     cur.last = pt;
-    const dx = (pt.x - cur.start.x) / view.scale;
-    const dy = (pt.y - cur.start.y) / view.scale;
+    let dx = (pt.x - cur.start.x) / view.scale;
+    let dy = (pt.y - cur.start.y) / view.scale;
     const d = props.design;
+    // Things line up with the edges and centres of the rest of the sketch; hold ⌘/Ctrl to move freely.
+    const free = e.metaKey || e.ctrlKey;
+    const tol = SNAP_PX / view.scale;
+    if (cur.mode === "drag-item" && cur.item && cur.item.kind !== "background") {
+      const box = free ? null : sketchItemBox(d, cur.item);
+      const snap = box ? snapBox({ ...box, x: box.x + dx, y: box.y + dy }, sketchSnapTargets(d, cur.item), tol) : null;
+      if (snap) (dx += snap.dx), (dy += snap.dy);
+      setGuides(snap?.guides ?? []);
+    }
     switch (cur.mode) {
       case "pan":
         setLiveViewport({ ...cur.startViewport, tx: cur.startViewport.tx + pt.x - cur.start.x, ty: cur.startViewport.ty + pt.y - cur.start.y });
@@ -319,9 +337,13 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         } else setLive(moveShape(d, it.id, dx, dy));
         break;
       }
-      case "drag-vertex":
-        setLive(applyVertex(d, cur.vertex!, toWorld(pt, view)));
+      case "drag-vertex": {
+        const w = toWorld(pt, view);
+        const snap = free ? null : snapBox({ x: w.x, y: w.y, w: 0, h: 0 }, sketchSnapTargets(d, null, cur.vertex), tol);
+        setGuides(snap?.guides ?? []);
+        setLive(applyVertex(d, cur.vertex!, snap ? { x: w.x + snap.dx, y: w.y + snap.dy } : w));
         break;
+      }
       case "draw":
         setDraft((dr) => (dr ? { ...dr, points: [dr.points[0]!, toWorld(pt, view)] } : dr));
         break;
@@ -332,6 +354,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     const cur = g.current;
     g.current = null;
     if (!cur) return;
+    setGuides([]);
     const { p: props, vp: view, live: liveDesign, liveViewport: lv, draft: dr } = latest.current;
     const pt = cur.moved ? cur.last : local(e);
     if (cur.mode === "pan") {
@@ -517,6 +540,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const c = toScreen(p.pendingNote, vp);
           return <circle cx={c.x} cy={c.y} r={10} className="sk-pending" />;
         })()}
+        {guides.map((gd, i) => {
+          const a = toScreen(gd.axis === "x" ? { x: gd.at, y: gd.from } : { x: gd.from, y: gd.at }, vp);
+          const b = toScreen(gd.axis === "x" ? { x: gd.at, y: gd.to } : { x: gd.to, y: gd.at }, vp);
+          return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="sk-guide" />;
+        })}
         {selShape && <SelectionHandles shape={selShape} v={vp} />}
         {selShape && <Measurements shape={selShape} v={vp} />}
         {draft && <DraftView draft={draft} v={vp} />}

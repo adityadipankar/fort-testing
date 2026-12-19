@@ -44,7 +44,9 @@ import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
 import { LoadRows } from "./Loads";
 import type { Anchor } from "../ui/Popover";
-import type { Selection } from "./Canvas";
+import type { MapItem, Selection } from "./Canvas";
+import type { ArrangeOp } from "@signal/core";
+import { hint } from "./shortcuts";
 
 type CommentTargetT = Comment["target"];
 
@@ -74,6 +76,8 @@ interface Props {
   showThread: (id: string) => void;
   showResolved: boolean;
   setShowResolved: (v: boolean) => void;
+  /** Several things selected at once: align, space, group and delete them together. */
+  multi?: MultiActions;
 }
 
 /** Text input that commits on blur or Enter, so typing doesn't flood the undo history. */
@@ -109,8 +113,91 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
+export interface MultiActions {
+  items: MapItem[];
+  /** The selection is exactly one group. */
+  grouped: boolean;
+  arrange: (op: ArrangeOp) => void;
+  group: () => void;
+  ungroup: () => void;
+  remove: () => void;
+}
+
+const ALIGN: { op: ArrangeOp; icon: "alignLeft" | "alignHCenter" | "alignRight" | "alignTop" | "alignVCenter" | "alignBottom"; label: string; key: string }[] = [
+  { op: "left", icon: "alignLeft", label: "Align left", key: "A" },
+  { op: "hcenter", icon: "alignHCenter", label: "Align horizontal centres", key: "H" },
+  { op: "right", icon: "alignRight", label: "Align right", key: "D" },
+  { op: "top", icon: "alignTop", label: "Align top", key: "W" },
+  { op: "vcenter", icon: "alignVCenter", label: "Align vertical centres", key: "V" },
+  { op: "bottom", icon: "alignBottom", label: "Align bottom", key: "S" },
+];
+
+/** Several areas, racks or objects selected: line them up, space them out, group them. */
+function MultiProps({ multi: m, design, readOnly }: Props & { multi: MultiActions }) {
+  const count = (kind: MapItem["kind"]) => m.items.filter((i) => i.kind === kind).length;
+  const parts = [
+    [count("area"), "area"],
+    [count("rack"), "rack"],
+    [count("object"), "object"],
+  ]
+    .filter(([n]) => n)
+    .map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`);
+  const onMap = m.items.filter((i) => i.kind !== "object" || design.objects.find((o) => o.id === i.id)?.placement.kind !== "rack").length;
+  return (
+    <aside className="panel right">
+      <div className="section">
+        <h3>
+          {m.grouped ? "Group" : "Selection"} <span className="chip">{m.items.length}</span>
+        </h3>
+        <div className="faint text-caption">{parts.join(" · ")}</div>
+      </div>
+      {!readOnly && (
+        <div className="section">
+          <h3>Align</h3>
+          <div className="btn-row">
+            {ALIGN.map((a) => (
+              <button key={a.op} className="icon-btn" title={`${a.label} ${hint("Alt", a.key)}`} aria-label={a.label} disabled={onMap < 2} onClick={() => m.arrange(a.op)}>
+                <Icon name={a.icon} />
+              </button>
+            ))}
+          </div>
+          <div className="btn-row">
+            <button className="icon-btn" title="Space evenly across" aria-label="Space evenly across" disabled={onMap < 3} onClick={() => m.arrange("hspace")}>
+              <Icon name="spaceH" />
+            </button>
+            <button className="icon-btn" title="Space evenly down" aria-label="Space evenly down" disabled={onMap < 3} onClick={() => m.arrange("vspace")}>
+              <Icon name="spaceV" />
+            </button>
+          </div>
+          <div className="hint">Cards stay in their own areas. Spacing evenly needs three or more.</div>
+        </div>
+      )}
+      {!readOnly && (
+        <div className="section">
+          <div className="btn-row">
+            {m.grouped ? (
+              <button className="btn" onClick={m.ungroup} title={`Ungroup ${hint("Mod", "Shift", "G")}`}>
+                <Icon name="ungroup" /> Ungroup
+              </button>
+            ) : (
+              <button className="btn" onClick={m.group} title={`Group ${hint("Mod", "G")}`}>
+                <Icon name="group" /> Group
+              </button>
+            )}
+            <button className="btn" onClick={m.remove} title="Delete all selected">
+              <Icon name="trash" /> Delete
+            </button>
+          </div>
+          <div className="hint">Grouped things select and move together. Click a selected group's member to pick just it. Shift-click adds or removes one; drag a box on empty map to pick several.</div>
+        </div>
+      )}
+    </aside>
+  );
+}
+
 export function PropertiesPanel(p: Props) {
   const { design, selection } = p;
+  if (p.multi && p.multi.items.length > 1) return <MultiProps {...p} multi={p.multi} />;
   if (selection?.kind === "object") {
     const o = design.objects.find((x) => x.id === selection.id);
     if (o) return <ObjectProps {...p} object={o} />;
@@ -130,7 +217,6 @@ export function PropertiesPanel(p: Props) {
   return (
     <aside className="panel right">
       {p.summary}
-      <ChecksSummary issues={p.issues} open={p.openChecks} />
       <Comments {...p} target={{ kind: "canvas", position: { x: 0, y: 0 } }} title="Comments" all />
     </aside>
   );
@@ -635,26 +721,6 @@ function AreaProps(p: Props & { area: Area }) {
 }
 
 /** With nothing selected: how the checks stand, and the way into the Checks panel. */
-function ChecksSummary({ issues, open }: { issues: Issue[]; open?: () => void }) {
-  const errors = issues.filter((i) => i.severity === "error").length;
-  const warnings = issues.length - errors;
-  return (
-    <div className="section">
-      <h3>
-        Checks{" "}
-        <span className="muted w-regular">
-          {issues.length === 0 ? "· all good" : [errors && `${errors} error${errors === 1 ? "" : "s"}`, warnings && `${warnings} warning${warnings === 1 ? "" : "s"}`].filter(Boolean).join(", ").replace(/^/, "· ")}
-        </span>
-        <span className="grow" />
-        {open && issues.length > 0 && (
-          <button type="button" className="btn ghost small" onClick={open}>
-            Review
-          </button>
-        )}
-      </h3>
-    </div>
-  );
-}
 
 export function IssuesList({ issues, design, select, title = "Checks" }: { issues: Issue[]; design: RoomDesign; select: (s: Selection) => void; title?: string }) {
   const errors = issues.filter((i) => i.severity === "error").length;
