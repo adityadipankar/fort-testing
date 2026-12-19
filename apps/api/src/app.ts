@@ -127,6 +127,12 @@ import {
   duplicateRoom,
   duplicateOption,
   setStarred,
+  createApprovalLink,
+  listApprovalLinks,
+  revokeApprovalLink,
+  getApprovalReview,
+  decideApproval,
+  ApprovalClosedError,
   type Db,
 } from "@signal/db";
 
@@ -163,6 +169,20 @@ const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional() });
 const OptionStatusInput = z.object({ status: OptionStatus });
 const ReviewedInput = z.object({ rev: z.number().int().positive() });
+const ApprovalLinkInput = z.object({
+  clientName: z.string().trim().max(100).optional(),
+  clientEmail: z.union([z.string().trim().toLowerCase().email().max(254), z.literal("")]).optional(),
+  /** Email the link to clientEmail. */
+  send: z.boolean().optional(),
+  /** A note to the client in that email. */
+  message: z.string().trim().max(1000).optional(),
+});
+const DecisionInput = z.object({
+  decision: z.enum(["approved", "changes_requested"]),
+  name: z.string().trim().min(1, "Enter your name").max(100),
+  email: z.string().trim().toLowerCase().email("Enter a valid email").max(254),
+  comment: z.string().trim().max(4000).optional(),
+}).refine((d) => d.decision === "approved" || !!d.comment, { message: "Say what you'd like changed", path: ["comment"] });
 const ProjectRoleInput = z.enum(["view", "edit"]);
 const GeneralAccessInput = z.object({ generalAccess: z.enum(["invited", "team", "link"]), generalRole: ProjectRoleInput });
 const ShareInviteInput = z.object({ emails: z.array(z.string().trim().toLowerCase().email().max(254)).min(1).max(50), role: ProjectRoleInput });
@@ -328,6 +348,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (err instanceof InvalidTransitionError) return c.json({ error: err.message }, 422);
     if (err instanceof AuthError) return c.json({ error: err.message }, 401);
     if (err instanceof ForbiddenError) return c.json({ error: err.message }, 403);
+    if (err instanceof ApprovalClosedError) return c.json({ error: err.message, state: err.state }, 409);
     // Unique violation, e.g. a client retrying a create with the same id.
     const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
     if (code === "23505") return c.json({ error: "Already exists" }, 409);
@@ -573,6 +594,60 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const info = await describeInvite(db, c.req.param("code"));
     if (!info) return c.json({ error: "This invite link is invalid or has expired." }, 404);
     return c.json(info);
+  });
+
+  // ------------------------------------------------- client approval links
+  // A client opens /review/<token> without an account, sees the frozen
+  // flowmap and approves it or asks for changes. Who decided, from where and
+  // when goes on the link and into the team's audit log.
+  const allowDecision = limiter(20, 15 * 60 * 1000);
+  const clientIp = (c: Context) =>
+    c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip")?.trim() || c.req.header("cf-connecting-ip")?.trim() || "";
+  app.get("/review/:token", async (c) => {
+    const review = await getApprovalReview(db, c.req.param("token"));
+    if (!review) return c.json({ error: "This link is invalid. Check you copied all of it, or ask the team for a new one." }, 404);
+    return c.json(review);
+  });
+  app.post("/review/:token/decision", async (c) => {
+    const ip = clientIp(c);
+    if (!allowDecision(`review:${ip}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    const input = await body(c, DecisionInput);
+    const done = await decideApproval(db, c.req.param("token"), { ...input, ip, userAgent: c.req.header("user-agent") ?? "" });
+    const client = { id: "", name: input.name, email: input.email };
+    const approved = input.decision === "approved";
+    await audit.item(client, "flowmap", done.optionId, approved ? "flowmap.client_approved" : "flowmap.client_changes_requested", {
+      version: done.link.version,
+      ip,
+      linkId: done.link.id,
+      ...(input.comment ? { comment: input.comment } : {}),
+      ...(approved ? { from: done.statusBefore, to: "approved" } : {}),
+    });
+    if (approved && opts.live) {
+      const saved = await getOption(db, done.optionId);
+      opts.live.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status });
+    }
+    // Tell whoever sent the link.
+    if (done.sender) {
+      const maker = done.sender;
+      const review = await getApprovalReview(db, c.req.param("token"));
+      if (maker && review) {
+        const what = `${review.snapshot.flowmap.name} (${review.snapshot.room.name}, ${review.snapshot.project.name})`;
+        await send(
+          linkEmail({
+            to: maker.email,
+            name: maker.name,
+            subject: approved ? `${input.name} approved ${review.snapshot.flowmap.name}` : `${input.name} asked for changes to ${review.snapshot.flowmap.name}`,
+            intro: approved
+              ? `${input.name} (${input.email}) approved version ${done.link.version} of ${what}. The flowmap is now approved and locked.${input.comment ? ` Their note: "${input.comment}"` : ""}`
+              : `${input.name} (${input.email}) asked for changes to version ${done.link.version} of ${what}: "${input.comment ?? ""}"`,
+            button: "Open the flowmap",
+            url: `${appUrl(c)}/options/${encodeURIComponent(done.optionId)}`,
+            outro: "You get this email because you sent this client approval link.",
+          }),
+        );
+      }
+    }
+    return c.json(await getApprovalReview(db, c.req.param("token")));
   });
 
   // Everything below needs a session.
@@ -1120,6 +1195,55 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { user } = c.var.session;
     const ticket = opts.live.issueTicket({ id: user.id, name: user.name }, c.req.param("id"));
     return c.json({ ticket, url: opts.liveUrl ?? process.env.LIVE_URL ?? null });
+  });
+
+  // Client approval links (see the public /review routes above). Viewers can't make or withdraw them.
+  app.get("/options/:id/approval-links", async (c) => {
+    const links = await listApprovalLinks(db, c.req.param("id"));
+    // The token is what lets someone decide: only people who can edit get it.
+    return c.json(c.var.access.role === "edit" ? links : links.map((l) => ({ ...l, token: "" })));
+  });
+  app.post("/options/:id/approval-links", async (c) => {
+    const input = await body(c, ApprovalLinkInput);
+    if (input.send && !input.clientEmail) throw new HTTPException(400, { message: "Enter the client's email to send them the link." });
+    const { user } = c.var.session;
+    const link = await createApprovalLink(db, {
+      optionId: c.req.param("id"),
+      createdBy: { id: user.id, name: user.name || user.email },
+      clientName: input.clientName,
+      clientEmail: input.clientEmail,
+    });
+    let sent = false;
+    if (input.send && input.clientEmail && mailer) {
+      const review = await getApprovalReview(db, link.token);
+      const s = review!.snapshot;
+      const from = s.team.name || user.name || "Your AV team";
+      await send(
+        linkEmail({
+          to: input.clientEmail,
+          name: input.clientName,
+          subject: `${from}: please review ${s.flowmap.name} for ${s.project.name}`,
+          intro: `${user.name || user.email} at ${from} has sent you the design for ${s.room.name} (${s.flowmap.name}, version ${link.version}) to review. You can look through it, download the proposal, and approve it or ask for changes. No account needed.${input.message ? `\n\n"${input.message}"` : ""}`,
+          button: "Review the design",
+          url: `${appUrl(c)}/review/${link.token}`,
+          outro: "Only people with this link can open it. If you weren't expecting it, you can ignore this email.",
+        }),
+      );
+      sent = true;
+    }
+    await audit.item(user, "flowmap", c.req.param("id"), "flowmap.approval_link_created", {
+      version: link.version,
+      linkId: link.id,
+      ...(link.clientEmail ? { email: link.clientEmail } : {}),
+      ...(sent ? { emailed: true } : {}),
+    });
+    return c.json({ ...link, sent }, 201);
+  });
+  app.delete("/options/:id/approval-links/:linkId", async (c) => {
+    const link = await revokeApprovalLink(db, c.req.param("id"), c.req.param("linkId"));
+    if (!link) throw new NotFoundError("No open link to withdraw.");
+    await audit.item(c.var.session.user, "flowmap", c.req.param("id"), "flowmap.approval_link_revoked", { version: link.version, linkId: link.id });
+    return c.json(link);
   });
 
   // Derived views

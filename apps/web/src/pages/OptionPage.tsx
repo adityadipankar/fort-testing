@@ -53,6 +53,7 @@ import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
 import { CablesView } from "./CablesView";
 import { shareProject } from "../ui/ShareDialog";
+import { clientApproval } from "../ui/ApprovalDialog";
 import type { OptionSite } from "@signal/client";
 import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
@@ -872,6 +873,14 @@ function TopBar({
       <button type="button" className="btn" onClick={() => shareProject({ projectId: ed.tree?.id ?? "", item: "This flowmap", path: `/options/${option.id}` })} disabled={!ed.tree} title="Who has access to this project">
         <Icon name="share" size="sm" /> Share
       </button>
+      <button
+        type="button"
+        className="btn"
+        onClick={() => clientApproval({ optionId: option.id, name: option.name, version: option.version, canEdit: !ed.viewOnly })}
+        title="Send this version to your client to approve, no account needed"
+      >
+        <Icon name="send" size="sm" /> Client approval
+      </button>
       <StatusActions editor={ed} />
     </header>
   );
@@ -1372,7 +1381,7 @@ const GAP_TEXT: Record<string, string> = {
   product_without_price: "no price entered",
 };
 
-function GroupRows({ location, lines }: { location: string; lines: ReturnType<typeof generateBom>["lines"] }) {
+export function GroupRows({ location, lines }: { location: string; lines: ReturnType<typeof generateBom>["lines"] }) {
   const sub = lines.reduce((s, l) => s + l.total.amount, 0);
   const currency = lines[0]?.total.currency ?? "USD";
   const sameCurrency = lines.every((l) => l.total.currency === currency);

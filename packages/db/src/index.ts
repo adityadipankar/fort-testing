@@ -10,3 +10,4 @@ export * from "./sharing";
 export * from "./library";
 export * from "./onboarding";
 export * from "./audit";
+export * from "./approvals";

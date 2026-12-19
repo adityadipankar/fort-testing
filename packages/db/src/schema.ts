@@ -342,6 +342,56 @@ export const roomOptions = pgTable(
   (t) => [index("room_options_room_idx").on(t.roomId)],
 );
 
+/**
+ * What a client approval link shows, copied when the link is made, so the
+ * client reviews exactly that version whatever the team does afterwards.
+ */
+export interface ApprovalSnapshot {
+  team: { name: string };
+  preparedBy: string;
+  project: { name: string; client: string; site: string; description: string };
+  room: { name: string; code: string; description: string; sketchRev: number; survey: RoomDesign };
+  flowmap: { name: string; status: OptionStatus; version: number; design: RoomDesign };
+  /** Products of the retired built-in catalog that this design still points at. */
+  catalog: Product[];
+}
+
+export type ApprovalDecision = "approved" | "changes_requested";
+
+/**
+ * A link a team sends to its client to review one version of a flowmap and
+ * approve it or ask for changes, without an account. The token is the secret
+ * in the link. One decision per link; a new version needs a new link.
+ */
+export const approvalLinks = pgTable(
+  "approval_links",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull(),
+    optionId: text("option_id")
+      .notNull()
+      .references(() => roomOptions.id, { onDelete: "cascade" }),
+    /** The flowmap version the link shows; approving needs the flowmap to still be at it. */
+    version: integer("version").notNull(),
+    snapshot: jsonb("snapshot").$type<ApprovalSnapshot>().notNull(),
+    /** Who the team meant it for (optional; whoever decides gives their own name and email). */
+    clientName: text("client_name").notNull().default(""),
+    clientEmail: text("client_email").notNull().default(""),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull().default(""),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    decision: text("decision").$type<ApprovalDecision>(),
+    decidedName: text("decided_name").notNull().default(""),
+    decidedEmail: text("decided_email").notNull().default(""),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedIp: text("decided_ip").notNull().default(""),
+    decidedUserAgent: text("decided_user_agent").notNull().default(""),
+    comment: text("comment").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("approval_links_token_idx").on(t.token), index("approval_links_option_idx").on(t.optionId)],
+);
+
 export const projectsRelations = relations(projects, ({ many }) => ({
   rooms: many(rooms),
 }));

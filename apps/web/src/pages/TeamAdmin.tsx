@@ -226,6 +226,14 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "approved", target: t, rest: "" };
     case "flowmap.unapproved":
       return { verb: "withdrew approval of", target: t, rest: ` (back to ${STATUS_WORD[str(d.to)] ?? str(d.to)})` };
+    case "flowmap.approval_link_created":
+      return { verb: d.emailed ? `emailed ${str(d.email)} a client approval link for` : "made a client approval link for", target: t, rest: typeof d.version === "number" ? ` (v${d.version})` : "" };
+    case "flowmap.approval_link_revoked":
+      return { verb: "withdrew a client approval link for", target: t, rest: typeof d.version === "number" ? ` (v${d.version})` : "" };
+    case "flowmap.client_approved":
+      return { verb: "approved", target: t, rest: `${typeof d.version === "number" ? ` v${d.version}` : ""} by client link${d.ip ? ` from ${str(d.ip)}` : ""}${d.comment ? `: "${str(d.comment)}"` : ""}` };
+    case "flowmap.client_changes_requested":
+      return { verb: "asked for changes to", target: t, rest: `${typeof d.version === "number" ? ` v${d.version}` : ""} by client link${d.ip ? ` from ${str(d.ip)}` : ""}${d.comment ? `: "${str(d.comment)}"` : ""}` };
     case "flowmap.status_changed":
       return { verb: "moved", target: t, rest: ` to ${STATUS_WORD[str(d.to)] ?? str(d.to)}` };
     case "team.renamed":
