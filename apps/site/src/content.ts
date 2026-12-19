@@ -6,6 +6,8 @@
  */
 
 export const SITE_NAME = "RiggStudio";
+/** When the marketing pages last changed (YYYY-MM-DD): sitemap.xml's lastmod. Bump it when you change page copy. */
+export const SITE_UPDATED = "2026-12-19";
 export const TAGLINE = "From site survey to signed-off bill of materials";
 export const DESCRIPTION =
   "RiggStudio is the shared workspace for audio-visual projects. Survey a room on your phone with Rigg Survey, map every device, port and cable in a signal flowmap, and get a priced bill of materials from the same drawing.";
@@ -86,7 +88,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     features: [
       { icon: "flow", title: "Signal flow editor", text: "Drag from one port to another to connect them. Pick the cable type, see its label on the line, and rearrange freely." },
       { icon: "rack", title: "Equipment racks", text: "Lay out racks unit by unit. Add DSPs, switchers and network gear, and see how many U are left." },
-      { icon: "tag", title: "Product catalog", text: "Give every object a real product with brand, model, ports and price, so the map matches what gets installed." },
+      { icon: "tag", title: "Your product library", text: "Give every object a real brand, model, ports and price, and keep the products you use in your team's private library." },
       { icon: "checks", title: "Built-in checks", text: "RiggStudio lists what is still missing, such as an object with no product or a connection with no cable." },
       { icon: "stack", title: "Options per room", text: "Draw a Standard and a Premium option for the same room and let the client choose." },
       { icon: "eye", title: "Site panel", text: "Keep the survey sketch, notes and photos open beside the flowmap while you work." },

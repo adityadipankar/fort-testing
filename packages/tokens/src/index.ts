@@ -249,6 +249,12 @@ export const size = {
   "site-panel-w": 420,
   "sidebar-w": 260,
   "page-w": 880,
+  /** Wide data pages (the staff admin dashboard). */
+  "page-wide-w": 1200,
+  /** Plot height of a small bar chart. */
+  "chart-h": 160,
+  /** Thickness of a horizontal meter bar. */
+  "meter-h": 6,
   "popover-sm": 240,
   "popover-md": 300,
   "popover-w": 360,

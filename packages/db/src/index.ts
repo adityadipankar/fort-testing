@@ -14,3 +14,4 @@ export * from "./audit";
 export * from "./approvals";
 export * from "./integrations";
 export * from "./templates";
+export * from "./insights";

@@ -66,7 +66,7 @@ export function TeamPage() {
   const owned = (userId: string) => (projects ?? []).filter((p) => p.owner?.id === userId).length;
 
   return (
-    <div className="page-narrow">
+    <div className="page-narrow" data-clarity-mask="true">
       <div className="row page-narrow-head">
         <a className="icon-btn" title="Back to the dashboard" {...linkProps("/")}>
           <Icon name="back" />

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { track } from "../analytics";
 import { checkPassword, PASSWORD_MAX, PASSWORD_MIN, type PasswordCheck } from "@signal/core";
 import { api, ApiError } from "../api";
 import { navigate, useLocation } from "../router";
@@ -38,7 +39,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           {children}
         </div>
         <footer className="auth-legal">
-          © {new Date().getFullYear()} RiggStudio · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
+          © {new Date().getFullYear()} RiggStudio · <a href="https://rigg.design/pricing">Pricing</a> · <a href="/privacy">Privacy</a> ·{" "}
+          <a href="/terms">Terms</a> · <a href="/refunds">Refunds</a> · <a href="mailto:hey@rigg.design">Contact</a>
         </footer>
       </main>
     </div>
@@ -127,7 +129,11 @@ export function AuthPage() {
 
       {google && !(inviteCode && invite === null) && (
         <>
-          <a className="auth-google" href={api.googleUrl({ invite: invite ? inviteCode : undefined })}>
+          <a
+            className="auth-google"
+            href={api.googleUrl({ invite: invite ? inviteCode : undefined })}
+            onClick={() => track("google_auth_start", { invited: Boolean(invite), screen: mode === "signup" ? "sign_up" : "log_in" })}
+          >
             <img src="/google-g.svg" alt="" width={18} height={18} />
             Continue with Google
           </a>

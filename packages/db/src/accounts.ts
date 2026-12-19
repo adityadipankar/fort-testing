@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqua
 import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Db } from "./client";
 import type { EmailTokenKind, TeamSettings } from "./schema";
-import { emailTokens, invites, loginCodes, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
+import { emailTokens, invites, loginCodes, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
 
 /**
  * Accounts: users sign in with email and password; everything they make
@@ -147,10 +147,11 @@ export async function signUp(db: Db, input: SignUpInput): Promise<SignedIn> {
   const invite = input.inviteCode ? await findInvite(db, input.inviteCode) : null;
   if (input.inviteCode && !invite) throw new AuthError("This invite link is invalid or has expired.");
 
+  // Invited people (to a team, or to a project) skip the onboarding questions.
+  const invited = !!invite || (await invitedByEmail(db, email));
   const [user] = await db
     .insert(users)
-    // People who join a teammate's team from an invite skip the onboarding questions.
-    .values({ id: id("usr"), email, name: input.name.trim(), passwordHash: await hashPassword(input.password), onboardedAt: invite ? new Date() : null })
+    .values({ id: id("usr"), email, name: input.name.trim(), passwordHash: await hashPassword(input.password), onboardedAt: invited ? new Date() : null })
     .returning();
   let teamId: string;
   if (invite) {
@@ -203,6 +204,8 @@ export interface GoogleAccount {
   newTeam: boolean;
   /** An existing password account was linked to Google for the first time. */
   linked: boolean;
+  /** A brand-new account (a sign-up, not a sign-in). */
+  created: boolean;
 }
 
 /**
@@ -236,10 +239,11 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
   }
 
   let newTeam = false;
+  const created = !user;
   if (!user) {
     [user] = await db
       .insert(users)
-      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub, emailVerifiedAt: new Date(), onboardedAt: invite ? new Date() : null })
+      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub, emailVerifiedAt: new Date(), onboardedAt: invite || (await invitedByEmail(db, email)) ? new Date() : null })
       .returning();
     if (!invite) {
       const teamId = id("team");
@@ -255,7 +259,7 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
   }
   const teamId = invite?.teamId ?? (await teamsOf(db, user!.id))[0]?.id;
   if (!teamId) throw new AuthError("This account is not in any team. Ask a teammate for an invite.");
-  return { user: publicUser(user!), teamId, newTeam, linked };
+  return { user: publicUser(user!), teamId, newTeam, linked, created };
 }
 
 /** Start a session for an account found by `googleAccount`. */
@@ -458,6 +462,23 @@ export async function listInvites(db: Db, teamId: string) {
 
 export async function revokeInvite(db: Db, teamId: string, inviteId: string) {
   await db.delete(invites).where(and(eq(invites.teamId, teamId), eq(invites.id, inviteId)));
+}
+
+/**
+ * Someone invited this email address: a teammate's pending team invite
+ * addressed to it, or a project shared with it. Such people skip onboarding
+ * even when they sign up without the invite link (e.g. from a "shared a
+ * project with you" email, which has no team invite code).
+ */
+async function invitedByEmail(db: Db, email: string): Promise<boolean> {
+  const [shared] = await db.select({ p: projectMembers.projectId }).from(projectMembers).where(eq(projectMembers.email, email)).limit(1);
+  if (shared) return true;
+  const [team] = await db
+    .select({ id: invites.id })
+    .from(invites)
+    .where(and(eq(invites.email, email), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())))
+    .limit(1);
+  return !!team;
 }
 
 async function findInvite(db: Db, code: string) {

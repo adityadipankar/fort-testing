@@ -28,6 +28,11 @@ const marketingHost = process.env.MARKETING_HOST ?? "rigg.design";
 const appHost = process.env.APP_HOST ?? "app.rigg.design";
 // One id per deployment: the commit on Vercel, else the build time.
 const appVersion = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || `build-${Date.now()}`;
+// Google Analytics 4 / Microsoft Clarity ids (packages/analytics): production deploys only, so previews
+// never send data. Set GA_MEASUREMENT_ID ("G-…") and CLARITY_PROJECT_ID in the Vercel project.
+const live = process.env.VERCEL_ENV === "production";
+const gaId = live ? process.env.GA_MEASUREMENT_ID?.trim() ?? "" : "";
+const clarityId = live ? process.env.CLARITY_PROJECT_ID?.trim() ?? "" : "";
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
@@ -35,7 +40,7 @@ execSync(`npx vite build --outDir ../../${out}/static --emptyOutDir`, {
   cwd: "apps/web",
   stdio: "inherit",
   // Live editing sockets go straight to the API server: the /api proxy can't carry a WebSocket.
-  env: { ...process.env, VITE_APP_VERSION: appVersion, VITE_API_URL: "/api", ...(apiOrigin ? { VITE_LIVE_URL: `${apiOrigin.replace(/^http/, "ws")}/live` } : {}) },
+  env: { ...process.env, VITE_APP_VERSION: appVersion, VITE_API_URL: "/api", VITE_GA_ID: gaId, VITE_CLARITY_ID: clarityId, ...(apiOrigin ? { VITE_LIVE_URL: `${apiOrigin.replace(/^http/, "ws")}/live` } : {}) },
 });
 execSync(`npx expo export --platform web --output-dir ../../${out}/static/survey`, {
   cwd: "apps/mobile",
@@ -50,7 +55,11 @@ if (surveyHost) {
   });
 }
 // The public website: plain HTML pages rendered at build time.
-execSync(`npx tsx build.tsx --vercel ../../${out}/static`, { cwd: "apps/site", stdio: "inherit" });
+execSync(`npx tsx build.tsx --vercel ../../${out}/static`, {
+  cwd: "apps/site",
+  stdio: "inherit",
+  env: { ...process.env, SITE_GA_ID: gaId, SITE_CLARITY_ID: clarityId },
+});
 /** @type {{ path: string; file: string }[]} */
 const sitePages = JSON.parse(readFileSync(`${out}/site-pages.json`, "utf8"));
 rmSync(`${out}/site-pages.json`);
@@ -59,14 +68,29 @@ const MAC_DOWNLOAD_URL = "https://github.com/adityadipankar/fort-testing/release
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const onMarketing = [{ type: "host", value: marketingHost }];
 const siteRoutes = [
+  // The app host, for visitors who aren't signed in (no session cookie): the website's pages instead of
+  // a bare login screen, so payment-provider reviewers and crawlers see what the product is. "Log in" on
+  // them goes to /login; "?signup" and "?invite" links still open the app.
+  ...sitePages.map((p) => ({
+    src: p.path === "/" ? "^/$" : `^${escapeRe(p.path)}/?$`,
+    has: [{ type: "host", value: appHost }],
+    missing: [
+      { type: "cookie", key: "signal_session" },
+      { type: "query", key: "signup" },
+      { type: "query", key: "invite" },
+    ],
+    dest: `/_site/${p.file}.html`,
+  })),
   // The marketing host: the website's pages and files...
   ...sitePages.map((p) => ({ src: p.path === "/" ? "^/$" : `^${escapeRe(p.path)}/?$`, has: onMarketing, dest: `/_site/${p.file}.html` })),
   { src: "^/(robots\\.txt|sitemap\\.xml|llms\\.txt)$", has: onMarketing, dest: "/_site/$1" },
   // The Mac app's download button: the newest RiggStudio for Mac release (.github/workflows/desktop-release.yml).
   { src: "^/download/mac/?$", has: onMarketing, status: 302, headers: { Location: MAC_DOWNLOAD_URL, "Cache-Control": "no-store" } },
+  // Paddle checkout runs here, on the domain Paddle approved: the web app's /checkout and /pay pages.
+  { src: "^/(checkout|pay)/?$", has: onMarketing, dest: "/index.html" },
   // ...and everything else on it belongs to the web app, which moved to its own host.
   {
-    src: "^/(?!api(?:/|$)|site-assets/|favicon\\.svg$|version\\.json$)(.*)$",
+    src: "^/(?!api(?:/|$)|site-assets/|assets/|favicon\\.svg$|version\\.json$)(.*)$",
     has: onMarketing,
     status: 308,
     headers: { Location: `https://${appHost}/$1` },
@@ -107,6 +131,9 @@ writeFileSync(
       routes: [
         // Never cached, so open tabs see a new deployment as soon as it is live.
         { src: "^/(_survey-host/)?version\\.json$", headers: { "cache-control": "no-store" }, continue: true },
+        // The survey web app stays out of search results (the website at rigg.design is what should rank).
+        { src: "^/survey(/.*)?$", headers: { "x-robots-tag": "noindex" }, continue: true },
+        ...(surveyHost ? [{ src: "/(.*)", has: [{ type: "host", value: surveyHost }], headers: { "x-robots-tag": "noindex" }, continue: true }] : []),
         apiOrigin ? { src: "^/api/?(.*)$", dest: `${apiOrigin}/$1` } : { src: "^/api/?(.*)$", dest: "/api?__path=$1" },
         ...(surveyHost
           ? [

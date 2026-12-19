@@ -40,22 +40,39 @@ export function PrivacyContent() {
           audio and video taken in the survey app stay on your device unless a later version says otherwise.
         </li>
         <li>
+          <strong>How the website and web app are used:</strong> with your consent where the law asks for it, Google Analytics and Microsoft
+          Clarity record pages visited, buttons and features used, the kind of device and browser, an approximate location (country or city), and
+          for Clarity, recordings of clicks, scrolls and mouse movement on the page. Text you type into fields is hidden from these recordings. If
+          you're signed in we attach a random account number, never your name or email address, so we can see how the product is used over
+          time.
+        </li>
+        <li>
           <strong>Sign-in sessions:</strong> a random session code, when it expires, and your browser or app name, so we can keep you logged in and
           spot misuse.
         </li>
       </ul>
-      <p>We don't use advertising or analytics trackers, and we don't sell or rent your information to anyone.</p>
+      <p>We use analytics only to improve RiggStudio. We don't run ads, use advertising trackers, or sell or rent your information to anyone.</p>
 
-      <h2>Cookies</h2>
+      <h2 id="cookies">Cookies</h2>
       <p>
-        The web app sets one cookie to keep you logged in, and a short-lived cookie during Google sign-in to protect it from forgery. Neither is used
-        for tracking.
+        The web app sets one cookie to keep you logged in, and a short-lived cookie during Google sign-in to protect it from forgery. A{" "}
+        <code>rigg_consent</code> cookie remembers your analytics choice.
+      </p>
+      <p>
+        Analytics cookies (Google Analytics' <code>_ga</code> cookies and Microsoft Clarity's <code>_clck</code> and <code>_clsk</code>) count
+        visits and link page views together. Visitors in the European Economic Area, the UK and Switzerland are asked first, and these cookies
+        stay off unless they accept. Elsewhere they are on unless your browser sends a Global Privacy Control signal. You can change your choice
+        at any time with "Cookie settings" at the bottom of the website or in the web app's account menu.
       </p>
 
       <h2>Who else handles it</h2>
       <ul>
         <li>Our hosting and database providers (currently Vercel and Amazon Web Services) store and serve the app and its data for us.</li>
         <li>Google, when you choose Sign in with Google.</li>
+        <li>
+          Google (Google Analytics) and Microsoft (Microsoft Clarity), which measure how the website and web app are used, as described above.
+          Google Analytics keeps it for 14 months; Clarity keeps recordings for 30 days and summaries for 13 months.
+        </li>
         <li>
           Paddle (Paddle.com Market Ltd), our reseller, when your team buys a paid plan. Paddle takes the payment and keeps your billing name,
           email, address and payment details; we never see your full card number. Its own privacy notice covers what it does with them.
@@ -133,8 +150,9 @@ export function TermsContent() {
       </p>
       <p>
         You can cancel at any time under Plan and billing, Manage billing. Your plan stays active until the end of the period you've paid for,
-        and then your team moves to the Free plan. Nothing is deleted. See the <a href="https://rigg.design/refunds">refund policy</a> for
-        refunds.
+        and then your team moves to the Free plan. Nothing is deleted. Cancelling doesn't refund or prorate the rest of that period. You can get a
+        full refund within 14 days of your first payment or of a yearly renewal: see the{" "}
+        <a href="https://rigg.design/refunds">refund policy</a>.
       </p>
 
       <h2>Product information and prices</h2>
@@ -220,20 +238,21 @@ export function RefundContent() {
 
       <h2>14-day refunds</h2>
       <p>
-        If you're not happy with a paid plan, ask for a refund within 14 days of a payment and we'll refund that payment in full. This covers
-        your first payment and later renewals, monthly or yearly. No questions asked, and you don't have to have used it.
+        If you're not happy with RiggStudio, ask for a refund within 14 days of your first payment for a paid plan and we'll refund it in full.
+        The same goes for a yearly renewal: ask within 14 days of the renewal payment. No questions asked, and you don't have to have used it.
       </p>
 
       <h2>After 14 days</h2>
       <p>
-        Payments older than 14 days aren't refunded, but you can cancel at any time and you won't be charged again. Your plan stays active until
-        the end of the period you've paid for. If something went wrong on our side, such as a long outage or a charge you didn't expect, write to
-        us and we'll put it right.
+        Monthly renewals, and payments older than 14 days, aren't refunded, and we don't prorate the unused part of a period. You can cancel at
+        any time under Plan and billing, Manage billing, and you won't be charged again. Your plan stays active until the end of the period you've
+        paid for. If something went wrong on our side, such as a long outage or a charge you didn't expect, write to us and we'll put it right.
       </p>
 
       <h2>Removing editors</h2>
       <p>
-        When an editor leaves your team, the unused part of their seat is credited to your next bill automatically. You don't need to ask.
+        When an editor leaves your team, the unused part of their seat is credited to your next bill automatically. This is a credit, not a
+        refund, and you don't need to ask.
       </p>
 
       <h2>How to ask</h2>
@@ -258,7 +277,10 @@ export function RefundContent() {
       </p>
 
       <h2>Your legal rights</h2>
-      <p>This policy doesn't take away any rights you have under the consumer law where you live.</p>
+      <p>
+        This policy doesn't take away any rights you have under the consumer law where you live. If you're a consumer in the EU or UK, you can
+        also cancel a purchase within 14 days for a full refund under your statutory right to cancel.
+      </p>
 
       <h2>Contact</h2>
       <p>

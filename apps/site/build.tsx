@@ -17,7 +17,8 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, SITE_NAME, STEPS } from "./src/content";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, SITE_NAME, SITE_UPDATED, STEPS } from "./src/content";
+import { SOLUTIONS } from "./src/solutions-content";
 import { CONTACT } from "./src/legal";
 import { ASSETS, Document, PAGES, type SiteConfig } from "./src/pages";
 
@@ -32,17 +33,18 @@ export function siteCss(): string {
 
 /** The calculators' browser script (src/tools/client.ts), bundled and minified to inline in their pages. */
 export function siteScripts(): Record<string, string> {
-  const out = buildSync({
-    entryPoints: [join(here, "src/tools/client.ts")],
-    bundle: true,
-    minify: true,
-    format: "iife",
-    target: "es2019",
-    write: false,
-    logLevel: "silent",
-  });
-  // Safe to inline: nothing in the bundle may close the <script> element early.
-  return { tools: out.outputFiles[0]!.text.replace(/<\/(script)/gi, "<\\/$1") };
+  const bundle = (entry: string) =>
+    buildSync({ entryPoints: [join(here, entry)], bundle: true, minify: true, format: "iife", target: "es2019", write: false, logLevel: "silent" })
+      // Safe to inline: nothing in the bundle may close the <script> element early.
+      .outputFiles[0]!.text.replace(/<\/(script)/gi, "<\\/$1");
+  return { tools: bundle("src/tools/client.ts"), analytics: bundle("src/analytics-client.ts") };
+}
+
+/** GA / Clarity ids for the production site, from the build's environment (see scripts/vercel-build.mjs). */
+function analyticsIds(): SiteConfig["analytics"] {
+  const gaId = process.env.SITE_GA_ID?.trim() || undefined;
+  const clarityId = process.env.SITE_CLARITY_ID?.trim() || undefined;
+  return gaId || clarityId ? { gaId, clarityId } : undefined;
 }
 
 /** Renders every page into `dir` as <file>.html, plus robots.txt, sitemap.xml and llms.txt. */
@@ -54,18 +56,36 @@ export function renderPages(dir: string, c: SiteConfig): void {
     const html = "<!doctype html>" + renderToStaticMarkup(<Document page={page} c={c} css={css} scripts={scripts} />);
     writeFileSync(join(dir, `${page.file}.html`), html);
   }
-  writeFileSync(
-    join(dir, "robots.txt"),
-    c.indexable ? `User-agent: *\nAllow: /\n\nSitemap: ${c.origin}/sitemap.xml\n` : "User-agent: *\nDisallow: /\n",
-  );
-  const today = new Date().toISOString().slice(0, 10);
-  writeFileSync(
-    join(dir, "sitemap.xml"),
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.map(
-      (p) => `  <url><loc>${c.origin}${p.path}</loc><lastmod>${today}</lastmod></url>`,
-    ).join("\n")}\n</urlset>\n`,
-  );
+  writeFileSync(join(dir, "robots.txt"), robotsTxt(c));
+  writeFileSync(join(dir, "sitemap.xml"), sitemapXml(c));
   writeFileSync(join(dir, "llms.txt"), llmsTxt(c));
+}
+
+/**
+ * Crawlers welcome, AI assistants included: being quoted in ChatGPT, Claude,
+ * Perplexity and Google's AI answers is how many buyers will find RiggStudio.
+ * Named here so a later blanket rule can't shut them out by accident.
+ */
+export const AI_CRAWLERS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Google-Extended", "Applebot-Extended", "CCBot"];
+
+function robotsTxt(c: SiteConfig): string {
+  if (!c.indexable) return "User-agent: *\nDisallow: /\n";
+  return [
+    "User-agent: *",
+    "Allow: /",
+    "",
+    ...AI_CRAWLERS.map((b) => `User-agent: ${b}`),
+    "Allow: /",
+    "",
+    `Sitemap: ${c.origin}/sitemap.xml`,
+    "",
+  ].join("\n");
+}
+
+/** Every public page, with the date its content last changed (not the build date, which would say every page changed on every deploy). */
+function sitemapXml(c: SiteConfig): string {
+  const urls = PAGES.map((p) => `  <url><loc>${c.origin}${p.path}</loc><lastmod>${p.updated ?? SITE_UPDATED}</lastmod></url>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
 }
 
 /** A plain-text summary for AI assistants and answer engines (llmstxt.org). */
@@ -81,6 +101,8 @@ function llmsTxt(c: SiteConfig): string {
     ...FEATURE_GROUPS.flatMap((g) => [`## ${g.eyebrow}: ${g.title}`, g.intro, ...g.features.map((f) => `- ${f.title}: ${f.text}`), ""]),
     "## FAQ",
     ...FAQ.flatMap((f) => [`### ${f.q}`, f.a, ""]),
+    "## Quick answers",
+    ...SOLUTIONS.flatMap((x) => [`### ${x.name}`, x.quick, `More: ${c.origin}${x.path}`, ""]),
     "## Pages",
     ...PAGES.map((p) => `- [${p.title}](${c.origin}${p.path}): ${p.description}`),
     "",
@@ -101,7 +123,7 @@ export function copyAssets(dir: string): void {
 const args = process.argv.slice(2);
 if (args[0] === "--vercel") {
   const staticDir = args[1]!;
-  renderPages(join(staticDir, "_site"), { base: "", appUrl: APP_URL, origin: SITE_ORIGIN, indexable: true });
+  renderPages(join(staticDir, "_site"), { base: "", appUrl: APP_URL, origin: SITE_ORIGIN, indexable: true, analytics: analyticsIds() });
   renderPages(join(staticDir, "site"), { base: "/site", appUrl: "", origin: SITE_ORIGIN, indexable: false });
   copyAssets(join(staticDir, ASSETS.slice(1)));
   writeFileSync(join(staticDir, "..", "site-pages.json"), JSON.stringify(PAGES.map((p) => ({ path: p.path, file: p.file }))));

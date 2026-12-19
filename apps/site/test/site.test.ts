@@ -45,6 +45,8 @@ describe("website", () => {
     for (const f of ["privacy", "terms", "delete-account"]) expect(html(f)).toContain("hey@rigg.design");
     expect(html("delete-account")).toContain("Delete my account");
     expect(html("refunds")).toContain("14 days");
+    expect(html("refunds")).toContain("first payment");
+    expect(html("refunds")).toContain("prorate");
     expect(html("terms")).toContain("Merchant of Record");
     expect(html("pricing")).toContain('href="/refunds"');
   });
@@ -52,6 +54,43 @@ describe("website", () => {
   it("writes robots.txt, sitemap.xml and llms.txt", () => {
     expect(readdirSync(dir)).toEqual(expect.arrayContaining(["robots.txt", "sitemap.xml", "llms.txt"]));
     expect(readFileSync(join(dir, "sitemap.xml"), "utf8")).toContain("<loc>https://rigg.design/features</loc>");
+  });
+
+  it("gives every page a unique title, a canonical address and valid structured data", () => {
+    const titles = new Set<string>();
+    for (const p of PAGES) {
+      expect(titles.has(p.title), `duplicate title ${p.title}`).toBe(false);
+      titles.add(p.title);
+      expect(p.title.length, p.path).toBeLessThanOrEqual(90);
+      expect(p.description.length, p.path).toBeGreaterThanOrEqual(50);
+      const h = html(p.file);
+      expect(h).toContain(`<link rel="canonical" href="https://rigg.design${p.path}"/>`);
+      expect(h).toContain('content="index, follow');
+      const ld = [...h.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)];
+      expect(ld.length, p.path).toBe(1);
+      const data = JSON.parse(ld[0]![1]!) as { "@type": string }[];
+      expect(data.map((d) => d["@type"])).toEqual(expect.arrayContaining(["Organization", "WebSite"]));
+    }
+    const home = JSON.parse(html("index").match(/application\/ld\+json">([^<]*)</)![1]!) as { "@type": string }[];
+    expect(home.map((d) => d["@type"])).toEqual(expect.arrayContaining(["SoftwareApplication", "FAQPage"]));
+  });
+
+  it("has a landing page for each search we want to rank for, linked from the footer", () => {
+    for (const path of ["/av-design-software", "/av-site-survey-app", "/signal-flow-diagram-software", "/av-bill-of-materials-software"]) {
+      expect(paths.has(path), path).toBe(true);
+      expect(html("index")).toContain(`href="${path}"`);
+      expect(html(path.slice(1))).toContain("Quick answer:");
+    }
+    expect(readFileSync(join(dir, "llms.txt"), "utf8")).toContain("## Quick answers");
+  });
+
+  it("welcomes AI crawlers and dates the sitemap by content, not by build", () => {
+    const robots = readFileSync(join(dir, "robots.txt"), "utf8");
+    for (const bot of ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"]) expect(robots).toContain(`User-agent: ${bot}`);
+    expect(robots).not.toContain("Disallow");
+    const sitemap = readFileSync(join(dir, "sitemap.xml"), "utf8");
+    expect(sitemap.match(/<url>/g)?.length).toBe(PAGES.length);
+    expect(sitemap).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
   });
 
   it("keeps previews out of search engines", () => {

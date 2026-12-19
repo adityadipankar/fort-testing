@@ -290,6 +290,8 @@ export interface Session {
   role: TeamRole;
   teams: { id: string; name: string; role: TeamRole }[];
   expiresAt: string;
+  /** RiggStudio staff (the server's ADMIN_EMAILS): may open the admin dashboard. */
+  staff?: boolean;
 }
 
 export interface Invite {
@@ -431,4 +433,84 @@ export interface WebhookDelivery {
   nextAttemptAt: string | null;
   deliveredAt: string | null;
   payload: Record<string, unknown>;
+}
+
+// ---------------------------------------------------------------- staff admin
+
+export type InsightRange = 7 | 30 | 90 | 365;
+export interface InsightCount {
+  value: string;
+  label: string;
+  count: number;
+}
+export interface InsightUser {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: string;
+  verified: boolean;
+  method: "google" | "password" | "both";
+  onboarded: boolean;
+  organization: string | null;
+  teamSize: string | null;
+  lastSeenAt: string | null;
+  internal: boolean;
+  team: { id: string; name: string; plan: PlanId; projects: number } | null;
+}
+export interface InsightSubscription {
+  teamId: string;
+  teamName: string;
+  plan: PlanId;
+  effective: PlanId;
+  interval: "month" | "year" | null;
+  status: string | null;
+  seats: number;
+  mrr: number;
+  members: number;
+  projects: number;
+  owner: { name: string; email: string } | null;
+  since: string | null;
+  currentPeriodEnd: string | null;
+  cancelAt: string | null;
+  internal: boolean;
+}
+/** RiggStudio-wide numbers for staff: GET /admin/insights. */
+export interface Insights {
+  generatedAt: string;
+  days: InsightRange;
+  includeInternal: boolean;
+  internalHidden: number;
+  totals: {
+    users: number;
+    verified: number;
+    onboarded: number;
+    answered: number;
+    teams: number;
+    payingTeams: number;
+    paidSeats: number;
+    mrr: number;
+    activeUsers7: number;
+    activeUsers30: number;
+    projects: number;
+  };
+  period: {
+    signups: number;
+    signupsPrev: number;
+    newSubscriptions: number;
+    newSubscriptionsPrev: number;
+    cancellations: number;
+    cancellationsPrev: number;
+    projectsCreated: number;
+    projectsCreatedPrev: number;
+    activeUsers: number;
+    signupsOnboarded: number;
+    signupsVerified: number;
+  };
+  series: { date: string; signups: number; subscriptions: number; cancellations: number }[];
+  plans: { plan: PlanId; interval: "month" | "year"; teams: number; seats: number; mrr: number }[];
+  statuses: { status: string; teams: number }[];
+  signupMethods: InsightCount[];
+  onboarding: { organization: InsightCount[]; teamSize: InsightCount[]; explore: InsightCount[] };
+  signups: InsightUser[];
+  subscriptions: InsightSubscription[];
 }

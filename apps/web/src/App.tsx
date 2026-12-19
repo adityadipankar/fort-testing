@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { identifySession, pageView, track } from "./analytics";
 import { api } from "./api";
 import { AuthPage } from "./pages/AuthPage";
 import { GalleryPage } from "./pages/GalleryPage";
@@ -10,6 +11,7 @@ import { SurveyPage } from "./pages/SurveyPage";
 import { ForgotPage, ResetPage, VerifyBanner, VerifyPage } from "./pages/RecoverPages";
 import { JoinPage, TeamPage } from "./pages/TeamPage";
 import { BillingPage, PayPage } from "./pages/BillingPage";
+import { AdminPage } from "./pages/AdminPage";
 import { match, useLocation } from "./router";
 import { setSession, useSession } from "./session";
 import { ToastHost } from "./ui/Toast";
@@ -19,12 +21,33 @@ import { ProposalHost } from "./ui/ProposalDialog";
 import { ReviewPage } from "./pages/ReviewPage";
 import { ApprovalHost } from "./ui/ApprovalDialog";
 
+/** Pages anyone can open, signed in or not. */
+const PUBLIC = new Set(["/privacy", "/terms", "/delete-account", "/refunds", "/pay", "/checkout", "/forgot", "/reset", "/verify"]);
+
 export function App() {
-  const { path } = useLocation();
+  const { path, query } = useLocation();
   const session = useSession();
   useEffect(() => {
     api.me().then(setSession, () => setSession(null));
   }, []);
+  // Analytics: who is signed in, and one page view per screen.
+  useEffect(() => {
+    if (session !== undefined) identifySession(session);
+  }, [session]);
+  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" ? "Onboarding" : undefined;
+  useEffect(() => {
+    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/")) return;
+    pageView(path, screen);
+  }, [path, screen, session === undefined]);
+  // Back from Google sign-in: the API marks whether it was a sign-up.
+  useEffect(() => {
+    const how = query.get("signed_in");
+    if (!how) return;
+    track(how === "google_signup" ? "sign_up" : "login", { method: "google" });
+    const u = new URL(location.href);
+    u.searchParams.delete("signed_in");
+    history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+  }, [query.get("signed_in")]);
   // Public pages, readable without an account (Google's consent screen links here).
   if (path === "/privacy") return <PrivacyPage />;
   if (path === "/terms") return <TermsPage />;
@@ -32,6 +55,7 @@ export function App() {
   if (path === "/refunds") return <RefundsPage />;
   // Paddle's payment link for emailed invoices; works signed out.
   if (path === "/pay") return <PayPage />;
+  if (path === "/checkout") return <PayPage returnToApp />;
   // Links from emails and "Forgot password?".
   if (path === "/forgot") return <ForgotPage />;
   if (path === "/reset") return <ResetPage />;
@@ -63,6 +87,8 @@ function Routes({ path }: { path: string }) {
   if (path === "/join") return <JoinPage />;
   if (path === "/team") return <TeamPage />;
   if (path === "/billing") return <BillingPage />;
+  if (path === "/admin") return <AdminPage section="overview" />;
+  if (path === "/admin/users") return <AdminPage section="users" />;
   if ((m = match("/projects/:id", path))) return <GalleryPage projectId={m.id!} />;
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;

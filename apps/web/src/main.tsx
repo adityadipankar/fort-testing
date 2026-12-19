@@ -4,6 +4,7 @@ import { tokensCss } from "@signal/tokens";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { startAnalytics } from "./analytics";
 import { initTheme } from "./theme";
 import { Tooltip } from "./ui/Tooltip";
 import { UpdateBanner } from "./ui/UpdateBanner";
@@ -15,6 +16,7 @@ tokens.id = "signal-tokens";
 tokens.textContent = tokensCss();
 document.head.prepend(tokens);
 initTheme();
+startAnalytics();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

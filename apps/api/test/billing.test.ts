@@ -20,6 +20,7 @@ const paddle: PaddleConfig = {
   request: async (method, path, body) => {
     calls.push({ method, path, body });
     if (path.endsWith("/portal-sessions")) return { urls: { general: { overview: "https://customer-portal.paddle.com/x" } } };
+    if (path === "/transactions") return { id: "txn_1", checkout: { url: `${(body as { checkout: { url: string } }).checkout.url}?_ptxn=txn_1` } };
     const b = body as { items: { price_id: string; quantity: number }[] };
     return { id: path.split("/").pop(), status: "active", customer_id: "ctm_1", items: [{ quantity: b.items[0]!.quantity, price: { id: b.items[0]!.price_id } }] };
   },
@@ -85,6 +86,15 @@ describe("billing", () => {
     let b = await json("GET", "/billing", owner);
     expect(b).toMatchObject({ enabled: true, effective: "free", usage: { editors: 1, projects: 0 }, limits: { editors: 1, projects: 3 } });
     expect(b.checkout).toMatchObject({ environment: "sandbox", clientToken: "test_client", quantity: 1, customer: { email: "owner@billing.test" } });
+
+    // Checkout is made server-side and paid on the approved checkout page.
+    expect(await json("POST", "/billing/checkout", owner, { plan: "pro", interval: "year" })).toEqual({ url: "https://rigg.design/checkout?_ptxn=txn_1" });
+    expect(calls.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/transactions",
+      body: { items: [{ price_id: "pri_pro_y", quantity: 1 }], custom_data: { team_id: expect.any(String) }, checkout: { url: "https://rigg.design/checkout" } },
+    });
+    expect((await req("POST", "/billing/checkout", owner, { plan: "gold", interval: "year" })).status).toBe(400);
 
     // No teammates on Free.
     const invite = await req("POST", "/team/invites", owner, { role: "member" });

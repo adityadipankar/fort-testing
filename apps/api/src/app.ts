@@ -143,6 +143,10 @@ import {
   setStarred,
   PlanLimitError,
   assertCanAdd,
+  platformInsights,
+  usersCsv,
+  INSIGHT_RANGES,
+  type InsightRange,
   inviteTeamId,
   teamOfProject,
   createApprovalLink,
@@ -367,6 +371,18 @@ export interface AppOptions {
   webhooks?: { kick(): unknown };
   /** Let webhook URLs be http:// or private addresses (development and tests; WEBHOOK_ALLOW_PRIVATE=1). */
   allowPrivateWebhooks?: boolean;
+  /**
+   * RiggStudio's own staff, who may open the admin dashboard (sign-ups,
+   * paying teams, revenue across every team). Defaults to ADMIN_EMAILS,
+   * comma-separated. Their email must be verified.
+   */
+  adminEmails?: string[];
+  /**
+   * Emails left out of the admin dashboard's numbers by default (staff and
+   * test accounts): the admin emails, plus INTERNAL_EMAILS, comma-separated,
+   * where "@domain" matches a whole domain.
+   */
+  internalEmails?: string[];
 }
 
 const GOOGLE_COOKIE = "signal_google";
@@ -710,7 +726,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       return c.redirect(withParams(st.ret, { google_code: await createLoginCode(db, account, st.challenge) }));
     }
     setSessionCookie(c, await openSession(db, account, c.req.header("User-Agent")));
-    return c.redirect(webHome);
+    // Tells the web app's analytics whether this was a sign-up or a sign-in (it removes the parameter).
+    return c.redirect(withParams(webHome, { signed_in: account.created ? "google_signup" : "google" }));
   });
 
   app.post("/auth/google/exchange", async (c) => {
@@ -866,7 +883,41 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   billing.routes((c) => c.var.session.role !== "member");
 
-  app.get("/auth/me", (c) => c.json(c.var.session));
+  // RiggStudio staff: the admin dashboard of sign-ups and paid accounts.
+  const emailList = (v: string | undefined) => (v ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const adminEmails = new Set((opts.adminEmails ?? emailList(process.env.ADMIN_EMAILS)).map((e) => e.toLowerCase()));
+  const internalEmails = [...adminEmails, ...(opts.internalEmails ?? emailList(process.env.INTERNAL_EMAILS)).map((e) => e.toLowerCase())];
+  const isInternal = (email: string) => {
+    const e = email.toLowerCase();
+    return internalEmails.some((x) => (x.startsWith("@") ? e.endsWith(x) : e === x));
+  };
+  const isStaff = (c: Context<Env>) => adminEmails.has(c.var.session.user.email.toLowerCase()) && c.var.session.user.emailVerified !== false;
+  const requireStaff = (c: Context<Env>) => {
+    // Looks like any other unknown address to everyone else.
+    if (!isStaff(c)) throw new NotFoundError("Not found");
+  };
+  const insightOpts = (c: Context<Env>) => {
+    const days = Number(c.req.query("days") ?? 30);
+    return {
+      days: (INSIGHT_RANGES as readonly number[]).includes(days) ? (days as InsightRange) : 30,
+      internal: isInternal,
+      includeInternal: c.req.query("internal") === "include",
+    };
+  };
+  app.get("/admin/insights", async (c) => {
+    requireStaff(c);
+    return c.json(await platformInsights(db, insightOpts(c)));
+  });
+  app.get("/admin/users.csv", async (c) => {
+    requireStaff(c);
+    const csv = await usersCsv(db, insightOpts(c));
+    return c.body(csv, 200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="riggstudio-accounts-${new Date().toISOString().slice(0, 10)}.csv"`,
+    });
+  });
+
+  app.get("/auth/me", (c) => c.json({ ...c.var.session, ...(isStaff(c) ? { staff: true } : {}) }));
   app.post("/auth/verify/resend", async (c) => {
     const user = c.var.session.user;
     if (user.emailVerified) return c.json({ ok: true, sent: false });

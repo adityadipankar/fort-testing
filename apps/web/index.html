@@ -4,7 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RiggStudio</title>
+    <meta name="description" content="RiggStudio: design tool for AV integrators. Site surveys, flowmaps, racks, cable schedules, BOMs and proposals." />
     <meta name="theme-color" content="#0a7f58" />
+    <!-- The app itself stays out of search results; the public website is rigg.design. -->
+    <meta name="robots" content="noindex" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script>
       // Pick light or dark before first paint (src/theme.ts keeps it in sync after).
@@ -16,7 +19,24 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app loads, and to crawlers and site reviewers that don't run scripts. React replaces it. -->
+      <main>
+        <h1>RiggStudio</h1>
+        <p>
+          RiggStudio is a design tool for AV integrators: site surveys, signal flowmaps, rack layouts, cable schedules, bills of materials and
+          client proposals, edited together by the whole team in real time.
+        </p>
+        <p>
+          Plans: Free for one editor, and paid Pro and Team plans billed per editor, monthly or yearly.
+          See <a href="https://rigg.design/pricing">pricing</a>.
+        </p>
+        <p>
+          <a href="https://rigg.design/">About RiggStudio</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> ·
+          <a href="/refunds">Refund policy</a> · <a href="mailto:hey@rigg.design">hey@rigg.design</a>
+        </p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

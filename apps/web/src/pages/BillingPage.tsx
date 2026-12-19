@@ -3,6 +3,7 @@ import { PAID_PLANS, PLANS, yearlySaving, type PlanId } from "@signal/core";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { loadPaddle } from "../paddle";
+import { trackPurchase } from "../analytics";
 import { linkProps } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
@@ -43,6 +44,14 @@ export function BillingPage() {
     toast("Payment received. Your plan will update in a minute or two.");
   }, [load]);
 
+  // Back from the checkout page (rigg.design/checkout) after paying.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("paid")) return;
+    history.replaceState(history.state, "", location.pathname);
+    void awaitUpgrade();
+  }, [awaitUpgrade]);
+
   const run = async (what: typeof busy, f: () => Promise<unknown>) => {
     setError("");
     setBusy(what);
@@ -65,20 +74,9 @@ export function BillingPage() {
         toast(`Switched to ${PLANS[plan].name}.`);
         return;
       }
-      const co = info.checkout;
-      const paddle = await loadPaddle(co, (e) => {
-        if (e.name !== "checkout.completed") return;
-        // Paddle's success screen stays up until closed: show it briefly, then
-        // return to the billing page, which updates once the webhook lands.
-        setTimeout(() => window.Paddle?.Checkout.close(), 1500);
-        void awaitUpgrade();
-      });
-      paddle.Checkout.open({
-        items: [{ priceId: co.prices[plan][interval], quantity: co.quantity }],
-        customer: co.customer,
-        customData: co.customData,
-        settings: { displayMode: "overlay", theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", allowLogout: false },
-      });
+      // Paddle makes the checkout; it's paid on rigg.design/checkout, which brings the buyer back here.
+      const { url } = await api.startCheckout(plan, interval);
+      window.location.assign(url);
     });
 
   const portal = () =>
@@ -207,11 +205,16 @@ export function BillingPage() {
   );
 }
 
+/** Where the app lives, for sending buyers back after checkout on the website's host. */
+const appOrigin = () => (location.hostname === "rigg.design" ? "https://app.rigg.design" : "");
+
 /**
- * Paddle's "default payment link": emailed invoices and card updates open this
- * page with ?_ptxn=…, and Paddle.js opens that checkout. Works signed out.
+ * Pays a Paddle checkout (?_ptxn=…), signed out or in. Served at /checkout and
+ * /pay on rigg.design (the domain Paddle approved) and on the app's host.
+ * /checkout is where Upgrade sends buyers, and returns them to Plan and billing;
+ * /pay is Paddle's "default payment link" for emailed invoices and card updates.
  */
-export function PayPage() {
+export function PayPage({ returnToApp = false }: { returnToApp?: boolean }) {
   const [msg, setMsg] = useState("Opening checkout…");
   useEffect(() => {
     api
@@ -219,12 +222,16 @@ export function PayPage() {
       .then((cfg) => {
         if (!cfg) return setMsg("Payments aren't set up yet.");
         return loadPaddle(cfg, (e) => {
-          if (e.name === "checkout.completed") setMsg("Thanks, your payment went through. You can close this page.");
+          if (e.name !== "checkout.completed") return;
+          trackPurchase(e.data);
+          if (!returnToApp) return setMsg("Thanks, your payment went through. You can close this page.");
+          setMsg("Thanks, your payment went through. Taking you back to RiggStudio…");
+          setTimeout(() => window.location.assign(`${appOrigin()}/billing?paid=1`), 1500);
         }).then(() => {
           if (!new URLSearchParams(location.search).has("_ptxn")) setMsg("Nothing to pay here. Open the link from your email again.");
         });
       })
       .catch(() => setMsg("Couldn't load the checkout. Check the connection and try again."));
-  }, []);
+  }, [returnToApp]);
   return <div className="empty">{msg}</div>;
 }
