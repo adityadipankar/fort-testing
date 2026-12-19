@@ -11,6 +11,9 @@ export function ProjectCard({ project, from, shared = false }: { project: Projec
   const starred = useStore((s) => s.files.starredProjects.includes(project.id));
   return (
     <Pressable style={st.card} onPress={() => router.push({ pathname: "/project/[id]", params: { id: project.id, from } })}>
+      <View style={st.tile}>
+        <Icon name="folder" size={size["icon-md"]} color={colors.onStageTile} />
+      </View>
       <View style={{ flex: 1 }}>
         <Text style={st.cardTitle}>{project.name}</Text>
         <Text style={st.cardSub}>{[project.client, project.site].filter(Boolean).join(" · ")}</Text>
@@ -37,6 +40,8 @@ export function StarButton({ starred, onPress }: { starred: boolean; onPress: ()
 
 export const st = themed(() => StyleSheet.create({
   card: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.lg, paddingHorizontal: space[5], paddingVertical: space[6], marginBottom: space[4] },
+  /** The web project tile (KindTile kind="project", size lg): folder on the project amber. */
+  tile: { width: size["tile-md"], height: size["tile-md"], borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.projectTile },
   cardTitle: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
   cardSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
   star: { width: size["control-md"], height: size["control-md"], alignItems: "center", justifyContent: "center" },

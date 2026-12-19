@@ -56,7 +56,7 @@ export function FileCard({
       </View>
       <View style={st.foot}>
         <View style={[st.tile, kind === "sketch" ? st.sketchTile : st.flowTile]}>
-          <Icon name={kind === "sketch" ? "sketch" : "flowmap"} size={size["icon-sm"]} color={kind === "sketch" ? colors.onSketchTile : colors.onBrand} />
+          <Icon name={kind === "sketch" ? "sketch" : "flowmap"} size={size["icon-sm"]} color={kind === "sketch" ? colors.onSketchTile : colors.onStageTile} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={st.name} numberOfLines={1}>

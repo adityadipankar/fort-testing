@@ -50,6 +50,9 @@ const refs = {
   sketchTile: ["warning.100", "warning.100"],
   onSketchTile: ["neutral.900", "neutral.900"],
   flowTile: ["info.600", "info.600"],
+  /** Project tile (web .tile.kind-project = bg-stage-project) and the light icon on stage tiles (icon-on-stage). */
+  projectTile: ["warning.600", "warning.600"],
+  onStageTile: ["neutral.50", "neutral.50"],
   flowIcon: ["info.600", "info.400"],
   /** A set star, as on the web (.star-btn.on = border-selected): the selection green. */
   starOn: ["primary.700", "primary.500"],
