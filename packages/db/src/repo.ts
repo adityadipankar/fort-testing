@@ -8,6 +8,8 @@ import {
   emptyDesign,
   generateBom,
   keepNewerSketchFields,
+  resolvePricing,
+  type Pricing,
   type Money,
   type OptionStatus,
   type Product,
@@ -16,7 +18,7 @@ import {
   type SurveyStatus,
 } from "@signal/core";
 import type { Db } from "./client";
-import { products, projects, roomOptions, rooms, sketchRevisions } from "./schema";
+import { products, projects, roomOptions, rooms, sketchRevisions, teams } from "./schema";
 
 export type ProjectRow = typeof projects.$inferSelect;
 export type RoomRow = typeof rooms.$inferSelect;
@@ -149,6 +151,24 @@ export type OptionSummary = Omit<RoomOptionRow, "design"> & {
 };
 export interface ProjectTree extends ProjectRow {
   rooms: RoomSummary[];
+  /** The currency and taxes its BOMs use: the project's choice filled in from its team's. */
+  resolvedPricing: Pricing;
+}
+
+export async function getProjectRow(db: Db, id: string): Promise<ProjectRow> {
+  const [row] = await db.select().from(projects).where(eq(projects.id, id));
+  if (!row) throw new NotFoundError(`Project ${id} not found`);
+  return row;
+}
+
+/** A project's BOM currency and taxes: its own choice, filled in from its team's settings. */
+export async function projectPricing(db: Db, projectId: string): Promise<Pricing> {
+  const [row] = await db
+    .select({ pricing: projects.pricing, team: teams.settings })
+    .from(projects)
+    .leftJoin(teams, eq(teams.id, projects.teamId))
+    .where(eq(projects.id, projectId));
+  return resolvePricing(row?.team ?? undefined, row?.pricing);
 }
 
 /** A project with its rooms and options, as summaries (no documents). */
@@ -161,7 +181,8 @@ export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup)
     .from(rooms)
     .where(and(eq(rooms.projectId, id), isNull(rooms.deletedAt)))
     .orderBy(asc(rooms.name));
-  const result: ProjectTree = { ...project, rooms: [] };
+  const pricing = await projectPricing(db, id);
+  const result: ProjectTree = { ...project, rooms: [], resolvedPricing: pricing };
   for (const { survey, ...room } of roomRows) {
     const optionRows = await db
       .select()
@@ -176,7 +197,7 @@ export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup)
         ...o,
         objectCount: design.objects.length,
         connectionCount: design.connections.length,
-        grandTotal: lookup ? generateBom(design, lookup).grandTotal : null,
+        grandTotal: lookup ? generateBom(design, lookup, pricing).grandTotal : null,
       })),
     });
   }

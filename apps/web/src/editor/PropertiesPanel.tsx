@@ -58,6 +58,8 @@ interface Props {
   newId: (prefix: string) => string;
   selection: Selection;
   readOnly: boolean;
+  /** The project's BOM currency, for products priced for the first time. */
+  currency?: string;
   issues: Issue[];
   /** Open the Checks panel, which lists every issue and marks them on the map. */
   openChecks?: () => void;
@@ -289,6 +291,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             product={product}
             design={design}
             readOnly={readOnly}
+            currency={p.currency}
             rackUnits={o.placement.kind === "rack"}
             loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
@@ -432,6 +435,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             product={cable}
             design={design}
             readOnly={readOnly}
+            currency={p.currency}
             priceUnit
             onChange={(patch) => apply(updateProduct(design, cable.id, patch, lookup))}
             inLibrary={p.library.some((x) => x.id === cable.id)}
@@ -514,6 +518,7 @@ function RackProps(p: Props & { rack: Rack }) {
             product={product}
             design={design}
             readOnly={readOnly}
+            currency={p.currency}
             loads="rack"
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
             inLibrary={p.library.some((x) => x.id === product.id)}

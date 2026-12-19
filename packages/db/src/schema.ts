@@ -15,7 +15,10 @@ import type {
   OnboardingAnswers,
   Product,
   ProductCategory,
+  Pricing,
+  ProjectPricing,
   RoomDesign,
+  TeamPricing,
   RoomTemplateContent,
   SurveyStatus,
 } from "@signal/core";
@@ -80,7 +83,7 @@ export const teams = pgTable("teams", {
 });
 
 /** Team-wide preferences. Every field is optional; missing ones use the app's defaults. */
-export interface TeamSettings {
+export interface TeamSettings extends TeamPricing {
   /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
   cableIdPattern?: string;
 }
@@ -205,6 +208,8 @@ export const projects = pgTable(
     description: text("description").notNull().default(""),
     /** Storage key of an uploaded cover image; null shows the latest flowmap instead. */
     coverImage: text("cover_image"),
+    /** The project's currency and taxes; {} follows the team's. See ProjectPricing. */
+    pricing: jsonb("pricing").$type<ProjectPricing>().notNull().default({}),
     /**
      * Who has access besides the people invited: "team" = anyone in the
      * owning team, "link" = also anyone signed in who opens its link,
@@ -355,6 +360,8 @@ export interface ApprovalSnapshot {
   flowmap: { name: string; status: OptionStatus; version: number; design: RoomDesign };
   /** Products of the retired built-in catalog that this design still points at. */
   catalog: Product[];
+  /** The currency and taxes the BOM was sent with. Missing on links made before currencies. */
+  pricing?: Pricing;
 }
 
 export type ApprovalDecision = "approved" | "changes_requested";

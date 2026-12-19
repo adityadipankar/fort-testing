@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Db } from "./client";
+import type { ProjectPricing } from "@signal/core";
 import { NotFoundError, nextSketchName, type ProjectRow, type RoomOptionRow, type RoomRow } from "./repo";
 import { projects, roomOptions, rooms, sketchRevisions, userItems } from "./schema";
 
@@ -126,6 +127,13 @@ export async function renameProject(db: Db, id: string, name: string): Promise<P
   return row;
 }
 
+/** Set a project's currency and taxes; a field left out follows the team. */
+export async function setProjectPricing(db: Db, id: string, pricing: ProjectPricing): Promise<ProjectRow> {
+  const [row] = await db.update(projects).set({ pricing, updatedAt: new Date() }).where(eq(projects.id, id)).returning();
+  if (!row) throw new NotFoundError(`Project ${id} not found`);
+  return row;
+}
+
 /** Rename a flowmap. Leaves its design and version alone, so open editors don't conflict. */
 export async function renameOption(db: Db, id: string, name: string): Promise<RoomOptionRow> {
   const [row] = await db.update(roomOptions).set({ name, updatedAt: new Date() }).where(eq(roomOptions.id, id)).returning();
@@ -192,7 +200,9 @@ export async function duplicateProject(db: Db, id: string, newId: (prefix: strin
   const copyId = newId("prj");
   const [row] = await db
     .insert(projects)
-    .values({ id: copyId, teamId: teamId ?? p.teamId, ownerId: ownerId ?? p.ownerId, name: copyName(p.name), client: p.client, site: p.site, description: p.description })
+    .values({ id: copyId, teamId: teamId ?? p.teamId, ownerId: ownerId ?? p.ownerId, name: copyName(p.name), client: p.client, site: p.site, description: p.description,
+      // Tax picks are the team's own rates: a copy into another team keeps only the currency.
+      pricing: !teamId || teamId === p.teamId ? p.pricing : p.pricing.currency ? { currency: p.pricing.currency } : {} })
     .returning();
   const rs = await db
     .select()

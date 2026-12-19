@@ -146,6 +146,7 @@ function ProposalDialog({ projectId, onClose }: { projectId: string; onClose: ()
           flowmaps: flowmaps.map((o) => ({ name: o.name, status: STATUS_LABEL[o.status], version: o.version, design: o.design })),
         })),
         lookup: productLookup(products),
+        pricing: tree.resolvedPricing,
         orientation,
         include,
         units: "css",

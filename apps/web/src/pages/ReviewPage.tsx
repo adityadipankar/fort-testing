@@ -7,7 +7,7 @@ import { Canvas, type CanvasControls } from "../editor/Canvas";
 import { BrandMark } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
 import { printHtml } from "../ui/ProposalDialog";
-import { GroupRows, STATUS_LABEL } from "./OptionPage";
+import { BomSums, GroupRows, STATUS_LABEL } from "./OptionPage";
 
 const noop = () => {};
 /** The client sees the design, not the team's checks. */
@@ -137,7 +137,7 @@ function ReviewMap({ review }: { review: ApprovalReview }) {
 
 function ReviewBom({ review }: { review: ApprovalReview }) {
   const lookup = useLookup(review);
-  const bom = useMemo(() => generateBom(review.snapshot.flowmap.design, lookup), [review, lookup]);
+  const bom = useMemo(() => generateBom(review.snapshot.flowmap.design, lookup, review.snapshot.pricing), [review, lookup]);
   const groups = useMemo(() => {
     const m = new Map<string, typeof bom.lines>();
     for (const l of bom.lines) m.set(l.location, [...(m.get(l.location) ?? []), l]);
@@ -170,9 +170,10 @@ function ReviewBom({ review }: { review: ApprovalReview }) {
             </tr>
           )}
         </tbody>
+        <BomSums bom={bom} />
       </table>
       <div className="review-total">
-        <small className="muted">Total</small>
+        <small className="muted">{bom.taxes.length ? "Total incl. tax" : "Total"}</small>
         <strong className="mono">{bom.grandTotal ? formatMoney(bom.grandTotal) : bom.currencies.join(" + ")}</strong>
       </div>
     </div>
@@ -202,6 +203,7 @@ function ProposalButton({ review }: { review: ApprovalReview }) {
             },
           ],
           lookup: productLookup(s.catalog),
+          pricing: s.pricing,
           orientation,
         }),
       );

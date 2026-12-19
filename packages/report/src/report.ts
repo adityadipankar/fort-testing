@@ -1,6 +1,8 @@
 import {
   generateBom,
   formatMoney,
+  taxLabel,
+  type Pricing,
   getObjectType,
   type DeviceObject,
   designLookup,
@@ -25,7 +27,7 @@ export interface SurveyReportInput {
   };
   survey: RoomDesign;
   /** When given, the report adds the signal flow and bill of materials of this option. */
-  option?: { name: string; design: RoomDesign };
+  option?: { name: string; design: RoomDesign; /** The project's currency and taxes. */ pricing?: Pricing };
   lookup: ProductLookup;
   locale?: string;
   /**
@@ -345,11 +347,13 @@ export function surveyReportHtml(input: SurveyReportInput): string {
     height: (r: T) => number,
     empty: string,
     after = "",
+    /** Room the `after` block needs under the table, in mm. */
+    afterH = 16,
   ) => {
     const FIRST_TOP = 66; // mm from the top of the page to the table on the first page
     const REST_TOP = 16;
     const BOTTOM = 8;
-    const chunks = paginate(rows, height, 210 - FIRST_TOP - BOTTOM - 12 - (after ? 16 : 0), 210 - REST_TOP - BOTTOM - 12);
+    const chunks = paginate(rows, height, 210 - FIRST_TOP - BOTTOM - 12 - (after ? afterH : 0), 210 - REST_TOP - BOTTOM - 12);
     let n = 0;
     chunks.forEach((chunk, ci) => {
       const first = ci === 0;
@@ -415,8 +419,14 @@ export function surveyReportHtml(input: SurveyReportInput): string {
     );
 
     // ── Bill of materials ──────────────────────────────────────────────────
-    const bom = generateBom(design, lookup);
-    const totalRow = `<table><tbody><tr class="total"><td style="width:70%">Grand total</td><td class="num">${
+    const bom = generateBom(design, lookup, option.pricing);
+    const taxRows =
+      bom.subtotal && bom.taxes.length
+        ? `<tr><td style="width:70%">Subtotal</td><td class="num">${esc(formatMoney(bom.subtotal, locale))}</td></tr>${bom.taxes
+            .map((t) => `<tr><td>${esc(taxLabel(t))}</td><td class="num">${esc(formatMoney(t.amount, locale))}</td></tr>`)
+            .join("")}`
+        : "";
+    const totalRow = `<table><tbody>${taxRows}<tr class="total"><td style="width:70%">Grand total</td><td class="num">${
       bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"
     }</td></tr></tbody></table>${bom.gaps.length ? `<p class="gaps">Not priced yet: ${esc(bom.gaps.map((g) => g.label).join(", "))}</p>` : ""}`;
     schedule(
@@ -432,6 +442,7 @@ export function surveyReportHtml(input: SurveyReportInput): string {
       () => 10,
       "No line items yet.",
       totalRow,
+      16 + (taxRows ? 7 * (1 + bom.taxes.length) : 0),
     );
   }
 

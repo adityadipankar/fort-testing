@@ -42,8 +42,11 @@ import {
   commentThreads,
   moveCommentPin,
   type Issue,
+  taxLabel,
+  type Bom,
+  type Money,
 } from "@signal/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
 import { NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
@@ -65,6 +68,7 @@ import { hint, modKey } from "../editor/shortcuts";
 import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
+import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { LiveBadge, Presence } from "../editor/Presence";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Select } from "../ui/Select";
@@ -691,6 +695,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               lookup={lookup}
               selection={liveSelection}
               readOnly={readOnly}
+              currency={ed.pricing.currency}
               issues={ed.issues}
               openChecks={() => (setChecksOpen(true), setCheckHover(null), setCheckPicked(null))}
               apply={apply}
@@ -890,7 +895,7 @@ function TopBar({
     sheet: `SF-${String((roomSummary?.options.findIndex((o) => o.id === option.id) ?? 0) + 1).padStart(2, "0")}`,
   };
   const drawing = (format: DrawingFormat) => () => exportFlowmap(format, ed.design!, ed.lookup, ctx);
-  const bom = (format: "csv" | "xlsx") => () => exportBom(format, ed.design!, ed.lookup, { ...ctx, grouping: bomGrouping() });
+  const bom = (format: "csv" | "xlsx") => () => exportBom(format, ed.design!, ed.lookup, { ...ctx, grouping: bomGrouping(), pricing: ed.pricing });
   return (
     <header className="topbar">
       <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
@@ -994,7 +999,7 @@ function StatusActions({ editor: ed }: { editor: Editor }) {
 }
 
 function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
-  const bom = useMemo(() => generateBom(design, ed.lookup), [design, ed.lookup]);
+  const bom = useMemo(() => generateBom(design, ed.lookup, ed.pricing), [design, ed.lookup, ed.pricing]);
   const ports = design.objects.reduce((n, o) => n + o.ports.length, 0);
   const loads = useMemo(() => designLoads(design, ed.lookup), [design, ed.lookup]);
   return (
@@ -1018,7 +1023,7 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
         <span>{design.racks.length}</span>
       </div>
       <div className="kv">
-        <span>BOM total</span>
+        <span>{bom.taxes.length ? "BOM total incl. tax" : "BOM total"}</span>
         <span className="mono">{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</span>
       </div>
       <p className="hint">
@@ -1360,7 +1365,7 @@ function RackDevicePicker({
 const bomGrouping = (): "area" | "product" => (localStorage.getItem(BOM_GROUP_KEY) === "product" ? "product" : "area");
 
 function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
-  const bom = useMemo(() => generateBom(design, ed.lookup), [design, ed.lookup]);
+  const bom = useMemo(() => generateBom(design, ed.lookup, ed.pricing), [design, ed.lookup, ed.pricing]);
   // By area: where each thing goes (the sketch's areas, then racks and cabling). By product: one line per product, for ordering.
   const [grouping, setGroupingState] = useState<"area" | "product">(bomGrouping);
   const setGrouping = (g: "area" | "product") => (setGroupingState(g), localStorage.setItem(BOM_GROUP_KEY, g));
@@ -1372,7 +1377,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
   }, [bom, grouping]);
   const option = ed.option!;
   const download = (format: "csv" | "xlsx") =>
-    exportBom(format, design, ed.lookup, { optionId: option.id, room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined, name: option.name, grouping });
+    exportBom(format, design, ed.lookup, { optionId: option.id, room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined, name: option.name, grouping, pricing: ed.pricing });
   const count = bom.lines.reduce((n, l) => n + (l.priceUnit === "each" ? l.quantity : 0), 0);
   return (
     <div className="bom">
@@ -1391,6 +1396,15 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
             By product
           </button>
         </div>
+        {ed.room && (
+          <button
+            className="btn"
+            onClick={() => editProjectPricing(ed.room!.projectId, !ed.viewOnly, ed.setPricing)}
+            title="The currency this project's BOMs are shown in, and the taxes added"
+          >
+            <Icon name="coins" /> {pricingText(ed.pricing)}
+          </button>
+        )}
         <button className="btn" onClick={() => download("csv")} title={`Download the BOM ${grouping === "area" ? "by area" : "by product"} as CSV`}>
           <Icon name="download" /> CSV
         </button>
@@ -1398,6 +1412,17 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           <Icon name="download" /> Excel
         </button>
       </div>
+      {bom.missingRates.length > 0 && (
+        <div className="gaps">
+          <strong>
+            No exchange rate for {bom.missingRates.join(", ")} into {ed.pricing.currency}
+          </strong>
+          <p className="mt-xs">
+            Those lines stay in their own currency, so there's no single total. Owners and admins add rates under{" "}
+            <a {...linkProps("/team")}>Team, Pricing</a>.
+          </p>
+        </div>
+      )}
       {bom.gaps.length > 0 && (
         <div className="gaps">
           <strong>
@@ -1437,6 +1462,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
             </tr>
           )}
         </tbody>
+        <BomSums bom={bom} />
       </table>
       <LoadsTable design={design} lookup={ed.lookup} />
       <div className="bom-foot">
@@ -1445,7 +1471,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         </span>
         <span className={`status ${option.status}`}>{STATUS_LABEL[option.status]}</span>
         <div className="bom-total">
-          <small>Grand total</small>
+          <small>{bom.taxes.length ? "Grand total incl. tax" : "Grand total"}</small>
           <strong>{bom.grandTotal ? formatMoney(bom.grandTotal) : bom.currencies.join(" + ")}</strong>
         </div>
         <StatusActions editor={ed} />
@@ -1512,6 +1538,35 @@ const GAP_TEXT: Record<string, string> = {
   product_without_price: "no price entered",
 };
 
+/** Subtotal, each tax and the total under a BOM table, when there are taxes. */
+export function BomSums({ bom }: { bom: Bom }) {
+  if (!bom.subtotal || !bom.taxes.length || !bom.grandTotal) return null;
+  const converted = bom.lines.some((l) => l.sourceUnitPrice);
+  const row = (label: string, m: Money, cls = "") => (
+    <tr className={cls}>
+      <td colSpan={6}>{label}</td>
+      <td className="num mono">{formatMoney(m)}</td>
+      <td />
+    </tr>
+  );
+  return (
+    <tfoot>
+      {row("Subtotal", bom.subtotal, "sub")}
+      {bom.taxes.map((t) => (
+        <Fragment key={t.id}>{row(taxLabel(t), t.amount)}</Fragment>
+      ))}
+      {row("Total", bom.grandTotal, "total")}
+      {converted && (
+        <tr className="note">
+          <td colSpan={8} className="muted text-caption">
+            * Entered in another currency and converted at the team's rate.
+          </td>
+        </tr>
+      )}
+    </tfoot>
+  );
+}
+
 export function GroupRows({ location, lines }: { location: string; lines: ReturnType<typeof generateBom>["lines"] }) {
   const sub = lines.reduce((s, l) => s + l.total.amount, 0);
   const currency = lines[0]?.total.currency ?? "USD";
@@ -1535,7 +1590,10 @@ export function GroupRows({ location, lines }: { location: string; lines: Return
           <td className="mono">{l.model}</td>
           <td className="num mono">{l.priceUnit === "meter" ? l.quantity.toFixed(1) : l.quantity}</td>
           <td className="muted">{l.priceUnit === "meter" ? "m" : "ea"}</td>
-          <td className="num mono">{l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}</td>
+          <td className="num mono" title={l.sourceUnitPrice ? `Entered as ${formatMoney(l.sourceUnitPrice)}, converted at the team's rate` : undefined}>
+            {l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}
+            {l.sourceUnitPrice && <span className="converted" aria-label={`converted from ${l.sourceUnitPrice.currency}`}>*</span>}
+          </td>
           <td className="num mono">{formatMoney(l.total)}</td>
           <td className="notes">{l.refs.join(", ")}</td>
         </tr>

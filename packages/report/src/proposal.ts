@@ -1,4 +1,4 @@
-import { formatMoney, generateBom, productLabel, type Money, type ProductLookup, type RoomDesign } from "@signal/core";
+import { formatMoney, generateBom, productLabel, taxLabel, type Bom, type Money, type Pricing, type ProductLookup, type RoomDesign } from "@signal/core";
 import { fontWeight, palette, print } from "@signal/tokens";
 import { flowSvg } from "./flow";
 import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
@@ -32,6 +32,8 @@ export interface ProposalInput {
   project: { name: string; client?: string; site?: string; description?: string };
   rooms: ProposalRoom[];
   lookup: ProductLookup;
+  /** The project's currency and taxes: prices are converted into it and the taxes added. */
+  pricing?: Pricing;
   orientation?: ProposalOrientation;
   /** Which parts to include; all by default. */
   include?: { sketch?: boolean; flowmap?: boolean; bom?: boolean };
@@ -122,6 +124,22 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const isBlankSketch = (d: RoomDesign) => !d.sketch.shapes.length && !d.objects.some((o) => o.placement.kind !== "rack" && o.placement.position);
 
+/** Several BOMs added up, or null when they aren't all in one currency. Taxes are added by rate. */
+function sumBoms(boms: Bom[]): { subtotal: Money; taxes: { name: string; percent: number; amount: Money }[]; total: Money } | null {
+  const priced = boms.filter((b) => b.lines.length);
+  if (!priced.length || priced.some((b) => !b.subtotal || !b.grandTotal)) return null;
+  const currency = priced[0]!.subtotal!.currency;
+  if (priced.some((b) => b.subtotal!.currency !== currency)) return null;
+  const taxes = new Map<string, { name: string; percent: number; amount: Money }>();
+  for (const b of priced)
+    for (const t of b.taxes) {
+      const cur = taxes.get(t.id);
+      taxes.set(t.id, { name: t.name, percent: t.percent, amount: { currency, amount: (cur?.amount.amount ?? 0) + t.amount.amount } });
+    }
+  const add = (f: (b: Bom) => Money) => ({ currency, amount: priced.reduce((n, b) => n + f(b).amount, 0) });
+  return { subtotal: add((b) => b.subtotal!), taxes: [...taxes.values()], total: add((b) => b.grandTotal!) };
+}
+
 /** Add money per currency. */
 function addMoney(totals: Map<string, number>, m: Money | null) {
   if (m) totals.set(m.currency, (totals.get(m.currency) ?? 0) + m.amount);
@@ -151,11 +169,23 @@ export function proposalHtml(input: ProposalInput): string {
   // Every flowmap's BOM, once.
   const rooms = input.rooms.map((r) => ({
     ...r,
-    flowmaps: r.flowmaps.map((f) => ({ ...f, bom: generateBom(f.design, lookup) })),
+    flowmaps: r.flowmaps.map((f) => ({ ...f, bom: generateBom(f.design, lookup, input.pricing) })),
   }));
   const allFlowmaps = rooms.flatMap((r) => r.flowmaps.map((f) => ({ room: r, f })));
+  // The whole proposal's subtotal, taxes and total, when every BOM is in one currency.
+  const sum = sumBoms(allFlowmaps.map(({ f }) => f.bom));
   const grand = new Map<string, number>();
-  for (const { f } of allFlowmaps) for (const l of f.bom.lines) addMoney(grand, l.total);
+  if (sum) addMoney(grand, sum.total);
+  else for (const { f } of allFlowmaps) for (const l of f.bom.lines) addMoney(grand, l.total);
+  const taxed = !!input.pricing?.taxes.length;
+  /** Subtotal and tax rows above a total, as table rows. */
+  const taxRows = (b: { subtotal: Money | null; taxes: { name: string; percent: number; amount: Money }[] }, width: number) =>
+    b.subtotal && b.taxes.length
+      ? `<tr><td style="width:${width}%">Subtotal</td><td class="num">${esc(formatMoney(b.subtotal, locale))}</td></tr>${b.taxes
+          .map((t) => `<tr><td>${esc(taxLabel(t))}</td><td class="num">${esc(formatMoney(t.amount, locale))}</td></tr>`)
+          .join("")}`
+      : "";
+  const taxRowsH = (b: { subtotal: Money | null; taxes: unknown[] }) => (b.subtotal && b.taxes.length ? 7 * (1 + b.taxes.length) : 0);
   const firstFlow = allFlowmaps[0]?.f.design;
   const firstSketch = rooms.find((r) => !isBlankSketch(r.survey))?.survey;
 
@@ -326,14 +356,16 @@ export function proposalHtml(input: ProposalInput): string {
       }
       if (inc.bom) {
         const bom = f.bom;
-        const after = `<table><tbody><tr class="total"><td style="width:70%">Total, ${esc(f.name)}</td><td class="num">${
+        const after = `<table><tbody>${taxRows(bom, 70)}<tr class="total"><td style="width:70%">Total, ${esc(f.name)}</td><td class="num">${
           bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"
         }</td></tr></tbody></table>${bom.gaps.length ? `<p class="gaps">Not priced yet: ${esc(clip(bom.gaps.map((g) => g.label).join(", "), 300))}</p>` : ""}`;
         schedule({
           section: "Bills of materials",
           heading: "Bill of materials",
           sub: `${room.name} · ${f.name}`,
-          intro: `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room.name}, derived from the flowmap. Prices are indicative until quoted by the supplier.`,
+          intro: `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room.name}, derived from the flowmap. Prices are indicative until quoted by the supplier${
+            bom.lines.some((l) => l.sourceUnitPrice) ? `; prices entered in other currencies are converted to ${input.pricing!.currency}` : ""
+          }.`,
           head: portrait
             ? `<colgroup><col style="width:7%"><col style="width:27%"><col style="width:24%"><col style="width:8%"><col style="width:17%"><col style="width:17%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc. / location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`
             : `<colgroup><col style="width:7%"><col style="width:23%"><col style="width:22%"><col style="width:18%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc.</th><th>Location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`,
@@ -359,7 +391,7 @@ export function proposalHtml(input: ProposalInput): string {
           },
           empty: "No line items yet.",
           after,
-          afterH: bom.gaps.length ? 24 : 14,
+          afterH: (bom.gaps.length ? 24 : 14) + taxRowsH(bom),
         });
       }
     }
@@ -374,7 +406,7 @@ export function proposalHtml(input: ProposalInput): string {
     heading: "Investment",
     intro: `Indicative totals for each flowmap in this proposal${
       multi ? ". Where a room has more than one flowmap they are alternatives; the total adds up every flowmap shown" : ""
-    }. Prices exclude installation, programming and taxes unless listed, and are valid until confirmed by quotation.`,
+    }. Prices exclude installation and programming${taxed ? "" : ", and taxes"} unless listed, and are valid until confirmed by quotation.`,
     head: `<colgroup><col style="width:7%"><col style="width:${portrait ? 33 : 35}%"><col style="width:${portrait ? 26 : 28}%"><col style="width:${portrait ? 14 : 12}%"><col style="width:${
       portrait ? 20 : 18
     }%"></colgroup><thead><tr><th>No.</th><th>Room</th><th>Flowmap</th><th class="num">Lines</th><th class="num">Total</th></tr></thead>`,
@@ -384,8 +416,8 @@ export function proposalHtml(input: ProposalInput): string {
         f.bom.lines.length
       }</td><td class="num ink">${f.bom.grandTotal ? esc(formatMoney(f.bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`,
     empty: "No flowmaps in this proposal.",
-    after: `<table><tbody><tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table><div style="margin-top:${print.space[12]}mm">${accept}</div>`,
-    afterH: 58,
+    after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table><div style="margin-top:${print.space[12]}mm">${accept}</div>`,
+    afterH: 58 + (sum ? taxRowsH(sum) : 0),
   });
 
   // ── Contents (page 2) ────────────────────────────────────────────────────

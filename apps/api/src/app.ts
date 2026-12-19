@@ -24,6 +24,10 @@ import {
   isCableIdPattern,
   CABLE_ID_PATTERN_MAX,
   DEFAULT_CABLE_ID_PATTERN,
+  CurrencyCode,
+  DEFAULT_CURRENCY,
+  TaxRate,
+  ProjectPricing,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -56,6 +60,9 @@ import {
   removeMember,
   renameTeam,
   getTeamSettings,
+  projectPricing,
+  getProjectRow,
+  setProjectPricing,
   updateTeamSettings,
   revokeInvite,
   seedSampleProject,
@@ -219,6 +226,18 @@ const TeamSettingsInput = z.object({
     .string()
     .trim()
     .refine((p) => p === "" || isCableIdPattern(p), `Use one run of # for the number, up to ${CABLE_ID_PATTERN_MAX} characters, e.g. C-###`)
+    .nullable()
+    .optional(),
+  currency: CurrencyCode.nullable().optional(),
+  exchangeRates: z
+    .record(CurrencyCode, z.number().positive().max(1e9))
+    .refine((r) => Object.keys(r).length <= 50, "Up to 50 exchange rates")
+    .nullable()
+    .optional(),
+  taxRates: z
+    .array(TaxRate)
+    .max(20)
+    .refine((ts) => new Set(ts.map((t) => t.id)).size === ts.length, "Each tax rate needs its own id")
     .nullable()
     .optional(),
 });
@@ -976,6 +995,27 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (before !== name) await audit.item(c.var.session.user, "project", c.req.param("id"), "project.renamed", { from: before });
     return c.json(await card(c, c.req.param("id")));
   });
+  // The project's BOM currency and taxes. Fields left out follow the team.
+  // The team's side comes from the team that owns the project, also for people from other teams.
+  app.get("/projects/:id/pricing", async (c) => {
+    const [settings, tree] = await Promise.all([getTeamSettings(db, c.var.access.teamId), getProjectRow(db, c.req.param("id"))]);
+    return c.json({
+      project: tree.pricing,
+      team: { currency: settings.currency ?? DEFAULT_CURRENCY, exchangeRates: settings.exchangeRates ?? {}, taxRates: settings.taxRates ?? [] },
+      resolved: await projectPricing(db, c.req.param("id")),
+    });
+  });
+  app.put("/projects/:id/pricing", async (c) => {
+    const input = await body(c, ProjectPricing);
+    const settings = await getTeamSettings(db, c.var.access.teamId);
+    const known = new Set((settings.taxRates ?? []).map((t) => t.id));
+    const pricing: ProjectPricing = {
+      ...(input.currency ? { currency: input.currency } : {}),
+      ...(input.taxIds ? { taxIds: input.taxIds.filter((id) => known.has(id)) } : {}),
+    };
+    await setProjectPricing(db, c.req.param("id"), pricing);
+    return c.json(await projectPricing(db, c.req.param("id")));
+  });
   // Copies: a whole project, a room (sketch and flowmaps), or a flowmap in its room.
   app.post("/projects/:id/duplicate", async (c) => {
     // A copy goes to the copier's own team, also when the project was shared from another one.
@@ -1174,7 +1214,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (option.deletedAt) throw new NotFoundError("This flowmap is in the Trash. Restore it from the Trash to open it.");
     // Cables are numbered with the pattern of the team that owns the project, whoever opens it.
     const settings = await getTeamSettings(db, c.var.access.teamId);
-    return c.json({ ...option, access: accessOf(c), cableIdPattern: settings.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN });
+    return c.json({
+      ...option,
+      access: accessOf(c),
+      cableIdPattern: settings.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN,
+      pricing: await projectPricing(db, c.var.access.projectId),
+    });
   });
   app.put("/options/:id/design", async (c) => {
     const input = await body(c, SaveDesignInput);
@@ -1289,7 +1334,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Derived views
   app.get("/options/:id/bom", async (c) => {
     const [option, catalog] = await Promise.all([getOption(db, c.req.param("id")), listProducts(db)]);
-    const bom = generateBom(option.design, productLookup(catalog));
+    const bom = generateBom(option.design, productLookup(catalog), await projectPricing(db, c.var.access.projectId));
     if (c.req.query("format") === "csv") {
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", `attachment; filename="bom-${option.id}.csv"`);
