@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDb, seed, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
-import { verifySignature, type PaddleConfig } from "../src/paddle";
+import { paddleFromEnv, verifySignature, type PaddleConfig } from "../src/paddle";
 
 const SECRET = "pdl_ntfset_test_secret";
 const prices = {
@@ -16,6 +16,7 @@ const paddle: PaddleConfig = {
   webhookSecret: SECRET,
   clientToken: "test_client",
   prices,
+  enforceLimits: true,
   request: async (method, path, body) => {
     calls.push({ method, path, body });
     if (path.endsWith("/portal-sessions")) return { urls: { general: { overview: "https://customer-portal.paddle.com/x" } } };
@@ -172,5 +173,32 @@ describe("billing", () => {
     expect(invite.status).toBe(201);
     const b = await (await off.request("/billing", { headers: { Authorization: `Bearer ${token}` } })).json();
     expect(b).toMatchObject({ enabled: false, checkout: null });
+  });
+
+  it("enforces limits on live Paddle only, unless BILLING_LIMITS says otherwise", () => {
+    const env = {
+      PADDLE_API_KEY: "k", PADDLE_WEBHOOK_SECRET: "s", PADDLE_CLIENT_TOKEN: "t",
+      PADDLE_PRICE_PRO_MONTH: "a", PADDLE_PRICE_PRO_YEAR: "b", PADDLE_PRICE_TEAM_MONTH: "c", PADDLE_PRICE_TEAM_YEAR: "d",
+    };
+    const on = (extra: Record<string, string>) => (paddleFromEnv({ ...env, ...extra }) as PaddleConfig).enforceLimits;
+    expect(on({ PADDLE_ENV: "sandbox" })).toBe(false);
+    expect(on({ PADDLE_ENV: "production" })).toBe(true);
+    expect(on({ PADDLE_ENV: "sandbox", BILLING_LIMITS: "on" })).toBe(true);
+    expect(on({ PADDLE_ENV: "production", BILLING_LIMITS: "off" })).toBe(false);
+  });
+
+  it("lets a sandbox server sell plans without limiting anyone", async () => {
+    const sandbox = createApp(h.db, { media: false, mailer: false, paddle: { ...paddle, enforceLimits: false } });
+    const r = await sandbox.request("/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "sandboxlimit" },
+      body: JSON.stringify({ email: "sandbox@billing.test", password: "plum kettle orbit 42", name: "Sand", client: "app" }),
+    });
+    const { token } = (await r.json()) as { token: string };
+    const invite = await sandbox.request("/team/invites", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: "{}" });
+    expect(invite.status).toBe(201);
+    const b = await (await sandbox.request("/billing", { headers: { Authorization: `Bearer ${token}` } })).json();
+    expect(b).toMatchObject({ enabled: true, limits: { editors: null, projects: null } });
+    expect(b.checkout).not.toBeNull();
   });
 });

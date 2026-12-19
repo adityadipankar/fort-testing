@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { checkPassword, PASSWORD_MAX, PASSWORD_MIN, type PasswordCheck } from "@signal/core";
 import { pendingWebGoogleResult, startGoogleSignIn, type GoogleResult } from "../lib/googleSignIn";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors, radius, themed } from "../theme";
+import { colors, line, opacity, radius, size, space, themed, tracking, type, weight } from "../theme";
 import { BrandMark } from "./Brand";
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/ThemeContext";
@@ -116,7 +116,7 @@ export function LoginScreen() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: colors.surface }}>
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }}
+        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: space[7] }}
         keyboardShouldPersistTaps="handled"
       >
         <View style={st.panel}>
@@ -125,7 +125,7 @@ export function LoginScreen() {
           </View>
           <Text style={st.title}>{copy.title}</Text>
           <Text style={st.sub}>{copy.sub}</Text>
-          <View style={{ height: 12 }} />
+          <View style={{ height: space[4] }} />
 
           {google ? (
             <>
@@ -197,7 +197,7 @@ export function LoginScreen() {
             onPress={() => void submit()}
             disabled={busy || !ready}
             accessibilityRole="button"
-            style={({ pressed }) => [st.cta, (busy || !ready) && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
+            style={({ pressed }) => [st.cta, (busy || !ready) && { opacity: opacity.disabled }, pressed && { opacity: opacity.soft }]}
           >
             {busy ? <ActivityIndicator color={colors.onInk2} /> : null}
             <Text style={st.ctaText}>{busy ? "One moment" : copy.cta}</Text>
@@ -216,7 +216,7 @@ export function LoginScreen() {
               </>
             )}
           </View>
-          <View style={[st.switchRow, { marginTop: 12 }]}>
+          <View style={[st.switchRow, { marginTop: space[4] }]}>
             {mode !== "join" ? <Link label="I have an invite link" onPress={() => (setMode("join"), setError(""))} /> : null}
             {mode !== "join" ? <Text style={st.switchText}>{"   ·   "}</Text> : null}
             <Link label={showServer ? "Hide server" : "Server address"} onPress={() => setShowServer((v) => !v)} />
@@ -230,13 +230,15 @@ export function LoginScreen() {
 }
 
 /** Google's "G" mark, as their sign-in button guidelines ask. */
+// ramp-exempt: Google's own brand colours, required by their sign-in guidelines.
+const G = { yellow: "#FFC107", red: "#FF3D00", green: "#4CAF50", blue: "#1976D2" } as const;
 function GoogleG() {
   return (
     <Svg width={18} height={18} viewBox="0 0 48 48">
-      <Path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z" />
-      <Path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z" />
-      <Path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z" />
-      <Path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z" />
+      <Path fill={G.yellow} d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z" />
+      <Path fill={G.red} d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z" />
+      <Path fill={G.green} d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z" />
+      <Path fill={G.blue} d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z" />
     </Svg>
   );
 }
@@ -252,7 +254,7 @@ function Link({ label, onPress }: { label: string; onPress: () => void }) {
 function Field({ label, optional, accessory, ...props }: TextInputProps & { label: string; optional?: boolean; accessory?: ReactNode }) {
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ marginTop: 16 }}>
+    <View style={{ marginTop: space[5] }}>
       <Text style={st.label}>
         {label}
         {optional ? <Text style={st.optional}> optional</Text> : null}
@@ -263,7 +265,7 @@ function Field({ label, optional, accessory, ...props }: TextInputProps & { labe
           {...props}
           onFocus={(e) => (setFocused(true), props.onFocus?.(e))}
           onBlur={(e) => (setFocused(false), props.onBlur?.(e))}
-          style={[st.input, accessory ? { paddingRight: 72 } : null]}
+          style={[st.input, accessory ? { paddingRight: space[12] } : null]}
         />
         {accessory}
       </View>
@@ -299,32 +301,32 @@ export function inviteCode(text: string) {
 }
 
 const st = themed(() => StyleSheet.create({
-  panel: { width: "100%", maxWidth: 380, alignSelf: "center", marginTop: 40 },
-  title: { fontSize: 24, lineHeight: 30, fontWeight: "600", color: colors.text, letterSpacing: -0.4, marginTop: 20, textAlign: "center" },
-  sub: { color: colors.textMuted, fontSize: 15, lineHeight: 21, marginTop: 6, textAlign: "center" },
-  label: { fontSize: 14, fontWeight: "500", color: colors.text, marginBottom: 6 },
-  optional: { fontWeight: "400", color: colors.textFaint },
-  inputWrap: { flexDirection: "row", alignItems: "center", backgroundColor: colors.fieldFill, borderWidth: 1, borderColor: colors.fieldFill, borderRadius: radius.m, minHeight: 50 },
+  panel: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: space[9] },
+  title: { fontSize: type.title1, lineHeight: line.title1, fontWeight: weight.semibold, color: colors.text, letterSpacing: tracking.tighter, marginTop: space[6], textAlign: "center" },
+  sub: { color: colors.textMuted, fontSize: type.subhead, lineHeight: line.subhead, marginTop: space[3], textAlign: "center" },
+  label: { fontSize: type.label, fontWeight: weight.medium, color: colors.text, marginBottom: space[3] },
+  optional: { fontWeight: weight.regular, color: colors.textFaint },
+  inputWrap: { flexDirection: "row", alignItems: "center", backgroundColor: colors.fieldFill, borderWidth: 1, borderColor: colors.fieldFill, borderRadius: radius.lg, minHeight: size["m-input"] },
   inputFocused: { borderColor: colors.ink2, backgroundColor: colors.surface },
-  input: { flex: 1, width: "100%", minWidth: 0, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17, color: colors.text },
-  reveal: { position: "absolute", right: 0, top: 0, bottom: 0, paddingHorizontal: 14, justifyContent: "center" },
-  error: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: colors.dangerSoft, borderRadius: radius.m, padding: 12, marginTop: 16 },
-  errorText: { color: colors.danger, flex: 1, fontSize: 15, lineHeight: 20 },
-  cta: { marginTop: 24, height: 52, borderRadius: radius.m, backgroundColor: colors.ink2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
-  ctaText: { color: colors.onInk2, fontSize: 17, fontWeight: "500" },
-  forgotRow: { flexDirection: "row", justifyContent: "flex-end", marginTop: 10 },
-  notice: { marginTop: 16, color: colors.textMuted, fontSize: 14, lineHeight: 20 },
-  switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: 28 },
-  switchText: { color: colors.text, fontSize: 15, fontWeight: "500" },
-  link: { color: colors.text, fontSize: 15, textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: colors.textFaint },
-  google: { marginTop: 28, height: 52, borderRadius: radius.m, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
-  googleText: { color: colors.text, fontSize: 17, fontWeight: "500" },
-  orRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 20, marginBottom: 4 },
+  input: { flex: 1, width: "100%", minWidth: 0, paddingHorizontal: space[4], paddingVertical: space[4], fontSize: type.body, color: colors.text },
+  reveal: { position: "absolute", right: 0, top: 0, bottom: 0, paddingHorizontal: space[4], justifyContent: "center" },
+  error: { flexDirection: "row", gap: space[3], alignItems: "flex-start", backgroundColor: colors.dangerSoft, borderRadius: radius.lg, padding: space[4], marginTop: space[5] },
+  errorText: { color: colors.danger, flex: 1, fontSize: type.subhead, lineHeight: line.subhead },
+  cta: { marginTop: space[7], height: size["m-cta"], borderRadius: radius.lg, backgroundColor: colors.ink2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
+  ctaText: { color: colors.onInk2, fontSize: type.body, fontWeight: weight.medium },
+  forgotRow: { flexDirection: "row", justifyContent: "flex-end", marginTop: space[3] },
+  notice: { marginTop: space[5], color: colors.textMuted, fontSize: type.label, lineHeight: line.label },
+  switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: space[7] },
+  switchText: { color: colors.text, fontSize: type.subhead, fontWeight: weight.medium },
+  link: { color: colors.text, fontSize: type.subhead, textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: colors.textFaint },
+  google: { marginTop: space[7], height: size["m-cta"], borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
+  googleText: { color: colors.text, fontSize: type.body, fontWeight: weight.medium },
+  orRow: { flexDirection: "row", alignItems: "center", gap: space[4], marginTop: space[6], marginBottom: space[2] },
   orLine: { flex: 1, height: 1, backgroundColor: colors.border },
-  orText: { color: colors.textFaint, fontSize: 14 },
-  pwBars: { flexDirection: "row", gap: 4, marginTop: 10 },
-  pwBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.border },
-  pwHint: { marginTop: 8, color: colors.textMuted, fontSize: 14, lineHeight: 19 },
-  pwLabel: { color: colors.text, fontWeight: "500" },
-  legal: { marginTop: "auto", paddingTop: 32, textAlign: "center", color: colors.textFaint, fontSize: 13 },
+  orText: { color: colors.textFaint, fontSize: type.label },
+  pwBars: { flexDirection: "row", gap: space[2], marginTop: space[3] },
+  pwBar: { flex: 1, height: space[2], borderRadius: radius.xs, backgroundColor: colors.border },
+  pwHint: { marginTop: space[3], color: colors.textMuted, fontSize: type.label, lineHeight: line.label },
+  pwLabel: { color: colors.text, fontWeight: weight.medium },
+  legal: { marginTop: "auto", paddingTop: space[8], textAlign: "center", color: colors.textFaint, fontSize: type.footnote },
 }));

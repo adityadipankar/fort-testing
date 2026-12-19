@@ -30,8 +30,9 @@ import {
   type Product,
   type Rack,
   type RoomDesign,
+  designLoads,
 } from "@signal/core";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ThreadView, initials, timeAgo, useThreads, type CommentActions } from "./Comments";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
@@ -40,6 +41,7 @@ import { ConnectionGlyph } from "../ui/Glyph";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
+import { LoadRows } from "./Loads";
 import type { Anchor } from "../ui/Popover";
 import type { Selection } from "./Canvas";
 
@@ -56,7 +58,11 @@ interface Props {
   newId: (prefix: string) => string;
   selection: Selection;
   readOnly: boolean;
+  /** The project's BOM currency, for products priced for the first time. */
+  currency?: string;
   issues: Issue[];
+  /** Open the Checks panel, which lists every issue and marks them on the map. */
+  openChecks?: () => void;
   apply: (d: RoomDesign) => void;
   select: (s: Selection) => void;
   openProductPicker: (objectId: string, at: Anchor) => void;
@@ -123,7 +129,7 @@ export function PropertiesPanel(p: Props) {
   return (
     <aside className="panel right">
       {p.summary}
-      <IssuesList issues={p.issues} design={design} select={p.select} />
+      <ChecksSummary issues={p.issues} open={p.openChecks} />
       <Comments {...p} target={{ kind: "canvas", position: { x: 0, y: 0 } }} title="Comments" all />
     </aside>
   );
@@ -285,7 +291,9 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             product={product}
             design={design}
             readOnly={readOnly}
+            currency={p.currency}
             rackUnits={o.placement.kind === "rack"}
+            loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
             inLibrary={p.library.some((x) => x.id === product.id)}
             onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
@@ -394,6 +402,15 @@ function ConnectionProps(p: Props & { connectionId: string }) {
         </div>
       </div>
       <div className="section">
+        <Field label="Cable ID">
+          <TextField
+            value={c.cable.tag ?? ""}
+            mono
+            placeholder="Numbered automatically"
+            disabled={readOnly}
+            onCommit={(v) => set({ cable: { ...c.cable, tag: v.trim().slice(0, 40) || undefined } })}
+          />
+        </Field>
         <Field label="Cable">
           <Select
             disabled={readOnly}
@@ -418,6 +435,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             product={cable}
             design={design}
             readOnly={readOnly}
+            currency={p.currency}
             priceUnit
             onChange={(patch) => apply(updateProduct(design, cable.id, patch, lookup))}
             inLibrary={p.library.some((x) => x.id === cable.id)}
@@ -446,6 +464,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
         </Field>
         <textarea className="textarea" placeholder="Add a note…" disabled={readOnly} defaultValue={c.note} onBlur={(e) => e.target.value !== c.note && set({ note: e.target.value })} />
       </div>
+      {p.issues.some((i) => i.refs.includes(c.id)) && <IssuesList issues={p.issues.filter((i) => i.refs.includes(c.id))} design={design} select={p.select} title="Issues" />}
       <Comments {...p} target={{ kind: "connection", connectionId: c.id }} title="Comments" />
       {!readOnly && (
         <div className="section">
@@ -464,6 +483,7 @@ function RackProps(p: Props & { rack: Rack }) {
   const product = rack.productId ? lookup(rack.productId) : undefined;
   const set = (patch: Partial<Rack>) => apply(updateRack(design, rack.id, patch));
   const count = design.objects.filter((o) => o.placement.kind === "rack" && o.placement.rackId === rack.id).length;
+  const loads = useMemo(() => designLoads(design, lookup).racks.find((r) => r.rackId === rack.id), [design, lookup, rack.id]);
   return (
     <aside className="panel right">
       <div className="section">
@@ -498,6 +518,8 @@ function RackProps(p: Props & { rack: Rack }) {
             product={product}
             design={design}
             readOnly={readOnly}
+            currency={p.currency}
+            loads="rack"
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
             inLibrary={p.library.some((x) => x.id === product.id)}
             onSaveToLibrary={() => p.saveToLibrary(product)}
@@ -519,6 +541,7 @@ function RackProps(p: Props & { rack: Rack }) {
           <TextField value={rack.location} disabled={readOnly} placeholder="e.g. AV closet" onCommit={(v) => set({ location: v })} />
         </Field>
       </div>
+      {loads && <LoadRows totals={loads} title="Totals" />}
       {!readOnly && (
         <div className="section">
           <button className="btn danger ghost" onClick={() => (apply(removeRack(design, rack.id)), p.select(null))}>
@@ -593,6 +616,28 @@ function AreaProps(p: Props & { area: Area }) {
       )}
       <Comments {...p} target={{ kind: "area", areaId: area.id }} title="Comments" />
     </aside>
+  );
+}
+
+/** With nothing selected: how the checks stand, and the way into the Checks panel. */
+function ChecksSummary({ issues, open }: { issues: Issue[]; open?: () => void }) {
+  const errors = issues.filter((i) => i.severity === "error").length;
+  const warnings = issues.length - errors;
+  return (
+    <div className="section">
+      <h3>
+        Checks{" "}
+        <span className="muted w-regular">
+          {issues.length === 0 ? "· all good" : [errors && `${errors} error${errors === 1 ? "" : "s"}`, warnings && `${warnings} warning${warnings === 1 ? "" : "s"}`].filter(Boolean).join(", ").replace(/^/, "· ")}
+        </span>
+        <span className="grow" />
+        {open && issues.length > 0 && (
+          <button type="button" className="btn ghost small" onClick={open}>
+            Review
+          </button>
+        )}
+      </h3>
+    </div>
   );
 }
 

@@ -1,5 +1,6 @@
 import { ProductCategory, type Money, type PriceUnit, type Product, type RoomDesign } from "./model";
 import { designLookup, type ProductLookup } from "./ops";
+import { convertMoney, taxAmount, taxLabel, type Pricing } from "./pricing";
 
 export interface BomLine {
   /** Stable key: productId + location. */
@@ -15,6 +16,8 @@ export interface BomLine {
   priceUnit: PriceUnit;
   unitPrice: Money;
   total: Money;
+  /** The price as entered on the product, when it was converted into the BOM's currency. */
+  sourceUnitPrice?: Money;
   /** Object / rack references this line covers, e.g. ["FP-01", "FP-02"]. */
   refs: string[];
   /** Ids of the objects, racks or connections behind this line. */
@@ -31,9 +34,22 @@ export interface Bom {
   lines: BomLine[];
   /** Things that are on the map but cannot be priced yet. */
   gaps: BomGap[];
-  /** Grand total, or null when lines mix currencies. */
+  /** Sum of the lines before tax, or null when lines mix currencies. */
+  subtotal: Money | null;
+  /** Taxes on the subtotal (only with pricing). */
+  taxes: BomTax[];
+  /** Grand total: subtotal plus taxes, or null when lines mix currencies. */
   grandTotal: Money | null;
   currencies: string[];
+  /** Currencies on products that have no exchange rate into the BOM's currency. */
+  missingRates: string[];
+}
+
+export interface BomTax {
+  id: string;
+  name: string;
+  percent: number;
+  amount: Money;
 }
 
 export const CABLING_LOCATION = "Cabling";
@@ -58,7 +74,7 @@ function lineTotal(unit: Money, quantity: number): Money {
 /** BOM location of objects that sit in the room but in no area. */
 export const ROOM_LOCATION = "Room (no area)";
 
-export function generateBom(design: RoomDesign, fallback: ProductLookup): Bom {
+export function generateBom(design: RoomDesign, fallback: ProductLookup, pricing?: Pricing): Bom {
   const lookup = designLookup(design, fallback);
   const lines = new Map<string, BomLine>();
   const gaps: BomGap[] = [];
@@ -154,7 +170,20 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup): Bom {
   for (const l of lines.values())
     if (l.unitPrice.amount === 0 && !unpriced.has(l.productId) && unpriced.add(l.productId)) gaps.push({ kind: "product_without_price", id: l.sourceIds[0]!, label: [l.brand, l.model].filter(Boolean).join(" ") || l.name });
 
+  // Prices in the project's currency, where the team has a rate for them.
+  const missing = new Set<string>();
+  const convert = (l: BomLine): BomLine => {
+    if (!pricing || l.unitPrice.currency === pricing.currency) return l;
+    const unit = convertMoney(l.unitPrice, pricing);
+    if (!unit) {
+      if (l.unitPrice.amount) missing.add(l.unitPrice.currency);
+      return l.unitPrice.amount ? l : { ...l, unitPrice: { amount: 0, currency: pricing.currency } };
+    }
+    return { ...l, unitPrice: unit, sourceUnitPrice: l.unitPrice };
+  };
+
   const ordered = [...lines.values()]
+    .map(convert)
     .map((l) => ({ ...l, total: lineTotal(l.unitPrice, l.quantity) }))
     .sort((a, b) => {
       const byLoc = locationOrder.indexOf(a.location) - locationOrder.indexOf(b.location);
@@ -163,15 +192,17 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup): Bom {
     });
 
   const currencies = [...new Set(ordered.map((l) => l.total.currency))];
-  const grandTotal: Money | null =
+  const subtotal: Money | null =
     currencies.length > 1
       ? null
       : {
           amount: ordered.reduce((sum, l) => sum + l.total.amount, 0),
-          currency: currencies[0] ?? "USD",
+          currency: currencies[0] ?? pricing?.currency ?? "USD",
         };
+  const taxes: BomTax[] = subtotal ? (pricing?.taxes ?? []).map((t) => ({ ...t, amount: { amount: taxAmount(subtotal.amount, t.percent), currency: subtotal.currency } })) : [];
+  const grandTotal: Money | null = subtotal && { amount: subtotal.amount + taxes.reduce((s, t) => s + t.amount.amount, 0), currency: subtotal.currency };
 
-  return { lines: ordered, gaps, grandTotal, currencies };
+  return { lines: ordered, gaps, subtotal, taxes, grandTotal, currencies, missingRates: [...missing].sort() };
 }
 
 /** Format minor units as a currency string, e.g. 2998000 USD → "$29,980.00". */
@@ -200,9 +231,38 @@ export function bomToCsv(bom: Bom): string {
       l.refs.join(" "),
     ]),
   ];
-  if (bom.grandTotal)
-    rows.push(["Grand total", "", "", "", "", "", "", (bom.grandTotal.amount / 100).toFixed(2), bom.grandTotal.currency, ""]);
+  const sum = (label: string, m: Money) => rows.push([label, "", "", "", "", "", "", (m.amount / 100).toFixed(2), m.currency, ""]);
+  if (bom.subtotal && bom.taxes.length) {
+    sum("Subtotal", bom.subtotal);
+    for (const t of bom.taxes) sum(taxLabel(t), t.amount);
+  }
+  if (bom.grandTotal) sum("Grand total", bom.grandTotal);
   return rows.map((r) => r.map(esc).join(",")).join("\n") + "\n";
+}
+
+/**
+ * The BOM as a plain table for CSV / Excel export (amounts as numbers, in major units).
+ * "area": one line per product per area, as the BOM tab shows it by area.
+ * "product": one line per product wherever it's used, headed by kind of product, for ordering.
+ */
+export function bomTable(bom: Bom, grouping: "area" | "product" = "area"): { header: string[]; rows: (string | number | null)[][] } {
+  const money = (m: Money) => Math.round(m.amount) / 100;
+  const unit = (l: BomLine) => (l.priceUnit === "meter" ? "m" : "ea");
+  const byArea = grouping === "area";
+  const header = ["Item", "Brand", "Model", byArea ? "Location" : "Category", "Qty", "Unit", "Unit price", "Total", "Currency", "References"];
+  const rows: (string | number | null)[][] =
+    grouping === "area"
+      ? bom.lines.map((l) => [l.name, l.brand, l.model, l.location, l.quantity, unit(l), money(l.unitPrice), money(l.total), l.total.currency, l.refs.join(" ")])
+      : bomByProduct(bom.lines).flatMap((g) =>
+          g.lines.map((l) => [l.name, l.brand, l.model, g.label, l.quantity, unit(l), money(l.unitPrice), money(l.total), l.total.currency, l.refs.join(" ")]),
+        );
+  const sum = (label: string, m: Money) => rows.push([label, "", "", "", null, "", null, money(m), m.currency, ""]);
+  if (bom.subtotal && bom.taxes.length) {
+    sum("Subtotal", bom.subtotal);
+    for (const t of bom.taxes) sum(taxLabel(t), t.amount);
+  }
+  if (bom.grandTotal) sum("Grand total", bom.grandTotal);
+  return { header, rows };
 }
 
 /** Plural headings for BOM lines grouped by kind of product. */

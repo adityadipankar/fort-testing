@@ -17,6 +17,7 @@ export const esc = (s: string | number) =>
 // Sketch colours from the design tokens (resolved to hex: these SVGs also go into PDFs).
 const C = colors("light");
 const MONO = fontFamily.mono.replace(/"/g, "'");
+const SANS = `'Report Sans', 'Merriweather Sans', Arial, sans-serif`;
 
 interface Tone {
   ink: string;
@@ -31,7 +32,7 @@ interface Tone {
 const TONES: Record<"app" | "print", Tone> = {
   app: { ink: palette.info[600], marker: C["bg-marker"], hatch: C["line-subtle"], paper: C["bg-surface-raised"], fill: C["bg-canvas"], floor: "none", line: 1.5 },
   // Exported PDFs: architectural drawing look (dark ink, warm sand floor) to match the report pages.
-  print: { ink: "#061c29", marker: "#061c29", hatch: "#d8cdbf", paper: "#f9f7f5", fill: "#f9f7f5", floor: "#ece5db", line: 1.2 },
+  print: { ink: palette.print.ink, marker: palette.print.ink, hatch: palette.print.hatch, paper: palette.print.paper, fill: palette.print.paper, floor: palette.print.sand, line: 1.2 },
 };
 
 function unionBounds(list: Bounds[]): Bounds | null {
@@ -61,7 +62,14 @@ function shapePath(s: Shape, map: (p: Point) => Point, t: Tone, hatch: string): 
  */
 export function sketchSvg(
   design: RoomDesign,
-  opts: { areaId?: string; width?: number; height?: number; tone?: "app" | "print" } = {},
+  opts: {
+    areaId?: string;
+    width?: number;
+    height?: number;
+    tone?: "app" | "print";
+    /** Name each area and write each object's full reference beside it (exported drawings). */
+    labels?: boolean;
+  } = {},
 ): string {
   const tone = opts.tone ?? "app";
   const t = TONES[tone];
@@ -119,8 +127,22 @@ export function sketchSvg(
         ? `<rect class="sv-object" x="${p.x - 8}" y="${p.y - 8}" width="16" height="16" fill="${t.fill}" stroke="${t.marker}"/>`
         : `<circle class="sv-object" cx="${p.x}" cy="${p.y}" r="8" fill="${t.fill}" stroke="${t.marker}"/>`,
       `<text class="sv-label" x="${p.x}" y="${p.y + 2.5}" font-size="6.5" text-anchor="middle" font-family="${MONO}" fill="${t.marker}">${label}</text>`,
+      opts.labels ? `<text class="sv-ref" x="${p.x}" y="${p.y + 17}" font-size="6" text-anchor="middle" font-family="${MONO}" fill="${t.ink}">${esc(o.ref)}</text>` : "",
       `</g>`,
     );
+  }
+  if (opts.labels) {
+    for (const a of design.areas) {
+      const s = a.shapeId ? shapes.find((x) => x.id === a.shapeId) : undefined;
+      if (!s) continue;
+      const b = shapeBounds(s);
+      const c = map({ x: (b.minX + b.maxX) / 2, y: b.minY });
+      parts.push(
+        `<text class="sv-area" x="${c.x.toFixed(1)}" y="${(c.y + 13).toFixed(1)}" font-size="8" font-weight="500" letter-spacing=".04em" text-anchor="middle" font-family="${SANS}" fill="${t.ink}">${esc(
+          a.name.toUpperCase(),
+        )}</text>`,
+      );
+    }
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${parts.join("")}</svg>`;
 }

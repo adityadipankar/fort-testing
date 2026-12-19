@@ -8,7 +8,7 @@ import { Field, Input, PromptSheet } from "../../components/ui";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { nextName } from "../../lib/surveyOps";
 import type { OptionSummary, RoomSummary } from "../../lib/types";
-import { colors, radius, themed } from "../../theme";
+import { colors, radius, size, space, themed, type, weight } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
 type Row = { kind: "room"; room: RoomSummary } | { kind: "option"; room: RoomSummary; option: OptionSummary };
@@ -79,7 +79,7 @@ export default function ProjectScreen() {
           <Icon name="plus" size={22} color={colors.brand} />
         </Pressable>
       </View>
-      <View style={{ paddingHorizontal: 16 }}>
+      <View style={{ paddingHorizontal: space[5] }}>
         <Text style={st.title}>{project.name}</Text>
         <Text style={st.client}>{[project.client, project.site].filter(Boolean).join(" · ")}</Text>
         <View style={st.search}>
@@ -91,7 +91,7 @@ export default function ProjectScreen() {
         sections={[{ title: "rooms", data: rows }]}
         keyExtractor={(r) => (r.kind === "room" ? r.room.id : r.option.id)}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void store.sync()} />}
-        contentContainerStyle={{ marginHorizontal: 16, paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{ marginHorizontal: space[5], paddingBottom: insets.bottom + 24 }}
         renderSectionHeader={() => null}
         ListEmptyComponent={<Text style={st.empty}>No rooms yet. Tap + to start a survey.</Text>}
         renderItem={({ item, index }) => {
@@ -154,19 +154,19 @@ export default function ProjectScreen() {
 
 const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
-  nav: { flexDirection: "row", alignItems: "center", height: 44, paddingHorizontal: 12 },
-  back: { flexDirection: "row", alignItems: "center", gap: 2, height: 44 },
-  backText: { color: colors.brand, fontSize: 16 },
-  add: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 28, fontWeight: "700", color: colors.text },
-  client: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
-  search: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.surfaceSubtle, borderRadius: radius.s, paddingHorizontal: 10, height: 40, marginVertical: 14 },
-  searchInput: { flex: 1, fontSize: 16, color: colors.text },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  first: { borderTopLeftRadius: radius.m, borderTopRightRadius: radius.m },
-  last: { borderBottomLeftRadius: radius.m, borderBottomRightRadius: radius.m, borderBottomWidth: 0 },
-  badge: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  rowTitle: { fontSize: 16, color: colors.text },
-  rowSub: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
-  empty: { color: colors.textMuted, textAlign: "center", marginTop: 40 },
+  nav: { flexDirection: "row", alignItems: "center", height: size["control-xl"], paddingHorizontal: space[4] },
+  back: { flexDirection: "row", alignItems: "center", gap: space[1], height: size["control-xl"] },
+  backText: { color: colors.brand, fontSize: type.callout },
+  add: { width: size["control-xl"], height: size["control-xl"], alignItems: "center", justifyContent: "center" },
+  title: { fontSize: type.xl, fontWeight: weight.bold, color: colors.text },
+  client: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[2] },
+  search: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, paddingHorizontal: space[4], height: space[9], marginVertical: space[5] },
+  searchInput: { flex: 1, fontSize: type.callout, color: colors.text },
+  row: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, paddingHorizontal: space[4], paddingVertical: space[4], borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  first: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
+  last: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, borderBottomWidth: 0 },
+  badge: { width: space[8], height: space[8], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
+  rowTitle: { fontSize: type.callout, color: colors.text },
+  rowSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
+  empty: { color: colors.textMuted, textAlign: "center", marginTop: space[9] },
 }));

@@ -43,6 +43,7 @@ services:
       # Paid plans (Paddle; see apps/api/src/paddle.ts). Billing and plan limits
       # stay off until all of these are set. Webhook: https://app.rigg.design/api/billing/webhook
       PADDLE_ENV: _env(PADDLE_ENV)
+      BILLING_LIMITS: _env(BILLING_LIMITS)
       PADDLE_API_KEY: _env(PADDLE_API_KEY)
       PADDLE_WEBHOOK_SECRET: _env(PADDLE_WEBHOOK_SECRET)
       PADDLE_CLIENT_TOKEN: _env(PADDLE_CLIENT_TOKEN)

@@ -6,6 +6,9 @@ import {
   freeRuns,
   rackSpanFree,
   rackUsage,
+  designLoads,
+  formatLoad,
+  type RackLoad,
   commentThreads,
   isPin,
   type Comment,
@@ -28,6 +31,7 @@ import { PinBubble } from "./Comments";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import type { Anchor } from "../ui/Popover";
 import { CHAT_MAX, type Peer } from "./live";
+import type { CanvasChecks } from "./ChecksPanel";
 
 export type Selection = { kind: "object" | "connection" | "rack" | "area"; id: string } | null;
 
@@ -58,7 +62,8 @@ interface Props extends CanvasActions {
   selection: Selection;
   readOnly: boolean;
   picking: PortRef | null;
-  issueIds: Set<string>;
+  /** What the design checks flag: cards, cables and (with the Checks panel open) ports. */
+  checks: CanvasChecks;
   zoomRef: React.RefObject<CanvasControls | null>;
   onZoomChange?: (z: number) => void;
   /** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted. */
@@ -823,7 +828,8 @@ export function Canvas(p: Props) {
 
   const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
   const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
-  const cardProps = { design, lookup, connected, selection, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop, wire: wireProps };
+  const loads = useMemo(() => designLoads(design, lookup).racks, [design, lookup]);
+  const cardProps = { loads, design, lookup, connected, selection, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions: p as CanvasActions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -862,7 +868,7 @@ export function Canvas(p: Props) {
       ref={viewport}
       onMouseMove={onPointerMove}
       onMouseLeave={() => pointer?.(null)}
-      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${wire ? " wiring" : ""}${wire?.hover ? " wire-over" : ""}${snapshot ? " snapshot" : ""}`}
+      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${p.checks.focus ? " checking" : ""}${wire ? " wiring" : ""}${wire?.hover ? " wire-over" : ""}${snapshot ? " snapshot" : ""}`}
       onMouseDownCapture={(e) => {
         // A clicked-out cable lands with the next click: on a highlighted port, or nowhere.
         if (!wire?.armed || e.button !== 0) return;
@@ -934,7 +940,7 @@ export function Canvas(p: Props) {
           const w = dragging?.kind === "rackw" && dragging.id === r.id ? rackWidth(f.w + dragging.dx) : f.w;
           return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} width={w} {...cardProps} />;
         })}
-        <Cables design={design} issueIds={p.issueIds} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
+        <Cables design={design} checks={p.checks} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
         {wire && points[key(wire.from)] && (
           <DraftCable from={points[key(wire.from)]!} to={wire.hover ? points[wire.hover] : undefined} free={toContent(wire.client.x, wire.client.y, wire.rect)} size={size} />
         )}
@@ -1035,12 +1041,14 @@ interface CardProps {
   readOnly: boolean;
   picking: PortRef | null;
   actions: CanvasActions;
-  issueIds: Set<string>;
+  checks: CanvasChecks;
   commentCount: Map<string, number>;
   wire: WireProps;
   /** The rack device being dragged and how far (unscaled px). */
   rackDrag?: { id: string; dy: number } | null;
   rackDrop?: RackDrop | null;
+  /** Power, heat, weight and PoE per rack. */
+  loads?: RackLoad[];
 }
 
 interface WireProps {
@@ -1050,6 +1058,12 @@ interface WireProps {
   targets: Map<string, { ref: PortRef; match: boolean }> | null;
   hover: string | null;
   start: (ref: PortRef, e: RMouseEvent) => void;
+}
+
+/** How a card, rack or rack device shows what the checks found: a tinted border, and a ring when it's the issue in focus. */
+function issueClass(checks: CanvasChecks, id: string): string {
+  const level = checks.level.get(id);
+  return `${level ? `issue issue-${level}` : ""} ${checks.focus?.has(id) ? "focus" : ""}`;
 }
 
 /** How a port shows while a cable is being drawn. */
@@ -1099,9 +1113,10 @@ function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; 
   const picking = c.picking?.objectId === object.id && c.picking.portId === port.id;
   // An open port's dot starts a cable: drag it to another port, or click it and then click the other port.
   const canStart = !on && !c.readOnly;
+  const flag = c.checks.ports?.get(`${object.id}/${port.id}`);
   const dot = (
     <span
-      className={`dot ${on ? "on" : ""} ${canStart ? "grab" : ""}`}
+      className={`dot ${on ? "on" : ""} ${canStart ? "grab" : ""} ${flag ? `flag-${flag}` : ""}`}
       data-ports={k}
       data-side={side}
       title={canStart ? "Drag to another port to connect" : undefined}
@@ -1160,7 +1175,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
   const comments = c.commentCount.get(object.id) ?? 0;
   return (
     <div
-      className={`card ${sel ? "sel" : ""} ${c.hoverId === object.id && !sel ? "hover" : ""} ${c.issueIds.has(object.id) && !sel ? "issue" : ""} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
+      className={`card ${sel ? "sel" : ""} ${c.hoverId === object.id && !sel ? "hover" : ""} ${issueClass(c.checks, object.id)} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
       data-id={object.id}
       data-card={object.id}
       data-drag={`card|${object.id}`}
@@ -1207,6 +1222,10 @@ function RackPortsChip({ object, c, compact }: { object: DeviceObject; c: CardPr
   const k = (p: Port) => key({ objectId: object.id, portId: p.id });
   const ins = object.ports.filter((p) => p.direction !== "out");
   const outs = object.ports.filter((p) => p.direction === "out");
+  const flagOf = (list: Port[]) => {
+    const f = list.map((p) => c.checks.ports?.get(`${object.id}/${p.id}`));
+    return f.includes("error") ? "flag-error" : f.includes("warning") ? "flag-warning" : "";
+  };
   const anyIn = ins.some((p) => c.connected.has(k(p)));
   const anyOut = outs.some((p) => c.connected.has(k(p)));
   // While a cable is out, a collapsed slot takes it on its first fitting port of that side.
@@ -1221,13 +1240,13 @@ function RackPortsChip({ object, c, compact }: { object: DeviceObject; c: CardPr
   return (
     <div className="rack-ports">
       <span className="grp">
-        <span className={`dot ${anyIn ? "on" : ""} ${chipState(ins)}`} data-ports={ins.map(k).join("|") || undefined} data-target={fits(ins).join("|") || undefined} data-side="l" />
+        <span className={`dot ${anyIn ? "on" : ""} ${chipState(ins)} ${flagOf(ins)}`} data-ports={ins.map(k).join("|") || undefined} data-target={fits(ins).join("|") || undefined} data-side="l" />
         {compact ? ins.length : `IN · ${ins.length}`}
       </span>
       <PortMatrix />
       <span className="grp out">
         {compact ? outs.length : `${outs.length} · OUT`}
-        <span className={`dot ${anyOut ? "on" : ""} ${chipState(outs)}`} data-ports={outs.map(k).join("|") || undefined} data-target={fits(outs).join("|") || undefined} data-side="r" />
+        <span className={`dot ${anyOut ? "on" : ""} ${chipState(outs)} ${flagOf(outs)}`} data-ports={outs.map(k).join("|") || undefined} data-target={fits(outs).join("|") || undefined} data-side="r" />
       </span>
     </div>
   );
@@ -1288,7 +1307,7 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
   const lifted = c.rackDrag?.id === obj.id;
   return (
     <div
-      className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${c.hoverId === obj.id && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""}`}
+      className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${c.hoverId === obj.id && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""} ${issueClass(c.checks, obj.id)}`}
       data-id={obj.id}
       data-drag={`rackdev|${obj.id}`}
       style={lifted ? { transform: `translateY(${c.rackDrag!.dy}px)` } : undefined}
@@ -1419,6 +1438,7 @@ function SplitUnits({ rack, slots, c }: { rack: Rack; slots: RackSlot[]; c: Card
 
 function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: number } & CardProps) {
   const usage = rackUsage(c.design, rack.id, c.lookup);
+  const loads = c.loads?.find((r) => r.rackId === rack.id);
   const runs = freeRuns(c.design, rack.id, c.lookup);
   const product = rack.productId ? c.lookup(rack.productId) : undefined;
   const sel = c.selection?.kind === "rack" && c.selection.id === rack.id;
@@ -1515,7 +1535,7 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
   const drop = c.rackDrop?.rackId === rack.id ? c.rackDrop : null;
   return (
     <div
-      className={`rack ${sel ? "sel" : ""} ${c.hoverId === rack.id && !sel ? "hover" : ""}`}
+      className={`rack ${sel ? "sel" : ""} ${c.hoverId === rack.id && !sel ? "hover" : ""} ${issueClass(c.checks, rack.id)}`}
       data-id={rack.id}
       data-card={rack.id}
       style={{ left: pos.x, top: pos.y, width }}
@@ -1542,6 +1562,18 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
             ))}
           </div>
         </div>
+        {loads && (loads.powerW > 0 || loads.weightKg > 0 || loads.poeBudgetW > 0 || loads.poeDrawW > 0) && (
+          <div className="rack-loads" title="Power, heat, weight and PoE of this rack's devices">
+            <span>{formatLoad(loads.powerW, "W")}</span>
+            <span>{formatLoad(loads.heatBtuH, "BTU/h")}</span>
+            <span>{formatLoad(loads.weightKg, "kg")}</span>
+            {(loads.poeBudgetW > 0 || loads.poeDrawW > 0) && (
+              <span className={loads.poeDrawW > loads.poeBudgetW ? "over" : ""}>
+                PoE {Math.round(loads.poeDrawW)}/{Math.round(loads.poeBudgetW)} W
+              </span>
+            )}
+          </div>
+        )}
       </div>
       <div className="rack-body">
         <div className="rack-slots">
@@ -1561,11 +1593,11 @@ function Cables({
   size,
   selection,
   onSelect,
-  issueIds,
+  checks,
 }: {
   design: RoomDesign;
-  /** Things the checks flag; a cable with no issue and a cable product is complete. */
-  issueIds: Set<string>;
+  /** Things the checks flag; a cable with no issue and a cable product is complete, one with an error shows red. */
+  checks: CanvasChecks;
   lookup: (id: string) => Product | undefined;
   points: Record<string, PortPoint>;
   size: { w: number; h: number };
@@ -1593,7 +1625,9 @@ function Cables({
       pts = [a, { x: ax, y: a.y }, { x: ax, y: yc }, { x: bx, y: yc }, { x: bx, y: b.y }, b];
       label = { x: (ax + bx) / 2, y: yc };
     }
-    const text = c.cable.productId ? cableLabel(design, c.id, lookup) + (c.cable.lengthM ? ` ${c.cable.lengthM}` : "") : "no cable";
+    const spec = c.cable.productId ? cableLabel(design, c.id, lookup) + (c.cable.lengthM ? ` ${c.cable.lengthM}` : "") : "no cable";
+    // The cable ID leads, as on the printed labels and the Cables tab.
+    const text = c.cable.tag ? `${c.cable.tag} · ${spec}` : spec;
     return [{ c, d: roundedPath(pts, CABLE_RADIUS), label, text }];
   });
   const selObject = selection?.kind === "object" ? selection.id : null;
@@ -1615,8 +1649,10 @@ function Cables({
         const h = MICRO.lineHeight + 2 * space[1];
         // Solid yellow until the cable is fully defined (product chosen, length where it's sold by the metre,
         // no check flags it), then green. Selecting a card or cable thickens its cables and fades the rest.
-        const done = !!c.cable.productId && !issueIds.has(c.id);
-        const state = `${done ? "done" : "todo"} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""}`;
+        const level = checks.level.get(c.id);
+        const done = !!c.cable.productId && !level;
+        const focus = checks.focus?.has(c.id) || checks.focus?.has(c.from.objectId) || checks.focus?.has(c.to.objectId);
+        const state = `${level === "error" ? "error" : done ? "done" : "todo"} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""} ${focus ? "focus" : ""}`;
         return (
           <g key={c.id} data-hit onMouseDown={(e) => e.stopPropagation()} onClick={select}>
             <path d={d} className="hit" />

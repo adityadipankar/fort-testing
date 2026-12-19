@@ -7,6 +7,9 @@ import {
   deriveOptionDesign,
   emptyDesign,
   generateBom,
+  keepNewerSketchFields,
+  resolvePricing,
+  type Pricing,
   type Money,
   type OptionStatus,
   type Product,
@@ -15,7 +18,7 @@ import {
   type SurveyStatus,
 } from "@signal/core";
 import type { Db } from "./client";
-import { products, projects, roomOptions, rooms, sketchRevisions } from "./schema";
+import { products, projects, roomOptions, rooms, sketchRevisions, teams } from "./schema";
 
 export type ProjectRow = typeof projects.$inferSelect;
 export type RoomRow = typeof rooms.$inferSelect;
@@ -69,7 +72,7 @@ export async function listProducts(db: Db, filter: { category?: ProductCategory 
 
 export async function createProject(
   db: Db,
-  input: { id: string; name: string; client?: string; site?: string; description?: string; teamId?: string | null },
+  input: { id: string; name: string; client?: string; site?: string; description?: string; teamId?: string | null; ownerId?: string | null },
 ): Promise<ProjectRow> {
   const [row] = await db.insert(projects).values(input).returning();
   return row!;
@@ -148,6 +151,24 @@ export type OptionSummary = Omit<RoomOptionRow, "design"> & {
 };
 export interface ProjectTree extends ProjectRow {
   rooms: RoomSummary[];
+  /** The currency and taxes its BOMs use: the project's choice filled in from its team's. */
+  resolvedPricing: Pricing;
+}
+
+export async function getProjectRow(db: Db, id: string): Promise<ProjectRow> {
+  const [row] = await db.select().from(projects).where(eq(projects.id, id));
+  if (!row) throw new NotFoundError(`Project ${id} not found`);
+  return row;
+}
+
+/** A project's BOM currency and taxes: its own choice, filled in from its team's settings. */
+export async function projectPricing(db: Db, projectId: string): Promise<Pricing> {
+  const [row] = await db
+    .select({ pricing: projects.pricing, team: teams.settings })
+    .from(projects)
+    .leftJoin(teams, eq(teams.id, projects.teamId))
+    .where(eq(projects.id, projectId));
+  return resolvePricing(row?.team ?? undefined, row?.pricing);
 }
 
 /** A project with its rooms and options, as summaries (no documents). */
@@ -160,7 +181,8 @@ export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup)
     .from(rooms)
     .where(and(eq(rooms.projectId, id), isNull(rooms.deletedAt)))
     .orderBy(asc(rooms.name));
-  const result: ProjectTree = { ...project, rooms: [] };
+  const pricing = await projectPricing(db, id);
+  const result: ProjectTree = { ...project, rooms: [], resolvedPricing: pricing };
   for (const { survey, ...room } of roomRows) {
     const optionRows = await db
       .select()
@@ -175,7 +197,7 @@ export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup)
         ...o,
         objectCount: design.objects.length,
         connectionCount: design.connections.length,
-        grandTotal: lookup ? generateBom(design, lookup).grandTotal : null,
+        grandTotal: lookup ? generateBom(design, lookup, pricing).grandTotal : null,
       })),
     });
   }
@@ -250,8 +272,9 @@ export function sameJson(a: unknown, b: unknown): boolean {
  * stay as they were, and submitting again makes the next version.
  */
 export async function saveSurvey(db: Db, id: string, baseVersion: number, survey: RoomDesign): Promise<RoomRow> {
-  const parsed = RoomDesign.parse(survey);
   const current = await getRoom(db, id);
+  // An older app build leaves out the floor plan and coverage; keep the saved ones.
+  const parsed = keepNewerSketchFields(RoomDesign.parse(current.survey), RoomDesign.parse(survey));
   const reopen = current.surveyStatus === "submitted" && !sameJson(current.survey, parsed);
   const [row] = await db
     .update(rooms)

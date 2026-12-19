@@ -160,6 +160,19 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
 
             <div className="share-section-label">People with access</div>
             <ul className="share-people">
+              {sharing.owner && !sharing.admins.some((a) => a.email === sharing.owner!.email) && (
+                <li className="share-person">
+                  <span className="avatar">{initials(sharing.owner.name || sharing.owner.email)}</span>
+                  <div className="share-who">
+                    <span className="ellipsis">
+                      {sharing.owner.name || sharing.owner.email}
+                      {sharing.owner.email === me && <span className="faint"> (you)</span>}
+                    </span>
+                    <span className="faint text-caption ellipsis">{sharing.owner.email}</span>
+                  </div>
+                  <span className="muted text-caption share-fixed">Owner · can edit</span>
+                </li>
+              )}
               {sharing.admins.map((a) => (
                 <li key={`admin:${a.email}`} className="share-person">
                   <span className="avatar">{initials(a.name || a.email)}</span>
@@ -170,7 +183,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
                     </span>
                     <span className="faint text-caption ellipsis">{a.email}</span>
                   </div>
-                  <span className="muted text-caption share-fixed">Team admin · can edit</span>
+                  <span className="muted text-caption share-fixed">{sharing.owner?.email === a.email ? "Owner · team admin" : "Team admin · can edit"}</span>
                 </li>
               ))}
               {sharing.members

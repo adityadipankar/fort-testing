@@ -1,4 +1,5 @@
 import { formatMoney, productUseCount, type Product, type RoomDesign } from "@signal/core";
+import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { Field, TextField } from "./PropertiesPanel";
 
@@ -18,6 +19,8 @@ export function ProductFields({
   onDetach,
   rackUnits,
   priceUnit,
+  loads,
+  currency,
 }: {
   product: Product;
   design: RoomDesign;
@@ -32,6 +35,14 @@ export function ProductFields({
   rackUnits?: boolean;
   /** Show "each / per metre" (cables). */
   priceUnit?: boolean;
+  /**
+   * Show the figures rack and room totals add up: power, weight and PoE for a
+   * device ("poe-draw" when it is fed over Ethernet, "poe-supply" for a PoE
+   * switch), weight alone for a rack.
+   */
+  loads?: "device" | "poe-draw" | "poe-supply" | "rack";
+  /** The project's currency: a product priced for the first time takes it. */
+  currency?: string;
 }) {
   const uses = productUseCount(design, product.id);
   const price = product.unitPrice.amount ? String(product.unitPrice.amount / 100) : "";
@@ -59,10 +70,23 @@ export function ProductFields({
             placeholder="0.00"
             onCommit={(v) => {
               const n = Number(v);
-              if (v === "" || (Number.isFinite(n) && n >= 0)) onChange({ unitPrice: { ...product.unitPrice, amount: Math.round((Number(v) || 0) * 100) } });
+              if (v === "" || (Number.isFinite(n) && n >= 0))
+                onChange({
+                  unitPrice: {
+                    // A first price is in the project's currency; after that the currency stays as set.
+                    currency: !product.unitPrice.amount && currency ? currency : product.unitPrice.currency,
+                    amount: Math.round((Number(v) || 0) * 100),
+                  },
+                });
             }}
           />
-          <span className="muted mono nowrap">{product.unitPrice.currency}</span>
+          <CurrencySelect
+            inline
+            label="Price currency"
+            value={!product.unitPrice.amount && currency ? currency : product.unitPrice.currency}
+            disabled={readOnly}
+            onChange={(code) => onChange({ unitPrice: { ...product.unitPrice, currency: code } })}
+          />
         </div>
       </Field>
       {priceUnit && (
@@ -91,6 +115,19 @@ export function ProductFields({
           />
         </Field>
       )}
+      {loads && loads !== "rack" && loads !== "poe-draw" && (
+        <LoadField label="Power" unit="W" value={product.powerW} readOnly={readOnly} max={20000} onChange={(powerW) => onChange({ powerW })} />
+      )}
+      {loads === "poe-draw" && (
+        <>
+          <LoadField label="PoE draw" unit="W" value={product.poeDrawW} readOnly={readOnly} max={100} onChange={(poeDrawW) => onChange({ poeDrawW })} />
+          <LoadField label="Mains power" unit="W" value={product.powerW} readOnly={readOnly} max={20000} onChange={(powerW) => onChange({ powerW })} />
+        </>
+      )}
+      {loads === "poe-supply" && (
+        <LoadField label="PoE budget" unit="W" value={product.poeBudgetW} readOnly={readOnly} max={10000} onChange={(poeBudgetW) => onChange({ poeBudgetW })} />
+      )}
+      {loads && <LoadField label="Weight" unit="kg" value={product.weightKg} readOnly={readOnly} max={2000} onChange={(weightKg) => onChange({ weightKg })} />}
       {uses > 1 && (
         <div className="product-shared muted text-caption">
           Used by {uses} items in this flowmap. Changes apply to all of them.
@@ -107,6 +144,29 @@ export function ProductFields({
         </button>
       )}
     </>
+  );
+}
+
+/** A number from the product's data sheet: blank while unknown, which rack and room totals flag. */
+function LoadField({ label, unit, value, max, readOnly, onChange }: { label: string; unit: string; value: number | undefined; max: number; readOnly: boolean; onChange: (v: number | undefined) => void }) {
+  return (
+    <Field label={label}>
+      <div className="row">
+        <TextField
+          value={value !== undefined ? String(value) : ""}
+          type="number"
+          mono
+          disabled={readOnly}
+          placeholder="Not set"
+          onCommit={(v) => {
+            const n = Number(v);
+            if (v.trim() === "") onChange(undefined);
+            else if (Number.isFinite(n) && n > 0 && n <= max) onChange(Math.round(n * 10) / 10);
+          }}
+        />
+        <span className="muted mono nowrap">{unit}</span>
+      </div>
+    </Field>
   );
 }
 

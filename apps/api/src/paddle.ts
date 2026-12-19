@@ -27,6 +27,11 @@ export interface PaddleConfig {
   webhookSecret: string;
   clientToken: string;
   prices: PriceIds;
+  /**
+   * Whether Free plan limits are enforced. Off unless set: paddleFromEnv turns it
+   * on for live Paddle only, so sandbox keys on a real server never block anyone.
+   */
+  enforceLimits?: boolean;
   /** Calls Paddle's API (tests replace it). */
   request?: (method: string, path: string, body?: unknown) => Promise<unknown>;
 }
@@ -38,8 +43,12 @@ export function paddleFromEnv(env: NodeJS.ProcessEnv = process.env): PaddleConfi
   };
   const all = [env.PADDLE_API_KEY, env.PADDLE_WEBHOOK_SECRET, env.PADDLE_CLIENT_TOKEN, ...Object.values(prices).flatMap((p) => Object.values(p))];
   if (all.some((v) => !v)) return false;
+  const environment = env.PADDLE_ENV === "production" ? "production" : "sandbox";
+  // BILLING_LIMITS=on|off overrides the default (limits on live Paddle only).
+  const limits = env.BILLING_LIMITS?.toLowerCase();
   return {
-    environment: env.PADDLE_ENV === "production" ? "production" : "sandbox",
+    environment,
+    enforceLimits: limits === "on" ? true : limits === "off" ? false : environment === "production",
     apiKey: env.PADDLE_API_KEY!,
     webhookSecret: env.PADDLE_WEBHOOK_SECRET!,
     clientToken: env.PADDLE_CLIENT_TOKEN!,

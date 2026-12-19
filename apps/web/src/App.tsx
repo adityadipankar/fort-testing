@@ -14,7 +14,10 @@ import { match, useLocation } from "./router";
 import { setSession, useSession } from "./session";
 import { ToastHost } from "./ui/Toast";
 import { ShareHost } from "./ui/ShareDialog";
+import { PricingHost } from "./ui/PricingDialog";
 import { ProposalHost } from "./ui/ProposalDialog";
+import { ReviewPage } from "./pages/ReviewPage";
+import { ApprovalHost } from "./ui/ApprovalDialog";
 
 export function App() {
   const { path } = useLocation();
@@ -32,6 +35,9 @@ export function App() {
   if (path === "/forgot") return <ForgotPage />;
   if (path === "/reset") return <ResetPage />;
   if (path === "/verify") return <VerifyPage />;
+  // A client approval link: no account needed, signed in or not.
+  const review = match("/review/:token", path);
+  if (review) return <ReviewPage token={review.token!} />;
   if (session === undefined) return <div className="empty">Loading…</div>;
   if (session === null) return <AuthPage />;
   // New accounts answer a few questions first (once; "Skip for now" counts).
@@ -44,6 +50,8 @@ export function App() {
       <Routes key={session.team.id} path={path} />
       <ShareHost />
       <ProposalHost />
+      <PricingHost />
+      <ApprovalHost />
       <ToastHost />
     </>
   );
@@ -58,6 +66,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
+  if ((m = match("/options/:id/cables", path))) return <OptionPage optionId={m.id!} view="cables" />;
   // The old Sketch tab: now the Site panel beside the map.
   if ((m = match("/options/:id/sketch", path))) return <OptionPage optionId={m.id!} view="map" site />;
   if (path === "/projects") return <HomePage view="projects" />;

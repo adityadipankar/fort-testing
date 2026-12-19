@@ -137,7 +137,9 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
         cancelAt: b.cancelAt,
         hasSubscription: !!b.subscriptionId && b.status !== "canceled",
         usage,
-        limits: { editors: plan.maxEditors, projects: plan.maxProjects },
+        limits: paddle?.enforceLimits
+          ? { editors: plan.maxEditors, projects: plan.maxProjects }
+          : { editors: null, projects: null },
         canManage,
         checkout:
           paddle && canManage

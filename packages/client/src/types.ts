@@ -1,4 +1,4 @@
-import type { Money, OptionStatus, Product, RoomDesign, SurveyStatus } from "@signal/core";
+import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
 /** Shapes of the API's JSON responses (dates arrive as ISO strings). */
 
@@ -8,6 +8,8 @@ export interface Project {
   client: string;
   site: string;
   description: string;
+  /** The project's own currency and tax picks; missing fields follow the team. */
+  pricing?: ProjectPricing;
   createdAt: string;
   updatedAt: string;
 }
@@ -49,7 +51,47 @@ export interface ProjectSharing {
   members: ShareMember[];
   /** The team's owners and admins: they can always edit. */
   admins: { email: string; name: string }[];
+  /** Who owns the project; absent from older servers, null for an old project nobody owns. */
+  owner?: { id: string; email: string; name: string } | null;
   canShare: boolean;
+}
+
+/** One project in the Team page's admin list: every project in the team, with its owner. */
+export interface TeamProject {
+  id: string;
+  name: string;
+  client: string;
+  owner: { id: string; name: string; email: string } | null;
+  generalAccess: GeneralAccess;
+  generalRole: ProjectRole;
+  invitedCount: number;
+  createdAt: string;
+  updatedAt: string;
+  /** In the Trash since then. */
+  deletedAt: string | null;
+}
+
+export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exported" | "team" | "other";
+
+/** One line of the team's audit log. */
+export interface AuditEvent {
+  id: string;
+  at: string;
+  actor: { id: string | null; name: string; email: string };
+  /** e.g. "project.created", "flowmap.approved", "team.member_removed". */
+  action: string;
+  category: AuditCategory;
+  target: { kind: string; id: string; name: string };
+  project: { id: string; name: string } | null;
+  details: Record<string, unknown>;
+}
+
+export interface AuditFilter {
+  category?: AuditCategory;
+  actorId?: string;
+  projectId?: string;
+  before?: string;
+  limit?: number;
 }
 
 export interface ProjectSummary extends Project {
@@ -203,6 +245,10 @@ export interface Option extends Omit<OptionSummary, "objectCount" | "connectionC
   /** Your access to its project, sent by the server. */
   access?: Access;
   design: RoomDesign;
+  /** How new cables on this flowmap are numbered: the owning team's pattern, e.g. "C-###". */
+  cableIdPattern?: string;
+  /** The currency and taxes of its project's BOMs. Missing from older servers. */
+  pricing?: Pricing;
 }
 
 export interface RoomSummary extends RoomMeta {
@@ -214,7 +260,24 @@ export interface RoomSummary extends RoomMeta {
 export interface ProjectTree extends Project {
   /** Your access to its project, sent by the server. */
   access?: Access;
+  /** The currency and taxes its BOMs use, filled in from the team. Missing from older servers. */
+  resolvedPricing?: Pricing;
   rooms: RoomSummary[];
+}
+
+/** A room's sketch and flowmaps, saved by the team to start new rooms from. */
+export interface RoomTemplate {
+  id: string;
+  name: string;
+  description: string;
+  areaCount: number;
+  objectCount: number;
+  /** The flowmaps a new room gets, in order. */
+  flowmaps: string[];
+  createdById: string | null;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type TeamRole = "owner" | "admin" | "member";
@@ -243,6 +306,13 @@ export interface TeamInfo {
   role: TeamRole;
   members: { id: string; email: string; name: string; role: TeamRole; joinedAt: string }[];
   invites: Invite[];
+  settings: TeamSettings;
+}
+
+/** Team-wide preferences. Missing fields use the app's defaults. */
+export interface TeamSettings extends TeamPricing {
+  /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
+  cableIdPattern?: string;
 }
 
 export type { Product };
@@ -264,6 +334,7 @@ export interface BillingInfo {
   cancelAt: string | null;
   hasSubscription: boolean;
   usage: { editors: number; projects: number };
+  /** null = no limit (also when the server doesn't enforce limits, e.g. Paddle sandbox). */
   limits: { editors: number | null; projects: number | null };
   canManage: boolean;
   checkout: {
@@ -274,4 +345,90 @@ export interface BillingInfo {
     customData: Record<string, string>;
     customer: { id: string } | { email: string };
   } | null;
+}
+
+/** A project's currency and taxes, with its team's side for choosing. */
+export interface ProjectPricingInfo {
+  project: ProjectPricing;
+  team: { currency: string; exchangeRates: Record<string, number>; taxRates: TaxRate[] };
+  resolved: Pricing;
+}
+
+// ------------------------------------------------- client approval links
+
+/** open: waiting for the client; superseded: the flowmap changed since; revoked: the team withdrew it. */
+export type ApprovalState = "open" | "approved" | "changes_requested" | "superseded" | "revoked";
+export type ApprovalDecision = "approved" | "changes_requested";
+
+/** A client approval link, as the team sees it. `token` is empty for people who can only view. */
+export interface ApprovalLink {
+  id: string;
+  token: string;
+  version: number;
+  state: ApprovalState;
+  clientName: string;
+  clientEmail: string;
+  createdByName: string;
+  createdAt: string;
+  decision: ApprovalDecision | null;
+  decidedName: string;
+  decidedEmail: string;
+  decidedAt: string | null;
+  comment: string;
+}
+
+/** The flowmap as it was when the link was made. */
+export interface ApprovalSnapshot {
+  team: { name: string };
+  preparedBy: string;
+  project: { name: string; client: string; site: string; description: string };
+  room: { name: string; code: string; description: string; sketchRev: number; survey: RoomDesign };
+  flowmap: { name: string; status: OptionStatus; version: number; design: RoomDesign };
+  catalog: Product[];
+  /** The currency and taxes the BOM was sent with; missing on older links. */
+  pricing?: Pricing;
+}
+
+/** What a client sees at /review/<token>. */
+export interface ApprovalReview {
+  state: ApprovalState;
+  version: number;
+  snapshot: ApprovalSnapshot;
+  decision: { decision: ApprovalDecision; name: string; at: string; comment: string } | null;
+}
+
+/** A team API key for the public read API. The key itself is shown once, when made. */
+export interface ApiKeyInfo {
+  id: string;
+  name: string;
+  prefix: string;
+  createdBy: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export type WebhookDeliveryState = "pending" | "succeeded" | "failed";
+
+export interface WebhookInfo {
+  id: string;
+  url: string;
+  description: string;
+  events: string[];
+  active: boolean;
+  createdAt: string;
+  lastDelivery: { state: WebhookDeliveryState; status: number | null; at: string } | null;
+}
+
+export interface WebhookDelivery {
+  id: string;
+  event: string;
+  state: WebhookDeliveryState;
+  attempts: number;
+  lastStatus: number | null;
+  lastError: string;
+  createdAt: string;
+  nextAttemptAt: string | null;
+  deliveredAt: string | null;
+  payload: Record<string, unknown>;
 }

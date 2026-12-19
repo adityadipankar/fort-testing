@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from "@signal/core";
-import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, BillingInfo } from "./types";
+import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, SurveyStatus } from "@signal/core";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -21,6 +21,13 @@ export interface ApiOptions {
   wantsToken?: boolean;
   /** Called when the team's plan doesn't allow something (402), e.g. to offer an upgrade. */
   onPlanLimit?: (info: { error: string; limit: "editors" | "projects" }) => void;
+}
+
+function auditQuery(f: AuditFilter, format?: "csv") {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...f, format })) if (v !== undefined && v !== "") q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : "";
 }
 
 /** Thin client for apps/api. Network failures surface as TypeError from fetch. */
@@ -102,10 +109,41 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** Paddle.js settings for the public payment page (no session needed). */
     paddleJs: () => call<{ environment: "sandbox" | "production"; clientToken: string } | null>("GET", "/billing/paddle-js"),
     renameTeam: (name: string) => call<{ id: string; name: string }>("PATCH", "/team", { name }),
+    /** Change team preferences (owners and admins); null puts a field back to its default. */
+    updateTeamSettings: (patch: { [K in keyof TeamSettings]?: TeamSettings[K] | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
     createInvite: (input: { role?: TeamRole; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
     revokeInvite: (id: string) => call<{ ok: true }>("DELETE", `/team/invites/${id}`),
     setRole: (userId: string, role: TeamRole) => call<unknown>("PATCH", `/team/members/${userId}`, { role }),
-    removeMember: (userId: string) => call<{ ok: true }>("DELETE", `/team/members/${userId}`),
+    /** Remove someone (or leave). Their projects go to `transferTo`, else to whoever removes them (or, leaving, to a team owner). */
+    removeMember: (userId: string, transferTo?: string) =>
+      call<{ ok: true; projectsMoved: number }>("DELETE", `/team/members/${userId}${transferTo ? `?transferTo=${encodeURIComponent(transferTo)}` : ""}`),
+    /** Owners and admins: every project in the team, with who owns it. */
+    teamProjects: () => call<TeamProject[]>("GET", "/team/projects"),
+    /** Owners and admins: the team's audit log, newest first; `next` fetches the page after. */
+    auditLog: (f: AuditFilter = {}) => call<{ events: AuditEvent[]; next: string | null }>("GET", `/team/audit${auditQuery(f)}`),
+    /** The audit log (with the same filters) as CSV text. */
+    auditCsv: (f: AuditFilter = {}) => call<string>("GET", `/team/audit${auditQuery({ ...f, before: undefined, limit: undefined }, "csv")}`, undefined, true),
+    // Integrations (owners and admins): API keys and webhooks
+    apiKeys: () => call<ApiKeyInfo[]>("GET", "/team/api-keys"),
+    /** Make a key; `key` is the only time the whole key is returned. */
+    createApiKey: (name: string) => call<{ key: string; apiKey: ApiKeyInfo }>("POST", "/team/api-keys", { name }),
+    revokeApiKey: (id: string) => call<ApiKeyInfo>("DELETE", `/team/api-keys/${encodeURIComponent(id)}`),
+    webhooks: () => call<{ webhooks: WebhookInfo[]; events: string[] }>("GET", "/team/webhooks"),
+    /** Add an endpoint; `secret` is shown here and when rotated, nowhere else. */
+    createWebhook: (input: { url: string; description?: string; events: string[] }) => call<{ webhook: WebhookInfo; secret: string }>("POST", "/team/webhooks", input),
+    updateWebhook: (id: string, patch: { url?: string; description?: string; events?: string[]; active?: boolean }) =>
+      call<WebhookInfo>("PATCH", `/team/webhooks/${encodeURIComponent(id)}`, patch),
+    deleteWebhook: (id: string) => call<{ ok: true }>("DELETE", `/team/webhooks/${encodeURIComponent(id)}`),
+    rotateWebhookSecret: (id: string) => call<{ secret: string }>("POST", `/team/webhooks/${encodeURIComponent(id)}/secret`),
+    webhookDeliveries: (id: string) => call<WebhookDelivery[]>("GET", `/team/webhooks/${encodeURIComponent(id)}/deliveries`),
+    testWebhook: (id: string) => call<WebhookDelivery | null>("POST", `/team/webhooks/${encodeURIComponent(id)}/test`),
+    retryWebhookDelivery: (id: string, deliveryId: string) =>
+      call<{ ok: true }>("POST", `/team/webhooks/${encodeURIComponent(id)}/deliveries/${encodeURIComponent(deliveryId)}/retry`),
+    /** Hand a project to someone else in its team. */
+    transferProject: (projectId: string, userId: string) => call<ProjectSharing>("PUT", `/projects/${encodeURIComponent(projectId)}/owner`, { userId }),
+    /** Note a file made on this device (a PDF, a CSV…) in the team's audit log. Never throws. */
+    exported: (kind: ItemKind, id: string, format: string, what?: string) =>
+      call<{ ok: true }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/exported`, { format, what }).catch(() => undefined),
     // Dashboard: what this person opened lately and starred
     myFiles: () => call<MyFiles>("GET", "/me/files"),
     /** Projects, surveys, flowmaps and what's drawn in them, best match first. */
@@ -123,6 +161,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** A copy: a project with everything in it, a room ("survey") with its sketch and flowmaps, or a flowmap in the same room. */
     duplicate: (kind: ItemKind, id: string) => call<{ id: string }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/duplicate`, {}),
     renameProject: (id: string, name: string) => call<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, { name }),
+    projectPricing: (id: string) => call<ProjectPricingInfo>("GET", `/projects/${encodeURIComponent(id)}/pricing`),
+    /** A project's currency and taxes (needs edit access). Fields left out follow the team. */
+    setProjectPricing: (id: string, pricing: ProjectPricing) => call<Pricing>("PUT", `/projects/${encodeURIComponent(id)}/pricing`, pricing),
     renameOption: (id: string, name: string) => call<Option>("PATCH", `/options/${encodeURIComponent(id)}`, { name }),
     /** The sketch versions behind a flowmap: the one it is based on and the latest. */
     optionSite: (id: string) => call<OptionSite>("GET", `/options/${encodeURIComponent(id)}/site`),
@@ -135,6 +176,13 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     library: () => call<Product[]>("GET", "/library"),
     saveLibraryItem: (item: Product) => call<Product>("PUT", `/library/${encodeURIComponent(item.id)}`, item),
     deleteLibraryItem: (id: string) => call<{ ok: true }>("DELETE", `/library/${encodeURIComponent(id)}`),
+    /** The team's room templates: a room's sketch and flowmaps, saved to start new rooms from. */
+    templates: () => call<RoomTemplate[]>("GET", "/templates"),
+    saveRoomAsTemplate: (roomId: string, name: string) => call<RoomTemplate>("POST", `/rooms/${encodeURIComponent(roomId)}/template`, { name }),
+    roomFromTemplate: (projectId: string, templateId: string, name?: string) =>
+      call<Room>("POST", `/projects/${encodeURIComponent(projectId)}/rooms/from-template`, { templateId, name }),
+    renameTemplate: (id: string, name: string) => call<RoomTemplate>("PATCH", `/templates/${encodeURIComponent(id)}`, { name }),
+    deleteTemplate: (id: string) => call<{ ok: true }>("DELETE", `/templates/${encodeURIComponent(id)}`),
     projects: () => call<ProjectSummary[]>("GET", "/projects"),
     /** Projects other teams shared with you. */
     sharedProjects: () => call<ProjectSummary[]>("GET", "/shared-projects"),
@@ -161,6 +209,11 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createRoom: (projectId: string, room: { id: string; name: string; code?: string; surveyedBy?: string }) =>
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),
+    /** A signed form to upload a floor plan image for a room's sketch (straight to storage). */
+    planUpload: (roomId: string, contentType: string) =>
+      call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/rooms/${encodeURIComponent(roomId)}/plan/upload`, { contentType }),
+    /** A short-lived link to the floor plan the saved sketch shows. */
+    planUrl: (roomId: string) => call<{ url: string }>("GET", `/rooms/${encodeURIComponent(roomId)}/plan`),
     renameRoom: (id: string, name: string) => call<Room>("PATCH", `/rooms/${id}`, { name }),
     renameSketch: (id: string, sketchName: string) => call<Room>("PATCH", `/rooms/${id}`, { sketchName }),
     saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>
@@ -175,6 +228,17 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createOption: (roomId: string, option: { id?: string; name: string }) => call<Option>("POST", `/rooms/${roomId}/options`, option),
     setOptionStatus: (id: string, status: OptionStatus) => call<Option>("POST", `/options/${id}/status`, { status }),
     issues: (id: string) => call<Issue[]>("GET", `/options/${id}/issues`),
+    // Client approval links
+    approvalLinks: (optionId: string) => call<ApprovalLink[]>("GET", `/options/${encodeURIComponent(optionId)}/approval-links`),
+    /** send: email the link to clientEmail, with `message`. */
+    createApprovalLink: (optionId: string, input: { clientName?: string; clientEmail?: string; send?: boolean; message?: string }) =>
+      call<ApprovalLink & { sent: boolean }>("POST", `/options/${encodeURIComponent(optionId)}/approval-links`, input),
+    revokeApprovalLink: (optionId: string, linkId: string) =>
+      call<ApprovalLink>("DELETE", `/options/${encodeURIComponent(optionId)}/approval-links/${encodeURIComponent(linkId)}`),
+    /** Public: the review page of a link (no account). */
+    review: (token: string) => call<ApprovalReview>("GET", `/review/${encodeURIComponent(token)}`),
+    decide: (token: string, input: { decision: ApprovalDecision; name: string; email: string; comment?: string }) =>
+      call<ApprovalReview>("POST", `/review/${encodeURIComponent(token)}/decision`, input),
     bomCsv: (id: string) => call<string>("GET", `/options/${id}/bom?format=csv`, undefined, true),
   };
 }

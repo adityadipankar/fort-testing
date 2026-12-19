@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SAMPLE_PRODUCTS, productLookup, sampleDesign, surveyOnly } from "@signal/core";
+import { SAMPLE_PRODUCTS, productLookup, resolvePricing, sampleDesign, surveyOnly } from "@signal/core";
 import { flowSvg, proposalHtml, type ProposalInput } from "../src";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
@@ -74,5 +74,16 @@ describe("flowSvg", () => {
 
   it("says when a flowmap is empty", () => {
     expect(flowSvg(surveyOnly({ ...sampleDesign(), objects: [], racks: [], connections: [] }), lookup)).toContain("No devices on this flowmap yet");
+  });
+
+  it("shows prices in the project's currency with its taxes", () => {
+    const pricing = resolvePricing({ currency: "EUR", exchangeRates: { USD: 0.92 }, taxRates: [{ id: "vat", name: "VAT", percent: 19, default: true }] });
+    const html = proposalHtml(input({ pricing }));
+    expect(html).toContain("Subtotal");
+    expect(html).toContain("VAT 19%");
+    expect(html).toContain("€");
+    expect(html).not.toContain("Mixed currencies");
+    expect(html).toContain("converted to EUR");
+    expect(html).not.toContain(", and taxes unless listed");
   });
 });

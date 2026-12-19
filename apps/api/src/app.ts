@@ -21,10 +21,17 @@ import {
   checkPassword,
   PASSWORD_MAX,
   OnboardingAnswers,
+  isCableIdPattern,
+  CABLE_ID_PATTERN_MAX,
+  DEFAULT_CABLE_ID_PATTERN,
+  CurrencyCode,
+  DEFAULT_CURRENCY,
+  TaxRate,
+  ProjectPricing,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
-import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
@@ -54,8 +61,24 @@ import {
   logOut,
   removeMember,
   renameTeam,
+  getTeamSettings,
+  projectPricing,
+  getProjectRow,
+  setProjectPricing,
+  updateTeamSettings,
   revokeInvite,
   seedSampleProject,
+  recordAudit,
+  auditTarget,
+  listAudit,
+  auditToCsv,
+  listTeamProjects,
+  transferProject,
+  handOverProjects,
+  defaultHeir,
+  type AuditAction,
+  type AuditCategory,
+  type AuditTargetKind,
   saveOnboarding,
   createFirstDesign,
   firstDesignPath,
@@ -96,6 +119,11 @@ import {
   listLibrary,
   saveLibraryItem,
   deleteLibraryItem,
+  listRoomTemplates,
+  saveRoomAsTemplate,
+  createRoomFromTemplate,
+  renameRoomTemplate,
+  deleteRoomTemplate,
   listProjects,
   setProjectCover,
   saveDesign,
@@ -117,8 +145,35 @@ import {
   assertCanAdd,
   inviteTeamId,
   teamOfProject,
+  createApprovalLink,
+  listApprovalLinks,
+  revokeApprovalLink,
+  getApprovalReview,
+  decideApproval,
+  ApprovalClosedError,
+  createApiKey,
+  listApiKeys,
+  revokeApiKey,
+  teamOfApiKey,
+  listWebhooks,
+  createWebhook,
+  updateWebhook,
+  deleteWebhook,
+  rotateWebhookSecret,
+  listDeliveries,
+  redeliver,
+  enqueueWebhookEvent,
+  webhookSubject,
+  WEBHOOK_EVENTS,
+  WEBHOOK_CHANGED_DELAY_MS,
+  apiListProjects,
+  apiGetProject,
+  apiGetRoom,
+  apiGetFlowmap,
+  type WebhookEvent,
   type Db,
 } from "@signal/db";
+import { webhookUrlProblem } from "./webhooks";
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
@@ -141,6 +196,9 @@ const RoomInput = z.object({
   assignedTo: z.string().optional(),
 });
 const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
+const FromTemplateInput = z.object({ templateId: z.string().min(1).max(100), name: z.string().trim().max(200).optional() });
+/** A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…). */
+const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional() });
 const RenameRoomInput = z
   .object({ name: z.string().trim().min(1).max(200).optional(), sketchName: z.string().trim().min(1).max(200).optional() })
   .refine((v) => v.name !== undefined || v.sketchName !== undefined, { message: "Give a name or a sketchName." });
@@ -151,6 +209,20 @@ const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional() });
 const OptionStatusInput = z.object({ status: OptionStatus });
 const ReviewedInput = z.object({ rev: z.number().int().positive() });
+const ApprovalLinkInput = z.object({
+  clientName: z.string().trim().max(100).optional(),
+  clientEmail: z.union([z.string().trim().toLowerCase().email().max(254), z.literal("")]).optional(),
+  /** Email the link to clientEmail. */
+  send: z.boolean().optional(),
+  /** A note to the client in that email. */
+  message: z.string().trim().max(1000).optional(),
+});
+const DecisionInput = z.object({
+  decision: z.enum(["approved", "changes_requested"]),
+  name: z.string().trim().min(1, "Enter your name").max(100),
+  email: z.string().trim().toLowerCase().email("Enter a valid email").max(254),
+  comment: z.string().trim().max(4000).optional(),
+}).refine((d) => d.decision === "approved" || !!d.comment, { message: "Say what you'd like changed", path: ["comment"] });
 const ProjectRoleInput = z.enum(["view", "edit"]);
 const GeneralAccessInput = z.object({ generalAccess: z.enum(["invited", "team", "link"]), generalRole: ProjectRoleInput });
 const ShareInviteInput = z.object({ emails: z.array(z.string().trim().toLowerCase().email().max(254)).min(1).max(50), role: ProjectRoleInput });
@@ -176,8 +248,56 @@ const OnboardingInput = OnboardingAnswers.extend({ skipped: z.boolean().optional
 const InviteInput = z.object({ role: Role.default("member"), email: z.union([Email, z.literal("")]).optional() });
 const RoleInput = z.object({ role: Role });
 const TeamInput = z.object({ name: z.string().trim().min(1).max(100) });
+const ApiKeyInput = z.object({ name: z.string().trim().min(1, "Name the key").max(100) });
+const WebhookEventsInput = z
+  .array(z.enum(["*", ...WEBHOOK_EVENTS]))
+  .min(1, "Pick at least one event")
+  .max(20)
+  .transform((e) => [...new Set(e)]);
+const WebhookInput = z.object({
+  url: z.string().trim().min(1, "Enter the URL").max(2000),
+  description: z.string().trim().max(200).optional(),
+  events: WebhookEventsInput,
+});
+const WebhookUpdateInput = z.object({
+  url: z.string().trim().min(1).max(2000).optional(),
+  description: z.string().trim().max(200).optional(),
+  events: WebhookEventsInput.optional(),
+  active: z.boolean().optional(),
+});
+const TeamSettingsInput = z.object({
+  cableIdPattern: z
+    .string()
+    .trim()
+    .refine((p) => p === "" || isCableIdPattern(p), `Use one run of # for the number, up to ${CABLE_ID_PATTERN_MAX} characters, e.g. C-###`)
+    .nullable()
+    .optional(),
+  currency: CurrencyCode.nullable().optional(),
+  exchangeRates: z
+    .record(CurrencyCode, z.number().positive().max(1e9))
+    .refine((r) => Object.keys(r).length <= 50, "Up to 50 exchange rates")
+    .nullable()
+    .optional(),
+  taxRates: z
+    .array(TaxRate)
+    .max(20)
+    .refine((ts) => new Set(ts.map((t) => t.id)).size === ts.length, "Each tax rate needs its own id")
+    .nullable()
+    .optional(),
+});
 
 export const SESSION_COOKIE = "signal_session";
+
+/** Which webhook event, if any, an audit log line sends. */
+const WEBHOOK_FOR_AUDIT: Partial<Record<AuditAction, (d: Record<string, unknown>) => WebhookEvent>> = {
+  "sketch.submitted": () => "sketch.submitted",
+  "flowmap.approved": () => "flowmap.approved",
+  "flowmap.client_approved": () => "flowmap.approved",
+  "flowmap.client_changes_requested": () => "flowmap.changes_requested",
+  "flowmap.status_changed": (d) => (d.to === "bom_review" ? "flowmap.submitted" : "flowmap.changed"),
+  "flowmap.unapproved": () => "flowmap.changed",
+  "flowmap.renamed": () => "flowmap.changed",
+};
 
 type Env = { Variables: { session: SessionInfo; token: string; access: ProjectAccess } };
 
@@ -240,6 +360,13 @@ export interface AppOptions {
    * false or unset leaves billing off, and then no plan limits apply.
    */
   paddle?: PaddleConfig | false;
+  /**
+   * Sends queued webhook deliveries (see webhooks.ts); told to look when an
+   * event is queued. Without one, deliveries wait for a server that has one.
+   */
+  webhooks?: { kick(): unknown };
+  /** Let webhook URLs be http:// or private addresses (development and tests; WEBHOOK_ALLOW_PRIVATE=1). */
+  allowPrivateWebhooks?: boolean;
 }
 
 const GOOGLE_COOKIE = "signal_google";
@@ -279,6 +406,58 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const breached =
     opts.breachCheck ?? (process.env.VITEST || process.env.PASSWORD_BREACH_CHECK === "off" ? false : hibpBreached);
 
+  /**
+   * Webhooks: queue an event about a sketch (by room id) or flowmap for every
+   * endpoint of its team that wants it. "changed" events wait a little and
+   * fold into one, so a burst of saves sends one. Never fails the request.
+   */
+  const emit = async (kind: "sketch" | "flowmap", id: string, type: WebhookEvent, u: Who | null, details?: Record<string, unknown>) => {
+    try {
+      const subject = await webhookSubject(db, kind, id);
+      if (!subject) return;
+      const changed = type.endsWith(".changed");
+      const extra = details && !changed ? Object.fromEntries(Object.entries(details).filter(([k]) => ["from", "to", "version", "comment"].includes(k))) : {};
+      const n = await enqueueWebhookEvent(
+        db,
+        subject.teamId,
+        type,
+        { ...subject.data, ...(u ? { actor: { name: u.name, email: u.email } } : {}), ...extra },
+        { subject: `${kind}:${id}`, fold: changed, delayMs: changed ? WEBHOOK_CHANGED_DELAY_MS : 0 },
+      );
+      if (n && !changed) opts.webhooks?.kick();
+    } catch (e) {
+      console.error("webhooks", e);
+    }
+  };
+
+  /**
+   * The audit log. A line that fails to save is logged to the console, and
+   * never fails what the person did.
+   */
+  type Who = { id: string; name: string; email: string };
+  const who = (u: Who): Who => ({ id: u.id, name: u.name, email: u.email });
+  const audit = {
+    /** Something done to a project, a sketch (by room id) or a flowmap: logged in the project's team. */
+    item: async (u: Who, kind: "project" | "sketch" | "flowmap", id: string, action: AuditAction, details?: Record<string, unknown>) => {
+      try {
+        const t = await auditTarget(db, kind, id);
+        if (t) await recordAudit(db, { ...t, actor: who(u), action, details });
+      } catch (e) {
+        console.error("audit", e);
+      }
+      const event = WEBHOOK_FOR_AUDIT[action]?.(details ?? {});
+      if (event && kind !== "project") await emit(kind, id, event, u, details);
+    },
+    /** Something done to the team itself. */
+    team: async (teamId: string, u: Who, action: AuditAction, target: { kind: AuditTargetKind; id?: string; name?: string }, details?: Record<string, unknown>) => {
+      try {
+        await recordAudit(db, { teamId, actor: who(u), action, target, details });
+      } catch (e) {
+        console.error("audit", e);
+      }
+    },
+  };
+
   app.onError((err, c) => {
     if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);
     if (err instanceof NotFoundError) return c.json({ error: err.message }, 404);
@@ -288,6 +467,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (err instanceof AuthError) return c.json({ error: err.message }, 401);
     if (err instanceof ForbiddenError) return c.json({ error: err.message }, 403);
     if (err instanceof PlanLimitError) return c.json({ error: err.message, limit: err.limit, upgrade: true }, 402);
+    if (err instanceof ApprovalClosedError) return c.json({ error: err.message, state: err.state }, 409);
     // Unique violation, e.g. a client retrying a create with the same id.
     const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
     if (code === "23505") return c.json({ error: "Already exists" }, 409);
@@ -301,7 +481,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // it (local, previews) behaves as before.
   const paddle = opts.paddle === undefined ? (process.env.VITEST ? false : paddleFromEnv()) : opts.paddle;
   const limit = async (teamId: string, what: "editors" | "projects") => {
-    if (paddle) await assertCanAdd(db, teamId, what);
+    if (paddle && paddle.enforceLimits) await assertCanAdd(db, teamId, what);
   };
   const billing: BillingHooks = billingRoutes(app, db, paddle || null);
 
@@ -367,7 +547,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
     if (joining) await billing.syncSeats(joining);
     if (s.newTeam && opts.sampleProject === true)
-      await seedSampleProject(db, { teamId: s.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+      await seedSampleProject(db, { teamId: s.teamId, ownerId: s.user.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    if (!s.newTeam) await audit.team(s.teamId, s.user, "team.member_joined", { kind: "member", id: s.user.id, name: s.user.name || s.user.email });
     await sendVerification(c, s.user);
     return signedIn(c, s, input.client === "app");
   });
@@ -522,7 +703,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     }
     if (joining) await billing.syncSeats(joining);
     if (account.newTeam && opts.sampleProject === true)
-      await seedSampleProject(db, { teamId: account.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+      await seedSampleProject(db, { teamId: account.teamId, ownerId: account.user.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    if (st.invite) await audit.team(account.teamId, account.user, "team.member_joined", { kind: "member", id: account.user.id, name: account.user.name || account.user.email });
     if (st.ret && st.challenge) {
       if (!allowedReturn(c, st.ret)) return fail("Missing or invalid return address");
       return c.redirect(withParams(st.ret, { google_code: await createLoginCode(db, account, st.challenge) }));
@@ -547,6 +729,97 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(info);
   });
 
+  // ------------------------------------------------- client approval links
+  // A client opens /review/<token> without an account, sees the frozen
+  // flowmap and approves it or asks for changes. Who decided, from where and
+  // when goes on the link and into the team's audit log.
+  const allowDecision = limiter(20, 15 * 60 * 1000);
+  const clientIp = (c: Context) =>
+    c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip")?.trim() || c.req.header("cf-connecting-ip")?.trim() || "";
+  app.get("/review/:token", async (c) => {
+    const review = await getApprovalReview(db, c.req.param("token"));
+    if (!review) return c.json({ error: "This link is invalid. Check you copied all of it, or ask the team for a new one." }, 404);
+    return c.json(review);
+  });
+  app.post("/review/:token/decision", async (c) => {
+    const ip = clientIp(c);
+    if (!allowDecision(`review:${ip}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    const input = await body(c, DecisionInput);
+    const done = await decideApproval(db, c.req.param("token"), { ...input, ip, userAgent: c.req.header("user-agent") ?? "" });
+    const client = { id: "", name: input.name, email: input.email };
+    const approved = input.decision === "approved";
+    await audit.item(client, "flowmap", done.optionId, approved ? "flowmap.client_approved" : "flowmap.client_changes_requested", {
+      version: done.link.version,
+      ip,
+      linkId: done.link.id,
+      ...(input.comment ? { comment: input.comment } : {}),
+      ...(approved ? { from: done.statusBefore, to: "approved" } : {}),
+    });
+    if (approved && opts.live) {
+      const saved = await getOption(db, done.optionId);
+      opts.live.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status });
+    }
+    // Tell whoever sent the link.
+    if (done.sender) {
+      const maker = done.sender;
+      const review = await getApprovalReview(db, c.req.param("token"));
+      if (maker && review) {
+        const what = `${review.snapshot.flowmap.name} (${review.snapshot.room.name}, ${review.snapshot.project.name})`;
+        await send(
+          linkEmail({
+            to: maker.email,
+            name: maker.name,
+            subject: approved ? `${input.name} approved ${review.snapshot.flowmap.name}` : `${input.name} asked for changes to ${review.snapshot.flowmap.name}`,
+            intro: approved
+              ? `${input.name} (${input.email}) approved version ${done.link.version} of ${what}. The flowmap is now approved and locked.${input.comment ? ` Their note: "${input.comment}"` : ""}`
+              : `${input.name} (${input.email}) asked for changes to version ${done.link.version} of ${what}: "${input.comment ?? ""}"`,
+            button: "Open the flowmap",
+            url: `${appUrl(c)}/options/${encodeURIComponent(done.optionId)}`,
+            outro: "You get this email because you sent this client approval link.",
+          }),
+        );
+      }
+    }
+    return c.json(await getApprovalReview(db, c.req.param("token")));
+  });
+
+  // ------------------------------------------------------------ public API
+  // Read-only, for a team's own tools: an API key made on the Team page
+  // (Authorization: Bearer rigg_…) sees every project of its team that isn't
+  // in the Trash. Documented at rigg.design/developers.
+  const allowApi = limiter(300, 60 * 1000);
+  const v1 = new Hono<{ Variables: { teamId: string } }>();
+  v1.use("*", async (c, next) => {
+    const h = c.req.header("Authorization") ?? "";
+    const key = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+    const found = key ? await teamOfApiKey(db, key) : null;
+    if (!found) return c.json({ error: "Send a valid API key: Authorization: Bearer rigg_…" }, 401);
+    if (!allowApi(`api:${found.keyId}`)) return c.json({ error: "Too many requests. The limit is 300 a minute per key." }, 429);
+    c.set("teamId", found.teamId);
+    await next();
+  });
+  const PageInput = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100), starting_after: z.string().max(100).optional() });
+  v1.get("/projects", async (c) => {
+    const q = PageInput.safeParse(c.req.query());
+    if (!q.success) return c.json({ error: "limit is 1 to 500" }, 400);
+    return c.json(await apiListProjects(db, c.var.teamId, { limit: q.data.limit, after: q.data.starting_after }));
+  });
+  v1.get("/projects/:id", async (c) => c.json(await apiGetProject(db, c.var.teamId, c.req.param("id"))));
+  v1.get("/rooms/:id", async (c) => c.json(await apiGetRoom(db, c.var.teamId, c.req.param("id"))));
+  v1.get("/flowmaps/:id", async (c) => c.json(await apiGetFlowmap(db, c.var.teamId, c.req.param("id"))));
+  v1.get("/flowmaps/:id/bom", async (c) => {
+    const [flowmap, catalog] = await Promise.all([apiGetFlowmap(db, c.var.teamId, c.req.param("id")), listProducts(db)]);
+    const bom = generateBom(flowmap.design, productLookup(catalog));
+    if (c.req.query("format") === "csv") {
+      c.header("Content-Type", "text/csv; charset=utf-8");
+      c.header("Content-Disposition", `attachment; filename="bom-${flowmap.id}.csv"`);
+      return c.body(bomToCsv(bom));
+    }
+    return c.json({ flowmapId: flowmap.id, version: flowmap.version, status: flowmap.status, ...bom });
+  });
+  v1.notFound((c) => c.json({ error: "No such endpoint" }, 404));
+  app.route("/v1", v1);
+
   // Everything below needs a session.
   app.use("*", async (c, next) => {
     const t = tokenOf(c);
@@ -565,7 +838,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // things opened or starred, and join live presence; changing anything needs edit.
   const viewer = (c: Context<Env>): Viewer => c.var.session.user;
   // A flowmap's design is let through for viewers too: they may comment (checked in its route).
-  const VIEWER_WRITES = /\/(opened|star|live)$|\/options\/[^/]+\/design$/;
+  const VIEWER_WRITES = /\/(opened|star|live|exported)$|\/options\/[^/]+\/design$/;
   const guard = (what: string, projectOf: (id: string) => Promise<string | null>) => async (c: Context<Env>, next: () => Promise<void>) => {
     const projectId = await projectOf(c.req.param("id")!);
     // Having the address is what "anyone with the link" means, so any visit counts as opening the link.
@@ -610,7 +883,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { skipped, ...answers } = await body(c, OnboardingInput);
     const { user, team } = c.var.session;
     let next = "/";
-    if (!skipped && answers.roomType) next = firstDesignPath(await createFirstDesign(db, team.id, answers.roomType), answers.explore);
+    if (!skipped && answers.roomType) {
+      const first = await createFirstDesign(db, team.id, answers.roomType, user.id);
+      await audit.item(user, "project", first.projectId, "project.created", { firstDesign: true });
+      next = firstDesignPath(first, answers.explore);
+    }
     await saveOnboarding(db, user.id, skipped ? {} : answers);
     return c.json({ session: await getSession(db, c.var.token), next });
   });
@@ -620,10 +897,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await getSession(db, c.var.token));
   });
   app.post("/auth/invites/:code/accept", async (c) => {
-    const joining = await inviteTeamId(db, c.req.param("code"));
+    const code = c.req.param("code");
+    const joining = await inviteTeamId(db, code);
     if (joining && !c.var.session.teams.some((t) => t.id === joining)) await limit(joining, "editors");
-    await acceptInvite(db, c.var.token, c.var.session.user.id, c.req.param("code"));
-    if (joining) await billing.syncSeats(joining);
+    const teamId = await acceptInvite(db, c.var.token, c.var.session.user.id, code);
+    const u = c.var.session.user;
+    await audit.team(teamId, u, "team.member_joined", { kind: "member", id: u.id, name: u.name || u.email });
+    await billing.syncSeats(teamId);
     return c.json(await getSession(db, c.var.token));
   });
 
@@ -635,41 +915,201 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       role: c.var.session.role,
       members: await listMembers(db, teamId),
       invites: isAdmin(c) ? await listInvites(db, teamId) : [],
+      settings: await getTeamSettings(db, teamId),
     });
+  });
+  app.patch("/team/settings", async (c) => {
+    requireAdmin(c);
+    const input = await body(c, TeamSettingsInput);
+    return c.json(await updateTeamSettings(db, c.var.session.team.id, input));
   });
   app.patch("/team", async (c) => {
     requireAdmin(c);
     const { name } = await body(c, TeamInput);
-    return c.json(await renameTeam(db, c.var.session.team.id, name));
+    const before = c.var.session.team.name;
+    const renamed = await renameTeam(db, c.var.session.team.id, name);
+    await audit.team(renamed.id, c.var.session.user, "team.renamed", { kind: "team", id: renamed.id, name }, { from: before });
+    return c.json(renamed);
   });
   app.post("/team/invites", async (c) => {
     requireAdmin(c);
     const input = await body(c, InviteInput);
     if (input.role === "owner" && c.var.session.role !== "owner") throw new ForbiddenError("Only owners can invite owners.");
     await limit(c.var.session.team.id, "editors");
-    return c.json(await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, email: input.email || undefined }), 201);
+    const made = await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, email: input.email || undefined });
+    await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_created", { kind: "invite", id: made.invite.id, name: made.invite.email }, { role: made.invite.role });
+    return c.json(made, 201);
   });
   app.delete("/team/invites/:id", async (c) => {
     requireAdmin(c);
+    const inv = (await listInvites(db, c.var.session.team.id)).find((i) => i.id === c.req.param("id"));
     await revokeInvite(db, c.var.session.team.id, c.req.param("id"));
+    if (inv) await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_revoked", { kind: "invite", id: inv.id, name: inv.email }, { role: inv.role });
     return c.json({ ok: true });
   });
   app.patch("/team/members/:userId", async (c) => {
     if (c.var.session.role !== "owner") throw new ForbiddenError("Only team owners can change roles.");
     const { role } = await body(c, RoleInput);
-    return c.json(await setMemberRole(db, c.var.session.team.id, c.req.param("userId"), role));
+    const teamId = c.var.session.team.id;
+    const target = (await listMembers(db, teamId)).find((m) => m.id === c.req.param("userId"));
+    const row = await setMemberRole(db, teamId, c.req.param("userId"), role);
+    if (target && target.role !== role)
+      await audit.team(teamId, c.var.session.user, "team.role_changed", { kind: "member", id: target.id, name: target.name || target.email }, { email: target.email, from: target.role, to: role });
+    return c.json(row);
   });
   app.delete("/team/members/:userId", async (c) => {
     const target = c.req.param("userId");
+    const teamId = c.var.session.team.id;
+    const leaving = target === c.var.session.user.id;
+    const members = await listMembers(db, teamId);
+    const person = members.find((m) => m.id === target);
     // Anyone can leave; owners and admins can remove others (only owners can remove an owner).
-    if (target !== c.var.session.user.id) {
+    if (!leaving) {
       requireAdmin(c);
-      const members = await listMembers(db, c.var.session.team.id);
-      if (members.find((m) => m.id === target)?.role === "owner" && c.var.session.role !== "owner")
-        throw new ForbiddenError("Only owners can remove an owner.");
+      if (person?.role === "owner" && c.var.session.role !== "owner") throw new ForbiddenError("Only owners can remove an owner.");
     }
-    await removeMember(db, c.var.session.team.id, target);
-    await billing.syncSeats(c.var.session.team.id);
+    if (!person) return c.json({ ok: true, projectsMoved: 0 });
+    // Their projects go to whoever the admin chose, else to the admin removing
+    // them, else (leaving) to the team's longest-standing owner who stays.
+    const heir = c.req.query("transferTo") || (leaving ? await defaultHeir(db, teamId, target) : c.var.session.user.id);
+    if (heir && !members.some((m) => m.id === heir)) throw new ForbiddenError("Their projects can only go to someone in the team.");
+    await removeMember(db, teamId, target); // checks the team keeps an owner, before anything changes hands
+    const moved = await handOverProjects(db, teamId, target, heir || null);
+    await billing.syncSeats(teamId);
+    const to = members.find((m) => m.id === heir);
+    await audit.team(
+      teamId,
+      c.var.session.user,
+      leaving ? "team.member_left" : "team.member_removed",
+      { kind: "member", id: person.id, name: person.name || person.email },
+      { email: person.email, role: person.role, projectsMovedTo: moved && to ? to.name || to.email : undefined, projectsMoved: moved },
+    );
+    return c.json({ ok: true, projectsMoved: moved });
+  });
+
+  // Team admin: every project in the team, who owns it, and the audit log.
+  app.get("/team/projects", async (c) => {
+    requireAdmin(c);
+    return c.json(await listTeamProjects(db, c.var.session.team.id));
+  });
+  const AuditQueryInput = z.object({
+    before: z.string().max(100).optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+    category: z.enum(["created", "shared", "approved", "deleted", "exported", "team", "other"]).optional(),
+    actorId: z.string().max(100).optional(),
+    projectId: z.string().max(100).optional(),
+    format: z.enum(["json", "csv"]).optional(),
+  });
+  app.get("/team/audit", async (c) => {
+    requireAdmin(c);
+    const parsed = AuditQueryInput.safeParse(c.req.query());
+    if (!parsed.success) throw new HTTPException(400, { message: "Invalid filter" });
+    const { format, ...q } = parsed.data;
+    const teamId = c.var.session.team.id;
+    if (format === "csv") {
+      // The whole log (or what the filters leave), oldest last, up to 50,000 lines.
+      const all = [];
+      let before = q.before;
+      for (let i = 0; i < 50; i++) {
+        const page = await listAudit(db, teamId, { ...q, category: q.category as AuditCategory | undefined, before, limit: 1000 });
+        all.push(...page.events);
+        if (!page.next) break;
+        before = page.next;
+      }
+      c.header("Content-Type", "text/csv; charset=utf-8");
+      c.header("Content-Disposition", `attachment; filename="audit-log-${new Date().toISOString().slice(0, 10)}.csv"`);
+      return c.body(auditToCsv(all));
+    }
+    return c.json(await listAudit(db, teamId, { ...q, category: q.category as AuditCategory | undefined }));
+  });
+
+  // Integrations: API keys and webhooks, managed by the team's owners and admins.
+  const allowPrivateWebhooks = opts.allowPrivateWebhooks ?? process.env.WEBHOOK_ALLOW_PRIVATE === "1";
+  const checkUrl = (url: string) => {
+    const problem = webhookUrlProblem(url, allowPrivateWebhooks);
+    if (problem) throw new HTTPException(400, { message: problem });
+  };
+  app.get("/team/api-keys", async (c) => {
+    requireAdmin(c);
+    return c.json(await listApiKeys(db, c.var.session.team.id));
+  });
+  app.post("/team/api-keys", async (c) => {
+    requireAdmin(c);
+    const { name } = await body(c, ApiKeyInput);
+    const { user, team } = c.var.session;
+    const made = await createApiKey(db, team.id, name, { id: user.id, name: user.name || user.email });
+    await audit.team(team.id, user, "team.api_key_created", { kind: "api_key", id: made.apiKey.id, name }, { prefix: made.apiKey.prefix });
+    return c.json(made, 201);
+  });
+  app.delete("/team/api-keys/:id", async (c) => {
+    requireAdmin(c);
+    const { user, team } = c.var.session;
+    const key = await revokeApiKey(db, team.id, c.req.param("id"));
+    if (!key) throw new NotFoundError("No working key with that id.");
+    await audit.team(team.id, user, "team.api_key_revoked", { kind: "api_key", id: key.id, name: key.name }, { prefix: key.prefix });
+    return c.json(key);
+  });
+  app.get("/team/webhooks", async (c) => {
+    requireAdmin(c);
+    return c.json({ webhooks: await listWebhooks(db, c.var.session.team.id), events: WEBHOOK_EVENTS });
+  });
+  app.post("/team/webhooks", async (c) => {
+    requireAdmin(c);
+    const input = await body(c, WebhookInput);
+    checkUrl(input.url);
+    const { user, team } = c.var.session;
+    const made = await createWebhook(db, team.id, input, user.id);
+    await audit.team(team.id, user, "team.webhook_created", { kind: "webhook", id: made.webhook.id, name: made.webhook.url }, { events: made.webhook.events });
+    return c.json(made, 201);
+  });
+  app.patch("/team/webhooks/:id", async (c) => {
+    requireAdmin(c);
+    const input = await body(c, WebhookUpdateInput);
+    if (input.url !== undefined) checkUrl(input.url);
+    const { user, team } = c.var.session;
+    const { before, after } = await updateWebhook(db, team.id, c.req.param("id"), input);
+    const changed: Record<string, unknown> = {};
+    if (input.url !== undefined && input.url !== before.url) changed.url = { from: before.url, to: after.url };
+    if (input.events && !sameJson(input.events, before.events)) changed.events = { from: before.events, to: after.events };
+    if (input.active !== undefined && input.active !== before.active) changed.active = after.active;
+    if (Object.keys(changed).length)
+      await audit.team(team.id, user, "team.webhook_updated", { kind: "webhook", id: after.id, name: after.url }, changed);
+    return c.json(after);
+  });
+  app.delete("/team/webhooks/:id", async (c) => {
+    requireAdmin(c);
+    const { user, team } = c.var.session;
+    const gone = await deleteWebhook(db, team.id, c.req.param("id"));
+    await audit.team(team.id, user, "team.webhook_deleted", { kind: "webhook", id: gone.id, name: gone.url });
+    return c.json({ ok: true });
+  });
+  app.post("/team/webhooks/:id/secret", async (c) => {
+    requireAdmin(c);
+    const { user, team } = c.var.session;
+    const secret = await rotateWebhookSecret(db, team.id, c.req.param("id"));
+    const hook = (await listWebhooks(db, team.id)).find((w) => w.id === c.req.param("id"))!;
+    await audit.team(team.id, user, "team.webhook_updated", { kind: "webhook", id: hook.id, name: hook.url }, { secretRotated: true });
+    return c.json({ secret });
+  });
+  app.get("/team/webhooks/:id/deliveries", async (c) => {
+    requireAdmin(c);
+    return c.json(await listDeliveries(db, c.var.session.team.id, c.req.param("id")));
+  });
+  // A "ping" event to this endpoint only, to check it is set up right.
+  app.post("/team/webhooks/:id/test", async (c) => {
+    requireAdmin(c);
+    const { user, team } = c.var.session;
+    const hook = (await listWebhooks(db, team.id)).find((w) => w.id === c.req.param("id"));
+    if (!hook) throw new NotFoundError("Webhook not found");
+    if (!hook.active) throw new HTTPException(400, { message: "Switch the webhook on to send it a test event." });
+    await enqueueWebhookEvent(db, team.id, "ping", { message: "Test event from Rigg", actor: { name: user.name, email: user.email } }, { only: hook.id });
+    await opts.webhooks?.kick();
+    return c.json((await listDeliveries(db, team.id, hook.id, 1))[0] ?? null);
+  });
+  app.post("/team/webhooks/:id/deliveries/:deliveryId/retry", async (c) => {
+    requireAdmin(c);
+    await redeliver(db, c.var.session.team.id, c.req.param("id"), c.req.param("deliveryId"));
+    await opts.webhooks?.kick();
     return c.json({ ok: true });
   });
 
@@ -695,6 +1135,23 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.delete("/library/:id", async (c) => {
     await deleteLibraryItem(db, c.var.session.team.id, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+
+  // Room templates: a room's sketch and flowmaps saved by the team, to start
+  // new rooms from in any of its projects. Saved into the saver's own team.
+  app.get("/templates", async (c) => c.json(await listRoomTemplates(db, c.var.session.team.id)));
+  app.patch("/templates/:id", async (c) => {
+    const { name } = await body(c, NameInput);
+    return c.json(await renameRoomTemplate(db, c.var.session.team.id, c.req.param("id"), name));
+  });
+  app.delete("/templates/:id", async (c) => {
+    const teamId = c.var.session.team.id;
+    const mine = (await listRoomTemplates(db, teamId)).find((t) => t.id === c.req.param("id"));
+    if (!mine) throw new NotFoundError("Template not found");
+    if (mine.createdById !== c.var.session.user.id && !isAdmin(c)) throw new ForbiddenError("Only whoever saved this template, or a team owner or admin, can delete it.");
+    const gone = await deleteRoomTemplate(db, teamId, mine.id);
+    await audit.team(teamId, c.var.session.user, "team.template_deleted", { kind: "template", id: mine.id, name: gone.name });
     return c.json({ ok: true });
   });
 
@@ -728,11 +1185,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   // "survey" marks are kept by room id. The team checks above cover every one of these paths.
   const marks = [
-    ["projects", "project"],
-    ["rooms", "survey"],
-    ["options", "option"],
+    ["projects", "project", "project"],
+    ["rooms", "survey", "sketch"],
+    ["options", "option", "flowmap"],
   ] as const;
-  for (const [path, kind] of marks) {
+  for (const [path, kind, auditKind] of marks) {
     app.post(`/${path}/:id/opened`, async (c) => {
       await markOpened(db, c.var.session.user.id, kind, c.req.param("id"));
       return c.json({ ok: true });
@@ -745,6 +1202,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     // Move to the Trash, and back. A sketch goes with its room and the room's flowmaps.
     app.post(`/${path}/:id/trash`, async (c) => {
       await moveToTrash(db, kind, c.req.param("id"));
+      await audit.item(c.var.session.user, auditKind, c.req.param("id"), `${auditKind}.trashed`);
       return c.json({ ok: true });
     });
     app.post(`/${path}/:id/restore`, async (c) => {
@@ -753,6 +1211,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         if (teamId) await limit(teamId, "projects");
       }
       await restoreFromTrash(db, kind, c.req.param("id"));
+      await audit.item(c.var.session.user, auditKind, c.req.param("id"), `${auditKind}.restored`);
+      return c.json({ ok: true });
+    });
+    // Files made on the person's device (PDFs, CSVs): the app reports them for the audit log.
+    // Anyone who can open the file can export it, viewers too.
+    app.post(`/${path}/:id/exported`, async (c) => {
+      const { format, what } = await body(c, ExportedInput);
+      await audit.item(c.var.session.user, auditKind, c.req.param("id"), `${auditKind}.exported`, { format, ...(what ? { what } : {}) });
       return c.json({ ok: true });
     });
   }
@@ -771,32 +1237,86 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   };
   app.patch("/projects/:id", async (c) => {
     const { name } = await body(c, NameInput);
+    const before = (await auditTarget(db, "project", c.req.param("id")))?.project.name;
     await renameProject(db, c.req.param("id"), name);
+    if (before !== name) await audit.item(c.var.session.user, "project", c.req.param("id"), "project.renamed", { from: before });
     return c.json(await card(c, c.req.param("id")));
+  });
+  // The project's BOM currency and taxes. Fields left out follow the team.
+  // The team's side comes from the team that owns the project, also for people from other teams.
+  app.get("/projects/:id/pricing", async (c) => {
+    const [settings, tree] = await Promise.all([getTeamSettings(db, c.var.access.teamId), getProjectRow(db, c.req.param("id"))]);
+    return c.json({
+      project: tree.pricing,
+      team: { currency: settings.currency ?? DEFAULT_CURRENCY, exchangeRates: settings.exchangeRates ?? {}, taxRates: settings.taxRates ?? [] },
+      resolved: await projectPricing(db, c.req.param("id")),
+    });
+  });
+  app.put("/projects/:id/pricing", async (c) => {
+    const input = await body(c, ProjectPricing);
+    const settings = await getTeamSettings(db, c.var.access.teamId);
+    const known = new Set((settings.taxRates ?? []).map((t) => t.id));
+    const pricing: ProjectPricing = {
+      ...(input.currency ? { currency: input.currency } : {}),
+      ...(input.taxIds ? { taxIds: input.taxIds.filter((id) => known.has(id)) } : {}),
+    };
+    await setProjectPricing(db, c.req.param("id"), pricing);
+    return c.json(await projectPricing(db, c.req.param("id")));
   });
   // Copies: a whole project, a room (sketch and flowmaps), or a flowmap in its room.
   app.post("/projects/:id/duplicate", async (c) => {
     // A copy goes to the copier's own team, also when the project was shared from another one.
     await limit(c.var.session.team.id, "projects");
-    const copy = await duplicateProject(db, c.req.param("id"), newId, c.var.session.team.id);
+    const copy = await duplicateProject(db, c.req.param("id"), newId, c.var.session.team.id, c.var.session.user.id);
+    await audit.item(c.var.session.user, "project", copy.id, "project.created", { copyOf: c.req.param("id") });
     return c.json(await card(c, copy.id), 201);
   });
-  app.post("/rooms/:id/duplicate", async (c) => c.json(await duplicateRoom(db, c.req.param("id"), newId), 201));
-  app.post("/options/:id/duplicate", async (c) => c.json(await duplicateOption(db, c.req.param("id"), newId("opt")), 201));
+  app.post("/rooms/:id/duplicate", async (c) => {
+    const copy = await duplicateRoom(db, c.req.param("id"), newId);
+    await audit.item(c.var.session.user, "sketch", copy.id, "sketch.created", { copyOf: c.req.param("id") });
+    return c.json(copy, 201);
+  });
+  app.post("/options/:id/duplicate", async (c) => {
+    const copy = await duplicateOption(db, c.req.param("id"), newId("opt"));
+    await audit.item(c.var.session.user, "flowmap", copy.id, "flowmap.created", { copyOf: c.req.param("id") });
+    return c.json(copy, 201);
+  });
   app.patch("/options/:id", async (c) => {
     const { name } = await body(c, NameInput);
-    return c.json(await renameOption(db, c.req.param("id"), name));
+    const before = (await getOption(db, c.req.param("id"))).name;
+    const row = await renameOption(db, c.req.param("id"), name);
+    if (before !== name) await audit.item(c.var.session.user, "flowmap", row.id, "flowmap.renamed", { from: before });
+    return c.json(row);
   });
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
     await limit(c.var.session.team.id, "projects");
-    return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id }), 201);
+    const row = await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id, ownerId: c.var.session.user.id });
+    await audit.item(c.var.session.user, "project", row.id, "project.created");
+    return c.json(row, 201);
   });
   // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
   app.post("/sample-project", async (c) => {
     await limit(c.var.session.team.id, "projects");
-    const id = await seedSampleProject(db, { teamId: c.var.session.team.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    const id = await seedSampleProject(db, { teamId: c.var.session.team.id, ownerId: c.var.session.user.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    await audit.item(c.var.session.user, "project", id, "project.created", { sample: true });
     return c.json(await card(c, id), 201);
+  });
+  // Hand a project to someone else in its team: its owner, or the team's owners and admins.
+  app.put("/projects/:id/owner", async (c) => {
+    const id = c.req.param("id");
+    const { userId } = await body(c, z.object({ userId: z.string().min(1).max(100) }));
+    const sharing = await getSharing(db, id);
+    if (c.var.access.via !== "admin" && sharing.owner?.id !== c.var.session.user.id)
+      throw new ForbiddenError("Only the project's owner and the team's owners and admins can hand it over.");
+    const { from } = await transferProject(db, id, userId);
+    const after = await getSharing(db, id);
+    if (from !== userId)
+      await audit.item(c.var.session.user, "project", id, "project.owner_changed", {
+        from: sharing.owner ? sharing.owner.name || sharing.owner.email : null,
+        to: after.owner ? after.owner.name || after.owner.email : null,
+      });
+    return c.json({ ...after, canShare: true });
   });
   // Cover image: the browser asks for a signed upload form, sends the file
   // straight to storage, then saves the key here. null goes back to the map snapshot.
@@ -826,7 +1346,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/projects/:id/share", async (c) => c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: c.var.access.canShare }));
   app.put("/projects/:id/share", async (c) => {
     const { generalAccess, generalRole } = await body(c, GeneralAccessInput);
+    const before = await getSharing(db, c.req.param("id"));
     await setGeneralAccess(db, c.req.param("id"), generalAccess, generalRole);
+    if (before.generalAccess !== generalAccess || before.generalRole !== generalRole)
+      await audit.item(c.var.session.user, "project", c.req.param("id"), "project.access_changed", {
+        from: { access: before.generalAccess, role: before.generalRole },
+        to: { access: generalAccess, role: generalRole },
+      });
     return c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: true });
   });
   app.post("/projects/:id/share/invites", async (c) => {
@@ -834,6 +1360,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const id = c.req.param("id");
     const added = await inviteToProject(db, id, emails, role, c.var.session.user.id);
     const sharing = await getSharing(db, id);
+    await audit.item(c.var.session.user, "project", id, "project.shared", { emails: [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))], role });
     const from = c.var.session.user.name || c.var.session.user.email;
     for (const email of added)
       await send(
@@ -851,16 +1378,39 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.patch("/projects/:id/share/members/:email", async (c) => {
     const { role } = await body(c, z.object({ role: ProjectRoleInput }));
-    await setProjectMemberRole(db, c.req.param("id"), decodeURIComponent(c.req.param("email")), role);
+    const email = decodeURIComponent(c.req.param("email")).toLowerCase();
+    await setProjectMemberRole(db, c.req.param("id"), email, role);
+    await audit.item(c.var.session.user, "project", c.req.param("id"), "project.share_role_changed", { email, role });
     return c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: true });
   });
   app.delete("/projects/:id/share/members/:email", async (c) => {
-    await removeProjectMember(db, c.req.param("id"), decodeURIComponent(c.req.param("email")));
+    const email = decodeURIComponent(c.req.param("email")).toLowerCase();
+    await removeProjectMember(db, c.req.param("id"), email);
+    await audit.item(c.var.session.user, "project", c.req.param("id"), "project.unshared", { email });
     return c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: true });
   });
   app.post("/projects/:id/rooms", async (c) => {
     const input = await body(c, RoomInput);
-    return c.json(await createRoom(db, { ...input, id: input.id ?? newId("rm"), projectId: c.req.param("id") }), 201);
+    const row = await createRoom(db, { ...input, id: input.id ?? newId("rm"), projectId: c.req.param("id") });
+    await audit.item(c.var.session.user, "sketch", row.id, "sketch.created");
+    return c.json(row, 201);
+  });
+  app.post("/projects/:id/rooms/from-template", async (c) => {
+    const { templateId, name } = await body(c, FromTemplateInput);
+    const teamId = c.var.session.team.id;
+    const template = (await listRoomTemplates(db, teamId)).find((t) => t.id === templateId);
+    if (!template) throw new NotFoundError("Template not found");
+    const row = await createRoomFromTemplate(db, { templateId, teamId, projectId: c.req.param("id"), name, newId });
+    await audit.item(c.var.session.user, "sketch", row.id, "sketch.created", { fromTemplate: template.name });
+    return c.json(row, 201);
+  });
+  app.post("/rooms/:id/template", async (c) => {
+    const { name } = await body(c, NameInput);
+    const room = await getRoom(db, c.req.param("id"));
+    const teamId = c.var.session.team.id;
+    const t = await saveRoomAsTemplate(db, { id: newId("tpl"), teamId, roomId: room.id, name, userId: c.var.session.user.id });
+    await audit.team(teamId, c.var.session.user, "team.template_saved", { kind: "template", id: t.id, name: t.name }, { fromRoom: room.name });
+    return c.json(t, 201);
   });
   // Room survey (drawn on mobile)
   app.get("/rooms/:id", async (c) => {
@@ -874,24 +1424,54 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.put("/rooms/:id/survey", async (c) => {
     const { baseVersion, survey } = await body(c, SaveSurveyInput);
-    return c.json(await saveSurvey(db, c.req.param("id"), baseVersion, survey));
+    const saved = await saveSurvey(db, c.req.param("id"), baseVersion, survey);
+    await emit("sketch", saved.id, "sketch.changed", c.var.session.user);
+    return c.json(saved);
+  });
+  // Floor plan under the sketch: like a cover, the browser asks for a signed
+  // upload form and sends the image straight to storage (a PDF page is turned
+  // into an image in the browser first); the key is then saved in the sketch.
+  app.post("/rooms/:id/plan/upload", async (c) => {
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
+    const key = `plans/${c.var.access.projectId}/${randomUUID()}.${IMAGE_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_PLAN_BYTES, ...(await media.uploadForm(key, contentType, MAX_PLAN_BYTES)) });
+  });
+  // A short-lived link to the plan this sketch shows. Only a plan the saved
+  // sketch names is signed; copies of a room keep pointing at the same file.
+  app.get("/rooms/:id/plan", async (c) => {
+    const key = (await getRoom(db, c.req.param("id"))).survey.sketch.background?.key;
+    if (!key || !key.startsWith("plans/") || key.includes("..")) throw new NotFoundError("This sketch has no floor plan");
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    return c.json({ url: await media.readUrl(key) });
   });
   app.post("/rooms/:id/survey/status", async (c) => {
     const { status } = await body(c, SurveyStatusInput);
-    return c.json(await setSurveyStatus(db, c.req.param("id"), status, c.var.session.user.name));
+    const row = await setSurveyStatus(db, c.req.param("id"), status, c.var.session.user.name);
+    await audit.item(c.var.session.user, "sketch", row.id, status === "submitted" ? "sketch.submitted" : "sketch.reopened", status === "submitted" ? { version: row.sketchRev } : undefined);
+    return c.json(row);
   });
 
   // Options: signal flow maps derived from the survey
   app.post("/rooms/:id/options", async (c) => {
     const input = await body(c, OptionInput);
-    return c.json(await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId: c.req.param("id") }), 201);
+    const row = await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId: c.req.param("id") });
+    await audit.item(c.var.session.user, "flowmap", row.id, "flowmap.created");
+    return c.json(row, 201);
   });
 
   // Option design documents
   app.get("/options/:id", async (c) => {
     const option = await getOption(db, c.req.param("id"));
     if (option.deletedAt) throw new NotFoundError("This flowmap is in the Trash. Restore it from the Trash to open it.");
-    return c.json({ ...option, access: accessOf(c) });
+    // Cables are numbered with the pattern of the team that owns the project, whoever opens it.
+    const settings = await getTeamSettings(db, c.var.access.teamId);
+    return c.json({
+      ...option,
+      access: accessOf(c),
+      cableIdPattern: settings.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN,
+      pricing: await projectPricing(db, c.var.access.projectId),
+    });
   });
   app.put("/options/:id/design", async (c) => {
     const input = await body(c, SaveDesignInput);
@@ -907,11 +1487,21 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     }
     const saved = await saveDesign(db, c.req.param("id"), baseVersion, design);
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, liveId ?? null);
+    await emit("flowmap", saved.id, "flowmap.changed", c.var.session.user);
     return c.json(saved);
   });
   app.post("/options/:id/status", async (c) => {
     const { status } = await body(c, OptionStatusInput);
+    const before = (await getOption(db, c.req.param("id"))).status;
     const saved = await setOptionStatus(db, c.req.param("id"), status);
+    if (before !== status)
+      await audit.item(
+        c.var.session.user,
+        "flowmap",
+        saved.id,
+        status === "approved" ? "flowmap.approved" : before === "approved" ? "flowmap.unapproved" : "flowmap.status_changed",
+        { from: before, to: status },
+      );
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status });
     return c.json(saved);
   });
@@ -945,13 +1535,63 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ticket, url: opts.liveUrl ?? process.env.LIVE_URL ?? null });
   });
 
+  // Client approval links (see the public /review routes above). Viewers can't make or withdraw them.
+  app.get("/options/:id/approval-links", async (c) => {
+    const links = await listApprovalLinks(db, c.req.param("id"));
+    // The token is what lets someone decide: only people who can edit get it.
+    return c.json(c.var.access.role === "edit" ? links : links.map((l) => ({ ...l, token: "" })));
+  });
+  app.post("/options/:id/approval-links", async (c) => {
+    const input = await body(c, ApprovalLinkInput);
+    if (input.send && !input.clientEmail) throw new HTTPException(400, { message: "Enter the client's email to send them the link." });
+    const { user } = c.var.session;
+    const link = await createApprovalLink(db, {
+      optionId: c.req.param("id"),
+      createdBy: { id: user.id, name: user.name || user.email },
+      clientName: input.clientName,
+      clientEmail: input.clientEmail,
+    });
+    let sent = false;
+    if (input.send && input.clientEmail && mailer) {
+      const review = await getApprovalReview(db, link.token);
+      const s = review!.snapshot;
+      const from = s.team.name || user.name || "Your AV team";
+      await send(
+        linkEmail({
+          to: input.clientEmail,
+          name: input.clientName,
+          subject: `${from}: please review ${s.flowmap.name} for ${s.project.name}`,
+          intro: `${user.name || user.email} at ${from} has sent you the design for ${s.room.name} (${s.flowmap.name}, version ${link.version}) to review. You can look through it, download the proposal, and approve it or ask for changes. No account needed.${input.message ? `\n\n"${input.message}"` : ""}`,
+          button: "Review the design",
+          url: `${appUrl(c)}/review/${link.token}`,
+          outro: "Only people with this link can open it. If you weren't expecting it, you can ignore this email.",
+        }),
+      );
+      sent = true;
+    }
+    await audit.item(user, "flowmap", c.req.param("id"), "flowmap.approval_link_created", {
+      version: link.version,
+      linkId: link.id,
+      ...(link.clientEmail ? { email: link.clientEmail } : {}),
+      ...(sent ? { emailed: true } : {}),
+    });
+    return c.json({ ...link, sent }, 201);
+  });
+  app.delete("/options/:id/approval-links/:linkId", async (c) => {
+    const link = await revokeApprovalLink(db, c.req.param("id"), c.req.param("linkId"));
+    if (!link) throw new NotFoundError("No open link to withdraw.");
+    await audit.item(c.var.session.user, "flowmap", c.req.param("id"), "flowmap.approval_link_revoked", { version: link.version, linkId: link.id });
+    return c.json(link);
+  });
+
   // Derived views
   app.get("/options/:id/bom", async (c) => {
     const [option, catalog] = await Promise.all([getOption(db, c.req.param("id")), listProducts(db)]);
-    const bom = generateBom(option.design, productLookup(catalog));
+    const bom = generateBom(option.design, productLookup(catalog), await projectPricing(db, c.var.access.projectId));
     if (c.req.query("format") === "csv") {
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", `attachment; filename="bom-${option.id}.csv"`);
+      await audit.item(c.var.session.user, "flowmap", option.id, "flowmap.exported", { format: "csv", what: "bom" });
       return c.body(bomToCsv(bom));
     }
     return c.json(bom);

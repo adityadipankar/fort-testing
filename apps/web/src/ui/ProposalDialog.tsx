@@ -39,7 +39,7 @@ function defaultFlowmap(options: OptionSummary[]): OptionSummary | undefined {
  * Print an HTML document from a hidden frame, so the browser's print dialog
  * opens on it with "Save as PDF"; the document's title is the suggested file name.
  */
-function printHtml(html: string): Promise<void> {
+export function printHtml(html: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.className = "print-frame";
@@ -146,11 +146,13 @@ function ProposalDialog({ projectId, onClose }: { projectId: string; onClose: ()
           flowmaps: flowmaps.map((o) => ({ name: o.name, status: STATUS_LABEL[o.status], version: o.version, design: o.design })),
         })),
         lookup: productLookup(products),
+        pricing: tree.resolvedPricing,
         orientation,
         include,
         units: "css",
       });
       await printHtml(html);
+      void api.exported("project", projectId, "pdf", "proposal");
       onClose();
     } catch {
       setError("Couldn't build the proposal. Check the connection and try again.");

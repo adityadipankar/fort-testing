@@ -1,9 +1,13 @@
 import { ApiError, mergeDesigns, type Option, type ProjectTree, type Room } from "@signal/client";
 import {
+  DEFAULT_CABLE_ID_PATTERN,
+  resolvePricing,
+  type Pricing,
   OPTION_TRANSITIONS,
   RoomDesign,
   CABLE_TYPES,
   ITEM_TYPES,
+  assignCableIds,
   canTransition,
   designLookup,
   productLookup,
@@ -50,6 +54,8 @@ export function useEditor(optionId: string) {
   const [option, setOption] = useState<Option | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const [tree, setTree] = useState<ProjectTree | null>(null);
+  // The project's BOM currency and taxes (kept apart: a save's reply doesn't carry them).
+  const [pricing, setPricing] = useState<Pricing>(() => resolvePricing(undefined));
   // The retired built-in catalog, only to resolve products older designs point at.
   const [legacy, setLegacy] = useState<Product[]>([]);
   // The team's own library of devices, racks and cables.
@@ -82,6 +88,7 @@ export function useEditor(optionId: string) {
       server.current = { version: opt.version, design };
       latest.current = design;
       setOption(opt);
+      if (opt.pricing) setPricing(opt.pricing);
       setLegacy(products);
       setLibrary(lib);
       setHistory({ past: [], present: design, future: [] });
@@ -231,6 +238,22 @@ export function useEditor(optionId: string) {
   );
 
   /**
+   * Every cable gets its ID (C-012…) as soon as it exists: new connections,
+   * pasted copies, and older flowmaps made before cable IDs, so the IDs on
+   * printed labels never shift. Not an undo step of its own.
+   */
+  const cableIdPattern = option?.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN;
+  const present = history?.present;
+  useEffect(() => {
+    if (!present || readOnly) return;
+    const tagged = assignCableIds(present, cableIdPattern);
+    if (tagged === present) return;
+    latest.current = tagged;
+    setHistory((h) => (h && h.present === present ? { ...h, present: tagged, past: h.past.map((s, i) => (i === h.past.length - 1 && s.after === present ? { ...s, after: tagged } : s)) } : h));
+    schedule();
+  }, [present, readOnly, cableIdPattern, schedule]);
+
+  /**
    * Change the comments. Like Figma, comments sit outside undo/redo, and they
    * can be added even when the map itself is view-only (approved).
    */
@@ -330,6 +353,10 @@ export function useEditor(optionId: string) {
     removeFromLibrary,
     lookup,
     design,
+    cableIdPattern,
+    /** The currency and taxes this flowmap's BOM is shown in. */
+    pricing,
+    setPricing,
     issues,
     readOnly,
     viewOnly,

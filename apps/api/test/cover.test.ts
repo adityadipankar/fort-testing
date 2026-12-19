@@ -76,6 +76,38 @@ describe("project cover images", () => {
   });
 });
 
+describe("floor plans under a sketch", () => {
+  it("uploads a plan for a room and signs a link only to the plan its sketch names", async () => {
+    const { token, id } = await teamWithProject("plan@acme.test");
+    const room = (await (await req("POST", `/projects/${id}/rooms`, token, { name: "Boardroom" })).json()) as { id: string; surveyVersion: number; survey: Record<string, unknown> };
+    expect((await req("GET", `/rooms/${room.id}/plan`, token)).status).toBe(404);
+    const form = await (await req("POST", `/rooms/${room.id}/plan/upload`, token, { contentType: "image/jpeg" })).json();
+    expect(form.key).toMatch(new RegExp(`^plans/${id}/.+\\.jpg$`));
+    expect(form.maxBytes).toBe(15 * 1024 * 1024);
+    const background = { key: form.key, name: "L4.pdf", page: 1, widthPx: 2000, heightPx: 1000, origin: { x: 0, y: 0 }, mmPerPx: 10 };
+    const survey = { ...room.survey, sketch: { shapes: [], fixtures: [], annotations: [], background } };
+    const saved = await req("PUT", `/rooms/${room.id}/survey`, token, { baseVersion: room.surveyVersion, survey });
+    expect(saved.status).toBe(200);
+    expect((await (await req("GET", `/rooms/${room.id}`, token)).json()).survey.sketch.background).toMatchObject({ key: form.key, locked: true, scaled: false });
+    expect(await (await req("GET", `/rooms/${room.id}/plan`, token)).json()).toEqual({ url: `https://bucket.test/${form.key}?signed` });
+
+    // An older app build saves without the plan: it stays. Removing it on purpose (null) clears it.
+    const v = (await (await req("GET", `/rooms/${room.id}`, token)).json()) as { surveyVersion: number };
+    const old = { ...room.survey, sketch: { shapes: [], fixtures: [], annotations: [] } };
+    const afterOld = await (await req("PUT", `/rooms/${room.id}/survey`, token, { baseVersion: v.surveyVersion, survey: old })).json();
+    expect(afterOld.survey.sketch.background).toMatchObject({ key: form.key });
+    const cleared = { ...room.survey, sketch: { shapes: [], fixtures: [], annotations: [], background: null } };
+    const afterClear = await (await req("PUT", `/rooms/${room.id}/survey`, token, { baseVersion: afterOld.surveyVersion, survey: cleared })).json();
+    expect(afterClear.survey.sketch.background).toBeNull();
+    // Put it back for the access checks below.
+    await req("PUT", `/rooms/${room.id}/survey`, token, { baseVersion: afterClear.surveyVersion, survey });
+
+    const other = await teamWithProject("plan2@acme.test");
+    expect((await req("GET", `/rooms/${room.id}/plan`, other.token)).status).toBe(404);
+    expect((await req("POST", `/rooms/${room.id}/plan/upload`, other.token, { contentType: "image/png" })).status).toBe(404);
+  });
+});
+
 describe("caching", () => {
   it("tells browsers and CDNs not to keep any answer", async () => {
     const { token } = await teamWithProject("cache@acme.test");

@@ -102,6 +102,9 @@ export function BillingPage() {
       {!info && !error && <div className="empty">Loading…</div>}
       {info && (
         <>
+          {info.checkout?.environment === "sandbox" && (
+            <p className="billing-note warn">Test mode: checkout uses Paddle's sandbox, and no real payments are taken.</p>
+          )}
           <div className="card-block">
             <div className="row">
               <h3 className="grow">

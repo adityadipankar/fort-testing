@@ -15,7 +15,11 @@ import type {
   OnboardingAnswers,
   Product,
   ProductCategory,
+  Pricing,
+  ProjectPricing,
   RoomDesign,
+  TeamPricing,
+  RoomTemplateContent,
   SurveyStatus,
 } from "@signal/core";
 
@@ -73,6 +77,8 @@ export const users = pgTable(
 export const teams = pgTable("teams", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  /** Team-wide preferences, e.g. the cable ID pattern. See TeamSettings. */
+  settings: jsonb("settings").$type<TeamSettings>().notNull().default({}),
   // Billing (Paddle). A team with no subscription is on the Free plan.
   /** What the team pays for: "free" | "pro" | "team". See effectivePlan in core for what it gets. */
   plan: text("plan").notNull().default("free"),
@@ -98,6 +104,12 @@ export const billingEvents = pgTable("billing_events", {
   teamId: text("team_id"),
   ...timestamps,
 });
+
+/** Team-wide preferences. Every field is optional; missing ones use the app's defaults. */
+export interface TeamSettings extends TeamPricing {
+  /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
+  cableIdPattern?: string;
+}
 
 export const teamMembers = pgTable(
   "team_members",
@@ -219,6 +231,8 @@ export const projects = pgTable(
     description: text("description").notNull().default(""),
     /** Storage key of an uploaded cover image; null shows the latest flowmap instead. */
     coverImage: text("cover_image"),
+    /** The project's currency and taxes; {} follows the team's. See ProjectPricing. */
+    pricing: jsonb("pricing").$type<ProjectPricing>().notNull().default({}),
     /**
      * Who has access besides the people invited: "team" = anyone in the
      * owning team, "link" = also anyone signed in who opens its link,
@@ -227,6 +241,12 @@ export const projects = pgTable(
     generalAccess: text("general_access").$type<GeneralAccess>().notNull().default("team"),
     /** What general access allows: view or edit. */
     generalRole: text("general_role").$type<ProjectRole>().notNull().default("edit"),
+    /**
+     * The person who owns the project: whoever made it, until it is handed to
+     * someone else. They can always edit it. Team owners and admins can hand
+     * it over; when its owner leaves the team it passes to someone who stays.
+     */
+    ownerId: text("owner_id").references(() => users.id, { onDelete: "set null" }),
     /** When it went to the Trash (null when it isn't there). Purged for good 30 days later. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
@@ -351,6 +371,58 @@ export const roomOptions = pgTable(
   (t) => [index("room_options_room_idx").on(t.roomId)],
 );
 
+/**
+ * What a client approval link shows, copied when the link is made, so the
+ * client reviews exactly that version whatever the team does afterwards.
+ */
+export interface ApprovalSnapshot {
+  team: { name: string };
+  preparedBy: string;
+  project: { name: string; client: string; site: string; description: string };
+  room: { name: string; code: string; description: string; sketchRev: number; survey: RoomDesign };
+  flowmap: { name: string; status: OptionStatus; version: number; design: RoomDesign };
+  /** Products of the retired built-in catalog that this design still points at. */
+  catalog: Product[];
+  /** The currency and taxes the BOM was sent with. Missing on links made before currencies. */
+  pricing?: Pricing;
+}
+
+export type ApprovalDecision = "approved" | "changes_requested";
+
+/**
+ * A link a team sends to its client to review one version of a flowmap and
+ * approve it or ask for changes, without an account. The token is the secret
+ * in the link. One decision per link; a new version needs a new link.
+ */
+export const approvalLinks = pgTable(
+  "approval_links",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull(),
+    optionId: text("option_id")
+      .notNull()
+      .references(() => roomOptions.id, { onDelete: "cascade" }),
+    /** The flowmap version the link shows; approving needs the flowmap to still be at it. */
+    version: integer("version").notNull(),
+    snapshot: jsonb("snapshot").$type<ApprovalSnapshot>().notNull(),
+    /** Who the team meant it for (optional; whoever decides gives their own name and email). */
+    clientName: text("client_name").notNull().default(""),
+    clientEmail: text("client_email").notNull().default(""),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull().default(""),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    decision: text("decision").$type<ApprovalDecision>(),
+    decidedName: text("decided_name").notNull().default(""),
+    decidedEmail: text("decided_email").notNull().default(""),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedIp: text("decided_ip").notNull().default(""),
+    decidedUserAgent: text("decided_user_agent").notNull().default(""),
+    comment: text("comment").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("approval_links_token_idx").on(t.token), index("approval_links_option_idx").on(t.optionId)],
+);
+
 export const projectsRelations = relations(projects, ({ many }) => ({
   rooms: many(rooms),
 }));
@@ -410,4 +482,143 @@ export const libraryItems = pgTable(
     ...timestamps,
   },
   (t) => [index("library_items_team_idx").on(t.teamId)],
+);
+
+// ------------------------------------------------------------- room templates
+
+/**
+ * A team's saved room setups: a room's sketch and flowmaps (with their BOMs),
+ * saved once and used to start new rooms in any of the team's projects.
+ * A new room gets copies, so changing or deleting a template never changes a
+ * room. What belongs to the original site (photos, floor plan, comments) is
+ * left out when it is saved. The content lives in `data`.
+ */
+export const roomTemplates = pgTable(
+  "room_templates",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    data: jsonb("data").$type<RoomTemplateContent>().notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("room_templates_team_idx").on(t.teamId)],
+);
+
+// ------------------------------------------------------------- audit log
+
+/**
+ * Who did what, and when, in a team: projects and files made, shared,
+ * approved, deleted and exported, and changes to the team itself. Rows are
+ * only ever added. The actor's name and email, and the target's name, are
+ * copied in, so the log still reads right after a rename or a removal.
+ */
+export const auditEvents = pgTable(
+  "audit_events",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** Null for something the server did by itself, or once the account is deleted. */
+    actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
+    actorName: text("actor_name").notNull().default(""),
+    actorEmail: text("actor_email").notNull().default(""),
+    /** e.g. "project.created", "flowmap.approved", "team.member_removed". */
+    action: text("action").notNull(),
+    /** What it was done to: "project" | "sketch" | "flowmap" | "member" | "invite" | "team". */
+    targetKind: text("target_kind").notNull(),
+    targetId: text("target_id").notNull().default(""),
+    targetName: text("target_name").notNull().default(""),
+    /** The project it happened in, when there is one (not a foreign key: the log outlives the project). */
+    projectId: text("project_id"),
+    projectName: text("project_name").notNull().default(""),
+    /** Anything else worth showing: emails shared with, roles, formats, from and to. */
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("audit_events_team_idx").on(t.teamId, t.createdAt)],
+);
+
+// ------------------------------------------------------ API keys, webhooks
+
+/**
+ * A team's key for the read-only public API (/v1). Only a hash of the key is
+ * kept; the key itself is shown once, when an owner or admin makes it.
+ */
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** The start of the key ("rigg_k1a2b3"), to tell keys apart in the list. */
+    prefix: text("prefix").notNull(),
+    /** sha256 of the whole key, hex. */
+    hash: text("hash").notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull().default(""),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("api_keys_hash_idx").on(t.hash), index("api_keys_team_idx").on(t.teamId)],
+);
+
+/** Where a team wants events POSTed, signed with the endpoint's secret. */
+export const webhooks = pgTable(
+  "webhooks",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    description: text("description").notNull().default(""),
+    /** Event names it gets, e.g. ["flowmap.approved"]; ["*"] = all. */
+    events: jsonb("events").$type<string[]>().notNull(),
+    /** "whsec_…": the HMAC key the receiver checks signatures with. */
+    secret: text("secret").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("webhooks_team_idx").on(t.teamId)],
+);
+
+export type WebhookDeliveryState = "pending" | "succeeded" | "failed";
+
+/**
+ * One event on its way to one endpoint. Failed sends are retried with
+ * backoff until they succeed or run out of attempts. A "changed" event waits
+ * a little before it goes, so a burst of saves sends one event.
+ */
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: text("id").primaryKey(),
+    webhookId: text("webhook_id")
+      .notNull()
+      .references(() => webhooks.id, { onDelete: "cascade" }),
+    event: text("event").notNull(),
+    /** What it is about ("flowmap:opt_…"), to fold repeated "changed" events into one. */
+    subject: text("subject").notNull().default(""),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    state: text("state").$type<WebhookDeliveryState>().notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    lastStatus: integer("last_status"),
+    lastError: text("last_error").notNull().default(""),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index("webhook_deliveries_due_idx").on(t.state, t.nextAttemptAt),
+    index("webhook_deliveries_hook_idx").on(t.webhookId, t.createdAt),
+  ],
 );

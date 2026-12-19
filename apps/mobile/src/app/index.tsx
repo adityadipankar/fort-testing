@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
 import { SyncBadge } from "../components/SyncBadge";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors, radius, themed } from "../theme";
+import { colors, line, radius, size, space, themed, type, weight } from "../theme";
 import { useTheme } from "../lib/ThemeContext";
 
 export default function ProjectsScreen() {
@@ -31,7 +31,7 @@ export default function ProjectsScreen() {
         data={projects}
         keyExtractor={(p) => p.id}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void store.sync()} />}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: insets.bottom + 24 }}
         ListEmptyComponent={
           loaded ? (
             <Text style={st.empty}>
@@ -55,12 +55,12 @@ export default function ProjectsScreen() {
 
 const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
-  topRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, height: 44 },
-  iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 30, fontWeight: "700", color: colors.text, paddingHorizontal: 16, marginBottom: 12 },
-  message: { color: colors.warning, paddingHorizontal: 16, marginBottom: 8 },
-  empty: { color: colors.textMuted, textAlign: "center", marginTop: 40, lineHeight: 20, paddingHorizontal: 24 },
-  card: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.m, padding: 16, marginBottom: 10 },
-  cardTitle: { fontSize: 17, fontWeight: "600", color: colors.text },
-  cardSub: { fontSize: 13, color: colors.textMuted, marginTop: 3 },
+  topRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: space[5], height: size["control-xl"] },
+  iconBtn: { width: size["control-xl"], height: size["control-xl"], alignItems: "center", justifyContent: "center" },
+  title: { fontSize: type.display, fontWeight: weight.bold, color: colors.text, paddingHorizontal: space[5], marginBottom: space[4] },
+  message: { color: colors.warning, paddingHorizontal: space[5], marginBottom: space[3] },
+  empty: { color: colors.textMuted, textAlign: "center", marginTop: space[9], lineHeight: line.subhead, paddingHorizontal: space[7] },
+  card: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[5], marginBottom: space[3] },
+  cardTitle: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
+  cardSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: 3 },
 }));

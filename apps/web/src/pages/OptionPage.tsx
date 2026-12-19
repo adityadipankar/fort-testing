@@ -16,8 +16,9 @@ import {
   formatMoney,
   getObjectType,
   generateBom,
+  designLoads,
+  formatLoad,
   bomByProduct,
-  bomToCsv,
   copySelection,
   pasteClip,
   type Clip,
@@ -40,8 +41,12 @@ import {
   type RoomDesign,
   commentThreads,
   moveCommentPin,
+  type Issue,
+  taxLabel,
+  type Bom,
+  type Money,
 } from "@signal/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
 import { NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
@@ -49,9 +54,13 @@ import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
 import { productTitle } from "../editor/ProductFields";
+import { LoadRows, missingText, poeText } from "../editor/Loads";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
+import { ChecksButton, ChecksPanel, canvasChecks, issueKey } from "../editor/ChecksPanel";
+import { CablesView } from "./CablesView";
 import { shareProject } from "../ui/ShareDialog";
+import { clientApproval } from "../ui/ApprovalDialog";
 import type { OptionSite } from "@signal/client";
 import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
@@ -59,12 +68,15 @@ import { hint, modKey } from "../editor/shortcuts";
 import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
+import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { LiveBadge, Presence } from "../editor/Presence";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { BrandMark } from "../ui/Brand";
 import { Popover, type Anchor } from "../ui/Popover";
+import { ExportMenu } from "../ui/ExportMenu";
+import { exportBom, exportFlowmap, type DrawingFormat } from "../editor/exports";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
@@ -106,7 +118,7 @@ function readPanels(): Panels {
   }
 }
 
-export type EditorView = "map" | "bom";
+export type EditorView = "map" | "bom" | "cables";
 
 export function OptionPage({ optionId, view, site = false }: { optionId: string; view: EditorView; site?: boolean }) {
   const ed = useEditor(optionId);
@@ -119,6 +131,16 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const toggleSite = () => {
     if (view !== "map") return (setSiteOpen(true), navigate(`/options/${optionId}`));
     setSiteOpen((o) => !o);
+  };
+  // The Checks panel (left side, in place of Layers): rule-based problems, lit up on the map.
+  const [checksOpen, setChecksOpen] = useState(false);
+  const [checkHover, setCheckHover] = useState<Issue | null>(null);
+  const [checkPicked, setCheckPicked] = useState<string | null>(null);
+  const toggleChecks = () => {
+    if (view !== "map") return (setChecksOpen(true), navigate(`/options/${optionId}`));
+    setChecksOpen((o) => !o);
+    setCheckHover(null);
+    setCheckPicked(null);
   };
   // Feeds Recent on the dashboard.
   useEffect(() => void api.opened("option", optionId).catch(() => {}), [optionId]);
@@ -530,14 +552,49 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     }
   }
 
+  /** From the Checks panel: select what an issue is about and bring it into view. */
+  function showIssue(i: Issue) {
+    if (!design) return;
+    const id = i.refs.find((r) => design.objects.some((o) => o.id === r) || design.racks.some((x) => x.id === r)) ?? i.refs[0];
+    if (!id) return;
+    const cable = design.connections.find((c) => c.id === id);
+    if (cable) {
+      setSelection({ kind: "connection", id });
+      requestAnimationFrame(() => controls.current?.reveal(cable.from.objectId));
+    } else if (design.objects.some((o) => o.id === id)) select({ kind: "object", id });
+    else if (design.racks.some((r) => r.id === id)) select({ kind: "rack", id });
+  }
+
   const summary = <MapSummary editor={ed} design={design} />;
 
   return (
     <div className="shell">
-      <TopBar editor={ed} view={view} followId={followed?.id ?? null} onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))} siteOpen={siteOpen && view === "map"} siteOutdated={siteOutdated} onSite={toggleSite} />
+      <TopBar
+        editor={ed}
+        view={view}
+        followId={followed?.id ?? null}
+        onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
+        siteOpen={siteOpen && view === "map"}
+        siteOutdated={siteOutdated}
+        onSite={toggleSite}
+        checksOpen={checksOpen && view === "map"}
+        onChecks={toggleChecks}
+      />
       {view === "map" ? (
-        <div className={`workspace${panels.layers ? "" : " no-left"}${siteOpen ? " with-site" : panels.props ? "" : " no-right"}`}>
-          {panels.layers && (
+        <div className={`workspace${panels.layers || checksOpen ? "" : " no-left"}${siteOpen ? " with-site" : panels.props ? "" : " no-right"}`}>
+          {checksOpen ? (
+            <ChecksPanel
+              issues={ed.issues}
+              design={design}
+              picked={checkPicked}
+              onHover={setCheckHover}
+              onClose={() => (setChecksOpen(false), setCheckHover(null), setCheckPicked(null))}
+              onPick={(i) => {
+                setCheckPicked(issueKey(i));
+                showIssue(i);
+              }}
+            />
+          ) : panels.layers && (
             <LayersPanel
               design={design}
               lookup={lookup}
@@ -573,7 +630,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               selection={liveSelection}
               readOnly={readOnly}
               picking={popup?.kind === "port" ? popup.from : null}
-              issueIds={new Set(ed.issues.flatMap((i) => i.refs))}
+              checks={canvasChecks(ed.issues, checksOpen, checkHover ?? (checkPicked ? (ed.issues.find((i) => issueKey(i) === checkPicked) ?? null) : null))}
               zoomRef={controls}
               select={select}
               portClick={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
@@ -638,7 +695,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               lookup={lookup}
               selection={liveSelection}
               readOnly={readOnly}
+              currency={ed.pricing.currency}
               issues={ed.issues}
+              openChecks={() => (setChecksOpen(true), setCheckHover(null), setCheckPicked(null))}
               apply={apply}
               select={select}
               openProductPicker={(objectId, at) => setPopup({ kind: "product", objectId, at })}
@@ -651,6 +710,15 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
             />
           )}
         </div>
+      ) : view === "cables" ? (
+        <CablesView
+          editor={ed}
+          design={design}
+          onShow={(id) => {
+            setSelection({ kind: "connection", id });
+            navigate(`/options/${optionId}`);
+          }}
+        />
       ) : (
         <BomView editor={ed} design={design} />
       )}
@@ -792,7 +860,7 @@ export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, 
   return rackFreeBelow(design, rackId, topU, lookup, bay);
 }
 
-const VIEW_PATH: Record<EditorView, string> = { map: "", bom: "/bom" };
+const VIEW_PATH: Record<EditorView, string> = { map: "", bom: "/bom", cables: "/cables" };
 
 function TopBar({
   editor: ed,
@@ -802,6 +870,8 @@ function TopBar({
   siteOpen,
   siteOutdated,
   onSite,
+  checksOpen,
+  onChecks,
 }: {
   editor: Editor;
   view: EditorView;
@@ -810,10 +880,22 @@ function TopBar({
   siteOpen: boolean;
   siteOutdated: boolean;
   onSite: () => void;
+  checksOpen: boolean;
+  onChecks: () => void;
 }) {
   const option = ed.option!;
   const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
   const status = option.status;
+  const ctx = {
+    optionId: option.id,
+    project: ed.tree?.name,
+    room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined,
+    name: option.name,
+    revision: STATUS_LABEL[status],
+    sheet: `SF-${String((roomSummary?.options.findIndex((o) => o.id === option.id) ?? 0) + 1).padStart(2, "0")}`,
+  };
+  const drawing = (format: DrawingFormat) => () => exportFlowmap(format, ed.design!, ed.lookup, ctx);
+  const bom = (format: "csv" | "xlsx") => () => exportBom(format, ed.design!, ed.lookup, { ...ctx, grouping: bomGrouping(), pricing: ed.pricing });
   return (
     <header className="topbar">
       <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
@@ -840,6 +922,9 @@ function TopBar({
         <a className={view === "bom" ? "on" : ""} {...linkProps(`/options/${option.id}/bom`)}>
           <Icon name="bom" /> BOM
         </a>
+        <a className={view === "cables" ? "on" : ""} {...linkProps(`/options/${option.id}/cables`)}>
+          <Icon name="plugs" /> Cables
+        </a>
       </div>
       <button
         type="button"
@@ -851,13 +936,34 @@ function TopBar({
         <Icon name="sketch" /> Site
         {siteOutdated && <span className="site-dot" aria-label="Survey updated" />}
       </button>
+      <ChecksButton issues={ed.issues} open={checksOpen} onClick={onChecks} />
       <div className="grow" />
       <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
       <LiveBadge status={ed.liveStatus} />
       <SaveStatus state={ed.saveState} />
       <AccountMenu />
+      <ExportMenu
+        disabled={!ed.design}
+        items={[
+          { label: "Flowmap as PNG image", run: drawing("png") },
+          { label: "Flowmap as SVG", run: drawing("svg") },
+          { label: "Flowmap as PDF (A3 sheet)", run: drawing("pdf") },
+          { label: "Flowmap as DXF (CAD)", run: drawing("dxf") },
+          "separator",
+          { label: "BOM as CSV", run: bom("csv") },
+          { label: "BOM as Excel", run: bom("xlsx") },
+        ]}
+      />
       <button type="button" className="btn" onClick={() => shareProject({ projectId: ed.tree?.id ?? "", item: "This flowmap", path: `/options/${option.id}` })} disabled={!ed.tree} title="Who has access to this project">
         <Icon name="share" size="sm" /> Share
+      </button>
+      <button
+        type="button"
+        className="btn"
+        onClick={() => clientApproval({ optionId: option.id, name: option.name, version: option.version, canEdit: !ed.viewOnly })}
+        title="Send this version to your client to approve, no account needed"
+      >
+        <Icon name="send" size="sm" /> Client approval
       </button>
       <StatusActions editor={ed} />
     </header>
@@ -893,9 +999,11 @@ function StatusActions({ editor: ed }: { editor: Editor }) {
 }
 
 function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
-  const bom = useMemo(() => generateBom(design, ed.lookup), [design, ed.lookup]);
+  const bom = useMemo(() => generateBom(design, ed.lookup, ed.pricing), [design, ed.lookup, ed.pricing]);
   const ports = design.objects.reduce((n, o) => n + o.ports.length, 0);
+  const loads = useMemo(() => designLoads(design, ed.lookup), [design, ed.lookup]);
   return (
+    <>
     <div className="section">
       <h3>Overview</h3>
       <div className="kv">
@@ -915,13 +1023,15 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
         <span>{design.racks.length}</span>
       </div>
       <div className="kv">
-        <span>BOM total</span>
+        <span>{bom.taxes.length ? "BOM total incl. tax" : "BOM total"}</span>
         <span className="mono">{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</span>
       </div>
       <p className="hint">
         Drag from a port dot to another port to connect them. Select a card, cable or rack to edit it. Press <kbd>?</kbd> for keyboard shortcuts.
       </p>
     </div>
+      <LoadRows totals={loads.room} title="Room totals" />
+    </>
   );
 }
 
@@ -1251,10 +1361,13 @@ function RackDevicePicker({
   );
 }
 
+/** The BOM grouping last picked on the BOM tab (exports follow it). */
+const bomGrouping = (): "area" | "product" => (localStorage.getItem(BOM_GROUP_KEY) === "product" ? "product" : "area");
+
 function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
-  const bom = useMemo(() => generateBom(design, ed.lookup), [design, ed.lookup]);
+  const bom = useMemo(() => generateBom(design, ed.lookup, ed.pricing), [design, ed.lookup, ed.pricing]);
   // By area: where each thing goes (the sketch's areas, then racks and cabling). By product: one line per product, for ordering.
-  const [grouping, setGroupingState] = useState<"area" | "product">(() => (localStorage.getItem(BOM_GROUP_KEY) === "product" ? "product" : "area"));
+  const [grouping, setGroupingState] = useState<"area" | "product">(bomGrouping);
   const setGrouping = (g: "area" | "product") => (setGroupingState(g), localStorage.setItem(BOM_GROUP_KEY, g));
   const groups = useMemo(() => {
     if (grouping === "product") return bomByProduct(bom.lines).map((g) => [g.label, g.lines] as const);
@@ -1263,14 +1376,8 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
     return [...m.entries()];
   }, [bom, grouping]);
   const option = ed.option!;
-  const download = () => {
-    const blob = new Blob([bomToCsv(bom)], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${[ed.room?.code || ed.room?.name, option.name].filter(Boolean).join(" ")} BOM.csv`.replace(/[\\/:*?"<>|]/g, "-");
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
+  const download = (format: "csv" | "xlsx") =>
+    exportBom(format, design, ed.lookup, { optionId: option.id, room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined, name: option.name, grouping, pricing: ed.pricing });
   const count = bom.lines.reduce((n, l) => n + (l.priceUnit === "each" ? l.quantity : 0), 0);
   return (
     <div className="bom">
@@ -1289,10 +1396,33 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
             By product
           </button>
         </div>
-        <button className="btn" onClick={download}>
-          <Icon name="download" /> Export CSV
+        {ed.room && (
+          <button
+            className="btn"
+            onClick={() => editProjectPricing(ed.room!.projectId, !ed.viewOnly, ed.setPricing)}
+            title="The currency this project's BOMs are shown in, and the taxes added"
+          >
+            <Icon name="coins" /> {pricingText(ed.pricing)}
+          </button>
+        )}
+        <button className="btn" onClick={() => download("csv")} title={`Download the BOM ${grouping === "area" ? "by area" : "by product"} as CSV`}>
+          <Icon name="download" /> CSV
+        </button>
+        <button className="btn" onClick={() => download("xlsx")} title="Download the BOM as an Excel workbook, by area and by product">
+          <Icon name="download" /> Excel
         </button>
       </div>
+      {bom.missingRates.length > 0 && (
+        <div className="gaps">
+          <strong>
+            No exchange rate for {bom.missingRates.join(", ")} into {ed.pricing.currency}
+          </strong>
+          <p className="mt-xs">
+            Those lines stay in their own currency, so there's no single total. Owners and admins add rates under{" "}
+            <a {...linkProps("/team")}>Team, Pricing</a>.
+          </p>
+        </div>
+      )}
       {bom.gaps.length > 0 && (
         <div className="gaps">
           <strong>
@@ -1332,19 +1462,69 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
             </tr>
           )}
         </tbody>
+        <BomSums bom={bom} />
       </table>
+      <LoadsTable design={design} lookup={ed.lookup} />
       <div className="bom-foot">
         <span className="muted text-caption">
           {count} units · {bom.lines.length} lines
         </span>
         <span className={`status ${option.status}`}>{STATUS_LABEL[option.status]}</span>
         <div className="bom-total">
-          <small>Grand total</small>
+          <small>{bom.taxes.length ? "Grand total incl. tax" : "Grand total"}</small>
           <strong>{bom.grandTotal ? formatMoney(bom.grandTotal) : bom.currencies.join(" + ")}</strong>
         </div>
         <StatusActions editor={ed} />
       </div>
     </div>
+  );
+}
+
+/** Rack space, power, heat, weight and PoE per rack, with the whole room underneath. */
+function LoadsTable({ design, lookup }: { design: RoomDesign; lookup: Editor["lookup"] }) {
+  const { racks, room } = useMemo(() => designLoads(design, lookup), [design, lookup]);
+  if (!room.devices && !racks.length) return null;
+  const missing = missingText(room);
+  const row = (t: typeof room) => (
+    <>
+      <td className="num mono">{t.totalU ? `${t.usedU}U of ${t.totalU}U` : "–"}</td>
+      <td className="num mono">{formatLoad(t.powerW, "W")}</td>
+      <td className="num mono">{formatLoad(t.heatBtuH, "BTU/h")}</td>
+      <td className="num mono">{formatLoad(t.weightKg, "kg")}</td>
+      <td className={`num mono ${t.poeDrawW > t.poeBudgetW ? "over" : ""}`}>{poeText(t) ?? "–"}</td>
+    </>
+  );
+  return (
+    <section className="bom-loads">
+      <h2 className="text-h4">Rack space and power</h2>
+      <table>
+        <thead>
+          <tr>
+            <th className="product">Rack</th>
+            <th className="num">Space</th>
+            <th className="num">Power</th>
+            <th className="num">Heat</th>
+            <th className="num">Weight</th>
+            <th className="num">PoE draw</th>
+          </tr>
+        </thead>
+        <tbody>
+          {racks.map((r) => (
+            <tr key={r.rackId}>
+              <td>
+                <span className="mono muted">{r.ref}</span> {r.name}
+              </td>
+              {row(r)}
+            </tr>
+          ))}
+          <tr className="total">
+            <td>Whole room</td>
+            {row(room)}
+          </tr>
+        </tbody>
+      </table>
+      {missing && <p className="hint mt-sm">{missing}</p>}
+    </section>
   );
 }
 
@@ -1358,7 +1538,36 @@ const GAP_TEXT: Record<string, string> = {
   product_without_price: "no price entered",
 };
 
-function GroupRows({ location, lines }: { location: string; lines: ReturnType<typeof generateBom>["lines"] }) {
+/** Subtotal, each tax and the total under a BOM table, when there are taxes. */
+export function BomSums({ bom }: { bom: Bom }) {
+  if (!bom.subtotal || !bom.taxes.length || !bom.grandTotal) return null;
+  const converted = bom.lines.some((l) => l.sourceUnitPrice);
+  const row = (label: string, m: Money, cls = "") => (
+    <tr className={cls}>
+      <td colSpan={6}>{label}</td>
+      <td className="num mono">{formatMoney(m)}</td>
+      <td />
+    </tr>
+  );
+  return (
+    <tfoot>
+      {row("Subtotal", bom.subtotal, "sub")}
+      {bom.taxes.map((t) => (
+        <Fragment key={t.id}>{row(taxLabel(t), t.amount)}</Fragment>
+      ))}
+      {row("Total", bom.grandTotal, "total")}
+      {converted && (
+        <tr className="note">
+          <td colSpan={8} className="muted text-caption">
+            * Entered in another currency and converted at the team's rate.
+          </td>
+        </tr>
+      )}
+    </tfoot>
+  );
+}
+
+export function GroupRows({ location, lines }: { location: string; lines: ReturnType<typeof generateBom>["lines"] }) {
   const sub = lines.reduce((s, l) => s + l.total.amount, 0);
   const currency = lines[0]?.total.currency ?? "USD";
   const sameCurrency = lines.every((l) => l.total.currency === currency);
@@ -1381,7 +1590,10 @@ function GroupRows({ location, lines }: { location: string; lines: ReturnType<ty
           <td className="mono">{l.model}</td>
           <td className="num mono">{l.priceUnit === "meter" ? l.quantity.toFixed(1) : l.quantity}</td>
           <td className="muted">{l.priceUnit === "meter" ? "m" : "ea"}</td>
-          <td className="num mono">{l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}</td>
+          <td className="num mono" title={l.sourceUnitPrice ? `Entered as ${formatMoney(l.sourceUnitPrice)}, converted at the team's rate` : undefined}>
+            {l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}
+            {l.sourceUnitPrice && <span className="converted" aria-label={`converted from ${l.sourceUnitPrice.currency}`}>*</span>}
+          </td>
           <td className="num mono">{formatMoney(l.total)}</td>
           <td className="notes">{l.refs.join(", ")}</td>
         </tr>
