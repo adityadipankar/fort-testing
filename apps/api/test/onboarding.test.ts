@@ -86,6 +86,20 @@ describe("onboarding", () => {
     expect(joined.user.onboarded).toBe(true);
   });
 
+  it("skips onboarding for people a project was shared with, or with a team invite for their email", async () => {
+    const owner = await signUp("onb-sharer@acme.test");
+    const projectId = (await (await req("POST", "/projects", owner.token, { name: "Hotel lobby" })).json()) as { id: string };
+    expect((await req("POST", `/projects/${projectId.id}/share/invites`, owner.token, { emails: ["Onb-Guest@Else.test"], role: "view" })).status).toBe(200);
+    // Signs up from the "shared a project with you" email: no invite code.
+    expect((await signUp("onb-guest@else.test")).session.user.onboarded).toBe(true);
+
+    expect((await req("POST", "/team/invites", owner.token, { role: "member", email: "onb-emailed@acme.test" })).status).toBe(201);
+    expect((await signUp("onb-emailed@acme.test")).session.user.onboarded).toBe(true);
+
+    // Someone nobody invited still gets the questions.
+    expect((await signUp("onb-stranger@else.test")).session.user.onboarded).toBe(false);
+  });
+
   it("rejects answers that aren't one of the options", async () => {
     const s = await signUp("onb-bad@acme.test");
     expect((await req("POST", "/me/onboarding", s.token, { teamSize: "6-10" })).status).toBe(400);

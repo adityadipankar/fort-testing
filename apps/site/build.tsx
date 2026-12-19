@@ -17,7 +17,8 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, SITE_NAME, STEPS } from "./src/content";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, SITE_NAME, SITE_UPDATED, STEPS } from "./src/content";
+import { SOLUTIONS } from "./src/solutions-content";
 import { CONTACT } from "./src/legal";
 import { ASSETS, Document, PAGES, type SiteConfig } from "./src/pages";
 
@@ -55,18 +56,36 @@ export function renderPages(dir: string, c: SiteConfig): void {
     const html = "<!doctype html>" + renderToStaticMarkup(<Document page={page} c={c} css={css} scripts={scripts} />);
     writeFileSync(join(dir, `${page.file}.html`), html);
   }
-  writeFileSync(
-    join(dir, "robots.txt"),
-    c.indexable ? `User-agent: *\nAllow: /\n\nSitemap: ${c.origin}/sitemap.xml\n` : "User-agent: *\nDisallow: /\n",
-  );
-  const today = new Date().toISOString().slice(0, 10);
-  writeFileSync(
-    join(dir, "sitemap.xml"),
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.map(
-      (p) => `  <url><loc>${c.origin}${p.path}</loc><lastmod>${today}</lastmod></url>`,
-    ).join("\n")}\n</urlset>\n`,
-  );
+  writeFileSync(join(dir, "robots.txt"), robotsTxt(c));
+  writeFileSync(join(dir, "sitemap.xml"), sitemapXml(c));
   writeFileSync(join(dir, "llms.txt"), llmsTxt(c));
+}
+
+/**
+ * Crawlers welcome, AI assistants included: being quoted in ChatGPT, Claude,
+ * Perplexity and Google's AI answers is how many buyers will find RiggStudio.
+ * Named here so a later blanket rule can't shut them out by accident.
+ */
+export const AI_CRAWLERS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Google-Extended", "Applebot-Extended", "CCBot"];
+
+function robotsTxt(c: SiteConfig): string {
+  if (!c.indexable) return "User-agent: *\nDisallow: /\n";
+  return [
+    "User-agent: *",
+    "Allow: /",
+    "",
+    ...AI_CRAWLERS.map((b) => `User-agent: ${b}`),
+    "Allow: /",
+    "",
+    `Sitemap: ${c.origin}/sitemap.xml`,
+    "",
+  ].join("\n");
+}
+
+/** Every public page, with the date its content last changed (not the build date, which would say every page changed on every deploy). */
+function sitemapXml(c: SiteConfig): string {
+  const urls = PAGES.map((p) => `  <url><loc>${c.origin}${p.path}</loc><lastmod>${p.updated ?? SITE_UPDATED}</lastmod></url>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
 }
 
 /** A plain-text summary for AI assistants and answer engines (llmstxt.org). */
@@ -82,6 +101,8 @@ function llmsTxt(c: SiteConfig): string {
     ...FEATURE_GROUPS.flatMap((g) => [`## ${g.eyebrow}: ${g.title}`, g.intro, ...g.features.map((f) => `- ${f.title}: ${f.text}`), ""]),
     "## FAQ",
     ...FAQ.flatMap((f) => [`### ${f.q}`, f.a, ""]),
+    "## Quick answers",
+    ...SOLUTIONS.flatMap((x) => [`### ${x.name}`, x.quick, `More: ${c.origin}${x.path}`, ""]),
     "## Pages",
     ...PAGES.map((p) => `- [${p.title}](${c.origin}${p.path}): ${p.description}`),
     "",
