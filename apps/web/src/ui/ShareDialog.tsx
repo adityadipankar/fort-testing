@@ -168,7 +168,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
                       {sharing.owner.name || sharing.owner.email}
                       {sharing.owner.email === me && <span className="faint"> (you)</span>}
                     </span>
-                    <span className="faint text-caption ellipsis">{sharing.owner.email}</span>
+                    <span className="faint text-caption ellipsis copyable">{sharing.owner.email}</span>
                   </div>
                   <span className="muted text-caption share-fixed">Owner · can edit</span>
                 </li>
@@ -181,7 +181,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
                       {a.name || a.email}
                       {a.email === me && <span className="faint"> (you)</span>}
                     </span>
-                    <span className="faint text-caption ellipsis">{a.email}</span>
+                    <span className="faint text-caption ellipsis copyable">{a.email}</span>
                   </div>
                   <span className="muted text-caption share-fixed">{sharing.owner?.email === a.email ? "Owner · team admin" : "Team admin · can edit"}</span>
                 </li>
@@ -197,7 +197,8 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
                         {m.email === me && <span className="faint"> (you)</span>}
                       </span>
                       <span className="faint text-caption ellipsis">
-                        {m.name ? `${m.email} · ` : ""}
+                        {m.name && <span className="copyable">{m.email}</span>}
+                        {m.name ? " · " : ""}
                         {!m.joined ? "Invited, not joined yet" : m.inTeam ? sharing.teamName : "Guest"}
                       </span>
                     </div>

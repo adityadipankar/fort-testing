@@ -39,7 +39,7 @@ export function AccountMenu() {
               <div className="ellipsis w-semibold">
                 {session.user.name || session.user.email}
               </div>
-              <div className="faint ellipsis text-caption">
+              <div className="faint ellipsis text-caption copyable">
                 {session.user.email}
               </div>
             </div>

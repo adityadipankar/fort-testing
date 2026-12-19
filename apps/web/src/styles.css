@@ -28,6 +28,12 @@ html, body, #root { height: 100%; margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: inherit; text-decoration: none; }
+/* Selection: UI chrome is not selectable and keeps the arrow. Only text someone
+   would copy is selectable: fields, code, table cells, legal text, and .copyable
+   (emails, IDs, key prefixes, URLs). */
+body { user-select: none; -webkit-user-select: none; cursor: default; }
+input, textarea, [contenteditable="true"], pre, code, td, .legal-body, .copyable { user-select: text; -webkit-user-select: text; }
+pre, code, td, .legal-body, .copyable { cursor: auto; }
 h1, h2, h3, h4, p, ul { margin: 0; }
 :focus-visible { outline: 2px solid var(--border-info); outline-offset: 0; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
@@ -636,7 +642,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 /* The line between rooms runs the full width of the display pane, past the side padding. */
 .room + .room { margin: var(--gap-xl) calc(-1 * var(--inset-xl)) 0; padding: var(--gap-xl) var(--inset-xl) 0; border-top: 1px solid var(--border-default); }
 .room-name { display: flex; align-items: baseline; gap: var(--gap-sm); min-width: 0; }
-.room-name .map-name { cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-name .map-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Renaming a room happens in place: the text stays where it is, with no box around it. */
 .room-name .map-name-input, .card-foot-name .map-name-input, .project-tile-name .map-name-input { height: auto; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; letter-spacing: inherit; line-height: inherit; field-sizing: content; }
 .room-head { display: flex; align-items: center; gap: var(--gap-sm); margin-bottom: var(--gap-lg); }
@@ -970,7 +976,6 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .card-foot-text { display: flex; flex-direction: column; gap: var(--gap-xs); min-width: 0; flex: 1; }
 .card-foot-name { display: flex; align-items: center; gap: var(--gap-sm); min-width: 0; font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); color: var(--text-primary); }
 .card-foot-name > .ellipsis { min-width: 0; }
-.card-foot-name .map-name, .project-tile-name .map-name { cursor: text; }
 .project-tile-name .map-name-input { width: 100%; }
 .card-foot-name .map-name-input { width: 100%; }
 .card-foot-sub { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
