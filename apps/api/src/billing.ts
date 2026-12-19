@@ -164,6 +164,27 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
       return c.json({ url: await api.portalUrl(b.customerId, b.subscriptionId) });
     });
 
+    // Start a new subscription: Paddle makes the checkout and we send the buyer to it on
+    // the checkout page (rigg.design/checkout), whose domain Paddle has approved.
+    app.post("/billing/checkout", async (c: Authed) => {
+      requireAdmin(c);
+      if (!api || !paddle) throw new HTTPException(404, { message: "Billing isn't set up on this server." });
+      const parsed = ChangeInput.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) throw new HTTPException(400, { message: z.prettifyError(parsed.error) });
+      const teamId = c.var.session.team.id;
+      const b = (await getTeamBilling(db, teamId))!;
+      if (b.subscriptionId && b.status !== "canceled") throw new HTTPException(400, { message: "This team already has a plan. Switch plans instead." });
+      const { editors } = await teamUsage(db, teamId);
+      const url = await api.checkoutLink({
+        priceId: paddle.prices[parsed.data.plan][parsed.data.interval],
+        quantity: Math.max(1, editors),
+        customData: { team_id: teamId, team_sig: teamSig(teamId) },
+        customerId: b.customerId,
+        url: paddle.checkoutUrl ?? "https://rigg.design/checkout",
+      });
+      return c.json({ url });
+    });
+
     // Switch plan (Pro ⇄ Team) or interval on an existing subscription, prorated.
     app.post("/billing/change", async (c: Authed) => {
       requireAdmin(c);

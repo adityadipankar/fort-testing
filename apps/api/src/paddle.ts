@@ -32,6 +32,11 @@ export interface PaddleConfig {
    * on for live Paddle only, so sandbox keys on a real server never block anyone.
    */
   enforceLimits?: boolean;
+  /**
+   * The page buyers pay on: Paddle sends them to `<checkoutUrl>?_ptxn=…`. Its domain
+   * must be approved in Paddle (Checkout > Website approval). Default https://rigg.design/checkout.
+   */
+  checkoutUrl?: string;
   /** Calls Paddle's API (tests replace it). */
   request?: (method: string, path: string, body?: unknown) => Promise<unknown>;
 }
@@ -53,6 +58,7 @@ export function paddleFromEnv(env: NodeJS.ProcessEnv = process.env): PaddleConfi
     webhookSecret: env.PADDLE_WEBHOOK_SECRET!,
     clientToken: env.PADDLE_CLIENT_TOKEN!,
     prices,
+    checkoutUrl: env.PADDLE_CHECKOUT_URL || "https://rigg.design/checkout",
   };
 }
 
@@ -110,6 +116,22 @@ export function paddleApi(cfg: PaddleConfig) {
         items: [{ price_id: priceId, quantity }],
         proration_billing_mode: "prorated_immediately",
       }) as Promise<PaddleSubscription>,
+    /**
+     * A new checkout for a subscription, paid on the page at `url` (an approved
+     * domain). Returns Paddle's link to it: `<url>?_ptxn=txn_…`.
+     */
+    checkoutLink: async (opts: { priceId: string; quantity: number; customData: Record<string, string>; customerId?: string | null; url: string }) => {
+      const data = (await request("POST", "/transactions", {
+        items: [{ price_id: opts.priceId, quantity: opts.quantity }],
+        custom_data: opts.customData,
+        ...(opts.customerId ? { customer_id: opts.customerId } : {}),
+        collection_mode: "automatic",
+        checkout: { url: opts.url },
+      })) as { checkout?: { url?: string | null } };
+      const link = data?.checkout?.url;
+      if (!link) throw new PaddleError("Paddle didn't return a checkout link");
+      return link;
+    },
     /** A signed link to Paddle's customer portal: invoices, payment method, cancel. */
     portalUrl: async (customerId: string, subscriptionId?: string | null) => {
       const data = (await request("POST", `/customers/${encodeURIComponent(customerId)}/portal-sessions`, {

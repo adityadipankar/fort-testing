@@ -73,9 +73,11 @@ const siteRoutes = [
   // The marketing host: the website's pages and files...
   ...sitePages.map((p) => ({ src: p.path === "/" ? "^/$" : `^${escapeRe(p.path)}/?$`, has: onMarketing, dest: `/_site/${p.file}.html` })),
   { src: "^/(robots\\.txt|sitemap\\.xml|llms\\.txt)$", has: onMarketing, dest: "/_site/$1" },
+  // Paddle checkout runs here, on the domain Paddle approved: the web app's /checkout and /pay pages.
+  { src: "^/(checkout|pay)/?$", has: onMarketing, dest: "/index.html" },
   // ...and everything else on it belongs to the web app, which moved to its own host.
   {
-    src: "^/(?!api(?:/|$)|site-assets/|favicon\\.svg$|version\\.json$)(.*)$",
+    src: "^/(?!api(?:/|$)|site-assets/|assets/|favicon\\.svg$|version\\.json$)(.*)$",
     has: onMarketing,
     status: 308,
     headers: { Location: `https://${appHost}/$1` },

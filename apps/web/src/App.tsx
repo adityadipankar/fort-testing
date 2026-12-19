@@ -32,6 +32,7 @@ export function App() {
   if (path === "/refunds") return <RefundsPage />;
   // Paddle's payment link for emailed invoices; works signed out.
   if (path === "/pay") return <PayPage />;
+  if (path === "/checkout") return <PayPage returnToApp />;
   // Links from emails and "Forgot password?".
   if (path === "/forgot") return <ForgotPage />;
   if (path === "/reset") return <ResetPage />;
