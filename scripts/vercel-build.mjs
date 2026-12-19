@@ -57,6 +57,19 @@ rmSync(`${out}/site-pages.json`);
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const onMarketing = [{ type: "host", value: marketingHost }];
 const siteRoutes = [
+  // The app host, for visitors who aren't signed in (no session cookie): the website's pages instead of
+  // a bare login screen, so payment-provider reviewers and crawlers see what the product is. "Log in" on
+  // them goes to /login; "?signup" and "?invite" links still open the app.
+  ...sitePages.map((p) => ({
+    src: p.path === "/" ? "^/$" : `^${escapeRe(p.path)}/?$`,
+    has: [{ type: "host", value: appHost }],
+    missing: [
+      { type: "cookie", key: "signal_session" },
+      { type: "query", key: "signup" },
+      { type: "query", key: "invite" },
+    ],
+    dest: `/_site/${p.file}.html`,
+  })),
   // The marketing host: the website's pages and files...
   ...sitePages.map((p) => ({ src: p.path === "/" ? "^/$" : `^${escapeRe(p.path)}/?$`, has: onMarketing, dest: `/_site/${p.file}.html` })),
   { src: "^/(robots\\.txt|sitemap\\.xml|llms\\.txt)$", has: onMarketing, dest: "/_site/$1" },
