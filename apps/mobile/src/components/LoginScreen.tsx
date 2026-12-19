@@ -8,13 +8,20 @@ import { useStore, useStoreApi } from "../lib/StoreContext";
 import { colors, line, opacity, radius, size, space, themed, tracking, type, weight } from "../theme";
 import { BrandMark } from "./Brand";
 import { Icon } from "./Icon";
+
+/** The logo tile beside the wordmark, and the wordmark sized to half the tile's height. */
+const LOGO = size["m-cta"];
+const [, , WORD_VW, WORD_VH] = SURVEY_WORDMARK.viewBox.split(" ").map(Number) as [number, number, number, number];
+const WORD_H = LOGO * 0.36;
+const WORD_W = (WORD_H * WORD_VW) / WORD_VH;
 import { useTheme } from "../lib/ThemeContext";
+import { SURVEY_WORDMARK } from "./wordmark";
 
 type Mode = "login" | "signup" | "join";
 
 const COPY: Record<Mode, { title: string; sub: string; cta: string }> = {
-  login: { title: "Log in to Rigg Survey", sub: "Log in once. After that you can survey offline.", cta: "Log in" },
-  signup: { title: "Create your account", sub: "We'll start your team with a sample project.", cta: "Create account" },
+  login: { title: "Log in", sub: "", cta: "Log in" },
+  signup: { title: "Sign up", sub: "", cta: "Create account" },
   join: { title: "Join your team", sub: "Paste the invite link a colleague sent you.", cta: "Join team" },
 };
 
@@ -120,11 +127,16 @@ export function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={st.panel}>
-          <View style={{ alignItems: "flex-start" }}>
-            <BrandMark size={48} />
+          <View style={st.lockup} accessible accessibilityLabel="Rigg Survey">
+            <BrandMark size={LOGO} corner={radius.lg} />
+            <Svg width={WORD_W} height={WORD_H} viewBox={SURVEY_WORDMARK.viewBox}>
+              {SURVEY_WORDMARK.paths.map((d) => (
+                <Path key={d} d={d} fill={colors.text} />
+              ))}
+            </Svg>
           </View>
           <Text style={st.title}>{copy.title}</Text>
-          <Text style={st.sub}>{copy.sub}</Text>
+          {copy.sub ? <Text style={st.sub}>{copy.sub}</Text> : null}
           <View style={{ height: space[6] }} />
 
           {google ? (
@@ -303,6 +315,7 @@ export function inviteCode(text: string) {
 
 const st = themed(() => StyleSheet.create({
   panel: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: space[10] },
+  lockup: { flexDirection: "row", alignItems: "center", gap: space[5] },
   title: { fontSize: type.title1, lineHeight: line.title1, fontWeight: weight.semibold, color: colors.text, letterSpacing: tracking.tighter, marginTop: space[7] },
   sub: { color: colors.textMuted, fontSize: type.subhead, lineHeight: line.subhead, marginTop: space[3] },
   label: { fontSize: type.label, fontWeight: weight.medium, color: colors.text, marginBottom: space[4] },
