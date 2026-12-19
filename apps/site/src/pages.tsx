@@ -76,7 +76,7 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
           ))}
         </nav>
         <div className="site-head-ctas">
-          <a className="link-quiet" href={app(c, "/")}>
+          <a className="link-quiet" href={app(c, "/login")}>
             Log in
           </a>
           <a className="btn btn-dark btn-sm" href={app(c, "/?signup")}>
@@ -94,7 +94,7 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
                   {n.label}
                 </a>
               ))}
-              <a href={app(c, "/")}>Log in</a>
+              <a href={app(c, "/login")}>Log in</a>
             </nav>
           </details>
         </div>
@@ -120,7 +120,7 @@ function Footer({ c }: { c: SiteConfig }) {
           <a href={href(c, "/features#survey")}>Rigg Survey</a>
           <a href={href(c, "/pricing")}>Pricing</a>
           <a href={href(c, "/developers")}>API and webhooks</a>
-          <a href={app(c, "/")}>Log in</a>
+          <a href={app(c, "/login")}>Log in</a>
         </div>
         <div>
           <h2>Free tools</h2>
@@ -582,7 +582,7 @@ function Contact(c: SiteConfig) {
       <section className="section wrap prose">
         <h2>Already using RiggStudio?</h2>
         <p>
-          <a href={app(c, "/")}>Log in</a> to your team. To close your account, see <a href={href(c, "/delete-account")}>Delete your account</a>.
+          <a href={app(c, "/login")}>Log in</a> to your team. To close your account, see <a href={href(c, "/delete-account")}>Delete your account</a>.
         </p>
       </section>
     </>
