@@ -15,10 +15,11 @@ import {
   type Comment,
   type DeviceObject,
   type RoomDesign,
+  looseObjects,
 } from "@signal/core";
 import { sketchSvg } from "@signal/report";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SvgXml } from "react-native-svg";
@@ -48,6 +49,8 @@ export default function OptionScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const store = useStoreApi();
+  // Recent, as on the dashboard: this flowmap moves to the top.
+  useEffect(() => { store.opened("option", id); }, [store, id]);
   const local = useStore((s) => s.options[id]);
   const catalog = useStore((s) => s.catalog);
   const userName = useStore((s) => s.settings.userName);
@@ -165,6 +168,14 @@ export default function OptionScreen() {
                 </View>
               );
             })}
+            {looseObjects(design).length > 0 ? (
+              <View style={{ marginTop: space[5] }}>
+                <Text style={st.section}>Room (no area)</Text>
+                {looseObjects(design).map((o) => (
+                  <ObjectCard key={o.id} obj={o} design={design} lookup={lookup} focused={focus === o.id} onPress={() => setFocus(focus === o.id ? null : o.id)} />
+                ))}
+              </View>
+            ) : null}
             {design.racks.map((rack) => {
               const usage = rackUsage(design, rack.id, lookup);
               const l = loads?.racks.find((r) => r.rackId === rack.id);

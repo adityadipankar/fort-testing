@@ -1,3 +1,4 @@
+import { PHOSPHOR, type PhosphorName } from "./phosphor";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { colors } from "../theme";
 
@@ -45,9 +46,19 @@ const PATHS: Record<string, string> = {
   unlock: "M6 11h12v9H6zM9 11V8a3 3 0 015.8-1",
 };
 
-export type IconName = keyof typeof PATHS | "wallObj" | "ceilingObj" | "floorObj" | "duplex" | "quad" | "clock";
+export type IconName = keyof typeof PATHS | PhosphorName | "wallObj" | "ceilingObj" | "floorObj" | "duplex" | "quad" | "clock";
 
-export function Icon({ name, size = 20, color = colors.text, strokeWidth = 1.7 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
+/** `filled` draws a Phosphor icon's fill weight (a starred star). */
+export function Icon({ name, size = 20, color = colors.text, strokeWidth = 1.7, filled = false }: { name: IconName; size?: number; color?: string; strokeWidth?: number; filled?: boolean }) {
+  if (name in PHOSPHOR) {
+    const fill = `${name}Fill`;
+    const d = filled && fill in PHOSPHOR ? PHOSPHOR[fill as PhosphorName] : PHOSPHOR[name as PhosphorName];
+    return (
+      <Svg width={size} height={size} viewBox="0 0 256 256">
+        <Path d={d} fill={color} />
+      </Svg>
+    );
+  }
   const common = { stroke: color, strokeWidth, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   if (name === "wallObj" || name === "ceilingObj") {
     return (
@@ -76,7 +87,7 @@ export function Icon({ name, size = 20, color = colors.text, strokeWidth = 1.7 }
   }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d={PATHS[name]} {...common} />
+      <Path d={PATHS[name as keyof typeof PATHS]} {...common} />
     </Svg>
   );
 }

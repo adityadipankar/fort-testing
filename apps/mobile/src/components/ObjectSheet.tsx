@@ -104,7 +104,7 @@ export function ObjectSheet({
             </Text>
             <Text style={st.ref}>
               {draft.ref}
-              {area ? ` · ${area.name}` : ""}
+              {area ? ` · ${area.name}` : draft.placement.kind === "rack" ? "" : " · Room (no area)"}
             </Text>
           </View>
         </View>

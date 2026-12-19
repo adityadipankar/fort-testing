@@ -8,13 +8,20 @@ import { useStore, useStoreApi } from "../lib/StoreContext";
 import { colors, line, opacity, radius, size, space, themed, tracking, type, weight } from "../theme";
 import { BrandMark } from "./Brand";
 import { Icon } from "./Icon";
+
+/** The logo tile beside the wordmark, and the wordmark sized to half the tile's height. */
+const LOGO = size["m-cta"];
+const [, , WORD_VW, WORD_VH] = SURVEY_WORDMARK.viewBox.split(" ").map(Number) as [number, number, number, number];
+const WORD_H = LOGO * 0.5;
+const WORD_W = (WORD_H * WORD_VW) / WORD_VH;
 import { useTheme } from "../lib/ThemeContext";
+import { SURVEY_WORDMARK } from "./wordmark";
 
 type Mode = "login" | "signup" | "join";
 
 const COPY: Record<Mode, { title: string; sub: string; cta: string }> = {
-  login: { title: "Log in to Rigg Survey", sub: "Log in once. After that you can survey offline.", cta: "Log in" },
-  signup: { title: "Create your account", sub: "We'll start your team with a sample project.", cta: "Create account" },
+  login: { title: "Log in", sub: "", cta: "Log in" },
+  signup: { title: "Sign up", sub: "", cta: "Create account" },
   join: { title: "Join your team", sub: "Paste the invite link a colleague sent you.", cta: "Join team" },
 };
 
@@ -120,12 +127,18 @@ export function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={st.panel}>
-          <View style={{ alignItems: "center" }}>
-            <BrandMark size={48} />
-          </View>
+          {/* Development builds only: hold the logo to point the app at another server. Release builds always use RiggStudio. */}
+          <Pressable style={st.lockup} accessible accessibilityLabel="Rigg Survey" onLongPress={__DEV__ ? () => setShowServer((v) => !v) : undefined} delayLongPress={600}>
+            <BrandMark size={LOGO} corner={radius.lg} />
+            <Svg width={WORD_W} height={WORD_H} viewBox={SURVEY_WORDMARK.viewBox}>
+              {SURVEY_WORDMARK.paths.map((d) => (
+                <Path key={d} d={d} fill={colors.text} />
+              ))}
+            </Svg>
+          </Pressable>
           <Text style={st.title}>{copy.title}</Text>
-          <Text style={st.sub}>{copy.sub}</Text>
-          <View style={{ height: space[4] }} />
+          {copy.sub ? <Text style={st.sub}>{copy.sub}</Text> : null}
+          <View style={{ height: space[6] }} />
 
           {google ? (
             <>
@@ -216,12 +229,10 @@ export function LoginScreen() {
               </>
             )}
           </View>
-          <View style={[st.switchRow, { marginTop: space[4] }]}>
+          <View style={[st.switchRow, { marginTop: space[6] }]}>
             {mode !== "join" ? <Link label="I have an invite link" onPress={() => (setMode("join"), setError(""))} /> : null}
-            {mode !== "join" ? <Text style={st.switchText}>{"   ·   "}</Text> : null}
-            <Link label={showServer ? "Hide server" : "Server address"} onPress={() => setShowServer((v) => !v)} />
           </View>
-          {showServer && <Field label="Server address" value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://…" />}
+          {__DEV__ && showServer && <Field label="Server address" value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://…" />}
         </View>
         <Text style={st.legal}>© {new Date().getFullYear()} RiggStudio</Text>
       </ScrollView>
@@ -254,7 +265,7 @@ function Link({ label, onPress }: { label: string; onPress: () => void }) {
 function Field({ label, optional, accessory, ...props }: TextInputProps & { label: string; optional?: boolean; accessory?: ReactNode }) {
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ marginTop: space[5] }}>
+    <View style={{ marginTop: space[6] }}>
       <Text style={st.label}>
         {label}
         {optional ? <Text style={st.optional}> optional</Text> : null}
@@ -301,10 +312,11 @@ export function inviteCode(text: string) {
 }
 
 const st = themed(() => StyleSheet.create({
-  panel: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: space[9] },
-  title: { fontSize: type.title1, lineHeight: line.title1, fontWeight: weight.semibold, color: colors.text, letterSpacing: tracking.tighter, marginTop: space[6], textAlign: "center" },
-  sub: { color: colors.textMuted, fontSize: type.subhead, lineHeight: line.subhead, marginTop: space[3], textAlign: "center" },
-  label: { fontSize: type.label, fontWeight: weight.medium, color: colors.text, marginBottom: space[3] },
+  panel: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: space[10] },
+  lockup: { flexDirection: "row", alignItems: "center", gap: space[5] },
+  title: { fontSize: type.title1, lineHeight: line.title1, fontWeight: weight.semibold, color: colors.text, letterSpacing: tracking.tighter, marginTop: space[7] },
+  sub: { color: colors.textMuted, fontSize: type.subhead, lineHeight: line.subhead, marginTop: space[3] },
+  label: { fontSize: type.callout, lineHeight: line.callout, fontWeight: weight.medium, color: colors.text, marginBottom: space[4] },
   optional: { fontWeight: weight.regular, color: colors.textFaint },
   inputWrap: { flexDirection: "row", alignItems: "center", backgroundColor: colors.fieldFill, borderWidth: 1, borderColor: colors.fieldFill, borderRadius: radius.lg, minHeight: size["m-input"] },
   inputFocused: { borderColor: colors.ink2, backgroundColor: colors.surface },
@@ -312,14 +324,14 @@ const st = themed(() => StyleSheet.create({
   reveal: { position: "absolute", right: 0, top: 0, bottom: 0, paddingHorizontal: space[4], justifyContent: "center" },
   error: { flexDirection: "row", gap: space[3], alignItems: "flex-start", backgroundColor: colors.dangerSoft, borderRadius: radius.lg, padding: space[4], marginTop: space[5] },
   errorText: { color: colors.danger, flex: 1, fontSize: type.subhead, lineHeight: line.subhead },
-  cta: { marginTop: space[7], height: size["m-cta"], borderRadius: radius.lg, backgroundColor: colors.ink2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
+  cta: { marginTop: space[8], height: size["m-cta"], borderRadius: radius.lg, backgroundColor: colors.ink2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
   ctaText: { color: colors.onInk2, fontSize: type.body, fontWeight: weight.medium },
-  forgotRow: { flexDirection: "row", justifyContent: "flex-end", marginTop: space[3] },
+  forgotRow: { flexDirection: "row", justifyContent: "flex-end", marginTop: space[5] },
   notice: { marginTop: space[5], color: colors.textMuted, fontSize: type.label, lineHeight: line.label },
-  switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: space[7] },
+  switchRow: { flexDirection: "row", justifyContent: "flex-start", alignItems: "center", flexWrap: "wrap", marginTop: space[8] },
   switchText: { color: colors.text, fontSize: type.subhead, fontWeight: weight.medium },
   link: { color: colors.text, fontSize: type.subhead, textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: colors.textFaint },
-  google: { marginTop: space[7], height: size["m-cta"], borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
+  google: { marginTop: space[8], height: size["m-cta"], borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
   googleText: { color: colors.text, fontSize: type.body, fontWeight: weight.medium },
   orRow: { flexDirection: "row", alignItems: "center", gap: space[4], marginTop: space[6], marginBottom: space[2] },
   orLine: { flex: 1, height: 1, backgroundColor: colors.border },
@@ -328,5 +340,5 @@ const st = themed(() => StyleSheet.create({
   pwBar: { flex: 1, height: space[2], borderRadius: radius.xs, backgroundColor: colors.border },
   pwHint: { marginTop: space[3], color: colors.textMuted, fontSize: type.label, lineHeight: line.label },
   pwLabel: { color: colors.text, fontWeight: weight.medium },
-  legal: { marginTop: "auto", paddingTop: space[8], textAlign: "center", color: colors.textFaint, fontSize: type.footnote },
+  legal: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: "auto", paddingTop: space[8], textAlign: "left", color: colors.textFaint, fontSize: type.footnote },
 }));

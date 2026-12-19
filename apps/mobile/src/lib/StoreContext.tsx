@@ -24,7 +24,7 @@ const StoreContext = createContext<Store | null>(null);
 export const newId = (prefix = "id") => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const store = useMemo(() => createStore(AsyncStorage, { apiUrl: DEFAULT_API_URL, userName: "" }, undefined, secrets), []);
+  const store = useMemo(() => createStore(AsyncStorage, { apiUrl: DEFAULT_API_URL, userName: "" }, undefined, secrets, !__DEV__), []);
   useEffect(() => {
     let cancelled = false;
     void store.load().then(() => {

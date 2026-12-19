@@ -66,7 +66,6 @@ export interface CanvasActions {
   /** Split a free rack unit into two half-width bays, or join an empty one back. */
   splitRackUnit?: (rackId: string, u: number) => void;
   mergeRackUnit?: (rackId: string, u: number) => void;
-  addObject: (areaId: string, at: Anchor) => void;
   /** Rename an area or object in place (double-click its name on the map). */
   rename: (kind: "area" | "object", id: string, name: string) => void;
   /** A cable's segment was dragged: keep it on these points (port to port) from now on. */
@@ -881,7 +880,7 @@ export function Canvas(p: Props) {
         cards[o.id] = { x: PAD, y: bottom + GAP };
         bottom += GAP + (heights[o.id] ?? 120);
       }
-      const minH = Math.max(bottom, HEAD + (a.objects.length ? 0 : gap.xl)) + GAP + (readOnly ? 0 : sizes["control-md"] + GAP) + PAD;
+      const minH = Math.max(bottom, HEAD + (a.objects.length ? 0 : gap.xl)) + GAP + PAD;
       const box = L[a.id];
       const pos = box ?? { x: cursor, y: MARGIN };
       const w = Math.max(right, box?.w ?? 0);
@@ -1203,19 +1202,19 @@ export function Canvas(p: Props) {
               </span>
               {a.objects.length === 0 && <div className="area-empty" style={{ left: PAD, top: HEAD }}>No objects here yet.</div>}
               {!readOnly && (
-                <button
-                  className="dashed-btn add-object area-add-btn"
-                  data-route-box={`add:${a.id}`}
-                  data-hit
-                  style={{ left: PAD, bottom: PAD, width: Math.min(w - 2 * PAD, CARD_W) }}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => (e.stopPropagation(), p.addObject(a.id, at(e)))}
-                >
-                  <Icon name="plus" size="xs" />
-                  Add object
-                </button>
+                <span
+                  className="resize-handle"
+                  data-drag={`resize|${a.id}`}
+                  title="Drag to resize this area · double-click to fit it to its objects"
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    // Snap to the objects inside (as "Fit to contents" does): drop the stored size, keep the place.
+                    const box = design.layout?.[a.id];
+                    if (!a.objects.length || !(box?.w || box?.h)) return;
+                    p.onLayout({ ...autoPins(), [a.id]: store(f) });
+                  }}
+                />
               )}
-              {!readOnly && <span className="resize-handle" data-drag={`resize|${a.id}`} title="Drag to resize this area" />}
             </div>
           );
         })}

@@ -1,5 +1,6 @@
-import { pointInShape, shapeBounds, translatePoint } from "./geometry";
+import { normaliseRect, pointInShape, shapeBounds, shapeVertices, translatePoint } from "./geometry";
 import type { Annotation, Area, AreaKind, DeviceObject, Fixture, MediaRef, Point, RoomDesign, Shape, SketchBackground } from "./model";
+import { coverageOf } from "./coverage";
 import { getObjectType } from "./objectTypes";
 import { nextName, nextRef } from "./ops";
 
@@ -49,6 +50,46 @@ export function areaAt(d: RoomDesign, p: Point): Area | undefined {
   return best?.area;
 }
 
+/** Where an object sits on the sketch: in an area or loose in the room ("Room (no area)"); racked objects have no spot. */
+export function objectPosition(o: DeviceObject): Point | undefined {
+  return o.placement.kind === "area" || o.placement.kind === "room" ? o.placement.position : undefined;
+}
+
+/** Objects placed in the room but in no area (or in an area that no longer exists), listed as "Room (no area)". */
+export function looseObjects(d: RoomDesign): DeviceObject[] {
+  const ids = new Set(d.areas.map((a) => a.id));
+  return d.objects.filter((o) => o.placement.kind === "room" || (o.placement.kind === "area" && !ids.has(o.placement.areaId)));
+}
+
+/** Room left around objects when an area is fitted to them: a symbol's half-width (320 mm) plus clearance. */
+export const AREA_FIT_PAD_MM = 500;
+
+/**
+ * Snap a rectangle area's corner to the objects inside it (a double-tap on the
+ * corner handle): the two edges that meet at that corner move to hug the
+ * objects, `pad` mm out; the opposite corner stays put. Corners are 0..3 =
+ * top-left, top-right, bottom-right, bottom-left. Returns the design unchanged
+ * for an empty area, a shape that isn't an area's rectangle, or a snap that
+ * would turn the rectangle inside out.
+ */
+export function fitAreaCorner(d: RoomDesign, shapeId: string, corner: number, pad = AREA_FIT_PAD_MM): RoomDesign {
+  const shape = d.sketch.shapes.find((s) => s.id === shapeId);
+  const area = d.areas.find((a) => a.shapeId === shapeId);
+  if (!shape || shape.kind !== "rectangle" || !area || corner < 0 || corner > 3) return d;
+  const at = d.objects.flatMap((o) => (o.placement.kind === "area" && o.placement.areaId === area.id && o.placement.position ? [o.placement.position] : []));
+  if (!at.length) return d;
+  const xs = at.map((p) => p.x);
+  const ys = at.map((p) => p.y);
+  const opposite = shapeVertices(shape)[(corner + 2) % 4]!;
+  const left = corner === 0 || corner === 3;
+  const top = corner === 0 || corner === 1;
+  const x = left ? Math.min(...xs) - pad : Math.max(...xs) + pad;
+  const y = top ? Math.min(...ys) - pad : Math.max(...ys) + pad;
+  if ((left ? x >= opposite.x : x <= opposite.x) || (top ? y >= opposite.y : y <= opposite.y)) return d;
+  return { ...d, sketch: { ...d.sketch, shapes: d.sketch.shapes.map((s) => (s.id === shapeId ? { ...s, points: normaliseRect(opposite, { x, y }) } : s)) } };
+}
+
+/** Place an object where it was tapped: in the area under it, or loose in the room when there is none. */
 export function placeObject(
   d: RoomDesign,
   objectType: string,
@@ -56,14 +97,13 @@ export function placeObject(
   newId: NewId,
 ): { design: RoomDesign; object: DeviceObject } | { error: string } {
   const area = areaAt(d, position);
-  if (!area) return { error: "Tap inside an area to place the object" };
   const type = getObjectType(objectType);
   const object: DeviceObject = {
     id: newId(),
     ref: nextRef(d, type?.refPrefix ?? "OB"),
     name: defaultObjectName(d, objectType),
     objectType,
-    placement: { kind: "area", areaId: area.id, position },
+    placement: area ? { kind: "area", areaId: area.id, position } : { kind: "room", position },
     mount: type?.defaultMount,
     notes: "",
     media: [],
@@ -73,21 +113,21 @@ export function placeObject(
   return { design: { ...d, objects: [...d.objects, object] }, object };
 }
 
-/** Move an object; it joins whichever area it is dropped in (or stays put if none). */
+/** Move an object; it joins whichever area it is dropped in, or sits loose in the room outside every area. */
 export function moveObject(d: RoomDesign, objectId: string, position: Point): RoomDesign {
   const area = areaAt(d, position);
   return {
     ...d,
     objects: d.objects.map((o) => {
-      if (o.id !== objectId || o.placement.kind !== "area") return o;
-      return { ...o, placement: { kind: "area", areaId: area?.id ?? o.placement.areaId, position } };
+      if (o.id !== objectId || o.placement.kind === "rack") return o;
+      return { ...o, placement: area ? { kind: "area", areaId: area.id, position } : { kind: "room", position } };
     }),
   };
 }
 
 export function duplicateObject(d: RoomDesign, objectId: string, newId: NewId, offset = 400): RoomDesign {
   const src = d.objects.find((o) => o.id === objectId);
-  if (!src || src.placement.kind !== "area") return d;
+  if (!src || src.placement.kind === "rack") return d;
   const type = getObjectType(src.objectType);
   const pos = src.placement.position ? translatePoint(src.placement.position, offset, 0) : undefined;
   const copy: DeviceObject = {
@@ -148,6 +188,65 @@ export function moveShape(d: RoomDesign, shapeId: string, dx: number, dy: number
   };
 }
 
+/** A turn shown with its direction: "+25°", "−12.5°", "0°". */
+export function formatTurn(deg: number): string {
+  const n = normaliseDeg(deg);
+  const signed = n > 180 ? n - 360 : n;
+  if (!signed) return "0°";
+  const abs = Math.abs(signed);
+  return `${signed > 0 ? "+" : "−"}${Number.isInteger(abs) ? abs : abs.toFixed(1)}°`;
+}
+
+/** The point a shape turns about: a circle's centre, else the middle of its bounds. */
+export function shapePivot(s: Shape): Point {
+  if (s.kind === "circle") return s.points[0]!;
+  const b = shapeBounds(s);
+  return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+}
+
+function turnPoint(p: Point, c: Point, deg: number): Point {
+  const a = (deg * Math.PI) / 180;
+  const dx = p.x - c.x;
+  const dy = p.y - c.y;
+  // Clockwise on screen (y down), the same sense as an object's rotationDeg.
+  return { x: c.x + dx * Math.cos(a) - dy * Math.sin(a), y: c.y + dx * Math.sin(a) + dy * Math.cos(a) };
+}
+
+/**
+ * Turn a shape by `deltaDeg` (clockwise) about its middle. A rectangle becomes
+ * a closed four-point polygon, since a rectangle is kept as two corners. Like
+ * moving an area, what is in it turns with it: its objects (which also face
+ * round by the same amount), and the doors, windows and notes inside.
+ */
+export function rotateShape(d: RoomDesign, shapeId: string, deltaDeg: number): RoomDesign {
+  const shape = d.sketch.shapes.find((s) => s.id === shapeId);
+  if (!shape || !normaliseDeg(deltaDeg)) return d;
+  const c = shapePivot(shape);
+  const area = areaForShape(d, shapeId);
+  const inside = (p: Point) => pointInShape(p, shape);
+  const turned: Shape =
+    shape.kind === "rectangle"
+      ? { ...shape, kind: "polygon", closed: true, points: shapeVertices(shape).map((p) => turnPoint(p, c, deltaDeg)) }
+      : { ...shape, points: shape.points.map((p) => turnPoint(p, c, deltaDeg)) };
+  let next: RoomDesign = {
+    ...d,
+    sketch: {
+      ...d.sketch,
+      shapes: d.sketch.shapes.map((s) => (s.id === shapeId ? turned : s)),
+      fixtures: d.sketch.fixtures.map((f) => (inside(f.position) ? { ...f, position: turnPoint(f.position, c, deltaDeg), rotationDeg: normaliseDeg(f.rotationDeg + deltaDeg) } : f)),
+      annotations: d.sketch.annotations.map((a) => (inside(a.position) ? { ...a, position: turnPoint(a.position, c, deltaDeg) } : a)),
+    },
+    objects: d.objects.map((o) =>
+      o.placement.kind === "area" && o.placement.areaId === area?.id && o.placement.position
+        ? { ...o, placement: { ...o.placement, position: turnPoint(o.placement.position, c, deltaDeg) } }
+        : o,
+    ),
+  };
+  for (const o of next.objects)
+    if (o.placement.kind === "area" && o.placement.areaId === area?.id && o.placement.position) next = setObjectRotation(next, o.id, (o.rotationDeg ?? 0) + deltaDeg);
+  return next;
+}
+
 export function setEdgeLength(d: RoomDesign, shapeId: string, edgeIndex: number, mm: number | null): RoomDesign {
   return {
     ...d,
@@ -184,6 +283,59 @@ export function addFixture(d: RoomDesign, fixture: Fixture): RoomDesign {
 
 export function moveFixture(d: RoomDesign, id: string, position: Point): RoomDesign {
   return { ...d, sketch: { ...d.sketch, fixtures: d.sketch.fixtures.map((f) => (f.id === id ? { ...f, position } : f)) } };
+}
+
+/** Rotating an object snaps to steps of this many degrees. */
+export const ROTATION_STEP_DEG = 22.5;
+/** Angles that pull harder than the step, so right angles and diagonals stay easy to reach. */
+export const ROTATION_SNAP_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+/** How close (degrees) a free angle has to come to one of ROTATION_SNAP_ANGLES to land on it. */
+export const ROTATION_SNAP_PULL_DEG = 5;
+
+/** An angle in [0, 360), rounded to a tenth of a degree. */
+export function normaliseDeg(deg: number): number {
+  const n = ((deg % 360) + 360) % 360;
+  return Math.round(n * 10) / 10 % 360;
+}
+
+/** A free rotation snapped: to the nearest right angle or diagonal when close, otherwise to the nearest step. */
+export function snapRotation(deg: number, step = ROTATION_STEP_DEG): number {
+  const n = normaliseDeg(deg);
+  for (const a of [...ROTATION_SNAP_ANGLES, 360]) if (Math.abs(n - a) <= ROTATION_SNAP_PULL_DEG) return a % 360;
+  // Steps are counted both ways from 0 (360 isn't a whole number of 12.5° steps), so -12.5° is 347.5°.
+  const signed = n > 180 ? n - 360 : n;
+  return normaliseDeg(Math.round(signed / step) * step);
+}
+
+/** "45°", "12.5°": how a rotation reads on screen. */
+export function formatRotation(deg: number): string {
+  const n = normaliseDeg(deg);
+  return `${Number.isInteger(n) ? n : n.toFixed(1)}°`;
+}
+
+/**
+ * Turn an object to face `deg` (clockwise from up). A speaker's or camera's
+ * coverage turns with it, so the cone keeps pointing out of its front.
+ */
+export function setObjectRotation(d: RoomDesign, id: string, deg: number): RoomDesign {
+  const to = normaliseDeg(deg);
+  return {
+    ...d,
+    objects: d.objects.map((o) => {
+      if (o.id !== id) return o;
+      const delta = to - (o.rotationDeg ?? 0);
+      const next: DeviceObject = { ...o, rotationDeg: to || undefined };
+      const cov = coverageOf(o);
+      if (cov && cov.shape === "cone" && delta) next.coverage = { ...o.coverage, directionDeg: normaliseDeg(cov.directionDeg + delta) };
+      return next;
+    }),
+  };
+}
+
+/** Turn an object by a fixed amount, e.g. the 90° button. */
+export function rotateObject(d: RoomDesign, id: string, deltaDeg = 90): RoomDesign {
+  const o = d.objects.find((x) => x.id === id);
+  return o ? setObjectRotation(d, id, (o.rotationDeg ?? 0) + deltaDeg) : d;
 }
 
 export function rotateFixture(d: RoomDesign, id: string, deltaDeg = 90): RoomDesign {
@@ -340,7 +492,7 @@ export function calibrateBackground(d: RoomDesign, a: Point, b: Point, realMm: n
 
 /** Whether anything is drawn that a new scale could move. */
 export function sketchHasContent(d: RoomDesign): boolean {
-  return d.sketch.shapes.length + d.sketch.fixtures.length + d.sketch.annotations.length > 0 || d.objects.some((o) => o.placement.kind === "area");
+  return d.sketch.shapes.length + d.sketch.fixtures.length + d.sketch.annotations.length > 0 || d.objects.some((o) => !!objectPosition(o));
 }
 
 /**
@@ -357,4 +509,20 @@ export function keepNewerSketchFields(saved: RoomDesign, incoming: RoomDesign): 
   if (kept.size && out.objects.some((o) => o.coverage === undefined && kept.has(o.id)))
     out = { ...out, objects: out.objects.map((o) => (o.coverage === undefined && kept.has(o.id) ? { ...o, coverage: kept.get(o.id) } : o)) };
   return out;
+}
+
+/** A project's initials for sketch names: the first letter of each word, "Frankfurt HQ Refit" → "FHR". */
+export function projectInitials(name: string): string {
+  const letters = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => w[0]!.toUpperCase());
+  return letters.slice(0, 4).join("") || "P";
+}
+
+/** The next free default sketch name in a project: "FHR Sketch 01", "FHR Sketch 02", … */
+export function nextSketchName(projectName: string, taken: string[]): string {
+  const initials = projectInitials(projectName);
+  const used = new Set(taken.map((n) => n.toLowerCase()));
+  for (let n = taken.length + 1; ; n++) {
+    const name = `${initials} Sketch ${String(n).padStart(2, "0")}`;
+    if (!used.has(name.toLowerCase())) return name;
+  }
 }

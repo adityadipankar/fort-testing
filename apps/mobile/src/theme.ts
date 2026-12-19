@@ -4,6 +4,7 @@ import {
   type Ref,
   fontWeight,
   mobileTextStyle,
+  motion as motionRamp,
   mobileTracking,
   opacity as opacityRamp,
   overlay,
@@ -46,8 +47,16 @@ const refs = {
   hatch: ["info.150", "info.950"],
   danger: ["error.550", "error.350"],
   dangerSoft: ["warning.100", "error.950"],
-  sketchIcon: ["violet.450", "violet.350"],
+  /** File-type tiles, as on the web (KindTile): a sketch is warm paper with dark ink and a hairline border; a flowmap is solid blue. */
+  sketchTile: ["warning.100", "warning.100"],
+  onSketchTile: ["neutral.900", "neutral.900"],
+  flowTile: ["info.600", "info.600"],
+  /** Project tile (web .tile.kind-project = bg-stage-project) and the light icon on stage tiles (icon-on-stage). */
+  projectTile: ["warning.600", "warning.600"],
+  onStageTile: ["neutral.50", "neutral.50"],
   flowIcon: ["info.600", "info.400"],
+  /** A set star, as on the web (.star-btn.on = border-selected): the selection green. */
+  starOn: ["primary.700", "primary.500"],
   warning: ["warning.700", "warning.450"],
   /** Dark chips and hints that float over the canvas. */
   dark: ["neutral.900", "neutral.750"],
@@ -125,6 +134,10 @@ export const line = Object.fromEntries(Object.entries(mobileTextStyle).map(([k, 
 export const weight = Object.fromEntries(Object.entries(fontWeight).map(([k, v]) => [k, String(v)])) as { [K in keyof typeof fontWeight]: `${(typeof fontWeight)[K]}` };
 export const tracking = mobileTracking;
 export const opacity = opacityRamp;
+/** Motion durations in ms (the tokens' "150ms", "4s" as numbers, for Animated). */
+export const motion = Object.fromEntries(
+  Object.entries(motionRamp).map(([k, v]) => [k, v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000]),
+) as { [K in keyof typeof motionRamp]: number };
 
 export const shadow = Platform.select({
   web: { boxShadow: elevation[1] } as object,

@@ -162,3 +162,35 @@ describe("store login", () => {
     expect(store.getState().auth).toBeNull();
   });
 });
+
+describe("store dashboard (Surveys tab)", () => {
+  it("keeps opens and stars, lists sketches to continue, and caches them offline", async () => {
+    const kv = signedInKv();
+    const store = createStore(kv, { apiUrl: url, userName: "Asha" });
+    await store.load();
+    await store.sync();
+    expect(store.getState().shared).toEqual([]);
+
+    store.opened("survey", "rm_cr402");
+    expect(store.getState().files.recent[0]).toMatchObject({ kind: "survey", id: "rm_cr402", projectName: "Frankfurt HQ Refit" });
+    expect(store.continueList().map((r) => r.meta.id)).toEqual(["rm_cr402"]);
+
+    await store.star("survey", "rm_cr402", true);
+    expect(store.getState().files.favorites.map((f) => f.id)).toEqual(["rm_cr402"]);
+    // The server agrees after a sync.
+    await new Promise((r) => setTimeout(r, 50));
+    await store.sync();
+    expect(store.getState().files.favorites.map((f) => f.id)).toEqual(["rm_cr402"]);
+    expect(store.getState().files.recent.some((f) => f.id === "rm_cr402")).toBe(true);
+
+    // A new room with unsynced changes comes first in Continue.
+    const offline = createStore(kv, { apiUrl: "http://127.0.0.1:1", userName: "Asha" });
+    await offline.load();
+    expect(offline.getState().files.favorites.map((f) => f.id)).toEqual(["rm_cr402"]);
+    const roomId = newId();
+    offline.createRoom("prj_frankfurt_hq", roomId, "Lobby");
+    expect(offline.continueList().map((r) => r.meta.id)).toEqual([roomId, "rm_cr402"]);
+    await expect(offline.star("survey", roomId, true)).rejects.toThrow();
+    expect(offline.getState().files.favorites.map((f) => f.id)).toEqual(["rm_cr402"]);
+  });
+});

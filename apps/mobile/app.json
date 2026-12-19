@@ -9,14 +9,14 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.signalmapping.sitesurvey",
-      "buildNumber": "4",
+      "buildNumber": "6",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#2457D6",
+        "backgroundColor": "#0a7f58",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -39,13 +39,13 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 96,
+          "image": "./assets/splash-blank.png",
+          "imageWidth": 144,
           "resizeMode": "contain",
-          "backgroundColor": "#EEF1EF",
+          "backgroundColor": "#0a7f58",
           "dark": {
-            "image": "./assets/splash-icon.png",
-            "backgroundColor": "#111815"
+            "image": "./assets/splash-blank.png",
+            "backgroundColor": "#0a7f58"
           }
         }
       ],

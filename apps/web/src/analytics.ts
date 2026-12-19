@@ -28,7 +28,7 @@ export function screenName(path: string): string {
     "/projects": "Projects",
     "/favorites": "Favorites",
     "/search": "Search",
-    "/trash": "Trash",
+    "/trash": "Recently Deleted",
     "/shared": "Shared with me",
     "/team": "Team",
     "/billing": "Plan and billing",

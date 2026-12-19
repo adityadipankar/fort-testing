@@ -17,6 +17,7 @@ import {
   duplicateObject,
   fitViewport,
   placeObject,
+  sketchHasContent,
   productLookup,
   shapeBounds,
   type Point,
@@ -301,7 +302,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
 
   const room = ed.room;
   const submitted = room.surveyStatus === "submitted";
-  const empty = design.sketch.shapes.length === 0 && tool !== "draw";
+  const empty = !sketchHasContent(design) && tool !== "draw";
   const hint =
     tool === "scale"
       ? scalePoints.length < 2
@@ -379,7 +380,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
                 <Icon name="sketch" size="lg" />
               </div>
               <div className="text-h4">Start your sketch</div>
-              <div className="muted">Draw an area for a wall, floor or ceiling, then drop objects and markers onto it. Or start from a floor plan.</div>
+              <div className="muted">Draw an area for a wall, floor or ceiling, or drop objects and markers straight onto the room. Or start from a floor plan.</div>
               {!ed.viewOnly && (
                 <button className="btn sketch-empty-btn" disabled={importing} onClick={() => planInput.current?.click()}>
                   <Icon name="plan" /> {importing ? "Importing…" : "Import floor plan"}

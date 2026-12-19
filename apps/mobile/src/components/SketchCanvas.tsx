@@ -1,36 +1,15 @@
-import {
-  angleAt,
-  areaKindLabel,
-  distance,
-  edgeLength,
-  formatMetres,
-  getObjectType,
-  isClosedShape,
-  nearShapeOutline,
-  normaliseRect,
-  pointInShape,
-  pointOnFixture,
-  shapeBounds,
-  shapeEdges,
-  shapeVertices,
-  snapOrthogonal,
-  toScreen,
-  toWorld,
-  zoomAt,
-  type Point,
-  type RoomDesign,
-  type Shape,
-  type ShapeKind,
-  type Viewport,
-} from "@signal/core";
+import { angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
-import { moveFixture, moveObject, moveShape } from "../lib/surveyOps";
-import { colors, mono } from "../theme";
+import { fitAreaCorner, formatRotation, formatTurn, moveFixture, moveObject, moveShape, rotateShape, setObjectRotation, shapePivot, snapRotation } from "../lib/surveyOps";
+import { colors, mono, opacity, space } from "../theme";
 
 export type Selection = { kind: "object" | "shape" | "fixture" | "annotation"; id: string } | null;
 export type Tool = "select" | "draw" | "place";
+
+/** Two taps on the same handle within this long make a double-tap. */
+const DOUBLE_TAP_MS = 350;
 
 export interface SketchCanvasProps {
   design: RoomDesign;
@@ -49,6 +28,10 @@ export interface SketchCanvasProps {
   /** A measurement chip of the selected shape was tapped. */
   onEdgeTap: (shapeId: string, edgeIndex: number) => void;
   newId: () => string;
+  /** The angle label beside a selected object's or area's rotate handle was tapped. */
+  onAngleTap?: (s: NonNullable<Selection>) => void;
+  /** True while an object is being turned or dragged or a shape reshaped, so the screen can hide its menus. */
+  onBusy?: (busy: boolean) => void;
 }
 
 const TAP_SLOP = 6;
@@ -65,7 +48,7 @@ export function objectRadiusPx(scale: number): number {
 }
 
 interface Gesture {
-  mode: "none" | "pan" | "pinch" | "drag-item" | "drag-vertex" | "draw" | "polygon";
+  mode: "none" | "pan" | "pinch" | "drag-item" | "drag-vertex" | "draw" | "polygon" | "rotate";
   start: Point; // screen
   last: Point; // screen
   moved: boolean;
@@ -74,7 +57,79 @@ interface Gesture {
   pinchStartMid?: Point;
   item?: Selection;
   vertex?: { shapeId: string; index: number };
+  /** Turning an area: the plan as it was and the point it turns about. */
+  turn?: { from: RoomDesign; pivot: Point; reach: number };
+  /** A touch that began on the angle label: a tap on it edits the angle. */
+  angleTap?: NonNullable<Selection>;
 }
+
+/** The angle label beside a rotate handle: fixed size on screen at every zoom. */
+function anglePill(handle: Point, label: string) {
+  const w = label.length * 7 + 12;
+  return { x: handle.x + ROTATE_HANDLE_R + 6, y: handle.y - 11, w, h: 22 };
+}
+
+/** An area's rotate handle sits straight below its middle, under its bottom edge, clear of its menu above. */
+const SHAPE_HANDLE_DEG = 180;
+function shapeHandle(shape: Shape, view: Viewport): { pivot: Point; reach: number } {
+  const pivot = toScreen(shapePivot(shape), view);
+  const bottom = toScreen({ x: 0, y: shapeBounds(shape).maxY }, view).y;
+  return { pivot, reach: Math.max(bottom - pivot.y, 0) + ROTATE_HANDLE_GAP * 2 };
+}
+
+/** A point `reach` from `c` at `deg` clockwise from up. */
+function polar(c: Point, reach: number, deg: number): Point {
+  const a = (deg * Math.PI) / 180;
+  return { x: c.x + reach * Math.sin(a), y: c.y - reach * Math.cos(a) };
+}
+
+/** The rotate handle sits this far out from the selection ring, on the side the object faces. */
+const ROTATE_HANDLE_GAP = 22;
+const ROTATE_HANDLE_R = 14;
+/** How much room above a selection its rotate handle takes, for menus placed over it. */
+export const ROTATE_HANDLE_CLEARANCE = ROTATE_HANDLE_GAP + ROTATE_HANDLE_R * 2 + space[3];
+/** The object shadow: many very faint layers spreading out to space[4], so its edge fades softly. */
+const SHADOW_LAYERS = [space[1], space[2], space[2] + space[1], space[3], space[3] + space[1], space[4]] as const;
+const SHADOW_OPACITY = opacity.faint / 15;
+
+/** Snap ticks. Loaded lazily so a build without the haptics module still runs (it just doesn't tick). */
+type HapticsModule = typeof import("expo-haptics");
+let haptics: HapticsModule | null | undefined;
+function tick(strong: boolean) {
+  if (haptics === undefined) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      haptics = require("expo-haptics") as HapticsModule;
+    } catch {
+      haptics = null;
+    }
+  }
+  try {
+    if (strong) void haptics?.impactAsync(haptics.ImpactFeedbackStyle.Light);
+    else void haptics?.selectionAsync();
+  } catch {
+    haptics = null;
+  }
+}
+
+/** Where a selected object's rotate handle is, on screen. */
+function rotateHandleAt(c: Point, scale: number, deg: number): Point {
+  const r = objectRadiusPx(scale);
+  const reach = r + Math.max(4, 7 * (r / 12)) + ROTATE_HANDLE_GAP;
+  const a = (deg * Math.PI) / 180;
+  return { x: c.x + reach * Math.sin(a), y: c.y - reach * Math.cos(a) };
+}
+
+/** Clockwise-from-up angle from a centre to a point, in degrees. */
+function bearing(c: Point, pt: Point): number {
+  return (Math.atan2(pt.x - c.x, -(pt.y - c.y)) * 180) / Math.PI;
+}
+
+/** A shape being drawn; a polygon also carries the alignment guides its next point is on. */
+type Draft = { kind: ShapeKind; points: Point[]; cursor?: Point; guides?: SnapGuide[] };
+
+/** How close (screen px) the next polygon point has to come to a line to snap onto it. */
+const GUIDE_SNAP_PX = 12;
 
 function edgeMid(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -86,8 +141,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
   const viewRef = useRef<ComponentRef<typeof View>>(null);
   const g = useRef<Gesture | null>(null);
   const [live, setLive] = useState<RoomDesign | null>(null);
-  const [draft, setDraft] = useState<{ kind: ShapeKind; points: Point[]; cursor?: Point } | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [liveViewport, setLiveViewport] = useState<Viewport | null>(null);
+  /** The object being turned by its handle, and the angle it is at, for the readout and the axis. */
+  /** Alignment guides for a corner being dragged. */
+  const [guides, setGuides] = useState<SnapGuide[]>([]);
+  const [rotating, setRotating] = useState<{ id: string; deg: number; pivot?: Point; reach?: number } | null>(null);
 
   const shown = live ?? design;
   const vp = liveViewport ?? v;
@@ -99,6 +158,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
     state.current = { shown, vp, draft };
   });
 
+  const props0 = () => latest.current;
   const local = (e: GestureResponderEvent, i = 0): Point => {
     const t = e.nativeEvent.touches[i] ?? e.nativeEvent;
     return { x: t.pageX - origin.current.x, y: t.pageY - origin.current.y };
@@ -110,7 +170,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
     const near = (w: Point, r = HIT) => distance(toScreen(w, view), pt) <= r;
     const objectHit = Math.max(HIT, objectRadiusPx(view.scale) + 6);
     for (const o of [...d.objects].reverse())
-      if (o.placement.kind === "area" && o.placement.position && near(o.placement.position, objectHit)) return { kind: "object", id: o.id };
+      if (objectPosition(o) && near(objectPosition(o)!, objectHit)) return { kind: "object", id: o.id };
     // The whole door (leaf and swing) or window is clickable, not just its anchor point.
     for (const f of d.sketch.fixtures)
       if (near(f.position) || pointOnFixture(pt, toScreen(f.position, view), f.rotationDeg, f.kind, Math.max(14, (f.widthMm ?? 900) * view.scale), 14))
@@ -133,6 +193,70 @@ export function SketchCanvas(p: SketchCanvasProps) {
     return sel?.kind === "shape" ? state.current.shown.sketch.shapes.find((s) => s.id === sel.id) : undefined;
   };
 
+  /**
+   * Where the next polygon point goes: onto the horizontal or vertical line of
+   * a point already dropped (or of anything else on the sketch) when it comes
+   * close, else square to the last point when nearly so.
+   */
+  const snapPolygonPoint = (w: Point, points: Point[]): { point: Point; guides: SnapGuide[] } => {
+    const { shown: d, vp: view } = state.current;
+    const targets = [...points.map((pt) => ({ x: pt.x, y: pt.y, w: 0, h: 0 })), ...sketchSnapTargets(d, null)];
+    const snap = snapBox({ x: w.x, y: w.y, w: 0, h: 0 }, targets, GUIDE_SNAP_PX / view.scale);
+    if (snap.guides.length) return { point: { x: w.x + snap.dx, y: w.y + snap.dy }, guides: snap.guides };
+    const prev = points[points.length - 1];
+    if (!prev) return { point: w, guides: [] };
+    const o = snapOrthogonal(prev, w);
+    if (!o.snapped) return { point: w, guides: [] };
+    const horiz = o.point.y === prev.y;
+    const guide: SnapGuide = horiz
+      ? { axis: "y", at: prev.y, from: Math.min(prev.x, o.point.x), to: Math.max(prev.x, o.point.x) }
+      : { axis: "x", at: prev.x, from: Math.min(prev.y, o.point.y), to: Math.max(prev.y, o.point.y) };
+    return { point: o.point, guides: [guide] };
+  };
+
+  /** The selection whose angle label is under a screen point (with a little slop, it is small). */
+  const anglePillHit = (pt: Point): NonNullable<Selection> | undefined => {
+    const sel = latest.current.selection;
+    const view = state.current.vp;
+    let handle: Point | undefined;
+    let label = "";
+    if (sel?.kind === "shape") {
+      const shape = state.current.shown.sketch.shapes.find((x) => x.id === sel.id);
+      if (!shape) return;
+      const h = shapeHandle(shape, view);
+      handle = polar(h.pivot, h.reach, SHAPE_HANDLE_DEG);
+      label = formatTurn(0);
+    } else if (sel?.kind === "object") {
+      const o = state.current.shown.objects.find((x) => x.id === sel.id);
+      const at = o && !o.locked && objectPosition(o);
+      if (!at) return;
+      handle = rotateHandleAt(toScreen(at, view), view.scale, o.rotationDeg ?? 0);
+      label = formatRotation(o.rotationDeg ?? 0);
+    }
+    if (!handle || !sel) return;
+    const r = anglePill(handle, label);
+    const slop = space[3];
+    return pt.x >= r.x - slop && pt.x <= r.x + r.w + slop && pt.y >= r.y - slop && pt.y <= r.y + r.h + slop ? sel : undefined;
+  };
+
+  /** The selected, unlocked object whose rotate handle is under a screen point. */
+  const rotateHandleHit = (pt: Point): string | undefined => {
+    const sel = latest.current.selection;
+    if (sel?.kind === "shape") {
+      const shape = state.current.shown.sketch.shapes.find((x) => x.id === sel.id);
+      if (!shape) return;
+      const h = shapeHandle(shape, state.current.vp);
+      return distance(polar(h.pivot, h.reach, SHAPE_HANDLE_DEG), pt) <= HIT ? shape.id : undefined;
+    }
+    if (sel?.kind !== "object") return;
+    const o = state.current.shown.objects.find((x) => x.id === sel.id);
+    const at = o && !o.locked && objectPosition(o);
+    if (!at) return;
+    const view = state.current.vp;
+    const h = rotateHandleAt(toScreen(at, view), view.scale, o.rotationDeg ?? 0);
+    return distance(h, pt) <= HIT ? o.id : undefined;
+  };
+
   const vertexAt = (pt: Point): { shapeId: string; index: number } | undefined => {
     const s = selectedShape();
     if (!s) return;
@@ -145,7 +269,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
   const chipAt = (pt: Point): number | undefined => {
     const s = selectedShape();
     if (!s) return;
-    const i = shapeEdges(s).findIndex(([a, b]) => distance(chipPos(a, b, state.current.vp), pt) <= 18);
+    const i = shapeEdges(s).findIndex(([a, b], k) => distance(chipPos(a, b, state.current.vp, edgeChipText(s, k), s), pt) <= 18);
     return i >= 0 ? i : undefined;
   };
 
@@ -179,7 +303,26 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const pt = local(e);
           const props = latest.current;
           const base: Gesture = { mode: "none", start: pt, last: pt, moved: false, startViewport: state.current.vp };
-          if (props.tool === "select") {
+          const pill = props.tool === "select" ? anglePillHit(pt) : undefined;
+          const turning = props.tool === "select" && !pill ? rotateHandleHit(pt) : undefined;
+          if (pill) {
+            base.mode = "none";
+            base.angleTap = pill;
+          } else if (turning && props.selection?.kind === "shape") {
+            const shape = state.current.shown.sketch.shapes.find((x) => x.id === turning)!;
+            const h = shapeHandle(shape, state.current.vp);
+            base.mode = "rotate";
+            base.item = { kind: "shape", id: turning };
+            base.turn = { from: props.design, pivot: shapePivot(shape), reach: h.reach };
+            setRotating({ id: turning, deg: 0, pivot: shapePivot(shape), reach: h.reach });
+            props.onBusy?.(true);
+          } else if (turning) {
+            base.mode = "rotate";
+            base.item = { kind: "object", id: turning };
+            const o = state.current.shown.objects.find((x) => x.id === turning);
+            setRotating({ id: turning, deg: o?.rotationDeg ?? 0 });
+            props.onBusy?.(true);
+          } else if (props.tool === "select") {
             const vx = vertexAt(pt);
             if (vx) {
               base.mode = "drag-vertex";
@@ -233,6 +376,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
           }
           const pt = local(e);
           if (!cur.moved && distance(pt, cur.start) < TAP_SLOP) return;
+          if (!cur.moved && (cur.mode === "drag-item" || cur.mode === "drag-vertex")) props0().onBusy?.(true);
           cur.moved = true;
           cur.last = pt;
           const view = state.current.vp;
@@ -248,8 +392,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
               const d = props.design;
               if (it.kind === "object") {
                 const o = d.objects.find((x) => x.id === it.id);
-                if (o?.placement.kind === "area" && o.placement.position)
-                  setLive(moveObject(d, it.id, { x: o.placement.position.x + dx, y: o.placement.position.y + dy }));
+                const at = o && objectPosition(o);
+                if (at)
+                  setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
               } else if (it.kind === "fixture") {
                 const f = d.sketch.fixtures.find((x) => x.id === it.id)!;
                 setLive(moveFixture(d, it.id, { x: f.position.x + dx, y: f.position.y + dy }));
@@ -264,19 +409,52 @@ export function SketchCanvas(p: SketchCanvasProps) {
               }
               break;
             }
-            case "drag-vertex":
-              setLive(applyVertex(props.design, cur.vertex!, toWorld(pt, view)));
+            case "rotate": {
+              const id = cur.item!.id;
+              if (cur.turn) {
+                const deg = snapRotation(bearing(toScreen(cur.turn.pivot, view), pt) - SHAPE_HANDLE_DEG);
+                if (deg !== rotatingRef.current?.deg) {
+                  tick(deg % 45 === 0);
+                  setRotating({ id, deg, pivot: cur.turn.pivot, reach: cur.turn.reach });
+                  setLive(rotateShape(cur.turn.from, id, deg));
+                }
+                break;
+              }
+              const o = props.design.objects.find((x) => x.id === id);
+              const at = o && objectPosition(o);
+              if (!at) break;
+              const deg = snapRotation(bearing(toScreen(at, view), pt));
+              if (deg !== rotatingRef.current?.deg) {
+                // A firmer tick on right angles and diagonals, a light one on each step.
+                tick(deg % 45 === 0);
+                setRotating({ id, deg });
+                setLive(setObjectRotation(props.design, id, deg));
+              }
               break;
+            }
+            case "drag-vertex": {
+              // A dragged corner lines up with the other corners and with what else is on the sketch.
+              const w = toWorld(pt, view);
+              const snap = snapBox({ x: w.x, y: w.y, w: 0, h: 0 }, sketchSnapTargets(props.design, null, cur.vertex), GUIDE_SNAP_PX / view.scale);
+              const key = snap.guides.map((gd) => `${gd.axis}${gd.at}`).join();
+              if (key && key !== guideKey.current) tick(false);
+              guideKey.current = key;
+              setGuides(snap.guides);
+              setLive(applyVertex(props.design, cur.vertex!, { x: w.x + snap.dx, y: w.y + snap.dy }));
+              break;
+            }
             case "draw":
               setDraft((dr) => (dr ? { ...dr, points: [dr.points[0]!, toWorld(pt, view)] } : dr));
               break;
             case "polygon":
-              setDraft((dr) => {
-                const w = toWorld(pt, view);
-                const prev = dr?.points[dr.points.length - 1];
-                const cursor = prev ? snapOrthogonal(prev, w).point : w;
-                return { kind: "polygon", points: dr?.points ?? [], cursor };
-              });
+              {
+                const pts = draftRef.current?.points ?? [];
+                const snapped = snapPolygonPoint(toWorld(pt, view), pts);
+                const key = snapped.guides.map((gd) => `${gd.axis}${gd.at}`).join();
+                if (key && key !== guideKey.current) tick(false);
+                guideKey.current = key;
+                setDraft({ kind: "polygon", points: pts, cursor: snapped.point, guides: snapped.guides });
+              }
               break;
           }
         },
@@ -284,6 +462,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const cur = g.current;
           g.current = null;
           if (!cur) return;
+          if (cur.mode === "rotate" || ((cur.mode === "drag-item" || cur.mode === "drag-vertex") && cur.moved)) latest.current.onBusy?.(false);
           const props = latest.current;
           const view = state.current.vp;
           const pt = cur.moved ? cur.last : cur.start;
@@ -296,9 +475,31 @@ export function SketchCanvas(p: SketchCanvasProps) {
             }
             return;
           }
+          if (cur.angleTap) {
+            if (!cur.moved) props.onAngleTap?.(cur.angleTap);
+            return;
+          }
+          if (cur.mode === "rotate") {
+            if (liveRef.current) props.onChange(liveRef.current);
+            setLive(null);
+            setRotating(null);
+            return;
+          }
           if (cur.mode === "drag-item" || cur.mode === "drag-vertex") {
+            setGuides([]);
+            guideKey.current = "";
             if (cur.moved && liveRef.current) props.onChange(liveRef.current);
-            else if (cur.mode === "drag-item") {
+            else if (cur.mode === "drag-vertex" && cur.vertex) {
+              // A double-tap on a corner handle of a rectangle area snaps that corner to the objects inside.
+              const vx = cur.vertex;
+              const prev = lastVertexTap.current;
+              const now = e.nativeEvent.timestamp;
+              if (prev && prev.shapeId === vx.shapeId && prev.index === vx.index && now - prev.at < DOUBLE_TAP_MS) {
+                lastVertexTap.current = null;
+                const next = fitAreaCorner(props.design, vx.shapeId, vx.index);
+                if (next !== props.design) props.onChange(next);
+              } else lastVertexTap.current = { ...vx, at: now };
+            } else if (cur.mode === "drag-item") {
               // A tap: a measurement chip of the selected shape edits its length; otherwise select.
               const chip = chipAt(pt);
               const sel = props.selection;
@@ -327,8 +528,8 @@ export function SketchCanvas(p: SketchCanvasProps) {
               props.onShapeDrawn({ id: props.newId(), kind: "polygon", points: dr.points, closed: true, edgeLengthsMm: {} });
               return;
             }
-            const prev = dr.points[dr.points.length - 1];
-            const next = prev ? snapOrthogonal(prev, w).point : w;
+            const next = snapPolygonPoint(w, dr.points).point;
+            guideKey.current = "";
             setDraft({ kind: "polygon", points: [...dr.points, next] });
           }
         },
@@ -338,10 +539,15 @@ export function SketchCanvas(p: SketchCanvasProps) {
   );
 
   const liveRef = useRef(live);
+  const rotatingRef = useRef(rotating);
+
+  const lastVertexTap = useRef<{ shapeId: string; index: number; at: number } | null>(null);
   const draftRef = useRef(draft);
+  const guideKey = useRef("");
   const liveViewportRef = useRef(liveViewport);
   useLayoutEffect(() => {
     liveRef.current = live;
+    rotatingRef.current = rotating;
     draftRef.current = draft;
     liveViewportRef.current = liveViewport;
   });
@@ -430,8 +636,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
         })}
 
         {shown.objects.map((o) => {
-          if (o.placement.kind !== "area" || !o.placement.position) return null;
-          const c = toScreen(o.placement.position, vp);
+          const at = objectPosition(o);
+          if (!at) return null;
+          const c = toScreen(at, vp);
           const sel = selection?.kind === "object" && selection.id === o.id;
           const type = getObjectType(o.objectType);
           const prefix = type?.refPrefix ?? o.ref.split("-")[0] ?? "";
@@ -440,15 +647,53 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const r = objectRadiusPx(vp.scale);
           const k = r / 12; // drawn at 12 px radius, scaled with zoom
           const showText = r >= 7;
+          const deg = o.rotationDeg ?? 0;
+          const turning = rotating?.id === o.id;
+          const handle = sel && !o.locked ? rotateHandleAt(c, vp.scale, deg) : null;
+          const ring = r + Math.max(4, 7 * k);
           return (
             <G key={o.id}>
-              {sel && <Circle cx={c.x} cy={c.y} r={r + Math.max(4, 7 * k)} fill="none" stroke={colors.brand} strokeWidth={1.5} />}
-              {square ? (
-                <Rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} fill={colors.symbolFill} stroke={sel ? colors.brand : colors.text} strokeWidth={1} />
-              ) : (
-                <Circle cx={c.x} cy={c.y} r={r} fill={colors.symbolFill} stroke={sel ? colors.brand : colors.text} strokeWidth={1} />
+              {turning && (
+                // The axis it faces along, across the whole plan, so the angle reads against everything else.
+                <Line
+                  x1={c.x - 4000 * Math.sin((deg * Math.PI) / 180)}
+                  y1={c.y + 4000 * Math.cos((deg * Math.PI) / 180)}
+                  x2={c.x + 4000 * Math.sin((deg * Math.PI) / 180)}
+                  y2={c.y - 4000 * Math.cos((deg * Math.PI) / 180)}
+                  stroke={colors.brand}
+                  strokeOpacity={opacity.muted}
+                  strokeWidth={1}
+                  strokeDasharray={[6, 4]}
+                />
               )}
-              {wall && <Path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} stroke={colors.text} strokeWidth={1} />}
+              {sel && <Circle cx={c.x} cy={c.y} r={ring} fill="none" stroke={colors.brand} strokeWidth={1.5} />}
+              {/* A soft shadow under the symbol: the shadow token's offset, spread in a few faint layers. */}
+              <G transform={`translate(0 ${space[1] * k})${deg ? ` rotate(${deg} ${c.x} ${c.y})` : ""}`} pointerEvents="none">
+                {SHADOW_LAYERS.map((grow) =>
+                  square ? (
+                    <Rect key={grow} x={c.x - r - grow * k} y={c.y - r - grow * k} width={(r + grow * k) * 2} height={(r + grow * k) * 2} rx={grow * k} fill={colors.shadow} fillOpacity={SHADOW_OPACITY} />
+                  ) : (
+                    <Circle key={grow} cx={c.x} cy={c.y} r={r + grow * k} fill={colors.shadow} fillOpacity={SHADOW_OPACITY} />
+                  ),
+                )}
+              </G>
+              <G transform={deg ? `rotate(${deg} ${c.x} ${c.y})` : undefined}>
+                {square ? (
+                  <Rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={1} />
+                ) : (
+                  <Circle cx={c.x} cy={c.y} r={r} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={1} />
+                )}
+                {wall && <Path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} stroke={colors.text} strokeWidth={1} />}
+                {/* Which way it faces, once turned. */}
+                {!!deg && !wall && <Path d={`M${c.x - 3 * k},${c.y - r - 1} L${c.x},${c.y - r - 5 * k} L${c.x + 3 * k},${c.y - r - 1} Z`} fill={sel ? colors.brand : colors.text} />}
+              </G>
+              {handle && (
+                <G>
+                  <Line x1={c.x + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.x - c.x)} y1={c.y + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.y - c.y)} x2={handle.x} y2={handle.y} stroke={colors.brand} strokeWidth={1} />
+                  <RotateHandle at={handle} />
+                </G>
+              )}
+              {handle && <AnglePill at={handle} label={formatRotation(deg)} active={turning} />}
               {showText && (
                 <SvgText x={c.x} y={c.y + 3.5 * k} fontSize={9 * k} fontFamily={mono} textAnchor="middle" fill={colors.text}>
                   {prefix}
@@ -474,28 +719,74 @@ export function SketchCanvas(p: SketchCanvasProps) {
           );
         })}
 
+        {guides.length > 0 && <GuideLines guides={guides} v={vp} />}
         {selShape && <SelectionHandles shape={selShape} v={vp} />}
+        {selShape && (() => {
+          // The area's rotate handle, and while turning, its axis across the screen and how far it has turned.
+          const turningShape = rotating && rotating.id === selShape.id && rotating.pivot ? rotating : null;
+          const h = turningShape ? { pivot: toScreen(turningShape.pivot!, vp), reach: turningShape.reach! } : shapeHandle(selShape, vp);
+          const deg = turningShape?.deg ?? 0;
+          const at = polar(h.pivot, h.reach, deg + SHAPE_HANDLE_DEG);
+          const far = 4000;
+          const a = polar(h.pivot, far, deg);
+          const b = polar(h.pivot, -far, deg);
+          const label = formatTurn(deg);
+          return (
+            <G pointerEvents="none">
+              {turningShape && <Line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={colors.brand} strokeOpacity={opacity.muted} strokeWidth={1} strokeDasharray={[6, 4]} />}
+              <Line x1={polar(h.pivot, h.reach - ROTATE_HANDLE_GAP, deg + SHAPE_HANDLE_DEG).x} y1={polar(h.pivot, h.reach - ROTATE_HANDLE_GAP, deg + SHAPE_HANDLE_DEG).y} x2={at.x} y2={at.y} stroke={colors.brand} strokeWidth={1} />
+              <RotateHandle at={at} />
+              <AnglePill at={at} label={label} active={!!turningShape} />
+            </G>
+          );
+        })()}
         {selShape && <Measurements shape={selShape} v={vp} />}
+        {draft?.kind === "polygon" && <PolygonGuides draft={draft} v={vp} />}
         {draft && <DraftView draft={draft} v={vp} />}
       </Svg>
     </View>
   );
 }
 
-function chipPos(a: Point, b: Point, v: Viewport): Point {
+/**
+ * Where an edge's length label goes: off the middle of the edge, on the side
+ * outside the shape when it is closed, and far enough out that
+ * the whole label clears the line, whichever way the edge runs.
+ */
+function chipPos(a: Point, b: Point, v: Viewport, text = "", shape?: Shape): Point {
   const sa = toScreen(a, v);
   const sb = toScreen(b, v);
   const m = edgeMid(sa, sb);
-  // Nudge the chip off the line, away from the edge's left-hand normal.
   const len = Math.max(1, distance(sa, sb));
-  return { x: m.x + ((sb.y - sa.y) / len) * -14, y: m.y + ((sa.x - sb.x) / len) * -14 };
+  let nx = -(sb.y - sa.y) / len;
+  let ny = -(sa.x - sb.x) / len;
+  if (shape && isClosedShape(shape)) {
+    // Outward: a step off the edge's middle that lands inside the shape means the other side.
+    if (pointInShape(toWorld({ x: m.x + nx * space[2], y: m.y + ny * space[2] }, v), shape)) {
+      nx = -nx;
+      ny = -ny;
+    }
+  }
+  const off = Math.abs(nx) * (chipWidth(text) / 2) + Math.abs(ny) * (CHIP_H / 2) + space[3];
+  return { x: m.x + nx * off, y: m.y + ny * off };
+}
+
+/** Length labels are a fixed size on screen, so they read the same at every zoom. */
+const CHIP_H = 18;
+function chipWidth(text: string): number {
+  return text.length * 6.8 + 10;
+}
+
+function edgeChipText(shape: Shape, i: number): string {
+  const len = edgeLength(shape, i);
+  return `${formatMetres(len.mm)}${len.measured ? "" : "~"}`;
 }
 
 function ChipSvg({ at, text, live }: { at: Point; text: string; live?: boolean }) {
-  const w = text.length * 6.8 + 10;
+  const w = chipWidth(text);
   return (
     <G>
-      <Rect x={at.x - w / 2} y={at.y - 9} width={w} height={18} rx={4} fill={live ? colors.dark : colors.inkSoft} />
+      <Rect x={at.x - w / 2} y={at.y - CHIP_H / 2} width={w} height={CHIP_H} rx={4} fill={live ? colors.dark : colors.inkSoft} />
       <SvgText x={at.x} y={at.y + 4} fontSize={11} fontFamily={mono} textAnchor="middle" fill={live ? colors.onBrand : colors.ink}>
         {text}
       </SvgText>
@@ -536,14 +827,81 @@ function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
   return (
     <G>
       {shapeEdges(shape).map(([a, b], i) => {
-        const len = edgeLength(shape, i);
-        return <ChipSvg key={i} at={chipPos(a, b, v)} text={`${formatMetres(len.mm)}${len.measured ? "" : "~"}`} />;
+        const text = edgeChipText(shape, i);
+        return <ChipSvg key={i} at={chipPos(a, b, v, text, shape)} text={text} />;
       })}
     </G>
   );
 }
 
-function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cursor?: Point }; v: Viewport }) {
+/** The angle beside a rotate handle; dark while turning, light (and tappable to type an angle) otherwise. */
+function AnglePill({ at, label, active }: { at: Point; label: string; active: boolean }) {
+  const r = anglePill(at, label);
+  return (
+    <G pointerEvents="none">
+      <Rect x={r.x} y={r.y} width={r.w} height={r.h} rx={r.h / 2} fill={active ? colors.text : colors.surface} stroke={active ? colors.text : colors.border} strokeWidth={1} />
+      <SvgText x={r.x + r.w / 2} y={r.y + r.h / 2 + 4} fontSize={12} fontFamily={mono} textAnchor="middle" fill={active ? colors.surface : colors.text}>
+        {label}
+      </SvgText>
+    </G>
+  );
+}
+
+/** The handle held to rotate: a solid brand-green disc with a white turn arrow, ringed in the surface colour. */
+function RotateHandle({ at }: { at: Point }) {
+  return (
+    <G pointerEvents="none">
+      <Circle cx={at.x} cy={at.y + space[1]} r={ROTATE_HANDLE_R + 1} fill={colors.shadow} fillOpacity={opacity.faint} />
+      <Circle cx={at.x} cy={at.y} r={ROTATE_HANDLE_R} fill={colors.brand} stroke={colors.surface} strokeWidth={2} />
+      <Path
+        d={`M${at.x + 6},${at.y} a6,6 0 1 1 -1.8,-4.3 M${at.x + 4.6},${at.y - 7} v3.4 h-3.4`}
+        fill="none"
+        stroke={colors.onBrand}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </G>
+  );
+}
+
+/** Faint horizontal and vertical lines through every point dropped, and the ones the next point is on, stronger. */
+function PolygonGuides({ draft, v }: { draft: Draft; v: Viewport }) {
+  const far = 4000;
+  return (
+    <G pointerEvents="none">
+      {draft.points.map((w, i) => {
+        const s = toScreen(w, v);
+        return (
+          <G key={i}>
+            <Line x1={s.x - far} y1={s.y} x2={s.x + far} y2={s.y} stroke={colors.brand} strokeOpacity={opacity.faint * 2} strokeWidth={1} />
+            <Line x1={s.x} y1={s.y - far} x2={s.x} y2={s.y + far} stroke={colors.brand} strokeOpacity={opacity.faint * 2} strokeWidth={1} />
+          </G>
+        );
+      })}
+      <GuideLines guides={draft.guides ?? []} v={v} />
+    </G>
+  );
+}
+
+/** Alignment guides a point has snapped to, as dashed lines across the screen. */
+function GuideLines({ guides, v }: { guides: SnapGuide[]; v: Viewport }) {
+  const far = 4000;
+  return (
+    <G pointerEvents="none">
+      {guides.map((gd, i) => {
+        const a = toScreen(gd.axis === "x" ? { x: gd.at, y: 0 } : { x: 0, y: gd.at }, v);
+        return gd.axis === "x" ? (
+          <Line key={i} x1={a.x} y1={-far} x2={a.x} y2={far} stroke={colors.brand} strokeOpacity={opacity.soft} strokeWidth={1} strokeDasharray={[6, 4]} />
+        ) : (
+          <Line key={i} x1={-far} y1={a.y} x2={far} y2={a.y} stroke={colors.brand} strokeOpacity={opacity.soft} strokeWidth={1} strokeDasharray={[6, 4]} />
+        );
+      })}
+    </G>
+  );
+}
+
+function DraftView({ draft, v }: { draft: Draft; v: Viewport }) {
   const pts = draft.points;
   if (draft.kind === "polygon") {
     const all = draft.cursor ? [...pts, draft.cursor] : pts;

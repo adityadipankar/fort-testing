@@ -7,7 +7,8 @@
  * was built with, the app offers a refresh. It never reloads by itself, so
  * nothing someone is typing is lost.
  */
-export const VERSION_POLL_MS = 5 * 60_000;
+/** The file is a few bytes and never cached, so check every minute: people sit in one editor tab for hours. */
+export const VERSION_POLL_MS = 60_000;
 /** Focus checks closer together than this are skipped. */
 export const VERSION_FOCUS_MIN_MS = 60_000;
 
@@ -29,8 +30,8 @@ export function isNewVersion(running: string | undefined, deployed: string | nul
 }
 
 /**
- * Calls onUpdate(deployedVersion) once a newer build is live. Checks every
- * VERSION_POLL_MS and when the tab becomes visible again. Does nothing without
+ * Calls onUpdate(deployedVersion) once a newer build is live. Checks right
+ * away, then every VERSION_POLL_MS and when the tab becomes visible again. Does nothing without
  * a running version (local dev). Returns a stop function.
  */
 export function watchForUpdates(running: string | undefined, onUpdate: (version: string) => void, opts: { url?: string } = {}): () => void {
@@ -50,6 +51,8 @@ export function watchForUpdates(running: string | undefined, onUpdate: (version:
   }, VERSION_POLL_MS);
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("focus", onVisible);
+  // A tab opened from a page cached before a deploy is already out of date.
+  if (document.visibilityState === "visible") void check();
   return () => {
     stopped = true;
     clearInterval(timer);

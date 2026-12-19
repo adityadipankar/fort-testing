@@ -14,6 +14,12 @@ import {
   getObjectType,
   isDefaultName,
   rotateFixture,
+  rotateObject,
+  rotateShape,
+  ROTATION_STEP_DEG,
+  setObjectRotation,
+  snapRotation,
+  formatRotation,
   setEdgeLength,
   shapeEdges,
   updateAnnotation,
@@ -135,7 +141,7 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
             <div className="w-semibold ellipsis">{type?.label ?? o.name}</div>
             <div className="text-mono-xs muted">
               {o.ref}
-              {area ? ` · ${area.name}` : ""}
+              {area ? ` · ${area.name}` : o.placement.kind === "rack" ? "" : " · Room (no area)"}
             </div>
           </div>
         </div>
@@ -173,6 +179,17 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
             ))}
           </Select>
         </Field>
+        <Field label="Rotation">
+          <TextField
+            key={`rot-${o.id}-${o.rotationDeg ?? 0}`}
+            value={formatRotation(o.rotationDeg ?? 0)}
+            mono
+            onCommit={(v) => {
+              const n = parseFloat(v.replace("°", "").replace(",", "."));
+              if (Number.isFinite(n)) apply(setObjectRotation(design, o.id, snapRotation(n)));
+            }}
+          />
+        </Field>
         <Field label="Height AFF (m)">
           <TextField
             value={o.heightAffMm ? (o.heightAffMm / 1000).toFixed(2) : ""}
@@ -208,6 +225,9 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
       </div>
       <div className="section">
         <div className="col gap-sm">
+          <button className="btn" disabled={!!o.locked} onClick={() => apply(rotateObject(design, o.id))}>
+            <Icon name="rotate" /> Rotate 90°
+          </button>
           <button className={`btn ${o.locked ? "on" : ""}`} onClick={() => (set({ locked: !o.locked || undefined }), p.flash(o.locked ? "Unlocked: drag to move" : "Locked in place"))}>
             <Icon name={o.locked ? "lock" : "unlock"} /> {o.locked ? "Unlock" : "Lock in place"}
           </button>
@@ -299,8 +319,19 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
           )}
         </div>
         <Measurements shape={shape} design={design} apply={apply} focusEdge={p.focusEdge} />
-        <div className="section">
-          <button className="btn danger ghost" onClick={() => (apply(deleteShape(design, shape.id)), p.select(null))}>
+        <div className="section col gap-sm">
+          <div className="row gap-sm">
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, -ROTATION_STEP_DEG))} title="Turn anticlockwise">
+            <Icon name="rotate" /> −{ROTATION_STEP_DEG}°
+          </button>
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, ROTATION_STEP_DEG))} title="Turn clockwise">
+            <Icon name="rotate" /> +{ROTATION_STEP_DEG}°
+          </button>
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, 90))}>
+            <Icon name="rotate" /> 90°
+          </button>
+        </div>
+        <button className="btn danger ghost" onClick={() => (apply(deleteShape(design, shape.id)), p.select(null))}>
             <Icon name="trash" /> Delete
           </button>
         </div>
@@ -341,7 +372,18 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
           </button>
         ))}
       </div>
-      <div className="section">
+      <div className="section col gap-sm">
+        <div className="row gap-sm">
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, -ROTATION_STEP_DEG))} title="Turn anticlockwise">
+            <Icon name="rotate" /> −{ROTATION_STEP_DEG}°
+          </button>
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, ROTATION_STEP_DEG))} title="Turn clockwise">
+            <Icon name="rotate" /> +{ROTATION_STEP_DEG}°
+          </button>
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, 90))}>
+            <Icon name="rotate" /> 90°
+          </button>
+        </div>
         <button
           className="btn danger ghost"
           onClick={() => {

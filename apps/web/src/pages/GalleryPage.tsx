@@ -44,7 +44,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       setTree(await api.project(projectId));
       setError(null);
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 404 ? (e.message.includes("Trash") ? e.message : "This project doesn't exist.") : "Couldn't reach the server.");
+      setError(e instanceof ApiError && e.status === 404 ? (e.message.includes("Recently Deleted") ? e.message : "This project doesn't exist.") : "Couldn't reach the server.");
     }
   }, [projectId]);
   useEffect(() => {
@@ -143,14 +143,14 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     api.moveToTrash("survey", room.id).then(
       () => {
         const n = room.options.length;
-        toast(`"${room.name}" moved to Trash with its sketch${n ? ` and ${n} flowmap${n === 1 ? "" : "s"}` : ""}`, {
+        toast(`"${room.name}" moved to Recently Deleted with its sketch${n ? ` and ${n} flowmap${n === 1 ? "" : "s"}` : ""}`, {
           label: "Undo",
           run: () => api.restore("survey", room.id).then(() => void load()),
         });
         if (roomFilter === room.id) setRoomFilter(null);
         void load();
       },
-      () => toast("Couldn't move the room to the Trash. Check the connection and try again."),
+      () => toast("Couldn't delete the room. Check the connection and try again."),
     );
 
   // Room templates: save a room (sketch and flowmaps) for the team, start new rooms from one.
@@ -439,7 +439,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             { label: "Duplicate room", onSelect: () => void duplicateRoom(roomMenu.room) },
             { label: "Save as Template…", onSelect: () => void saveTemplate(roomMenu.room) },
             "separator",
-            { label: "Move room to Trash", danger: true, onSelect: () => void trashRoom(roomMenu.room) },
+            { label: "Delete room", danger: true, onSelect: () => void trashRoom(roomMenu.room) },
           ]}
         />
       )}

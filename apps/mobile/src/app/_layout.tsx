@@ -39,6 +39,7 @@ function Gate() {
           read it as "swipe back" (from the edge, and from anywhere on iOS 26), so the
           back gesture is off there; the Back button stays. */}
       <Stack.Screen name="room/[id]" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="new-survey" options={{ presentation: "modal" }} />
     </Stack>
   );
 }

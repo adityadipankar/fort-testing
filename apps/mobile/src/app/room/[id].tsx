@@ -13,12 +13,12 @@ import {
 } from "@signal/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Alert, Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
-import { SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
+import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
 import { useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
@@ -38,9 +38,14 @@ import {
   defaultAreaName,
   duplicateObject,
   historyOf,
+  objectPosition,
+  sketchHasContent,
   placeObject,
   redo,
   rotateFixture,
+  rotateObject,
+  rotateShape,
+  setObjectRotation,
   setEdgeLength,
   undo,
   updateAnnotation,
@@ -48,7 +53,7 @@ import {
   updateObject,
   type History,
 } from "../../lib/surveyOps";
-import { colors, line, mono, radius, shadow, size, space, themed, type, weight } from "../../theme";
+import { colors, line, mono, motion, radius, shadow, size, space, themed, type, weight } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
 function designBounds(d: RoomDesign) {
@@ -68,6 +73,8 @@ export default function RoomScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const store = useStoreApi();
+  // Recent, as on the dashboard: this sketch moves to the top.
+  useEffect(() => { store.opened("survey", id); }, [store, id]);
   const local = useStore((s) => s.rooms[id]);
 
   const [history, setHistory] = useState<History | null>(null);
@@ -76,7 +83,7 @@ export default function RoomScreen() {
   const [drawTool, setDrawTool] = useState<ShapeKind>("rectangle");
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
-  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "object" | "areaEdit" | "edge" | "annotation">(null);
+  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "object" | "areaEdit" | "edge" | "annotation" | "angle">(null);
   const [edge, setEdge] = useState<{ shapeId: string; index: number } | null>(null);
   const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info"; id?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -146,6 +153,19 @@ export default function RoomScreen() {
     return () => clearTimeout(t);
   }, [local?.survey, local?.dirty, store]);
 
+  // The object's menu steps aside while it is being turned, dragged or reshaped, and fades back after.
+  const [busy, setBusy] = useState(false);
+  /** The object or area whose angle is being typed in. */
+  const [angleFor, setAngleFor] = useState<NonNullable<Selection> | null>(null);
+  const [menuOpacity] = useState(() => new Animated.Value(1));
+  const onBusy = useCallback(
+    (b: boolean) => {
+      setBusy(b);
+      Animated.timing(menuOpacity, { toValue: b ? 0 : 1, duration: b ? motion.instant : motion.normal, useNativeDriver: true }).start();
+    },
+    [menuOpacity],
+  );
+
   const selectedObject = selection?.kind === "object" ? design?.objects.find((o) => o.id === selection.id) : undefined;
   const selectedShape = selection?.kind === "shape" ? design?.sketch.shapes.find((s) => s.id === selection.id) : undefined;
   const selectedArea = selectedShape && design ? areaForShape(design, selectedShape.id) : undefined;
@@ -155,7 +175,7 @@ export default function RoomScreen() {
     let w: Point | undefined;
     if (selection.kind === "object") {
       const o = design.objects.find((x) => x.id === selection.id);
-      w = o?.placement.kind === "area" ? o.placement.position : undefined;
+      w = o && objectPosition(o);
     } else if (selection.kind === "fixture") w = design.sketch.fixtures.find((f) => f.id === selection.id)?.position;
     else if (selection.kind === "annotation") w = design.sketch.annotations.find((a) => a.id === selection.id)?.position;
     else if (selection.kind === "shape" && selectedShape) {
@@ -216,7 +236,7 @@ export default function RoomScreen() {
   if (selection?.kind === "object") {
     const locked = !!selectedObject?.locked;
     actions.push(
-      { icon: "pencil", label: "Details", text: "Details", onPress: () => setSheet("object") },
+      { icon: "pencil", label: "Details", onPress: () => setSheet("object") },
       {
         icon: locked ? "lock" : "unlock",
         label: locked ? "Unlock" : "Lock in place",
@@ -226,6 +246,7 @@ export default function RoomScreen() {
           showToast(locked ? "Unlocked: drag to move" : "Locked in place");
         },
       },
+      ...(locked ? [] : [{ icon: "rotate" as const, label: "Rotate 90°", onPress: () => apply(rotateObject(design, selection.id)) }]),
       { icon: "copy", label: "Duplicate", onPress: () => apply(duplicateObject(design, selection.id, () => newId("ob"))) },
       { icon: "trash", label: "Delete", danger: true, onPress: () => (apply(deleteObject(design, selection.id)), setSelection(null)) },
     );
@@ -280,11 +301,13 @@ export default function RoomScreen() {
   const pointBox = (w: Point | undefined): Bounds | undefined => w && { minX: w.x, minY: w.y, maxX: w.x, maxY: w.y };
   // An object or marker is a point: this much room keeps its symbol, label and toolbar clear too.
   const POINT_PAD = 72;
-  const objectPos = selectedObject?.placement.kind === "area" ? selectedObject.placement.position : undefined;
+  const objectPos = selectedObject && objectPosition(selectedObject);
 
-  const empty = design.sketch.shapes.length === 0 && tool === "select";
+  const empty = !sketchHasContent(design) && tool === "select";
   // How far a selected object's symbol reaches past its default 12 px size, so its toolbar clears it.
-  const reach = selection?.kind === "object" ? Math.max(0, objectRadiusPx(viewport.scale) * 1.6 - 19) : 0;
+  // The menu sits clear of the selection and of an object's rotate handle (an area's handle is below it).
+  const handleRoom = selection?.kind === "object" ? (selectedObject?.locked ? 0 : ROTATE_HANDLE_CLEARANCE) : 0;
+  const reach = (selection?.kind === "object" ? Math.max(0, objectRadiusPx(viewport.scale) * 1.6 - 19) : 0) + handleRoom;
   const edgeShape = edge ? design.sketch.shapes.find((s) => s.id === edge.shapeId) : undefined;
   const editingNote = pendingNote?.id ? design.sketch.annotations.find((a) => a.id === pendingNote.id) : undefined;
 
@@ -303,6 +326,8 @@ export default function RoomScreen() {
         onPlace={onPlace}
         onEdgeTap={(shapeId, index) => (setEdge({ shapeId, index }), setSheet("edge"))}
         newId={() => newId("shp")}
+        onBusy={onBusy}
+        onAngleTap={(sel) => (setAngleFor(sel), setSheet("angle"))}
       />
 
       {empty && (
@@ -311,7 +336,7 @@ export default function RoomScreen() {
             <Icon name="pencil" size={26} color={colors.textFaint} />
           </View>
           <Text style={st.emptyTitle}>Start your sketch</Text>
-          <Text style={st.emptyText}>Draw an area for a wall, floor or ceiling, then drop objects and markers onto it.</Text>
+          <Text style={st.emptyText}>Draw an area for a wall, floor or ceiling, or drop objects and markers straight onto the room.</Text>
         </View>
       )}
 
@@ -341,7 +366,7 @@ export default function RoomScreen() {
 
       {/* Object toolbar */}
       {anchor && actions.length > 0 && (
-        <View style={[st.actions, { left: Math.max(8, Math.min(width - 290, anchor.x - 135)), top: anchor.y - reach < insets.top + 180 ? anchor.y + reach + 30 : anchor.y - reach - 72 }]}>
+        <Animated.View pointerEvents={busy ? "none" : "auto"} style={[{ opacity: menuOpacity }, st.actions, { left: Math.max(8, Math.min(width - 290, anchor.x - 135)), top: anchor.y - reach < insets.top + 180 ? anchor.y + reach + 30 : anchor.y - reach - 72 }]}>
           {actions.map((a, i) => (
             <View key={a.label} style={{ flexDirection: "row", alignItems: "center" }}>
               {a.danger && i > 0 && <View style={st.actionDivider} />}
@@ -351,7 +376,7 @@ export default function RoomScreen() {
               </Pressable>
             </View>
           ))}
-        </View>
+        </Animated.View>
       )}
 
       {(hint || toast) && (
@@ -364,6 +389,9 @@ export default function RoomScreen() {
           )}
         </View>
       )}
+
+      {/* Scale bar, bottom left; the tool palette sits to the right of it. */}
+      <ScaleBar scale={viewport.scale} bottom={Math.max(insets.bottom, 12)} />
 
       {/* Tool palette */}
       <View style={[st.palette, { bottom: Math.max(insets.bottom, 12) }]}>
@@ -414,6 +442,22 @@ export default function RoomScreen() {
         onSave={(o) => {
           apply(updateObject(design, o.id, o));
           setSheet(null);
+        }}
+      />
+      <PromptSheet
+        visible={sheet === "angle"}
+        title={angleFor?.kind === "shape" ? "Turn area" : "Rotation"}
+        label={angleFor?.kind === "shape" ? "Turn by, in degrees (clockwise; minus turns back)" : "Angle in degrees, clockwise from up"}
+        keyboardType="numbers-and-punctuation"
+        initial={angleFor?.kind === "object" ? String(design.objects.find((o) => o.id === angleFor.id)?.rotationDeg ?? 0) : ""}
+        placeholder={angleFor?.kind === "shape" ? "e.g. 45 or -22.5" : "e.g. 45"}
+        onClose={() => (setSheet(null), setAngleFor(null))}
+        onSubmit={(v) => {
+          const n = parseFloat(v.replace("°", "").replace(",", ".").replace("−", "-"));
+          if (angleFor && Number.isFinite(n))
+            apply(angleFor.kind === "shape" ? rotateShape(design, angleFor.id, n) : setObjectRotation(design, angleFor.id, n));
+          setSheet(null);
+          setAngleFor(null);
         }}
       />
       <PromptSheet
@@ -515,7 +559,10 @@ const st = themed(() => StyleSheet.create({
   emptyIcon: { width: space[11], height: space[11], borderRadius: radius.lg, borderWidth: 1, borderStyle: "dashed", borderColor: colors.textFaint, alignItems: "center", justifyContent: "center", marginBottom: space[5] },
   emptyTitle: { fontSize: type.headline, fontWeight: weight.semibold, color: colors.textMuted },
   emptyText: { fontSize: type.label, color: colors.textMuted, textAlign: "center", marginTop: space[3], lineHeight: line.label },
-  palette: { position: "absolute", alignSelf: "center", flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
+  palette: { position: "absolute", right: space[5], flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
+  scale: { position: "absolute", left: space[6], height: size["m-cta"] + space[3] * 2, justifyContent: "center", gap: space[2] },
+  scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
+  scaleBar: { height: space[3], borderLeftWidth: StyleSheet.hairlineWidth * 3, borderRightWidth: StyleSheet.hairlineWidth * 3, borderBottomWidth: StyleSheet.hairlineWidth * 3, borderColor: colors.text },
   paletteBtn: { width: size["m-palette-btn"], height: size["m-cta"], borderRadius: radius.lg, alignItems: "center", justifyContent: "center", gap: 3 },
   paletteText: { fontSize: type.caption2, color: colors.textMuted },
   hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
@@ -525,3 +572,20 @@ const st = themed(() => StyleSheet.create({
   actionText: { fontSize: type.subhead, color: colors.text },
   actionDivider: { width: StyleSheet.hairlineWidth, height: space[7], backgroundColor: colors.border, marginHorizontal: space[1] },
 }));
+
+/** Round lengths the scale bar can show, in mm: 10 cm up to 100 m. */
+const SCALE_STEPS_MM = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+/** The longest the bar may be on screen, in points. */
+const SCALE_MAX_PT = space[9] * 2;
+
+/** A map-style scale bar: the longest round length that fits, and what it measures. */
+function ScaleBar({ scale, bottom }: { scale: number; bottom: number }) {
+  const mm = [...SCALE_STEPS_MM].reverse().find((l) => l * scale <= SCALE_MAX_PT) ?? SCALE_STEPS_MM[0]!;
+  const label = mm >= 1000 ? `${mm / 1000} m` : `${mm / 10} cm`;
+  return (
+    <View style={[st.scale, { bottom }]} pointerEvents="none" accessibilityLabel={`Scale: bar is ${label}`}>
+      <Text style={st.scaleText}>{label}</Text>
+      <View style={[st.scaleBar, { width: Math.max(space[3], mm * scale) }]} />
+    </View>
+  );
+}

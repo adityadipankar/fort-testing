@@ -4,9 +4,9 @@ import {
   backgroundBounds,
   coverageGeometry,
   coverageOf,
-  updateBackground,
   distance,
   edgeLength,
+  fitAreaCorner,
   formatMetres,
   getObjectType,
   isClosedShape,
@@ -15,25 +15,27 @@ import {
   moveShape,
   nearShapeOutline,
   normaliseRect,
+  objectPosition,
+  type Point,
   pointInShape,
   pointOnFixture,
+  type RoomDesign,
+  type Shape,
   shapeBounds,
   shapeEdges,
+  type ShapeKind,
   shapeVertices,
   SKETCH_OBJECT_RADIUS_MM,
   sketchItemBox,
   sketchSnapTargets,
   snapBox,
-  snapOrthogonal,
   type SnapGuide,
+  snapOrthogonal,
   toScreen,
   toWorld,
-  zoomAt,
-  type Point,
-  type RoomDesign,
-  type Shape,
-  type ShapeKind,
+  updateBackground,
   type Viewport,
+  zoomAt,
 } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -185,7 +187,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     const near = (w: Point, r = HIT) => distance(toScreen(w, view), pt) <= r;
     const objectHit = Math.max(HIT, objectRadiusPx(view.scale) + 4);
     for (const o of [...d.objects].reverse())
-      if (o.placement.kind === "area" && o.placement.position && near(o.placement.position, objectHit)) return { kind: "object", id: o.id };
+      if (objectPosition(o) && near(objectPosition(o)!, objectHit)) return { kind: "object", id: o.id };
     // The whole door (leaf and swing) or window is clickable, not just its anchor point.
     for (const f of d.sketch.fixtures)
       if (near(f.position) || pointOnFixture(pt, toScreen(f.position, view), f.rotationDeg, f.kind, Math.max(14, (f.widthMm ?? 900) * view.scale), 6))
@@ -324,7 +326,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         const it = cur.item!;
         if (it.kind === "object") {
           const o = d.objects.find((x) => x.id === it.id);
-          if (o?.placement.kind === "area" && o.placement.position) setLive(moveObject(d, it.id, { x: o.placement.position.x + dx, y: o.placement.position.y + dy }));
+          const at = o && objectPosition(o);
+                if (at) setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
         } else if (it.kind === "fixture") {
           const f = d.sketch.fixtures.find((x) => x.id === it.id)!;
           setLive(moveFixture(d, it.id, { x: f.position.x + dx, y: f.position.y + dy }));
@@ -411,6 +414,15 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onPointerLeave={() => setHover(null)}
+      onDoubleClick={(e) => {
+        // Double-click a corner handle of a rectangle area: snap that corner to the objects inside.
+        if (latest.current.p.tool !== "select") return;
+        const vx = vertexAt(local(e));
+        if (!vx) return;
+        const d = latest.current.p.design;
+        const next = fitAreaCorner(d, vx.shapeId, vx.index);
+        if (next !== d) latest.current.p.onChange(next);
+      }}
     >
       <svg width="100%" height="100%">
         <defs>
@@ -504,8 +516,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         })}
 
         {shown.objects.map((o) => {
-          if (o.placement.kind !== "area" || !o.placement.position) return null;
-          const c = toScreen(o.placement.position, vp);
+          const at = objectPosition(o);
+          if (!at) return null;
+          const c = toScreen(at, vp);
           const sel = selection?.kind === "object" && selection.id === o.id;
           const type = getObjectType(o.objectType);
           const prefix = type?.refPrefix ?? o.ref.split("-")[0] ?? "";
@@ -514,8 +527,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           return (
             <g key={o.id} className={`sk-object${sel ? " sel" : ""}`}>
               {sel && <circle cx={c.x} cy={c.y} r={r + Math.max(4, 7 * k)} className="sk-ring" />}
-              {o.mount === "floor" ? <rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} className="body" /> : <circle cx={c.x} cy={c.y} r={r} className="body" />}
-              {o.mount === "wall" && <path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} className="tick" />}
+              <g transform={o.rotationDeg ? `rotate(${o.rotationDeg} ${c.x} ${c.y})` : undefined}>
+                {o.mount === "floor" ? <rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} className="body" /> : <circle cx={c.x} cy={c.y} r={r} className="body" />}
+                {o.mount === "wall" && <path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} className="tick" />}
+                {!!o.rotationDeg && o.mount !== "wall" && <path d={`M${c.x - 3 * k},${c.y - r - 1} L${c.x},${c.y - r - 5 * k} L${c.x + 3 * k},${c.y - r - 1} Z`} className="facing" />}
+              </g>
               {r >= 7 && (
                 <text x={c.x} y={c.y + 3.5 * k} fontSize={9 * k} className="sk-prefix">
                   {prefix}

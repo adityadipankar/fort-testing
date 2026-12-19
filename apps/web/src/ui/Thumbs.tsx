@@ -99,7 +99,6 @@ function MapSnapshot({ design }: { design: RoomDesign }) {
         addProduct={noop}
         addPort={noop}
         freeSlot={noop}
-        addObject={noop}
         rename={noop}
         onLayout={noop}
       />
