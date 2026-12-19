@@ -259,6 +259,21 @@ export interface ProjectTree extends Project {
   rooms: RoomSummary[];
 }
 
+/** A room's sketch and flowmaps, saved by the team to start new rooms from. */
+export interface RoomTemplate {
+  id: string;
+  name: string;
+  description: string;
+  areaCount: number;
+  objectCount: number;
+  /** The flowmaps a new room gets, in order. */
+  flowmaps: string[];
+  createdById: string | null;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type TeamRole = "owner" | "admin" | "member";
 
 export interface Session {

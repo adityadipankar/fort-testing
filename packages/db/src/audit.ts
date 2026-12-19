@@ -44,7 +44,9 @@ export type AuditAction =
   | "team.member_joined"
   | "team.role_changed"
   | "team.member_removed"
-  | "team.member_left";
+  | "team.member_left"
+  | "team.template_saved"
+  | "team.template_deleted";
 
 export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exported" | "team" | "other";
 
@@ -67,11 +69,11 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
       "team.renamed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.member_removed",
-      "team.member_left",
+      "team.member_left", "team.template_saved", "team.template_deleted",
     ] as AuditAction[]
   ).filter((a) => auditCategory(a) === c);
 
-export type AuditTargetKind = "project" | "sketch" | "flowmap" | "member" | "invite" | "team";
+export type AuditTargetKind = "project" | "sketch" | "flowmap" | "member" | "invite" | "team" | "template";
 
 export interface AuditActor {
   id: string;

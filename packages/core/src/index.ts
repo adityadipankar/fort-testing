@@ -19,3 +19,4 @@ export * from "./onboarding";
 export * from "./cables";
 export * from "./loads";
 export * from "./flowmapStart";
+export * from "./roomTemplate";
