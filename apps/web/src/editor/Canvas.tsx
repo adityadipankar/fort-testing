@@ -21,6 +21,9 @@ import {
   type RackBay,
   type RackSlot,
   type RoomDesign,
+  snapBox,
+  type SnapBox,
+  type SnapGuide,
 } from "@signal/core";
 import { gap, inset, size as sizes, space, textStyle } from "@signal/tokens";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
@@ -138,6 +141,8 @@ const U = sizes["map-u"];
 const MICRO = textStyle["mono-micro"];
 /** Cables bend with a 7px radius, as in Figma. */
 const CABLE_RADIUS = 7;
+/** Dragged things snap into line when an edge or centre comes within this many screen px. */
+const SNAP_PX = 6;
 
 interface Frame {
   id: string;
@@ -210,6 +215,8 @@ export function Canvas(p: Props) {
   // While a rack device is dragged: the span it would land on, in its rack's slot column (unscaled px).
   const [rackDrop, setRackDrop] = useState<RackDrop | null>(null);
   const [dragging, setDragging] = useState<{ kind: string; id: string; dx: number; dy: number } | null>(null);
+  // Alignment guides while a card, area or rack is dragged (canvas px, as drawn).
+  const [guides, setGuides] = useState<SnapGuide[]>([]);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const suppressClick = useRef(false);
   const fitted = useRef(false);
@@ -401,9 +408,32 @@ export function Canvas(p: Props) {
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
     if (!d.moved) return;
     if (d.mode === "pan") setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
-    else setDragging({ kind: d.kind!, id: d.id!, dx: (e.clientX - d.x) / view.z, dy: (e.clientY - d.y) / view.z });
+    else {
+      let dx = (e.clientX - d.x) / view.z;
+      let dy = (e.clientY - d.y) / view.z;
+      // Cards, areas and racks line up with the others' edges and centres; hold ⌘/Ctrl to move freely.
+      const snap = d.mode === "item" && !(e.metaKey || e.ctrlKey) ? snapDrag(d.kind!, d.id!, dx, dy) : null;
+      if (snap) (dx += snap.dx), (dy += snap.dy);
+      setGuides(snap?.guides ?? []);
+      setDragging({ kind: d.kind!, id: d.id!, dx, dy });
+    }
     if (d.mode === "item" && d.kind === "rackdev") setRackDrop(rackDropAt(d.id!, e.clientX, e.clientY, d.grab ?? 0));
   };
+  /** Where a dragged card, area or rack starts and what it can line up with (canvas px, as drawn). */
+  function snapDrag(kind: string, id: string, dx: number, dy: number) {
+    const boxes = new Map<string, SnapBox>();
+    for (const f of [...layout.frames, ...layout.racks]) boxes.set(f.id, { x: f.x, y: f.y, w: f.w, h: f.h });
+    for (const f of layout.frames) for (const [cid, c] of Object.entries(layout.cards)) if (areas.find((a) => a.id === f.id)?.objects.some((o) => o.id === cid)) boxes.set(cid, { x: f.x + c.x, y: f.y + c.y, w: CARD_W, h: heights[cid] ?? 120 });
+    for (const [cid, c] of Object.entries(layout.free)) boxes.set(cid, { x: c.x, y: c.y, w: CARD_W, h: heights[cid] ?? 120 });
+    const start = kind === "card" || kind === "area" || kind === "rack" ? boxes.get(id) : undefined;
+    if (!start) return null;
+    // Not itself, not the cards riding along with a dragged area, not the area a card sits in.
+    const skip = new Set([id]);
+    if (kind === "area") for (const o of areas.find((a) => a.id === id)?.objects ?? []) skip.add(o.id);
+    if (kind === "card") for (const a of areas) if (a.objects.some((o) => o.id === id)) skip.add(a.id);
+    const others = [...boxes].filter(([k]) => !skip.has(k)).map(([, b]) => b);
+    return snapBox({ ...start, x: start.x + dx, y: start.y + dy }, others, SNAP_PX / view.z);
+  }
   const heightOf = (o: DeviceObject) => (o.productId ? lookup(o.productId)?.rackUnits : undefined) ?? 1;
   // Where a dragged rack device would land: the rack under the pointer, the unit under it, and whether it fits there.
   function rackDropAt(objectId: string, x: number, y: number, grab: number): RackDrop | null {
@@ -462,6 +492,7 @@ export function Canvas(p: Props) {
     }
     if (d.mode === "item" && d.moved && dragging) commitDrag(dragging);
     setDragging(null);
+    setGuides([]);
     setRackDrop(null);
     if (d.mode === "pan" && !d.moved && !(e.target as Element | null)?.closest?.("[data-hit]")) p.select(null);
   };
@@ -940,6 +971,13 @@ export function Canvas(p: Props) {
           const w = dragging?.kind === "rackw" && dragging.id === r.id ? rackWidth(f.w + dragging.dx) : f.w;
           return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} width={w} {...cardProps} />;
         })}
+        {guides.map((g, i) => (
+          <div
+            key={i}
+            className="snap-guide"
+            style={g.axis === "x" ? { left: g.at, top: g.from, height: g.to - g.from, width: 1 / view.z } : { top: g.at, left: g.from, width: g.to - g.from, height: 1 / view.z }}
+          />
+        ))}
         <Cables design={design} checks={p.checks} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
         {wire && points[key(wire.from)] && (
           <DraftCable from={points[key(wire.from)]!} to={wire.hover ? points[wire.hover] : undefined} free={toContent(wire.client.x, wire.client.y, wire.rect)} size={size} />

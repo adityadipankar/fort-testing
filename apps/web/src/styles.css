@@ -362,6 +362,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .rack-dev { position: relative; display: flex; flex-direction: column; gap: var(--gap-xs); background: var(--map-rack-card); border: 1px solid var(--map-rack-card-border); border-radius: var(--radius-md); padding: var(--inset-sm); }
 .canvas.tool-select .rack-dev[data-drag] { cursor: grab; }
 .rack-dev.lifted { z-index: var(--layer-above); cursor: grabbing; box-shadow: var(--elevation-1); }
+/* Alignment guides while dragging on the flowmap: a faint hairline where edges or centres line up. */
+.snap-guide { position: absolute; z-index: var(--layer-dragging); background: var(--border-focus); opacity: var(--opacity-muted); pointer-events: none; }
 .rack-drop { position: absolute; left: var(--size-map-u-band); right: 0; z-index: var(--layer-raised); border: 1px dashed var(--border-selected); border-radius: var(--radius-md); background: var(--bg-selected); opacity: var(--opacity-muted); pointer-events: none; }
 .rack-drop.bad { border-color: var(--border-error); background: var(--bg-error-subtle); }
 .rack-drop.left { right: calc((100% - var(--size-map-u-band)) / 2); }
@@ -1192,6 +1194,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-coverage.speaker { fill: var(--info-500); stroke: var(--info-500); }
 .sk-coverage.camera { fill: var(--warning-500); stroke: var(--warning-500); }
 .sk-coverage.sel { fill-opacity: 0.24; stroke-opacity: 1; stroke-width: 1.5; }
+.sk-guide { stroke: var(--border-focus); stroke-width: 1; opacity: var(--opacity-muted); pointer-events: none; }
 .sk-scale line { stroke: var(--border-selected); stroke-width: 2; stroke-dasharray: 6 4; }
 .sk-scale line.done { stroke-dasharray: none; }
 .sk-scale circle { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 2; }

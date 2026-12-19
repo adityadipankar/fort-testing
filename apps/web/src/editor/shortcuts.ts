@@ -56,6 +56,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { label: "Delete", keys: [["Delete"]] },
       { label: "Nudge (rack devices move a unit)", keys: [["←"], ["→"], ["↑"], ["↓"]] },
       { label: "Nudge 10px", keys: [["Shift", "Arrow"]] },
+      { label: "Drag without snapping to other objects (hold)", keys: [["Mod"]] },
       { label: "Deselect", keys: [["Esc"]] },
     ],
   },
