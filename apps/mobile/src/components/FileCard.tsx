@@ -5,6 +5,9 @@ import { Icon } from "./Icon";
 import { StarButton } from "./ProjectCard";
 export { ago } from "../lib/labels";
 
+/** Plan previews are drawn at this size and scaled into the 3:2 sheet. */
+export const SKETCH_THUMB = { width: 360, height: 240 } as const;
+
 /**
  * A file in a project, as the web gallery's card: a 3:2 preview on top, then the
  * kind tile, name and a grey line (CardFoot). The star sits over the preview.

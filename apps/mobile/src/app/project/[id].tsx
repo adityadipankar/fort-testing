@@ -5,7 +5,7 @@ import { sketchSvg } from "@signal/report";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
 import { Field, Input, PromptSheet } from "../../components/ui";
-import { ago, FileCard } from "../../components/FileCard";
+import { ago, FileCard, SKETCH_THUMB } from "../../components/FileCard";
 import { STATUS_LABEL } from "../../lib/labels";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { nextName } from "../../lib/surveyOps";
@@ -13,7 +13,6 @@ import { colors, radius, size, space, themed, type, weight } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
 /** Card previews: the web gallery's 3:2 sheet. */
-const THUMB = { width: 360, height: 240 } as const;
 
 export default function ProjectScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
@@ -101,7 +100,7 @@ export default function ProjectScreen() {
           const submitted = (local?.pendingStatus ?? r.surveyStatus) === "submitted";
           const isStarred = (kind: "survey" | "option", fid: string) => starred.some((f) => f.kind === kind && f.id === fid);
           const sketchStarred = isStarred("survey", r.id);
-          const sketchPlan = survey && (survey.areas.length || survey.objects.length) ? sketchSvg(survey, THUMB) : "";
+          const sketchPlan = survey && (survey.areas.length || survey.objects.length) ? sketchSvg(survey, SKETCH_THUMB) : "";
           return (
             <View style={[st.room, index > 0 && st.roomSep]}>
               <View style={st.roomHead}>
@@ -132,7 +131,7 @@ export default function ProjectScreen() {
                       kind="flowmap"
                       name={o.name}
                       sub={`${STATUS_LABEL[o.status] ?? o.status} · ${ago(o.updatedAt)}`}
-                      plan={design && (design.areas.length || design.objects.length) ? sketchSvg(design, THUMB) : ""}
+                      plan={design && (design.areas.length || design.objects.length) ? sketchSvg(design, SKETCH_THUMB) : ""}
                       empty="Empty flowmap"
                       width={cardW}
                       starred={on}
