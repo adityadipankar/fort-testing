@@ -1201,3 +1201,17 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .remove-modal p { margin: 0; }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--gap-sm); }
 .btn.primary.danger { background: var(--text-error); color: var(--text-on-primary); }
+
+/* Cable schedule (Cables tab): reuses the BOM table, with editable ID and length cells. */
+.cable-schedule th.cable-id { width: var(--space-12); }
+.cable-schedule th.cable-len { width: var(--space-12); }
+.cable-schedule td .input { height: var(--size-control-sm); background: transparent; }
+.cable-schedule td .input:hover:not(:disabled) { background: var(--bg-surface-subtle); }
+.cable-schedule td .input:focus { border-color: var(--border-focus); background: var(--bg-surface-raised); }
+.cable-schedule td.num .input { text-align: right; }
+.cable-schedule .cable-end { line-height: var(--text-caption-line); }
+.cable-schedule tr.dup td:first-child .input { border-color: var(--border-error); color: var(--text-error); }
+.cable-schedule td.notes .icon-btn { opacity: 0; }
+.cable-schedule tr:hover td.notes .icon-btn, .cable-schedule td.notes .icon-btn:focus-visible { opacity: 1; }
+.labels-form { padding-bottom: var(--inset-md); }
+.pattern-error { color: var(--text-error); }

@@ -320,6 +320,8 @@ export const Cable = z.object({
   lengthM: z.number().positive().optional(),
   /** Free-text label printed on the drawing; defaults to product model. */
   label: z.string().optional(),
+  /** Cable ID printed on both ends and in the cable schedule, e.g. "C-012" (see cables.ts). */
+  tag: z.string().max(40).optional(),
 });
 export type Cable = z.infer<typeof Cable>;
 

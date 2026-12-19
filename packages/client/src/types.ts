@@ -243,6 +243,8 @@ export interface Option extends Omit<OptionSummary, "objectCount" | "connectionC
   /** Your access to its project, sent by the server. */
   access?: Access;
   design: RoomDesign;
+  /** How new cables on this flowmap are numbered: the owning team's pattern, e.g. "C-###". */
+  cableIdPattern?: string;
 }
 
 export interface RoomSummary extends RoomMeta {
@@ -283,6 +285,13 @@ export interface TeamInfo {
   role: TeamRole;
   members: { id: string; email: string; name: string; role: TeamRole; joinedAt: string }[];
   invites: Invite[];
+  settings: TeamSettings;
+}
+
+/** Team-wide preferences. Missing fields use the app's defaults. */
+export interface TeamSettings {
+  /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
+  cableIdPattern?: string;
 }
 
 export type { Product };
