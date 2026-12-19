@@ -7,11 +7,16 @@
 //    With API_ORIGIN set (e.g. https://api.rigg.design), /api is proxied to that
 //    server instead, so browsers keep one origin and first-party cookies.
 //    Live editing connects to <API_ORIGIN>/live directly (with a one-use ticket).
+//  - static/_site: the public website (apps/site), served at / on the
+//    marketing host (MARKETING_HOST, default rigg.design). Any other path there
+//    redirects to the web app on APP_HOST (default app.rigg.design), except
+//    /api, which the phone apps call. A noindex copy lives at /site on every
+//    other host, so previews can show it.
 //  - version.json (and _survey-host/version.json): this build's id. Both web
 //    apps bake the same id in and poll the file, so an open tab can offer a
 //    refresh once a newer build is live.
 import { execSync } from "node:child_process";
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { build } from "esbuild";
@@ -19,6 +24,8 @@ import { build } from "esbuild";
 const out = ".vercel/output";
 const apiOrigin = process.env.API_ORIGIN?.replace(/\/+$/, "");
 const surveyHost = process.env.SURVEY_HOST;
+const marketingHost = process.env.MARKETING_HOST ?? "rigg.design";
+const appHost = process.env.APP_HOST ?? "app.rigg.design";
 // One id per deployment: the commit on Vercel, else the build time.
 const appVersion = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || `build-${Date.now()}`;
 rmSync(out, { recursive: true, force: true });
@@ -42,6 +49,29 @@ if (surveyHost) {
     env: { ...process.env, EXPO_PUBLIC_APP_VERSION: appVersion, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "" },
   });
 }
+// The public website: plain HTML pages rendered at build time.
+execSync(`npx tsx build.tsx --vercel ../../${out}/static`, { cwd: "apps/site", stdio: "inherit" });
+/** @type {{ path: string; file: string }[]} */
+const sitePages = JSON.parse(readFileSync(`${out}/site-pages.json`, "utf8"));
+rmSync(`${out}/site-pages.json`);
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const onMarketing = [{ type: "host", value: marketingHost }];
+const siteRoutes = [
+  // The marketing host: the website's pages and files...
+  ...sitePages.map((p) => ({ src: p.path === "/" ? "^/$" : `^${escapeRe(p.path)}/?$`, has: onMarketing, dest: `/_site/${p.file}.html` })),
+  { src: "^/(robots\\.txt|sitemap\\.xml|llms\\.txt)$", has: onMarketing, dest: "/_site/$1" },
+  // ...and everything else on it belongs to the web app, which moved to its own host.
+  {
+    src: "^/(?!api(?:/|$)|site-assets/|favicon\\.svg$|version\\.json$)(.*)$",
+    has: onMarketing,
+    status: 308,
+    headers: { Location: `https://${appHost}/$1` },
+  },
+  // Other hosts (app, previews): the same website under /site, kept out of search.
+  { src: "^/site/?$", dest: "/site/index.html" },
+  ...sitePages.filter((p) => p.path !== "/").map((p) => ({ src: `^/site${escapeRe(p.path)}/?$`, dest: `/site/${p.file}.html` })),
+];
+
 const versionJson = JSON.stringify({ version: appVersion });
 writeFileSync(`${out}/static/version.json`, versionJson);
 if (surveyHost) writeFileSync(`${out}/static/_survey-host/version.json`, versionJson);
@@ -79,6 +109,7 @@ writeFileSync(
               { src: "^/(?!api(?:/|$))(.*)$", has: [{ type: "host", value: surveyHost }], dest: "/_survey-host/$1", continue: true },
             ]
           : []),
+        ...siteRoutes,
         { handle: "filesystem" },
         ...(surveyHost ? [{ src: "/(.*)", has: [{ type: "host", value: surveyHost }], dest: "/_survey-host/index.html" }] : []),
         { src: "^/survey(/.*)?$", dest: "/survey/index.html" },
