@@ -1,4 +1,4 @@
-import { angleAt, areaKindLabel, backgroundBounds, coverageGeometry, coverageOf, distance, edgeLength, formatMetres, getObjectType, isClosedShape, moveFixture, moveObject, moveShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, updateBackground, type Viewport, zoomAt } from "@signal/core";
+import { angleAt, areaKindLabel, backgroundBounds, coverageGeometry, coverageOf, distance, edgeLength, fitAreaCorner, formatMetres, getObjectType, isClosedShape, moveFixture, moveObject, moveShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, updateBackground, type Viewport, zoomAt } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /**
@@ -358,6 +358,15 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onPointerLeave={() => setHover(null)}
+      onDoubleClick={(e) => {
+        // Double-click a corner handle of a rectangle area: snap that corner to the objects inside.
+        if (latest.current.p.tool !== "select") return;
+        const vx = vertexAt(local(e));
+        if (!vx) return;
+        const d = latest.current.p.design;
+        const next = fitAreaCorner(d, vx.shapeId, vx.index);
+        if (next !== d) latest.current.p.onChange(next);
+      }}
     >
       <svg width="100%" height="100%">
         <defs>

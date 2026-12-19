@@ -10,6 +10,7 @@ export {
   areaForShape,
   commit,
   defaultAreaName,
+  fitAreaCorner,
   defaultObjectName,
   deleteAnnotation,
   deleteFixture,

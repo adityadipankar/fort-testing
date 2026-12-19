@@ -919,7 +919,20 @@ export function Canvas(p: Props) {
                   Add object
                 </button>
               )}
-              {!readOnly && <span className="resize-handle" data-drag={`resize|${a.id}`} title="Drag to resize this area" />}
+              {!readOnly && (
+                <span
+                  className="resize-handle"
+                  data-drag={`resize|${a.id}`}
+                  title="Drag to resize this area · double-click to fit it to its objects"
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    // Snap to the objects inside (as "Fit to contents" does): drop the stored size, keep the place.
+                    const box = design.layout?.[a.id];
+                    if (!a.objects.length || !(box?.w || box?.h)) return;
+                    p.onLayout({ ...autoPins(), [a.id]: store(f) });
+                  }}
+                />
+              )}
             </div>
           );
         })}

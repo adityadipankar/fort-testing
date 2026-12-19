@@ -1,4 +1,4 @@
-import { pointInShape, shapeBounds, translatePoint } from "./geometry";
+import { normaliseRect, pointInShape, shapeBounds, shapeVertices, translatePoint } from "./geometry";
 import type { Annotation, Area, AreaKind, DeviceObject, Fixture, MediaRef, Point, RoomDesign, Shape, SketchBackground } from "./model";
 import { getObjectType } from "./objectTypes";
 import { nextName, nextRef } from "./ops";
@@ -58,6 +58,34 @@ export function objectPosition(o: DeviceObject): Point | undefined {
 export function looseObjects(d: RoomDesign): DeviceObject[] {
   const ids = new Set(d.areas.map((a) => a.id));
   return d.objects.filter((o) => o.placement.kind === "room" || (o.placement.kind === "area" && !ids.has(o.placement.areaId)));
+}
+
+/** Room left around objects when an area is fitted to them: a symbol's half-width (320 mm) plus clearance. */
+export const AREA_FIT_PAD_MM = 500;
+
+/**
+ * Snap a rectangle area's corner to the objects inside it (a double-tap on the
+ * corner handle): the two edges that meet at that corner move to hug the
+ * objects, `pad` mm out; the opposite corner stays put. Corners are 0..3 =
+ * top-left, top-right, bottom-right, bottom-left. Returns the design unchanged
+ * for an empty area, a shape that isn't an area's rectangle, or a snap that
+ * would turn the rectangle inside out.
+ */
+export function fitAreaCorner(d: RoomDesign, shapeId: string, corner: number, pad = AREA_FIT_PAD_MM): RoomDesign {
+  const shape = d.sketch.shapes.find((s) => s.id === shapeId);
+  const area = d.areas.find((a) => a.shapeId === shapeId);
+  if (!shape || shape.kind !== "rectangle" || !area || corner < 0 || corner > 3) return d;
+  const at = d.objects.flatMap((o) => (o.placement.kind === "area" && o.placement.areaId === area.id && o.placement.position ? [o.placement.position] : []));
+  if (!at.length) return d;
+  const xs = at.map((p) => p.x);
+  const ys = at.map((p) => p.y);
+  const opposite = shapeVertices(shape)[(corner + 2) % 4]!;
+  const left = corner === 0 || corner === 3;
+  const top = corner === 0 || corner === 1;
+  const x = left ? Math.min(...xs) - pad : Math.max(...xs) + pad;
+  const y = top ? Math.min(...ys) - pad : Math.max(...ys) + pad;
+  if ((left ? x >= opposite.x : x <= opposite.x) || (top ? y >= opposite.y : y <= opposite.y)) return d;
+  return { ...d, sketch: { ...d.sketch, shapes: d.sketch.shapes.map((s) => (s.id === shapeId ? { ...s, points: normaliseRect(opposite, { x, y }) } : s)) } };
 }
 
 /** Place an object where it was tapped: in the area under it, or loose in the room when there is none. */

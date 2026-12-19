@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addAreaForShape, addShape, duplicateObject, emptyDesign, looseObjects, moveObject, placeObject, sketchHasContent } from "../src";
+import { addAreaForShape, addShape, duplicateObject, emptyDesign, fitAreaCorner, looseObjects, moveObject, placeObject, sketchHasContent } from "../src";
 
 let n = 0;
 const id = () => `id${++n}`;
@@ -38,5 +38,34 @@ describe("objects without an area", () => {
     const dup = duplicateObject(out, r.object.id, id);
     expect(dup.objects).toHaveLength(2);
     expect(dup.objects[1]!.placement).toEqual({ kind: "room", position: { x: 3400, y: 3000 } });
+  });
+});
+
+describe("fitting an area to its objects", () => {
+  const twoObjects = () => {
+    let d = withArea();
+    for (const at of [{ x: 200, y: 300 }, { x: 600, y: 700 }]) {
+      const r = placeObject(d, "display", at, id);
+      if ("error" in r) throw new Error(r.error);
+      d = r.design;
+    }
+    return d;
+  };
+  const rect = (d: ReturnType<typeof withArea>) => d.sketch.shapes[0]!.points;
+
+  it("moves the two edges at the double-tapped corner to hug the objects; the opposite corner stays", () => {
+    const d = twoObjects();
+    expect(rect(fitAreaCorner(d, "sh1", 2, 100))).toEqual([{ x: 0, y: 0 }, { x: 700, y: 800 }]); // bottom-right
+    expect(rect(fitAreaCorner(d, "sh1", 0, 100))).toEqual([{ x: 100, y: 200 }, { x: 1000, y: 1000 }]); // top-left
+    expect(rect(fitAreaCorner(d, "sh1", 1, 100))).toEqual([{ x: 0, y: 200 }, { x: 700, y: 1000 }]); // top-right
+    expect(rect(fitAreaCorner(d, "sh1", 3, 100))).toEqual([{ x: 100, y: 0 }, { x: 1000, y: 800 }]); // bottom-left
+  });
+
+  it("leaves an empty area, a shape that isn't an area, or an inside-out snap alone", () => {
+    const empty = withArea();
+    expect(fitAreaCorner(empty, "sh1", 2, 100)).toBe(empty);
+    const d = twoObjects();
+    expect(fitAreaCorner(d, "nope", 2, 100)).toBe(d);
+    expect(fitAreaCorner(d, "sh1", 2, -1000)).toBe(d);
   });
 });

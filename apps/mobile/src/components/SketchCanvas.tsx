@@ -2,11 +2,14 @@ import { angleAt, areaKindLabel, distance, edgeLength, formatMetres, getObjectTy
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
-import { moveFixture, moveObject, moveShape } from "../lib/surveyOps";
+import { fitAreaCorner, moveFixture, moveObject, moveShape } from "../lib/surveyOps";
 import { colors, mono } from "../theme";
 
 export type Selection = { kind: "object" | "shape" | "fixture" | "annotation"; id: string } | null;
 export type Tool = "select" | "draw" | "place";
+
+/** Two taps on the same handle within this long make a double-tap. */
+const DOUBLE_TAP_MS = 350;
 
 export interface SketchCanvasProps {
   design: RoomDesign;
@@ -275,7 +278,17 @@ export function SketchCanvas(p: SketchCanvasProps) {
           }
           if (cur.mode === "drag-item" || cur.mode === "drag-vertex") {
             if (cur.moved && liveRef.current) props.onChange(liveRef.current);
-            else if (cur.mode === "drag-item") {
+            else if (cur.mode === "drag-vertex" && cur.vertex) {
+              // A double-tap on a corner handle of a rectangle area snaps that corner to the objects inside.
+              const vx = cur.vertex;
+              const prev = lastVertexTap.current;
+              const now = e.nativeEvent.timestamp;
+              if (prev && prev.shapeId === vx.shapeId && prev.index === vx.index && now - prev.at < DOUBLE_TAP_MS) {
+                lastVertexTap.current = null;
+                const next = fitAreaCorner(props.design, vx.shapeId, vx.index);
+                if (next !== props.design) props.onChange(next);
+              } else lastVertexTap.current = { ...vx, at: now };
+            } else if (cur.mode === "drag-item") {
               // A tap: a measurement chip of the selected shape edits its length; otherwise select.
               const chip = chipAt(pt);
               const sel = props.selection;
@@ -315,6 +328,8 @@ export function SketchCanvas(p: SketchCanvasProps) {
   );
 
   const liveRef = useRef(live);
+
+  const lastVertexTap = useRef<{ shapeId: string; index: number; at: number } | null>(null);
   const draftRef = useRef(draft);
   const liveViewportRef = useRef(liveViewport);
   useLayoutEffect(() => {
