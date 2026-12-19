@@ -1,0 +1,92 @@
+/**
+ * RiggStudio plans. Only editors (team members) are billed; people a project
+ * is shared with (viewers, clients, outside surveyors) are always free.
+ *
+ * Prices are what the pricing page and billing page show, in US dollars per
+ * editor per month. Paddle holds the real prices (and localises them at
+ * checkout); keep these in step with the Paddle catalog.
+ */
+export type PlanId = "free" | "pro" | "team";
+export type PaidPlanId = Exclude<PlanId, "free">;
+export type BillingInterval = "month" | "year";
+
+export interface PlanInfo {
+  id: PlanId;
+  name: string;
+  /** Short line under the name. */
+  blurb: string;
+  /** USD per editor per month; yearly is billed as 12 × this. */
+  price: { month: number; year: number };
+  /** null = no limit. */
+  maxEditors: number | null;
+  maxProjects: number | null;
+  features: string[];
+}
+
+export const PLANS: Record<PlanId, PlanInfo> = {
+  free: {
+    id: "free",
+    name: "Free",
+    blurb: "For trying RiggStudio on a real job",
+    price: { month: 0, year: 0 },
+    maxEditors: 1,
+    maxProjects: 3,
+    features: [
+      "1 editor",
+      "3 active projects",
+      "Site surveys, flowmaps and BOMs",
+      "Rigg Survey phone app",
+      "Unlimited viewers and clients",
+      "PDF and CSV export",
+    ],
+  },
+  pro: {
+    id: "pro",
+    name: "Pro",
+    blurb: "For designers and small integrators",
+    price: { month: 36, year: 29 },
+    maxEditors: null,
+    maxProjects: null,
+    features: [
+      "Unlimited projects",
+      "Add as many editors as you need",
+      "Live co-editing and comments",
+      "Proposals and branded PDFs",
+      "Team library of your own products",
+      "Email support",
+    ],
+  },
+  team: {
+    id: "team",
+    name: "Team",
+    blurb: "For integrators running many jobs at once",
+    price: { month: 59, year: 49 },
+    maxEditors: null,
+    maxProjects: null,
+    features: [
+      "Everything in Pro",
+      "Priority support",
+      "An onboarding call for your team",
+      "Help moving your existing drawings over",
+      "Audit log and admin controls (coming soon)",
+    ],
+  },
+};
+
+export const PAID_PLANS: PaidPlanId[] = ["pro", "team"];
+
+/** Yearly saving against paying monthly, as a whole percent (e.g. 19). */
+export const yearlySaving = (plan: PaidPlanId) =>
+  Math.round((1 - PLANS[plan].price.year / PLANS[plan].price.month) * 100);
+
+/**
+ * Subscription states that keep a paid plan's features on. past_due keeps
+ * them while Paddle retries the payment; paused and canceled fall back to Free.
+ */
+export const ACTIVE_SUBSCRIPTION = new Set(["active", "trialing", "past_due"]);
+
+/** The plan a team actually gets, given what it pays for and its subscription state. */
+export function effectivePlan(plan: string | null | undefined, status: string | null | undefined): PlanId {
+  if ((plan === "pro" || plan === "team") && status && ACTIVE_SUBSCRIPTION.has(status)) return plan;
+  return "free";
+}

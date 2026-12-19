@@ -339,3 +339,9 @@ p { margin: 0; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+.pricing-4 { grid-template-columns: repeat(4, 1fr); gap: var(--space-5); }
+.pricing-4 .plan { padding: var(--space-7); }
+.price-alt { margin-top: calc(-1 * var(--space-5)); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.pricing-note { padding-top: var(--space-6); color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); text-align: center; }
+@media (max-width: 960px) { .pricing-4 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 720px) { .pricing-4 { grid-template-columns: 1fr; } }

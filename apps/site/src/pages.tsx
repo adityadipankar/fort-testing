@@ -1,5 +1,6 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
+import { PAID_PLANS, PLANS } from "@signal/core";
 import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, STEPS, TAGLINE } from "./content";
 import { Arrow, Icon, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
@@ -390,45 +391,68 @@ function Features(c: SiteConfig) {
 }
 
 function Pricing(c: SiteConfig) {
-  const included = [
-    "Rigg Survey for iPhone and Android",
-    "RiggStudio web app",
-    "Unlimited projects, rooms and flowmaps",
-    "Automatic BOM with CSV export",
-    "Live co-editing and comments",
-    "Sharing with view and edit access",
-  ];
+  const paid = PAID_PLANS.map((id) => PLANS[id]);
   return (
     <>
-      <PageHero eyebrow="Pricing" title="Free while we're in early access" intro="Use everything in RiggStudio at no cost while we build it with our first teams." />
-      <section className="section wrap pricing">
-        <div className="plan plan-main">
-          <h2>Early access</h2>
+      <PageHero
+        eyebrow="Pricing"
+        title="Pay for the people who design. Everyone else is free."
+        intro="Only editors need a paid seat. Surveyors, viewers and clients you share projects with never do. Paid plans open soon; until then every feature is free."
+      />
+      <section className="section wrap pricing pricing-4">
+        <div className="plan">
+          <h2>{PLANS.free.name}</h2>
           <p className="price">
-            <b>$0</b> <span>per user, for now</span>
+            <b>$0</b> <span>forever</span>
           </p>
-          <p>Every feature, for your whole team. No card needed.</p>
+          <p>{PLANS.free.blurb}.</p>
           <ul className="ticks">
-            {included.map((x) => (
+            {PLANS.free.features.map((x) => (
               <li key={x}>
                 <Tick />
                 {x}
               </li>
             ))}
           </ul>
-          <a className="btn btn-primary btn-block" href={app(c, "/?signup")}>
-            Get started free <Arrow />
+          <a className="btn btn-quiet btn-block" href={app(c, "/?signup")}>
+            Get started free
           </a>
         </div>
+        {paid.map((p) => (
+          <div key={p.id} className={`plan${p.id === "pro" ? " plan-main" : ""}`}>
+            <h2>{p.name}</h2>
+            <p className="price">
+              <b>${p.price.year}</b> <span>per editor / month, billed yearly</span>
+            </p>
+            <p className="price-alt">or ${p.price.month} billed monthly</p>
+            <p>{p.blurb}.</p>
+            <ul className="ticks">
+              {p.features.map((x) => (
+                <li key={x}>
+                  <Tick />
+                  {x}
+                </li>
+              ))}
+            </ul>
+            <a className={`btn btn-block ${p.id === "pro" ? "btn-primary" : "btn-quiet"}`} href={app(c, "/?signup")}>
+              Start with {p.name} <Arrow />
+            </a>
+          </div>
+        ))}
         <div className="plan">
-          <h2>Larger teams</h2>
+          <h2>Enterprise</h2>
           <p className="price">
             <b>Let's talk</b>
           </p>
-          <p>Rolling RiggStudio out across offices, or need help bringing in your product catalog? We'll set it up with you.</p>
+          <p>Rolling RiggStudio out across offices, or need help bringing in your products and drawings?</p>
           <ul className="ticks">
             <li>
-              <Tick />A guided demo for your team
+              <Tick />
+              Volume pricing for many editors
+            </li>
+            <li>
+              <Tick />
+              Invoicing and purchase orders
             </li>
             <li>
               <Tick />
@@ -443,15 +467,16 @@ function Pricing(c: SiteConfig) {
           </a>
         </div>
       </section>
+      <p className="wrap pricing-note">Prices in US dollars. Sales tax or VAT is added at checkout where it applies. Payments are handled by Paddle.</p>
       <section className="section wrap">
         <dl className="faq">
           <div>
-            <dt>Will RiggStudio stay free?</dt>
-            <dd>We'll introduce paid plans after early access. We'll tell you well before anything changes, and you can export your work at any time.</dd>
+            <dt>What happens if I stop paying?</dt>
+            <dd>Your team moves to the Free plan. Nothing is deleted or locked: you can still open, share and export every project. You just can't add more than the Free plan allows.</dd>
           </div>
           <div>
-            <dt>Do surveyors and clients need a paid seat?</dt>
-            <dd>Not during early access. Everyone you invite can use RiggStudio for free.</dd>
+            <dt>Who counts as an editor?</dt>
+            <dd>Everyone in your team. People you share a single project with, such as clients, consultants and outside surveyors, are free. Add or remove a teammate and the bill follows, prorated.</dd>
           </div>
           <div>
             <dt>Where is my data stored?</dt>
@@ -587,7 +612,7 @@ export const PAGES: Page[] = [
     path: "/pricing",
     file: "pricing",
     title: "Pricing | RiggStudio",
-    description: "RiggStudio is free while in early access: every feature, for your whole team, no card needed.",
+    description: "RiggStudio pricing: Free for 1 editor, Pro from $29 and Team from $49 per editor a month. Viewers, surveyors and clients are always free.",
     render: Pricing,
   },
   {

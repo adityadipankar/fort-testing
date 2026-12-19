@@ -40,4 +40,15 @@ services:
       # Uploads (project covers): private S3 bucket; credentials come from the server's IAM role.
       MEDIA_BUCKET: riggstudio-media-prod
       AWS_REGION: ap-southeast-1
+      # Paid plans (Paddle; see apps/api/src/paddle.ts). Billing and plan limits
+      # stay off until all of these are set. Webhook: https://app.rigg.design/api/billing/webhook
+      PADDLE_ENV: _env(PADDLE_ENV)
+      BILLING_LIMITS: _env(BILLING_LIMITS)
+      PADDLE_API_KEY: _env(PADDLE_API_KEY)
+      PADDLE_WEBHOOK_SECRET: _env(PADDLE_WEBHOOK_SECRET)
+      PADDLE_CLIENT_TOKEN: _env(PADDLE_CLIENT_TOKEN)
+      PADDLE_PRICE_PRO_MONTH: _env(PADDLE_PRICE_PRO_MONTH)
+      PADDLE_PRICE_PRO_YEAR: _env(PADDLE_PRICE_PRO_YEAR)
+      PADDLE_PRICE_TEAM_MONTH: _env(PADDLE_PRICE_TEAM_MONTH)
+      PADDLE_PRICE_TEAM_YEAR: _env(PADDLE_PRICE_TEAM_YEAR)
     stop_grace: 15

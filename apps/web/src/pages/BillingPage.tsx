@@ -1,0 +1,226 @@
+import type { BillingInfo, BillingInterval } from "@signal/client";
+import { PAID_PLANS, PLANS, yearlySaving, type PlanId } from "@signal/core";
+import { useCallback, useEffect, useState } from "react";
+import { api, ApiError } from "../api";
+import { loadPaddle } from "../paddle";
+import { linkProps } from "../router";
+import { AccountMenu } from "../ui/AccountMenu";
+import { Icon } from "../ui/Icon";
+import { toast } from "../ui/Toast";
+
+const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+const usageLine = (used: number, max: number | null) => (max === null ? `${used}` : `${used} of ${max}`);
+
+/** Plan and billing: the team's plan, what it uses, and checkout through Paddle. */
+export function BillingPage() {
+  const [info, setInfo] = useState<BillingInfo | null>(null);
+  const [error, setError] = useState("");
+  const [interval, setInterval_] = useState<BillingInterval>("year");
+  const [busy, setBusy] = useState<PlanId | "portal" | "">("");
+
+  const load = useCallback(async () => {
+    try {
+      const b = await api.billing();
+      setInfo(b);
+      if (b.interval) setInterval_(b.interval);
+      return b;
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Couldn't load billing.");
+      return null;
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  /** Paddle tells the page when checkout succeeds; the webhook updates the plan a moment later. */
+  const awaitUpgrade = useCallback(async () => {
+    for (let i = 0; i < 15; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const b = await load();
+      if (b && b.effective !== "free") return toast(`You're on ${PLANS[b.effective].name}. Thanks for supporting RiggStudio.`);
+    }
+    toast("Payment received. Your plan will update in a minute or two.");
+  }, [load]);
+
+  const run = async (what: typeof busy, f: () => Promise<unknown>) => {
+    setError("");
+    setBusy(what);
+    try {
+      await f();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const choose = (plan: Exclude<PlanId, "free">) =>
+    run(plan, async () => {
+      if (!info?.checkout) return;
+      if (info.hasSubscription) {
+        if (!window.confirm(`Switch to ${PLANS[plan].name}, billed ${interval === "year" ? "yearly" : "monthly"}? The difference is prorated.`)) return;
+        await api.changePlan(plan, interval);
+        await load();
+        toast(`Switched to ${PLANS[plan].name}.`);
+        return;
+      }
+      const co = info.checkout;
+      const paddle = await loadPaddle(co, (e) => {
+        if (e.name === "checkout.completed") void awaitUpgrade();
+      });
+      paddle.Checkout.open({
+        items: [{ priceId: co.prices[plan][interval], quantity: co.quantity }],
+        customer: co.customer,
+        customData: co.customData,
+        settings: { displayMode: "overlay", theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", allowLogout: false },
+      });
+    });
+
+  const portal = () =>
+    run("portal", async () => {
+      const { url } = await api.billingPortal();
+      window.open(url, "_blank", "noopener");
+    });
+
+  const current = info?.effective ?? "free";
+  return (
+    <div className="page-narrow billing-page">
+      <div className="row page-narrow-head">
+        <a className="icon-btn" title="Back to the dashboard" {...linkProps("/")}>
+          <Icon name="back" />
+        </a>
+        <h1 className="grow text-h2">Plan and billing</h1>
+        <AccountMenu />
+      </div>
+      {error && (
+        <div className="auth-error" role="alert">
+          <Icon name="alert" />
+          <span>{error}</span>
+        </div>
+      )}
+      {!info && !error && <div className="empty">Loading…</div>}
+      {info && (
+        <>
+          {info.checkout?.environment === "sandbox" && (
+            <p className="billing-note warn">Test mode: checkout uses Paddle's sandbox, and no real payments are taken.</p>
+          )}
+          <div className="card-block">
+            <div className="row">
+              <h3 className="grow">
+                {PLANS[current].name} plan
+                {info.interval && current !== "free" && <span className="chip billing-chip">{info.interval === "year" ? "Yearly" : "Monthly"}</span>}
+              </h3>
+              {info.canManage && info.hasSubscription && (
+                <button className="btn" disabled={busy === "portal"} onClick={() => void portal()}>
+                  {busy === "portal" ? "Opening…" : "Manage billing"}
+                </button>
+              )}
+            </div>
+            <div className="billing-usage">
+              <div>
+                <div className="faint text-caption">Editors</div>
+                <div className="text-body">{usageLine(info.usage.editors, info.limits.editors)}</div>
+              </div>
+              <div>
+                <div className="faint text-caption">Active projects</div>
+                <div className="text-body">{usageLine(info.usage.projects, info.limits.projects)}</div>
+              </div>
+              {current !== "free" && (
+                <div>
+                  <div className="faint text-caption">{info.cancelAt ? "Ends" : "Renews"}</div>
+                  <div className="text-body">{fmtDate(info.cancelAt ?? info.currentPeriodEnd) || "—"}</div>
+                </div>
+              )}
+            </div>
+            {info.status === "past_due" && (
+              <p className="billing-note warn">The last payment didn't go through. Paddle will try again; update the card in Manage billing to keep {PLANS[current].name}.</p>
+            )}
+            {info.cancelAt && <p className="billing-note">Your plan is cancelled and moves to Free on {fmtDate(info.cancelAt)}. Everything you made stays, and you can still open and export it.</p>}
+            {current !== "free" && <p className="billing-note">You pay for {info.seats} {info.seats === 1 ? "editor" : "editors"}. Adding or removing a teammate changes this automatically, prorated.</p>}
+          </div>
+
+          {!info.enabled && <p className="billing-note mb-lg">Paid plans open soon. Everything is free during early access.</p>}
+          {info.enabled && !info.canManage && <p className="billing-note mb-lg">Ask a team owner or admin to change the plan.</p>}
+
+          <div className="row billing-interval">
+            <div className="seg" role="radiogroup" aria-label="Billing period">
+              {(["month", "year"] as const).map((i) => (
+                <button key={i} role="radio" aria-checked={interval === i} className={interval === i ? "on" : ""} onClick={() => setInterval_(i)}>
+                  {i === "month" ? "Monthly" : `Yearly, save ${yearlySaving("pro")}%`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="plan-grid">
+            {(["free", ...PAID_PLANS] as const).map((id) => {
+              const p = PLANS[id];
+              const isCurrent = id === current && (id === "free" || info.interval === interval);
+              return (
+                <div key={id} className={`plan-card${id === current ? " current" : ""}`}>
+                  <div className="row">
+                    <h3 className="grow text-h3">{p.name}</h3>
+                    {id === current && <span className="chip match">Current</span>}
+                  </div>
+                  <div className="plan-price">
+                    <span className="text-h2">${p.price[interval]}</span>
+                    <span className="faint text-caption">{id === "free" ? "forever" : `per editor / month${interval === "year" ? ", billed yearly" : ""}`}</span>
+                  </div>
+                  <p className="muted text-caption">{p.blurb}</p>
+                  <ul className="plan-features">
+                    {p.features.map((f) => (
+                      <li key={f}>
+                        <Icon name="check" size="xs" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {id === "free" ? (
+                    current !== "free" && info.canManage && info.hasSubscription ? (
+                      <button className="btn" onClick={() => void portal()}>
+                        Cancel in Manage billing
+                      </button>
+                    ) : null
+                  ) : (
+                    info.canManage &&
+                    info.checkout && (
+                      <button className={`btn${isCurrent ? "" : " primary"}`} disabled={isCurrent || busy !== ""} onClick={() => void choose(id)}>
+                        {isCurrent ? "Your plan" : busy === id ? "Opening…" : current === "free" ? `Upgrade to ${p.name}` : `Switch to ${p.name}`}
+                      </button>
+                    )
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <p className="faint text-caption billing-foot">
+            Viewers, clients and surveyors you share projects with are always free. Prices in US dollars; tax is added at checkout where it applies. Payments are handled by Paddle, our reseller.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Paddle's "default payment link": emailed invoices and card updates open this
+ * page with ?_ptxn=…, and Paddle.js opens that checkout. Works signed out.
+ */
+export function PayPage() {
+  const [msg, setMsg] = useState("Opening checkout…");
+  useEffect(() => {
+    api
+      .paddleJs()
+      .then((cfg) => {
+        if (!cfg) return setMsg("Payments aren't set up yet.");
+        return loadPaddle(cfg, (e) => {
+          if (e.name === "checkout.completed") setMsg("Thanks, your payment went through. You can close this page.");
+        }).then(() => {
+          if (!new URLSearchParams(location.search).has("_ptxn")) setMsg("Nothing to pay here. Open the link from your email again.");
+        });
+      })
+      .catch(() => setMsg("Couldn't load the checkout. Check the connection and try again."));
+  }, []);
+  return <div className="empty">{msg}</div>;
+}

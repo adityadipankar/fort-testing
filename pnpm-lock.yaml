@@ -178,6 +178,9 @@ importers:
       '@phosphor-icons/react':
         specifier: ^2.1.10
         version: 2.1.10(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@signal/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@signal/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens

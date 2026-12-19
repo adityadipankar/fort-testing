@@ -79,6 +79,29 @@ export const teams = pgTable("teams", {
   name: text("name").notNull(),
   /** Team-wide preferences, e.g. the cable ID pattern. See TeamSettings. */
   settings: jsonb("settings").$type<TeamSettings>().notNull().default({}),
+  // Billing (Paddle). A team with no subscription is on the Free plan.
+  /** What the team pays for: "free" | "pro" | "team". See effectivePlan in core for what it gets. */
+  plan: text("plan").notNull().default("free"),
+  /** Paddle subscription status: active, trialing, past_due, paused, canceled; null without one. */
+  billingStatus: text("billing_status"),
+  billingInterval: text("billing_interval"),
+  /** Editors paid for (the subscription's quantity). */
+  seats: integer("seats").notNull().default(0),
+  paddleCustomerId: text("paddle_customer_id"),
+  paddleSubscriptionId: text("paddle_subscription_id"),
+  /** End of the period paid for; when a cancellation is scheduled, the day it takes effect. */
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  cancelAt: timestamp("cancel_at", { withTimezone: true }),
+  /** occurred_at of the last Paddle event applied, so late, out-of-order events are ignored. */
+  billingUpdatedAt: timestamp("billing_updated_at", { withTimezone: true }),
+  ...timestamps,
+});
+
+/** Paddle events already handled (Paddle may deliver one more than once). */
+export const billingEvents = pgTable("billing_events", {
+  id: text("id").primaryKey(), // Paddle event_id
+  type: text("type").notNull(),
+  teamId: text("team_id"),
   ...timestamps,
 });
 

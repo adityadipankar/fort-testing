@@ -1,5 +1,5 @@
-import type { TeamInfo, TeamProject, TeamRole } from "@signal/client";
-import { DEFAULT_CABLE_ID_PATTERN, formatCableId, isCableIdPattern } from "@signal/core";
+import type { BillingInfo, TeamInfo, TeamProject, TeamRole } from "@signal/client";
+import { DEFAULT_CABLE_ID_PATTERN, PLANS, formatCableId, isCableIdPattern } from "@signal/core";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
@@ -36,10 +36,12 @@ export function TeamPage() {
   const [inviteRole, setInviteRole] = useState<TeamRole>("member");
   const [inviteEmail, setInviteEmail] = useState("");
   const [name, setName] = useState<string | null>(null);
+  const [billing, setBilling] = useState<BillingInfo | null>(null);
 
   const load = useCallback(() => api.team().then(setInfo, (e) => setError(e instanceof ApiError ? e.message : "Couldn't load the team.")), []);
   useEffect(() => {
     load();
+    api.billing().then(setBilling, () => setBilling(null));
   }, [load, session.team.id]);
 
   const run = async (f: () => Promise<unknown>) => {
@@ -147,6 +149,17 @@ export function TeamPage() {
               <p className="muted text-caption">
                 Make a link and send it to them however you like. It works once and expires in 14 days.
               </p>
+              {billing?.enabled && (billing.effective !== "free" || billing.limits.editors !== null) && (
+                <p className="muted text-caption">
+                  {billing.effective === "free" ? (
+                    <>
+                      The Free plan has 1 editor. <a className="link-btn" {...linkProps("/billing")}>Upgrade</a> to add teammates; people you share a project with stay free.
+                    </>
+                  ) : (
+                    <>Each teammate adds an editor to your {PLANS[billing.effective].name} plan, prorated. People you share a project with are free.</>
+                  )}
+                </p>
+              )}
               <div className="row wrap">
                 <input className="input wide" type="email" placeholder="Their email (optional, just a reminder)" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
                 <select className="input auto" value={inviteRole} onChange={(e) => setInviteRole(e.target.value as TeamRole)}>

@@ -317,6 +317,36 @@ export interface TeamSettings extends TeamPricing {
 
 export type { Product };
 
+export type PlanId = "free" | "pro" | "team";
+export type BillingInterval = "month" | "year";
+
+/** The current team's plan, usage and (for owners and admins) what Paddle checkout needs. */
+export interface BillingInfo {
+  /** False when the server has no Paddle setup: no limits, nothing to buy. */
+  enabled: boolean;
+  plan: PlanId;
+  /** What the team gets now (Free once a subscription is paused or canceled). */
+  effective: PlanId;
+  status: string | null;
+  interval: BillingInterval | null;
+  seats: number;
+  currentPeriodEnd: string | null;
+  cancelAt: string | null;
+  hasSubscription: boolean;
+  usage: { editors: number; projects: number };
+  /** null = no limit (also when the server doesn't enforce limits, e.g. Paddle sandbox). */
+  limits: { editors: number | null; projects: number | null };
+  canManage: boolean;
+  checkout: {
+    environment: "sandbox" | "production";
+    clientToken: string;
+    prices: Record<"pro" | "team", Record<BillingInterval, string>>;
+    quantity: number;
+    customData: Record<string, string>;
+    customer: { id: string } | { email: string };
+  } | null;
+}
+
 /** A project's currency and taxes, with its team's side for choosing. */
 export interface ProjectPricingInfo {
   project: ProjectPricing;
