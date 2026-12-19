@@ -116,7 +116,6 @@ function ReviewMap({ review }: { review: ApprovalReview }) {
         addProduct={noop}
         addPort={noop}
         freeSlot={noop}
-        addObject={noop}
         rename={noop}
         onLayout={noop}
       />

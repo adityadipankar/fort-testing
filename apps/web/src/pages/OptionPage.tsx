@@ -647,7 +647,6 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               moveRackDevice={(objectId, rackId, topU, bay) => !readOnly && apply(moveRackDevice(design, objectId, rackId, topU, lookup, bay))}
               splitRackUnit={(rackId, u) => !readOnly && apply(splitRackUnit(design, rackId, u, lookup))}
               mergeRackUnit={(rackId, u) => !readOnly && apply(mergeRackUnit(design, rackId, u, lookup))}
-              addObject={openAddObject}
               rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
               tool={spacePan ? "hand" : readOnly && tool === "connect" ? "select" : tool}
               pins={{

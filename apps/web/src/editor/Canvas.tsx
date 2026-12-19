@@ -49,7 +49,6 @@ export interface CanvasActions {
   /** Split a free rack unit into two half-width bays, or join an empty one back. */
   splitRackUnit?: (rackId: string, u: number) => void;
   mergeRackUnit?: (rackId: string, u: number) => void;
-  addObject: (areaId: string, at: Anchor) => void;
   /** Rename an area or object in place (double-click its name on the map). */
   rename: (kind: "area" | "object", id: string, name: string) => void;
 }
@@ -621,7 +620,7 @@ export function Canvas(p: Props) {
         cards[o.id] = { x: PAD, y: bottom + GAP };
         bottom += GAP + (heights[o.id] ?? 120);
       }
-      const minH = Math.max(bottom, HEAD + (a.objects.length ? 0 : gap.xl)) + GAP + (readOnly ? 0 : sizes["control-md"] + GAP) + PAD;
+      const minH = Math.max(bottom, HEAD + (a.objects.length ? 0 : gap.xl)) + GAP + PAD;
       const box = L[a.id];
       const pos = box ?? { x: cursor, y: MARGIN };
       const w = Math.max(right, box?.w ?? 0);
@@ -907,18 +906,6 @@ export function Canvas(p: Props) {
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
               </span>
               {a.objects.length === 0 && <div className="area-empty" style={{ left: PAD, top: HEAD }}>No objects here yet.</div>}
-              {!readOnly && (
-                <button
-                  className="dashed-btn add-object area-add-btn"
-                  data-hit
-                  style={{ left: PAD, bottom: PAD, width: Math.min(w - 2 * PAD, CARD_W) }}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => (e.stopPropagation(), p.addObject(a.id, at(e)))}
-                >
-                  <Icon name="plus" size="xs" />
-                  Add object
-                </button>
-              )}
               {!readOnly && (
                 <span
                   className="resize-handle"
