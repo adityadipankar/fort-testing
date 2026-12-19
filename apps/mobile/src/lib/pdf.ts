@@ -1,4 +1,4 @@
-import { productLookup, type RoomDesign } from "@signal/core";
+import { productLookup, type Pricing, type RoomDesign } from "@signal/core";
 import { REPORT_PAGE, surveyReportHtml } from "@signal/report";
 import { File } from "expo-file-system";
 import * as Print from "expo-print";
@@ -40,7 +40,7 @@ async function reportPhotos(designs: RoomDesign[]): Promise<Record<string, strin
 }
 
 /** Build the survey review PDF for a room and open the share sheet. */
-export async function shareSurveyPdf(state: State, roomId: string, option?: { name: string; design: RoomDesign }): Promise<void> {
+export async function shareSurveyPdf(state: State, roomId: string, option?: { name: string; design: RoomDesign; pricing?: Pricing }): Promise<void> {
   const local = state.rooms[roomId];
   if (!local) throw new Error("Room not found on this device");
   const project = state.trees[local.meta.projectId] ?? state.projects.find((p) => p.id === local.meta.projectId);

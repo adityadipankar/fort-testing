@@ -1298,3 +1298,18 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .check-text { flex: 1; min-width: 0; }
 .checks-clear { display: flex; flex-direction: column; align-items: center; gap: var(--gap-sm); padding: var(--inset-xl) var(--inset-lg); text-align: center; font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .checks-clear-icon { display: grid; place-items: center; width: var(--size-tile-sm); height: var(--size-tile-sm); border-radius: var(--radius-full); background: var(--bg-success-subtle); color: var(--icon-success); }
+/* Currency and tax: team Pricing block, project dialog, BOM sums */
+.pricing-grid { display: grid; grid-template-columns: var(--space-12) 1fr; align-items: start; gap: var(--gap-md) var(--gap-sm); margin-top: var(--gap-md); }
+.pricing-label { color: var(--text-secondary); padding-top: var(--inset-xs); }
+.pricing-rows { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-sm); }
+.pricing-block .input.pricing-num { width: calc(var(--space-11) + var(--space-8)); text-align: right; }
+.pricing-block .input.pricing-name { width: calc(var(--space-12) + var(--space-8)); }
+.pricing-add { margin-left: calc(-1 * var(--inset-md)); }
+.pricing-note { margin-top: calc(-1 * var(--gap-sm)); }
+.pricing-note.warn { color: var(--text-warning); }
+.pricing-taxes { align-items: flex-start; }
+.bom tfoot td { border-top: 1px solid var(--border-default); }
+.bom tfoot tr.total td { font-weight: var(--weight-semibold); }
+.bom tfoot tr.note td { border-top: 0; padding-top: 0; }
+.bom .converted { margin-left: var(--gap-xs); color: var(--text-tertiary); }
+.pricing-grid > div > .select-wrap { display: inline-flex; width: calc(3 * var(--space-12)); max-width: 100%; }

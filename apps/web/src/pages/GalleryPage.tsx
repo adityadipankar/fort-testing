@@ -12,6 +12,7 @@ import { toast } from "../ui/Toast";
 import { EditableName } from "../ui/EditableName";
 import { shareProject } from "../ui/ShareDialog";
 import { generateProposal } from "../ui/ProposalDialog";
+import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
@@ -258,6 +259,13 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               <Icon name="eye" size="sm" /> View only
             </span>
           )}
+          <button
+            className="btn"
+            onClick={() => editProjectPricing(tree.id, tree.access?.role !== "view", () => void load())}
+            title="The currency this project's bills of materials are shown in, and the taxes added"
+          >
+            <Icon name="coins" size="sm" /> {tree.resolvedPricing ? pricingText(tree.resolvedPricing) : "Currency and tax"}
+          </button>
           <button className="btn" onClick={() => generateProposal(tree.id)} title="A PDF of the project's sketches, flowmaps and bills of materials">
             <Icon name="pdf" size="sm" /> Proposal
           </button>

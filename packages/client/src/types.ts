@@ -1,4 +1,4 @@
-import type { Money, OptionStatus, Product, RoomDesign, SurveyStatus } from "@signal/core";
+import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
 /** Shapes of the API's JSON responses (dates arrive as ISO strings). */
 
@@ -8,6 +8,8 @@ export interface Project {
   client: string;
   site: string;
   description: string;
+  /** The project's own currency and tax picks; missing fields follow the team. */
+  pricing?: ProjectPricing;
   createdAt: string;
   updatedAt: string;
 }
@@ -245,6 +247,8 @@ export interface Option extends Omit<OptionSummary, "objectCount" | "connectionC
   design: RoomDesign;
   /** How new cables on this flowmap are numbered: the owning team's pattern, e.g. "C-###". */
   cableIdPattern?: string;
+  /** The currency and taxes of its project's BOMs. Missing from older servers. */
+  pricing?: Pricing;
 }
 
 export interface RoomSummary extends RoomMeta {
@@ -256,6 +260,8 @@ export interface RoomSummary extends RoomMeta {
 export interface ProjectTree extends Project {
   /** Your access to its project, sent by the server. */
   access?: Access;
+  /** The currency and taxes its BOMs use, filled in from the team. Missing from older servers. */
+  resolvedPricing?: Pricing;
   rooms: RoomSummary[];
 }
 
@@ -289,12 +295,19 @@ export interface TeamInfo {
 }
 
 /** Team-wide preferences. Missing fields use the app's defaults. */
-export interface TeamSettings {
+export interface TeamSettings extends TeamPricing {
   /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
   cableIdPattern?: string;
 }
 
 export type { Product };
+
+/** A project's currency and taxes, with its team's side for choosing. */
+export interface ProjectPricingInfo {
+  project: ProjectPricing;
+  team: { currency: string; exchangeRates: Record<string, number>; taxRates: TaxRate[] };
+  resolved: Pricing;
+}
 
 // ------------------------------------------------- client approval links
 
@@ -327,6 +340,8 @@ export interface ApprovalSnapshot {
   room: { name: string; code: string; description: string; sketchRev: number; survey: RoomDesign };
   flowmap: { name: string; status: OptionStatus; version: number; design: RoomDesign };
   catalog: Product[];
+  /** The currency and taxes the BOM was sent with; missing on older links. */
+  pricing?: Pricing;
 }
 
 /** What a client sees at /review/<token>. */

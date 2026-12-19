@@ -1,6 +1,8 @@
 import { ApiError, mergeDesigns, type Option, type ProjectTree, type Room } from "@signal/client";
 import {
   DEFAULT_CABLE_ID_PATTERN,
+  resolvePricing,
+  type Pricing,
   OPTION_TRANSITIONS,
   RoomDesign,
   CABLE_TYPES,
@@ -52,6 +54,8 @@ export function useEditor(optionId: string) {
   const [option, setOption] = useState<Option | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const [tree, setTree] = useState<ProjectTree | null>(null);
+  // The project's BOM currency and taxes (kept apart: a save's reply doesn't carry them).
+  const [pricing, setPricing] = useState<Pricing>(() => resolvePricing(undefined));
   // The retired built-in catalog, only to resolve products older designs point at.
   const [legacy, setLegacy] = useState<Product[]>([]);
   // The team's own library of devices, racks and cables.
@@ -84,6 +88,7 @@ export function useEditor(optionId: string) {
       server.current = { version: opt.version, design };
       latest.current = design;
       setOption(opt);
+      if (opt.pricing) setPricing(opt.pricing);
       setLegacy(products);
       setLibrary(lib);
       setHistory({ past: [], present: design, future: [] });
@@ -349,6 +354,9 @@ export function useEditor(optionId: string) {
     lookup,
     design,
     cableIdPattern,
+    /** The currency and taxes this flowmap's BOM is shown in. */
+    pricing,
+    setPricing,
     issues,
     readOnly,
     viewOnly,
