@@ -67,6 +67,7 @@ import {
   Warning,
   X,
   type Icon as PhosphorIcon,
+  MagicWand,
 } from "@phosphor-icons/react";
 import { size } from "@signal/tokens";
 
@@ -149,6 +150,8 @@ const ICONS = {
   ruler: Ruler,
   /** Speaker and camera coverage. */
   coverage: Broadcast,
+  /** Tidy cables: let every cable route itself again. */
+  tidy: MagicWand,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;

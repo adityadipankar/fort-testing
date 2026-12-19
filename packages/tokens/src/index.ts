@@ -274,6 +274,10 @@ export const size = {
   "map-u-band": 26,
   "map-dot": 8,
   "map-glyph": 7,
+  /** Cables: straight run out of a port before the first bend, space kept from cards they pass, and between parallel cables (fits a label). */
+  "map-cable-lead": space[7],
+  "map-cable-clear": space[4],
+  "map-cable-lane": space[6],
   "icon-2xs": 11,
   "icon-3xs": 10,
   /** A small tick or notch drawn as a line (rack U marks). */

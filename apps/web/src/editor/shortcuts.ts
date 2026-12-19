@@ -56,6 +56,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { label: "Delete", keys: [["Delete"]] },
       { label: "Nudge (rack devices move a unit)", keys: [["←"], ["→"], ["↑"], ["↓"]] },
       { label: "Nudge 10px", keys: [["Shift", "Arrow"]] },
+      { label: "Tidy cables (re-route every cable, pinned ones too)", keys: [["Shift", "T"]] },
       { label: "Deselect", keys: [["Esc"]] },
     ],
   },

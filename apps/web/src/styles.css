@@ -331,6 +331,15 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .cable-label-bg.done { fill: var(--map-cable-label-active-bg); }
 .cables path.wire.error { stroke: var(--map-cable-error); }
 .cable-label-bg.error { fill: var(--map-cable-error); }
+/* A connected port takes its cable's colour: amber until the cable is defined, green once it is, red when flagged. */
+.canvas .dot.on.todo:not(.flag-warning):not(.flag-error) { background: var(--map-cable-missing); border-color: var(--map-cable-missing); }
+.canvas .dot.on.done:not(.flag-warning):not(.flag-error) { background: var(--map-cable-done); border-color: var(--map-cable-done); }
+.canvas .dot.on.error:not(.flag-warning):not(.flag-error) { background: var(--map-cable-error); border-color: var(--map-cable-error); }
+/* Handles on a selected cable: drag a segment sideways to pin the cable's route. */
+.cables rect.cable-handle { fill: var(--bg-surface); stroke: var(--map-cable); stroke-width: 1.5; pointer-events: all; }
+.cables rect.cable-handle.v { cursor: ew-resize; }
+.cables rect.cable-handle.h { cursor: ns-resize; }
+.cables rect.cable-handle:hover { fill: var(--map-cable); }
 
 /* ----------------------------------------------------------------- Rack */
 /* Equipment rack: Figma "Equipment Rack" (8519:5705) and "Rack Slot". */

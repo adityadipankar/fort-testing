@@ -21,8 +21,14 @@ import {
   type RackBay,
   type RackSlot,
   type RoomDesign,
+  draggableSegments,
+  moveSegment,
+  roundedCablePath,
+  routeCables,
+  type Connection,
+  type RouteBox,
 } from "@signal/core";
-import { gap, inset, size as sizes, space, textStyle } from "@signal/tokens";
+import { gap, inset, radius, size as sizes, space, textStyle } from "@signal/tokens";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { EditableName } from "../ui/EditableName";
 import { Icon } from "../ui/Icon";
@@ -52,6 +58,8 @@ export interface CanvasActions {
   addObject: (areaId: string, at: Anchor) => void;
   /** Rename an area or object in place (double-click its name on the map). */
   rename: (kind: "area" | "object", id: string, name: string) => void;
+  /** A cable's segment was dragged: keep it on these points (port to port) from now on. */
+  pinCable?: (connectionId: string, points: Point[]) => void;
 }
 
 interface Props extends CanvasActions {
@@ -136,8 +144,10 @@ const COL_GAP: number = space[9];
 const U = sizes["map-u"];
 /** Cable labels: mono micro text; JetBrains Mono glyphs are 0.6em wide. */
 const MICRO = textStyle["mono-micro"];
-/** Cables bend with a 7px radius, as in Figma. */
-const CABLE_RADIUS = 7;
+/** Cables bend with rounded corners. */
+const CABLE_RADIUS = radius.md;
+/** How cables route: lead out of a port, space from cards, space between parallel cables. */
+const ROUTING = { lead: sizes["map-cable-lead"], clearance: sizes["map-cable-clear"], lane: sizes["map-cable-lane"] };
 
 interface Frame {
   id: string;
@@ -171,6 +181,11 @@ interface PortPoint {
   x: number;
   y: number;
   side: "l" | "r";
+  /** The rack the port sits in, if any: its cables may cross that rack freely. */
+  within?: string;
+  /** The card the dot is on, and x of that card's edge on the dot's side. */
+  owner?: string;
+  edge?: number;
 }
 
 /**
@@ -194,6 +209,24 @@ const MAX_ZOOM = 2.5;
 /** Pointer this close (screen px) to the edge of the map pans it while drawing a cable. */
 const EDGE = 40;
 
+/** The map's extent in unscaled px: the content box, grown to take in cables routed round its outside. */
+function cableBounds(c: HTMLElement) {
+  const b = { x0: 0, y0: 0, x1: c.offsetWidth, y1: c.offsetHeight };
+  const svg = c.querySelector<SVGSVGElement>("svg.cables:not(.draft)");
+  try {
+    const g = svg?.getBBox();
+    if (g && g.width > 0) {
+      b.x0 = Math.min(b.x0, g.x);
+      b.y0 = Math.min(b.y0, g.y);
+      b.x1 = Math.max(b.x1, g.x + g.width);
+      b.y1 = Math.max(b.y1, g.y + g.height);
+    }
+  } catch {
+    // Not rendered yet (getBBox throws on hidden SVG in some browsers).
+  }
+  return b;
+}
+
 /**
  * The signal flow map: each area is a column of object cards, the racks sit on
  * the right, and cables are drawn between the port dots. The view pans with a
@@ -205,6 +238,8 @@ export function Canvas(p: Props) {
   const content = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [points, setPoints] = useState<Record<string, PortPoint>>({});
+  // Cards, rack devices (hard) and racks (soft) that cables route around, as drawn.
+  const [boxes, setBoxes] = useState<RouteBox[]>([]);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const drag = useRef<{ mode: "pan" | "item" | "wire" | "pin"; kind?: string; id?: string; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number } | null>(null);
   // While a rack device is dragged: the span it would land on, in its rack's slot column (unscaled px).
@@ -228,10 +263,27 @@ export function Canvas(p: Props) {
     c.querySelectorAll<HTMLElement>("[data-ports]").forEach((el) => {
       const r = el.getBoundingClientRect();
       const side = (el.dataset.side as "l" | "r") ?? "r";
-      const pt = { x: (r.left + r.width / 2 - base.left) / z, y: (r.top + r.height / 2 - base.top) / z, side };
+      const within = el.closest<HTMLElement>("[data-route-soft]")?.dataset.routeBox;
+      const card = el.closest<HTMLElement>("[data-route-box]:not([data-route-soft])");
+      const cr = card?.getBoundingClientRect();
+      const pt: PortPoint = {
+        x: (r.left + r.width / 2 - base.left) / z,
+        y: (r.top + r.height / 2 - base.top) / z,
+        side,
+        ...(within ? { within } : {}),
+        ...(card && cr ? { owner: card.dataset.routeBox, edge: ((side === "r" ? cr.right : cr.left) - base.left) / z } : {}),
+      };
       for (const k of el.dataset.ports!.split("|")) if (!next[k]) next[k] = pt;
     });
     setPoints((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    const bs: RouteBox[] = [];
+    c.querySelectorAll<HTMLElement>("[data-route-box]").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      const box: RouteBox = { id: el.dataset.routeBox!, x: (r.left - base.left) / z, y: (r.top - base.top) / z, w: r.width / z, h: r.height / z };
+      if (el.dataset.routeSoft) box.soft = true;
+      bs.push(box);
+    });
+    setBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(bs) ? prev : bs));
     const hs: Record<string, number> = {};
     c.querySelectorAll<HTMLElement>("[data-card]").forEach((el) => (hs[el.dataset.card!] = el.offsetHeight));
     setHeights((prev) => (JSON.stringify(prev) === JSON.stringify(hs) ? prev : hs));
@@ -268,8 +320,12 @@ export function Canvas(p: Props) {
     const v = viewport.current;
     const c = content.current;
     if (!v || !c) return;
-    const z = Math.min(1.1, Math.max(0.6, Math.min((v.clientWidth - 40) / c.offsetWidth, (v.clientHeight - 80) / c.offsetHeight)));
-    setView({ z, x: Math.max(20, (v.clientWidth - c.offsetWidth * z) / 2), y: Math.max(10, (v.clientHeight - 60 - c.offsetHeight * z) / 2) });
+    // Cables can route round the outside of the cards: fit those too.
+    const b = cableBounds(c);
+    const w = b.x1 - b.x0;
+    const h = b.y1 - b.y0;
+    const z = Math.min(1.1, Math.max(0.6, Math.min((v.clientWidth - 40) / w, (v.clientHeight - 80) / h)));
+    setView({ z, x: Math.max(20, (v.clientWidth - w * z) / 2) - b.x0 * z, y: Math.max(10, (v.clientHeight - 60 - h * z) / 2) - b.y0 * z });
   }, []);
 
   useLayoutEffect(() => {
@@ -284,8 +340,11 @@ export function Canvas(p: Props) {
     const v = viewport.current;
     const c = content.current;
     if (!v || !c || !c.offsetWidth || !v.clientWidth) return;
-    const z = Math.min((v.clientWidth - 2 * gap.md) / c.offsetWidth, (v.clientHeight - 2 * gap.md) / c.offsetHeight);
-    const next = { z, x: (v.clientWidth - c.offsetWidth * z) / 2, y: (v.clientHeight - c.offsetHeight * z) / 2 };
+    const b = cableBounds(c);
+    const w = b.x1 - b.x0;
+    const h = b.y1 - b.y0;
+    const z = Math.min((v.clientWidth - 2 * gap.md) / w, (v.clientHeight - 2 * gap.md) / h);
+    const next = { z, x: (v.clientWidth - w * z) / 2 - b.x0 * z, y: (v.clientHeight - h * z) / 2 - b.y0 * z };
     setView((cur) => (Math.abs(cur.z - next.z) < 1e-4 && Math.abs(cur.x - next.x) < 0.5 && Math.abs(cur.y - next.y) < 0.5 ? cur : next));
   }, []);
   const snapshot = !!p.snapshot;
@@ -766,6 +825,19 @@ export function Canvas(p: Props) {
   }
 
   const connected = useMemo(() => new Set(design.connections.flatMap((c) => [key(c.from), key(c.to)])), [design.connections]);
+  // Each connected port shows the state of its cable(s): defined (green), not yet (amber) or flagged (red).
+  const portStates = useMemo(() => {
+    const rank = { done: 0, todo: 1, error: 2 } as const;
+    const m = new Map<string, CableState>();
+    for (const c of design.connections) {
+      const st = cableState(c, p.checks);
+      for (const k of [key(c.from), key(c.to)]) {
+        const was = m.get(k);
+        if (!was || rank[st] > rank[was]) m.set(k, st);
+      }
+    }
+    return m;
+  }, [design.connections, p.checks]);
   const commentCount = useMemo(() => {
     const m = new Map<string, number>();
     for (const c of design.comments) if (!c.resolved && !c.parentId && c.target.kind === "object") m.set(c.target.objectId, (m.get(c.target.objectId) ?? 0) + 1);
@@ -829,7 +901,7 @@ export function Canvas(p: Props) {
   const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
   const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
   const loads = useMemo(() => designLoads(design, lookup).racks, [design, lookup]);
-  const cardProps = { loads, design, lookup, connected, selection, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions: p as CanvasActions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
+  const cardProps = { loads, design, lookup, connected, portStates, selection, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions: p as CanvasActions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -902,7 +974,7 @@ export function Canvas(p: Props) {
               style={{ left: pos.x, top: pos.y, width: w, height: h }}
               onClick={(e) => (e.stopPropagation(), p.select({ kind: "area", id: a.id }))}
             >
-              <span className="area-label" style={labelStyle(w)} title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
+              <span className="area-label" data-route-box={`label:${a.id}`} style={labelStyle(w)} title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
                 <Icon name="area" size="xs" />
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
               </span>
@@ -910,6 +982,7 @@ export function Canvas(p: Props) {
               {!readOnly && (
                 <button
                   className="dashed-btn add-object area-add-btn"
+                  data-route-box={`add:${a.id}`}
                   data-hit
                   style={{ left: PAD, bottom: PAD, width: Math.min(w - 2 * PAD, CARD_W) }}
                   onMouseDown={(e) => e.stopPropagation()}
@@ -940,7 +1013,18 @@ export function Canvas(p: Props) {
           const w = dragging?.kind === "rackw" && dragging.id === r.id ? rackWidth(f.w + dragging.dx) : f.w;
           return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} width={w} {...cardProps} />;
         })}
-        <Cables design={design} checks={p.checks} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
+        <Cables
+          design={design}
+          checks={p.checks}
+          lookup={lookup}
+          points={points}
+          boxes={boxes}
+          size={size}
+          zoom={view.z}
+          selection={selection}
+          onSelect={p.select}
+          onPin={readOnly || p.snapshot ? undefined : p.pinCable}
+        />
         {wire && points[key(wire.from)] && (
           <DraftCable from={points[key(wire.from)]!} to={wire.hover ? points[wire.hover] : undefined} free={toContent(wire.client.x, wire.client.y, wire.rect)} size={size} />
         )}
@@ -1037,6 +1121,8 @@ interface CardProps {
   hoverId: string | null;
   lookup: (id: string) => Product | undefined;
   connected: Set<string>;
+  /** Connected ports: the state of their cable (worst first, when several). */
+  portStates: Map<string, CableState>;
   selection: Selection;
   readOnly: boolean;
   picking: PortRef | null;
@@ -1116,7 +1202,7 @@ function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; 
   const flag = c.checks.ports?.get(`${object.id}/${port.id}`);
   const dot = (
     <span
-      className={`dot ${on ? "on" : ""} ${canStart ? "grab" : ""} ${flag ? `flag-${flag}` : ""}`}
+      className={`dot ${on ? `on ${c.portStates.get(k) ?? ""}` : ""} ${canStart ? "grab" : ""} ${flag ? `flag-${flag}` : ""}`}
       data-ports={k}
       data-side={side}
       title={canStart ? "Drag to another port to connect" : undefined}
@@ -1178,6 +1264,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
       className={`card ${sel ? "sel" : ""} ${c.hoverId === object.id && !sel ? "hover" : ""} ${issueClass(c.checks, object.id)} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
       data-id={object.id}
       data-card={object.id}
+      data-route-box={object.id}
       data-drag={`card|${object.id}`}
       style={{ left: pos.x, top: pos.y, width: CARD_W }}
       data-hit
@@ -1228,6 +1315,11 @@ function RackPortsChip({ object, c, compact }: { object: DeviceObject; c: CardPr
   };
   const anyIn = ins.some((p) => c.connected.has(k(p)));
   const anyOut = outs.some((p) => c.connected.has(k(p)));
+  // A side's dot shows its worst cable: flagged, then not yet defined, then done.
+  const worst = (list: Port[]) => {
+    const st = list.map((p) => c.portStates.get(k(p)));
+    return st.includes("error") ? "error" : st.includes("todo") ? "todo" : st.includes("done") ? "done" : "";
+  };
   // While a cable is out, a collapsed slot takes it on its first fitting port of that side.
   const fits = (list: Port[]) => (c.wire.targets ? list.map(k).filter((x) => c.wire.targets!.has(x)) : []);
   const chipState = (list: Port[]) => {
@@ -1240,13 +1332,13 @@ function RackPortsChip({ object, c, compact }: { object: DeviceObject; c: CardPr
   return (
     <div className="rack-ports">
       <span className="grp">
-        <span className={`dot ${anyIn ? "on" : ""} ${chipState(ins)} ${flagOf(ins)}`} data-ports={ins.map(k).join("|") || undefined} data-target={fits(ins).join("|") || undefined} data-side="l" />
+        <span className={`dot ${anyIn ? `on ${worst(ins)}` : ""} ${chipState(ins)} ${flagOf(ins)}`} data-ports={ins.map(k).join("|") || undefined} data-target={fits(ins).join("|") || undefined} data-side="l" />
         {compact ? ins.length : `IN · ${ins.length}`}
       </span>
       <PortMatrix />
       <span className="grp out">
         {compact ? outs.length : `${outs.length} · OUT`}
-        <span className={`dot ${anyOut ? "on" : ""} ${chipState(outs)} ${flagOf(outs)}`} data-ports={outs.map(k).join("|") || undefined} data-target={fits(outs).join("|") || undefined} data-side="r" />
+        <span className={`dot ${anyOut ? `on ${worst(outs)}` : ""} ${chipState(outs)} ${flagOf(outs)}`} data-ports={outs.map(k).join("|") || undefined} data-target={fits(outs).join("|") || undefined} data-side="r" />
       </span>
     </div>
   );
@@ -1309,6 +1401,7 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
     <div
       className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${c.hoverId === obj.id && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""} ${issueClass(c.checks, obj.id)}`}
       data-id={obj.id}
+      data-route-box={obj.id}
       data-drag={`rackdev|${obj.id}`}
       style={lifted ? { transform: `translateY(${c.rackDrag!.dy}px)` } : undefined}
       data-hit
@@ -1538,6 +1631,8 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
       className={`rack ${sel ? "sel" : ""} ${c.hoverId === rack.id && !sel ? "hover" : ""} ${issueClass(c.checks, rack.id)}`}
       data-id={rack.id}
       data-card={rack.id}
+      data-route-box={rack.id}
+      data-route-soft="1"
       style={{ left: pos.x, top: pos.y, width }}
       data-hit
       onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}
@@ -1586,13 +1681,38 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
   );
 }
 
+type CableState = "done" | "todo" | "error";
+
+/** Solid amber until a cable is fully defined (product chosen, nothing flagged), then green; red when a check flags an error. */
+function cableState(c: Connection, checks: CanvasChecks): CableState {
+  const level = checks.level.get(c.id);
+  return level === "error" ? "error" : c.cable.productId && !level ? "done" : "todo";
+}
+
+/** Text on a cable's label pill and its size. */
+function cableText(design: RoomDesign, c: Connection, lookup: (id: string) => Product | undefined) {
+  const spec = c.cable.productId ? cableLabel(design, c.id, lookup) + (c.cable.lengthM ? ` ${c.cable.lengthM}` : "") : "no cable";
+  // The cable ID leads, as on the printed labels and the Cables tab.
+  const text = c.cable.tag ? `${c.cable.tag} · ${spec}` : spec;
+  return { text, w: text.length * (MICRO.size * 0.6 + MICRO.size * 0.03) + 2 * space[2], h: MICRO.lineHeight + 2 * space[1] };
+}
+
+/**
+ * Every cable, routed by @signal/core: out of its port in a straight lead, round
+ * cards and racks with rounded bends, parallel runs spread into bundles. They
+ * re-route as things move. A selected cable shows a handle on each segment
+ * between its leads; dragging one pins the cable to that shape.
+ */
 function Cables({
   design,
   lookup,
   points,
+  boxes,
   size,
+  zoom,
   selection,
   onSelect,
+  onPin,
   checks,
 }: {
   design: RoomDesign;
@@ -1600,67 +1720,109 @@ function Cables({
   checks: CanvasChecks;
   lookup: (id: string) => Product | undefined;
   points: Record<string, PortPoint>;
+  boxes: RouteBox[];
   size: { w: number; h: number };
+  zoom: number;
   selection: Selection;
   onSelect: (s: Selection) => void;
+  onPin?: (connectionId: string, points: Point[]) => void;
 }) {
-  const routes = design.connections.flatMap((c, i) => {
-    const a = points[key(c.from)];
-    const b = points[key(c.to)];
-    if (!a || !b) return [];
-    const sa = a.side === "r" ? 1 : -1;
-    const sb = b.side === "r" ? 1 : -1;
-    const stub = 14 + (i % 6) * 4;
-    let pts: Point[];
-    let label: { x: number; y: number };
-    if ((sa === 1 && sb === -1 && b.x - a.x > 2 * stub) || (sa === -1 && sb === 1 && a.x - b.x > 2 * stub)) {
-      const mx = (a.x + b.x) / 2 + ((i % 5) - 2) * 6;
-      pts = [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b];
-      label = { x: mx, y: (a.y + b.y) / 2 };
-    } else {
-      // Route underneath everything, in its own lane.
-      const yc = size.h - 20 + (i % 8) * 7;
-      const ax = a.x + sa * stub;
-      const bx = b.x + sb * stub;
-      pts = [a, { x: ax, y: a.y }, { x: ax, y: yc }, { x: bx, y: yc }, { x: bx, y: b.y }, b];
-      label = { x: (ax + bx) / 2, y: yc };
-    }
-    const spec = c.cable.productId ? cableLabel(design, c.id, lookup) + (c.cable.lengthM ? ` ${c.cable.lengthM}` : "") : "no cable";
-    // The cable ID leads, as on the printed labels and the Cables tab.
-    const text = c.cable.tag ? `${c.cable.tag} · ${spec}` : spec;
-    return [{ c, d: roundedPath(pts, CABLE_RADIUS), label, text }];
-  });
+  const routed = useMemo(() => {
+    const items = design.connections.flatMap((c) => {
+      const a = points[key(c.from)];
+      const b = points[key(c.to)];
+      if (!a || !b) return [];
+      return [{ c, a, b, ...cableText(design, c, lookup) }];
+    });
+    const end = (p: PortPoint) => ({ x: p.x, y: p.y, side: p.side, within: p.within ? [p.within] : undefined, owner: p.owner, edge: p.edge });
+    const routes = routeCables(
+      items.map((it) => ({ id: it.c.id, a: end(it.a), b: end(it.b), via: it.c.via, label: { w: it.w, h: it.h } })),
+      boxes,
+      ROUTING,
+    );
+    return items.map((it, i) => ({ ...it, route: routes[i]! }));
+  }, [design, lookup, points, boxes]);
+
+  // A segment being dragged: which cable, which segment, where the pointer started, and how far it has gone (map px).
+  const [seg, setSeg] = useState<{ id: string; index: number; base: Point[]; vertical: boolean; start: Point; delta: number } | null>(null);
+  const segRef = useRef(seg);
+  segRef.current = seg;
+  useEffect(() => {
+    if (!seg) return;
+    const move = (e: MouseEvent) => setSeg((s) => s && { ...s, delta: Math.round((s.vertical ? e.clientX - s.start.x : e.clientY - s.start.y) / zoom) });
+    const up = () => {
+      const s = segRef.current;
+      if (s && Math.abs(s.delta) >= 1) onPin?.(s.id, moveSegment(s.base, s.index, s.delta));
+      setSeg(null);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }, [seg !== null, zoom, onPin]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const selObject = selection?.kind === "object" ? selection.id : null;
   // A cable lights up when it is selected or one of its ends is the selected object; lit cables draw on top.
-  const isActive = (c: RoomDesign["connections"][number]) =>
+  const isActive = (c: Connection) =>
     (selection?.kind === "connection" && selection.id === c.id) || (selObject !== null && (c.from.objectId === selObject || c.to.objectId === selObject));
-  const ordered = [...routes].sort((x, y) => Number(isActive(x.c)) - Number(isActive(y.c)));
-  const anyActive = routes.some((r) => isActive(r.c));
+  const ordered = [...routed].sort((x, y) => Number(isActive(x.c)) - Number(isActive(y.c)));
+  const anyActive = routed.some((r) => isActive(r.c));
   return (
     <svg className="cables" width={size.w} height={size.h + 80}>
-      {ordered.map(({ c, d, label, text }) => {
+      {ordered.map(({ c, route, text, w, h }) => {
         const sel = selection?.kind === "connection" && selection.id === c.id;
         const active = isActive(c);
+        const pts = seg?.id === c.id ? moveSegment(seg.base, seg.index, seg.delta) : route.points;
+        const d = roundedCablePath(pts, CABLE_RADIUS);
+        const label = seg?.id === c.id ? null : route.label;
         const select = (e: RMouseEvent) => {
           e.stopPropagation();
           onSelect({ kind: "connection", id: c.id });
         };
-        const w = text.length * (MICRO.size * 0.6 + MICRO.size * 0.03) + 2 * space[2];
-        const h = MICRO.lineHeight + 2 * space[1];
-        // Solid yellow until the cable is fully defined (product chosen, length where it's sold by the metre,
-        // no check flags it), then green. Selecting a card or cable thickens its cables and fades the rest.
-        const level = checks.level.get(c.id);
-        const done = !!c.cable.productId && !level;
+        // Selecting a card or cable thickens its cables and fades the rest.
         const focus = checks.focus?.has(c.id) || checks.focus?.has(c.from.objectId) || checks.focus?.has(c.to.objectId);
-        const state = `${level === "error" ? "error" : done ? "done" : "todo"} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""} ${focus ? "focus" : ""}`;
+        const state = `${cableState(c, checks)} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""} ${focus ? "focus" : ""}`;
         return (
           <g key={c.id} data-hit onMouseDown={(e) => e.stopPropagation()} onClick={select}>
             <path d={d} className="hit" />
-            <path d={d} className={`wire ${state}`} />
-            <rect className={`cable-label-bg ${state}`} x={label.x - w / 2} y={label.y - h / 2} width={w} height={h} rx={h / 2} />
-            <text className="cable-label" x={label.x} y={label.y + 0.5} dominantBaseline="central" textAnchor="middle">
-              {text.toUpperCase()}
-            </text>
+            <path d={d} className={`wire ${state} ${route.pinned ? "pinned" : ""}`} />
+            {label && (
+              <>
+                <rect className={`cable-label-bg ${state}`} x={label.x - w / 2} y={label.y - h / 2} width={w} height={h} rx={h / 2} />
+                <text className="cable-label" x={label.x} y={label.y + 0.5} dominantBaseline="central" textAnchor="middle">
+                  {text.toUpperCase()}
+                </text>
+              </>
+            )}
+            {sel &&
+              onPin &&
+              !seg &&
+              draggableSegments(route.points).map((seg0) => {
+                // Keep the handle off the label: slide it a quarter along when they'd meet.
+                const near = label && Math.abs(label.x - seg0.mid.x) < w / 2 + sizes["map-dot"] && Math.abs(label.y - seg0.mid.y) < h;
+                const g = near ? { ...seg0, mid: seg0.vertical ? { x: seg0.mid.x, y: seg0.mid.y - h * 2 } : { x: label.x - w / 2 - 2 * sizes["map-dot"], y: seg0.mid.y } } : seg0;
+                return (
+                <rect
+                  key={g.index}
+                  className={`cable-handle ${g.vertical ? "v" : "h"}`}
+                  x={g.mid.x - (g.vertical ? sizes["map-dot"] / 2 : sizes["map-dot"])}
+                  y={g.mid.y - (g.vertical ? sizes["map-dot"] : sizes["map-dot"] / 2)}
+                  width={g.vertical ? sizes["map-dot"] : 2 * sizes["map-dot"]}
+                  height={g.vertical ? 2 * sizes["map-dot"] : sizes["map-dot"]}
+                  rx={sizes["map-dot"] / 2}
+                  onMouseDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setSeg({ id: c.id, index: g.index, base: route.points, vertical: g.vertical, start: { x: e.clientX, y: e.clientY }, delta: 0 });
+                  }}
+                >
+                  <title>Drag to move this part of the cable (it stays where you put it; Tidy cables lets it route itself again)</title>
+                </rect>
+                );
+              })}
           </g>
         );
       })}
@@ -1684,30 +1846,6 @@ function DraftCable({ from, to, free, size }: { from: PortPoint; to?: PortPoint;
       <circle cx={b.x} cy={b.y} r={to ? 5 : 3.5} className={`draft-end ${to ? "snapped" : ""}`} />
     </svg>
   );
-}
-
-/** An orthogonal route through `pts` with each elbow rounded (Figma "Cable": 7px bends). */
-function roundedPath(pts: Point[], r: number): string {
-  let d = `M${pts[0]!.x},${pts[0]!.y}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const p = pts[i - 1]!;
-    const q = pts[i]!;
-    const n = pts[i + 1]!;
-    const lin = Math.hypot(q.x - p.x, q.y - p.y);
-    const lout = Math.hypot(n.x - q.x, n.y - q.y);
-    const k = Math.min(r, lin / 2, lout / 2);
-    if (k < 0.5) {
-      d += ` L${q.x},${q.y}`;
-      continue;
-    }
-    const ax = q.x - ((q.x - p.x) / lin) * k;
-    const ay = q.y - ((q.y - p.y) / lin) * k;
-    const bx = q.x + ((n.x - q.x) / lout) * k;
-    const by = q.y + ((n.y - q.y) / lout) * k;
-    d += ` L${ax},${ay} Q${q.x},${q.y} ${bx},${by}`;
-  }
-  const last = pts[pts.length - 1]!;
-  return `${d} L${last.x},${last.y}`;
 }
 
 export function portConnections(design: RoomDesign, object: DeviceObject) {

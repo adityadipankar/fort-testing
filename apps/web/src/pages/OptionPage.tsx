@@ -45,6 +45,8 @@ import {
   taxLabel,
   type Bom,
   type Money,
+  pinCable,
+  tidyCables,
 } from "@signal/core";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
@@ -440,6 +442,15 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     return true;
   };
 
+  /** Let every cable route itself again, pinned ones included. */
+  const tidyNow = () => {
+    if (!design || readOnly) return;
+    const next = tidyCables(design);
+    if (next === design) return flash("Cables are already routing themselves");
+    apply(next);
+    flash("Cables tidied");
+  };
+
   function onMapKey(e: KeyboardEvent) {
     if (!design || e.defaultPrevented || isTyping(e.target)) return;
     if (popup || helpOpen) return;
@@ -506,6 +517,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         stop();
         controls.current?.zoomBy(1 / 1.2);
       }
+    } else if (e.shiftKey && !mod && !e.altKey && e.code === "KeyT") {
+      stop();
+      if (canEdit()) tidyNow();
     } else if (e.altKey && !mod && e.code === "Digit1") {
       stop();
       setPanels({ ...panels, layers: !panels.layers });
@@ -648,6 +662,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               splitRackUnit={(rackId, u) => !readOnly && apply(splitRackUnit(design, rackId, u, lookup))}
               mergeRackUnit={(rackId, u) => !readOnly && apply(mergeRackUnit(design, rackId, u, lookup))}
               addObject={openAddObject}
+              pinCable={(id, pts) => !readOnly && apply(pinCable(design, id, pts))}
               rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
               tool={spacePan ? "hand" : readOnly && tool === "connect" ? "select" : tool}
               pins={{
@@ -680,6 +695,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               onOutletMenu={(context, at) => setPopup({ kind: "outlets", context, at })}
               onAddArea={(at) => setPopup({ kind: "addArea", at })}
               onAddRack={addRackNow}
+              onTidy={tidyNow}
               onReopen={ed.viewOnly ? undefined : () => void ed.setStatus("bom_review")}
             />
           </div>
@@ -1119,6 +1135,7 @@ function MapToolbar({
   onOutletMenu,
   onAddArea,
   onAddRack,
+  onTidy,
   onReopen,
 }: {
   design: RoomDesign;
@@ -1130,6 +1147,7 @@ function MapToolbar({
   onOutletMenu: (context: TechContext, at: Anchor) => void;
   onAddArea: (at: Anchor) => void;
   onAddRack: () => void;
+  onTidy: () => void;
   /** Absent for viewers, who can't reopen it. */
   onReopen?: () => void;
 }) {
@@ -1189,6 +1207,10 @@ function MapToolbar({
           </button>
           <button className="icon-btn" title="Rack (R)" onClick={onAddRack}>
             <Icon name="rack" size="lg" />
+          </button>
+          <span className="sep" />
+          <button className="icon-btn" data-key="tidy" title={`Tidy cables ${hint("Shift", "T")}`} disabled={!design.connections.length} onClick={onTidy}>
+            <Icon name="tidy" size="lg" />
           </button>
         </>
       )}
