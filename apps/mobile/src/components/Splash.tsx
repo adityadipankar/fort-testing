@@ -2,7 +2,7 @@ import { colors as tokenColors } from "@signal/tokens";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, StyleSheet, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, PixelRatio, StyleSheet, useWindowDimensions } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { motion, opacity, size, space } from "../theme";
 import { MARK_PATH } from "./Brand";
@@ -31,26 +31,29 @@ const WORD_GAP = space[7];
  * and the name appears. Every beat is a step of the motion ramp.
  */
 const BEAT = {
-  markOut: [0, motion.normal],
-  grid: [0, motion.slow],
-  trace: [motion.normal, motion.normal + motion.spin],
-  fill: [motion.normal + motion.spin, motion.normal + motion.spin + motion.slow],
-  gridOut: [motion.spin + motion.slow, motion.spin + motion.slow * 2],
-  word: [motion.normal + motion.spin + motion.slow, motion.normal + motion.spin + motion.slow * 2],
+  markOut: [0, motion.slow],
+  grid: [0, motion.spin],
+  trace: [motion.slow, motion.slow + motion.draw],
+  fill: [motion.slow + motion.draw, motion.slow + motion.draw + motion.spin],
+  gridOut: [motion.slow + motion.draw + motion.slow, motion.slow + motion.draw + motion.slow + motion.spin],
+  word: [motion.slow + motion.draw + motion.spin, motion.slow + motion.draw + motion.spin * 2],
 } as const;
 const TOTAL = BEAT.word[1];
-/** The mark and wordmark stay a moment before the first screen fades in. */
+/** The mark and wordmark stay a moment before the first screen fades in (about 4 s in all). */
 const HOLD = motion.spin;
 /** If the app is still loading this long after, a small loader appears, so fast launches never see one. */
 const LOADER_AFTER_MS = TOTAL + HOLD + 600;
 
 /** The mark's 24-unit box at its splash size. */
 const UNIT = MARK / 24;
+/** Where the R's stem and bar start and how wide they are, in the mark's units. */
+const EDGE = 3;
+const STEM = 9.44141 - EDGE;
 /**
- * Grid pitch: the R's stem (6.44 units), rounded to 6 so that every corner of
- * the R's outline (3, 9, 15 and 21 units across and down) lands on a dot.
+ * Grid pitch: exactly the R's stem, with a dot on the R's outer corner, so both
+ * edges of the stem and both edges of the bar run along lines of dots.
  */
-const PITCH = 6 * UNIT;
+const PITCH = STEM * UNIT;
 /** The R's outline in the mark's units: up the stem, round the outer bend, along the top, back round the inner bend. */
 const OUTER_R = 12.2842 - 3;
 const INNER_R = 12.2842 - 9.44141;
@@ -61,7 +64,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 /**
  * The launch screen. The native splash shows the mark; the in-app one draws it
- * again from a dot grid (about two seconds), then shows the Rigg Survey wordmark
+ * again from a dot grid (about four seconds), then shows the Rigg Survey wordmark
  * and fades into the first screen (Sketches when signed in, otherwise Sign in).
  * With Reduce Motion on it shows the mark and wordmark only.
  */
@@ -107,15 +110,17 @@ export function Splash({ ready }: { ready: boolean }) {
   const during = ([a, b]: readonly [number, number], from: number, to: number, ease = Easing.out(Easing.cubic)) =>
     t.interpolate({ inputRange: [a, b], outputRange: [from, to], easing: ease, extrapolate: "clamp" });
 
-  // Dots on the grid that runs through the R's corners: 3 units in from the mark's top-left, every PITCH.
+  // The mark's top-left, on a whole device pixel, and the grid measured from it, so the R sits on the dots exactly.
+  const left = PixelRatio.roundToNearestPixel((width - MARK) / 2);
+  const top = PixelRatio.roundToNearestPixel((height - MARK) / 2);
   const dots = useMemo(() => {
-    const ox = width / 2 - MARK / 2 + 3 * UNIT;
-    const oy = height / 2 - MARK / 2 + 3 * UNIT;
+    const ox = left + EDGE * UNIT;
+    const oy = top + EDGE * UNIT;
     const out: [number, number][] = [];
     for (let x = ox - Math.ceil(ox / PITCH) * PITCH; x <= width; x += PITCH)
       for (let y = oy - Math.ceil(oy / PITCH) * PITCH; y <= height; y += PITCH) out.push([x, y]);
     return out;
-  }, [width, height]);
+  }, [width, height, left, top]);
   const gridOpacity = t.interpolate({
     inputRange: [BEAT.grid[0], BEAT.grid[1], BEAT.gridOut[0], BEAT.gridOut[1]],
     outputRange: [0, opacity.muted, opacity.muted, 0],
@@ -142,7 +147,7 @@ export function Splash({ ready }: { ready: boolean }) {
       </Animated.View>
 
       {/* The mark: it hands over to the grid, is traced dot to dot, then fills in. */}
-      <Animated.View style={[StyleSheet.absoluteFill, st.center]} pointerEvents="none">
+      <Animated.View style={[st.mark, { left, top }]} pointerEvents="none">
         <Svg width={MARK} height={MARK} viewBox="0 0 24 24">
           <AnimatedPath
             d={OUTLINE}
@@ -181,7 +186,7 @@ export function Splash({ ready }: { ready: boolean }) {
 
 const st = StyleSheet.create({
   root: { backgroundColor: LOGO["logo-tile"], alignItems: "center", justifyContent: "center", zIndex: 100 },
-  center: { alignItems: "center", justifyContent: "center" },
+  mark: { position: "absolute", width: MARK, height: MARK },
   // Below the centred mark, without moving it from where the native launch screen drew it.
   word: { position: "absolute", top: "50%", marginTop: MARK / 2 + WORD_GAP },
   loader: { position: "absolute", top: "50%", marginTop: MARK / 2 + WORD_GAP + WORD_H + space[9] },
