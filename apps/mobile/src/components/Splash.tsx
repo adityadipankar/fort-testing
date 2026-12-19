@@ -2,7 +2,7 @@ import { colors as tokenColors } from "@signal/tokens";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, StyleSheet } from "react-native";
 import Svg, { ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { motion, opacity, space } from "../theme";
 import { MARK_PATH } from "./Brand";
@@ -19,6 +19,8 @@ const MARK = 144;
 const LOGO = tokenColors("light");
 /** Long enough for the shine to cross the mark once. */
 const MIN_SHOW_MS = motion.spin + motion.slow;
+/** If the app is still loading this long after the shine, a small loader appears, so fast launches never see one. */
+const LOADER_AFTER_MS = MIN_SHOW_MS + 600;
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
@@ -40,6 +42,12 @@ export function Splash({ ready }: { ready: boolean }) {
   // The shine band's left edge, in the mark's 24-unit box: from off the left to off the right.
   const [shine] = useState(() => new Animated.Value(-10));
   const native = Platform.OS !== "web";
+  const [loader] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (ready) return;
+    const t = setTimeout(() => Animated.timing(loader, { toValue: 1, duration: motion.normal, useNativeDriver: native }).start(), LOADER_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [ready, loader, native]);
   // The native launch screen shows the mark alone, so the wordmark fades in under it.
   const [word] = useState(() => new Animated.Value(0));
   // The same sweep carried on across the wordmark, in its own units.
@@ -115,6 +123,10 @@ export function Splash({ ready }: { ready: boolean }) {
           </G>
         </Svg>
       </Animated.View>
+      {/* Only when loading runs long: restoring the session or the first sync. */}
+      <Animated.View style={[st.loader, { opacity: loader }]} accessibilityElementsHidden={!ready}>
+        <ActivityIndicator color={LOGO["logo-lines"]} accessibilityLabel="Loading" />
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -123,4 +135,5 @@ const st = StyleSheet.create({
   root: { backgroundColor: LOGO["logo-tile"], alignItems: "center", justifyContent: "center", zIndex: 100 },
   // Below the centred mark, without moving it from where the native launch screen drew it.
   word: { position: "absolute", top: "50%", marginTop: MARK / 2 + WORD_GAP },
+  loader: { position: "absolute", top: "50%", marginTop: MARK / 2 + WORD_GAP + WORD_H + space[9] },
 });
