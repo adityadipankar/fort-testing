@@ -90,7 +90,7 @@ function ApiKeys() {
               <div className="grow">
                 <div className="ellipsis">{k.name}</div>
                 <div className="faint text-caption ellipsis">
-                  <span className="mono">{k.prefix}…</span> · made by {k.createdBy || "someone"} {timeAgo(k.createdAt)} ·{" "}
+                  <span className="mono copyable">{k.prefix}…</span> · made by {k.createdBy || "someone"} {timeAgo(k.createdAt)} ·{" "}
                   {k.lastUsedAt ? `last used ${timeAgo(k.lastUsedAt)}` : "never used"}
                 </div>
               </div>
@@ -252,7 +252,7 @@ function Webhooks() {
           <div className="member-row">
             <Icon name="send" size="sm" />
             <div className="grow">
-              <div className="ellipsis mono">{w.url}</div>
+              <div className="ellipsis mono copyable">{w.url}</div>
               <div className="faint text-caption ellipsis">{w.events.includes("*") ? "All events" : w.events.map((e) => EVENT_LABEL[e] ?? e).join(", ")}</div>
             </div>
             {w.active ? stateChip(w.lastDelivery) : <span className="chip">Off</span>}

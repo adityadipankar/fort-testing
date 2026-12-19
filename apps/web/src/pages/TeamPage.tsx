@@ -230,7 +230,7 @@ export function TeamPage() {
                     <div className="ellipsis">
                       {m.name || m.email} {me && <span className="faint">(you)</span>}
                     </div>
-                    <div className="faint ellipsis text-caption">
+                    <div className="faint ellipsis text-caption copyable">
                       {m.email}
                     </div>
                   </div>
@@ -368,7 +368,7 @@ function CableIdBlock({ current, canEdit, run }: { current?: string; canEdit: bo
       <div className={`text-caption mt-xs ${valid ? "muted" : "pattern-error"}`}>
         {valid ? (
           <>
-            Gives <span className="mono">{formatCableId(value.trim(), 1)}</span>, <span className="mono">{formatCableId(value.trim(), 2)}</span> … <span className="mono">{formatCableId(value.trim(), 12)}</span>
+            Gives <span className="mono copyable">{formatCableId(value.trim(), 1)}</span>, <span className="mono copyable">{formatCableId(value.trim(), 2)}</span> … <span className="mono copyable">{formatCableId(value.trim(), 12)}</span>
           </>
         ) : (
           "Put one run of # where the number goes, e.g. C-### or CBL-####"
