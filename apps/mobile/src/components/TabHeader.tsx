@@ -8,7 +8,7 @@ import { SyncBadge, useSyncStatus } from "./SyncBadge";
 /**
  * The top of each tab: the title, with a sync warning above it only when work
  * is not on the server yet (offline, waiting, or failed). Synced says nothing.
- * `action` sits at the right end of the title (Surveys: New survey).
+ * `action` sits at the right end of the title (Sketches: New sketch).
  */
 export function TabHeader({ title, action }: { title: string; action?: ReactNode }) {
   const insets = useSafeAreaInsets();

@@ -22,7 +22,7 @@ export default function ProjectScreen() {
   const trees = useStore((s) => s.trees);
   const rooms = useStore((s) => s.rooms);
   const syncing = useStore((s) => s.sync.state === "syncing");
-  // "Not synced" only when it can't sync right now (offline or failed), as on the Surveys tab.
+  // "Not synced" only when it can't sync right now (offline or failed), as on the Sketches tab.
   const stuck = useStore((s) => s.sync.state === "offline" || s.sync.state === "error");
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);

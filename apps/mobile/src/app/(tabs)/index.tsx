@@ -11,10 +11,10 @@ import { useTheme } from "../../lib/ThemeContext";
 import { colors, radius, size, space, themed, type, weight } from "../../theme";
 
 /**
- * Surveys, the home tab: the sketches you are working on (Continue), the ones
+ * Sketches, the home tab: the sketches you are working on (Continue), the ones
  * you starred, and a way to start a new one in two steps.
  */
-export default function SurveysScreen() {
+export default function SketchesScreen() {
   useTheme();
   const store = useStoreApi();
   const rooms = useStore((s) => s.rooms);
@@ -36,7 +36,7 @@ export default function SurveysScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <TabHeader
-        title="Surveys"
+        title="Sketches"
         action={
           <Pressable onPress={() => router.push("/new-survey")} hitSlop={space[3]} style={({ pressed }) => [st.newBtn, pressed && { backgroundColor: colors.brandSoft }]} accessibilityRole="button" accessibilityLabel="New sketch">
             <Icon name="phPlus" size={size["icon-lg"]} color={colors.brand} />

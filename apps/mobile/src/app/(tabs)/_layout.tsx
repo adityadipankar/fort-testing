@@ -3,9 +3,9 @@ import { Icon, type IconName } from "../../components/Icon";
 import { useTheme } from "../../lib/ThemeContext";
 import { colors, size, type, weight } from "../../theme";
 
-/** Survey first: Surveys (home), Projects, Account. Inside a project, room or flowmap the bar is hidden. */
+/** Survey first: Sketches (home), Projects, Account. Inside a project, room or flowmap the bar is hidden. */
 const TABS: { name: string; title: string; icon: IconName }[] = [
-  { name: "index", title: "Surveys", icon: "sketch" },
+  { name: "index", title: "Sketches", icon: "sketch" },
   { name: "projects", title: "Projects", icon: "folder" },
   { name: "account", title: "Account", icon: "account" },
 ];

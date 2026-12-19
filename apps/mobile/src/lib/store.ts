@@ -409,7 +409,7 @@ export function createStore(
   }
 
   /**
-   * Sketches to pick up again on the Surveys tab: ones with changes not yet on
+   * Sketches to pick up again on the Sketches tab: ones with changes not yet on
    * the server, then the ones opened lately (newest first), each once.
    */
   function continueList(limit = 12): LocalRoom[] {
