@@ -278,7 +278,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .card.sel { border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus), var(--shadow-map-card-sel); }
 /* Hovered in the layers panel: a 1px focus outline without the selected shadow, like Figma's hover in the layers list. */
 .card.hover { border-color: var(--border-focus); }
-.card.issue { border-color: var(--border-warning); }
+.card.issue:not(.sel):not(.hover) { border-color: var(--border-warning); }
+.card.issue-error:not(.sel):not(.hover) { border-color: var(--border-error); }
 .card.lifted { box-shadow: var(--elevation-2); z-index: var(--layer-lifted); }
 .card.loose { outline: 1px dashed var(--map-area-border); outline-offset: 3px; }
 .card-head { display: flex; align-items: center; gap: var(--gap-sm); padding: var(--inset-md) var(--inset-md) var(--inset-sm); border-bottom: 1px solid var(--map-card-divider); }
@@ -328,6 +329,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .cable-label { font-family: var(--font-mono); font-size: var(--text-mono-micro-size); font-weight: var(--weight-medium); letter-spacing: var(--tracking-micro); fill: var(--map-cable-label); pointer-events: none; }
 .cable-label-bg { fill: var(--map-cable-missing); transition: fill var(--motion-fast); }
 .cable-label-bg.done { fill: var(--map-cable-label-active-bg); }
+.cables path.wire.error { stroke: var(--map-cable-error); }
+.cable-label-bg.error { fill: var(--map-cable-error); }
 
 /* ----------------------------------------------------------------- Rack */
 /* Equipment rack: Figma "Equipment Rack" (8519:5705) and "Rack Slot". */
@@ -392,6 +395,8 @@ span.bay-empty { cursor: default; }
 .canvas.dragging .u-add { pointer-events: none; }
 .rack-dev.sel { border-color: var(--border-selected); }
 .rack-dev.hover { border-color: var(--border-focus); }
+.rack-dev.issue:not(.sel):not(.hover) { border-color: var(--border-warning); }
+.rack-dev.issue-error:not(.sel):not(.hover) { border-color: var(--border-error); }
 .rack-dev .name { display: flex; align-items: center; gap: var(--gap-sm); }
 .rack-dev .name .ellipsis { flex: 1; min-width: 0; font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-caption); color: var(--text-primary); }
 .rack-dev .name .ref { flex: none; font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-mono); color: var(--text-tertiary); }
@@ -1215,3 +1220,33 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .cable-schedule tr:hover td.notes .icon-btn, .cable-schedule td.notes .icon-btn:focus-visible { opacity: 1; }
 .labels-form { padding-bottom: var(--inset-md); }
 .pattern-error { color: var(--text-error); }
+
+/* Checks: flagged ports while the Checks panel is open, and the issue in focus (hovered or picked in the panel). */
+.canvas .dot.flag-warning { background: var(--icon-warning); box-shadow: 0 0 0 var(--ring-halo) var(--bg-warning-subtle); }
+.canvas .dot.flag-error { background: var(--icon-error); box-shadow: 0 0 0 var(--ring-halo) var(--bg-error-subtle); }
+.card.focus, .rack.focus, .rack-dev.focus { box-shadow: 0 0 0 var(--ring-focus) var(--bg-warning-subtle), var(--shadow-map-card); }
+.card.focus.issue-error, .rack.focus.issue-error, .rack-dev.focus.issue-error { box-shadow: 0 0 0 var(--ring-focus) var(--bg-error-subtle), var(--shadow-map-card); }
+.canvas.checking .card:not(.focus), .canvas.checking .cables g:not(:has(.focus)) { opacity: var(--opacity-disabled); transition: opacity var(--motion-fast); }
+.cables path.wire.focus { stroke-width: 2.5; }
+
+.checks-panel { min-height: 0; }
+.checks-filter { margin: 0 var(--inset-lg) var(--gap-md); flex: none; }
+.checks-filter button { height: var(--size-control-sm); padding: 0 var(--inset-sm); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.checks-filter button:disabled { opacity: var(--opacity-disabled); cursor: default; }
+.checks-count { display: inline-grid; place-items: center; min-width: var(--size-icon-sm); height: var(--size-icon-sm); padding: 0 var(--inset-xs); border-radius: var(--radius-full); background: var(--bg-surface-subtle); color: var(--text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.checks-count.error { background: var(--bg-error-subtle); color: var(--text-error); }
+.checks-count.warning { background: var(--bg-warning-subtle); color: var(--text-warning); }
+.checks-btn.on { background: var(--bg-selected); color: var(--text-selected); box-shadow: 0 0 0 1px var(--border-selected) inset; }
+.checks-body { flex: 1; min-height: 0; overflow: auto; padding-bottom: var(--inset-lg); }
+.checks-group { padding: var(--gap-sm) 0; border-top: 1px solid var(--border-default); }
+.checks-group h3 { display: flex; align-items: center; gap: var(--gap-xs); padding: var(--inset-sm) var(--inset-lg); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-semibold); }
+.checks-group ul { list-style: none; padding: 0; margin: 0; }
+.check-item { display: flex; align-items: flex-start; gap: var(--gap-sm); width: 100%; padding: var(--inset-sm) var(--inset-lg); border: 0; background: none; text-align: left; color: var(--text-primary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); cursor: pointer; transition: background var(--motion-fast); }
+.check-item:hover, .check-item:focus-visible { background: var(--bg-surface-subtle); }
+.check-item.on { background: var(--bg-selected); }
+.check-mark { flex: none; width: var(--size-map-dot); height: var(--size-map-dot); margin-top: calc((var(--text-caption-line) - var(--size-map-dot)) / 2); border-radius: var(--radius-full); }
+.check-mark.error { background: var(--icon-error); }
+.check-mark.warning { background: var(--icon-warning); }
+.check-text { flex: 1; min-width: 0; }
+.checks-clear { display: flex; flex-direction: column; align-items: center; gap: var(--gap-sm); padding: var(--inset-xl) var(--inset-lg); text-align: center; font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.checks-clear-icon { display: grid; place-items: center; width: var(--size-tile-sm); height: var(--size-tile-sm); border-radius: var(--radius-full); background: var(--bg-success-subtle); color: var(--icon-success); }
