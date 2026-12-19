@@ -65,6 +65,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { label: "Align left / right", keys: [["Alt", "A"], ["Alt", "D"]] },
       { label: "Align top / bottom", keys: [["Alt", "W"], ["Alt", "S"]] },
       { label: "Align horizontal / vertical centres", keys: [["Alt", "H"], ["Alt", "V"]] },
+      { label: "Tidy cables (re-route every cable, pinned ones too)", keys: [["Shift", "T"]] },
       { label: "Deselect", keys: [["Esc"]] },
     ],
   },

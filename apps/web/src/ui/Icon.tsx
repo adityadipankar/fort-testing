@@ -81,6 +81,7 @@ import {
   Warning,
   X,
   type Icon as PhosphorIcon,
+  MagicWand,
 } from "@phosphor-icons/react";
 import { size } from "@signal/tokens";
 
@@ -179,6 +180,8 @@ const ICONS = {
   feedback: ChatTeardropText,
   support: Lifebuoy,
   ungroup: SelectionSlash,
+  /** Tidy cables: let every cable route itself again. */
+  tidy: MagicWand,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;

@@ -31,6 +31,7 @@ import {
   type Rack,
   type RoomDesign,
   designLoads,
+  tidyCables,
 } from "@signal/core";
 import { useMemo, useState, type ReactNode } from "react";
 import { ThreadView, initials, timeAgo, useThreads, type CommentActions } from "./Comments";
@@ -545,6 +546,20 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             <span className="mono muted">{billableLength(c.cable.lengthM)} m</span>
           </Field>
         )}
+        <Field label="Route">
+          {c.via ? (
+            <span className="row gap-sm">
+              <span className="muted">Pinned</span>
+              {!readOnly && (
+                <button className="btn ghost small" title="Let this cable find its own path again" onClick={() => apply(tidyCables(design, c.id))}>
+                  <Icon name="tidy" size="xs" /> Auto-route
+                </button>
+              )}
+            </span>
+          ) : (
+            <span className="muted" title="Drag a handle on the selected cable to pin its path">Automatic</span>
+          )}
+        </Field>
         <Field label="Label">
           <TextField value={c.cable.label ?? ""} mono placeholder={cable?.model || "Printed cable label"} disabled={readOnly} onCommit={(v) => set({ cable: { ...c.cable, label: v.trim() || undefined } })} />
         </Field>

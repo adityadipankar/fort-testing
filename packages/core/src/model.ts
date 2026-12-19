@@ -337,6 +337,12 @@ export const Connection = z.object({
   to: PortRef,
   cable: Cable.default({}),
   note: z.string().default(""),
+  /**
+   * Pinned route on the web flowmap: the bends between the two ports, in map
+   * layout coordinates, kept since someone dragged the cable. Absent: the cable
+   * routes itself (see routing.ts). "Tidy cables" clears every one.
+   */
+  via: z.array(Point).optional(),
 });
 export type Connection = z.infer<typeof Connection>;
 
