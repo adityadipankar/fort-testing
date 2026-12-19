@@ -471,8 +471,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           return (
             <g key={o.id} className={`sk-object${sel ? " sel" : ""}`}>
               {sel && <circle cx={c.x} cy={c.y} r={r + Math.max(4, 7 * k)} className="sk-ring" />}
-              {o.mount === "floor" ? <rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} className="body" /> : <circle cx={c.x} cy={c.y} r={r} className="body" />}
-              {o.mount === "wall" && <path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} className="tick" />}
+              <g transform={o.rotationDeg ? `rotate(${o.rotationDeg} ${c.x} ${c.y})` : undefined}>
+                {o.mount === "floor" ? <rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} className="body" /> : <circle cx={c.x} cy={c.y} r={r} className="body" />}
+                {o.mount === "wall" && <path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} className="tick" />}
+                {!!o.rotationDeg && o.mount !== "wall" && <path d={`M${c.x - 3 * k},${c.y - r - 1} L${c.x},${c.y - r - 5 * k} L${c.x + 3 * k},${c.y - r - 1} Z`} className="facing" />}
+              </g>
               {r >= 7 && (
                 <text x={c.x} y={c.y + 3.5 * k} fontSize={9 * k} className="sk-prefix">
                   {prefix}

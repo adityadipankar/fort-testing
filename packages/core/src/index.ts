@@ -22,3 +22,4 @@ export * from "./loads";
 export * from "./flowmapStart";
 export * from "./pricing";
 export * from "./roomTemplate";
+export * from "./snap";

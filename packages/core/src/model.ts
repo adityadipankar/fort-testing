@@ -293,6 +293,8 @@ export const DeviceObject = z.object({
   ports: z.array(Port).default([]),
   /** Pinned in place on the survey sketch: a drag on it pans instead of moving it. */
   locked: z.boolean().optional(),
+  /** Which way it faces on the plan, in degrees clockwise from up. Absent = 0. */
+  rotationDeg: z.number().optional(),
   /** Coverage drawn on the sketch for speakers and cameras (see coverage.ts); absent = defaults. */
   coverage: z
     .object({

@@ -14,6 +14,10 @@ import {
   getObjectType,
   isDefaultName,
   rotateFixture,
+  rotateObject,
+  setObjectRotation,
+  snapRotation,
+  formatRotation,
   setEdgeLength,
   shapeEdges,
   updateAnnotation,
@@ -173,6 +177,17 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
             ))}
           </Select>
         </Field>
+        <Field label="Rotation">
+          <TextField
+            key={`rot-${o.id}-${o.rotationDeg ?? 0}`}
+            value={formatRotation(o.rotationDeg ?? 0)}
+            mono
+            onCommit={(v) => {
+              const n = parseFloat(v.replace("°", "").replace(",", "."));
+              if (Number.isFinite(n)) apply(setObjectRotation(design, o.id, snapRotation(n)));
+            }}
+          />
+        </Field>
         <Field label="Height AFF (m)">
           <TextField
             value={o.heightAffMm ? (o.heightAffMm / 1000).toFixed(2) : ""}
@@ -208,6 +223,9 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
       </div>
       <div className="section">
         <div className="col gap-sm">
+          <button className="btn" disabled={!!o.locked} onClick={() => apply(rotateObject(design, o.id))}>
+            <Icon name="rotate" /> Rotate 90°
+          </button>
           <button className={`btn ${o.locked ? "on" : ""}`} onClick={() => (set({ locked: !o.locked || undefined }), p.flash(o.locked ? "Unlocked: drag to move" : "Locked in place"))}>
             <Icon name={o.locked ? "lock" : "unlock"} /> {o.locked ? "Unlock" : "Lock in place"}
           </button>

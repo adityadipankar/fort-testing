@@ -13,7 +13,7 @@ import {
 } from "@signal/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Alert, Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
@@ -43,6 +43,7 @@ import {
   placeObject,
   redo,
   rotateFixture,
+  rotateObject,
   setEdgeLength,
   undo,
   updateAnnotation,
@@ -50,7 +51,7 @@ import {
   updateObject,
   type History,
 } from "../../lib/surveyOps";
-import { colors, line, mono, radius, shadow, size, space, themed, type, weight } from "../../theme";
+import { colors, line, mono, motion, radius, shadow, size, space, themed, type, weight } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
 function designBounds(d: RoomDesign) {
@@ -150,6 +151,17 @@ export default function RoomScreen() {
     return () => clearTimeout(t);
   }, [local?.survey, local?.dirty, store]);
 
+  // The object's menu steps aside while it is being turned, dragged or reshaped, and fades back after.
+  const [busy, setBusy] = useState(false);
+  const [menuOpacity] = useState(() => new Animated.Value(1));
+  const onBusy = useCallback(
+    (b: boolean) => {
+      setBusy(b);
+      Animated.timing(menuOpacity, { toValue: b ? 0 : 1, duration: b ? motion.instant : motion.normal, useNativeDriver: true }).start();
+    },
+    [menuOpacity],
+  );
+
   const selectedObject = selection?.kind === "object" ? design?.objects.find((o) => o.id === selection.id) : undefined;
   const selectedShape = selection?.kind === "shape" ? design?.sketch.shapes.find((s) => s.id === selection.id) : undefined;
   const selectedArea = selectedShape && design ? areaForShape(design, selectedShape.id) : undefined;
@@ -220,7 +232,7 @@ export default function RoomScreen() {
   if (selection?.kind === "object") {
     const locked = !!selectedObject?.locked;
     actions.push(
-      { icon: "pencil", label: "Details", text: "Details", onPress: () => setSheet("object") },
+      { icon: "pencil", label: "Details", onPress: () => setSheet("object") },
       {
         icon: locked ? "lock" : "unlock",
         label: locked ? "Unlock" : "Lock in place",
@@ -230,6 +242,7 @@ export default function RoomScreen() {
           showToast(locked ? "Unlocked: drag to move" : "Locked in place");
         },
       },
+      ...(locked ? [] : [{ icon: "rotate" as const, label: "Rotate 90°", onPress: () => apply(rotateObject(design, selection.id)) }]),
       { icon: "copy", label: "Duplicate", onPress: () => apply(duplicateObject(design, selection.id, () => newId("ob"))) },
       { icon: "trash", label: "Delete", danger: true, onPress: () => (apply(deleteObject(design, selection.id)), setSelection(null)) },
     );
@@ -307,6 +320,7 @@ export default function RoomScreen() {
         onPlace={onPlace}
         onEdgeTap={(shapeId, index) => (setEdge({ shapeId, index }), setSheet("edge"))}
         newId={() => newId("shp")}
+        onBusy={onBusy}
       />
 
       {empty && (
@@ -345,7 +359,7 @@ export default function RoomScreen() {
 
       {/* Object toolbar */}
       {anchor && actions.length > 0 && (
-        <View style={[st.actions, { left: Math.max(8, Math.min(width - 290, anchor.x - 135)), top: anchor.y - reach < insets.top + 180 ? anchor.y + reach + 30 : anchor.y - reach - 72 }]}>
+        <Animated.View pointerEvents={busy ? "none" : "auto"} style={[{ opacity: menuOpacity }, st.actions, { left: Math.max(8, Math.min(width - 290, anchor.x - 135)), top: anchor.y - reach < insets.top + 180 ? anchor.y + reach + 30 : anchor.y - reach - 72 }]}>
           {actions.map((a, i) => (
             <View key={a.label} style={{ flexDirection: "row", alignItems: "center" }}>
               {a.danger && i > 0 && <View style={st.actionDivider} />}
@@ -355,7 +369,7 @@ export default function RoomScreen() {
               </Pressable>
             </View>
           ))}
-        </View>
+        </Animated.View>
       )}
 
       {(hint || toast) && (

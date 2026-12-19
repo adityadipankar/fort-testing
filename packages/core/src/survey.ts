@@ -1,5 +1,6 @@
 import { normaliseRect, pointInShape, shapeBounds, shapeVertices, translatePoint } from "./geometry";
 import type { Annotation, Area, AreaKind, DeviceObject, Fixture, MediaRef, Point, RoomDesign, Shape, SketchBackground } from "./model";
+import { coverageOf } from "./coverage";
 import { getObjectType } from "./objectTypes";
 import { nextName, nextRef } from "./ops";
 
@@ -223,6 +224,59 @@ export function addFixture(d: RoomDesign, fixture: Fixture): RoomDesign {
 
 export function moveFixture(d: RoomDesign, id: string, position: Point): RoomDesign {
   return { ...d, sketch: { ...d.sketch, fixtures: d.sketch.fixtures.map((f) => (f.id === id ? { ...f, position } : f)) } };
+}
+
+/** Rotating an object snaps to steps of this many degrees. */
+export const ROTATION_STEP_DEG = 12.5;
+/** Angles that pull harder than the step, so right angles and diagonals stay easy to reach. */
+export const ROTATION_SNAP_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+/** How close (degrees) a free angle has to come to one of ROTATION_SNAP_ANGLES to land on it. */
+export const ROTATION_SNAP_PULL_DEG = 5;
+
+/** An angle in [0, 360), rounded to a tenth of a degree. */
+export function normaliseDeg(deg: number): number {
+  const n = ((deg % 360) + 360) % 360;
+  return Math.round(n * 10) / 10 % 360;
+}
+
+/** A free rotation snapped: to the nearest right angle or diagonal when close, otherwise to the nearest step. */
+export function snapRotation(deg: number, step = ROTATION_STEP_DEG): number {
+  const n = normaliseDeg(deg);
+  for (const a of [...ROTATION_SNAP_ANGLES, 360]) if (Math.abs(n - a) <= ROTATION_SNAP_PULL_DEG) return a % 360;
+  // Steps are counted both ways from 0 (360 isn't a whole number of 12.5° steps), so -12.5° is 347.5°.
+  const signed = n > 180 ? n - 360 : n;
+  return normaliseDeg(Math.round(signed / step) * step);
+}
+
+/** "45°", "12.5°": how a rotation reads on screen. */
+export function formatRotation(deg: number): string {
+  const n = normaliseDeg(deg);
+  return `${Number.isInteger(n) ? n : n.toFixed(1)}°`;
+}
+
+/**
+ * Turn an object to face `deg` (clockwise from up). A speaker's or camera's
+ * coverage turns with it, so the cone keeps pointing out of its front.
+ */
+export function setObjectRotation(d: RoomDesign, id: string, deg: number): RoomDesign {
+  const to = normaliseDeg(deg);
+  return {
+    ...d,
+    objects: d.objects.map((o) => {
+      if (o.id !== id) return o;
+      const delta = to - (o.rotationDeg ?? 0);
+      const next: DeviceObject = { ...o, rotationDeg: to || undefined };
+      const cov = coverageOf(o);
+      if (cov && cov.shape === "cone" && delta) next.coverage = { ...o.coverage, directionDeg: normaliseDeg(cov.directionDeg + delta) };
+      return next;
+    }),
+  };
+}
+
+/** Turn an object by a fixed amount, e.g. the 90° button. */
+export function rotateObject(d: RoomDesign, id: string, deltaDeg = 90): RoomDesign {
+  const o = d.objects.find((x) => x.id === id);
+  return o ? setObjectRotation(d, id, (o.rotationDeg ?? 0) + deltaDeg) : d;
 }
 
 export function rotateFixture(d: RoomDesign, id: string, deltaDeg = 90): RoomDesign {
