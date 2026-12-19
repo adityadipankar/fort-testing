@@ -31,7 +31,8 @@ export function App() {
   if (session === undefined) return <div className="empty">Loading…</div>;
   if (session === null) return <AuthPage />;
   // New accounts answer a few questions first (once; "Skip for now" counts).
-  if (session.user.onboarded === false) return <OnboardingPage />;
+  // Not on /join: accepting a teammate's invite skips the questions.
+  if (session.user.onboarded === false && path !== "/join") return <OnboardingPage />;
   // Keyed by team so switching teams reloads every page's data.
   return (
     <>

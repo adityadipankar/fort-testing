@@ -67,6 +67,25 @@ describe("onboarding", () => {
     expect(await (await req("GET", "/projects", s.token)).json()).toEqual([]);
   });
 
+  it("skips onboarding for people who join from a teammate's invite", async () => {
+    const owner = await signUp("onb-owner@acme.test");
+    const invite = async () => ((await (await req("POST", "/team/invites", owner.token, { role: "member" })).json()) as { code: string }).code;
+
+    // Signing up from the invite link.
+    const res = await app.request("/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "onb-joiner" },
+      body: JSON.stringify({ email: "onb-joiner@acme.test", password: "plum kettle orbit 42", name: "Jo", client: "app", inviteCode: await invite() }),
+    });
+    expect(((await res.json()) as { session: { user: { onboarded: boolean } } }).session.user.onboarded).toBe(true);
+
+    // A new account that then accepts an invite.
+    const later = await signUp("onb-later@acme.test");
+    expect(later.session.user.onboarded).toBe(false);
+    const joined = (await (await req("POST", `/auth/invites/${await invite()}/accept`, later.token)).json()) as { user: { onboarded: boolean } };
+    expect(joined.user.onboarded).toBe(true);
+  });
+
   it("rejects answers that aren't one of the options", async () => {
     const s = await signUp("onb-bad@acme.test");
     expect((await req("POST", "/me/onboarding", s.token, { teamSize: "6-10" })).status).toBe(400);
