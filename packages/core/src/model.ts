@@ -339,6 +339,12 @@ export const Connection = z.object({
   to: PortRef,
   cable: Cable.default({}),
   note: z.string().default(""),
+  /**
+   * Pinned route on the web flowmap: the bends between the two ports, in map
+   * layout coordinates, kept since someone dragged the cable. Absent: the cable
+   * routes itself (see routing.ts). "Tidy cables" clears every one.
+   */
+  via: z.array(Point).optional(),
 });
 export type Connection = z.infer<typeof Connection>;
 
@@ -399,6 +405,13 @@ export type OptionStatus = z.infer<typeof OptionStatus>;
 export const LayoutBox = z.object({ x: z.number(), y: z.number(), w: z.number().positive().optional(), h: z.number().positive().optional() });
 export type LayoutBox = z.infer<typeof LayoutBox>;
 
+/**
+ * Things on the flowmap that select and move together (⌘G): areas, racks and
+ * objects by id. A group whose members are mostly gone (fewer than two left) is ignored.
+ */
+export const Group = z.object({ id: z.string().min(1), ids: z.array(z.string().min(1)).max(500) });
+export type Group = z.infer<typeof Group>;
+
 export const RoomDesign = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION).default(SCHEMA_VERSION),
   sketch: Sketch.default({ shapes: [], fixtures: [], annotations: [] }),
@@ -414,6 +427,8 @@ export const RoomDesign = z.object({
    * width and height once resized. Missing entries get an automatic layout.
    */
   layout: z.record(z.string(), LayoutBox).default({}),
+  /** Flowmap groups (web): things that select and move together. */
+  groups: z.array(Group).default([]),
   /**
    * The products this design uses, by id: objects, racks and cables point here
    * with `productId`. Editing one changes every object that uses it. Older

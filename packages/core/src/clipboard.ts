@@ -109,6 +109,8 @@ export function pasteClip(design: RoomDesign, clip: Clip, opts: PasteOptions): {
       id: opts.newId("cn"),
       // A copy is a new cable: it gets its own ID when the editor numbers it.
       cable: { ...c.cable, tag: undefined },
+      // Pinned bends belong to where the original sits; the copy routes itself.
+      via: undefined,
       from: { objectId: objectIds.get(c.from.objectId)!, portId: portIds.get(c.from.objectId)!.get(c.from.portId)! },
       to: { objectId: objectIds.get(c.to.objectId)!, portId: portIds.get(c.to.objectId)!.get(c.to.portId)! },
     }));

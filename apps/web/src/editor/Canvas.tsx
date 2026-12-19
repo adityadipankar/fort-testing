@@ -21,8 +21,23 @@ import {
   type RackBay,
   type RackSlot,
   type RoomDesign,
+  arrangeBoxes,
+  boxInside,
+  boxesTouch,
+  liveGroups,
+  snapBox,
+  unionBox,
+  type ArrangeOp,
+  type SnapBox,
+  type SnapGuide,
+  draggableSegments,
+  moveSegment,
+  roundedCablePath,
+  routeCables,
+  type Connection,
+  type RouteBox,
 } from "@signal/core";
-import { gap, inset, size as sizes, space, textStyle } from "@signal/tokens";
+import { gap, inset, palette, radius, size as sizes, space, textStyle } from "@signal/tokens";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { EditableName } from "../ui/EditableName";
 import { Icon } from "../ui/Icon";
@@ -34,6 +49,8 @@ import { CHAT_MAX, type Peer } from "./live";
 import type { CanvasChecks } from "./ChecksPanel";
 
 export type Selection = { kind: "object" | "connection" | "rack" | "area"; id: string } | null;
+/** Something on the map that can be one of several selected: an area, rack or object. */
+export type MapItem = { kind: "object" | "rack" | "area"; id: string };
 
 export interface CanvasActions {
   select: (s: Selection) => void;
@@ -51,6 +68,8 @@ export interface CanvasActions {
   mergeRackUnit?: (rackId: string, u: number) => void;
   /** Rename an area or object in place (double-click its name on the map). */
   rename: (kind: "area" | "object", id: string, name: string) => void;
+  /** A cable's segment was dragged: keep it on these points (port to port) from now on. */
+  pinCable?: (connectionId: string, points: Point[]) => void;
 }
 
 interface Props extends CanvasActions {
@@ -59,6 +78,14 @@ interface Props extends CanvasActions {
   hoverId?: string | null;
   lookup: (id: string) => Product | undefined;
   selection: Selection;
+  /** Several things selected at once (shift-click, a drag box or a group); empty otherwise. */
+  multi?: MapItem[];
+  /** Select these together (a drag box); one item becomes a plain selection. */
+  selectMany?: (items: MapItem[]) => void;
+  /** Shift-click: add this to the selection, or take it out. */
+  toggleSelect?: (item: MapItem) => void;
+  /** Right-click: on a card, area, rack or cable (target), or on empty map (null). */
+  onMenu?: (target: Selection, at: Anchor) => void;
   readOnly: boolean;
   picking: PortRef | null;
   /** What the design checks flag: cards, cables and (with the Checks panel open) ports. */
@@ -135,8 +162,16 @@ const COL_GAP: number = space[9];
 const U = sizes["map-u"];
 /** Cable labels: mono micro text; JetBrains Mono glyphs are 0.6em wide. */
 const MICRO = textStyle["mono-micro"];
-/** Cables bend with a 7px radius, as in Figma. */
-const CABLE_RADIUS = 7;
+/** Cables bend with rounded corners. */
+const CABLE_RADIUS = radius.md;
+/** How cables route: lead out of a port, space from cards, space between parallel cables. */
+const ROUTING = { lead: sizes["map-cable-lead"], clearance: sizes["map-cable-clear"], lane: sizes["map-cable-lane"] };
+/** Dragged things snap into line when an edge or centre comes within this many screen px. */
+const SNAP_PX = 6;
+/** The Comment tool's cursor, like Figma's: a speech bubble whose square corner (bottom left) is the point that drops the pin. */
+const COMMENT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M3 21V12a9 9 0 1 1 9 9Z' fill='${palette.neutral[0]}' stroke='${palette.neutral[950]}' stroke-width='1.5' stroke-linejoin='round'/></svg>`,
+)}") 3 21, crosshair`;
 
 interface Frame {
   id: string;
@@ -161,6 +196,10 @@ export interface CanvasControls {
   nudge: (sel: NonNullable<Selection>, dx: number, dy: number) => void;
   /** Pan a comment pin into view if needed; returns where its thread should open on screen. */
   revealPin: (id: string) => Anchor | null;
+  /** Line up or evenly space several areas, racks and cards. */
+  arrange: (items: MapItem[], op: ArrangeOp) => void;
+  /** Move several things by (dx, dy) map px. */
+  nudgeMany: (items: MapItem[], dx: number, dy: number) => void;
 }
 
 const key = (r: PortRef) => `${encodeURIComponent(r.objectId)}~${encodeURIComponent(r.portId)}`;
@@ -170,6 +209,11 @@ interface PortPoint {
   x: number;
   y: number;
   side: "l" | "r";
+  /** The rack the port sits in, if any: its cables may cross that rack freely. */
+  within?: string;
+  /** The card the dot is on, and x of that card's edge on the dot's side. */
+  owner?: string;
+  edge?: number;
 }
 
 /**
@@ -193,10 +237,28 @@ const MAX_ZOOM = 2.5;
 /** Pointer this close (screen px) to the edge of the map pans it while drawing a cable. */
 const EDGE = 40;
 
+/** The map's extent in unscaled px: the content box, grown to take in cables routed round its outside. */
+function cableBounds(c: HTMLElement) {
+  const b = { x0: 0, y0: 0, x1: c.offsetWidth, y1: c.offsetHeight };
+  const svg = c.querySelector<SVGSVGElement>("svg.cables:not(.draft)");
+  try {
+    const g = svg?.getBBox();
+    if (g && g.width > 0) {
+      b.x0 = Math.min(b.x0, g.x);
+      b.y0 = Math.min(b.y0, g.y);
+      b.x1 = Math.max(b.x1, g.x + g.width);
+      b.y1 = Math.max(b.y1, g.y + g.height);
+    }
+  } catch {
+    // Not rendered yet (getBBox throws on hidden SVG in some browsers).
+  }
+  return b;
+}
+
 /**
  * The signal flow map: each area is a column of object cards, the racks sit on
  * the right, and cables are drawn between the port dots. The view pans with a
- * drag on the background or the wheel, and zooms with ctrl/⌘ + wheel.
+ * the wheel, a middle-button drag or Space + drag (a drag on empty map selects with a box), and zooms with ctrl/⌘ + wheel.
  */
 export function Canvas(p: Props) {
   const { design, lookup, selection, readOnly } = p;
@@ -204,11 +266,22 @@ export function Canvas(p: Props) {
   const content = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [points, setPoints] = useState<Record<string, PortPoint>>({});
+  // Cards, rack devices (hard) and racks (soft) that cables route around, as drawn.
+  const [boxes, setBoxes] = useState<RouteBox[]>([]);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const drag = useRef<{ mode: "pan" | "item" | "wire" | "pin"; kind?: string; id?: string; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number } | null>(null);
+  const drag = useRef<{ mode: "pan" | "item" | "wire" | "pin" | "marquee"; kind?: string; id?: string; ids?: string[]; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number; add?: boolean; from?: Point } | null>(null);
   // While a rack device is dragged: the span it would land on, in its rack's slot column (unscaled px).
   const [rackDrop, setRackDrop] = useState<RackDrop | null>(null);
-  const [dragging, setDragging] = useState<{ kind: string; id: string; dx: number; dy: number } | null>(null);
+  // ids: everything moving together when several things (or a group) are dragged.
+  const [dragging, setDragging] = useState<{ kind: string; id: string; dx: number; dy: number; ids?: string[] } | null>(null);
+  // A drag box selecting several things (canvas px, as drawn).
+  const [marquee, setMarquee] = useState<SnapBox | null>(null);
+  // Was shift held for the click being handled (shift-click adds to the selection)?
+  const shiftClick = useRef(false);
+  const multi = p.multi ?? [];
+  const multiIds = useMemo(() => new Set(multi.map((i) => i.id)), [multi]);
+  // Alignment guides while a card, area or rack is dragged (canvas px, as drawn).
+  const [guides, setGuides] = useState<SnapGuide[]>([]);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const suppressClick = useRef(false);
   const fitted = useRef(false);
@@ -227,10 +300,27 @@ export function Canvas(p: Props) {
     c.querySelectorAll<HTMLElement>("[data-ports]").forEach((el) => {
       const r = el.getBoundingClientRect();
       const side = (el.dataset.side as "l" | "r") ?? "r";
-      const pt = { x: (r.left + r.width / 2 - base.left) / z, y: (r.top + r.height / 2 - base.top) / z, side };
+      const within = el.closest<HTMLElement>("[data-route-soft]")?.dataset.routeBox;
+      const card = el.closest<HTMLElement>("[data-route-box]:not([data-route-soft])");
+      const cr = card?.getBoundingClientRect();
+      const pt: PortPoint = {
+        x: (r.left + r.width / 2 - base.left) / z,
+        y: (r.top + r.height / 2 - base.top) / z,
+        side,
+        ...(within ? { within } : {}),
+        ...(card && cr ? { owner: card.dataset.routeBox, edge: ((side === "r" ? cr.right : cr.left) - base.left) / z } : {}),
+      };
       for (const k of el.dataset.ports!.split("|")) if (!next[k]) next[k] = pt;
     });
     setPoints((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    const bs: RouteBox[] = [];
+    c.querySelectorAll<HTMLElement>("[data-route-box]").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      const box: RouteBox = { id: el.dataset.routeBox!, x: (r.left - base.left) / z, y: (r.top - base.top) / z, w: r.width / z, h: r.height / z };
+      if (el.dataset.routeSoft) box.soft = true;
+      bs.push(box);
+    });
+    setBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(bs) ? prev : bs));
     const hs: Record<string, number> = {};
     c.querySelectorAll<HTMLElement>("[data-card]").forEach((el) => (hs[el.dataset.card!] = el.offsetHeight));
     setHeights((prev) => (JSON.stringify(prev) === JSON.stringify(hs) ? prev : hs));
@@ -267,8 +357,12 @@ export function Canvas(p: Props) {
     const v = viewport.current;
     const c = content.current;
     if (!v || !c) return;
-    const z = Math.min(1.1, Math.max(0.6, Math.min((v.clientWidth - 40) / c.offsetWidth, (v.clientHeight - 80) / c.offsetHeight)));
-    setView({ z, x: Math.max(20, (v.clientWidth - c.offsetWidth * z) / 2), y: Math.max(10, (v.clientHeight - 60 - c.offsetHeight * z) / 2) });
+    // Cables can route round the outside of the cards: fit those too.
+    const b = cableBounds(c);
+    const w = b.x1 - b.x0;
+    const h = b.y1 - b.y0;
+    const z = Math.min(1.1, Math.max(0.6, Math.min((v.clientWidth - 40) / w, (v.clientHeight - 80) / h)));
+    setView({ z, x: Math.max(20, (v.clientWidth - w * z) / 2) - b.x0 * z, y: Math.max(10, (v.clientHeight - 60 - h * z) / 2) - b.y0 * z });
   }, []);
 
   useLayoutEffect(() => {
@@ -283,8 +377,11 @@ export function Canvas(p: Props) {
     const v = viewport.current;
     const c = content.current;
     if (!v || !c || !c.offsetWidth || !v.clientWidth) return;
-    const z = Math.min((v.clientWidth - 2 * gap.md) / c.offsetWidth, (v.clientHeight - 2 * gap.md) / c.offsetHeight);
-    const next = { z, x: (v.clientWidth - c.offsetWidth * z) / 2, y: (v.clientHeight - c.offsetHeight * z) / 2 };
+    const b = cableBounds(c);
+    const w = b.x1 - b.x0;
+    const h = b.y1 - b.y0;
+    const z = Math.min((v.clientWidth - 2 * gap.md) / w, (v.clientHeight - 2 * gap.md) / h);
+    const next = { z, x: (v.clientWidth - w * z) / 2 - b.x0 * z, y: (v.clientHeight - h * z) / 2 - b.y0 * z };
     setView((cur) => (Math.abs(cur.z - next.z) < 1e-4 && Math.abs(cur.x - next.x) < 0.5 && Math.abs(cur.y - next.y) < 0.5 ? cur : next));
   }, []);
   const snapshot = !!p.snapshot;
@@ -339,7 +436,7 @@ export function Canvas(p: Props) {
   }, []);
 
   useEffect(() => {
-    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), zoomTo: (z) => zoomAt(() => z), fit, zoomToItem, reveal, nudge, revealPin };
+    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), zoomTo: (z) => zoomAt(() => z), fit, zoomToItem, reveal, nudge, revealPin, arrange, nudgeMany };
   });
 
   // Wheel: pan, or zoom with ctrl/⌘ (also trackpad pinch). Non-passive so we can preventDefault.
@@ -373,11 +470,24 @@ export function Canvas(p: Props) {
     if (e.button !== 0 && e.button !== 1) return;
     const t = e.target as HTMLElement;
     const handle = p.tool === "select" && !readOnly && e.button === 0 ? t.closest<HTMLElement>("[data-drag]") : null;
+    // A drag box: from empty map, or with shift from inside an area (to pick cards in it).
+    const onAreaBody = !!t.closest('[data-drag^="area|"]') && !t.closest("[data-card], .area-label, .resize-handle");
+    if (p.tool === "select" && e.button === 0 && p.selectMany && !t.closest("button, input, select, textarea") && (!t.closest("[data-hit]") || (e.shiftKey && onAreaBody))) {
+      e.preventDefault();
+      const from = toContent(e.clientX, e.clientY, viewport.current!.getBoundingClientRect());
+      drag.current = { mode: "marquee", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, add: e.shiftKey, from };
+      return;
+    }
     if (handle && !t.closest("button, input, select, textarea")) {
       const [kind, id] = handle.dataset.drag!.split("|");
       // No text selection or native drag-and-drop: either would swallow the mouse moves.
       e.preventDefault();
       drag.current = { mode: "item", kind, id, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+      if (kind === "card" || kind === "area" || kind === "rack") {
+        // Several selected, or a group: they all move together.
+        const ids = moveSet(id!);
+        if (ids.length > 1) drag.current.ids = ids;
+      }
       if (kind === "rackdev") {
         // Remember which of the device's units was grabbed, so it moves by the unit under the pointer.
         const o = design.objects.find((x) => x.id === id);
@@ -399,10 +509,121 @@ export function Canvas(p: Props) {
     if (!d) return;
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
     if (!d.moved) return;
+    if (d.mode === "marquee") {
+      const to = toContent(e.clientX, e.clientY, viewport.current!.getBoundingClientRect());
+      const a = d.from!;
+      setMarquee({ x: Math.min(a.x, to.x), y: Math.min(a.y, to.y), w: Math.abs(to.x - a.x), h: Math.abs(to.y - a.y) });
+      return;
+    }
     if (d.mode === "pan") setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
-    else setDragging({ kind: d.kind!, id: d.id!, dx: (e.clientX - d.x) / view.z, dy: (e.clientY - d.y) / view.z });
+    else {
+      let dx = (e.clientX - d.x) / view.z;
+      let dy = (e.clientY - d.y) / view.z;
+      // Cards, areas and racks line up with the others' edges and centres; hold ⌘/Ctrl to move freely.
+      const snap = d.mode === "item" && !(e.metaKey || e.ctrlKey) ? snapDrag(d.kind!, d.id!, dx, dy, d.ids) : null;
+      if (snap) (dx += snap.dx), (dy += snap.dy);
+      setGuides(snap?.guides ?? []);
+      setDragging({ kind: d.kind!, id: d.id!, dx, dy, ids: d.ids });
+    }
     if (d.mode === "item" && d.kind === "rackdev") setRackDrop(rackDropAt(d.id!, e.clientX, e.clientY, d.grab ?? 0));
   };
+  /** Every area, rack and card on the map by id, as drawn (canvas px, before any drag offset). */
+  function mapBoxes(): Map<string, SnapBox> {
+    const boxes = new Map<string, SnapBox>();
+    for (const f of [...layout.frames, ...layout.racks]) boxes.set(f.id, { x: f.x, y: f.y, w: f.w, h: f.h });
+    for (const a of areas) {
+      const f = layout.frames.find((x) => x.id === a.id);
+      if (f) for (const o of a.objects) if (layout.cards[o.id]) boxes.set(o.id, { x: f.x + layout.cards[o.id]!.x, y: f.y + layout.cards[o.id]!.y, w: CARD_W, h: heights[o.id] ?? 120 });
+    }
+    for (const [cid, c] of Object.entries(layout.free)) boxes.set(cid, { x: c.x, y: c.y, w: CARD_W, h: heights[cid] ?? 120 });
+    return boxes;
+  }
+  const areaOfCard = (id: string) => areas.find((a) => a.objects.some((o) => o.id === id))?.id ?? null;
+  const itemOf = (id: string): MapItem | null =>
+    design.areas.some((a) => a.id === id) ? { kind: "area", id } : design.racks.some((r) => r.id === id) ? { kind: "rack", id } : design.objects.some((o) => o.id === id) ? { kind: "object", id } : null;
+  const groups = useMemo(() => {
+    const ids = new Set([...design.areas.map((a) => a.id), ...design.racks.map((r) => r.id), ...design.objects.map((o) => o.id)]);
+    return [...liveGroups(design.groups, (id) => ids.has(id)).values()];
+  }, [design.areas, design.racks, design.objects, design.groups]);
+  /** What moves when `id` is dragged: the whole selection if it's in it, else its group, else just it. Only things placed on the map (not rack devices), and not cards riding along with a moving area. */
+  function movable(ids: string[]): string[] {
+    const boxes = mapBoxes();
+    const set = new Set(ids.filter((i) => boxes.has(i)));
+    return [...set].filter((i) => {
+      const a = areaOfCard(i);
+      return !(a && set.has(a));
+    });
+  }
+  function moveSet(id: string): string[] {
+    if (multiIds.has(id)) return movable([...multiIds]);
+    const g = groups.find((m) => m.includes(id));
+    return movable(g ?? [id]);
+  }
+  /** Where a moved area, rack or card is stored, given its new top-left as drawn. */
+  function placeAt(id: string, abs: Point): [string, LayoutBox] | null {
+    const L = design.layout ?? {};
+    if (layout.frames.some((f) => f.id === id) || layout.racks.some((f) => f.id === id)) return [id, { ...L[id], ...store(abs) }];
+    const areaId = areaOfCard(id);
+    const f = areaId ? layout.frames.find((x) => x.id === areaId) : undefined;
+    if (f) return [id, round({ x: Math.max(PAD, abs.x - f.x), y: Math.max(HEAD, abs.y - f.y) })];
+    if (layout.free[id]) return [id, store(abs)];
+    return null;
+  }
+  function moveMany(ids: string[], dx: number, dy: number) {
+    const boxes = mapBoxes();
+    const patch: Record<string, LayoutBox> = {};
+    for (const id of movable(ids)) {
+      const b = boxes.get(id)!;
+      const e = placeAt(id, { x: b.x + dx, y: b.y + dy });
+      if (e) patch[e[0]] = e[1];
+    }
+    if (Object.keys(patch).length) p.onLayout({ ...autoPins(), ...patch });
+  }
+  function nudgeMany(items: MapItem[], dx: number, dy: number) {
+    if (!readOnly) moveMany(items.map((i) => i.id), dx, dy);
+  }
+  function arrange(items: MapItem[], op: ArrangeOp) {
+    if (readOnly) return;
+    const boxes = mapBoxes();
+    const ids = movable(items.map((i) => i.id));
+    const moves = arrangeBoxes(Object.fromEntries(ids.map((id) => [id, boxes.get(id)!])), op);
+    const patch: Record<string, LayoutBox> = {};
+    for (const [id, pt] of Object.entries(moves)) {
+      const e = placeAt(id, pt);
+      if (e) patch[e[0]] = e[1];
+    }
+    if (Object.keys(patch).length) p.onLayout({ ...autoPins(), ...patch });
+  }
+  /** What a drag box picks: areas wholly inside it; cards and racks it touches (not cards of a picked area). */
+  function marqueeHits(r: SnapBox): MapItem[] {
+    const boxes = mapBoxes();
+    const out: MapItem[] = [];
+    const picked = new Set<string>();
+    for (const f of layout.frames) if (boxInside(boxes.get(f.id)!, r)) (out.push({ kind: "area", id: f.id }), picked.add(f.id));
+    for (const f of layout.racks) if (boxesTouch(boxes.get(f.id)!, r)) out.push({ kind: "rack", id: f.id });
+    for (const [id, b] of boxes) {
+      if (!design.objects.some((o) => o.id === id)) continue;
+      const a = areaOfCard(id);
+      if ((!a || !picked.has(a)) && boxesTouch(b, r)) out.push({ kind: "object", id });
+    }
+    return out;
+  }
+  /** Where a dragged card, area or rack (or several) starts and what it can line up with (canvas px, as drawn). */
+  function snapDrag(kind: string, id: string, dx: number, dy: number, ids?: string[]) {
+    const boxes = mapBoxes();
+    const moving = ids && ids.length > 1 ? ids : kind === "card" || kind === "area" || kind === "rack" ? [id] : [];
+    const start = unionBox(moving.map((m) => boxes.get(m)).filter((b): b is SnapBox => !!b));
+    if (!start) return null;
+    // Not themselves, not the cards riding along with a dragged area, not the area a card sits in.
+    const skip = new Set(moving);
+    for (const m of moving) {
+      for (const o of areas.find((a) => a.id === m)?.objects ?? []) skip.add(o.id);
+      const home = areaOfCard(m);
+      if (home) skip.add(home);
+    }
+    const others = [...boxes].filter(([k]) => !skip.has(k)).map(([, b]) => b);
+    return snapBox({ ...start, x: start.x + dx, y: start.y + dy }, others, SNAP_PX / view.z);
+  }
   const heightOf = (o: DeviceObject) => (o.productId ? lookup(o.productId)?.rackUnits : undefined) ?? 1;
   // Where a dragged rack device would land: the rack under the pointer, the unit under it, and whether it fits there.
   function rackDropAt(objectId: string, x: number, y: number, grab: number): RackDrop | null {
@@ -448,6 +669,20 @@ export function Canvas(p: Props) {
       suppressClick.current = true;
       setTimeout(() => (suppressClick.current = false), 0);
     }
+    if (d.mode === "marquee") {
+      setMarquee(null);
+      if (!d.moved) {
+        if (!d.add) p.select(null);
+        return;
+      }
+      const to = toContent(e.clientX, e.clientY, viewport.current!.getBoundingClientRect());
+      const a = d.from!;
+      const hits = marqueeHits({ x: Math.min(a.x, to.x), y: Math.min(a.y, to.y), w: Math.abs(to.x - a.x), h: Math.abs(to.y - a.y) });
+      const before: MapItem[] = d.add ? (multi.length ? multi : selection && selection.kind !== "connection" ? [selection as MapItem] : []) : [];
+      const all = [...before, ...hits.filter((h) => !before.some((b) => b.id === h.id))];
+      p.selectMany?.(all);
+      return;
+    }
     if (d.mode === "pin") {
       finishPinDrag(d.id!, d.moved ? dragging : null);
       setDragging(null);
@@ -459,8 +694,13 @@ export function Canvas(p: Props) {
       p.pins.place(pinTargetAt(pt), { x: e.clientX + 12, y: e.clientY - 12 });
       return;
     }
-    if (d.mode === "item" && d.moved && dragging) commitDrag(dragging);
+    if (d.mode === "item" && d.moved && dragging) {
+      commitDrag(dragging);
+      // A dragged group ends up selected, as in Figma.
+      if (dragging.ids && dragging.ids.length > 1 && !multiIds.has(dragging.id)) p.selectMany?.(dragging.ids.map(itemOf).filter((x): x is MapItem => !!x));
+    }
     setDragging(null);
+    setGuides([]);
     setRackDrop(null);
     if (d.mode === "pan" && !d.moved && !(e.target as Element | null)?.closest?.("[data-hit]")) p.select(null);
   };
@@ -672,7 +912,9 @@ export function Canvas(p: Props) {
 
   // Apply the in-progress drag offset to whatever is being dragged.
   const shift = (kind: string, id: string, pt: Point): Point =>
-    dragging && dragging.kind === kind && dragging.id === id ? { x: pt.x + dragging.dx, y: pt.y + dragging.dy } : pt;
+    dragging && ((dragging.kind === kind && dragging.id === id) || (kind !== "pin" && dragging.kind !== "pin" && dragging.kind !== "resize" && dragging.kind !== "rackw" && !!dragging.ids?.includes(id)))
+      ? { x: pt.x + dragging.dx, y: pt.y + dragging.dy }
+      : pt;
   // An area's size, live while its corner is being dragged.
   const sizeOf = (f: Frame) =>
     dragging && dragging.kind === "resize" && dragging.id === f.id
@@ -681,7 +923,7 @@ export function Canvas(p: Props) {
 
   // While a card is dragged: where it is on the canvas and which area (if any) it would land in.
   const dropArea = (() => {
-    if (!dragging || dragging.kind !== "card") return null;
+    if (!dragging || dragging.kind !== "card" || (dragging.ids?.length ?? 0) > 1) return null;
     const o = design.objects.find((x) => x.id === dragging.id);
     if (!o || o.placement.kind === "rack") return null;
     const homeId = o.placement.kind === "area" && layout.frames.some((f) => f.id === (o.placement as { areaId: string }).areaId) ? o.placement.areaId : null;
@@ -733,7 +975,8 @@ export function Canvas(p: Props) {
     else if (free) p.onLayout({ ...autoPins(), [o.id]: store({ x: free.x + dx, y: free.y + dy }) });
   }
 
-  function commitDrag(d: { kind: string; id: string; dx: number; dy: number }) {
+  function commitDrag(d: { kind: string; id: string; dx: number; dy: number; ids?: string[] }) {
+    if (d.ids && d.ids.length > 1 && (d.kind === "card" || d.kind === "area" || d.kind === "rack")) return moveMany(d.ids, d.dx, d.dy);
     if (d.kind === "rackdev") {
       if (rackDrop?.valid && rackDrop.objectId === d.id) p.moveRackDevice?.(d.id, rackDrop.rackId, rackDrop.topU, rackDrop.bay);
       return;
@@ -765,6 +1008,19 @@ export function Canvas(p: Props) {
   }
 
   const connected = useMemo(() => new Set(design.connections.flatMap((c) => [key(c.from), key(c.to)])), [design.connections]);
+  // Each connected port shows the state of its cable(s): defined (green), not yet (amber) or flagged (red).
+  const portStates = useMemo(() => {
+    const rank = { done: 0, todo: 1, error: 2 } as const;
+    const m = new Map<string, CableState>();
+    for (const c of design.connections) {
+      const st = cableState(c, p.checks);
+      for (const k of [key(c.from), key(c.to)]) {
+        const was = m.get(k);
+        if (!was || rank[st] > rank[was]) m.set(k, st);
+      }
+    }
+    return m;
+  }, [design.connections, p.checks]);
   const commentCount = useMemo(() => {
     const m = new Map<string, number>();
     for (const c of design.comments) if (!c.resolved && !c.parentId && c.target.kind === "object") m.set(c.target.objectId, (m.get(c.target.objectId) ?? 0) + 1);
@@ -828,7 +1084,14 @@ export function Canvas(p: Props) {
   const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
   const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
   const loads = useMemo(() => designLoads(design, lookup).racks, [design, lookup]);
-  const cardProps = { loads, design, lookup, connected, selection, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions: p as CanvasActions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
+  // Shift-click adds to (or takes out of) the selection; rack devices and cables stay single.
+  const pick = (s: Selection) => {
+    const inRack = s?.kind === "object" && design.objects.find((o) => o.id === s.id)?.placement.kind === "rack";
+    if (shiftClick.current && s && s.kind !== "connection" && !inRack && p.toggleSelect) p.toggleSelect(s as MapItem);
+    else p.select(s);
+  };
+  const actions: CanvasActions = { ...p, select: pick };
+  const cardProps = { loads, design, lookup, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -867,6 +1130,7 @@ export function Canvas(p: Props) {
       ref={viewport}
       onMouseMove={onPointerMove}
       onMouseLeave={() => pointer?.(null)}
+      style={p.tool === "comment" ? { cursor: COMMENT_CURSOR } : undefined}
       className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${p.checks.focus ? " checking" : ""}${wire ? " wiring" : ""}${wire?.hover ? " wire-over" : ""}${snapshot ? " snapshot" : ""}`}
       onMouseDownCapture={(e) => {
         // A clicked-out cable lands with the next click: on a highlighted port, or nowhere.
@@ -877,7 +1141,18 @@ export function Canvas(p: Props) {
         finishWire(wireTarget(e.clientX, e.clientY));
       }}
       onMouseDown={onDown}
+      onContextMenu={(e) => {
+        if (!p.onMenu || snapshot) return;
+        e.preventDefault();
+        const t = e.target as HTMLElement;
+        if (t.closest("input, textarea")) return;
+        const conn = t.closest<HTMLElement>("[data-conn]")?.dataset.conn;
+        const id = t.closest<HTMLElement>("[data-id]")?.dataset.id;
+        const item = conn ? null : id ? itemOf(id) : null;
+        p.onMenu(conn ? { kind: "connection", id: conn } : item, { x: e.clientX, y: e.clientY });
+      }}
       onClickCapture={(e) => {
+        shiftClick.current = e.shiftKey;
         if (suppressClick.current) {
           e.stopPropagation();
           e.preventDefault();
@@ -889,7 +1164,7 @@ export function Canvas(p: Props) {
           const f = layout.frames.find((x) => x.id === a.id)!;
           const pos = shift("area", a.id, f);
           const { w, h } = sizeOf(f);
-          const sel = selection?.kind === "area" && selection.id === a.id;
+          const sel = (selection?.kind === "area" && selection.id === a.id) || multiIds.has(a.id);
           const drop = dropArea?.target?.id === a.id && dropArea.homeId !== a.id;
           return (
             <div
@@ -899,9 +1174,9 @@ export function Canvas(p: Props) {
               data-hit
               data-drag={`area|${a.id}`}
               style={{ left: pos.x, top: pos.y, width: w, height: h }}
-              onClick={(e) => (e.stopPropagation(), p.select({ kind: "area", id: a.id }))}
+              onClick={(e) => (e.stopPropagation(), pick({ kind: "area", id: a.id }))}
             >
-              <span className="area-label" style={labelStyle(w)} title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
+              <span className="area-label" data-route-box={`label:${a.id}`} style={labelStyle(w)} title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
                 <Icon name="area" size="xs" />
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
               </span>
@@ -929,18 +1204,48 @@ export function Canvas(p: Props) {
           return a.objects.map((o) => {
             const rel = layout.cards[o.id]!;
             const pos = shift("card", o.id, { x: areaPos.x + rel.x, y: areaPos.y + rel.y });
-            return <ObjectCard key={o.id} object={o} pos={pos} lifted={dragging?.id === o.id} {...cardProps} />;
+            return <ObjectCard key={o.id} object={o} pos={pos} lifted={dragging?.id === o.id || !!dragging?.ids?.includes(o.id)} {...cardProps} />;
           });
         })}
         {loose.map((o) => (
-          <ObjectCard key={o.id} object={o} pos={shift("card", o.id, layout.free[o.id]!)} lifted={dragging?.id === o.id} loose {...cardProps} />
+          <ObjectCard key={o.id} object={o} pos={shift("card", o.id, layout.free[o.id]!)} lifted={dragging?.id === o.id || !!dragging?.ids?.includes(o.id)} loose {...cardProps} />
         ))}
         {design.racks.map((r) => {
           const f = layout.racks.find((x) => x.id === r.id)!;
           const w = dragging?.kind === "rackw" && dragging.id === r.id ? rackWidth(f.w + dragging.dx) : f.w;
           return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} width={w} {...cardProps} />;
         })}
-        <Cables design={design} checks={p.checks} lookup={lookup} points={points} size={size} selection={selection} onSelect={p.select} />
+        {multi.length > 1 &&
+          (() => {
+            const boxes = mapBoxes();
+            const b = unionBox(multi.map((i) => boxes.get(i.id)).filter((x): x is SnapBox => !!x).map((x, k) => {
+              const id = multi.filter((i) => boxes.has(i.id))[k]!.id;
+              const pt = shift(itemOf(id)?.kind === "object" ? "card" : itemOf(id)!.kind, id, x);
+              return { ...x, x: pt.x, y: pt.y };
+            }));
+            const m = gap.xs / view.z;
+            return b && <div className="multi-box" style={{ left: b.x - m, top: b.y - m, width: b.w + 2 * m, height: b.h + 2 * m, borderWidth: 1 / view.z }} />;
+          })()}
+        {marquee && <div className="marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h, borderWidth: 1 / view.z }} />}
+        {guides.map((g, i) => (
+          <div
+            key={i}
+            className="snap-guide"
+            style={g.axis === "x" ? { left: g.at, top: g.from, height: g.to - g.from, width: 1 / view.z } : { top: g.at, left: g.from, width: g.to - g.from, height: 1 / view.z }}
+          />
+        ))}
+        <Cables
+          design={design}
+          checks={p.checks}
+          lookup={lookup}
+          points={points}
+          boxes={boxes}
+          size={size}
+          zoom={view.z}
+          selection={selection}
+          onSelect={p.select}
+          onPin={readOnly || p.snapshot ? undefined : p.pinCable}
+        />
         {wire && points[key(wire.from)] && (
           <DraftCable from={points[key(wire.from)]!} to={wire.hover ? points[wire.hover] : undefined} free={toContent(wire.client.x, wire.client.y, wire.rect)} size={size} />
         )}
@@ -1037,7 +1342,11 @@ interface CardProps {
   hoverId: string | null;
   lookup: (id: string) => Product | undefined;
   connected: Set<string>;
+  /** Connected ports: the state of their cable (worst first, when several). */
+  portStates: Map<string, CableState>;
   selection: Selection;
+  /** Ids of things selected together with others. */
+  multiIds: Set<string>;
   readOnly: boolean;
   picking: PortRef | null;
   actions: CanvasActions;
@@ -1116,7 +1425,7 @@ function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; 
   const flag = c.checks.ports?.get(`${object.id}/${port.id}`);
   const dot = (
     <span
-      className={`dot ${on ? "on" : ""} ${canStart ? "grab" : ""} ${flag ? `flag-${flag}` : ""}`}
+      className={`dot ${on ? `on ${c.portStates.get(k) ?? ""}` : ""} ${canStart ? "grab" : ""} ${flag ? `flag-${flag}` : ""}`}
       data-ports={k}
       data-side={side}
       title={canStart ? "Drag to another port to connect" : undefined}
@@ -1171,13 +1480,14 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
 }
 
 function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject; pos: Point; lifted: boolean; loose?: boolean } & CardProps) {
-  const sel = c.selection?.kind === "object" && c.selection.id === object.id;
+  const sel = (c.selection?.kind === "object" && c.selection.id === object.id) || c.multiIds.has(object.id);
   const comments = c.commentCount.get(object.id) ?? 0;
   return (
     <div
       className={`card ${sel ? "sel" : ""} ${c.hoverId === object.id && !sel ? "hover" : ""} ${issueClass(c.checks, object.id)} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
       data-id={object.id}
       data-card={object.id}
+      data-route-box={object.id}
       data-drag={`card|${object.id}`}
       style={{ left: pos.x, top: pos.y, width: CARD_W }}
       data-hit
@@ -1228,6 +1538,11 @@ function RackPortsChip({ object, c, compact }: { object: DeviceObject; c: CardPr
   };
   const anyIn = ins.some((p) => c.connected.has(k(p)));
   const anyOut = outs.some((p) => c.connected.has(k(p)));
+  // A side's dot shows its worst cable: flagged, then not yet defined, then done.
+  const worst = (list: Port[]) => {
+    const st = list.map((p) => c.portStates.get(k(p)));
+    return st.includes("error") ? "error" : st.includes("todo") ? "todo" : st.includes("done") ? "done" : "";
+  };
   // While a cable is out, a collapsed slot takes it on its first fitting port of that side.
   const fits = (list: Port[]) => (c.wire.targets ? list.map(k).filter((x) => c.wire.targets!.has(x)) : []);
   const chipState = (list: Port[]) => {
@@ -1240,13 +1555,13 @@ function RackPortsChip({ object, c, compact }: { object: DeviceObject; c: CardPr
   return (
     <div className="rack-ports">
       <span className="grp">
-        <span className={`dot ${anyIn ? "on" : ""} ${chipState(ins)} ${flagOf(ins)}`} data-ports={ins.map(k).join("|") || undefined} data-target={fits(ins).join("|") || undefined} data-side="l" />
+        <span className={`dot ${anyIn ? `on ${worst(ins)}` : ""} ${chipState(ins)} ${flagOf(ins)}`} data-ports={ins.map(k).join("|") || undefined} data-target={fits(ins).join("|") || undefined} data-side="l" />
         {compact ? ins.length : `IN · ${ins.length}`}
       </span>
       <PortMatrix />
       <span className="grp out">
         {compact ? outs.length : `${outs.length} · OUT`}
-        <span className={`dot ${anyOut ? "on" : ""} ${chipState(outs)} ${flagOf(outs)}`} data-ports={outs.map(k).join("|") || undefined} data-target={fits(outs).join("|") || undefined} data-side="r" />
+        <span className={`dot ${anyOut ? `on ${worst(outs)}` : ""} ${chipState(outs)} ${flagOf(outs)}`} data-ports={outs.map(k).join("|") || undefined} data-target={fits(outs).join("|") || undefined} data-side="r" />
       </span>
     </div>
   );
@@ -1309,6 +1624,7 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
     <div
       className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${c.hoverId === obj.id && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""} ${issueClass(c.checks, obj.id)}`}
       data-id={obj.id}
+      data-route-box={obj.id}
       data-drag={`rackdev|${obj.id}`}
       style={lifted ? { transform: `translateY(${c.rackDrag!.dy}px)` } : undefined}
       data-hit
@@ -1441,7 +1757,7 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
   const loads = c.loads?.find((r) => r.rackId === rack.id);
   const runs = freeRuns(c.design, rack.id, c.lookup);
   const product = rack.productId ? c.lookup(rack.productId) : undefined;
-  const sel = c.selection?.kind === "rack" && c.selection.id === rack.id;
+  const sel = (c.selection?.kind === "rack" && c.selection.id === rack.id) || c.multiIds.has(rack.id);
   const slotAt = (u: number) => usage.slots[rack.sizeU - u]!;
   const rows: ReactNode[] = [];
   // Capacity track, bottom U on the left: one segment per free U, one per device (as wide as its Us).
@@ -1517,15 +1833,6 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
                   </button>
                 ),
               ])}
-            {c.readOnly ? (
-              <span className="free-chip static">{size}U free</span>
-            ) : (
-              <button className="free-chip" data-hit title="Add a device here" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top, at(e)))}>
-                {size}U free
-                <span className="sep" />
-                <Icon name="plus" size="2xs" />
-              </button>
-            )}
           </div>
         </div>,
       );
@@ -1538,6 +1845,8 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
       className={`rack ${sel ? "sel" : ""} ${c.hoverId === rack.id && !sel ? "hover" : ""} ${issueClass(c.checks, rack.id)}`}
       data-id={rack.id}
       data-card={rack.id}
+      data-route-box={rack.id}
+      data-route-soft="1"
       style={{ left: pos.x, top: pos.y, width }}
       data-hit
       onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}
@@ -1586,13 +1895,38 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
   );
 }
 
+type CableState = "done" | "todo" | "error";
+
+/** Solid amber until a cable is fully defined (product chosen, nothing flagged), then green; red when a check flags an error. */
+function cableState(c: Connection, checks: CanvasChecks): CableState {
+  const level = checks.level.get(c.id);
+  return level === "error" ? "error" : c.cable.productId && !level ? "done" : "todo";
+}
+
+/** Text on a cable's label pill and its size. */
+function cableText(design: RoomDesign, c: Connection, lookup: (id: string) => Product | undefined) {
+  const spec = c.cable.productId ? cableLabel(design, c.id, lookup) + (c.cable.lengthM ? ` ${c.cable.lengthM}` : "") : "no cable";
+  // The cable ID leads, as on the printed labels and the Cables tab.
+  const text = c.cable.tag ? `${c.cable.tag} · ${spec}` : spec;
+  return { text, w: text.length * (MICRO.size * 0.6 + MICRO.size * 0.03) + 2 * space[2], h: MICRO.lineHeight + 2 * space[1] };
+}
+
+/**
+ * Every cable, routed by @signal/core: out of its port in a straight lead, round
+ * cards and racks with rounded bends, parallel runs spread into bundles. They
+ * re-route as things move. A selected cable shows a handle on each segment
+ * between its leads; dragging one pins the cable to that shape.
+ */
 function Cables({
   design,
   lookup,
   points,
+  boxes,
   size,
+  zoom,
   selection,
   onSelect,
+  onPin,
   checks,
 }: {
   design: RoomDesign;
@@ -1600,67 +1934,109 @@ function Cables({
   checks: CanvasChecks;
   lookup: (id: string) => Product | undefined;
   points: Record<string, PortPoint>;
+  boxes: RouteBox[];
   size: { w: number; h: number };
+  zoom: number;
   selection: Selection;
   onSelect: (s: Selection) => void;
+  onPin?: (connectionId: string, points: Point[]) => void;
 }) {
-  const routes = design.connections.flatMap((c, i) => {
-    const a = points[key(c.from)];
-    const b = points[key(c.to)];
-    if (!a || !b) return [];
-    const sa = a.side === "r" ? 1 : -1;
-    const sb = b.side === "r" ? 1 : -1;
-    const stub = 14 + (i % 6) * 4;
-    let pts: Point[];
-    let label: { x: number; y: number };
-    if ((sa === 1 && sb === -1 && b.x - a.x > 2 * stub) || (sa === -1 && sb === 1 && a.x - b.x > 2 * stub)) {
-      const mx = (a.x + b.x) / 2 + ((i % 5) - 2) * 6;
-      pts = [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b];
-      label = { x: mx, y: (a.y + b.y) / 2 };
-    } else {
-      // Route underneath everything, in its own lane.
-      const yc = size.h - 20 + (i % 8) * 7;
-      const ax = a.x + sa * stub;
-      const bx = b.x + sb * stub;
-      pts = [a, { x: ax, y: a.y }, { x: ax, y: yc }, { x: bx, y: yc }, { x: bx, y: b.y }, b];
-      label = { x: (ax + bx) / 2, y: yc };
-    }
-    const spec = c.cable.productId ? cableLabel(design, c.id, lookup) + (c.cable.lengthM ? ` ${c.cable.lengthM}` : "") : "no cable";
-    // The cable ID leads, as on the printed labels and the Cables tab.
-    const text = c.cable.tag ? `${c.cable.tag} · ${spec}` : spec;
-    return [{ c, d: roundedPath(pts, CABLE_RADIUS), label, text }];
-  });
+  const routed = useMemo(() => {
+    const items = design.connections.flatMap((c) => {
+      const a = points[key(c.from)];
+      const b = points[key(c.to)];
+      if (!a || !b) return [];
+      return [{ c, a, b, ...cableText(design, c, lookup) }];
+    });
+    const end = (p: PortPoint) => ({ x: p.x, y: p.y, side: p.side, within: p.within ? [p.within] : undefined, owner: p.owner, edge: p.edge });
+    const routes = routeCables(
+      items.map((it) => ({ id: it.c.id, a: end(it.a), b: end(it.b), via: it.c.via, label: { w: it.w, h: it.h } })),
+      boxes,
+      ROUTING,
+    );
+    return items.map((it, i) => ({ ...it, route: routes[i]! }));
+  }, [design, lookup, points, boxes]);
+
+  // A segment being dragged: which cable, which segment, where the pointer started, and how far it has gone (map px).
+  const [seg, setSeg] = useState<{ id: string; index: number; base: Point[]; vertical: boolean; start: Point; delta: number } | null>(null);
+  const segRef = useRef(seg);
+  segRef.current = seg;
+  useEffect(() => {
+    if (!seg) return;
+    const move = (e: MouseEvent) => setSeg((s) => s && { ...s, delta: Math.round((s.vertical ? e.clientX - s.start.x : e.clientY - s.start.y) / zoom) });
+    const up = () => {
+      const s = segRef.current;
+      if (s && Math.abs(s.delta) >= 1) onPin?.(s.id, moveSegment(s.base, s.index, s.delta));
+      setSeg(null);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }, [seg !== null, zoom, onPin]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const selObject = selection?.kind === "object" ? selection.id : null;
   // A cable lights up when it is selected or one of its ends is the selected object; lit cables draw on top.
-  const isActive = (c: RoomDesign["connections"][number]) =>
+  const isActive = (c: Connection) =>
     (selection?.kind === "connection" && selection.id === c.id) || (selObject !== null && (c.from.objectId === selObject || c.to.objectId === selObject));
-  const ordered = [...routes].sort((x, y) => Number(isActive(x.c)) - Number(isActive(y.c)));
-  const anyActive = routes.some((r) => isActive(r.c));
+  const ordered = [...routed].sort((x, y) => Number(isActive(x.c)) - Number(isActive(y.c)));
+  const anyActive = routed.some((r) => isActive(r.c));
   return (
     <svg className="cables" width={size.w} height={size.h + 80}>
-      {ordered.map(({ c, d, label, text }) => {
+      {ordered.map(({ c, route, text, w, h }) => {
         const sel = selection?.kind === "connection" && selection.id === c.id;
         const active = isActive(c);
+        const pts = seg?.id === c.id ? moveSegment(seg.base, seg.index, seg.delta) : route.points;
+        const d = roundedCablePath(pts, CABLE_RADIUS);
+        const label = seg?.id === c.id ? null : route.label;
         const select = (e: RMouseEvent) => {
           e.stopPropagation();
           onSelect({ kind: "connection", id: c.id });
         };
-        const w = text.length * (MICRO.size * 0.6 + MICRO.size * 0.03) + 2 * space[2];
-        const h = MICRO.lineHeight + 2 * space[1];
-        // Solid yellow until the cable is fully defined (product chosen, length where it's sold by the metre,
-        // no check flags it), then green. Selecting a card or cable thickens its cables and fades the rest.
-        const level = checks.level.get(c.id);
-        const done = !!c.cable.productId && !level;
+        // Selecting a card or cable thickens its cables and fades the rest.
         const focus = checks.focus?.has(c.id) || checks.focus?.has(c.from.objectId) || checks.focus?.has(c.to.objectId);
-        const state = `${level === "error" ? "error" : done ? "done" : "todo"} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""} ${focus ? "focus" : ""}`;
+        const state = `${cableState(c, checks)} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""} ${focus ? "focus" : ""}`;
         return (
-          <g key={c.id} data-hit onMouseDown={(e) => e.stopPropagation()} onClick={select}>
+          <g key={c.id} data-hit data-conn={c.id} onMouseDown={(e) => e.stopPropagation()} onClick={select}>
             <path d={d} className="hit" />
-            <path d={d} className={`wire ${state}`} />
-            <rect className={`cable-label-bg ${state}`} x={label.x - w / 2} y={label.y - h / 2} width={w} height={h} rx={h / 2} />
-            <text className="cable-label" x={label.x} y={label.y + 0.5} dominantBaseline="central" textAnchor="middle">
-              {text.toUpperCase()}
-            </text>
+            <path d={d} className={`wire ${state} ${route.pinned ? "pinned" : ""}`} />
+            {label && (
+              <>
+                <rect className={`cable-label-bg ${state}`} x={label.x - w / 2} y={label.y - h / 2} width={w} height={h} rx={h / 2} />
+                <text className="cable-label" x={label.x} y={label.y + 0.5} dominantBaseline="central" textAnchor="middle">
+                  {text.toUpperCase()}
+                </text>
+              </>
+            )}
+            {sel &&
+              onPin &&
+              !seg &&
+              draggableSegments(route.points).map((seg0) => {
+                // Keep the handle off the label: slide it a quarter along when they'd meet.
+                const near = label && Math.abs(label.x - seg0.mid.x) < w / 2 + sizes["map-dot"] && Math.abs(label.y - seg0.mid.y) < h;
+                const g = near ? { ...seg0, mid: seg0.vertical ? { x: seg0.mid.x, y: seg0.mid.y - h * 2 } : { x: label.x - w / 2 - 2 * sizes["map-dot"], y: seg0.mid.y } } : seg0;
+                return (
+                <rect
+                  key={g.index}
+                  className={`cable-handle ${g.vertical ? "v" : "h"}`}
+                  x={g.mid.x - (g.vertical ? sizes["map-dot"] / 2 : sizes["map-dot"])}
+                  y={g.mid.y - (g.vertical ? sizes["map-dot"] : sizes["map-dot"] / 2)}
+                  width={g.vertical ? sizes["map-dot"] : 2 * sizes["map-dot"]}
+                  height={g.vertical ? 2 * sizes["map-dot"] : sizes["map-dot"]}
+                  rx={sizes["map-dot"] / 2}
+                  onMouseDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setSeg({ id: c.id, index: g.index, base: route.points, vertical: g.vertical, start: { x: e.clientX, y: e.clientY }, delta: 0 });
+                  }}
+                >
+                  <title>Drag to move this part of the cable (it stays where you put it; Tidy cables lets it route itself again)</title>
+                </rect>
+                );
+              })}
           </g>
         );
       })}
@@ -1684,30 +2060,6 @@ function DraftCable({ from, to, free, size }: { from: PortPoint; to?: PortPoint;
       <circle cx={b.x} cy={b.y} r={to ? 5 : 3.5} className={`draft-end ${to ? "snapped" : ""}`} />
     </svg>
   );
-}
-
-/** An orthogonal route through `pts` with each elbow rounded (Figma "Cable": 7px bends). */
-function roundedPath(pts: Point[], r: number): string {
-  let d = `M${pts[0]!.x},${pts[0]!.y}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const p = pts[i - 1]!;
-    const q = pts[i]!;
-    const n = pts[i + 1]!;
-    const lin = Math.hypot(q.x - p.x, q.y - p.y);
-    const lout = Math.hypot(n.x - q.x, n.y - q.y);
-    const k = Math.min(r, lin / 2, lout / 2);
-    if (k < 0.5) {
-      d += ` L${q.x},${q.y}`;
-      continue;
-    }
-    const ax = q.x - ((q.x - p.x) / lin) * k;
-    const ay = q.y - ((q.y - p.y) / lin) * k;
-    const bx = q.x + ((n.x - q.x) / lout) * k;
-    const by = q.y + ((n.y - q.y) / lout) * k;
-    d += ` L${ax},${ay} Q${q.x},${q.y} ${bx},${by}`;
-  }
-  const last = pts[pts.length - 1]!;
-  return `${d} L${last.x},${last.y}`;
 }
 
 export function portConnections(design: RoomDesign, object: DeviceObject) {

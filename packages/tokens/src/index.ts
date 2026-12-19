@@ -274,6 +274,10 @@ export const size = {
   "map-u-band": 26,
   "map-dot": 8,
   "map-glyph": 7,
+  /** Cables: straight run out of a port before the first bend, space kept from cards they pass, and between parallel cables (fits a label). */
+  "map-cable-lead": space[7],
+  "map-cable-clear": space[4],
+  "map-cable-lane": space[6],
   "icon-2xs": 11,
   "icon-3xs": 10,
   /** A small tick or notch drawn as a line (rack U marks). */
@@ -328,7 +332,7 @@ export type SizeToken = keyof typeof size;
 export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960 } as const;
 
 /** Opacity steps (code only): disabled controls, dimmed items, quiet artwork. */
-export const opacity = { faint: 0.2, disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
+export const opacity = { faint: 0.1, disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
 
 /**
  * Stacking order (code only). Inside a component, raised/above/lifted order

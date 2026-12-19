@@ -103,7 +103,7 @@ export default function NewSurveyScreen() {
               <Button label={busy ? "Creating…" : "Create project"} kind="secondary" disabled={busy || !newProject.trim()} onPress={() => void startProject()} style={{ marginTop: space[4] }} />
             </View>
           }
-          ListEmptyComponent={<Text style={st.hint}>Your projects show here once you're online.</Text>}
+          ListEmptyComponent={<Text style={st.hint}>Your projects show here once you{"'"}re online.</Text>}
           renderItem={({ item }) => {
             const on = item.id === projectId;
             return (

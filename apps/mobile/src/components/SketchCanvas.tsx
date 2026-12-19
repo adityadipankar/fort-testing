@@ -90,7 +90,7 @@ const ROTATE_HANDLE_R = 14;
 export const ROTATE_HANDLE_CLEARANCE = ROTATE_HANDLE_GAP + ROTATE_HANDLE_R * 2 + space[3];
 /** The object shadow: many very faint layers spreading out to space[4], so its edge fades softly. */
 const SHADOW_LAYERS = [space[1], space[2], space[2] + space[1], space[3], space[3] + space[1], space[4]] as const;
-const SHADOW_OPACITY = opacity.faint / 30;
+const SHADOW_OPACITY = opacity.faint / 15;
 
 /** Snap ticks. Loaded lazily so a build without the haptics module still runs (it just doesn't tick). */
 type HapticsModule = typeof import("expo-haptics");
@@ -851,7 +851,7 @@ function AnglePill({ at, label, active }: { at: Point; label: string; active: bo
 function RotateHandle({ at }: { at: Point }) {
   return (
     <G pointerEvents="none">
-      <Circle cx={at.x} cy={at.y + space[1]} r={ROTATE_HANDLE_R + 1} fill={colors.shadow} fillOpacity={opacity.faint / 2} />
+      <Circle cx={at.x} cy={at.y + space[1]} r={ROTATE_HANDLE_R + 1} fill={colors.shadow} fillOpacity={opacity.faint} />
       <Circle cx={at.x} cy={at.y} r={ROTATE_HANDLE_R} fill={colors.brand} stroke={colors.surface} strokeWidth={2} />
       <Path
         d={`M${at.x + 6},${at.y} a6,6 0 1 1 -1.8,-4.3 M${at.x + 4.6},${at.y - 7} v3.4 h-3.4`}
@@ -874,8 +874,8 @@ function PolygonGuides({ draft, v }: { draft: Draft; v: Viewport }) {
         const s = toScreen(w, v);
         return (
           <G key={i}>
-            <Line x1={s.x - far} y1={s.y} x2={s.x + far} y2={s.y} stroke={colors.brand} strokeOpacity={opacity.faint} strokeWidth={1} />
-            <Line x1={s.x} y1={s.y - far} x2={s.x} y2={s.y + far} stroke={colors.brand} strokeOpacity={opacity.faint} strokeWidth={1} />
+            <Line x1={s.x - far} y1={s.y} x2={s.x + far} y2={s.y} stroke={colors.brand} strokeOpacity={opacity.faint * 2} strokeWidth={1} />
+            <Line x1={s.x} y1={s.y - far} x2={s.x} y2={s.y + far} stroke={colors.brand} strokeOpacity={opacity.faint * 2} strokeWidth={1} />
           </G>
         );
       })}
