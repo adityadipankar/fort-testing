@@ -205,6 +205,26 @@ export function bomToCsv(bom: Bom): string {
   return rows.map((r) => r.map(esc).join(",")).join("\n") + "\n";
 }
 
+/**
+ * The BOM as a plain table for CSV / Excel export (amounts as numbers, in major units).
+ * "area": one line per product per area, as the BOM tab shows it by area.
+ * "product": one line per product wherever it's used, headed by kind of product, for ordering.
+ */
+export function bomTable(bom: Bom, grouping: "area" | "product" = "area"): { header: string[]; rows: (string | number | null)[][] } {
+  const money = (m: Money) => Math.round(m.amount) / 100;
+  const unit = (l: BomLine) => (l.priceUnit === "meter" ? "m" : "ea");
+  const byArea = grouping === "area";
+  const header = ["Item", "Brand", "Model", byArea ? "Location" : "Category", "Qty", "Unit", "Unit price", "Total", "Currency", "References"];
+  const rows: (string | number | null)[][] =
+    grouping === "area"
+      ? bom.lines.map((l) => [l.name, l.brand, l.model, l.location, l.quantity, unit(l), money(l.unitPrice), money(l.total), l.total.currency, l.refs.join(" ")])
+      : bomByProduct(bom.lines).flatMap((g) =>
+          g.lines.map((l) => [l.name, l.brand, l.model, g.label, l.quantity, unit(l), money(l.unitPrice), money(l.total), l.total.currency, l.refs.join(" ")]),
+        );
+  if (bom.grandTotal) rows.push(["Grand total", "", "", "", null, "", null, money(bom.grandTotal), bom.grandTotal.currency, ""]);
+  return { header, rows };
+}
+
 /** Plural headings for BOM lines grouped by kind of product. */
 export const CATEGORY_LABEL: Record<ProductCategory, string> = {
   display: "Displays",

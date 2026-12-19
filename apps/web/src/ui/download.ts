@@ -1,4 +1,4 @@
-import { CSV_MIME, XLSX_MIME, toCsv, toXlsx, type SheetTable } from "@signal/report";
+import { CSV_MIME, DXF_MIME, SVG_MIME, XLSX_MIME, toCsv, toXlsx, type SheetTable } from "@signal/report";
 
 /** A file name safe on every OS: "CR-402 Option A Cables.csv". */
 export function fileName(parts: (string | undefined | null)[], ext: string): string {
@@ -49,4 +49,43 @@ export function printHtml(html: string, title: string) {
   };
   // Wait for the embedded font so the first print isn't in a fallback face.
   void (doc.fonts?.ready ?? Promise.resolve()).then(() => setTimeout(go, 50));
+}
+
+/** Download a stand-alone SVG drawing. */
+export function downloadSvg(name: string, svg: string) {
+  downloadFile(name, svg, SVG_MIME);
+}
+
+/** Download a DXF drawing for CAD. */
+export function downloadDxf(name: string, dxf: string) {
+  downloadFile(name, dxf, DXF_MIME);
+}
+
+/** Longest side and most pixels a PNG export may have (Safari refuses bigger canvases). */
+const PNG_MAX_SIDE = 8000;
+const PNG_MAX_PIXELS = 16_000_000;
+
+/**
+ * Rasterise a stand-alone SVG drawing to PNG and download it: at three times
+ * its size for crisp printing, less when that would be too big for a canvas.
+ */
+export async function downloadPng(name: string, svg: string, scale = 3) {
+  const url = URL.createObjectURL(new Blob([svg], { type: SVG_MIME }));
+  try {
+    const img = new Image();
+    img.src = url;
+    // decode() waits for the embedded font too, so the text isn't drawn in a fallback face.
+    await img.decode();
+    const w = img.naturalWidth || 1200;
+    const h = img.naturalHeight || 800;
+    const k = Math.min(scale, PNG_MAX_SIDE / w, PNG_MAX_SIDE / h, Math.sqrt(PNG_MAX_PIXELS / (w * h)));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(w * k);
+    canvas.height = Math.round(h * k);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const png = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error("PNG encoding failed"))), "image/png"));
+    downloadFile(name, png, "image/png");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

@@ -7,6 +7,7 @@ import { Icon } from "../ui/Icon";
 import { Popover, type Anchor } from "../ui/Popover";
 import { Select } from "../ui/Select";
 import { downloadCsv, downloadXlsx, fileName, printHtml } from "../ui/download";
+import { logged } from "../editor/exports";
 
 const STOCK_KEY = "rigg.labels.stock";
 
@@ -39,10 +40,10 @@ export function CablesView({ editor: ed, design, onShow }: { editor: Editor; des
             {ed.room?.name} · {option.name} · {rows.length} cable{rows.length === 1 ? "" : "s"}
           </div>
         </div>
-        <button className="btn" onClick={() => downloadCsv(fileName([...baseName, "Cables"], "csv"), table())} disabled={!rows.length} title="Download the schedule as CSV">
+        <button className="btn" onClick={() => (downloadCsv(fileName([...baseName, "Cables"], "csv"), table()), logged("option", option.id, "csv", "cables"))} disabled={!rows.length} title="Download the schedule as CSV">
           <Icon name="download" /> CSV
         </button>
-        <button className="btn" onClick={() => downloadXlsx(fileName([...baseName, "Cables"], "xlsx"), table())} disabled={!rows.length} title="Download the schedule as an Excel workbook">
+        <button className="btn" onClick={() => (downloadXlsx(fileName([...baseName, "Cables"], "xlsx"), table()), logged("option", option.id, "xlsx", "cables"))} disabled={!rows.length} title="Download the schedule as an Excel workbook">
           <Icon name="download" /> Excel
         </button>
         <button
@@ -110,7 +111,7 @@ export function CablesView({ editor: ed, design, onShow }: { editor: Editor; des
           <strong>{totalM ? `${Number(totalM.toFixed(1))} m` : "–"}</strong>
         </div>
       </div>
-      {labels && <LabelsPopover anchor={labels} rows={rows} caption={ed.room?.code ?? ""} title={fileName([...baseName, "Cable labels"], "pdf").replace(/\.pdf$/, "")} onClose={() => setLabels(null)} />}
+      {labels && <LabelsPopover anchor={labels} rows={rows} caption={ed.room?.code ?? ""} title={fileName([...baseName, "Cable labels"], "pdf").replace(/\.pdf$/, "")} optionId={option.id} onClose={() => setLabels(null)} />}
     </div>
   );
 }
@@ -160,7 +161,7 @@ function Row({ row: r, dup, readOnly, set, onShow }: { row: CableRow; dup: boole
   );
 }
 
-function LabelsPopover({ anchor, rows, caption, title, onClose }: { anchor: Anchor; rows: CableRow[]; caption: string; title: string; onClose: () => void }) {
+function LabelsPopover({ anchor, rows, caption, title, optionId, onClose }: { anchor: Anchor; rows: CableRow[]; caption: string; title: string; optionId: string; onClose: () => void }) {
   const [stock, setStockState] = useState(() => localStorage.getItem(STOCK_KEY) ?? LABEL_STOCKS[0]!.id);
   const setStock = (id: string) => (setStockState(id), localStorage.setItem(STOCK_KEY, id));
   const [perCable, setPerCable] = useState<1 | 2>(2);
@@ -202,6 +203,7 @@ function LabelsPopover({ anchor, rows, caption, title, onClose }: { anchor: Anch
           className="btn primary"
           onClick={() => {
             printHtml(labelSheetHtml(input), title);
+            logged("option", optionId, "pdf", "cable-labels");
             onClose();
           }}
         >

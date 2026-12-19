@@ -1,0 +1,201 @@
+import { isClosedShape, shapeBounds, shapeVertices, type Point, type ProductLookup, type RoomDesign } from "@signal/core";
+import { palette } from "@signal/tokens";
+import { Dxf } from "./dxf";
+import { flowSvg } from "./flow";
+import { FONT_FACE, formatDate } from "./report";
+import { esc, sketchSvg } from "./svg";
+
+/*
+ * Drawing exports: the flowmap and the site sketch as stand-alone SVG (and so
+ * PNG, rasterised in the browser), a one-sheet PDF drawing, and DXF for CAD.
+ * Same ink-on-paper look as the proposal and the survey report.
+ */
+
+const P = palette.print;
+export const SVG_MIME = "image/svg+xml";
+
+/**
+ * Make a drawing SVG stand on its own as a file: paper behind it, the report
+ * font embedded (an SVG opened as an image can't load fonts from anywhere
+ * else) and a fixed pixel size, so it opens the same everywhere.
+ */
+export function standaloneSvg(svg: string, opts: { title?: string } = {}): string {
+  const box = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  const [x, y, w, h] = box ? box.slice(1).map(Number) : [0, 0, Number(/width="([\d.]+)"/.exec(svg)?.[1] ?? 600), Number(/height="([\d.]+)"/.exec(svg)?.[1] ?? 400)];
+  const open = /^<svg[^>]*>/.exec(svg)![0];
+  const root = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w!)}" height="${Math.round(h!)}" viewBox="${x} ${y} ${w} ${h}">`;
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    root +
+    (opts.title ? `<title>${esc(opts.title)}</title>` : "") +
+    `<style>${FONT_FACE}</style>` +
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${P.paper}"/>` +
+    svg.slice(open.length)
+  );
+}
+
+/** Where the sketch has anything drawn, in plan millimetres. */
+function sketchExtent(design: RoomDesign): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  const pts: Point[] = [
+    ...design.sketch.shapes.flatMap((s) => {
+      const b = shapeBounds(s);
+      return [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.maxY }];
+    }),
+    ...design.objects.flatMap((o) => (o.placement.kind !== "rack" && o.placement.position ? [o.placement.position] : [])),
+  ];
+  if (!pts.length) return null;
+  return {
+    minX: Math.min(...pts.map((p) => p.x)),
+    minY: Math.min(...pts.map((p) => p.y)),
+    maxX: Math.max(...pts.map((p) => p.x)),
+    maxY: Math.max(...pts.map((p) => p.y)),
+  };
+}
+
+/** True when the sketch has nothing to draw yet. */
+export const sketchIsBlank = (design: RoomDesign) => sketchExtent(design) === null;
+
+/** The site sketch as a drawing: sized to the room's shape, areas named, every object's reference shown. */
+export function sketchDrawingSvg(design: RoomDesign, opts: { title?: string; width?: number } = {}): string {
+  const e = sketchExtent(design);
+  const width = opts.width ?? 1200;
+  const aspect = e ? Math.min(3, Math.max(0.6, (e.maxX - e.minX + 1) / (e.maxY - e.minY + 1))) : 1.6;
+  return standaloneSvg(sketchSvg(design, { width, height: Math.round(width / aspect), tone: "print", labels: true }), opts);
+}
+
+/** The flowmap as a drawing, wrapped to roughly a landscape sheet's proportions. */
+export function flowDrawingSvg(design: RoomDesign, lookup: ProductLookup, opts: { title?: string } = {}): string {
+  return standaloneSvg(flowSvg(design, lookup, { aspect: 1.6 }), opts);
+}
+
+// ---------------------------------------------------------------------------
+// One-sheet PDF drawing (printed through the browser's "Save as PDF")
+// ---------------------------------------------------------------------------
+
+export interface DrawingSheetInput {
+  /** The drawing, as from flowSvg or sketchSvg (not the stand-alone file). */
+  svg: string;
+  /** "Flowmap" or "Site sketch". */
+  kind: string;
+  project?: string;
+  room?: string;
+  /** The drawing's own name, e.g. the flowmap's. */
+  name: string;
+  /** Sheet number in the title block, e.g. "SF-01". */
+  sheet?: string;
+  /** Version or status, e.g. "v2 · Approved". */
+  revision?: string;
+  date?: string;
+  locale?: string;
+  /** Paper; A3 landscape by default (a drawing sheet). */
+  paper?: "A3" | "A4";
+}
+
+const SHEETS = { A3: { w: 420, h: 297 }, A4: { w: 297, h: 210 } } as const;
+
+/** A single landscape drawing sheet with a title block along the bottom, as printable HTML. */
+export function drawingSheetHtml(input: DrawingSheetInput): string {
+  const { w: W, h: H } = SHEETS[input.paper ?? "A3"];
+  const when = formatDate(input.date ?? new Date().toISOString(), input.locale ?? "en-US");
+  const cells: [string, string][] = [
+    ["Project", input.project || "—"],
+    ["Room", input.room || "—"],
+    ["Drawing", `${input.kind} · ${input.name}`],
+    ["Revision", input.revision || "—"],
+    ["Date", when.date],
+    ["Sheet", input.sheet || "—"],
+  ];
+  const css = `
+@page { size: ${W}mm ${H}mm; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: ${P.paper}; }
+body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${P.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: ${W}mm; height: ${H}mm; position: relative; overflow: hidden; background: ${P.paper}; }
+.frame { position: absolute; left: 7mm; right: 7mm; top: 7mm; bottom: 7mm; border: .75pt solid ${P.ink}; }
+.fig { position: absolute; left: 5mm; right: 5mm; top: 5mm; bottom: 24mm; display: flex; align-items: center; justify-content: center; }
+.fig svg { width: 100%; height: 100%; }
+.tb { position: absolute; left: 0; right: 0; bottom: 0; height: 19mm; border-top: .75pt solid ${P.ink}; display: grid; grid-template-columns: 1.3fr 1fr 1.6fr .8fr .8fr .6fr; }
+.tb div { padding: 2.4mm 3mm; border-left: .75pt solid ${P.ink}; font-size: 7pt; text-transform: uppercase; letter-spacing: .02em; overflow: hidden; }
+.tb div:first-child { border-left: none; }
+.tb span { display: block; margin-top: 2mm; font-size: 9pt; text-transform: none; letter-spacing: 0; color: ${P.ink}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb div { color: ${P.grey}; }
+`;
+  const title = [input.room, input.name].filter(Boolean).join(" ");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${FONT_FACE}${css}</style></head><body><div class="page"><div class="frame"><div class="fig">${
+    input.svg
+  }</div><div class="tb">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div></div></body></html>`;
+}
+
+/** The sketch drawing for a sheet: in proportion to the sheet's drawing area. */
+export function sketchSheetSvg(design: RoomDesign, paper: "A3" | "A4" = "A3"): string {
+  const { w, h } = SHEETS[paper];
+  const width = 1400;
+  return sketchSvg(design, { width, height: Math.round((width * (h - 14 - 29)) / (w - 24)), tone: "print", labels: true });
+}
+
+/** The flowmap drawing for a sheet: wrapped to the sheet's drawing area. */
+export function flowSheetSvg(design: RoomDesign, lookup: ProductLookup, paper: "A3" | "A4" = "A3"): string {
+  const { w, h } = SHEETS[paper];
+  return flowSvg(design, lookup, { aspect: (w - 24) / (h - 14 - 29) });
+}
+
+// ---------------------------------------------------------------------------
+// Sketch as DXF, to scale in millimetres
+// ---------------------------------------------------------------------------
+
+/**
+ * The site sketch as a DXF in real millimetres, so it drops into a CAD floor
+ * plan at 1:1: outlines, doors and windows, areas named, objects as symbols
+ * with their references, and notes, each on its own layer.
+ */
+export function sketchDxf(design: RoomDesign): string {
+  const d = new Dxf({ units: "mm" })
+    .layer("SKETCH", 7)
+    .layer("AREA-NAMES", 8)
+    .layer("DOORS", 4)
+    .layer("WINDOWS", 4)
+    .layer("OBJECTS", 1)
+    .layer("OBJECT-REFS", 1)
+    .layer("NOTES", 6);
+  for (const s of design.sketch.shapes) {
+    if (s.kind === "circle") {
+      const [c, e] = s.points as [Point, Point];
+      d.circle("SKETCH", c.x, c.y, Math.hypot(e.x - c.x, e.y - c.y));
+    } else d.polyline("SKETCH", shapeVertices(s), { closed: isClosedShape(s) });
+  }
+  for (const a of design.areas) {
+    const s = a.shapeId ? design.sketch.shapes.find((x) => x.id === a.shapeId) : undefined;
+    if (!s) continue;
+    const b = shapeBounds(s);
+    d.text("AREA-NAMES", (b.minX + b.maxX) / 2, b.minY + 400, a.name.toUpperCase(), 200, { align: "center" });
+  }
+  for (const f of design.sketch.fixtures) {
+    const w = f.widthMm ?? (f.kind === "door" ? 900 : 1200);
+    const rot = (f.rotationDeg * Math.PI) / 180;
+    const at = (dx: number, dy: number) => ({
+      x: f.position.x + dx * Math.cos(rot) - dy * Math.sin(rot),
+      y: f.position.y + dx * Math.sin(rot) + dy * Math.cos(rot),
+    });
+    if (f.kind === "door") {
+      // Hinged at the fixture's position: the leaf drawn open, and its swing (as the app draws it).
+      const open = at(0, w);
+      d.line("DOORS", f.position.x, f.position.y, open.x, open.y);
+      d.arc("DOORS", f.position.x, f.position.y, w, f.rotationDeg, f.rotationDeg + 90);
+    } else {
+      d.polyline("WINDOWS", [at(-w / 2, -50), at(w / 2, -50), at(w / 2, 50), at(-w / 2, 50)], { closed: true });
+      const a = at(-w / 2, 0);
+      const b = at(w / 2, 0);
+      d.line("WINDOWS", a.x, a.y, b.x, b.y);
+    }
+  }
+  for (const o of design.objects) {
+    if (o.placement.kind === "rack" || !o.placement.position) continue;
+    const p = o.placement.position;
+    if (o.mount === "floor") d.rect("OBJECTS", p.x - 150, p.y - 150, 300, 300);
+    else d.circle("OBJECTS", p.x, p.y, 150);
+    d.text("OBJECT-REFS", p.x, p.y + 420, o.ref, 120, { align: "center" });
+    d.text("OBJECT-REFS", p.x, p.y + 600, o.name, 90, { align: "center" });
+  }
+  for (const n of design.sketch.annotations) d.text("NOTES", n.position.x, n.position.y, n.text, 150);
+  return d.toString();
+}

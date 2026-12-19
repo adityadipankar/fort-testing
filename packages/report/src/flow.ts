@@ -1,5 +1,6 @@
 import { designLookup, productLabel, type DeviceObject, type Point, type ProductLookup, type Rack, type RoomDesign } from "@signal/core";
-import { fontFamily } from "@signal/tokens";
+import { fontFamily, palette } from "@signal/tokens";
+import { Dxf } from "./dxf";
 import { esc } from "./svg";
 
 /*
@@ -10,10 +11,7 @@ import { esc } from "./svg";
  * web editor, drawn in the report's ink-on-paper look so it prints crisply.
  */
 
-const INK = "#061c29";
-const GREY = "#5b6670";
-const SAND = "#ece5db";
-const PAPER = "#f9f7f5";
+const { ink: INK, grey: GREY, sand: SAND, paper: PAPER } = palette.print;
 const SANS = `'Report Sans', 'Merriweather Sans', Arial, sans-serif`;
 const MONO = fontFamily.mono.replace(/"/g, "'");
 
@@ -64,6 +62,33 @@ function roundedPath(pts: Point[], r: number): string {
   }
   const last = pts[pts.length - 1]!;
   return `${d} L${last.x.toFixed(1)},${last.y.toFixed(1)}`;
+}
+
+type Layout = ReturnType<typeof layoutFlow>;
+type Connection = RoomDesign["connections"][number];
+
+/** A cable's label on the drawing: its label, else the cable model, and its length. */
+function cableLabel(c: Connection, lookup: ProductLookup): string {
+  const p = c.cable.productId ? lookup(c.cable.productId) : undefined;
+  return (c.cable.label ?? (p ? p.model || p.name : "") ?? "") + (c.cable.lengthM ? ` ${c.cable.lengthM}M` : "");
+}
+
+/** How a cable runs port to port: straight across when it can, else under-routed in a lane below. */
+function cableRoute(lay: Layout, c: Connection, i: number): { pts: Point[]; mid: Point } | null {
+  const a = lay.anchors.get(portKey(c.from.objectId, c.from.portId));
+  const b = lay.anchors.get(portKey(c.to.objectId, c.to.portId));
+  if (!a || !b) return null;
+  const sa = a.side === "r" ? 1 : -1;
+  const sb = b.side === "r" ? 1 : -1;
+  const stub = 12 + (i % 6) * 4;
+  if ((sa === 1 && sb === -1 && b.x - a.x > 2 * stub) || (sa === -1 && sb === 1 && a.x - b.x > 2 * stub)) {
+    const mx = (a.x + b.x) / 2 + ((i % 5) - 2) * 6;
+    return { pts: [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b], mid: { x: mx, y: (a.y + b.y) / 2 } };
+  }
+  const yc = lay.contentH + 20 + (i % 8) * 7;
+  const ax = a.x + sa * stub;
+  const bx = b.x + sb * stub;
+  return { pts: [a, { x: ax, y: a.y }, { x: ax, y: yc }, { x: bx, y: yc }, { x: bx, y: b.y }, b], mid: { x: (ax + bx) / 2, y: yc } };
 }
 
 /** Size of the flow drawing before scaling, so callers can pick a page layout. */
@@ -303,30 +328,14 @@ export function flowSvg(
   // Cables, under-routed in lanes when they can't go straight across.
   const labels: string[] = [];
   design.connections.forEach((c, i) => {
-    const a = lay.anchors.get(portKey(c.from.objectId, c.from.portId));
-    const b = lay.anchors.get(portKey(c.to.objectId, c.to.portId));
-    if (!a || !b) return;
-    const sa = a.side === "r" ? 1 : -1;
-    const sb = b.side === "r" ? 1 : -1;
-    const stub = 12 + (i % 6) * 4;
-    let pts: Point[];
-    let mid: Point;
-    if ((sa === 1 && sb === -1 && b.x - a.x > 2 * stub) || (sa === -1 && sb === 1 && a.x - b.x > 2 * stub)) {
-      const mx = (a.x + b.x) / 2 + ((i % 5) - 2) * 6;
-      pts = [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b];
-      mid = { x: mx, y: (a.y + b.y) / 2 };
-    } else {
-      const yc = lay.contentH + 20 + (i % 8) * 7;
-      const ax = a.x + sa * stub;
-      const bx = b.x + sb * stub;
-      pts = [a, { x: ax, y: a.y }, { x: ax, y: yc }, { x: bx, y: yc }, { x: bx, y: b.y }, b];
-      mid = { x: (ax + bx) / 2, y: yc };
-    }
+    const route = cableRoute(lay, c, i);
+    if (!route) return;
+    const { pts, mid } = route;
     const done = !!c.cable.productId;
     cables.push(
       `<path d="${roundedPath(pts, RADIUS)}" fill="none" stroke="${INK}" stroke-width="${done ? 0.9 : 0.8}"${done ? "" : ` stroke-dasharray="3 2"`}/>`,
     );
-    const label = (c.cable.label ?? (c.cable.productId ? lookup(c.cable.productId)?.model || lookup(c.cable.productId)?.name : "") ?? "") + (c.cable.lengthM ? ` ${c.cable.lengthM}M` : "");
+    const label = cableLabel(c, lookup);
     if (label) {
       const t = clip(label.toUpperCase(), 22);
       const w = t.length * 3.6 + 8;
@@ -340,4 +349,79 @@ export function flowSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${opts.width ?? vw}" height="${opts.height ?? vh}" viewBox="${-M} ${-M} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet">${frames.join("")}${cables.join("")}${parts.join("")}${labels.join(
     "",
   )}</svg>`;
+}
+
+/**
+ * The flowmap as a DXF drawing for CAD: the same arrangement as flowSvg, one layer
+ * per kind of thing (areas, devices, ports, racks, cables, cable labels) so they
+ * can be switched on and off. Drawing units are the drawing's own (not to scale).
+ */
+export function flowDxf(design: RoomDesign, fallback: ProductLookup, opts: { title?: string } = {}): string {
+  const lookup = designLookup(design, fallback);
+  const lay = layoutFlow(design, lookup);
+  const d = new Dxf({ units: "none" })
+    .layer("AREAS", 8, { dashed: true })
+    .layer("DEVICES", 7)
+    .layer("PORTS", 5)
+    .layer("RACKS", 7)
+    .layer("CABLES", 3)
+    .layer("CABLES-UNSPECIFIED", 2, { dashed: true })
+    .layer("CABLE-LABELS", 3)
+    .layer("TEXT", 7);
+  const productLine = (o: DeviceObject) => {
+    const p = o.productId ? lookup(o.productId) : undefined;
+    return p ? productLabel(p) : "No device yet";
+  };
+  if (opts.title) d.text("TEXT", 0, -24, opts.title, 12);
+
+  for (const f of lay.areaFrames) {
+    const b = f.box;
+    d.rect("AREAS", b.x, b.y + AREA_HEAD / 2, b.w, b.h - AREA_HEAD / 2);
+    d.text("AREAS", b.x + 12, b.y + 8, f.name.toUpperCase(), 7);
+    for (const { o, box } of f.cards) {
+      d.rect("DEVICES", box.x, box.y, box.w, box.h);
+      d.line("DEVICES", box.x, box.y + CARD_HEAD, box.x + box.w, box.y + CARD_HEAD);
+      d.text("DEVICES", box.x + 8, box.y + 14.5, o.name, 6.5);
+      d.text("DEVICES", box.x + box.w - 8, box.y + 14.5, o.ref, 5, { align: "right" });
+      d.text("DEVICES", box.x + 8, box.y + CARD_HEAD + 11, productLine(o), 5);
+      const top = box.y + CARD_HEAD + PRODUCT_H + PORT_ROW / 2 + 2;
+      portsIn(o).forEach((p, i) => {
+        d.circle("PORTS", box.x, top + i * PORT_ROW, 2.2);
+        d.text("PORTS", box.x + 7, top + i * PORT_ROW + 2.4, p.name, 4.5);
+      });
+      portsOut(o).forEach((p, i) => {
+        d.circle("PORTS", box.x + box.w, top + i * PORT_ROW, 2.2);
+        d.text("PORTS", box.x + box.w - 7, top + i * PORT_ROW + 2.4, p.name, 4.5, { align: "right" });
+      });
+    }
+  }
+
+  for (const r of lay.racks) {
+    const b = r.box;
+    const product = r.rack.productId ? lookup(r.rack.productId) : undefined;
+    d.rect("RACKS", b.x, b.y, b.w, b.h);
+    d.line("RACKS", b.x, b.y + RACK_HEAD - 4, b.x + b.w, b.y + RACK_HEAD - 4);
+    d.text("RACKS", b.x + 8, b.y + 12, r.rack.name.toUpperCase(), 6.5);
+    d.text("RACKS", b.x + b.w - 8, b.y + 12, r.rack.ref, 5, { align: "right" });
+    d.text("RACKS", b.x + 8, b.y + 22, product ? `${productLabel(product)} · ${r.rack.sizeU}U` : `${r.rack.sizeU}U rack`, 4.5);
+    for (let u = 0; u < r.rack.sizeU; u++) {
+      const y = b.y + RACK_HEAD + u * U_H;
+      d.line("RACKS", b.x + PAD, y, b.x + b.w - PAD, y);
+      d.text("RACKS", b.x + PAD + 2, y + U_H / 2 + 2.5, String(r.rack.sizeU - u), 4);
+    }
+    for (const { o, box } of r.devices) {
+      d.rect("DEVICES", box.x, box.y, box.w, box.h);
+      d.text("DEVICES", box.x + 6, box.y + Math.min(box.h / 2 + 3, 12), `${o.ref} ${o.name}`, 5);
+    }
+  }
+
+  design.connections.forEach((c, i) => {
+    const route = cableRoute(lay, c, i);
+    if (!route) return;
+    const done = !!c.cable.productId;
+    d.polyline(done ? "CABLES" : "CABLES-UNSPECIFIED", route.pts);
+    const label = [c.cable.tag, cableLabel(c, lookup)].filter(Boolean).join(" ");
+    if (label) d.text("CABLE-LABELS", route.mid.x, route.mid.y - 2, label.toUpperCase(), 4, { align: "center" });
+  });
+  return d.toString();
 }

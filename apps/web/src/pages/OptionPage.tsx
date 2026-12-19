@@ -17,7 +17,6 @@ import {
   getObjectType,
   generateBom,
   bomByProduct,
-  bomToCsv,
   copySelection,
   pasteClip,
   type Clip,
@@ -66,6 +65,8 @@ import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { BrandMark } from "../ui/Brand";
 import { Popover, type Anchor } from "../ui/Popover";
+import { ExportMenu } from "../ui/ExportMenu";
+import { exportBom, exportFlowmap, type DrawingFormat } from "../editor/exports";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
@@ -824,6 +825,16 @@ function TopBar({
   const option = ed.option!;
   const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
   const status = option.status;
+  const ctx = {
+    optionId: option.id,
+    project: ed.tree?.name,
+    room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined,
+    name: option.name,
+    revision: STATUS_LABEL[status],
+    sheet: `SF-${String((roomSummary?.options.findIndex((o) => o.id === option.id) ?? 0) + 1).padStart(2, "0")}`,
+  };
+  const drawing = (format: DrawingFormat) => () => exportFlowmap(format, ed.design!, ed.lookup, ctx);
+  const bom = (format: "csv" | "xlsx") => () => exportBom(format, ed.design!, ed.lookup, { ...ctx, grouping: bomGrouping() });
   return (
     <header className="topbar">
       <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
@@ -869,6 +880,18 @@ function TopBar({
       <LiveBadge status={ed.liveStatus} />
       <SaveStatus state={ed.saveState} />
       <AccountMenu />
+      <ExportMenu
+        disabled={!ed.design}
+        items={[
+          { label: "Flowmap as PNG image", run: drawing("png") },
+          { label: "Flowmap as SVG", run: drawing("svg") },
+          { label: "Flowmap as PDF (A3 sheet)", run: drawing("pdf") },
+          { label: "Flowmap as DXF (CAD)", run: drawing("dxf") },
+          "separator",
+          { label: "BOM as CSV", run: bom("csv") },
+          { label: "BOM as Excel", run: bom("xlsx") },
+        ]}
+      />
       <button type="button" className="btn" onClick={() => shareProject({ projectId: ed.tree?.id ?? "", item: "This flowmap", path: `/options/${option.id}` })} disabled={!ed.tree} title="Who has access to this project">
         <Icon name="share" size="sm" /> Share
       </button>
@@ -1264,10 +1287,13 @@ function RackDevicePicker({
   );
 }
 
+/** The BOM grouping last picked on the BOM tab (exports follow it). */
+const bomGrouping = (): "area" | "product" => (localStorage.getItem(BOM_GROUP_KEY) === "product" ? "product" : "area");
+
 function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
   const bom = useMemo(() => generateBom(design, ed.lookup), [design, ed.lookup]);
   // By area: where each thing goes (the sketch's areas, then racks and cabling). By product: one line per product, for ordering.
-  const [grouping, setGroupingState] = useState<"area" | "product">(() => (localStorage.getItem(BOM_GROUP_KEY) === "product" ? "product" : "area"));
+  const [grouping, setGroupingState] = useState<"area" | "product">(bomGrouping);
   const setGrouping = (g: "area" | "product") => (setGroupingState(g), localStorage.setItem(BOM_GROUP_KEY, g));
   const groups = useMemo(() => {
     if (grouping === "product") return bomByProduct(bom.lines).map((g) => [g.label, g.lines] as const);
@@ -1276,15 +1302,8 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
     return [...m.entries()];
   }, [bom, grouping]);
   const option = ed.option!;
-  const download = () => {
-    const blob = new Blob([bomToCsv(bom)], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${[ed.room?.code || ed.room?.name, option.name].filter(Boolean).join(" ")} BOM.csv`.replace(/[\\/:*?"<>|]/g, "-");
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    void api.exported("option", option.id, "csv", "bom");
-  };
+  const download = (format: "csv" | "xlsx") =>
+    exportBom(format, design, ed.lookup, { optionId: option.id, room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined, name: option.name, grouping });
   const count = bom.lines.reduce((n, l) => n + (l.priceUnit === "each" ? l.quantity : 0), 0);
   return (
     <div className="bom">
@@ -1303,8 +1322,11 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
             By product
           </button>
         </div>
-        <button className="btn" onClick={download}>
-          <Icon name="download" /> Export CSV
+        <button className="btn" onClick={() => download("csv")} title={`Download the BOM ${grouping === "area" ? "by area" : "by product"} as CSV`}>
+          <Icon name="download" /> CSV
+        </button>
+        <button className="btn" onClick={() => download("xlsx")} title="Download the BOM as an Excel workbook, by area and by product">
+          <Icon name="download" /> Excel
         </button>
       </div>
       {bom.gaps.length > 0 && (
