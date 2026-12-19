@@ -1,4 +1,5 @@
 import { signalName, type CableRow } from "@signal/core";
+import { palette } from "@signal/tokens";
 import { REPORT_FONT_WOFF2 } from "./font";
 import { esc } from "./svg";
 
@@ -125,7 +126,7 @@ export function labelSheetHtml(input: LabelSheetInput): string {
 @font-face { font-family: "Report Sans"; src: url(data:font/woff2;base64,${REPORT_FONT_WOFF2}) format("woff2"); font-weight: 300 800; font-style: normal; }
 @page { size: ${s.page.w}mm ${s.page.h}mm; margin: 0; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { background: #fff; color: #000; font-family: "Report Sans", "Helvetica Neue", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html, body { background: ${palette.label.paper}; color: ${palette.label.ink}; font-family: "Report Sans", "Helvetica Neue", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .page { position: relative; width: ${s.page.w}mm; height: ${s.page.h}mm; overflow: hidden; page-break-after: always; break-after: page; }
 .page:last-child { page-break-after: auto; break-after: auto; }
 .slot { position: absolute; width: ${s.label.w}mm; height: ${s.label.h}mm; padding: ${Math.min(2.5, s.label.h * 0.1).toFixed(2)}mm ${Math.min(3, s.label.w * 0.06).toFixed(2)}mm; overflow: hidden; }
@@ -133,7 +134,7 @@ html, body { background: #fff; color: #000; font-family: "Report Sans", "Helveti
 .id { font-weight: 800; font-size: ${pt(16)}; line-height: 1; letter-spacing: 0.02em; }
 .route { font-weight: 600; font-size: ${pt(7.5)}; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .arrow { font-weight: 400; }
-.meta { font-size: ${pt(6)}; line-height: 1.2; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { font-size: ${pt(6)}; line-height: 1.2; color: ${palette.label.meta}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 `;
   const empty = `<section class="page"><div class="slot" style="left:${s.margin.left}mm;top:${s.margin.top}mm"><div class="label"><div class="route">No cables on this flowmap yet.</div></div></div></section>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>Cable labels</title><style>${css}</style></head><body>${pages.join("") || empty}</body></html>`;

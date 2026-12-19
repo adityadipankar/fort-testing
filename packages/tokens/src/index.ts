@@ -14,11 +14,13 @@
 
 export const palette = {
   primary: { 50: "#f4fbf9", 100: "#e7f9f3", 150: "#d8f6ec", 200: "#c9f3e5", 250: "#b3eeda", 300: "#9be9cf", 350: "#85e1c2", 400: "#6ed8b5", 450: "#53d7a9", 500: "#29d69c", 550: "#21ca91", 600: "#18bf87", 650: "#13af7b", 700: "#0da06f", 750: "#0c8f63", 800: "#0a7f58", 850: "#0a6e4c", 900: "#095d41", 950: "#063727" },
-  neutral: { 0: "#ffffff", 50: "#f9fbfa", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 900: "#212c28", 950: "#111815" },
+  neutral: { 0: "#ffffff", 50: "#f9fbfa", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 900: "#212c28", 925: "#1a2320", 950: "#111815" },
   success: { 50: "#f4fbf6", 100: "#e7f9ed", 150: "#d8f6e2", 200: "#c9f3d8", 250: "#b3eec8", 300: "#9be9b7", 350: "#85e1a6", 400: "#6ed895", 450: "#53d77f", 500: "#29d668", 550: "#21ca5e", 600: "#18bf55", 650: "#13af4c", 700: "#0da043", 750: "#0c8f3c", 800: "#0a7f35", 850: "#0a6e2e", 900: "#095d28", 950: "#063718" },
   warning: { 50: "#fbf8f4", 100: "#f9f2e7", 150: "#f6ebd8", 200: "#f3e4c9", 250: "#eed8b2", 300: "#e9cc9b", 350: "#e1be85", 400: "#d8b16e", 450: "#d7a450", 500: "#d69729", 550: "#ca8c21", 600: "#bf8118", 650: "#af7513", 700: "#a06a0d", 750: "#8f5f0c", 800: "#7f540a", 850: "#6e490a", 900: "#5d3e09", 950: "#372506" },
   error: { 50: "#fbf4f4", 100: "#f9e7e7", 150: "#f6d8d8", 200: "#f3c9c9", 250: "#efb2b2", 300: "#e99b9b", 350: "#e18584", 400: "#d86e6e", 450: "#d8514e", 500: "#d62929", 550: "#ca2121", 600: "#bf1818", 650: "#af1313", 700: "#a00d0d", 750: "#8f0c0c", 800: "#7f0a0a", 850: "#6e0a0a", 900: "#5d0909", 950: "#370606" },
   info: { 50: "#f4f7fb", 100: "#e7f0f9", 150: "#d8e7f6", 200: "#c9def3", 250: "#b2d0ee", 300: "#9bc2e9", 350: "#85b2e1", 400: "#6ea3d8", 450: "#4f92d7", 500: "#2980d6", 550: "#2175ca", 600: "#186bbf", 650: "#1361af", 700: "#0d57a0", 750: "#0c4e8f", 800: "#0a457f", 850: "#0a3c6e", 900: "#09335d", 950: "#061f37" },
+  /** Cable labels printed on label printers (code only): pure black on white, grey for secondary text. */
+  label: { paper: "#ffffff", ink: "#000000", meta: "#333333" },
   /** The Rigg logo's white cable lines. Its square is primary green (see logo-tile). Code only. */
   logo: { white: "#ffffff" },
   violet: { 50: "#f7f4fb", 100: "#eee7f9", 150: "#e5d8f6", 200: "#dac9f3", 250: "#cbb2ee", 300: "#bb9be9", 350: "#ab85e1", 400: "#9a6ed8", 450: "#884fd7", 500: "#7129d6", 550: "#6721ca", 600: "#5d18bf", 650: "#5413af", 700: "#4a0da0", 750: "#430c8f", 800: "#3b0a7f", 850: "#340a6e", 900: "#2c095d", 950: "#1b0637" },
@@ -178,9 +180,14 @@ export function colors(theme: Theme = "light"): Record<ColorToken, string> {
 }
 
 /** Overlay behind modals (code only): neutral.950 at 30%. */
-export const overlay = { scrim: "rgb(17 24 21 / 0.12)", hover: "rgb(17 24 21 / 0.04)" } as const;
+export const overlay = {
+  scrim: "rgb(17 24 21 / 0.12)",
+  hover: "rgb(17 24 21 / 0.04)",
+  /** Behind mobile bottom sheets: deeper, so the sheet reads as modal on a small screen. */
+  sheet: "rgba(17, 24, 21, 0.28)",
+} as const;
 /** Dark theme overlays (code only): a deeper scrim, and hover lightens instead of darkening. */
-export const overlayDark = { scrim: "rgb(0 0 0 / 0.5)", hover: "rgb(249 251 250 / 0.06)" } as const;
+export const overlayDark = { scrim: "rgb(0 0 0 / 0.5)", hover: "rgb(249 251 250 / 0.06)", sheet: "rgba(0, 0, 0, 0.5)" } as const;
 
 // ------------------------------------------------------------------ spacing
 
@@ -259,8 +266,78 @@ export const size = {
   "map-glyph": 7,
   "icon-2xs": 11,
   "icon-3xs": 10,
+  /** A small tick or notch drawn as a line (rack U marks). */
+  "tick": 4,
+  /** Tall buttons on the marketing site. */
+  "control-xl": 44,
+  /** Login and sign-up form column. */
+  "auth-w": 336,
+  /** The soft glow behind the login form (an ellipse). */
+  "auth-glow-w": 380,
+  "auth-glow-h": 420,
+  /** Single-column forms (new project). */
+  "form-w": 520,
+  /** Narrowest a text field may shrink to before wrapping onto its own line. */
+  "field-min-w": 220,
+  // Reading widths: short lines (ledes, CTAs), body copy, wide headings.
+  "measure-sm": 640,
+  measure: 720,
+  "measure-lg": 880,
+  /** Marketing site: header height and page width. */
+  "site-head": 64,
+  "site-w": 1152,
+  /** Marketing site: the mobile menu button and its dropdown. */
+  "site-menu-btn": 36,
+  "site-menu-w": 200,
+  // Mobile app (Rigg Survey, pt): touch targets and fixed parts from its Figma mockups.
+  "m-slot": 22,
+  /** Status dots (sync state, surface kind). */
+  "status-dot": 7,
+  /** A chevron drawn from two borders (select fields). */
+  chevron: 7,
+  /** The login form column on phones and tablets. */
+  "m-panel-w": 380,
+  "m-icon-btn": 30,
+  "m-pill": 34,
+  "m-send": 38,
+  "m-undo-btn": 42,
+  "m-button": 46,
+  "m-input": 50,
+  "m-cta": 52,
+  "m-palette-btn": 70,
+  "m-tile": 72,
+  "m-pill-max": 230,
 } as const;
 export type SizeToken = keyof typeof size;
+
+/**
+ * Breakpoints, in px (code only): the widest viewport each layout applies to.
+ * CSS can't read custom properties in media queries, so stylesheets write the
+ * number and the guard checks it is one of these.
+ */
+export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960 } as const;
+
+/** Opacity steps (code only): disabled controls, dimmed items, quiet artwork. */
+export const opacity = { disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
+
+/**
+ * Stacking order (code only). Inside a component, raised/above/lifted order
+ * siblings; app-level layers float over everything below them.
+ */
+export const layer = {
+  raised: 1,
+  above: 2,
+  lifted: 5,
+  dragging: 6,
+  follow: 20,
+  cursor: 30,
+  "popover-scrim": 40,
+  popover: 41,
+  modal: 50,
+  toast: 60,
+  float: 70,
+  ghost: 80,
+} as const;
 
 // -------------------------------------------------------------- typography
 
@@ -274,11 +351,19 @@ export type FontWeightToken = keyof typeof fontWeight;
 
 /** Figma text styles: size and line height in px. Weight is chosen separately. */
 export const textStyle = {
+  /** Marketing site hero headline (code only). */
+  "display-xl": { family: "sans", size: 56, lineHeight: 60 },
+  /** Marketing page headlines and prices (code only). */
+  "display-lg": { family: "sans", size: 44, lineHeight: 48 },
   display: { family: "sans", size: 40, lineHeight: 44 },
   h1: { family: "sans", size: 32, lineHeight: 38 },
   h2: { family: "sans", size: 28, lineHeight: 34 },
   h3: { family: "sans", size: 24, lineHeight: 30 },
   h4: { family: "sans", size: 20, lineHeight: 26 },
+  /** Marketing ledes (code only). */
+  lede: { family: "sans", size: 20, lineHeight: 30 },
+  /** Marketing body copy and legal prose (code only). */
+  "body-lg": { family: "sans", size: 18, lineHeight: 28 },
   body: { family: "sans", size: 16, lineHeight: 24 },
   "body-sm": { family: "sans", size: 14, lineHeight: 20 },
   caption: { family: "sans", size: 12, lineHeight: 16 },
@@ -292,8 +377,35 @@ export const textStyle = {
 } as const;
 export type TextStyleToken = keyof typeof textStyle;
 
+/**
+ * The mobile app's type ramp (Rigg Survey, code only). Mobile keeps the
+ * iOS-style sizes from its Figma mockups (13 footnote, 15 subhead, 17 body…)
+ * rather than the desktop ramp (Aditya, 2026-12-19). Size and line height in pt.
+ */
+export const mobileTextStyle = {
+  micro: { size: 10, lineHeight: 13 },
+  caption2: { size: 11, lineHeight: 13 },
+  caption: { size: 12, lineHeight: 16 },
+  footnote: { size: 13, lineHeight: 18 },
+  label: { size: 14, lineHeight: 19 },
+  subhead: { size: 15, lineHeight: 20 },
+  callout: { size: 16, lineHeight: 21 },
+  body: { size: 17, lineHeight: 22 },
+  headline: { size: 18, lineHeight: 23 },
+  title3: { size: 20, lineHeight: 25 },
+  title2: { size: 22, lineHeight: 28 },
+  title1: { size: 24, lineHeight: 30 },
+  large: { size: 26, lineHeight: 32 },
+  xl: { size: 28, lineHeight: 34 },
+  display: { size: 30, lineHeight: 36 },
+} as const;
+export type MobileTextStyleToken = keyof typeof mobileTextStyle;
+
+/** Mobile letter spacing in pt (code only): tight titles, wide uppercase eyebrows. */
+export const mobileTracking = { tighter: -0.4, tight: -0.3, wide: 0.5, wider: 0.8 } as const;
+
 /** Uppercase eyebrow labels (code only). */
-export const letterSpacing = { tight: "-0.01em", normal: "0", ui: "0.01em", wide: "0.05em" } as const;
+export const letterSpacing = { tightest: "-0.03em", tighter: "-0.02em", tight: "-0.01em", normal: "0", ui: "0.01em", wide: "0.05em" } as const;
 
 // --------------------------------------------------------------- elevation
 
@@ -309,6 +421,8 @@ export const elevation = {
   control: "0 0 0 0.5px rgb(17 24 21 / 0.08), 0 1px 2px rgb(17 24 21 / 0.08)",
   1: "0 0 0 0.5px rgb(17 24 21 / 0.04), 0 1px 3px rgb(17 24 21 / 0.06), 0 2px 10px rgb(17 24 21 / 0.08)",
   2: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12)",
+  /** Marketing product shots: popover depth plus a long brand-green glow below. */
+  hero: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12), 0 40px 80px -40px rgb(10 128 89 / 0.25)",
 } as const;
 
 /** Dark theme elevation (code only): soft shadows read as a dark halo plus a faint light edge. */
@@ -316,7 +430,17 @@ export const elevationDark: Record<keyof typeof elevation, string> = {
   control: "0 0 0 0.5px rgb(249 251 250 / 0.08), 0 1px 2px rgb(0 0 0 / 0.4)",
   1: "0 0 0 1px rgb(249 251 250 / 0.06), 0 2px 8px rgb(0 0 0 / 0.5)",
   2: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6)",
+  hero: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6), 0 40px 80px -40px rgb(10 128 89 / 0.25)",
 } as const;
+
+/** Focus and hover rings drawn with box-shadow (code only): ring width, then the colour token. */
+export const ring = { focus: 4, halo: 4 } as const;
+
+/** Reading measures in characters (code only): short helper text under empty states and forms. */
+export const measure = { short: "46ch" } as const;
+
+/** Frosted glass behind sticky headers (code only). */
+export const backdrop = { glass: "saturate(1.4) blur(12px)" } as const;
 
 /** Letter spacing of the small type styles in Figma, as a share of the size (code only). */
 export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em", symbol: "-0.04em", micro: "0.03em" } as const;
@@ -344,7 +468,9 @@ export const mapShadowDark = {
  * they open from; dialogs rise 5px. Every animation stops under
  * prefers-reduced-motion.
  */
-export const motion = { instant: "50ms", fast: "75ms", normal: "150ms", slow: "300ms" } as const;
+export const motion = { instant: "50ms", fast: "75ms", normal: "150ms", slow: "300ms", spin: "700ms", linger: "4s" } as const;
+/** How far things travel as they appear (code only): menus slide 3px, dialogs rise 5px. */
+export const shift = { menu: 3, dialog: 5 } as const;
 export const easing = { standard: "ease-in-out", out: "cubic-bezier(0.33, 0, 0, 1)", in: "cubic-bezier(0.45, 0, 0.2, 1)" } as const;
 
 // ---------------------------------------------------------------- CSS vars
@@ -374,6 +500,12 @@ export function tokensCss(): string {
     ...Object.entries(elevation).map(([k, v]) => [`elevation-${k}`, v] as [string, string]),
     ...Object.entries(overlay).map(([k, v]) => [`overlay-${k}`, v] as [string, string]),
     ...Object.entries(motion).map(([k, v]) => [`motion-${k}`, v] as [string, string]),
+    ...Object.entries(shift).map(([k, v]) => [`shift-${k}`, px(v)] as [string, string]),
+    ...Object.entries(opacity).map(([k, v]) => [`opacity-${k}`, String(v)] as [string, string]),
+    ...Object.entries(layer).map(([k, v]) => [`layer-${k}`, String(v)] as [string, string]),
+    ...Object.entries(ring).map(([k, v]) => [`ring-${k}`, px(v)] as [string, string]),
+    ...Object.entries(measure).map(([k, v]) => [`measure-${k}`, v] as [string, string]),
+    ...Object.entries(backdrop).map(([k, v]) => [`backdrop-${k}`, v] as [string, string]),
     ...Object.entries(easing).map(([k, v]) => [`ease-${k}`, v] as [string, string]),
   ];
   const themed = (t: Theme) => Object.entries(colors(t)) as [string, string][];

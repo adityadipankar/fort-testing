@@ -22,7 +22,11 @@ import { Icon } from "../../components/Icon";
 import { SyncBadge } from "../../components/SyncBadge";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
-import { colors, mono, radius, themed } from "../../theme";
+import { colors, mono, opacity, radius, size, space, themed, tracking, type, weight } from "../../theme";
+
+/** Drawing viewport of the plan preview (SVG units, scaled to fit). */
+// ramp-exempt: SVG drawing units, not a style.
+const PLAN_VIEWPORT = { width: 640, height: 420 } as const;
 import { useTheme } from "../../lib/ThemeContext";
 
 type Tab = "map" | "bom" | "comments";
@@ -52,14 +56,14 @@ export default function OptionScreen() {
   const designProducts = design?.products;
   const lookup = useMemo(() => designLookup({ products: designProducts }, productLookup(catalog)), [designProducts, catalog]);
   const bom = useMemo(() => (design ? generateBom(design, lookup) : null), [design, lookup]);
-  const plan = useMemo(() => (design ? sketchSvg(design, { width: 640, height: 420 }) : ""), [design]);
+  const plan = useMemo(() => (design ? sketchSvg(design, PLAN_VIEWPORT) : ""), [design]);
 
   if (!local || !design || !bom) {
     return (
       <View style={[st.root, { paddingTop: insets.top + 40 }]}>
         <Text style={st.muted}>This option isn&apos;t on this device yet. Sync while online to download it.</Text>
-        <Pressable onPress={() => router.back()} style={{ marginTop: 16, alignSelf: "center" }}>
-          <Text style={{ color: colors.brand, fontWeight: "600" }}>Go back</Text>
+        <Pressable onPress={() => router.back()} style={{ marginTop: space[5], alignSelf: "center" }}>
+          <Text style={{ color: colors.brand, fontWeight: weight.semibold }}>Go back</Text>
         </Pressable>
       </View>
     );
@@ -110,7 +114,7 @@ export default function OptionScreen() {
           <Icon name="pdf" size={20} color={colors.brand} />
         </Pressable>
       </View>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+      <View style={{ paddingHorizontal: space[5], paddingBottom: space[3] }}>
         <Text style={st.title}>{option.name}</Text>
         <Text style={st.sub}>
           {STATUS_LABEL[option.status] ?? option.status} · {design.objects.length} objects · {design.connections.length} connections
@@ -132,7 +136,7 @@ export default function OptionScreen() {
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: space[5], paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled">
         {tab === "map" && (
           <>
             {plan ? (
@@ -143,7 +147,7 @@ export default function OptionScreen() {
             {design.areas.map((area) => {
               const objs = design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id);
               return (
-                <View key={area.id} style={{ marginTop: 16 }}>
+                <View key={area.id} style={{ marginTop: space[5] }}>
                   <Text style={st.section}>
                     {area.name} · {areaKindLabel(area.kind)}
                   </Text>
@@ -157,7 +161,7 @@ export default function OptionScreen() {
             {design.racks.map((rack) => {
               const usage = rackUsage(design, rack.id, lookup);
               return (
-                <View key={rack.id} style={{ marginTop: 16 }}>
+                <View key={rack.id} style={{ marginTop: space[5] }}>
                   <Text style={st.section}>
                     {rack.ref} {rack.name} · {usage.usedU}/{rack.sizeU}U used
                   </Text>
@@ -200,7 +204,7 @@ export default function OptionScreen() {
                 </View>
               );
             })}
-            <Text style={[st.section, { marginTop: 16 }]}>Cable runs</Text>
+            <Text style={[st.section, { marginTop: space[5] }]}>Cable runs</Text>
             <View style={st.card}>
               {design.connections.length === 0 ? <Text style={st.muted}>No connections yet.</Text> : null}
               {design.connections.map((c) => (
@@ -222,7 +226,7 @@ export default function OptionScreen() {
         {tab === "bom" && (
           <>
             {[...new Set(bom.lines.map((l) => l.location))].map((loc) => (
-              <View key={loc} style={{ marginBottom: 16 }}>
+              <View key={loc} style={{ marginBottom: space[5] }}>
                 <Text style={st.section}>{loc}</Text>
                 <View style={st.card}>
                   {bom.lines
@@ -244,16 +248,16 @@ export default function OptionScreen() {
                 </View>
               </View>
             ))}
-            <View style={[st.card, st.bomRow, { marginBottom: 16 }]}>
+            <View style={[st.card, st.bomRow, { marginBottom: space[5] }]}>
               <Text style={[st.bomName, { flex: 1 }]}>Grand total</Text>
-              <Text style={[st.bomTotal, { fontSize: 17 }]}>{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</Text>
+              <Text style={[st.bomTotal, { fontSize: type.body }]}>{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</Text>
             </View>
             {bom.gaps.length > 0 && (
               <>
                 <Text style={st.section}>Not priced yet ({bom.gaps.length})</Text>
                 <View style={st.card}>
                   {bom.gaps.map((g) => (
-                    <Text key={g.kind + g.id} style={[st.connMeta, { color: colors.warning, paddingVertical: 4 }]}>
+                    <Text key={g.kind + g.id} style={[st.connMeta, { color: colors.warning, paddingVertical: space[2] }]}>
                       {g.label}
                     </Text>
                   ))}
@@ -267,7 +271,7 @@ export default function OptionScreen() {
           <>
             {design.comments.length === 0 ? <Text style={st.muted}>No comments yet.</Text> : null}
             {commentThreads(design.comments).map(({ root: c, replies }) => (
-              <View key={c.id} style={[st.card, { marginBottom: 8 }, c.resolved && { opacity: 0.55 }]}>
+              <View key={c.id} style={[st.card, { marginBottom: space[3] }, c.resolved && { opacity: opacity.muted }]}>
                 <Text style={st.connMeta}>
                   {c.author} · {new Date(c.createdAt).toLocaleString()}
                   {where(c.target)}
@@ -338,8 +342,8 @@ function ObjectCard({
   const connected = new Set(design.connections.flatMap((c) => [c.from, c.to]).filter((r) => r.objectId === obj.id).map((r) => r.portId));
   const comments = design.comments.filter((c) => c.target.kind === "object" && c.target.objectId === obj.id && !c.resolved && !c.parentId).length;
   return (
-    <Pressable onPress={onPress} style={[st.card, { marginTop: 8 }, focused && { borderColor: colors.brand }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <Pressable onPress={onPress} style={[st.card, { marginTop: space[3] }, focused && { borderColor: colors.brand }]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
         <Text style={[st.mono, st.ref]}>{obj.ref}</Text>
         <Text style={st.bomName}>{obj.name}</Text>
         <View style={{ flex: 1 }} />
@@ -362,40 +366,40 @@ function ObjectCard({
 
 const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
-  nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, height: 48, gap: 6 },
-  back: { flexDirection: "row", alignItems: "center", gap: 4, padding: 8 },
-  backText: { color: colors.brand, fontSize: 16, fontWeight: "500" },
-  iconBtn: { padding: 8 },
-  title: { fontSize: 26, fontWeight: "700", color: colors.text },
-  sub: { color: colors.textMuted, marginTop: 2 },
-  readOnly: { color: colors.textFaint, fontSize: 12, marginTop: 4 },
-  tabs: { flexDirection: "row", marginHorizontal: 16, backgroundColor: colors.surfaceSubtle, borderRadius: radius.m, padding: 3 },
-  tab: { flex: 1, paddingVertical: 8, alignItems: "center", borderRadius: radius.s },
+  nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: space[3], height: space[10], gap: space[3] },
+  back: { flexDirection: "row", alignItems: "center", gap: space[2], padding: space[3] },
+  backText: { color: colors.brand, fontSize: type.callout, fontWeight: weight.medium },
+  iconBtn: { padding: space[3] },
+  title: { fontSize: type.large, fontWeight: weight.bold, color: colors.text },
+  sub: { color: colors.textMuted, marginTop: space[1] },
+  readOnly: { color: colors.textFaint, fontSize: type.caption, marginTop: space[2] },
+  tabs: { flexDirection: "row", marginHorizontal: space[5], backgroundColor: colors.surfaceSubtle, borderRadius: radius.lg, padding: 3 },
+  tab: { flex: 1, paddingVertical: space[3], alignItems: "center", borderRadius: radius.md },
   tabOn: { backgroundColor: colors.segmentOn },
-  tabText: { color: colors.textMuted, fontWeight: "600", fontSize: 13 },
+  tabText: { color: colors.textMuted, fontWeight: weight.semibold, fontSize: type.footnote },
   tabTextOn: { color: colors.text },
-  card: { backgroundColor: colors.surface, borderRadius: radius.m, padding: 12, borderWidth: 1, borderColor: colors.border },
-  section: { fontSize: 13, fontWeight: "700", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 },
-  muted: { color: colors.textMuted, textAlign: "center", paddingHorizontal: 24 },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[4], borderWidth: 1, borderColor: colors.border },
+  section: { fontSize: type.footnote, fontWeight: weight.bold, color: colors.textMuted, textTransform: "uppercase", letterSpacing: tracking.wide, marginBottom: space[2] },
+  muted: { color: colors.textMuted, textAlign: "center", paddingHorizontal: space[7] },
   mono: { fontFamily: mono },
-  ref: { color: colors.flowIcon, fontWeight: "700" },
-  badge: { backgroundColor: colors.warning, color: colors.onBrand, fontSize: 11, fontWeight: "700", paddingHorizontal: 6, borderRadius: 8, overflow: "hidden" },
-  ports: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 8 },
-  port: { fontSize: 11, color: colors.textMuted, backgroundColor: colors.surfaceSubtle, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: "hidden" },
+  ref: { color: colors.flowIcon, fontWeight: weight.bold },
+  badge: { backgroundColor: colors.warning, color: colors.onBrand, fontSize: type.caption2, fontWeight: weight.bold, paddingHorizontal: space[2], borderRadius: radius.md, overflow: "hidden" },
+  ports: { flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[3] },
+  port: { fontSize: type.caption2, color: colors.textMuted, backgroundColor: colors.surfaceSubtle, paddingHorizontal: space[2], paddingVertical: space[1], borderRadius: radius.sm, overflow: "hidden" },
   portOn: { backgroundColor: colors.inkSoft, color: colors.ink },
-  slot: { flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, minHeight: 22 },
+  slot: { flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, minHeight: size["m-slot"] },
   slotUsed: { backgroundColor: colors.brandSoft },
-  u: { width: 44, fontFamily: mono, fontSize: 11, color: colors.textMuted, textAlign: "right", paddingRight: 8 },
-  slotText: { flex: 1, fontSize: 12, color: colors.text },
-  conn: { paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  connText: { color: colors.text, fontSize: 13 },
-  connMeta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  bomRow: { flexDirection: "row", alignItems: "center", paddingVertical: 6, gap: 8 },
-  bomName: { fontWeight: "600", color: colors.text },
-  bomTotal: { fontWeight: "700", color: colors.text, fontVariant: ["tabular-nums"] },
-  commentText: { color: colors.text, marginTop: 4, fontSize: 15 },
-  reply: { marginTop: 10, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: colors.border },
-  link: { color: colors.brand, fontWeight: "600", marginTop: 6 },
+  u: { width: size["control-xl"], fontFamily: mono, fontSize: type.caption2, color: colors.textMuted, textAlign: "right", paddingRight: space[3] },
+  slotText: { flex: 1, fontSize: type.caption, color: colors.text },
+  conn: { paddingVertical: space[3], borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  connText: { color: colors.text, fontSize: type.footnote },
+  connMeta: { color: colors.textMuted, fontSize: type.caption, marginTop: space[1] },
+  bomRow: { flexDirection: "row", alignItems: "center", paddingVertical: space[3], gap: space[3] },
+  bomName: { fontWeight: weight.semibold, color: colors.text },
+  bomTotal: { fontWeight: weight.bold, color: colors.text, fontVariant: ["tabular-nums"] },
+  commentText: { color: colors.text, marginTop: space[2], fontSize: type.subhead },
+  reply: { marginTop: space[3], paddingLeft: space[4], borderLeftWidth: 2, borderLeftColor: colors.border },
+  link: { color: colors.brand, fontWeight: weight.semibold, marginTop: space[3] },
   composer: {
     position: "absolute",
     left: 0,
@@ -403,15 +407,15 @@ const st = themed(() => StyleSheet.create({
     bottom: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 10,
+    gap: space[3],
+    paddingHorizontal: space[4],
+    paddingTop: space[4],
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderColor: colors.border,
   },
-  target: { backgroundColor: colors.brandSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6 },
-  targetText: { color: colors.brand, fontWeight: "600", fontSize: 12 },
-  input: { flex: 1, backgroundColor: colors.canvas, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 10, color: colors.text },
-  send: { backgroundColor: colors.brand, width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  target: { backgroundColor: colors.brandSoft, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
+  targetText: { color: colors.brand, fontWeight: weight.semibold, fontSize: type.caption },
+  input: { flex: 1, backgroundColor: colors.canvas, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[4], color: colors.text },
+  send: { backgroundColor: colors.brand, width: size["m-send"], height: size["m-send"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
 }));

@@ -48,7 +48,7 @@ import {
   updateObject,
   type History,
 } from "../../lib/surveyOps";
-import { colors, mono, radius, shadow, themed } from "../../theme";
+import { colors, line, mono, radius, shadow, size, space, themed, type, weight } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
 function designBounds(d: RoomDesign) {
@@ -318,7 +318,7 @@ export default function RoomScreen() {
       {/* Top chrome */}
       <View style={[st.top, { top: insets.top + 6 }]} pointerEvents="box-none">
         <CircleButton icon="back" label="Back" onPress={() => router.back()} />
-        <View style={{ flex: 1, alignItems: "center", gap: 6 }} pointerEvents="box-none">
+        <View style={{ flex: 1, alignItems: "center", gap: space[3] }} pointerEvents="box-none">
           <ContextPill icon="pencil" label={local.meta.name} />
         </View>
         <CircleButton icon="more" label="Survey menu" onPress={() => setSheet("menu")} />
@@ -358,7 +358,7 @@ export default function RoomScreen() {
         <View style={[st.hint, { bottom: Math.max(insets.bottom, 12) + 72 }]} pointerEvents={toast ? "none" : "box-none"}>
           <Text style={st.hintText}>{toast ?? hint}</Text>
           {!toast && (tool === "place" || tool === "draw") && (
-            <Pressable onPress={() => (setTool("select"), setPlacing(null))} accessibilityLabel="Cancel" style={{ paddingLeft: 10 }}>
+            <Pressable onPress={() => (setTool("select"), setPlacing(null))} accessibilityLabel="Cancel" style={{ paddingLeft: space[4] }}>
               <Text style={[st.hintText, { color: colors.onDarkAccent }]}>Cancel</Text>
             </Pressable>
           )}
@@ -500,28 +500,28 @@ function PaletteButton({ icon, label, active, onPress }: { icon: IconName; label
   return (
     <Pressable onPress={onPress} style={[st.paletteBtn, active && { backgroundColor: colors.brandSoft }]} accessibilityLabel={label} accessibilityState={{ selected: active }}>
       <Icon name={icon} size={20} color={active ? colors.brand : colors.textMuted} />
-      <Text style={[st.paletteText, active && { color: colors.brand, fontWeight: "600" }]}>{label}</Text>
+      <Text style={[st.paletteText, active && { color: colors.brand, fontWeight: weight.semibold }]}>{label}</Text>
     </Pressable>
   );
 }
 
 const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
-  top: { position: "absolute", left: 16, right: 16, flexDirection: "row", alignItems: "flex-start" },
-  undo: { position: "absolute", left: 16, backgroundColor: colors.surface, borderRadius: 22, width: 44, alignItems: "center", ...shadow },
-  undoBtn: { width: 44, height: 42, alignItems: "center", justifyContent: "center" },
-  undoDivider: { width: 22, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  empty: { position: "absolute", top: "38%", left: 40, right: 40, alignItems: "center" },
-  emptyIcon: { width: 64, height: 64, borderRadius: 12, borderWidth: 1, borderStyle: "dashed", borderColor: colors.textFaint, alignItems: "center", justifyContent: "center", marginBottom: 16 },
-  emptyTitle: { fontSize: 18, fontWeight: "600", color: colors.textMuted },
-  emptyText: { fontSize: 14, color: colors.textMuted, textAlign: "center", marginTop: 8, lineHeight: 20 },
-  palette: { position: "absolute", alignSelf: "center", flexDirection: "row", gap: 4, backgroundColor: colors.surface, borderRadius: radius.l, padding: 6, ...shadow },
-  paletteBtn: { width: 70, height: 52, borderRadius: radius.m, alignItems: "center", justifyContent: "center", gap: 3 },
-  paletteText: { fontSize: 11, color: colors.textMuted },
-  hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 },
-  hintText: { color: colors.onBrand, fontSize: 12, fontFamily: mono },
-  actions: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.m, padding: 4, ...shadow },
-  action: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 48, height: 48, paddingHorizontal: 12, justifyContent: "center" },
-  actionText: { fontSize: 15, color: colors.text },
-  actionDivider: { width: StyleSheet.hairlineWidth, height: 26, backgroundColor: colors.border, marginHorizontal: 2 },
+  top: { position: "absolute", left: space[5], right: space[5], flexDirection: "row", alignItems: "flex-start" },
+  undo: { position: "absolute", left: space[5], backgroundColor: colors.surface, borderRadius: radius.full, width: size["control-xl"], alignItems: "center", ...shadow },
+  undoBtn: { width: size["control-xl"], height: size["m-undo-btn"], alignItems: "center", justifyContent: "center" },
+  undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  empty: { position: "absolute", top: "38%", left: space[9], right: space[9], alignItems: "center" },
+  emptyIcon: { width: space[11], height: space[11], borderRadius: radius.lg, borderWidth: 1, borderStyle: "dashed", borderColor: colors.textFaint, alignItems: "center", justifyContent: "center", marginBottom: space[5] },
+  emptyTitle: { fontSize: type.headline, fontWeight: weight.semibold, color: colors.textMuted },
+  emptyText: { fontSize: type.label, color: colors.textMuted, textAlign: "center", marginTop: space[3], lineHeight: line.label },
+  palette: { position: "absolute", alignSelf: "center", flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
+  paletteBtn: { width: size["m-palette-btn"], height: size["m-cta"], borderRadius: radius.lg, alignItems: "center", justifyContent: "center", gap: 3 },
+  paletteText: { fontSize: type.caption2, color: colors.textMuted },
+  hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
+  hintText: { color: colors.onBrand, fontSize: type.caption, fontFamily: mono },
+  actions: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[2], ...shadow },
+  action: { flexDirection: "row", alignItems: "center", gap: space[3], minWidth: space[10], height: space[10], paddingHorizontal: space[4], justifyContent: "center" },
+  actionText: { fontSize: type.subhead, color: colors.text },
+  actionDivider: { width: StyleSheet.hairlineWidth, height: space[7], backgroundColor: colors.border, marginHorizontal: space[1] },
 }));

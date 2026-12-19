@@ -1,84 +1,78 @@
 import { Platform } from "react-native";
 
-/**
- * Colours for the light and dark appearance. Light comes from the Figma
- * mockups; dark follows the design tokens' dark semantic colours
- * (packages/tokens: neutral.950 canvas, neutral.900 surfaces, and so on).
- */
-const light = {
-  canvas: "#eef1ef",
-  surface: "#ffffff",
-  surfaceSubtle: "#e4e9e6",
-  /** The picked option of a segmented control on `surfaceSubtle`. */
-  segmentOn: "#ffffff",
-  /** Bottom sheets and their footers sit a step off the canvas. */
-  sheet: "#f6f8f7",
-  /** Fill of drawn symbols on the plan (outlets, speakers, doors). */
-  symbolFill: "#f3f5f4",
-  border: "#dde3df",
-  grab: "#c9d2cd",
-  text: "#1d2421",
-  textMuted: "#68756f",
-  textFaint: "#97a29c",
-  brand: "#13845a", // selection, primary actions
-  brandSoft: "#dcefe6",
-  /** Text and icons on brand, danger, warning and dark fills. */
-  onBrand: "#ffffff",
-  ink: "#1565c0", // drawn geometry
-  /** Text on `ink` fills (area name tags). */
-  onInk: "#ffffff",
-  inkSoft: "#dbe8f8",
-  hatch: "#d6e0ea",
-  danger: "#c62828",
-  dangerSoft: "#faf1e6",
-  sketchIcon: "#6d3fd1",
-  flowIcon: "#1f6fd1",
-  warning: "#b45309",
-  /** Dark chips and hints that float over the canvas. */
-  dark: "#1f2623",
-  /** Accent text on `dark` (e.g. Cancel in the drawing hint). */
-  onDarkAccent: "#9fe3c4",
-  /** Ink-black primary button of the login screen. */
-  ink2: "#212c28",
-  onInk2: "#f9fbfa",
-  fieldFill: "#eef1ef",
-  scrim: "rgba(20,28,24,0.28)",
-};
+import {
+  type Ref,
+  fontWeight,
+  mobileTextStyle,
+  mobileTracking,
+  opacity as opacityRamp,
+  overlay,
+  elevation,
+  overlayDark,
+  radius as radiusRamp,
+  resolve,
+  size as sizeRamp,
+  space as spaceRamp,
+} from "@signal/tokens";
 
-export type Palette = typeof light;
+/**
+ * Colours for the light and dark appearance, each a primitive from the design
+ * tokens (packages/tokens). This is the mobile app's semantic layer: add a key
+ * here for a new role, never a hex value in a component.
+ */
+const refs = {
+  canvas: ["neutral.150", "neutral.950"],
+  surface: ["neutral.0", "neutral.900"],
+  surfaceSubtle: ["neutral.200", "neutral.850"],
+  /** The picked option of a segmented control on `surfaceSubtle`. */
+  segmentOn: ["neutral.0", "neutral.700"],
+  /** Bottom sheets and their footers sit a step off the canvas. */
+  sheet: ["neutral.50", "neutral.925"],
+  /** Fill of drawn symbols on the plan (outlets, speakers, doors). */
+  symbolFill: ["neutral.100", "neutral.850"],
+  border: ["neutral.225", "neutral.750"],
+  grab: ["neutral.300", "neutral.650"],
+  text: ["neutral.900", "neutral.100"],
+  textMuted: ["neutral.550", "neutral.350"],
+  textFaint: ["neutral.400", "neutral.450"],
+  brand: ["primary.800", "primary.700"], // selection, primary actions
+  brandSoft: ["primary.100", "primary.950"],
+  /** Text and icons on brand, danger, warning and dark fills. */
+  onBrand: ["neutral.0", "neutral.0"],
+  ink: ["info.600", "info.400"], // drawn geometry
+  /** Text on `ink` fills (area name tags). */
+  onInk: ["neutral.0", "neutral.950"],
+  inkSoft: ["info.150", "info.900"],
+  hatch: ["info.150", "info.950"],
+  danger: ["error.550", "error.350"],
+  dangerSoft: ["warning.100", "error.950"],
+  sketchIcon: ["violet.450", "violet.350"],
+  flowIcon: ["info.600", "info.400"],
+  warning: ["warning.700", "warning.450"],
+  /** Dark chips and hints that float over the canvas. */
+  dark: ["neutral.900", "neutral.750"],
+  /** Accent text on `dark` (e.g. Cancel in the drawing hint). */
+  onDarkAccent: ["primary.300", "primary.300"],
+  /** Ink-black primary button of the login screen. */
+  ink2: ["neutral.900", "neutral.100"],
+  onInk2: ["neutral.50", "neutral.950"],
+  fieldFill: ["neutral.150", "neutral.850"],
+  /** Shadow colour of floating controls. */
+  shadow: ["neutral.950", "neutral.950"],
+} as const satisfies Record<string, readonly [Ref, Ref]>;
+
+const build = (i: 0 | 1) => ({
+  ...(Object.fromEntries(Object.entries(refs).map(([k, v]) => [k, resolve(v[i])])) as Record<keyof typeof refs, string>),
+  scrim: i === 0 ? overlay.sheet : overlayDark.sheet,
+});
+
+const light = build(0);
+const dark: Palette = build(1);
+
+export type Palette = ReturnType<typeof build>;
 export type Scheme = "light" | "dark";
 
-const dark: Palette = {
-  canvas: "#111815",
-  surface: "#212c28",
-  surfaceSubtle: "#2f3b36",
-  segmentOn: "#495a54",
-  sheet: "#1a2320",
-  symbolFill: "#2f3b36",
-  border: "#3a4741",
-  grab: "#53645e",
-  text: "#f0f4f3",
-  textMuted: "#b3c1bc",
-  textFaint: "#879b94",
-  brand: "#13a571",
-  brandSoft: "#0b3a2a",
-  onBrand: "#ffffff",
-  ink: "#6ea3d8",
-  onInk: "#111815",
-  inkSoft: "#10304f",
-  hatch: "#2a3d50",
-  danger: "#e5807f",
-  dangerSoft: "#3a2020",
-  sketchIcon: "#ab85e1",
-  flowIcon: "#6ea3d8",
-  warning: "#d8a050",
-  dark: "#3a4741",
-  onDarkAccent: "#9fe3c4",
-  ink2: "#f0f4f3",
-  onInk2: "#111815",
-  fieldFill: "#2f3b36",
-  scrim: "rgba(0,0,0,0.5)",
-};
+
 
 export const palettes: Record<Scheme, Palette> = { light, dark };
 
@@ -117,9 +111,22 @@ export function themed<T extends object>(make: () => T): T {
 
 export const mono = Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, Menlo, monospace" });
 
-export const radius = { s: 8, m: 12, l: 16, pill: 999 };
+/** Radii from the token ramp (radius.md 8, lg 12, xl 16, full). */
+export const radius = radiusRamp;
+/** Spacing steps from the token ramp: space[3] = 8, space[4] = 12, space[5] = 16… */
+export const space = spaceRamp;
+/** Fixed sizes from the token ramp (touch targets, thumbs, icon buttons). */
+export const size = sizeRamp;
+/** Font sizes of the mobile type ramp: `fontSize: type.body`. */
+export const type = Object.fromEntries(Object.entries(mobileTextStyle).map(([k, v]) => [k, v.size])) as { [K in keyof typeof mobileTextStyle]: (typeof mobileTextStyle)[K]["size"] };
+/** Line heights of the mobile type ramp: `lineHeight: line.body`. */
+export const line = Object.fromEntries(Object.entries(mobileTextStyle).map(([k, v]) => [k, v.lineHeight])) as { [K in keyof typeof mobileTextStyle]: (typeof mobileTextStyle)[K]["lineHeight"] };
+/** Font weights as React Native wants them ("600"). */
+export const weight = Object.fromEntries(Object.entries(fontWeight).map(([k, v]) => [k, String(v)])) as { [K in keyof typeof fontWeight]: `${(typeof fontWeight)[K]}` };
+export const tracking = mobileTracking;
+export const opacity = opacityRamp;
 
 export const shadow = Platform.select({
-  web: { boxShadow: "0 2px 10px rgba(20,30,25,0.10)" } as object,
-  default: { shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  web: { boxShadow: elevation[1] } as object,
+  default: { shadowColor: resolve("neutral.950"), shadowOpacity: 0.08, shadowRadius: spaceRamp[3], shadowOffset: { width: 0, height: spaceRamp[1] }, elevation: 3 },
 });

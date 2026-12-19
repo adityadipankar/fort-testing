@@ -1,0 +1,24 @@
+# Fails a pull request that uses a colour, type size, spacing, radius, size,
+# shadow, motion, opacity or layer value that isn't on the design token ramps.
+# See packages/tokens/README.md.
+name: Design system
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  on-ramp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @signal/tokens test
+      - run: pnpm --filter @signal/web exec vitest run test/design-system.test.ts
