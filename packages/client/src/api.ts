@@ -105,6 +105,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** A link to Paddle's customer portal: invoices, payment method, cancel. */
     billingPortal: () => call<{ url: string }>("POST", "/billing/portal"),
     /** Switch an existing subscription to another plan or interval (prorated). */
+    startCheckout: (plan: "pro" | "team", interval: "month" | "year") => call<{ url: string }>("POST", "/billing/checkout", { plan, interval }),
     changePlan: (plan: "pro" | "team", interval: "month" | "year") => call<{ ok: true }>("POST", "/billing/change", { plan, interval }),
     /** Paddle.js settings for the public payment page (no session needed). */
     paddleJs: () => call<{ environment: "sandbox" | "production"; clientToken: string } | null>("GET", "/billing/paddle-js"),
