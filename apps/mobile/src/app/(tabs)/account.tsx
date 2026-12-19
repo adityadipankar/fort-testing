@@ -43,14 +43,14 @@ export default function AccountScreen() {
       {/* The cards sit one card-gap apart, as the cards on the other tabs. */}
       <View style={st.cards}>
       {auth && (
-        <Pressable style={[st.account, st.syncRow]} onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel={`${auth.session.user.name}. Profile`}>
+        <Pressable style={[st.account, st.syncRow, st.profile]} onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel={`${auth.session.user.name}. Profile`}>
           <View style={{ flex: 1 }}>
             <Text style={st.accountName}>{auth.session.user.name}</Text>
-            <View style={[st.meta, { marginTop: space[2] }]}>
+            <View style={[st.meta, { marginTop: space[3] }]}>
               <Icon name="phEnvelope" size={size["icon-sm"]} color={colors.textMuted} />
               <Text style={st.muted}>{auth.session.user.email}</Text>
             </View>
-            <View style={[st.meta, { marginTop: space[1] }]}>
+            <View style={[st.meta, { marginTop: space[3] }]}>
               <Icon name="phTeam" size={size["icon-sm"]} color={colors.textMuted} />
               <Text style={st.muted}>
                 {auth.session.team.name} ({auth.session.role})
@@ -139,6 +139,7 @@ const st = themed(() => StyleSheet.create({
   account: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[5], borderWidth: 1, borderColor: colors.border },
   accountName: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
   muted: { color: colors.textMuted },
+  profile: { padding: space[6] },
   meta: { flexDirection: "row", alignItems: "center", gap: space[2] },
   segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1] },
   segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
