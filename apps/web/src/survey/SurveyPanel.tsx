@@ -33,6 +33,7 @@ import { Field, TextField } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { TechIcon, techContext } from "../ui/TechIcon";
+import { CoverageSection } from "./PlanControls";
 import type { SurveySelection } from "./SurveyCanvas";
 
 /**
@@ -65,6 +66,8 @@ export interface SurveyPanelProps {
   onNoteSave: (text: string) => void;
   onNoteCancel: () => void;
   overview: ReactNode;
+  /** Shown instead of everything else (setting the plan's scale). */
+  override?: ReactNode;
 }
 
 /** A multi-line field that commits on blur (⌘/Ctrl + Enter too), like TextField. */
@@ -93,6 +96,7 @@ function NotesField({ value, onCommit, placeholder, autoFocus }: { value: string
 
 export function SurveyPanel(p: SurveyPanelProps) {
   const { design, selection } = p;
+  if (p.override) return <>{p.override}</>;
   if (p.pendingNote) return <NewNote {...p} kind={p.pendingNote.kind} />;
   if (selection?.kind === "object") {
     const o = design.objects.find((x) => x.id === selection.id);
@@ -185,6 +189,7 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
           <NotesField key={o.id} value={o.notes} placeholder="Mounting, cabling, anything engineering should know" onCommit={(notes) => set({ notes })} />
         </div>
       </div>
+      <CoverageSection object={o} design={design} apply={apply} />
       <div className="section">
         <h3>Media</h3>
         <div className="kv">

@@ -8,6 +8,9 @@ import {
   ArrowUUpLeft,
   ArrowUUpRight,
   ArrowClockwise,
+  Broadcast,
+  FileImage,
+  Ruler,
   Circle,
   Clock,
   CloudSlash,
@@ -131,6 +134,11 @@ const ICONS = {
   share: ShareNetwork,
   cloudOff: CloudSlash,
   cloudError: CloudWarning,
+  /** Import a floor plan (PDF or image) under the sketch. */
+  plan: FileImage,
+  ruler: Ruler,
+  /** Speaker and camera coverage. */
+  coverage: Broadcast,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;

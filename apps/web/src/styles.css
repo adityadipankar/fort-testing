@@ -1135,6 +1135,30 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .share-general .select.inline { margin-left: calc(-1 * var(--inset-sm)); }
 .share-foot { display: flex; align-items: center; gap: var(--gap-sm); padding-top: var(--gap-sm); border-top: 1px solid var(--border-subtle); }
 
+/* ------------------------------------------- Floor plan and coverage (sketch) */
+/* An imported plan sits under the sketch; outlines lose their hatch so the drawing shows through. */
+.sketch-canvas.tool-scale { cursor: crosshair; }
+.sketch-canvas.has-plan .sk-shape.closed { fill: none; }
+.sk-plan-sheet { fill: var(--bg-surface); stroke: var(--border-default); stroke-width: 1; }
+.sk-plan-frame { fill: none; stroke: var(--border-selected); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.sketch-canvas.plan-unlocked.tool-select .sk-plan { cursor: move; }
+.sk-coverage { stroke-width: 1; fill-opacity: 0.12; stroke-opacity: 0.7; pointer-events: none; }
+.sk-coverage.speaker { fill: var(--info-500); stroke: var(--info-500); }
+.sk-coverage.camera { fill: var(--warning-500); stroke: var(--warning-500); }
+.sk-coverage.sel { fill-opacity: 0.24; stroke-opacity: 1; stroke-width: 1.5; }
+.sk-scale line { stroke: var(--border-selected); stroke-width: 2; stroke-dasharray: 6 4; }
+.sk-scale line.done { stroke-dasharray: none; }
+.sk-scale circle { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 2; }
+.sk-scale path { stroke: var(--border-selected); stroke-width: 1; }
+.plan-steps { display: flex; flex-direction: column; gap: var(--gap-sm); margin: 0; padding-left: var(--indent); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
+.plan-steps li.done { color: var(--text-tertiary); text-decoration: line-through; }
+.plan-steps li.now { color: var(--text-primary); font-weight: var(--weight-medium); }
+.plan-range { width: 100%; accent-color: var(--bg-action-primary); }
+.plan-warn { display: flex; align-items: flex-start; gap: var(--gap-xs); color: var(--text-warning); margin-bottom: var(--gap-md); }
+.plan-check { margin-top: var(--gap-md); }
+.plan-actions { margin-top: var(--gap-md); }
+.icon-btn.flip-x svg { transform: scaleX(-1); }
+.sketch-empty .sketch-empty-btn { pointer-events: auto; margin-top: var(--gap-sm); }
 /* Device details typed in by the team (no catalog): shared-product note and library button. */
 .product-shared { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-xs); margin: var(--gap-sm) 0; }
 .panel .section > .btn.ghost { margin-top: var(--gap-sm); }
@@ -1155,3 +1179,39 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .proposal-foot { display: flex; align-items: center; gap: var(--gap-sm); }
 /* Hidden frame the proposal prints from. */
 .print-frame { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; }
+
+/* Team settings: tabs, the admin project list, the activity log (PR: team admin + audit log) */
+.team-tabs { margin-bottom: var(--gap-lg); }
+.admin-project-icon { background: var(--bg-surface-subtle); color: var(--icon-muted); }
+.admin-project-name { gap: var(--gap-sm); min-width: 0; }
+.admin-project-name a { color: var(--text-primary); text-decoration: none; }
+.admin-project-name a:hover { text-decoration: underline; }
+.admin-owner { display: flex; align-items: center; gap: var(--gap-xs); flex: none; }
+.audit-head { margin-bottom: var(--gap-xs); }
+.audit-head h3 { margin-bottom: 0; }
+.audit-filters { margin: var(--gap-sm) 0 var(--gap-md); }
+.audit-list { list-style: none; margin: 0; padding: 0; }
+.audit-row { display: flex; align-items: flex-start; gap: var(--gap-md); padding: var(--inset-sm) 0; border-top: 1px solid var(--line-subtle); }
+.audit-row:first-child { border-top: 0; }
+.audit-text { color: var(--text-secondary); overflow-wrap: anywhere; }
+.audit-text strong { color: var(--text-primary); font-weight: var(--weight-medium); }
+.audit-more { display: flex; justify-content: center; padding-top: var(--gap-sm); }
+.remove-modal { display: flex; flex-direction: column; gap: var(--gap-md); }
+.remove-modal .modal-head { margin-bottom: 0; }
+.remove-modal p { margin: 0; }
+.modal-actions { display: flex; justify-content: flex-end; gap: var(--gap-sm); }
+.btn.primary.danger { background: var(--text-error); color: var(--text-on-primary); }
+
+/* Cable schedule (Cables tab): reuses the BOM table, with editable ID and length cells. */
+.cable-schedule th.cable-id { width: var(--space-12); }
+.cable-schedule th.cable-len { width: var(--space-12); }
+.cable-schedule td .input { height: var(--size-control-sm); background: transparent; }
+.cable-schedule td .input:hover:not(:disabled) { background: var(--bg-surface-subtle); }
+.cable-schedule td .input:focus { border-color: var(--border-focus); background: var(--bg-surface-raised); }
+.cable-schedule td.num .input { text-align: right; }
+.cable-schedule .cable-end { line-height: var(--text-caption-line); }
+.cable-schedule tr.dup td:first-child .input { border-color: var(--border-error); color: var(--text-error); }
+.cable-schedule td.notes .icon-btn { opacity: 0; }
+.cable-schedule tr:hover td.notes .icon-btn, .cable-schedule td.notes .icon-btn:focus-visible { opacity: 1; }
+.labels-form { padding-bottom: var(--inset-md); }
+.pattern-error { color: var(--text-error); }

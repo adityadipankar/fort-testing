@@ -33,16 +33,17 @@ export interface ProjectAccess {
   /** May change who has access: anyone who can edit. */
   canShare: boolean;
   /** Through which way they have access, the strongest one. */
-  via: "admin" | "invited" | "team" | "link";
+  via: "admin" | "owner" | "invited" | "team" | "link";
 }
 
 const better = (a: ProjectRole | null, b: ProjectRole | null): ProjectRole | null => (a === "edit" || b === "edit" ? "edit" : (a ?? b));
 
-type ProjectRow = { id: string; teamId: string | null; generalAccess: GeneralAccess; generalRole: ProjectRole; deletedAt: Date | null };
+type ProjectRow = { id: string; teamId: string | null; ownerId: string | null; generalAccess: GeneralAccess; generalRole: ProjectRole; deletedAt: Date | null };
 
 /**
  * Access to many projects at once. The rules, strongest wins:
  *  - the owning team's owners and admins: edit;
+ *  - the project's owner, while in its team: edit;
  *  - people invited by email (confirmed): their role;
  *  - anyone in the owning team, unless only invited people have access: the general role;
  *  - with link sharing on, anyone who has opened the link: the general role.
@@ -74,6 +75,10 @@ async function accessFor(db: Db, viewer: Viewer, rows: ProjectRow[], visited: Se
       out.set(p.id, { projectId: p.id, teamId: p.teamId, role: "edit", canShare: true, via: "admin" });
       continue;
     }
+    if (teamRole && p.ownerId === viewer.id) {
+      out.set(p.id, { projectId: p.id, teamId: p.teamId, role: "edit", canShare: true, via: "owner" });
+      continue;
+    }
     const inv = invited.get(p.id) ?? null;
     const team = teamRole && p.generalAccess !== "invited" ? p.generalRole : null;
     const link = p.generalAccess === "link" && visited.has(p.id) ? p.generalRole : null;
@@ -88,6 +93,7 @@ async function accessFor(db: Db, viewer: Viewer, rows: ProjectRow[], visited: Se
 const projectRow = {
   id: projects.id,
   teamId: projects.teamId,
+  ownerId: projects.ownerId,
   generalAccess: projects.generalAccess,
   generalRole: projects.generalRole,
   deletedAt: projects.deletedAt,
@@ -169,11 +175,13 @@ export interface ProjectSharing {
   members: ShareMember[];
   /** The team's owners and admins, who can always edit. */
   admins: { email: string; name: string }[];
+  /** Who owns the project (null for an old project nobody owns). */
+  owner: { id: string; email: string; name: string } | null;
 }
 
 export async function getSharing(db: Db, projectId: string): Promise<ProjectSharing> {
   const [p] = await db
-    .select({ id: projects.id, name: projects.name, teamId: projects.teamId, teamName: teams.name, generalAccess: projects.generalAccess, generalRole: projects.generalRole })
+    .select({ id: projects.id, name: projects.name, teamId: projects.teamId, ownerId: projects.ownerId, teamName: teams.name, generalAccess: projects.generalAccess, generalRole: projects.generalRole })
     .from(projects)
     .innerJoin(teams, eq(teams.id, projects.teamId))
     .where(eq(projects.id, projectId));
@@ -206,6 +214,10 @@ export async function getSharing(db: Db, projectId: string): Promise<ProjectShar
       return { email: r.email, name: a?.name ?? "", joined: !!a?.verified, role: r.role as ProjectRole, inTeam: teamEmails.has(r.email) };
     }),
     admins: team.filter((t) => t.role !== "member").map((t) => ({ email: t.email, name: t.name })),
+    owner: (() => {
+      const o = team.find((t) => t.userId === p.ownerId);
+      return o ? { id: o.userId, email: o.email, name: o.name } : null;
+    })(),
   };
 }
 

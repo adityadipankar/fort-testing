@@ -73,8 +73,16 @@ export const users = pgTable(
 export const teams = pgTable("teams", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  /** Team-wide preferences, e.g. the cable ID pattern. See TeamSettings. */
+  settings: jsonb("settings").$type<TeamSettings>().notNull().default({}),
   ...timestamps,
 });
+
+/** Team-wide preferences. Every field is optional; missing ones use the app's defaults. */
+export interface TeamSettings {
+  /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
+  cableIdPattern?: string;
+}
 
 export const teamMembers = pgTable(
   "team_members",
@@ -204,6 +212,12 @@ export const projects = pgTable(
     generalAccess: text("general_access").$type<GeneralAccess>().notNull().default("team"),
     /** What general access allows: view or edit. */
     generalRole: text("general_role").$type<ProjectRole>().notNull().default("edit"),
+    /**
+     * The person who owns the project: whoever made it, until it is handed to
+     * someone else. They can always edit it. Team owners and admins can hand
+     * it over; when its owner leaves the team it passes to someone who stays.
+     */
+    ownerId: text("owner_id").references(() => users.id, { onDelete: "set null" }),
     /** When it went to the Trash (null when it isn't there). Purged for good 30 days later. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
@@ -387,4 +401,39 @@ export const libraryItems = pgTable(
     ...timestamps,
   },
   (t) => [index("library_items_team_idx").on(t.teamId)],
+);
+
+// ------------------------------------------------------------- audit log
+
+/**
+ * Who did what, and when, in a team: projects and files made, shared,
+ * approved, deleted and exported, and changes to the team itself. Rows are
+ * only ever added. The actor's name and email, and the target's name, are
+ * copied in, so the log still reads right after a rename or a removal.
+ */
+export const auditEvents = pgTable(
+  "audit_events",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** Null for something the server did by itself, or once the account is deleted. */
+    actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
+    actorName: text("actor_name").notNull().default(""),
+    actorEmail: text("actor_email").notNull().default(""),
+    /** e.g. "project.created", "flowmap.approved", "team.member_removed". */
+    action: text("action").notNull(),
+    /** What it was done to: "project" | "sketch" | "flowmap" | "member" | "invite" | "team". */
+    targetKind: text("target_kind").notNull(),
+    targetId: text("target_id").notNull().default(""),
+    targetName: text("target_name").notNull().default(""),
+    /** The project it happened in, when there is one (not a foreign key: the log outlives the project). */
+    projectId: text("project_id"),
+    projectName: text("project_name").notNull().default(""),
+    /** Anything else worth showing: emails shared with, roles, formats, from and to. */
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("audit_events_team_idx").on(t.teamId, t.createdAt)],
 );

@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -19,6 +19,13 @@ export interface ApiOptions {
   onUnauthorized?: () => void;
   /** Ask for the token in the login response (mobile). */
   wantsToken?: boolean;
+}
+
+function auditQuery(f: AuditFilter, format?: "csv") {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...f, format })) if (v !== undefined && v !== "") q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : "";
 }
 
 /** Thin client for apps/api. Network failures surface as TypeError from fetch. */
@@ -91,10 +98,25 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     acceptInvite: (code: string) => call<Session>("POST", `/auth/invites/${encodeURIComponent(code)}/accept`, {}),
     team: () => call<TeamInfo>("GET", "/team"),
     renameTeam: (name: string) => call<{ id: string; name: string }>("PATCH", "/team", { name }),
+    /** Change team preferences (owners and admins); null puts a field back to its default. */
+    updateTeamSettings: (patch: { cableIdPattern?: string | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
     createInvite: (input: { role?: TeamRole; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
     revokeInvite: (id: string) => call<{ ok: true }>("DELETE", `/team/invites/${id}`),
     setRole: (userId: string, role: TeamRole) => call<unknown>("PATCH", `/team/members/${userId}`, { role }),
-    removeMember: (userId: string) => call<{ ok: true }>("DELETE", `/team/members/${userId}`),
+    /** Remove someone (or leave). Their projects go to `transferTo`, else to whoever removes them (or, leaving, to a team owner). */
+    removeMember: (userId: string, transferTo?: string) =>
+      call<{ ok: true; projectsMoved: number }>("DELETE", `/team/members/${userId}${transferTo ? `?transferTo=${encodeURIComponent(transferTo)}` : ""}`),
+    /** Owners and admins: every project in the team, with who owns it. */
+    teamProjects: () => call<TeamProject[]>("GET", "/team/projects"),
+    /** Owners and admins: the team's audit log, newest first; `next` fetches the page after. */
+    auditLog: (f: AuditFilter = {}) => call<{ events: AuditEvent[]; next: string | null }>("GET", `/team/audit${auditQuery(f)}`),
+    /** The audit log (with the same filters) as CSV text. */
+    auditCsv: (f: AuditFilter = {}) => call<string>("GET", `/team/audit${auditQuery({ ...f, before: undefined, limit: undefined }, "csv")}`, undefined, true),
+    /** Hand a project to someone else in its team. */
+    transferProject: (projectId: string, userId: string) => call<ProjectSharing>("PUT", `/projects/${encodeURIComponent(projectId)}/owner`, { userId }),
+    /** Note a file made on this device (a PDF, a CSV…) in the team's audit log. Never throws. */
+    exported: (kind: ItemKind, id: string, format: string, what?: string) =>
+      call<{ ok: true }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/exported`, { format, what }).catch(() => undefined),
     // Dashboard: what this person opened lately and starred
     myFiles: () => call<MyFiles>("GET", "/me/files"),
     /** Projects, surveys, flowmaps and what's drawn in them, best match first. */
@@ -150,6 +172,11 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createRoom: (projectId: string, room: { id: string; name: string; code?: string; surveyedBy?: string }) =>
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),
+    /** A signed form to upload a floor plan image for a room's sketch (straight to storage). */
+    planUpload: (roomId: string, contentType: string) =>
+      call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/rooms/${encodeURIComponent(roomId)}/plan/upload`, { contentType }),
+    /** A short-lived link to the floor plan the saved sketch shows. */
+    planUrl: (roomId: string) => call<{ url: string }>("GET", `/rooms/${encodeURIComponent(roomId)}/plan`),
     renameRoom: (id: string, name: string) => call<Room>("PATCH", `/rooms/${id}`, { name }),
     renameSketch: (id: string, sketchName: string) => call<Room>("PATCH", `/rooms/${id}`, { sketchName }),
     saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>

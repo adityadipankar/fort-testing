@@ -7,6 +7,7 @@ import {
   deriveOptionDesign,
   emptyDesign,
   generateBom,
+  keepNewerSketchFields,
   type Money,
   type OptionStatus,
   type Product,
@@ -69,7 +70,7 @@ export async function listProducts(db: Db, filter: { category?: ProductCategory 
 
 export async function createProject(
   db: Db,
-  input: { id: string; name: string; client?: string; site?: string; description?: string; teamId?: string | null },
+  input: { id: string; name: string; client?: string; site?: string; description?: string; teamId?: string | null; ownerId?: string | null },
 ): Promise<ProjectRow> {
   const [row] = await db.insert(projects).values(input).returning();
   return row!;
@@ -250,8 +251,9 @@ export function sameJson(a: unknown, b: unknown): boolean {
  * stay as they were, and submitting again makes the next version.
  */
 export async function saveSurvey(db: Db, id: string, baseVersion: number, survey: RoomDesign): Promise<RoomRow> {
-  const parsed = RoomDesign.parse(survey);
   const current = await getRoom(db, id);
+  // An older app build leaves out the floor plan and coverage; keep the saved ones.
+  const parsed = keepNewerSketchFields(RoomDesign.parse(current.survey), RoomDesign.parse(survey));
   const reopen = current.surveyStatus === "submitted" && !sameJson(current.survey, parsed);
   const [row] = await db
     .update(rooms)

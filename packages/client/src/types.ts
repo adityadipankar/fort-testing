@@ -49,7 +49,47 @@ export interface ProjectSharing {
   members: ShareMember[];
   /** The team's owners and admins: they can always edit. */
   admins: { email: string; name: string }[];
+  /** Who owns the project; absent from older servers, null for an old project nobody owns. */
+  owner?: { id: string; email: string; name: string } | null;
   canShare: boolean;
+}
+
+/** One project in the Team page's admin list: every project in the team, with its owner. */
+export interface TeamProject {
+  id: string;
+  name: string;
+  client: string;
+  owner: { id: string; name: string; email: string } | null;
+  generalAccess: GeneralAccess;
+  generalRole: ProjectRole;
+  invitedCount: number;
+  createdAt: string;
+  updatedAt: string;
+  /** In the Trash since then. */
+  deletedAt: string | null;
+}
+
+export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exported" | "team" | "other";
+
+/** One line of the team's audit log. */
+export interface AuditEvent {
+  id: string;
+  at: string;
+  actor: { id: string | null; name: string; email: string };
+  /** e.g. "project.created", "flowmap.approved", "team.member_removed". */
+  action: string;
+  category: AuditCategory;
+  target: { kind: string; id: string; name: string };
+  project: { id: string; name: string } | null;
+  details: Record<string, unknown>;
+}
+
+export interface AuditFilter {
+  category?: AuditCategory;
+  actorId?: string;
+  projectId?: string;
+  before?: string;
+  limit?: number;
 }
 
 export interface ProjectSummary extends Project {
@@ -203,6 +243,8 @@ export interface Option extends Omit<OptionSummary, "objectCount" | "connectionC
   /** Your access to its project, sent by the server. */
   access?: Access;
   design: RoomDesign;
+  /** How new cables on this flowmap are numbered: the owning team's pattern, e.g. "C-###". */
+  cableIdPattern?: string;
 }
 
 export interface RoomSummary extends RoomMeta {
@@ -243,6 +285,13 @@ export interface TeamInfo {
   role: TeamRole;
   members: { id: string; email: string; name: string; role: TeamRole; joinedAt: string }[];
   invites: Invite[];
+  settings: TeamSettings;
+}
+
+/** Team-wide preferences. Missing fields use the app's defaults. */
+export interface TeamSettings {
+  /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
+  cableIdPattern?: string;
 }
 
 export type { Product };

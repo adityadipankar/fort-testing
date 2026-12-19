@@ -2,6 +2,7 @@ import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, STEPS, TAGLINE } from "./content";
 import { Arrow, Icon, Tick } from "./icons";
+import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, TermsContent } from "./legal";
 
 /** How one build of the site links: where it lives and where the app is. */
@@ -29,6 +30,10 @@ export type Page = {
   title: string;
   description: string;
   render: (c: SiteConfig) => ReactNode;
+  /** A bundled script to inline at the end of the page (see build.tsx). */
+  script?: "tools";
+  /** Structured data for this page. */
+  jsonLd?: (c: SiteConfig) => object[];
 };
 
 // ------------------------------------------------------------------ pieces
@@ -45,12 +50,13 @@ function BrandMark({ size = 28 }: { size?: number }) {
 const NAV = [
   { path: "/features", label: "Features" },
   { path: "/pricing", label: "Pricing" },
+  { path: "/tools", label: "Free tools" },
   { path: "/about", label: "About" },
   { path: "/contact", label: "Contact" },
 ];
 
-const href = (c: SiteConfig, path: string) => (path === "/" ? `${c.base}/` : `${c.base}${path}`);
-const app = (c: SiteConfig, path = "/") => `${c.appUrl}${path}`;
+export const href = (c: SiteConfig, path: string) => (path === "/" ? `${c.base}/` : `${c.base}${path}`);
+export const app = (c: SiteConfig, path = "/") => `${c.appUrl}${path}`;
 
 function Header({ c, current }: { c: SiteConfig; current: string }) {
   return (
@@ -114,6 +120,13 @@ function Footer({ c }: { c: SiteConfig }) {
           <a href={app(c, "/")}>Log in</a>
         </div>
         <div>
+          <h2>Free tools</h2>
+          <a href={href(c, "/tools/display-size-calculator")}>Display size</a>
+          <a href={href(c, "/tools/speaker-spacing-calculator")}>Speaker spacing</a>
+          <a href={href(c, "/tools/voltage-drop-calculator")}>Voltage drop</a>
+          <a href={href(c, "/tools")}>All tools</a>
+        </div>
+        <div>
           <h2>Company</h2>
           <a href={href(c, "/about")}>About</a>
           <a href={href(c, "/contact")}>Contact</a>
@@ -156,7 +169,7 @@ function Shot({ name, alt, wide = false, eager = false, w = 1440, h = 900 }: { n
   );
 }
 
-function CtaBand({ c }: { c: SiteConfig }) {
+export function CtaBand({ c }: { c: SiteConfig }) {
   return (
     <section className="cta-band">
       <div className="wrap cta-band-inner">
@@ -191,7 +204,7 @@ function FeatureGrid({ group }: { group: FeatureGroup }) {
   );
 }
 
-function PageHero({ eyebrow, title, intro }: { eyebrow: string; title: string; intro: ReactNode }) {
+export function PageHero({ eyebrow, title, intro }: { eyebrow: string; title: string; intro: ReactNode }) {
   return (
     <section className="page-hero wrap">
       <p className="eyebrow">{eyebrow}</p>
@@ -589,6 +602,7 @@ export const PAGES: Page[] = [
     description: `Book a demo, get help or talk partnerships. Email ${CONTACT}.`,
     render: Contact,
   },
+  ...TOOL_PAGES,
   {
     path: "/privacy",
     file: "privacy",
@@ -638,7 +652,9 @@ function jsonLd(c: SiteConfig) {
 const THEME_SCRIPT = `try{var t=localStorage.getItem("riggstudio-theme");var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}`;
 
 /** The whole HTML document for one page. */
-export function Document({ page, c, css }: { page: Page; c: SiteConfig; css: string }) {
+export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteConfig; css: string; scripts?: Record<string, string> }) {
+  const ld = page.path === "/" ? jsonLd(c) : page.jsonLd?.(c);
+  const script = page.script && scripts[page.script];
   const url = `${c.origin}${page.path === "/" ? "/" : page.path}`;
   return (
     <html lang="en">
@@ -664,7 +680,7 @@ export function Document({ page, c, css }: { page: Page; c: SiteConfig; css: str
         <link rel="preload" href={`${ASSETS}/geist-latin-wght-normal.woff2`} as="font" type="font/woff2" crossOrigin="" />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <style dangerouslySetInnerHTML={{ __html: css }} />
-        {page.path === "/" && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(c)) }} />}
+        {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
       </head>
       <body>
         <a className="skip" href="#main">
@@ -673,6 +689,7 @@ export function Document({ page, c, css }: { page: Page; c: SiteConfig; css: str
         <Header c={c} current={page.path} />
         <main id="main">{page.render(c)}</main>
         <Footer c={c} />
+        {script && <script dangerouslySetInnerHTML={{ __html: script }} />}
       </body>
     </html>
   );

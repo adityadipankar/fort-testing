@@ -186,13 +186,13 @@ export async function duplicateRoom(db: Db, roomId: string, newId: (prefix: stri
 }
 
 /** A copy of a whole project: its rooms, sketches and flowmaps (not what is in its Trash). */
-export async function duplicateProject(db: Db, id: string, newId: (prefix: string) => string, teamId?: string): Promise<ProjectRow> {
+export async function duplicateProject(db: Db, id: string, newId: (prefix: string) => string, teamId?: string, ownerId?: string): Promise<ProjectRow> {
   const [p] = await db.select().from(projects).where(eq(projects.id, id));
   if (!p) throw new NotFoundError(`Project ${id} not found`);
   const copyId = newId("prj");
   const [row] = await db
     .insert(projects)
-    .values({ id: copyId, teamId: teamId ?? p.teamId, name: copyName(p.name), client: p.client, site: p.site, description: p.description })
+    .values({ id: copyId, teamId: teamId ?? p.teamId, ownerId: ownerId ?? p.ownerId, name: copyName(p.name), client: p.client, site: p.site, description: p.description })
     .returning();
   const rs = await db
     .select()

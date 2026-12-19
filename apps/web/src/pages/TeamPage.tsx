@@ -1,4 +1,5 @@
-import type { TeamInfo, TeamRole } from "@signal/client";
+import type { TeamInfo, TeamProject, TeamRole } from "@signal/client";
+import { DEFAULT_CABLE_ID_PATTERN, formatCableId, isCableIdPattern } from "@signal/core";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
@@ -6,19 +7,26 @@ import { setSession, useSession } from "../session";
 import { AccountMenu } from "../ui/AccountMenu";
 import { AuthLayout } from "./AuthPage";
 import { Icon } from "../ui/Icon";
+import { toast } from "../ui/Toast";
+import { RemoveMemberDialog, TeamActivity, TeamProjects } from "./TeamAdmin";
 
 const ROLE_LABEL: Record<TeamRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
 const ROLE_HELP: Record<TeamRole, string> = {
   owner: "Everything, including roles and removing owners",
-  admin: "Invite and remove members",
+  admin: "Invite and remove members, manage every project, see the activity log",
   member: "Survey, map and edit projects",
 };
 
 export const inviteUrl = (code: string) => `${location.origin}/join?invite=${encodeURIComponent(code)}`;
 
-/** Team settings: members and their roles, invite links. */
+type Tab = "members" | "projects" | "activity";
+
+/** Team settings: members and their roles, invite links; for owners and admins also every project and the activity log. */
 export function TeamPage() {
   const session = useSession()!;
+  const { query } = useLocation();
+  const [projects, setProjects] = useState<TeamProject[] | null>(null);
+  const [removing, setRemoving] = useState<TeamInfo["members"][number] | null>(null);
   const [info, setInfo] = useState<TeamInfo | null>(null);
   const [error, setError] = useState("");
   const [link, setLink] = useState<{ url: string; copied: boolean } | null>(null);
@@ -43,6 +51,14 @@ export function TeamPage() {
 
   const isAdmin = session.role !== "member";
   const isOwner = session.role === "owner";
+  const tab: Tab = isAdmin && (query.get("tab") === "projects" || query.get("tab") === "activity") ? (query.get("tab") as Tab) : "members";
+  const loadProjects = useCallback(() => {
+    if (isAdmin) api.teamProjects().then(setProjects, () => setProjects([]));
+  }, [isAdmin]);
+  useEffect(() => {
+    loadProjects();
+  }, [loadProjects, session.team.id, tab]);
+  const owned = (userId: string) => (projects ?? []).filter((p) => p.owner?.id === userId).length;
 
   return (
     <div className="page-narrow">
@@ -55,9 +71,44 @@ export function TeamPage() {
         </h1>
         <AccountMenu />
       </div>
+      {isAdmin && (
+        <div className="seg team-tabs" role="tablist">
+          {(
+            [
+              ["members", "Members", "users"],
+              ["projects", "Projects", "folder"],
+              ["activity", "Activity log", "history"],
+            ] as const
+          ).map(([t, label, icon]) => (
+            <a key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} {...linkProps(t === "members" ? "/team" : `/team?tab=${t}`)}>
+              <Icon name={icon} /> {label}
+            </a>
+          ))}
+        </div>
+      )}
       {error && <div className="auth-error">{error}</div>}
       {!info && !error && <div className="empty">Loading…</div>}
-      {info && (
+      {info && tab === "projects" && <TeamProjects members={info.members} projects={projects} reload={loadProjects} />}
+      {info && tab === "activity" && <TeamActivity members={info.members} projects={projects} />}
+      {info && removing && (
+        <RemoveMemberDialog
+          member={removing}
+          members={info.members}
+          owned={owned(removing.id)}
+          meId={session.user.id}
+          teamName={info.team.name}
+          onClose={() => setRemoving(null)}
+          onRemove={async (to) => {
+            await run(async () => {
+              const r = await api.removeMember(removing.id, to);
+              if (r.projectsMoved) toast(`${r.projectsMoved} project${r.projectsMoved === 1 ? "" : "s"} handed over.`);
+              loadProjects();
+            });
+            setRemoving(null);
+          }}
+        />
+      )}
+      {info && tab === "members" && (
         <>
           <div className="card-block">
             <div className="field">
@@ -81,6 +132,8 @@ export function TeamPage() {
               </div>
             </div>
           </div>
+
+          <CableIdBlock current={info.settings?.cableIdPattern} canEdit={isAdmin} run={run} />
 
           {isAdmin && (
             <div className="card-block">
@@ -179,7 +232,8 @@ export function TeamPage() {
                     <button
                       className="btn ghost small danger"
                       onClick={() => {
-                        if (!window.confirm(me ? `Leave ${info.team.name}?` : `Remove ${m.name || m.email} from ${info.team.name}?`)) return;
+                        if (!me) return setRemoving(m);
+                        if (!window.confirm(`Leave ${info.team.name}? Projects you own here go to one of its owners.`)) return;
                         run(async () => {
                           await api.removeMember(m.id);
                           if (me) setSession(await api.me().catch(() => null));
@@ -260,5 +314,47 @@ export function JoinPage() {
         )}
       </div>
     </AuthLayout>
+  );
+}
+
+/** How the team's new cables are numbered: a pattern where # is the number. */
+function CableIdBlock({ current, canEdit, run }: { current?: string; canEdit: boolean; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  const saved = current ?? DEFAULT_CABLE_ID_PATTERN;
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? saved;
+  const valid = isCableIdPattern(value);
+  return (
+    <div className="card-block">
+      <h3>Cable IDs</h3>
+      <p className="muted text-caption">
+        Every new cable on a flowmap gets the next ID, for the cable schedule and the printed labels. Use # for the number: more # pads with zeros. IDs already given don't change.
+      </p>
+      <div className="row">
+        <input className="input mono" disabled={!canEdit} value={value} maxLength={24} onChange={(e) => setDraft(e.target.value)} aria-label="Cable ID pattern" />
+        {canEdit && draft !== null && draft.trim() !== saved && (
+          <button
+            className="btn primary"
+            disabled={!valid}
+            onClick={() =>
+              run(async () => {
+                await api.updateTeamSettings({ cableIdPattern: draft.trim() === DEFAULT_CABLE_ID_PATTERN ? null : draft.trim() });
+                setDraft(null);
+              })
+            }
+          >
+            Save
+          </button>
+        )}
+      </div>
+      <div className={`text-caption mt-xs ${valid ? "muted" : "pattern-error"}`}>
+        {valid ? (
+          <>
+            Gives <span className="mono">{formatCableId(value.trim(), 1)}</span>, <span className="mono">{formatCableId(value.trim(), 2)}</span> … <span className="mono">{formatCableId(value.trim(), 12)}</span>
+          </>
+        ) : (
+          "Put one run of # where the number goes, e.g. C-### or CBL-####"
+        )}
+      </div>
+    </div>
   );
 }

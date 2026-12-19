@@ -1593,7 +1593,9 @@ function Cables({
       pts = [a, { x: ax, y: a.y }, { x: ax, y: yc }, { x: bx, y: yc }, { x: bx, y: b.y }, b];
       label = { x: (ax + bx) / 2, y: yc };
     }
-    const text = c.cable.productId ? cableLabel(design, c.id, lookup) + (c.cable.lengthM ? ` ${c.cable.lengthM}` : "") : "no cable";
+    const spec = c.cable.productId ? cableLabel(design, c.id, lookup) + (c.cable.lengthM ? ` ${c.cable.lengthM}` : "") : "no cable";
+    // The cable ID leads, as on the printed labels and the Cables tab.
+    const text = c.cable.tag ? `${c.cable.tag} · ${spec}` : spec;
     return [{ c, d: roundedPath(pts, CABLE_RADIUS), label, text }];
   });
   const selObject = selection?.kind === "object" ? selection.id : null;
