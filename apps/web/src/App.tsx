@@ -12,6 +12,7 @@ import { match, useLocation } from "./router";
 import { setSession, useSession } from "./session";
 import { ToastHost } from "./ui/Toast";
 import { ShareHost } from "./ui/ShareDialog";
+import { ProposalHost } from "./ui/ProposalDialog";
 
 export function App() {
   const { path } = useLocation();
@@ -35,6 +36,7 @@ export function App() {
       <VerifyBanner />
       <Routes key={session.team.id} path={path} />
       <ShareHost />
+      <ProposalHost />
       <ToastHost />
     </>
   );
