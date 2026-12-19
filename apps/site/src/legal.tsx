@@ -5,13 +5,17 @@
  * rigg.design. Keep them in step with what the product really does.
  */
 
-export const LEGAL_UPDATED = "17 December 2026";
+export const LEGAL_UPDATED = "19 December 2026";
 export const CONTACT = "hey@rigg.design";
+/** Who runs RiggStudio, as named in the terms and refund policy. */
+export const LEGAL_NAME = "Aditya Dipankar, trading as RiggStudio";
+const PADDLE_HELP = "https://paddle.net";
 
 export const LEGAL_TITLES = {
   privacy: "Privacy policy",
   terms: "Terms of service",
   "delete-account": "Delete your RiggStudio account",
+  refunds: "Refund policy",
 } as const;
 
 export function PrivacyContent() {
@@ -52,6 +56,10 @@ export function PrivacyContent() {
       <ul>
         <li>Our hosting and database providers (currently Vercel and Amazon Web Services) store and serve the app and its data for us.</li>
         <li>Google, when you choose Sign in with Google.</li>
+        <li>
+          Paddle (Paddle.com Market Ltd), our reseller, when your team buys a paid plan. Paddle takes the payment and keeps your billing name,
+          email, address and payment details; we never see your full card number. Its own privacy notice covers what it does with them.
+        </li>
         <li>
           When you create a password, we check it against the Have I Been Pwned list of leaked passwords. Only the first 5 characters of a
           scrambled form of the password are sent, never the password.
@@ -110,6 +118,24 @@ export function TermsContent() {
 
       <h2>Fair use</h2>
       <p>Don't try to break, overload or get around the security of the service, or use it to harm others.</p>
+
+      <h2>Paid plans</h2>
+      <p>
+        RiggStudio is offered by {LEGAL_NAME} (a sole proprietor). Paid plans are sold through our reseller Paddle.com, which is the Merchant of Record for every
+        order: Paddle takes the payment, charges any sales tax or VAT, and handles invoices, receipts and refunds. Paddle's{" "}
+        <a href="https://www.paddle.com/legal/checkout-buyer-terms">buyer terms</a> apply to your purchase.
+      </p>
+      <p>
+        Paid plans are priced per editor (a member of your team) and billed monthly or yearly in advance until you cancel. Adding or removing an
+        editor changes the charge straight away, prorated for the rest of the period. People you share a project with, and viewers, are free.
+        Prices are on the <a href="https://rigg.design/pricing">pricing page</a>; we'll tell you at least 30 days before a price change applies to
+        your plan.
+      </p>
+      <p>
+        You can cancel at any time under Plan and billing, Manage billing. Your plan stays active until the end of the period you've paid for,
+        and then your team moves to the Free plan. Nothing is deleted. See the <a href="https://rigg.design/refunds">refund policy</a> for
+        refunds.
+      </p>
 
       <h2>Product information and prices</h2>
       <p>
@@ -179,6 +205,64 @@ export function DeleteAccountContent() {
       <p>
         You can delete projects and surveys yourself in the app, or email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> and tell us what to
         remove without closing your account.
+      </p>
+    </>
+  );
+}
+
+export function RefundContent() {
+  return (
+    <>
+      <p>
+        We want RiggStudio to be worth what you pay for it. If it isn't, here's how to get your money back. Paid plans are sold by our reseller
+        Paddle.com, which processes every refund.
+      </p>
+
+      <h2>14-day refunds</h2>
+      <p>
+        If you're not happy with a paid plan, ask for a refund within 14 days of a payment and we'll refund that payment in full. This covers
+        your first payment and later renewals, monthly or yearly. No questions asked, and you don't have to have used it.
+      </p>
+
+      <h2>After 14 days</h2>
+      <p>
+        Payments older than 14 days aren't refunded, but you can cancel at any time and you won't be charged again. Your plan stays active until
+        the end of the period you've paid for. If something went wrong on our side, such as a long outage or a charge you didn't expect, write to
+        us and we'll put it right.
+      </p>
+
+      <h2>Removing editors</h2>
+      <p>
+        When an editor leaves your team, the unused part of their seat is credited to your next bill automatically. You don't need to ask.
+      </p>
+
+      <h2>How to ask</h2>
+      <ul>
+        <li>
+          Email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> from your account's email address, with your order number (on your receipt from
+          Paddle), or
+        </li>
+        <li>
+          Find your order at <a href={PADDLE_HELP}>paddle.net</a> and ask Paddle for a refund there.
+        </li>
+      </ul>
+      <p>
+        Refunds go back to the card or account you paid with, usually within 5 to 10 business days depending on your bank. Sales tax or VAT is
+        refunded with the payment.
+      </p>
+
+      <h2>What happens to your projects</h2>
+      <p>
+        A refunded plan ends straight away and your team moves to the Free plan. Nothing is deleted or locked: you can still open, share and export
+        every project.
+      </p>
+
+      <h2>Your legal rights</h2>
+      <p>This policy doesn't take away any rights you have under the consumer law where you live.</p>
+
+      <h2>Contact</h2>
+      <p>
+        {LEGAL_NAME}, <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
       </p>
     </>
   );

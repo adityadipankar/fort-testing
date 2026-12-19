@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, TermsContent } from "../../../site/src/legal";
+import { DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "../../../site/src/legal";
 import { BrandMark } from "../ui/Brand";
 
 /**
@@ -51,6 +51,14 @@ export function DeleteAccountPage() {
   return (
     <LegalLayout title={LEGAL_TITLES["delete-account"]}>
       <DeleteAccountContent />
+    </LegalLayout>
+  );
+}
+
+export function RefundsPage() {
+  return (
+    <LegalLayout title={LEGAL_TITLES.refunds}>
+      <RefundContent />
     </LegalLayout>
   );
 }

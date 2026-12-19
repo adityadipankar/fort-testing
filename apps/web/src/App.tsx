@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { api } from "./api";
 import { AuthPage } from "./pages/AuthPage";
 import { GalleryPage } from "./pages/GalleryPage";
-import { DeleteAccountPage, PrivacyPage, TermsPage } from "./pages/LegalPage";
+import { DeleteAccountPage, PrivacyPage, RefundsPage, TermsPage } from "./pages/LegalPage";
 import { OptionPage } from "./pages/OptionPage";
 import { HomePage } from "./pages/HomePage";
 import { OnboardingPage } from "./pages/OnboardingPage";
@@ -29,6 +29,7 @@ export function App() {
   if (path === "/privacy") return <PrivacyPage />;
   if (path === "/terms") return <TermsPage />;
   if (path === "/delete-account") return <DeleteAccountPage />;
+  if (path === "/refunds") return <RefundsPage />;
   // Paddle's payment link for emailed invoices; works signed out.
   if (path === "/pay") return <PayPage />;
   // Links from emails and "Forgot password?".

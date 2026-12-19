@@ -25,7 +25,10 @@ describe("website", () => {
     for (const p of PAGES) {
       for (const [, href] of html(p.file).matchAll(/<a[^>]* href="([^"]+)"/g)) {
         if (href!.startsWith("mailto:") || href!.startsWith("https://app.rigg.design")) continue;
-        const path = href!.replace(/#.*$/, "") || p.path;
+        // Paddle, our reseller: the legal pages link to its buyer terms and order help.
+        if (/^https:\/\/(www\.paddle\.com|paddle\.net)(\/|$)/.test(href!)) continue;
+        // The legal text is shared with the web app, so it links to the site by full address.
+        const path = href!.replace(/^https:\/\/rigg\.design(?=\/)/, "").replace(/#.*$/, "") || p.path;
         expect(paths.has(path), `${p.path} links to ${href}`).toBe(true);
       }
     }
@@ -34,6 +37,9 @@ describe("website", () => {
   it("keeps the pages Google and Google Play link to", () => {
     for (const f of ["privacy", "terms", "delete-account"]) expect(html(f)).toContain("hey@rigg.design");
     expect(html("delete-account")).toContain("Delete my account");
+    expect(html("refunds")).toContain("14 days");
+    expect(html("terms")).toContain("Merchant of Record");
+    expect(html("pricing")).toContain('href="/refunds"');
   });
 
   it("writes robots.txt, sitemap.xml and llms.txt", () => {
