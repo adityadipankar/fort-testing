@@ -99,8 +99,8 @@ export default function ProjectScreen() {
           return (
             <View style={[st.cell, first && st.first, last && st.last]}>
               <Pressable style={st.row} onPress={() => router.push(`/room/${r.id}`)}>
-                <View style={[st.badge, { backgroundColor: colors.sketchIcon }]}>
-                  <Icon name="sketch" size={size["icon-sm"]} color={colors.onBrand} />
+                <View style={[st.badge, st.sketchTile]}>
+                  <Icon name="sketch" size={size["icon-sm"]} color={colors.onSketchTile} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={st.rowTitle}>{r.name}</Text>
@@ -129,7 +129,7 @@ export default function ProjectScreen() {
               {open &&
                 item.options.map((o) => (
                   <Pressable key={o.id} style={st.sub} onPress={() => router.push(`/option/${o.id}`)}>
-                    <View style={[st.subBadge, { backgroundColor: colors.flowIcon }]}>
+                    <View style={[st.subBadge, { backgroundColor: colors.flowTile }]}>
                       <Icon name="flowmap" size={size["icon-xs"]} color={colors.onBrand} />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -184,6 +184,7 @@ const st = themed(() => StyleSheet.create({
   toggleText: { fontSize: type.footnote, fontWeight: weight.medium, color: colors.textMuted },
   toggleNote: { fontSize: type.caption, color: colors.textFaint },
   sub: { flexDirection: "row", alignItems: "center", gap: space[4], paddingLeft: space[4] + space[8] + space[4], paddingRight: space[4], paddingVertical: space[3], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  sketchTile: { backgroundColor: colors.sketchTile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   subBadge: { width: size["control-md"], height: size["control-md"], borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   subTitle: { fontSize: type.subhead, color: colors.text },
   badge: { width: space[8], height: space[8], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },

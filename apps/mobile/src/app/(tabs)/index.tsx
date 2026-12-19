@@ -68,7 +68,7 @@ function SurveyRow({ room, starred, project }: { room: LocalRoom; starred: boole
   return (
     <Pressable style={st.row} onPress={() => router.push(`/room/${room.meta.id}`)} accessibilityLabel={`${room.meta.name}, ${project}`}>
       <View style={st.tile}>
-        <Icon name="sketch" size={size["icon-md"]} color={colors.onBrand} />
+        <Icon name="sketch" size={size["icon-md"]} color={colors.onSketchTile} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={st.name} numberOfLines={1}>
@@ -92,7 +92,7 @@ const st = themed(() => StyleSheet.create({
   newBtn: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
   section: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted, marginTop: space[4], marginBottom: space[3] },
   row: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[4], marginBottom: space[3] },
-  tile: { width: size["tile-lg"], height: size["tile-lg"], borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.sketchIcon },
+  tile: { width: size["tile-lg"], height: size["tile-lg"], borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.sketchTile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   name: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
   sub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
   chips: { flexDirection: "row", gap: space[2], marginTop: space[3] },

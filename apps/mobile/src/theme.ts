@@ -46,7 +46,10 @@ const refs = {
   hatch: ["info.150", "info.950"],
   danger: ["error.550", "error.350"],
   dangerSoft: ["warning.100", "error.950"],
-  sketchIcon: ["violet.450", "violet.350"],
+  /** File-type tiles, as on the web (KindTile): a sketch is warm paper with dark ink and a hairline border; a flowmap is solid blue. */
+  sketchTile: ["warning.100", "warning.100"],
+  onSketchTile: ["neutral.900", "neutral.900"],
+  flowTile: ["info.600", "info.600"],
   flowIcon: ["info.600", "info.400"],
   warning: ["warning.700", "warning.450"],
   /** Dark chips and hints that float over the canvas. */
