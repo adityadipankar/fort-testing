@@ -75,7 +75,7 @@ function SurveyRow({ room, starred, project }: { room: LocalRoom; starred: boole
           {room.meta.name}
         </Text>
         <Text style={st.sub} numberOfLines={1}>
-          {[room.meta.sketchName || "Sketch", submitted ? "Submitted" : "", project].filter(Boolean).join(" · ")}
+          {[project, submitted ? "Submitted" : ""].filter(Boolean).join(" · ")}
         </Text>
         {unsynced && (
           <View style={st.chips}>

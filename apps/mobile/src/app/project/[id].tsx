@@ -105,11 +105,12 @@ export default function ProjectScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={st.rowTitle}>{r.name}</Text>
                   <Text style={st.rowSub} numberOfLines={1}>
-                    {r.sketchName || "Sketch"}
-                  </Text>
-                  <Text style={st.rowSub} numberOfLines={1}>
-                    {r.areaCount} areas · {r.objectCount} objects
-                    {r.surveyStatus === "submitted" ? " · Submitted" : ""}
+                    {[
+                      r.areaCount || r.objectCount ? `${r.areaCount} ${r.areaCount === 1 ? "area" : "areas"} · ${r.objectCount} ${r.objectCount === 1 ? "object" : "objects"}` : "Not started",
+                      r.surveyStatus === "submitted" ? "Submitted" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </Text>
                   {stuck && (rooms[r.id]?.dirty || rooms[r.id]?.pendingCreate || rooms[r.id]?.pendingStatus) ? <Text style={st.pending}>Not synced</Text> : null}
                 </View>
