@@ -215,15 +215,6 @@ export function cableLabel(design: RoomDesign, connectionId: string, lookup: Pro
 }
 
 /**
- * Start an option's design from a room survey: copies the sketch, areas,
- * objects (with their ids, media and any products already chosen), racks,
- * connections and comments, so the flowmap begins exactly where the survey ended.
- */
-export function deriveOptionDesign(survey: RoomDesign): RoomDesign {
-  return RoomDesign.parse(structuredClone(survey));
-}
-
-/**
  * Strip the engineering layer from a design, leaving what a survey holds:
  * no products, ports, racks, rack-mounted devices or connections.
  */
