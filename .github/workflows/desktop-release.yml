@@ -1,0 +1,93 @@
+# Builds RiggStudio for Mac (apps/desktop): a universal .dmg and .zip for Apple
+# silicon and Intel. Pull requests get the build as a workflow artifact. On
+# main, a new version in apps/desktop/package.json is published as release
+# desktop-v<version>, and the "desktop-latest" release is refreshed with
+# fixed file names, which rigg.design/download/mac points at.
+#
+# Signing: with the Apple secrets below set, the app is signed with the
+# Developer ID and notarized, so it opens without a warning. Without them it is
+# ad-hoc signed and macOS asks the user to allow it once (see README.md).
+name: Desktop release build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - "packages/tokens/**"
+      - ".github/workflows/desktop-release.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop/**"
+      - "packages/tokens/**"
+      - ".github/workflows/desktop-release.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # The root install brings esbuild, TypeScript and vitest; the app's own install brings Electron.
+      - run: pnpm install --frozen-lockfile
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm test && npm run typecheck
+        working-directory: apps/desktop
+      - name: Build the app
+        working-directory: apps/desktop
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$CSC_LINK" ]; then
+            npm run dist
+          else
+            echo "No Developer ID certificate: ad-hoc signing, no notarization."
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+            CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist -- -c.mac.identity=- -c.mac.notarize=false
+          fi
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p out
+          cp "release/RiggStudio-$VERSION-mac.dmg" out/RiggStudio-mac.dmg
+          cp "release/RiggStudio-$VERSION-mac.zip" out/RiggStudio-mac.zip
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RiggStudio-mac-${{ env.VERSION }}
+          path: apps/desktop/out/*
+          retention-days: 14
+      - name: Publish the release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="desktop-v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG is already published; bump the version in apps/desktop/package.json to ship a new one."
+            exit 0
+          fi
+          cp out/RiggStudio-mac.dmg "RiggStudio-$VERSION-mac.dmg"
+          cp out/RiggStudio-mac.zip "RiggStudio-$VERSION-mac.zip"
+          gh release create "$TAG" "RiggStudio-$VERSION-mac.dmg" "RiggStudio-$VERSION-mac.zip" \
+            --target "$GITHUB_SHA" --latest=false --title "RiggStudio for Mac $VERSION" \
+            --notes "Universal build (Apple silicon and Intel), macOS 12 or later. Download page: https://rigg.design/download"
+          if ! gh release view desktop-latest >/dev/null 2>&1; then
+            gh release create desktop-latest --target "$GITHUB_SHA" --latest=false --title "RiggStudio for Mac (latest)" \
+              --notes "Always the newest RiggStudio for Mac. rigg.design/download/mac links here."
+          fi
+          gh release upload desktop-latest out/RiggStudio-mac.dmg out/RiggStudio-mac.zip --clobber
+          gh release edit desktop-latest --title "RiggStudio for Mac $VERSION (latest)"

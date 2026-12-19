@@ -1,5 +1,7 @@
 packages:
   - "packages/*"
   - "apps/*"
+  # The Mac app has its own npm lockfile so Electron stays out of web, API and CI installs.
+  - "!apps/desktop"
 onlyBuiltDependencies:
   - esbuild

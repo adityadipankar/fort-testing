@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>RiggStudio</title>
+    <style>/*TOKENS*/</style>
+    <style>/*OFFLINE*/</style>
+    <script>
+      document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    </script>
+  </head>
+  <body>
+    <main class="offline">
+      <h1>Can't reach RiggStudio</h1>
+      <p>Check your internet connection. RiggStudio will reconnect on its own when you're back online.</p>
+      <button id="retry" type="button">Try again</button>
+    </main>
+    <script>
+      // Only go back to an https page (or a local dev server) on the app's hosts; main.ts checks it again.
+      var retry = new URLSearchParams(location.search).get("retry") || "https://app.rigg.design/";
+      if (!/^(https:\/\/|http:\/\/localhost[:/])/.test(retry)) retry = "https://app.rigg.design/";
+      var go = function () { location.replace(retry); };
+      document.getElementById("retry").addEventListener("click", go);
+      addEventListener("online", go);
+      setInterval(function () { if (navigator.onLine) go(); }, 30000);
+    </script>
+  </body>
+</html>

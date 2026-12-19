@@ -1,0 +1,52 @@
+# RiggStudio for Mac
+
+An Electron shell around the live web app at https://app.rigg.design. It ships
+no copy of the web app, so every web deploy reaches Mac users straight away
+(the web app's own "new version" prompt covers open windows). The shell only
+needs a new release for changes in this folder.
+
+What the shell adds: Dock icon, native menu (Cmd+N new window, Cmd+[ / Cmd+]
+back and forward, Cmd+Shift+H home, Cmd+, team settings, zoom, full screen),
+remembered window size, an offline page that reconnects by itself, and a
+persistent sign-in. Link rules live in `src/links.ts`: the app's hosts and
+Google sign-in stay in the window, everything else opens in the browser.
+
+This folder is **not** in the pnpm workspace (Electron would land in every web,
+API and CI install). It has its own `package-lock.json`, and borrows esbuild,
+TypeScript and vitest from the repo root, so run `pnpm install` at the root
+first.
+
+```sh
+cd apps/desktop
+npm install
+npm start                                   # against app.rigg.design
+RIGG_APP_URL=http://localhost:5173/ npm start  # against a local web app
+npm test && npm run typecheck
+npm run dist                                # universal .dmg + .zip in release/ (macOS only)
+```
+
+## Releasing
+
+`.github/workflows/desktop-release.yml` builds on GitHub's Mac runners for
+every pull request that touches this folder (download it from the run's
+artifacts). On `main`, bump `version` in `package.json` to publish: the
+workflow creates release `desktop-v<version>` and refreshes `desktop-latest`,
+which https://rigg.design/download/mac redirects to.
+
+## Signing and notarization
+
+Without an Apple Developer ID the app is ad-hoc signed, and macOS asks the
+user to allow it once (System Settings > Privacy & Security > Open Anyway);
+the download page explains this while `MAC_APP_NOTARIZED` is false in
+`apps/site/src/pages.tsx`. To ship a notarized app, join the Apple Developer
+Program, then add these repository secrets:
+
+| Secret | What |
+|---|---|
+| `MAC_CERT_P12_BASE64` | "Developer ID Application" certificate + key exported as .p12, base64 |
+| `MAC_CERT_PASSWORD` | the .p12 password |
+| `APPLE_ID` | the Apple ID email of the developer account |
+| `APPLE_APP_SPECIFIC_PASSWORD` | an app-specific password for that Apple ID |
+| `APPLE_TEAM_ID` | the 10-character team id |
+
+Then set `MAC_APP_NOTARIZED = true` and bump the version.

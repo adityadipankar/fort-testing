@@ -1,0 +1,47 @@
+/* The page RiggStudio for Mac shows when app.rigg.design can't be reached. Tokens only. */
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+.offline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-md);
+  max-width: var(--measure-short);
+  padding: var(--inset-2xl);
+  text-align: center;
+}
+.offline h1 {
+  margin: 0;
+  font-size: var(--text-h4-size);
+  line-height: var(--text-h4-line);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+.offline p {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-line);
+  color: var(--text-secondary);
+}
+.offline button {
+  margin-top: var(--space-2);
+  height: var(--size-control-md);
+  padding: 0 var(--inset-lg);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font: inherit;
+  font-size: var(--text-body-sm-size);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.offline button:disabled { opacity: var(--opacity-disabled); cursor: default; }

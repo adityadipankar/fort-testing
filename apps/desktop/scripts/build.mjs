@@ -1,0 +1,30 @@
+// Bundles the main process into dist/main.js and writes dist/offline.html with
+// the design tokens inlined. Run from apps/desktop.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { build } from "esbuild";
+
+mkdirSync("dist", { recursive: true });
+await build({
+  entryPoints: ["src/main.ts"],
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node22",
+  external: ["electron"],
+  outfile: "dist/main.js",
+  logLevel: "warning",
+});
+
+// The tokens package is TypeScript; bundle it to read tokensCss().
+const tokens = await build({
+  stdin: { contents: 'export { tokensCss } from "../../packages/tokens/src/index.ts";', resolveDir: ".", loader: "ts" },
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  write: false,
+});
+const { tokensCss } = await import(`data:text/javascript;base64,${Buffer.from(tokens.outputFiles[0].text).toString("base64")}`);
+const html = readFileSync("src/offline.html", "utf8")
+  .replace("/*TOKENS*/", () => tokensCss())
+  .replace("/*OFFLINE*/", () => readFileSync("src/offline.css", "utf8"));
+writeFileSync("dist/offline.html", html);
