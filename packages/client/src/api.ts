@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ApprovalLink, ApprovalReview, ApprovalDecision } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ApprovalLink, ApprovalReview, ApprovalDecision, ApiKeyInfo, WebhookInfo, WebhookDelivery } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -112,6 +112,22 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     auditLog: (f: AuditFilter = {}) => call<{ events: AuditEvent[]; next: string | null }>("GET", `/team/audit${auditQuery(f)}`),
     /** The audit log (with the same filters) as CSV text. */
     auditCsv: (f: AuditFilter = {}) => call<string>("GET", `/team/audit${auditQuery({ ...f, before: undefined, limit: undefined }, "csv")}`, undefined, true),
+    // Integrations (owners and admins): API keys and webhooks
+    apiKeys: () => call<ApiKeyInfo[]>("GET", "/team/api-keys"),
+    /** Make a key; `key` is the only time the whole key is returned. */
+    createApiKey: (name: string) => call<{ key: string; apiKey: ApiKeyInfo }>("POST", "/team/api-keys", { name }),
+    revokeApiKey: (id: string) => call<ApiKeyInfo>("DELETE", `/team/api-keys/${encodeURIComponent(id)}`),
+    webhooks: () => call<{ webhooks: WebhookInfo[]; events: string[] }>("GET", "/team/webhooks"),
+    /** Add an endpoint; `secret` is shown here and when rotated, nowhere else. */
+    createWebhook: (input: { url: string; description?: string; events: string[] }) => call<{ webhook: WebhookInfo; secret: string }>("POST", "/team/webhooks", input),
+    updateWebhook: (id: string, patch: { url?: string; description?: string; events?: string[]; active?: boolean }) =>
+      call<WebhookInfo>("PATCH", `/team/webhooks/${encodeURIComponent(id)}`, patch),
+    deleteWebhook: (id: string) => call<{ ok: true }>("DELETE", `/team/webhooks/${encodeURIComponent(id)}`),
+    rotateWebhookSecret: (id: string) => call<{ secret: string }>("POST", `/team/webhooks/${encodeURIComponent(id)}/secret`),
+    webhookDeliveries: (id: string) => call<WebhookDelivery[]>("GET", `/team/webhooks/${encodeURIComponent(id)}/deliveries`),
+    testWebhook: (id: string) => call<WebhookDelivery | null>("POST", `/team/webhooks/${encodeURIComponent(id)}/test`),
+    retryWebhookDelivery: (id: string, deliveryId: string) =>
+      call<{ ok: true }>("POST", `/team/webhooks/${encodeURIComponent(id)}/deliveries/${encodeURIComponent(deliveryId)}/retry`),
     /** Hand a project to someone else in its team. */
     transferProject: (projectId: string, userId: string) => call<ProjectSharing>("PUT", `/projects/${encodeURIComponent(projectId)}/owner`, { userId }),
     /** Note a file made on this device (a PDF, a CSV…) in the team's audit log. Never throws. */

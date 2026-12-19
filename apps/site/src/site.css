@@ -217,6 +217,11 @@ p { margin: 0; }
 .prose .ticks li { color: var(--text-secondary); }
 .legal-updated { color: var(--text-tertiary) !important; font-size: var(--text-body-sm-size) !important; margin-bottom: var(--space-9); }
 .legal-doc { padding-top: var(--space-11); }
+.prose code { font-family: var(--font-mono); color: var(--text-primary); }
+.prose .docs-code { margin: var(--space-5) 0; padding: var(--space-5); border-radius: var(--radius-md); background: var(--bg-surface-subtle); overflow-x: auto; }
+.prose .docs-code code { font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); white-space: pre; }
+.prose .table-scroll { margin: var(--space-5) 0; }
+.docs-table td:first-child { white-space: nowrap; }
 
 /* ---------------------------------------------------------------- calculators (/tools) */
 .calc { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-8); align-items: start; padding-bottom: var(--space-8); }

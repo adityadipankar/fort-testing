@@ -336,3 +336,39 @@ export interface ApprovalReview {
   snapshot: ApprovalSnapshot;
   decision: { decision: ApprovalDecision; name: string; at: string; comment: string } | null;
 }
+
+/** A team API key for the public read API. The key itself is shown once, when made. */
+export interface ApiKeyInfo {
+  id: string;
+  name: string;
+  prefix: string;
+  createdBy: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export type WebhookDeliveryState = "pending" | "succeeded" | "failed";
+
+export interface WebhookInfo {
+  id: string;
+  url: string;
+  description: string;
+  events: string[];
+  active: boolean;
+  createdAt: string;
+  lastDelivery: { state: WebhookDeliveryState; status: number | null; at: string } | null;
+}
+
+export interface WebhookDelivery {
+  id: string;
+  event: string;
+  state: WebhookDeliveryState;
+  attempts: number;
+  lastStatus: number | null;
+  lastError: string;
+  createdAt: string;
+  nextAttemptAt: string | null;
+  deliveredAt: string | null;
+  payload: Record<string, unknown>;
+}

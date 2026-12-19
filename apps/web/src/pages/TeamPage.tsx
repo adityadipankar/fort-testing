@@ -9,6 +9,7 @@ import { AuthLayout } from "./AuthPage";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { RemoveMemberDialog, TeamActivity, TeamProjects } from "./TeamAdmin";
+import { TeamIntegrations } from "./TeamIntegrations";
 
 const ROLE_LABEL: Record<TeamRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
 const ROLE_HELP: Record<TeamRole, string> = {
@@ -19,7 +20,8 @@ const ROLE_HELP: Record<TeamRole, string> = {
 
 export const inviteUrl = (code: string) => `${location.origin}/join?invite=${encodeURIComponent(code)}`;
 
-type Tab = "members" | "projects" | "activity";
+type Tab = "members" | "projects" | "activity" | "integrations";
+const ADMIN_TABS: Tab[] = ["projects", "activity", "integrations"];
 
 /** Team settings: members and their roles, invite links; for owners and admins also every project and the activity log. */
 export function TeamPage() {
@@ -51,7 +53,7 @@ export function TeamPage() {
 
   const isAdmin = session.role !== "member";
   const isOwner = session.role === "owner";
-  const tab: Tab = isAdmin && (query.get("tab") === "projects" || query.get("tab") === "activity") ? (query.get("tab") as Tab) : "members";
+  const tab: Tab = isAdmin && ADMIN_TABS.includes(query.get("tab") as Tab) ? (query.get("tab") as Tab) : "members";
   const loadProjects = useCallback(() => {
     if (isAdmin) api.teamProjects().then(setProjects, () => setProjects([]));
   }, [isAdmin]);
@@ -78,6 +80,7 @@ export function TeamPage() {
               ["members", "Members", "users"],
               ["projects", "Projects", "folder"],
               ["activity", "Activity log", "history"],
+              ["integrations", "API and webhooks", "plugs"],
             ] as const
           ).map(([t, label, icon]) => (
             <a key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} {...linkProps(t === "members" ? "/team" : `/team?tab=${t}`)}>
@@ -90,6 +93,7 @@ export function TeamPage() {
       {!info && !error && <div className="empty">Loading…</div>}
       {info && tab === "projects" && <TeamProjects members={info.members} projects={projects} reload={loadProjects} />}
       {info && tab === "activity" && <TeamActivity members={info.members} projects={projects} />}
+      {info && tab === "integrations" && <TeamIntegrations />}
       {info && removing && (
         <RemoveMemberDialog
           member={removing}

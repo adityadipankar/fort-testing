@@ -119,7 +119,7 @@ export async function sendDelivery(db: Db, d: DueDelivery, opts: SenderOptions =
  * (called when an event is queued). One pass at a time.
  */
 export class WebhookSender {
-  private timer: NodeJS.Timeout | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
   private running: Promise<void> | null = null;
   private again = false;
   private lastPrune = 0;
@@ -130,8 +130,11 @@ export class WebhookSender {
   ) {}
 
   start(everyMs = 5_000) {
-    this.timer ??= setInterval(() => void this.kick(), everyMs);
-    this.timer.unref?.();
+    if (!this.timer) {
+      const timer = setInterval(() => void this.kick(), everyMs);
+      (timer as { unref?: () => void }).unref?.();
+      this.timer = timer;
+    }
     void this.kick();
   }
 
