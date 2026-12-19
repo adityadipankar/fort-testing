@@ -18,12 +18,13 @@ export async function seed(db: Db): Promise<void> {
  * something to look at. With a `suffix`, every id gets it appended (ids are
  * global, so each team's copy needs its own). Returns the project id.
  */
-export async function seedSampleProject(db: Db, opts: { teamId: string | null; suffix?: string }): Promise<string> {
+export async function seedSampleProject(db: Db, opts: { teamId: string | null; suffix?: string; ownerId?: string }): Promise<string> {
   const idOf = (base: string) => (opts.suffix ? `${base}_${opts.suffix}` : base);
   const projectId = idOf(DEMO_PROJECT_ID);
   await createProject(db, {
     id: projectId,
     teamId: opts.teamId,
+    ownerId: opts.ownerId ?? null,
     name: "Frankfurt HQ Refit",
     client: "Demo client",
     site: "North Building · Level 4",
