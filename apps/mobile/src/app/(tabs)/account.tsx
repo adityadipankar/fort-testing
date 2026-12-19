@@ -55,13 +55,13 @@ export default function AccountScreen() {
         <Pressable style={[st.account, st.syncRow, st.profile]} onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel={`${auth.session.user.name}. Profile`}>
           <View style={{ flex: 1 }}>
             <Text style={st.accountName}>{auth.session.user.name}</Text>
-            <View style={[st.meta, { marginTop: space[3] }]}>
-              <Icon name="phEnvelope" size={size["icon-sm"]} color={colors.textMuted} />
-              <Text style={st.muted}>{auth.session.user.email}</Text>
+            <View style={[st.meta, { marginTop: space[4] }]}>
+              <Icon name="phEnvelope" size={size["icon-md"]} color={colors.textMuted} />
+              <Text style={st.metaText}>{auth.session.user.email}</Text>
             </View>
-            <View style={[st.meta, { marginTop: space[3] }]}>
-              <Icon name="phTeam" size={size["icon-sm"]} color={colors.textMuted} />
-              <Text style={st.muted}>
+            <View style={[st.meta, { marginTop: space[4] }]}>
+              <Icon name="phTeam" size={size["icon-md"]} color={colors.textMuted} />
+              <Text style={st.metaText}>
                 {auth.session.team.name} ({auth.session.role})
               </Text>
             </View>
@@ -130,7 +130,9 @@ const st = themed(() => StyleSheet.create({
   accountName: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
   muted: { color: colors.textMuted },
   profile: { padding: space[6] },
-  meta: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  meta: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  // Email and team: the name's size, in regular weight.
+  metaText: { flex: 1, fontSize: type.body, fontWeight: weight.regular, color: colors.textMuted },
   segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1] },
   segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.segmentOn },
