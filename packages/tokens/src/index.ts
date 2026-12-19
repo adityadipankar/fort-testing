@@ -278,6 +278,7 @@ export const size = {
   "map-cable-lead": space[7],
   "map-cable-clear": space[4],
   "map-cable-lane": space[6],
+  "map-cable-label-gap": space[3],
   "icon-2xs": 11,
   "icon-3xs": 10,
   /** A small tick or notch drawn as a line (rack U marks). */

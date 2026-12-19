@@ -66,6 +66,8 @@ export interface RouteOptions {
   bendCost?: number;
   /** Length through a soft box counts this many times. */
   softCost?: number;
+  /** Clear space kept between two cable labels, so a bundle's names read apart (they stagger along the run). */
+  labelGap?: number;
 }
 
 const EPS = 0.01;
@@ -78,7 +80,7 @@ const horizontal = (d: number) => d === 0 || d === 2;
 
 /** Route every cable. Results come back in the order asked. */
 export function routeCables(cables: CableRequest[], boxes: RouteBox[], opts: RouteOptions): CableRoute[] {
-  const o = { bendCost: opts.lead * 2, softCost: 4, ...opts };
+  const o: Required<RouteOptions> = { bendCost: opts.lead * 2, softCost: 4, ...opts, labelGap: opts.labelGap ?? 0 };
   const hard = boxes.filter((b) => !b.soft);
   const soft = boxes.filter((b) => b.soft);
   const grid = cables.some((c) => !c.via) ? buildGrid(cables, hard, soft, o) : null;
@@ -90,7 +92,7 @@ export function routeCables(cables: CableRequest[], boxes: RouteBox[], opts: Rou
   bundle(routes, "h", cables, hard, o);
   bundle(routes, "v", cables, hard, o);
   for (const r of routes) r.points = simplify(r.points);
-  placeLabels(routes, cables, hard);
+  placeLabels(routes, cables, hard, o.labelGap);
   return routes;
 }
 
@@ -599,7 +601,7 @@ const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w)
  * there is one, clear of other labels and of cards; failing that, where it
  * covers least.
  */
-function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBox[]) {
+function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBox[], gap: number) {
   const placed: Rect[] = [];
   // Longest cables first: they have the most room to move their label.
   const order = routes.map((_, i) => i).sort((i, j) => length(routes[j]!.points) - length(routes[i]!.points));
@@ -617,7 +619,7 @@ function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBo
       // Level runs fit a label along them; leads are short and next to a port, so last resort.
       const lead = i === 0 || i + 2 === p.length;
       const fits = level ? len >= size.w + 4 : len >= size.h + 4;
-      for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+      for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88]) {
         const at = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
         cands.push({ at, score: (level ? 0 : 1) + (fits ? 0 : 2) + (lead ? 4 : 0) + Math.abs(t - 0.5) });
       }
@@ -626,7 +628,9 @@ function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBo
     let best: { at: Point; cover: number } | null = null;
     for (const c of cands) {
       const rect = { x: c.at.x - size.w / 2 - 1, y: c.at.y - size.h / 2 - 1, w: size.w + 2, h: size.h + 2 };
-      const cover = placed.reduce((s, q) => s + overlap(rect, q), 0) * 4 + hard.reduce((s, b) => s + overlap(rect, b), 0);
+      // Other labels keep `gap` clear all round; cards only need the label itself off them.
+      const spaced = { x: rect.x - gap, y: rect.y - gap, w: rect.w + 2 * gap, h: rect.h + 2 * gap };
+      const cover = placed.reduce((s, q) => s + overlap(spaced, q), 0) * 4 + hard.reduce((s, b) => s + overlap(rect, b), 0);
       if (cover === 0) {
         best = { at: c.at, cover };
         break;
