@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useStore } from "../lib/StoreContext";
@@ -7,8 +8,9 @@ import { SyncBadge, useSyncStatus } from "./SyncBadge";
 /**
  * The top of each tab: the title, with a sync warning above it only when work
  * is not on the server yet (offline, waiting, or failed). Synced says nothing.
+ * `action` sits at the right end of the title (Surveys: New survey).
  */
-export function TabHeader({ title }: { title: string }) {
+export function TabHeader({ title, action }: { title: string; action?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const message = useStore((s) => s.sync.message);
   const { attention } = useSyncStatus();
@@ -19,7 +21,12 @@ export function TabHeader({ title }: { title: string }) {
           <SyncBadge quiet />
         </View>
       )}
-      <Text style={st.title}>{title}</Text>
+      <View style={st.titleRow}>
+        <Text style={st.title} numberOfLines={1}>
+          {title}
+        </Text>
+        {action}
+      </View>
       {message ? <Text style={st.message}>{message}</Text> : null}
     </View>
   );
@@ -27,6 +34,7 @@ export function TabHeader({ title }: { title: string }) {
 
 const st = themed(() => StyleSheet.create({
   topRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: space[5], height: size["control-xl"] },
-  title: { fontSize: type.display, fontWeight: weight.bold, color: colors.text, paddingHorizontal: space[5], marginBottom: space[4] },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: space[4], paddingHorizontal: space[5], marginBottom: space[4] },
+  title: { flex: 1, fontSize: type.display, fontWeight: weight.bold, color: colors.text },
   message: { color: colors.warning, paddingHorizontal: space[5], marginBottom: space[3] },
 }));

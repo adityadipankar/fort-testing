@@ -5,12 +5,11 @@ import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { StarButton } from "../../components/ProjectCard";
 import { TabHeader } from "../../components/TabHeader";
-import { Button } from "../../components/ui";
 import { STATUS_LABEL } from "../../lib/labels";
 import type { LocalRoom } from "../../lib/store";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
 import { useTheme } from "../../lib/ThemeContext";
-import { colors, radius, size, space, themed, type, weight } from "../../theme";
+import { colors, opacity, radius, size, space, themed, type, weight } from "../../theme";
 
 /**
  * Surveys, the home tab: the sketches you are working on (Continue), the ones
@@ -37,10 +36,15 @@ export default function SurveysScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <TabHeader title="Surveys" />
-      <View style={{ paddingHorizontal: space[5], marginBottom: space[4] }}>
-        <Button label="New survey" icon="phPlus" onPress={() => router.push("/new-survey")} />
-      </View>
+      <TabHeader
+        title="Surveys"
+        action={
+          <Pressable onPress={() => router.push("/new-survey")} style={({ pressed }) => [st.newBtn, pressed && { opacity: opacity.soft }]} accessibilityRole="button" accessibilityLabel="New survey">
+            <Icon name="phPlus" size={size["icon-sm"]} color={colors.onBrand} />
+            <Text style={st.newText}>New survey</Text>
+          </Pressable>
+        }
+      />
       <SectionList
         sections={sections}
         keyExtractor={(r) => r.meta.id}
@@ -84,6 +88,8 @@ function SurveyRow({ room, starred, project }: { room: LocalRoom; starred: boole
 }
 
 const st = themed(() => StyleSheet.create({
+  newBtn: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-lg"], paddingHorizontal: space[5], borderRadius: radius.full, backgroundColor: colors.brand },
+  newText: { fontSize: type.subhead, fontWeight: weight.semibold, color: colors.onBrand },
   section: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted, marginTop: space[4], marginBottom: space[3] },
   row: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[4], marginBottom: space[3] },
   tile: { width: size["tile-lg"], height: size["tile-lg"], borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.sketchIcon },
