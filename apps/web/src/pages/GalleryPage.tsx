@@ -1,9 +1,10 @@
-import { ApiError, type ItemKind, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary } from "@signal/client";
+import { ApiError, type ItemKind, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
 import { formatMoney } from "@signal/core";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { api, newId } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
+import { getSession } from "../session";
 import { BrandMark, OrgName } from "../ui/Brand";
 import { SelectCard, useCardSelection } from "../ui/SelectCard";
 import { useCardMenu, type CardTarget } from "../ui/CardMenu";
@@ -151,6 +152,57 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       () => toast("Couldn't move the room to the Trash. Check the connection and try again."),
     );
 
+  // Room templates: save a room (sketch and flowmaps) for the team, start new rooms from one.
+  const saveTemplate = async (room: RoomSummary) => {
+    const name = window.prompt("Name for the template. Your team can start new rooms from it in any project. Photos, floor plan and comments are left out.", room.name);
+    if (!name?.trim()) return;
+    try {
+      await api.saveRoomAsTemplate(room.id, name.trim());
+      toast(`Saved "${name.trim()}" as a template`);
+    } catch {
+      toast("Couldn't save the template. Check the connection and try again.");
+    }
+  };
+  const [templates, setTemplates] = useState<{ at: Anchor; list: RoomTemplate[] | null } | null>(null);
+  const openTemplates = (e: React.MouseEvent) => {
+    const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const at = { x: b.left, y: b.bottom + 4 };
+    setTemplates({ at, list: null });
+    api.templates().then(
+      (list) => setTemplates((t) => t && { ...t, list }),
+      () => (setTemplates(null), toast("Couldn't load the templates. Check the connection and try again.")),
+    );
+  };
+  const fromTemplate = async (t: RoomTemplate) => {
+    setTemplates(null);
+    const name = window.prompt("Name for the new room", t.name);
+    if (!name?.trim()) return;
+    setBusy(true);
+    try {
+      const r = await api.roomFromTemplate(projectId, t.id, name.trim());
+      setRoomFilter(null);
+      await load();
+      toast(`Added "${name.trim()}" from the template`);
+      requestAnimationFrame(() => document.getElementById(`room-${r.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    } catch {
+      window.alert("Couldn't add the room from the template. Check the connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const session = getSession();
+  const canDeleteTemplate = (t: RoomTemplate) => t.createdById === session?.user.id || (session?.role ?? "member") !== "member";
+  const deleteTemplate = async (t: RoomTemplate) => {
+    if (!window.confirm(`Delete the template "${t.name}"? Rooms already made from it keep everything.`)) return;
+    try {
+      await api.deleteTemplate(t.id);
+      setTemplates((cur) => cur && { ...cur, list: cur.list?.filter((x) => x.id !== t.id) ?? null });
+      toast(`Deleted the template "${t.name}"`);
+    } catch {
+      toast("Couldn't delete the template. Check the connection and try again.");
+    }
+  };
+
   // New Flowmap in the header: for the room in view or selected, else pick one.
   const [pickRoom, setPickRoom] = useState<Anchor | null>(null);
   const headerFlowmap = (e: React.MouseEvent) => {
@@ -249,6 +301,9 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               <button className="btn" disabled={busy} onClick={() => void newRoom(true)} title="A new room, straight into drawing its sketch">
                 <Icon name="sketch" /> New Sketch
               </button>
+              <button className="btn" disabled={busy} onClick={openTemplates} title="A new room from one of your team's saved rooms: its sketch and flowmaps">
+                <Icon name="template" /> From Template
+              </button>
               <button className="btn" disabled={busy || !tree.rooms.length} onClick={headerFlowmap} title={tree.rooms.length ? undefined : "Add a room first"}>
                 <Icon name="flow" /> New Flowmap
               </button>
@@ -336,6 +391,35 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           </div>
         </Popover>
       )}
+      {templates && (
+        <Popover anchor={templates.at} onClose={() => setTemplates(null)} width="md">
+          <div className="popover-head">
+            <div className="eyebrow">New room from template</div>
+          </div>
+          <div className="popover-list">
+            {!templates.list && <div className="popover-note">Loading templates…</div>}
+            {templates.list?.length === 0 && (
+              <div className="popover-note">No templates yet. Right-click a room's name and choose Save as Template to reuse its sketch and flowmaps.</div>
+            )}
+            {templates.list?.map((t) => (
+              <div key={t.id} className="popover-item template-row" role="button" tabIndex={0} onClick={() => void fromTemplate(t)} onKeyDown={(e) => e.key === "Enter" && void fromTemplate(t)}>
+                <Icon name="template" size="sm" />
+                <span className="grow">
+                  <div className="name ellipsis">{t.name}</div>
+                  <div className="sub ellipsis" title={t.flowmaps.join(", ")}>
+                    {templateDetail(t)}
+                  </div>
+                </span>
+                {canDeleteTemplate(t) && (
+                  <button className="icon-btn small" title="Delete template (rooms made from it keep everything)" aria-label={`Delete template ${t.name}`} onClick={(e) => (e.stopPropagation(), void deleteTemplate(t))}>
+                    <Icon name="trash" size="xs" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </Popover>
+      )}
       {menu.element}
       {roomMenu && (
         <ContextMenu
@@ -345,6 +429,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           items={[
             { label: "Rename", onSelect: () => setRenaming({ key: `room:${roomMenu.room.id}`, n: (renaming?.n ?? 0) + 1 }) },
             { label: "Duplicate room", onSelect: () => void duplicateRoom(roomMenu.room) },
+            { label: "Save as Template…", onSelect: () => void saveTemplate(roomMenu.room) },
             "separator",
             { label: "Move room to Trash", danger: true, onSelect: () => void trashRoom(roomMenu.room) },
           ]}
@@ -425,6 +510,11 @@ function flowmapDetail(o: OptionSummary): string {
     `BOM total ${o.grandTotal ? formatMoney(o.grandTotal) : "—"}`,
     `Updated ${when(o.updatedAt)}`,
   ].join("\n");
+}
+
+/** A template row's second line: what a new room gets and who saved it. */
+function templateDetail(t: RoomTemplate): string {
+  return [`Sketch, ${plural(t.objectCount, "object")}`, plural(t.flowmaps.length, "flowmap"), t.createdByName && `by ${t.createdByName}`].filter(Boolean).join(" · ");
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

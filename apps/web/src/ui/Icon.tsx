@@ -1,5 +1,6 @@
 import {
   ArrowDown,
+  Stack,
   ArrowLeft,
   ArrowRight,
   ArrowsInLineVertical,
@@ -125,6 +126,8 @@ const ICONS = {
   lock: LockSimple,
   unlock: LockSimpleOpen,
   copy: Copy,
+  /** A room template: a saved room setup, stacked ready to reuse. */
+  template: Stack,
   rotate: ArrowClockwise,
   pdf: FilePdf,
   send: PaperPlaneTilt,

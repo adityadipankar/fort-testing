@@ -110,6 +110,11 @@ import {
   listLibrary,
   saveLibraryItem,
   deleteLibraryItem,
+  listRoomTemplates,
+  saveRoomAsTemplate,
+  createRoomFromTemplate,
+  renameRoomTemplate,
+  deleteRoomTemplate,
   listProjects,
   setProjectCover,
   saveDesign,
@@ -157,6 +162,7 @@ const RoomInput = z.object({
   assignedTo: z.string().optional(),
 });
 const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
+const FromTemplateInput = z.object({ templateId: z.string().min(1).max(100), name: z.string().trim().max(200).optional() });
 /** A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…). */
 const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional() });
 const RenameRoomInput = z
@@ -870,6 +876,23 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ok: true });
   });
 
+  // Room templates: a room's sketch and flowmaps saved by the team, to start
+  // new rooms from in any of its projects. Saved into the saver's own team.
+  app.get("/templates", async (c) => c.json(await listRoomTemplates(db, c.var.session.team.id)));
+  app.patch("/templates/:id", async (c) => {
+    const { name } = await body(c, NameInput);
+    return c.json(await renameRoomTemplate(db, c.var.session.team.id, c.req.param("id"), name));
+  });
+  app.delete("/templates/:id", async (c) => {
+    const teamId = c.var.session.team.id;
+    const mine = (await listRoomTemplates(db, teamId)).find((t) => t.id === c.req.param("id"));
+    if (!mine) throw new NotFoundError("Template not found");
+    if (mine.createdById !== c.var.session.user.id && !isAdmin(c)) throw new ForbiddenError("Only whoever saved this template, or a team owner or admin, can delete it.");
+    const gone = await deleteRoomTemplate(db, teamId, mine.id);
+    await audit.team(teamId, c.var.session.user, "team.template_deleted", { kind: "template", id: mine.id, name: gone.name });
+    return c.json({ ok: true });
+  });
+
   // The signed-in person's dashboard: files they opened lately, and what they starred.
   app.get("/me/files", async (c) => c.json(await listMyFiles(db, c.var.session.user.id, c.var.session.team.id, await allowedIds(c))));
   // Dashboard search across the team's projects, surveys, flowmaps and what's drawn in them.
@@ -1081,6 +1104,23 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const row = await createRoom(db, { ...input, id: input.id ?? newId("rm"), projectId: c.req.param("id") });
     await audit.item(c.var.session.user, "sketch", row.id, "sketch.created");
     return c.json(row, 201);
+  });
+  app.post("/projects/:id/rooms/from-template", async (c) => {
+    const { templateId, name } = await body(c, FromTemplateInput);
+    const teamId = c.var.session.team.id;
+    const template = (await listRoomTemplates(db, teamId)).find((t) => t.id === templateId);
+    if (!template) throw new NotFoundError("Template not found");
+    const row = await createRoomFromTemplate(db, { templateId, teamId, projectId: c.req.param("id"), name, newId });
+    await audit.item(c.var.session.user, "sketch", row.id, "sketch.created", { fromTemplate: template.name });
+    return c.json(row, 201);
+  });
+  app.post("/rooms/:id/template", async (c) => {
+    const { name } = await body(c, NameInput);
+    const room = await getRoom(db, c.req.param("id"));
+    const teamId = c.var.session.team.id;
+    const t = await saveRoomAsTemplate(db, { id: newId("tpl"), teamId, roomId: room.id, name, userId: c.var.session.user.id });
+    await audit.team(teamId, c.var.session.user, "team.template_saved", { kind: "template", id: t.id, name: t.name }, { fromRoom: room.name });
+    return c.json(t, 201);
   });
   // Room survey (drawn on mobile)
   app.get("/rooms/:id", async (c) => {
