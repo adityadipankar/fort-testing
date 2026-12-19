@@ -44,8 +44,10 @@ export default function ProjectsScreen() {
       <FlatList
         data={list}
         keyExtractor={(p) => p.id}
+        numColumns={2}
+        columnWrapperStyle={{ gap: space[4] }}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void store.sync()} />}
-        contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[7], flexGrow: 1 }}
+        contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[7], flexGrow: 1, gap: space[4] }}
         ListEmptyComponent={
           !loaded ? undefined : filter === "shared" ? (
             <EmptyState icon="users" title="Nothing shared with you yet" text="Projects from other teams show up here when someone invites you by email or sends you a link to one." />
