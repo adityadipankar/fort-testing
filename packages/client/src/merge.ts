@@ -61,5 +61,6 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
     connections: mergeById(base.connections, local.connections, remote.connections),
     comments: mergeById(base.comments, local.comments, remote.comments),
     layout: mergeRecord(base.layout, local.layout, remote.layout),
+    products: mergeRecord(base.products, local.products, remote.products),
   });
 }

@@ -4,6 +4,8 @@ import {
   commentThreads,
   formatMoney,
   generateBom,
+  designLookup,
+  productLabel,
   productLookup,
   rackUsage,
   type Comment,
@@ -45,8 +47,10 @@ export default function OptionScreen() {
   const [focus, setFocus] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
 
-  const lookup = useMemo(() => productLookup(catalog), [catalog]);
   const design = local?.option.design;
+  // Products kept in the design first, then the retired catalog for older designs.
+  const designProducts = design?.products;
+  const lookup = useMemo(() => designLookup({ products: designProducts }, productLookup(catalog)), [designProducts, catalog]);
   const bom = useMemo(() => (design ? generateBom(design, lookup) : null), [design, lookup]);
   const plan = useMemo(() => (design ? sketchSvg(design, { width: 640, height: 420 }) : ""), [design]);
 
@@ -165,7 +169,7 @@ export default function OptionScreen() {
                         const half = (id?: string) => {
                           const o = id ? design.objects.find((x) => x.id === id) : undefined;
                           const hp = o?.productId ? lookup(o.productId) : undefined;
-                          return o ? `${o.ref}  ${hp ? hp.model : o.name}` : "Empty";
+                          return o ? `${o.ref}  ${hp ? hp.model || hp.name : o.name}` : "Empty";
                         };
                         return (
                           <View key={slot.u} style={[st.slot, (slot.left || slot.right) && st.slotUsed]}>
@@ -183,7 +187,7 @@ export default function OptionScreen() {
                         <View key={slot.u} style={[st.slot, obj && st.slotUsed, obj && { minHeight: 26 * h }]}>
                           <Text style={st.u}>{obj && h > 1 ? `${slot.u}–${slot.u - h + 1}` : slot.u}</Text>
                           <Text style={[st.slotText, !obj && { color: colors.textFaint }]} numberOfLines={1}>
-                            {obj ? `${obj.ref}  ${p ? `${p.brand} ${p.model}` : obj.name}` : "Empty"}
+                            {obj ? `${obj.ref}  ${p ? productLabel(p) : obj.name}` : "Empty"}
                           </Text>
                         </View>
                       );
@@ -223,7 +227,7 @@ export default function OptionScreen() {
                       <View key={l.key} style={st.bomRow}>
                         <View style={{ flex: 1 }}>
                           <Text style={st.bomName}>
-                            {l.brand} {l.model}
+                            {productLabel(l)}
                           </Text>
                           <Text style={st.connMeta}>
                             {l.quantity} {l.priceUnit === "meter" ? "m" : "×"} · {formatMoney(l.unitPrice)}
@@ -337,7 +341,7 @@ function ObjectCard({
         <View style={{ flex: 1 }} />
         {comments ? <Text style={st.badge}>{comments}</Text> : null}
       </View>
-      <Text style={[st.connMeta, !p && { color: colors.warning }]}>{p ? `${p.brand} ${p.model}` : "No product chosen yet"}</Text>
+      <Text style={[st.connMeta, !p && { color: colors.warning }]}>{p ? productLabel(p) : "No device chosen yet"}</Text>
       {obj.ports.length > 0 && (
         <View style={st.ports}>
           {obj.ports.map((port) => (

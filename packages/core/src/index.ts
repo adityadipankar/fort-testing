@@ -13,4 +13,5 @@ export * from "./clipboard";
 export * from "./comments";
 export * from "./survey";
 export * from "./sketchDiff";
+export * from "./itemTypes";
 export * from "./onboarding";

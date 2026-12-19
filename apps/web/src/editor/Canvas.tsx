@@ -1134,23 +1134,21 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
   if (product)
     return (
       <div className="card-product">
-        <Logo brand={product.brand} size="card" />
+        <Logo brand={product.brand || product.name} size="card" />
         <div className="grow">
-          <div className="model ellipsis">{product.sku}</div>
-          <div className="desc ellipsis">
-            {product.brand} · {product.name}
-          </div>
+          <div className="model ellipsis">{product.model || product.sku || product.name}</div>
+          <div className="desc ellipsis">{product.brand ? `${product.brand} · ${product.name}` : product.model || product.sku ? product.name : "Brand and model not set"}</div>
         </div>
       </div>
     );
   return (
     <div className="card-product spec">
       {c.readOnly ? (
-        <span className="faint">No product yet</span>
+        <span className="faint">No device details yet</span>
       ) : (
         <button className="add-product-cta" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(object.id, at(e)))}>
           <Icon name="plus" size="2xs" />
-          Product
+          Device
         </button>
       )}
     </div>
@@ -1317,15 +1315,15 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
       </div>
       {prod ? (
         <div className="model ellipsis">
-          {prod.brand} {prod.model}
+          {[prod.brand, prod.model].filter(Boolean).join(" ") || prod.name}
         </div>
       ) : c.readOnly ? (
-        <div className="model faint ellipsis">No product yet</div>
+        <div className="model faint ellipsis">No device details yet</div>
       ) : (
         <div className="product">
           <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
             <Icon name="plus" size="xs" />
-            Product
+            Device
           </button>
         </div>
       )}
@@ -1532,7 +1530,7 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
           </span>
           <span className="size">{rack.sizeU}U</span>
         </div>
-        <div className="rack-meta ellipsis">{product ? `${product.brand} ${product.model}` : "No rack product"}</div>
+        <div className="rack-meta ellipsis">{product ? [product.brand, product.model].filter(Boolean).join(" ") || product.name : "Rack type not set"}</div>
         <div className="rack-cap">
           <div className="labels">
             <span>{usage.usedU}U used</span>

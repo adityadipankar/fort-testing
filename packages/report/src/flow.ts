@@ -1,4 +1,4 @@
-import type { DeviceObject, Point, ProductLookup, Rack, RoomDesign } from "@signal/core";
+import { designLookup, productLabel, type DeviceObject, type Point, type ProductLookup, type Rack, type RoomDesign } from "@signal/core";
 import { fontFamily } from "@signal/tokens";
 import { esc } from "./svg";
 
@@ -72,7 +72,9 @@ export function flowSize(design: RoomDesign, lookup: ProductLookup, aspect?: num
   return { w, h };
 }
 
-function layoutFlow(design: RoomDesign, lookup: ProductLookup, aspect?: number) {
+function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number) {
+  // Products kept in the design first, then the caller's lookup (the retired catalog, for older designs).
+  const lookup = designLookup(design, fallback);
   const L = design.layout ?? {};
   const order = <T extends { id: string }>(list: T[], axis: "x" | "y") =>
     list
@@ -208,9 +210,10 @@ function layoutFlow(design: RoomDesign, lookup: ProductLookup, aspect?: number) 
  */
 export function flowSvg(
   design: RoomDesign,
-  lookup: ProductLookup,
+  fallback: ProductLookup,
   opts: { width?: number; height?: number; /** Width ÷ height of the box it goes in: wide maps wrap into rows to fill it. */ aspect?: number } = {},
 ): string {
+  const lookup = designLookup(design, fallback);
   const lay = layoutFlow(design, lookup, opts.aspect);
   const M = 40;
   const vw = lay.w + 2 * M;
@@ -234,7 +237,7 @@ export function flowSvg(
 
   const productLine = (o: DeviceObject) => {
     const p = o.productId ? lookup(o.productId) : undefined;
-    return p ? `${p.brand} ${p.model}` : "No product yet";
+    return p ? productLabel(p) : "No device yet";
   };
 
   // Areas and cards.
@@ -280,7 +283,7 @@ export function flowSvg(
       `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${RACK_HEAD - 4}" fill="${INK}" rx="3"/>`,
       text(b.x + 8, b.y + 12, clip(`${r.rack.name}`.toUpperCase(), 26), { size: 8.5, fill: PAPER, weight: 500 }),
       text(b.x + b.w - 8, b.y + 12, r.rack.ref, { size: 7, mono: true, fill: PAPER, anchor: "end" }),
-      text(b.x + 8, b.y + 22, clip(product ? `${product.brand} ${product.model} · ${r.rack.sizeU}U` : `${r.rack.sizeU}U rack`, 40), { size: 6.5, fill: SAND }),
+      text(b.x + 8, b.y + 22, clip(product ? `${productLabel(product)} · ${r.rack.sizeU}U` : `${r.rack.sizeU}U rack`, 40), { size: 6.5, fill: SAND }),
     );
     for (let u = 0; u < r.rack.sizeU; u++) {
       const y = b.y + RACK_HEAD + u * U_H;
@@ -323,7 +326,7 @@ export function flowSvg(
     cables.push(
       `<path d="${roundedPath(pts, RADIUS)}" fill="none" stroke="${INK}" stroke-width="${done ? 0.9 : 0.8}"${done ? "" : ` stroke-dasharray="3 2"`}/>`,
     );
-    const label = (c.cable.label ?? (c.cable.productId ? lookup(c.cable.productId)?.model : "") ?? "") + (c.cable.lengthM ? ` ${c.cable.lengthM}M` : "");
+    const label = (c.cable.label ?? (c.cable.productId ? lookup(c.cable.productId)?.model || lookup(c.cable.productId)?.name : "") ?? "") + (c.cable.lengthM ? ` ${c.cable.lengthM}M` : "");
     if (label) {
       const t = clip(label.toUpperCase(), 22);
       const w = t.length * 3.6 + 8;

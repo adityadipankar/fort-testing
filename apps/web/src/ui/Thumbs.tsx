@@ -52,7 +52,7 @@ function EmptyFrame({ label }: { label: string }) {
 
 const isBlank = (d: RoomDesign) => !d.areas.length && !d.objects.length && !d.sketch.shapes.length && !d.sketch.fixtures.length;
 
-/** The catalog, fetched once, so map cards can show their products. */
+/** The retired catalog, fetched once, so map cards of older designs can show their products. */
 let catalog: Promise<Map<string, Product>> | null = null;
 function useLookup() {
   const [map, setMap] = useState<Map<string, Product> | null>(null);
@@ -77,7 +77,8 @@ const none = new Set<string>();
 function MapSnapshot({ design }: { design: RoomDesign }) {
   const products = useLookup();
   const zoomRef = useRef<CanvasControls | null>(null);
-  const lookup = useCallback((id: string) => products?.get(id), [products]);
+  // The design's own products first; the retired catalog for older designs.
+  const lookup = useCallback((id: string) => design.products?.[id] ?? products?.get(id), [products, design.products]);
   if (!products) return null;
   return (
     <div className="thumb-map" inert aria-hidden>

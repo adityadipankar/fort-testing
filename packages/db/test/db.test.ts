@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SAMPLE_PRODUCTS, builtInCatalog, productLookup, sampleDesign, surveyOnly } from "@signal/core";
+import { SAMPLE_PRODUCTS, builtInCatalog, embedProducts, productLookup, sampleDesign, surveyOnly } from "@signal/core";
 import {
   ConflictError,
   InvalidTransitionError,
@@ -62,7 +62,9 @@ describe("db", () => {
 
   it("stores the design document and versions it", async () => {
     const opt = await getOption(h.db, "opt_cr402_a");
-    expect(opt.design).toEqual(sampleDesign());
+    // The sample carries its own products (there is no catalog to look them up in).
+    expect(opt.design).toEqual(embedProducts(sampleDesign(), productLookup(builtInCatalog())));
+    expect(Object.keys(opt.design.products).length).toBeGreaterThan(5);
     const design = { ...opt.design, areas: [...opt.design.areas, { id: "ar_new", name: "South Wall", kind: "wall" as const, notes: "" }] };
     const saved = await saveDesign(h.db, opt.id, opt.version, design);
     expect(saved.version).toBe(opt.version + 1);

@@ -2,7 +2,10 @@ import { ApiError, mergeDesigns, type Option, type ProjectTree, type Room } from
 import {
   OPTION_TRANSITIONS,
   RoomDesign,
+  CABLE_TYPES,
+  ITEM_TYPES,
   canTransition,
+  designLookup,
   productLookup,
   validateDesign,
   type OptionStatus,
@@ -47,7 +50,10 @@ export function useEditor(optionId: string) {
   const [option, setOption] = useState<Option | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const [tree, setTree] = useState<ProjectTree | null>(null);
-  const [catalog, setCatalog] = useState<Product[]>([]);
+  // The retired built-in catalog, only to resolve products older designs point at.
+  const [legacy, setLegacy] = useState<Product[]>([]);
+  // The team's own library of devices, racks and cables.
+  const [library, setLibrary] = useState<Product[]>([]);
   const [history, setHistory] = useState<History | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -71,12 +77,13 @@ export function useEditor(optionId: string) {
 
   const load = useCallback(async () => {
     try {
-      const [opt, products] = await Promise.all([api.option(optionId), api.products()]);
+      const [opt, products, lib] = await Promise.all([api.option(optionId), api.products().catch(() => []), api.library().catch(() => [])]);
       const design = RoomDesign.parse(opt.design);
       server.current = { version: opt.version, design };
       latest.current = design;
       setOption(opt);
-      setCatalog(products);
+      setLegacy(products);
+      setLibrary(lib);
       setHistory({ past: [], present: design, future: [] });
       setSaveState("saved");
       const r = await api.room(opt.roomId);
@@ -276,15 +283,51 @@ export function useEditor(optionId: string) {
     [option, optionId, save, flash],
   );
 
-  const lookup = useMemo(() => productLookup(catalog), [catalog]);
   const design = history?.present ?? null;
+  const designProducts = design?.products;
+  // Products in the design first, then the retired catalog for older designs.
+  const lookup = useMemo(() => designLookup({ products: designProducts }, productLookup(legacy)), [designProducts, legacy]);
+  // What can go on an object, rack or cable: what the design already uses, the team's
+  // library, then the built-in item types. One entry per id, the design's own copy first.
+  const catalog = useMemo(() => {
+    const seen = new Set<string>();
+    return [...Object.values(designProducts ?? {}), ...library, ...ITEM_TYPES, ...CABLE_TYPES].filter((p) => !seen.has(p.id) && seen.add(p.id));
+  }, [designProducts, library]);
   const issues = useMemo(() => (design ? validateDesign(design, lookup) : []), [design, lookup]);
+
+  /** Save a product (with its current details) to the team's library, or update the library's copy. */
+  const saveToLibrary = useCallback(
+    async (product: Product) => {
+      try {
+        const saved = await api.saveLibraryItem(product);
+        setLibrary((l) => [...l.filter((x) => x.id !== saved.id), saved]);
+        flash(`Saved ${[saved.brand, saved.model].filter(Boolean).join(" ") || saved.name} to your team library`);
+      } catch {
+        flash("Couldn't save to the library");
+      }
+    },
+    [flash],
+  );
+  const removeFromLibrary = useCallback(
+    async (id: string) => {
+      try {
+        await api.deleteLibraryItem(id);
+        setLibrary((l) => l.filter((x) => x.id !== id));
+      } catch {
+        flash("Couldn't remove it from the library");
+      }
+    },
+    [flash],
+  );
 
   return {
     option,
     room,
     tree,
     catalog,
+    library,
+    saveToLibrary,
+    removeFromLibrary,
     lookup,
     design,
     issues,
