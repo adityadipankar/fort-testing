@@ -134,6 +134,13 @@
       "when": 1797671864649,
       "tag": "0018_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797671865649,
+      "tag": "0019_invited_skip_onboarding",
+      "breakpoints": true
     }
   ]
 }
