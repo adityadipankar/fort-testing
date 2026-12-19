@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type {
   OptionStatus,
+  OnboardingAnswers,
   Product,
   ProductCategory,
   RoomDesign,
@@ -59,6 +60,10 @@ export const users = pgTable(
     googleId: text("google_id"),
     /** When the user proved they own the email (link in an email, or Google). Null until then. */
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    /** Answers to the questions asked once after sign-up (team size, organisation, what to explore first). */
+    onboarding: jsonb("onboarding").$type<OnboardingAnswers>(),
+    /** When they finished or skipped those questions. Null = ask on next visit to RiggStudio. */
+    onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_google_id_idx").on(t.googleId)],

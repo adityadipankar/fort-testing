@@ -1,6 +1,6 @@
 {
-  "id": "83cee08e-cf6b-4399-9840-6089a390d3a0",
-  "prevId": "91c0db75-b4b4-4561-92b8-b9306564ef17",
+  "id": "09bfc69d-08d0-4587-98d0-741181029b70",
+  "prevId": "02393681-a12d-4f38-af98-f57544903da1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1501,6 +1501,18 @@
         },
         "email_verified_at": {
           "name": "email_verified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "onboarding": {
+          "name": "onboarding",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "onboarded_at": {
+          "name": "onboarded_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
