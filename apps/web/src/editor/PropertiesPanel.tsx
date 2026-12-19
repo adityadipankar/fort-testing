@@ -30,8 +30,9 @@ import {
   type Product,
   type Rack,
   type RoomDesign,
+  designLoads,
 } from "@signal/core";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ThreadView, initials, timeAgo, useThreads, type CommentActions } from "./Comments";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
@@ -40,6 +41,7 @@ import { ConnectionGlyph } from "../ui/Glyph";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
+import { LoadRows } from "./Loads";
 import type { Anchor } from "../ui/Popover";
 import type { Selection } from "./Canvas";
 
@@ -286,6 +288,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             design={design}
             readOnly={readOnly}
             rackUnits={o.placement.kind === "rack"}
+            loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
             inLibrary={p.library.some((x) => x.id === product.id)}
             onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
@@ -473,6 +476,7 @@ function RackProps(p: Props & { rack: Rack }) {
   const product = rack.productId ? lookup(rack.productId) : undefined;
   const set = (patch: Partial<Rack>) => apply(updateRack(design, rack.id, patch));
   const count = design.objects.filter((o) => o.placement.kind === "rack" && o.placement.rackId === rack.id).length;
+  const loads = useMemo(() => designLoads(design, lookup).racks.find((r) => r.rackId === rack.id), [design, lookup, rack.id]);
   return (
     <aside className="panel right">
       <div className="section">
@@ -507,6 +511,7 @@ function RackProps(p: Props & { rack: Rack }) {
             product={product}
             design={design}
             readOnly={readOnly}
+            loads="rack"
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
             inLibrary={p.library.some((x) => x.id === product.id)}
             onSaveToLibrary={() => p.saveToLibrary(product)}
@@ -528,6 +533,7 @@ function RackProps(p: Props & { rack: Rack }) {
           <TextField value={rack.location} disabled={readOnly} placeholder="e.g. AV closet" onCommit={(v) => set({ location: v })} />
         </Field>
       </div>
+      {loads && <LoadRows totals={loads} title="Totals" />}
       {!readOnly && (
         <div className="section">
           <button className="btn danger ghost" onClick={() => (apply(removeRack(design, rack.id)), p.select(null))}>

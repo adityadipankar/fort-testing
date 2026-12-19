@@ -8,6 +8,9 @@ import {
   productLabel,
   productLookup,
   rackUsage,
+  designLoads,
+  formatLoad,
+  type LoadTotals,
   type Comment,
   type DeviceObject,
   type RoomDesign,
@@ -56,6 +59,7 @@ export default function OptionScreen() {
   const designProducts = design?.products;
   const lookup = useMemo(() => designLookup({ products: designProducts }, productLookup(catalog)), [designProducts, catalog]);
   const bom = useMemo(() => (design ? generateBom(design, lookup) : null), [design, lookup]);
+  const loads = useMemo(() => (design ? designLoads(design, lookup) : null), [design, lookup]);
   const plan = useMemo(() => (design ? sketchSvg(design, PLAN_VIEWPORT) : ""), [design]);
 
   if (!local || !design || !bom) {
@@ -160,11 +164,13 @@ export default function OptionScreen() {
             })}
             {design.racks.map((rack) => {
               const usage = rackUsage(design, rack.id, lookup);
+              const l = loads?.racks.find((r) => r.rackId === rack.id);
               return (
                 <View key={rack.id} style={{ marginTop: space[5] }}>
                   <Text style={st.section}>
                     {rack.ref} {rack.name} · {usage.usedU}/{rack.sizeU}U used
                   </Text>
+                  {l ? <Text style={st.muted}>{loadLine(l)}</Text> : null}
                   <View style={st.card}>
                     {usage.slots.map((slot, i) => {
                       const obj = slot.objectId ? design.objects.find((o) => o.id === slot.objectId) : undefined;
@@ -204,6 +210,15 @@ export default function OptionScreen() {
                 </View>
               );
             })}
+            {loads && loads.room.devices > 0 ? (
+              <View style={{ marginTop: space[5] }}>
+                <Text style={st.section}>Room totals</Text>
+                <Text style={st.muted}>
+                  {loads.room.totalU ? `${loads.room.usedU}/${loads.room.totalU}U racked · ` : ""}
+                  {loadLine(loads.room)}
+                </Text>
+              </View>
+            ) : null}
             <Text style={[st.section, { marginTop: space[5] }]}>Cable runs</Text>
             <View style={st.card}>
               {design.connections.length === 0 ? <Text style={st.muted}>No connections yet.</Text> : null}
@@ -323,6 +338,12 @@ export default function OptionScreen() {
       </View>
     </View>
   );
+}
+
+/** "450 W · 1,535 BTU/h · 26.5 kg · PoE 39/30 W" for a rack or the room. */
+function loadLine(t: LoadTotals): string {
+  const poe = t.poeBudgetW || t.poeDrawW ? ` · PoE ${Math.round(t.poeDrawW)}/${Math.round(t.poeBudgetW)} W` : "";
+  return `${formatLoad(t.powerW, "W")} · ${formatLoad(t.heatBtuH, "BTU/h")} · ${formatLoad(t.weightKg, "kg")}${poe}`;
 }
 
 function ObjectCard({

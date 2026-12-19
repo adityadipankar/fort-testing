@@ -16,6 +16,8 @@ import {
   formatMoney,
   getObjectType,
   generateBom,
+  designLoads,
+  formatLoad,
   bomByProduct,
   bomToCsv,
   copySelection,
@@ -49,6 +51,7 @@ import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
 import { productTitle } from "../editor/ProductFields";
+import { LoadRows, missingText, poeText } from "../editor/Loads";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
 import { CablesView } from "./CablesView";
@@ -908,7 +911,9 @@ function StatusActions({ editor: ed }: { editor: Editor }) {
 function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
   const bom = useMemo(() => generateBom(design, ed.lookup), [design, ed.lookup]);
   const ports = design.objects.reduce((n, o) => n + o.ports.length, 0);
+  const loads = useMemo(() => designLoads(design, ed.lookup), [design, ed.lookup]);
   return (
+    <>
     <div className="section">
       <h3>Overview</h3>
       <div className="kv">
@@ -935,6 +940,8 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
         Drag from a port dot to another port to connect them. Select a card, cable or rack to edit it. Press <kbd>?</kbd> for keyboard shortcuts.
       </p>
     </div>
+      <LoadRows totals={loads.room} title="Room totals" />
+    </>
   );
 }
 
@@ -1347,6 +1354,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           )}
         </tbody>
       </table>
+      <LoadsTable design={design} lookup={ed.lookup} />
       <div className="bom-foot">
         <span className="muted text-caption">
           {count} units · {bom.lines.length} lines
@@ -1359,6 +1367,54 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         <StatusActions editor={ed} />
       </div>
     </div>
+  );
+}
+
+/** Rack space, power, heat, weight and PoE per rack, with the whole room underneath. */
+function LoadsTable({ design, lookup }: { design: RoomDesign; lookup: Editor["lookup"] }) {
+  const { racks, room } = useMemo(() => designLoads(design, lookup), [design, lookup]);
+  if (!room.devices && !racks.length) return null;
+  const missing = missingText(room);
+  const row = (t: typeof room) => (
+    <>
+      <td className="num mono">{t.totalU ? `${t.usedU}U of ${t.totalU}U` : "–"}</td>
+      <td className="num mono">{formatLoad(t.powerW, "W")}</td>
+      <td className="num mono">{formatLoad(t.heatBtuH, "BTU/h")}</td>
+      <td className="num mono">{formatLoad(t.weightKg, "kg")}</td>
+      <td className={`num mono ${t.poeDrawW > t.poeBudgetW ? "over" : ""}`}>{poeText(t) ?? "–"}</td>
+    </>
+  );
+  return (
+    <section className="bom-loads">
+      <h2 className="text-h4">Rack space and power</h2>
+      <table>
+        <thead>
+          <tr>
+            <th className="product">Rack</th>
+            <th className="num">Space</th>
+            <th className="num">Power</th>
+            <th className="num">Heat</th>
+            <th className="num">Weight</th>
+            <th className="num">PoE draw</th>
+          </tr>
+        </thead>
+        <tbody>
+          {racks.map((r) => (
+            <tr key={r.rackId}>
+              <td>
+                <span className="mono muted">{r.ref}</span> {r.name}
+              </td>
+              {row(r)}
+            </tr>
+          ))}
+          <tr className="total">
+            <td>Whole room</td>
+            {row(room)}
+          </tr>
+        </tbody>
+      </table>
+      {missing && <p className="hint mt-sm">{missing}</p>}
+    </section>
   );
 }
 

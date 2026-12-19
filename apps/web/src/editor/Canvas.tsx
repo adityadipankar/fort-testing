@@ -6,6 +6,9 @@ import {
   freeRuns,
   rackSpanFree,
   rackUsage,
+  designLoads,
+  formatLoad,
+  type RackLoad,
   commentThreads,
   isPin,
   type Comment,
@@ -823,7 +826,8 @@ export function Canvas(p: Props) {
 
   const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
   const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
-  const cardProps = { design, lookup, connected, selection, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop, wire: wireProps };
+  const loads = useMemo(() => designLoads(design, lookup).racks, [design, lookup]);
+  const cardProps = { loads, design, lookup, connected, selection, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions: p as CanvasActions, issueIds: p.issueIds, commentCount, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -1041,6 +1045,8 @@ interface CardProps {
   /** The rack device being dragged and how far (unscaled px). */
   rackDrag?: { id: string; dy: number } | null;
   rackDrop?: RackDrop | null;
+  /** Power, heat, weight and PoE per rack. */
+  loads?: RackLoad[];
 }
 
 interface WireProps {
@@ -1419,6 +1425,7 @@ function SplitUnits({ rack, slots, c }: { rack: Rack; slots: RackSlot[]; c: Card
 
 function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: number } & CardProps) {
   const usage = rackUsage(c.design, rack.id, c.lookup);
+  const loads = c.loads?.find((r) => r.rackId === rack.id);
   const runs = freeRuns(c.design, rack.id, c.lookup);
   const product = rack.productId ? c.lookup(rack.productId) : undefined;
   const sel = c.selection?.kind === "rack" && c.selection.id === rack.id;
@@ -1542,6 +1549,18 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
             ))}
           </div>
         </div>
+        {loads && (loads.powerW > 0 || loads.weightKg > 0 || loads.poeBudgetW > 0 || loads.poeDrawW > 0) && (
+          <div className="rack-loads" title="Power, heat, weight and PoE of this rack's devices">
+            <span>{formatLoad(loads.powerW, "W")}</span>
+            <span>{formatLoad(loads.heatBtuH, "BTU/h")}</span>
+            <span>{formatLoad(loads.weightKg, "kg")}</span>
+            {(loads.poeBudgetW > 0 || loads.poeDrawW > 0) && (
+              <span className={loads.poeDrawW > loads.poeBudgetW ? "over" : ""}>
+                PoE {Math.round(loads.poeDrawW)}/{Math.round(loads.poeBudgetW)} W
+              </span>
+            )}
+          </div>
+        )}
       </div>
       <div className="rack-body">
         <div className="rack-slots">

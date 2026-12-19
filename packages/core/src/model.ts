@@ -141,8 +141,14 @@ export const Product = z.object({
   /** For cables: the signal the cable carries. */
   cableSignal: SignalType.optional(),
   priceBasis: PriceBasis.optional(),
-  /** Maximum power draw in watts, where the manufacturer states it. */
+  /** Maximum power draw from the mains in watts, where the manufacturer states it. */
   powerW: z.number().positive().optional(),
+  /** For devices powered over Ethernet: the most they draw from the switch, in watts. */
+  poeDrawW: z.number().positive().optional(),
+  /** For PoE switches and injectors: the total PoE power they can supply, in watts. */
+  poeBudgetW: z.number().positive().optional(),
+  /** Shipping weight of one unit in kilograms. */
+  weightKg: z.number().positive().optional(),
   source: ProductSource.optional(),
 });
 export type Product = z.infer<typeof Product>;
