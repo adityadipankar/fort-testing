@@ -4,8 +4,9 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet } from "react-native";
 import Svg, { ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import { motion, opacity } from "../theme";
+import { motion, opacity, space } from "../theme";
 import { MARK_PATH } from "./Brand";
+import { SURVEY_WORDMARK } from "./wordmark";
 
 // Keep the native splash (the mark's lines on the brand green, app.json) up
 // until the in-app splash below has drawn the same lines in the same place.
@@ -21,9 +22,15 @@ const MIN_SHOW_MS = motion.spin + motion.slow;
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
+/** The wordmark under the mark: a little wider than the mark, one mark-gap below it. */
+const [WX, WY, WW, WH] = SURVEY_WORDMARK.viewBox.split(" ").map(Number);
+const WORD_W = MARK * 1.4;
+const WORD_H = (WORD_W * WH) / WW;
+const WORD_GAP = space[7];
+
 /**
- * The launch screen: the Rigg mark centred on its own green, a soft shine
- * sweeps across it once, then it fades into the first screen (the Sketches
+ * The launch screen: the Rigg mark centred on its own green with the Rigg
+ * Survey wordmark fading in below it, a soft shine sweeps across both once, then it fades into the first screen (the Sketches
  * tab when signed in, otherwise Sign in). No shine with Reduce Motion on.
  */
 export function Splash({ ready }: { ready: boolean }) {
@@ -33,6 +40,10 @@ export function Splash({ ready }: { ready: boolean }) {
   // The shine band's left edge, in the mark's 24-unit box: from off the left to off the right.
   const [shine] = useState(() => new Animated.Value(-10));
   const native = Platform.OS !== "web";
+  // The native launch screen shows the mark alone, so the wordmark fades in under it.
+  const [word] = useState(() => new Animated.Value(0));
+  // The same sweep carried on across the wordmark, in its own units.
+  const wordShine = shine.interpolate({ inputRange: [-10, 30], outputRange: [WX - WW * 0.4, WX + WW + WW * 0.1] });
 
   useEffect(() => {
     if (!ready) return;
@@ -46,6 +57,7 @@ export function Splash({ ready }: { ready: boolean }) {
 
   const start = () => {
     void SplashScreen.hideAsync().catch(() => {});
+    Animated.timing(word, { toValue: 1, duration: motion.normal, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
     void AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => false)
       .then((reduce) => {
@@ -81,10 +93,34 @@ export function Splash({ ready }: { ready: boolean }) {
           <AnimatedRect x={shine} y={0} width={8} height={24} fill="url(#shine)" />
         </G>
       </Svg>
+      <Animated.View style={[st.word, { opacity: word }]}>
+        <Svg width={WORD_W} height={WORD_H} viewBox={SURVEY_WORDMARK.viewBox} accessibilityLabel="Rigg Survey">
+          <Defs>
+            <ClipPath id="word">
+              {SURVEY_WORDMARK.paths.map((d) => (
+                <Path key={d} d={d} />
+              ))}
+            </ClipPath>
+            <LinearGradient id="wordShine" x1="0" y1="0" x2="1" y2="0.4">
+              <Stop offset="0" stopColor={LOGO["logo-lines"]} stopOpacity={0} />
+              <Stop offset="0.5" stopColor={LOGO["logo-lines"]} stopOpacity={1} />
+              <Stop offset="1" stopColor={LOGO["logo-lines"]} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          {SURVEY_WORDMARK.paths.map((d) => (
+            <Path key={d} d={d} fill={LOGO["logo-lines"]} fillOpacity={opacity.soft} />
+          ))}
+          <G clipPath="url(#word)">
+            <AnimatedRect x={wordShine} y={WY} width={WW * 0.3} height={WH} fill="url(#wordShine)" />
+          </G>
+        </Svg>
+      </Animated.View>
     </Animated.View>
   );
 }
 
 const st = StyleSheet.create({
   root: { backgroundColor: LOGO["logo-tile"], alignItems: "center", justifyContent: "center", zIndex: 100 },
+  // Below the centred mark, without moving it from where the native launch screen drew it.
+  word: { position: "absolute", top: "50%", marginTop: MARK / 2 + WORD_GAP },
 });
