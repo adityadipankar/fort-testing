@@ -299,7 +299,7 @@ export function TeamIntegrations() {
     <>
       <p className="muted text-caption integrations-intro">
         Connect Rigg to your ERP, CRM or project tools.{" "}
-        <a href={DEVELOPER_DOCS_URL} target="_blank" rel="noreferrer">
+        <a className="link-btn" href={DEVELOPER_DOCS_URL} target="_blank" rel="noreferrer">
           Read the API and webhook docs
         </a>
         .
