@@ -3,6 +3,7 @@ import {
   formatMoney,
   getObjectType,
   type DeviceObject,
+  designLookup,
   type ProductLookup,
   type RoomDesign,
 } from "@signal/core";
@@ -40,7 +41,7 @@ export interface SurveyReportInput {
 }
 
 /** Rewrite mm and pt lengths to px for renderers where 1px is one PDF point. */
-function toPoints(css: string): string {
+export function toPoints(css: string): string {
   return css.replace(/(-?\d*\.?\d+)(mm|pt)\b/g, (_, n: string, u: string) => {
     const px = u === "mm" ? (Number(n) * 72) / 25.4 : Number(n);
     return `${Number(px.toFixed(2))}px`;
@@ -54,7 +55,7 @@ export const REPORT_PAGE = { widthMm: 297, heightMm: 210, widthPt: 842, heightPt
 
 // Editorial look (Aditya's reference deck, 2026-12-18): warm off-white paper,
 // deep navy ink, grey body copy, hairline rules, large uppercase headings.
-const FONT_FACE = `@font-face { font-family: "Report Sans"; src: url(data:font/woff2;base64,${REPORT_FONT_WOFF2}) format("woff2"); font-weight: 300 800; font-style: normal; }`;
+export const FONT_FACE = `@font-face { font-family: "Report Sans"; src: url(data:font/woff2;base64,${REPORT_FONT_WOFF2}) format("woff2"); font-weight: 300 800; font-style: normal; }`;
 
 const CSS = `
 @page { size: 297mm 210mm; margin: 0; }
@@ -150,7 +151,7 @@ tr.total td { border-top: .75pt solid #061c29; border-bottom: none; color: #061c
 .sign .lines span { border-top: .75pt solid #061c29; padding-top: 1.5mm; }
 `;
 
-function formatDate(iso: string | undefined, locale: string): { date: string; time: string; year: string } {
+export function formatDate(iso: string | undefined, locale: string): { date: string; time: string; year: string } {
   if (!iso) return { date: "—", time: "", year: String(new Date().getFullYear()) };
   const d = new Date(iso);
   return {
@@ -177,7 +178,7 @@ interface Page {
  * Split rows into pages by estimated height (mm). The first page has less room
  * because it carries the section heading.
  */
-function paginate<T>(rows: T[], height: (r: T) => number, first: number, rest: number): T[][] {
+export function paginate<T>(rows: T[], height: (r: T) => number, first: number, rest: number): T[][] {
   const out: T[][] = [];
   let cur: T[] = [];
   let used = 0;
@@ -203,7 +204,7 @@ function paginate<T>(rows: T[], height: (r: T) => number, first: number, rest: n
  * equipment schedule, signal flow and BOM (when an option is given), notes and sign-off.
  */
 export function surveyReportHtml(input: SurveyReportInput): string {
-  const { project, room, survey, option, lookup } = input;
+  const { project, room, survey, option } = input;
   const locale = input.locale ?? "en-US";
   const company = input.companyName ?? "RiggStudio";
   const photos = input.photos ?? {};
@@ -212,13 +213,15 @@ export function surveyReportHtml(input: SurveyReportInput): string {
   const brand = (project.name || company).toUpperCase();
 
   const design = option?.design ?? survey;
+  // Products kept in the design first, then the caller's lookup (the retired catalog, for older designs).
+  const lookup = designLookup(design, input.lookup);
   const objectsIn = (areaId: string) =>
     design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === areaId);
   const connCount = (objectId: string) =>
     design.connections.filter((c) => c.from.objectId === objectId || c.to.objectId === objectId).length;
   const productLine = (productId?: string) => {
     const p = productId ? lookup(productId) : undefined;
-    return p ? `${p.brand} ${p.model}` : "";
+    return p ? [p.brand, p.model].filter(Boolean).join(" ") || p.name : "";
   };
   const photoOf = (o: DeviceObject): string | undefined => {
     for (const m of o.media) if (m.kind === "photo" && photos[m.id]) return photos[m.id];
@@ -401,7 +404,7 @@ export function surveyReportHtml(input: SurveyReportInput): string {
         const from = byId.get(c.from.objectId);
         const to = byId.get(c.to.objectId);
         const signal = from?.ports.find((p) => p.id === c.from.portId)?.signal ?? "";
-        const cable = c.cable.label ?? (c.cable.productId ? lookup(c.cable.productId)?.model : "") ?? "";
+        const cable = c.cable.label ?? (c.cable.productId ? lookup(c.cable.productId)?.model || lookup(c.cable.productId)?.name : "") ?? "";
         return `<tr><td>${pad2(n)}</td><td class="ink">${esc(`${from?.ref ?? "?"} · ${portName(c.from.objectId, c.from.portId)}`)}</td><td class="arrow">→</td><td class="ink">${esc(
           `${to?.ref ?? "?"} · ${portName(c.to.objectId, c.to.portId)}`,
         )}</td><td>${esc(cable || "—")}</td><td class="num">${c.cable.lengthM ? `${c.cable.lengthM} m` : "—"}</td><td class="num">${esc(signal.toUpperCase())}</td></tr>`;

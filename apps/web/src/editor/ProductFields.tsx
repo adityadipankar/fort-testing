@@ -1,0 +1,121 @@
+import { formatMoney, productUseCount, type Product, type RoomDesign } from "@signal/core";
+import { Icon } from "../ui/Icon";
+import { Field, TextField } from "./PropertiesPanel";
+
+/**
+ * The editable details of a product used in a design: what it is, brand,
+ * model, part number and price (Rigg has no catalog; the team types these in
+ * or starts from an item type or its library). Edits go to the design's copy
+ * of the product, so every item that uses it changes together.
+ */
+export function ProductFields({
+  product,
+  design,
+  readOnly,
+  onChange,
+  inLibrary,
+  onSaveToLibrary,
+  onDetach,
+  rackUnits,
+  priceUnit,
+}: {
+  product: Product;
+  design: RoomDesign;
+  readOnly: boolean;
+  onChange: (patch: Partial<Omit<Product, "id">>) => void;
+  /** The team library already has this product (saving updates it). */
+  inLibrary: boolean;
+  onSaveToLibrary?: () => void;
+  /** Give the selected item its own copy (shown when others share the product). */
+  onDetach?: () => void;
+  /** Show the rack-units field (rack-mounted devices). */
+  rackUnits?: boolean;
+  /** Show "each / per metre" (cables). */
+  priceUnit?: boolean;
+}) {
+  const uses = productUseCount(design, product.id);
+  const price = product.unitPrice.amount ? String(product.unitPrice.amount / 100) : "";
+  return (
+    <>
+      <Field label="Item">
+        <TextField value={product.name} disabled={readOnly} placeholder="What it is" onCommit={(v) => v.trim() && onChange({ name: v.trim() })} />
+      </Field>
+      <Field label="Brand">
+        <TextField value={product.brand} disabled={readOnly} placeholder="Any brand" onCommit={(v) => onChange({ brand: v.trim() })} />
+      </Field>
+      <Field label="Model">
+        <TextField value={product.model} mono disabled={readOnly} placeholder="Model" onCommit={(v) => onChange({ model: v.trim() })} />
+      </Field>
+      <Field label="Part no.">
+        <TextField value={product.sku} mono disabled={readOnly} placeholder="SKU / order code" onCommit={(v) => onChange({ sku: v.trim() })} />
+      </Field>
+      <Field label={priceUnit && product.priceUnit === "meter" ? "Price per m" : "Unit price"}>
+        <div className="row">
+          <TextField
+            value={price}
+            type="number"
+            mono
+            disabled={readOnly}
+            placeholder="0.00"
+            onCommit={(v) => {
+              const n = Number(v);
+              if (v === "" || (Number.isFinite(n) && n >= 0)) onChange({ unitPrice: { ...product.unitPrice, amount: Math.round((Number(v) || 0) * 100) } });
+            }}
+          />
+          <span className="muted mono nowrap">{product.unitPrice.currency}</span>
+        </div>
+      </Field>
+      {priceUnit && (
+        <Field label="Sold">
+          <div className="seg" role="group" aria-label="How it is sold">
+            {(["meter", "each"] as const).map((u) => (
+              <button key={u} className={product.priceUnit === u ? "on" : ""} aria-pressed={product.priceUnit === u} disabled={readOnly} onClick={() => onChange({ priceUnit: u })}>
+                {u === "meter" ? "By the metre" : "Each"}
+              </button>
+            ))}
+          </div>
+        </Field>
+      )}
+      {rackUnits && (
+        <Field label="Rack units">
+          <TextField
+            value={product.rackUnits ? String(product.rackUnits) : ""}
+            type="number"
+            mono
+            placeholder="1"
+            disabled={readOnly}
+            onCommit={(v) => {
+              const n = Math.round(Number(v));
+              onChange({ rackUnits: v === "" ? undefined : n >= 1 && n <= 20 ? n : product.rackUnits });
+            }}
+          />
+        </Field>
+      )}
+      {uses > 1 && (
+        <div className="product-shared muted text-caption">
+          Used by {uses} items in this flowmap. Changes apply to all of them.
+          {!readOnly && onDetach && (
+            <button className="link-btn" onClick={onDetach}>
+              Make this one separate
+            </button>
+          )}
+        </div>
+      )}
+      {!readOnly && onSaveToLibrary && (
+        <button className="btn ghost" onClick={onSaveToLibrary} title="Reuse it in this team's other designs">
+          <Icon name="plus" size="xs" /> {inLibrary ? "Update in team library" : "Save to team library"}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** "Brand Model", or the item name while brand and model are blank. */
+export function productTitle(p: Product): string {
+  return [p.brand, p.model].filter(Boolean).join(" ") || p.name;
+}
+
+/** Price for display, or "No price" while it is zero. */
+export function productPrice(p: Product): string {
+  return p.unitPrice.amount ? formatMoney(p.unitPrice).replace(/\.00$/, "") + (p.priceUnit === "meter" ? "/m" : "") : "No price";
+}

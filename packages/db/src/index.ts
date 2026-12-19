@@ -8,3 +8,5 @@ export * from "./search";
 export * from "./trash";
 export * from "./sharing";
 export * from "./billing";
+export * from "./library";
+export * from "./onboarding";

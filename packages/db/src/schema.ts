@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type {
   OptionStatus,
+  OnboardingAnswers,
   Product,
   ProductCategory,
   RoomDesign,
@@ -59,6 +60,10 @@ export const users = pgTable(
     googleId: text("google_id"),
     /** When the user proved they own the email (link in an email, or Google). Null until then. */
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    /** Answers to the questions asked once after sign-up (team size, organisation, what to explore first). */
+    onboarding: jsonb("onboarding").$type<OnboardingAnswers>(),
+    /** When they finished or skipped those questions. Null = ask on next visit to RiggStudio. */
+    onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_google_id_idx").on(t.googleId)],
@@ -382,4 +387,27 @@ export const userItems = pgTable(
     starredAt: timestamp("starred_at", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.userId, t.kind, t.itemId] })],
+);
+
+// ------------------------------------------------------------- team library
+
+/**
+ * A team's private library of devices, racks and cables: products the team
+ * typed in once and reuses in later designs. Picking one copies it into the
+ * design, so editing or deleting a library item never changes a design.
+ * The full product (ports, price…) lives in `data`.
+ */
+export const libraryItems = pgTable(
+  "library_items",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    category: text("category").$type<ProductCategory>().notNull(),
+    data: jsonb("data").$type<Product>().notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("library_items_team_idx").on(t.teamId)],
 );

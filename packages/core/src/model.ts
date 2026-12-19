@@ -115,15 +115,23 @@ export const ProductSource = z.object({
 });
 export type ProductSource = z.infer<typeof ProductSource>;
 
+/**
+ * A device, rack or cable as used in a design: what it is, what it costs and
+ * the ports a typical unit has. Rigg has no global catalog: products live in
+ * the design itself (`RoomDesign.products`), typed in by the team, started
+ * from a built-in item type, or copied from the team's own library. Brand,
+ * model and part number may be blank while a design is still generic.
+ */
 export const Product = z.object({
   id: Id,
-  sku: z.string().min(1),
-  brand: z.string().min(1),
-  model: z.string().min(1),
+  sku: z.string().default(""),
+  brand: z.string().default(""),
+  model: z.string().default(""),
   name: z.string().min(1), // "65\" flat panel"
   category: ProductCategory,
   description: z.string().optional(),
-  unitPrice: Money,
+  /** Zero while nobody has entered a price yet. */
+  unitPrice: Money.default({ amount: 0, currency: "USD" }),
   priceUnit: PriceUnit.default("each"),
   ports: z.array(PortSpec).default([]),
   /** Height in rack units, for rack-mountable devices. */
@@ -244,7 +252,7 @@ export const DeviceObject = z.object({
   heightAffMm: z.number().nonnegative().optional(),
   notes: z.string().default(""),
   media: z.array(MediaRef).default([]),
-  /** Catalog product chosen by engineering. Empty while still a survey object. */
+  /** The product in `design.products` engineering chose. Empty while still a survey object. */
   productId: Id.optional(),
   bomQuantity: z.number().int().positive().default(1),
   ports: z.array(Port).default([]),
@@ -355,6 +363,13 @@ export const RoomDesign = z.object({
    * width and height once resized. Missing entries get an automatic layout.
    */
   layout: z.record(z.string(), LayoutBox).default({}),
+  /**
+   * The products this design uses, by id: objects, racks and cables point here
+   * with `productId`. Editing one changes every object that uses it. Older
+   * designs point at products of the retired built-in catalog instead; those
+   * resolve through a fallback lookup until they are edited.
+   */
+  products: z.record(z.string(), Product).default({}),
 });
 export type RoomDesign = z.infer<typeof RoomDesign>;
 export type RoomDesignInput = z.input<typeof RoomDesign>;

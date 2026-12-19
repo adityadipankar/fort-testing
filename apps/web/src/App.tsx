@@ -5,6 +5,7 @@ import { GalleryPage } from "./pages/GalleryPage";
 import { DeleteAccountPage, PrivacyPage, TermsPage } from "./pages/LegalPage";
 import { OptionPage } from "./pages/OptionPage";
 import { HomePage } from "./pages/HomePage";
+import { OnboardingPage } from "./pages/OnboardingPage";
 import { SurveyPage } from "./pages/SurveyPage";
 import { ForgotPage, ResetPage, VerifyBanner, VerifyPage } from "./pages/RecoverPages";
 import { JoinPage, TeamPage } from "./pages/TeamPage";
@@ -13,6 +14,7 @@ import { match, useLocation } from "./router";
 import { setSession, useSession } from "./session";
 import { ToastHost } from "./ui/Toast";
 import { ShareHost } from "./ui/ShareDialog";
+import { ProposalHost } from "./ui/ProposalDialog";
 
 export function App() {
   const { path } = useLocation();
@@ -32,12 +34,16 @@ export function App() {
   if (path === "/verify") return <VerifyPage />;
   if (session === undefined) return <div className="empty">Loading…</div>;
   if (session === null) return <AuthPage />;
+  // New accounts answer a few questions first (once; "Skip for now" counts).
+  // Not on /join: accepting a teammate's invite skips the questions.
+  if (session.user.onboarded === false && path !== "/join") return <OnboardingPage />;
   // Keyed by team so switching teams reloads every page's data.
   return (
     <>
       <VerifyBanner />
       <Routes key={session.team.id} path={path} />
       <ShareHost />
+      <ProposalHost />
       <ToastHost />
     </>
   );

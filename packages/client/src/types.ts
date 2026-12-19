@@ -220,7 +220,9 @@ export interface ProjectTree extends Project {
 export type TeamRole = "owner" | "admin" | "member";
 
 export interface Session {
-  user: { id: string; email: string; name: string; /** False until they open the link in the sign-up email (or sign in with Google). */ emailVerified?: boolean };
+  user: { id: string; email: string; name: string; /** False until they open the link in the sign-up email (or sign in with Google). */ emailVerified?: boolean;
+    /** False until they answer (or skip) the questions shown after sign-up. Older servers leave it out. */
+    onboarded?: boolean };
   team: { id: string; name: string };
   role: TeamRole;
   teams: { id: string; name: string; role: TeamRole }[];
