@@ -24,6 +24,16 @@ export function filesIn(dir: string, keep: (f: string) => boolean): string[] {
 export const rel = (f: string) => relative(ROOT, f);
 const lineOf = (src: string, index: number) => src.slice(0, index).split("\n").length;
 
+/**
+ * A line is exempt when it, or the line above it, says `ramp-exempt: <reason>`
+ * (for example third-party brand colours, or an SVG drawing viewport).
+ */
+const EXEMPT = "ramp-exempt:";
+const exempt = (src: string, line: number) => {
+  const lines = src.split("\n");
+  return [lines[line - 1], lines[line - 2]].some((l) => l?.includes(EXEMPT));
+};
+
 export const RAW_COLOUR = /(?<![&\w])#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch|lab|lch)\(/;
 
 /** Hairlines: borders, outlines, strokes and 1-3px nudges may stay literal. */
@@ -80,7 +90,7 @@ export function lintColours(file: string, source: string): string[] {
   return source
     .split("\n")
     .map((line, i) => ({ line, i }))
-    .filter(({ line }) => RAW_COLOUR.test(line.replace(/\/\/.*$/, "")))
+    .filter(({ line, i }) => RAW_COLOUR.test(line.replace(/\/\/.*$/, "")) && !exempt(source, i + 1))
     .map(({ line, i }) => `${rel(file)}:${i + 1} ${line.trim()} (raw colour)`);
 }
 
@@ -97,7 +107,7 @@ const ramp = {
 };
 
 const RN_KEYS: [RegExp, keyof typeof ramp | "token-only", string][] = [
-  [/^(padding|margin)(Top|Bottom|Left|Right|Horizontal|Vertical|Start|End)?$|^(gap|rowGap|columnGap)$/, "space", "spacing"],
+  [/^(padding|margin)(Top|Bottom|Left|Right|Horizontal|Vertical|Start|End)?$|^(gap|rowGap|columnGap|top|left|right|bottom)$/, "space", "spacing"],
   [/^border(Top|Bottom)?(Left|Right)?Radius$/, "radius", "radius"],
   [/^(width|height|minWidth|minHeight|maxWidth|maxHeight)$/, "size", "size"],
   [/^fontSize$/, "fontSize", "font size"],
@@ -109,8 +119,10 @@ const RN_KEYS: [RegExp, keyof typeof ramp | "token-only", string][] = [
 
 /**
  * Lints React Native style literals (`key: 12` in StyleSheets and style
- * props). Numbers must be on the ramp for their kind; hairlines (<= 3) are
- * fine for sizes, spacing and radii. Computed values are not checked.
+ * props). Type, weight, tracking and opacity must name a token (theme.ts:
+ * `type.body`, `weight.semibold`, `opacity.disabled`); spacing, sizes and
+ * radii must too (`space[4]`, `size["m-cta"]`, `radius.lg`), except 0 and
+ * 1-3pt hairlines. Computed values are not checked.
  */
 export function lintRnStyles(file: string, source: string): string[] {
   const out: string[] = [];
@@ -118,15 +130,12 @@ export function lintRnStyles(file: string, source: string): string[] {
     const key = m[1]!;
     const rule = RN_KEYS.find(([re]) => re.test(key));
     if (!rule) continue;
+    const line = lineOf(source, m.index!);
+    if (exempt(source, line)) continue;
     const [, kind, label] = rule;
-    const raw = m[2]!.replace(/"/g, "");
-    const n = Number(raw);
-    let ok: boolean;
-    if (kind === "token-only") ok = n === 0;
-    else if (kind === "weight") ok = false; // weights come from fontWeight tokens, never a literal
-    else if (kind === "space" || kind === "size" || kind === "radius") ok = ramp[kind].has(Math.abs(n)) || Math.abs(n) <= HAIRLINE_MAX;
-    else ok = ramp[kind].has(n);
-    if (!ok) out.push(`${rel(file)}:${lineOf(source, m.index!)} ${key}: ${m[2]} (${label} off the ramp)`);
+    const n = Math.abs(Number(m[2]!.replace(/"/g, "")));
+    const ok = kind === "opacity" ? n === 0 || n === 1 : kind === "space" || kind === "size" || kind === "radius" ? n <= HAIRLINE_MAX : n === 0;
+    if (!ok) out.push(`${rel(file)}:${line} ${key}: ${m[2]} (${label} must name a token)`);
   }
   return out;
 }

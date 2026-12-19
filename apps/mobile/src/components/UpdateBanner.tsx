@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../lib/ThemeContext";
-import { colors, radius, shadow, themed } from "../theme";
+import { colors, radius, shadow, size, space, themed, type, weight } from "../theme";
 import { Icon } from "./Icon";
 
 /** The web build this page is running (set by the Vercel build; unset in dev and in the native apps). */
@@ -38,11 +38,11 @@ export function UpdateBanner() {
 
 const st = themed(() =>
   StyleSheet.create({
-    wrap: { position: "absolute", left: 16, right: 16, alignItems: "center", zIndex: 100 },
-    chip: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 14, paddingRight: 6, height: 44, borderRadius: radius.m, backgroundColor: colors.dark, ...shadow },
-    text: { fontSize: 13, color: colors.onBrand },
-    refresh: { paddingHorizontal: 10, height: 30, justifyContent: "center", borderRadius: radius.s, backgroundColor: colors.brand },
-    refreshText: { fontSize: 13, fontWeight: "600", color: colors.onBrand },
-    close: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
+    wrap: { position: "absolute", left: space[5], right: space[5], alignItems: "center", zIndex: 100 },
+    chip: { flexDirection: "row", alignItems: "center", gap: space[3], paddingLeft: space[4], paddingRight: space[3], height: size["control-xl"], borderRadius: radius.lg, backgroundColor: colors.dark, ...shadow },
+    text: { fontSize: type.footnote, color: colors.onBrand },
+    refresh: { paddingHorizontal: space[4], height: size["m-icon-btn"], justifyContent: "center", borderRadius: radius.md, backgroundColor: colors.brand },
+    refreshText: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.onBrand },
+    close: { width: size["m-icon-btn"], height: size["m-icon-btn"], alignItems: "center", justifyContent: "center" },
   }),
 );

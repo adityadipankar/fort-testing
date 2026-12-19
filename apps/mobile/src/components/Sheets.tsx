@@ -2,7 +2,7 @@ import type { AreaKind, ShapeKind } from "@signal/core";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { AREA_NAME, isDefaultName } from "../lib/surveyOps";
-import { colors } from "../theme";
+import { colors, radius, size, space, type } from "../theme";
 import { Button, Eyebrow, Field, Input, Sheet, Tile } from "./ui";
 
 export type Placing =
@@ -15,24 +15,24 @@ export function AddSheet({ visible, onClose, onPick }: { visible: boolean; onClo
   return (
     <Sheet visible={visible} title="Add" onClose={onClose}>
       <Eyebrow>Technical object</Eyebrow>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="wallObj" label="Wall" onPress={() => onPick({ kind: "object", objectType: "wall_object", label: "wall object" })} />
         <Tile icon="ceilingObj" label="Ceiling" onPress={() => onPick({ kind: "object", objectType: "ceiling_object", label: "ceiling object" })} />
         <Tile icon="floorObj" label="Floor" onPress={() => onPick({ kind: "object", objectType: "floor_object", label: "floor object" })} />
       </View>
       <Eyebrow>Power outlet</Eyebrow>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="duplex" label="Duplex" onPress={() => onPick({ kind: "object", objectType: "power_duplex", label: "duplex outlet" })} />
         <Tile icon="quad" label="Quad" onPress={() => onPick({ kind: "object", objectType: "power_quad", label: "quad outlet" })} />
         <Tile icon="clock" label="Clock" onPress={() => onPick({ kind: "object", objectType: "power_clock", label: "clock outlet" })} />
       </View>
       <Eyebrow>Architectural</Eyebrow>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="door" label="Door" onPress={() => onPick({ kind: "fixture", fixture: "door", label: "door" })} />
         <Tile icon="window" label="Window" onPress={() => onPick({ kind: "fixture", fixture: "window", label: "window" })} />
       </View>
       <Eyebrow>Annotation</Eyebrow>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="text" label="Text" onPress={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })} />
         <Tile icon="info" label="Info" onPress={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })} />
       </View>
@@ -43,11 +43,11 @@ export function AddSheet({ visible, onClose, onPick }: { visible: boolean; onClo
 export function DrawSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (k: ShapeKind) => void }) {
   return (
     <Sheet visible={visible} title="Draw" onClose={onClose}>
-      <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+      <View style={{ flexDirection: "row", gap: space[3], marginTop: space[2] }}>
         <Tile icon="rect" label="Rectangle" onPress={() => onPick("rectangle")} />
         <Tile icon="polygon" label="Polygon" onPress={() => onPick("polygon")} />
       </View>
-      <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+      <View style={{ flexDirection: "row", gap: space[3], marginTop: space[3] }}>
         <Tile icon="line" label="Line" onPress={() => onPick("line")} />
         <Tile icon="circle" label="Circle" onPress={() => onPick("circle")} />
       </View>
@@ -109,10 +109,10 @@ export function AreaSheet({
         </>
       }
     >
-      <Text style={{ color: colors.textMuted, marginTop: 4 }}>Which surface does this outline?</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+      <Text style={{ color: colors.textMuted, marginTop: space[2] }}>Which surface does this outline?</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[3], marginTop: space[3] }}>
         {KINDS.map((k) => (
-          <Button key={k} label={KIND_LABEL[k]} kind={k === kind ? "primary" : "secondary"} onPress={() => pickKind(k)} style={{ height: 38 }} />
+          <Button key={k} label={KIND_LABEL[k]} kind={k === kind ? "primary" : "secondary"} onPress={() => pickKind(k)} style={{ height: size["m-send"] }} />
         ))}
       </View>
       <Field label="Name">
@@ -140,16 +140,16 @@ export function MenuSheet({
   return (
     <Sheet visible={visible} title="Survey" onClose={onClose} maxHeight="60%">
       {status && status.length > 0 && (
-        <View style={{ gap: 6, marginTop: 2, marginBottom: 6 }}>
+        <View style={{ gap: space[3], marginTop: space[1], marginBottom: space[3] }}>
           {status.map((s) => (
-            <View key={s.label} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: s.tone }} />
-              <Text style={{ fontSize: 13, color: colors.textMuted }}>{s.label}</Text>
+            <View key={s.label} style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
+              <View style={{ width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full, backgroundColor: s.tone }} />
+              <Text style={{ fontSize: type.footnote, color: colors.textMuted }}>{s.label}</Text>
             </View>
           ))}
         </View>
       )}
-      <View style={{ gap: 8, marginTop: 4 }}>
+      <View style={{ gap: space[3], marginTop: space[2] }}>
         {items.map((i) => (
           <Button key={i.label} label={i.label} icon={i.icon} kind={i.kind ?? "secondary"} onPress={i.onPress} />
         ))}

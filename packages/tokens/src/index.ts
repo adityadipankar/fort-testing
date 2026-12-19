@@ -14,7 +14,7 @@
 
 export const palette = {
   primary: { 50: "#f4fbf9", 100: "#e7f9f3", 150: "#d8f6ec", 200: "#c9f3e5", 250: "#b3eeda", 300: "#9be9cf", 350: "#85e1c2", 400: "#6ed8b5", 450: "#53d7a9", 500: "#29d69c", 550: "#21ca91", 600: "#18bf87", 650: "#13af7b", 700: "#0da06f", 750: "#0c8f63", 800: "#0a7f58", 850: "#0a6e4c", 900: "#095d41", 950: "#063727" },
-  neutral: { 0: "#ffffff", 50: "#f9fbfa", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 900: "#212c28", 950: "#111815" },
+  neutral: { 0: "#ffffff", 50: "#f9fbfa", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 900: "#212c28", 925: "#1a2320", 950: "#111815" },
   success: { 50: "#f4fbf6", 100: "#e7f9ed", 150: "#d8f6e2", 200: "#c9f3d8", 250: "#b3eec8", 300: "#9be9b7", 350: "#85e1a6", 400: "#6ed895", 450: "#53d77f", 500: "#29d668", 550: "#21ca5e", 600: "#18bf55", 650: "#13af4c", 700: "#0da043", 750: "#0c8f3c", 800: "#0a7f35", 850: "#0a6e2e", 900: "#095d28", 950: "#063718" },
   warning: { 50: "#fbf8f4", 100: "#f9f2e7", 150: "#f6ebd8", 200: "#f3e4c9", 250: "#eed8b2", 300: "#e9cc9b", 350: "#e1be85", 400: "#d8b16e", 450: "#d7a450", 500: "#d69729", 550: "#ca8c21", 600: "#bf8118", 650: "#af7513", 700: "#a06a0d", 750: "#8f5f0c", 800: "#7f540a", 850: "#6e490a", 900: "#5d3e09", 950: "#372506" },
   error: { 50: "#fbf4f4", 100: "#f9e7e7", 150: "#f6d8d8", 200: "#f3c9c9", 250: "#efb2b2", 300: "#e99b9b", 350: "#e18584", 400: "#d86e6e", 450: "#d8514e", 500: "#d62929", 550: "#ca2121", 600: "#bf1818", 650: "#af1313", 700: "#a00d0d", 750: "#8f0c0c", 800: "#7f0a0a", 850: "#6e0a0a", 900: "#5d0909", 950: "#370606" },
@@ -178,9 +178,14 @@ export function colors(theme: Theme = "light"): Record<ColorToken, string> {
 }
 
 /** Overlay behind modals (code only): neutral.950 at 30%. */
-export const overlay = { scrim: "rgb(17 24 21 / 0.12)", hover: "rgb(17 24 21 / 0.04)" } as const;
+export const overlay = {
+  scrim: "rgb(17 24 21 / 0.12)",
+  hover: "rgb(17 24 21 / 0.04)",
+  /** Behind mobile bottom sheets: deeper, so the sheet reads as modal on a small screen. */
+  sheet: "rgba(17, 24, 21, 0.28)",
+} as const;
 /** Dark theme overlays (code only): a deeper scrim, and hover lightens instead of darkening. */
-export const overlayDark = { scrim: "rgb(0 0 0 / 0.5)", hover: "rgb(249 251 250 / 0.06)" } as const;
+export const overlayDark = { scrim: "rgb(0 0 0 / 0.5)", hover: "rgb(249 251 250 / 0.06)", sheet: "rgba(0, 0, 0, 0.5)" } as const;
 
 // ------------------------------------------------------------------ spacing
 
@@ -282,6 +287,22 @@ export const size = {
   /** Marketing site: the mobile menu button and its dropdown. */
   "site-menu-btn": 36,
   "site-menu-w": 200,
+  // Mobile app (Rigg Survey, pt): touch targets and fixed parts from its Figma mockups.
+  "m-slot": 22,
+  /** Status dots (sync state, surface kind). */
+  "status-dot": 7,
+  /** The login form column on phones and tablets. */
+  "m-panel-w": 380,
+  "m-icon-btn": 30,
+  "m-pill": 34,
+  "m-send": 38,
+  "m-undo-btn": 42,
+  "m-button": 46,
+  "m-input": 50,
+  "m-cta": 52,
+  "m-palette-btn": 70,
+  "m-tile": 72,
+  "m-pill-max": 230,
 } as const;
 export type SizeToken = keyof typeof size;
 
@@ -351,6 +372,33 @@ export const textStyle = {
   "mono-micro": { family: "mono", size: 8, lineHeight: 10 },
 } as const;
 export type TextStyleToken = keyof typeof textStyle;
+
+/**
+ * The mobile app's type ramp (Rigg Survey, code only). Mobile keeps the
+ * iOS-style sizes from its Figma mockups (13 footnote, 15 subhead, 17 body…)
+ * rather than the desktop ramp (Aditya, 2026-12-19). Size and line height in pt.
+ */
+export const mobileTextStyle = {
+  micro: { size: 10, lineHeight: 13 },
+  caption2: { size: 11, lineHeight: 13 },
+  caption: { size: 12, lineHeight: 16 },
+  footnote: { size: 13, lineHeight: 18 },
+  label: { size: 14, lineHeight: 19 },
+  subhead: { size: 15, lineHeight: 20 },
+  callout: { size: 16, lineHeight: 21 },
+  body: { size: 17, lineHeight: 22 },
+  headline: { size: 18, lineHeight: 23 },
+  title3: { size: 20, lineHeight: 25 },
+  title2: { size: 22, lineHeight: 28 },
+  title1: { size: 24, lineHeight: 30 },
+  large: { size: 26, lineHeight: 32 },
+  xl: { size: 28, lineHeight: 34 },
+  display: { size: 30, lineHeight: 36 },
+} as const;
+export type MobileTextStyleToken = keyof typeof mobileTextStyle;
+
+/** Mobile letter spacing in pt (code only): tight titles, wide uppercase eyebrows. */
+export const mobileTracking = { tighter: -0.4, tight: -0.3, wide: 0.5, wider: 0.8 } as const;
 
 /** Uppercase eyebrow labels (code only). */
 export const letterSpacing = { tightest: "-0.03em", tighter: "-0.02em", tight: "-0.01em", normal: "0", ui: "0.01em", wide: "0.05em" } as const;

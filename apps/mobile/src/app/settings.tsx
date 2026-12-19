@@ -6,7 +6,7 @@ import { Icon } from "../components/Icon";
 import { Button, Field, Input } from "../components/ui";
 import { createApi } from "../lib/api";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors, themed } from "../theme";
+import { colors, radius, size, space, themed, type, weight } from "../theme";
 import { useTheme, type Preference } from "../lib/ThemeContext";
 
 export default function SettingsScreen() {
@@ -44,25 +44,25 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 40 }}>
+    <ScrollView style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: space[5], paddingBottom: space[9] }}>
       <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back">
         <Icon name="back" size={18} color={colors.brand} />
-        <Text style={{ color: colors.brand, fontSize: 16 }}>Projects</Text>
+        <Text style={{ color: colors.brand, fontSize: type.callout }}>Projects</Text>
       </Pressable>
       <Text style={st.title}>Settings</Text>
       {auth && (
         <View style={st.account}>
           <Text style={st.accountName}>{auth.session.user.name}</Text>
           <Text style={st.muted}>{auth.session.user.email}</Text>
-          <Text style={[st.muted, { marginTop: 6 }]}>
+          <Text style={[st.muted, { marginTop: space[3] }]}>
             Team: {auth.session.team.name} ({auth.session.role})
           </Text>
           {confirmLogOut && (
-            <Text style={{ color: colors.danger, marginTop: 10 }}>
+            <Text style={{ color: colors.danger, marginTop: space[3] }}>
               {pending} change{pending === 1 ? " has" : "s have"} not synced yet and will be lost. Sync first, or log out anyway.
             </Text>
           )}
-          <Button label={confirmLogOut ? "Log out anyway" : "Log out"} kind={confirmLogOut ? "danger" : "secondary"} onPress={() => void logOut()} style={{ marginTop: 12 }} />
+          <Button label={confirmLogOut ? "Log out anyway" : "Log out"} kind={confirmLogOut ? "danger" : "secondary"} onPress={() => void logOut()} style={{ marginTop: space[4] }} />
         </View>
       )}
       <Field label="Appearance">
@@ -83,11 +83,11 @@ export default function SettingsScreen() {
       <Field label="Server address">
         <Input value={apiUrl} onChangeText={setApiUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://…" />
       </Field>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space[4], marginTop: space[3] }}>
         <Button label="Test connection" kind="secondary" onPress={test} />
         <Text style={{ color: colors.textMuted, flex: 1 }}>{check}</Text>
       </View>
-      <Button label="Save" onPress={save} style={{ marginTop: 28 }} />
+      <Button label="Save" onPress={save} style={{ marginTop: space[7] }} />
     </ScrollView>
   );
 }
@@ -99,14 +99,14 @@ const APPEARANCE: { value: Preference; label: string }[] = [
 ];
 
 const st = themed(() => StyleSheet.create({
-  back: { flexDirection: "row", alignItems: "center", gap: 4, height: 44 },
-  title: { fontSize: 30, fontWeight: "700", color: colors.text, marginBottom: 4 },
-  account: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, marginTop: 10, borderWidth: 1, borderColor: colors.border },
-  accountName: { fontSize: 17, fontWeight: "600", color: colors.text },
+  back: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-xl"] },
+  title: { fontSize: type.display, fontWeight: weight.bold, color: colors.text, marginBottom: space[2] },
+  account: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[5], marginTop: space[3], borderWidth: 1, borderColor: colors.border },
+  accountName: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
   muted: { color: colors.textMuted },
-  segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: 10, padding: 3, gap: 3 },
-  segment: { flex: 1, height: 36, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: 3, gap: 3 },
+  segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.segmentOn },
-  segmentText: { fontSize: 14, color: colors.textMuted },
-  segmentTextOn: { color: colors.text, fontWeight: "600" },
+  segmentText: { fontSize: type.label, color: colors.textMuted },
+  segmentTextOn: { color: colors.text, fontWeight: weight.semibold },
 }));

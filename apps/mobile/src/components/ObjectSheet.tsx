@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDuration, keepRecording, pickMedia } from "../lib/media";
 import { defaultObjectName, isDefaultName } from "../lib/surveyOps";
-import { colors, mono, radius, themed } from "../theme";
+import { colors, mono, radius, size, space, themed, type, weight } from "../theme";
 import { Icon } from "./Icon";
 import { Button, Field, Input, SectionLabel, Select, Sheet } from "./ui";
 
@@ -96,7 +96,7 @@ export function ObjectSheet({
       // Leaves the top third of the screen for the canvas, so the object stays in sight.
       maxHeight="64%"
       header={
-        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space[3] }}>
           <Icon name={draft.mount === "floor" ? "floorObj" : draft.mount === "wall" ? "wallObj" : "ceilingObj"} size={30} color={colors.textMuted} />
           <View style={{ flex: 1 }}>
             <Text style={st.name} numberOfLines={1}>
@@ -119,7 +119,7 @@ export function ObjectSheet({
       <Field label="Label">
         <Input value={draft.name} onChangeText={(name) => set({ name })} placeholder={defaultObjectName(design, draft.objectType, draft.id)} selectTextOnFocus clearButtonMode="while-editing" />
       </Field>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", gap: space[3] }}>
         <Field label="Type">
           <Select
             title="Type"
@@ -186,7 +186,7 @@ export function ObjectSheet({
       )}
 
       <Sheet visible={source !== null} title={source === "video" ? "Add video" : "Add photo"} onClose={() => setSource(null)} maxHeight="40%">
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+        <View style={{ flexDirection: "row", gap: space[3], marginTop: space[3] }}>
           <Button label="Camera" icon="camera" kind="secondary" onPress={() => capture("camera")} style={{ flex: 1 }} />
           <Button label="Library" icon="copy" kind="secondary" onPress={() => capture("library")} style={{ flex: 1 }} />
         </View>
@@ -227,17 +227,17 @@ function AudioRow({ media, onRemove }: { media: MediaRef; onRemove: () => void }
 }
 
 const st = themed(() => StyleSheet.create({
-  name: { fontSize: 17, fontWeight: "600", color: colors.text },
-  ref: { fontSize: 12, color: colors.textMuted, fontFamily: mono, marginTop: 2 },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: 18 },
-  thumbs: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  thumb: { width: 72, height: 72, borderRadius: radius.s, backgroundColor: colors.surfaceSubtle, overflow: "hidden" },
+  name: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
+  ref: { fontSize: type.caption, color: colors.textMuted, fontFamily: mono, marginTop: space[1] },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: space[5] },
+  thumbs: { flexDirection: "row", flexWrap: "wrap", gap: space[3] },
+  thumb: { width: size["m-tile"], height: size["m-tile"], borderRadius: radius.md, backgroundColor: colors.surfaceSubtle, overflow: "hidden" },
   addThumb: { borderWidth: 1, borderStyle: "dashed", borderColor: colors.textFaint, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" },
-  add: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
-  file: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.surface, borderRadius: radius.s, padding: 10, marginBottom: 8 },
-  fileIcon: { width: 30, height: 30, borderRadius: 6, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
-  fileName: { fontSize: 14, color: colors.text },
-  fileMeta: { fontSize: 12, color: colors.textMuted, fontFamily: mono },
-  hint: { color: colors.textFaint, fontSize: 13 },
-  recording: { color: colors.danger, marginBottom: 8, fontFamily: mono },
+  add: { width: size["control-md"], height: size["control-md"], borderRadius: radius.full, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+  file: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surface, borderRadius: radius.md, padding: space[4], marginBottom: space[3] },
+  fileIcon: { width: size["m-icon-btn"], height: size["m-icon-btn"], borderRadius: radius.sm, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
+  fileName: { fontSize: type.label, color: colors.text },
+  fileMeta: { fontSize: type.caption, color: colors.textMuted, fontFamily: mono },
+  hint: { color: colors.textFaint, fontSize: type.footnote },
+  recording: { color: colors.danger, marginBottom: space[3], fontFamily: mono },
 }));

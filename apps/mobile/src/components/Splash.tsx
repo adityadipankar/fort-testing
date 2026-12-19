@@ -1,7 +1,7 @@
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
 import { Animated, Easing, Platform, StyleSheet, Text } from "react-native";
-import { colors, themed } from "../theme";
+import { colors, space, themed, tracking, type, weight } from "../theme";
 import { BrandMark } from "./Brand";
 import { useTheme } from "../lib/ThemeContext";
 
@@ -49,7 +49,7 @@ export function Splash({ ready }: { ready: boolean }) {
       <BrandMark size={MARK} />
       <Animated.View style={[st.below, { opacity: name, transform: [{ translateY: name.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }) }] }]}>
         <Text style={st.name}>
-          <Text style={{ fontWeight: "700" }}>Rigg</Text> Survey
+          <Text style={{ fontWeight: weight.bold }}>Rigg</Text> Survey
         </Text>
         <Text style={st.tag}>Site surveys for AV teams</Text>
       </Animated.View>
@@ -61,6 +61,6 @@ const st = themed(() => StyleSheet.create({
   root: { backgroundColor: colors.canvas, alignItems: "center", justifyContent: "center", zIndex: 100 },
   // Absolutely placed so the mark stays exactly centred, where the native splash drew it.
   below: { position: "absolute", top: "50%", marginTop: MARK / 2 + 20, alignItems: "center" },
-  name: { fontSize: 22, color: colors.text, letterSpacing: -0.3 },
-  tag: { fontSize: 13, color: colors.textMuted, marginTop: 6 },
+  name: { fontSize: type.title2, color: colors.text, letterSpacing: tracking.tight },
+  tag: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[3] },
 }));
