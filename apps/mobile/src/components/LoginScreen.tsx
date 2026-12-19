@@ -127,14 +127,15 @@ export function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={st.panel}>
-          <View style={st.lockup} accessible accessibilityLabel="Rigg Survey">
+          {/* Development builds only: hold the logo to point the app at another server. Release builds always use RiggStudio. */}
+          <Pressable style={st.lockup} accessible accessibilityLabel="Rigg Survey" onLongPress={__DEV__ ? () => setShowServer((v) => !v) : undefined} delayLongPress={600}>
             <BrandMark size={LOGO} corner={radius.lg} />
             <Svg width={WORD_W} height={WORD_H} viewBox={SURVEY_WORDMARK.viewBox}>
               {SURVEY_WORDMARK.paths.map((d) => (
                 <Path key={d} d={d} fill={colors.text} />
               ))}
             </Svg>
-          </View>
+          </Pressable>
           <Text style={st.title}>{copy.title}</Text>
           {copy.sub ? <Text style={st.sub}>{copy.sub}</Text> : null}
           <View style={{ height: space[6] }} />
@@ -230,9 +231,6 @@ export function LoginScreen() {
           </View>
           <View style={[st.switchRow, { marginTop: space[6] }]}>
             {mode !== "join" ? <Link label="I have an invite link" onPress={() => (setMode("join"), setError(""))} /> : null}
-            {/* Another server is for development only; release builds always use RiggStudio. */}
-            {__DEV__ && mode !== "join" ? <Text style={st.switchText}>{"   ·   "}</Text> : null}
-            {__DEV__ ? <Link label={showServer ? "Hide server" : "Server address"} onPress={() => setShowServer((v) => !v)} /> : null}
           </View>
           {__DEV__ && showServer && <Field label="Server address" value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://…" />}
         </View>
