@@ -99,9 +99,6 @@ export default function ProjectScreen() {
           return (
             <View style={[st.cell, first && st.first, last && st.last]}>
               <Pressable style={st.row} onPress={() => router.push(`/room/${r.id}`)}>
-                <View style={[st.badge, st.roomTile]}>
-                  <Icon name="room" size={size["icon-sm"]} color={colors.text} />
-                </View>
                 <View style={{ flex: 1 }}>
                   <Text style={st.rowTitle}>{r.name}</Text>
                   <Text style={st.rowSub} numberOfLines={1}>
@@ -181,14 +178,12 @@ const st = themed(() => StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space[5], paddingHorizontal: space[5], paddingVertical: space[5] },
   first: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   last: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, borderBottomWidth: 0 },
-  toggle: { flexDirection: "row", alignItems: "center", gap: space[2], minHeight: size["control-md"], paddingLeft: space[5] + space[8] + space[5], paddingRight: space[5], marginTop: -space[3], paddingBottom: space[4] },
+  toggle: { flexDirection: "row", alignItems: "center", gap: space[2], minHeight: size["control-md"], paddingLeft: space[5], paddingRight: space[5], marginTop: -space[3], paddingBottom: space[4] },
   toggleText: { fontSize: type.footnote, fontWeight: weight.medium, color: colors.textMuted },
   toggleNote: { fontSize: type.caption, color: colors.textFaint },
-  sub: { flexDirection: "row", alignItems: "center", gap: space[4], paddingLeft: space[5] + space[8] + space[5], paddingRight: space[5], paddingVertical: space[4], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  roomTile: { backgroundColor: colors.surfaceSubtle, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  sub: { flexDirection: "row", alignItems: "center", gap: space[4], paddingLeft: space[5] + space[7], paddingRight: space[5], paddingVertical: space[4], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   subBadge: { width: size["control-md"], height: size["control-md"], borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   subTitle: { fontSize: type.subhead, color: colors.text },
-  badge: { width: space[8], height: space[8], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   rowTitle: { fontSize: type.callout, color: colors.text },
   rowSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
   empty: { color: colors.textMuted, textAlign: "center", marginTop: space[9], marginBottom: space[9] },
