@@ -1,7 +1,7 @@
 import { formatMoney } from "@signal/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, FlatList, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
 import { Field, Input, PromptSheet } from "../../components/ui";
@@ -9,11 +9,9 @@ import { StarButton } from "../../components/ProjectCard";
 import { STATUS_LABEL } from "../../lib/labels";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { nextName } from "../../lib/surveyOps";
-import type { OptionSummary, RoomSummary } from "../../lib/types";
 import { colors, radius, size, space, themed, type, weight } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
-type Row = { kind: "room"; room: RoomSummary } | { kind: "option"; room: RoomSummary; option: OptionSummary };
 
 export default function ProjectScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
@@ -34,20 +32,19 @@ export default function ProjectScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const roomList = useMemo(() => store.roomsOf(id), [store, id, trees, rooms]);
   const starred = useStore((s) => s.files.favorites);
-  const [designsOpen, setDesignsOpen] = useState(false);
-  // Rooms (one sketch each) come first; the flowmaps and BOMs made from them sit in Designs, folded away.
-  const { roomRows, designRows } = useMemo(() => {
+  // Rooms (one sketch each) are the list. A room's flowmaps sit under it, folded behind "N flowmaps".
+  const [openRooms, setOpenRooms] = useState<Record<string, boolean>>({});
+  const roomRows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const roomRows: Row[] = [];
-    const designRows: Row[] = [];
+    const rows: { room: (typeof roomList)[number]; options: (typeof roomList)[number]["options"]; matchedOption: boolean }[] = [];
     for (const room of roomList) {
       const roomHit = !q || room.name.toLowerCase().includes(q) || room.code.toLowerCase().includes(q);
-      if (roomHit) roomRows.push({ kind: "room", room });
-      for (const option of room.options) if (roomHit || option.name.toLowerCase().includes(q)) designRows.push({ kind: "option", room, option });
+      const hits = q ? room.options.filter((o) => o.name.toLowerCase().includes(q)) : [];
+      if (roomHit) rows.push({ room, options: room.options, matchedOption: false });
+      else if (hits.length) rows.push({ room, options: hits, matchedOption: true });
     }
-    return { roomRows, designRows };
+    return rows;
   }, [roomList, query]);
-  const showDesigns = designsOpen || (query.trim() !== "" && roomRows.length === 0);
 
   if (!project) {
     return (
@@ -86,36 +83,22 @@ export default function ProjectScreen() {
           <TextInput value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={colors.textFaint} style={st.searchInput} />
         </View>
       </View>
-      <SectionList
-        sections={[
-          { key: "rooms", data: roomRows },
-          ...(designRows.length ? [{ key: "designs", data: showDesigns ? designRows : [] }] : []),
-        ]}
-        keyExtractor={(r) => (r.kind === "room" ? r.room.id : r.option.id)}
+      <FlatList
+        data={roomRows}
+        keyExtractor={(r) => r.room.id}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void store.sync()} />}
         contentContainerStyle={{ marginHorizontal: space[5], paddingBottom: insets.bottom + space[7] }}
-        stickySectionHeadersEnabled={false}
-        renderSectionHeader={({ section }) =>
-          section.key === "rooms" ? (
-            roomRows.length === 0 ? <Text style={st.empty}>{query.trim() ? "No rooms match." : "No rooms yet. Tap + to add a room and start its sketch."}</Text> : null
-          ) : (
-            <Pressable style={st.designsHead} onPress={() => setDesignsOpen(!showDesigns)} accessibilityRole="button" accessibilityState={{ expanded: showDesigns }} accessibilityLabel={`Flowmaps, ${designRows.length}`}>
-              <Icon name={showDesigns ? "caretDown" : "caretRight"} size={size["icon-sm"]} color={colors.textMuted} />
-              <Text style={st.designsTitle}>Flowmaps</Text>
-              <Text style={st.designsCount}>{designRows.length}</Text>
-              <View style={{ flex: 1 }} />
-              <Text style={st.designsNote}>View only</Text>
-            </Pressable>
-          )
-        }
-        renderItem={({ item, index, section }) => {
+        ListEmptyComponent={<Text style={st.empty}>{query.trim() ? "No rooms match." : "No rooms yet. Tap + to add a room and start its sketch."}</Text>}
+        renderItem={({ item, index }) => {
           const first = index === 0;
-          const last = index === section.data.length - 1;
-          if (item.kind === "room") {
-            const r = item.room;
-            const isStarred = starred.some((f) => f.kind === "survey" && f.id === r.id);
-            return (
-              <Pressable style={[st.row, first && st.first, last && st.last]} onPress={() => router.push(`/room/${r.id}`)}>
+          const last = index === roomRows.length - 1;
+          const r = item.room;
+          const isStarred = starred.some((f) => f.kind === "survey" && f.id === r.id);
+          const open = item.matchedOption || !!openRooms[r.id];
+          const n = item.options.length;
+          return (
+            <View style={[st.cell, first && st.first, last && st.last]}>
+              <Pressable style={st.row} onPress={() => router.push(`/room/${r.id}`)}>
                 <View style={[st.badge, { backgroundColor: colors.sketchIcon }]}>
                   <Icon name="sketch" size={size["icon-sm"]} color={colors.onBrand} />
                 </View>
@@ -131,25 +114,36 @@ export default function ProjectScreen() {
                   {stuck && (rooms[r.id]?.dirty || rooms[r.id]?.pendingCreate || rooms[r.id]?.pendingStatus) ? <Text style={st.pending}>Not synced</Text> : null}
                 </View>
                 <StarButton starred={isStarred} onPress={() => void store.star("survey", r.id, !isStarred).catch(() => {})} />
-                <Icon name="chevron" size={14} color={colors.textFaint} />
+                <Icon name="chevron" size={size["icon-xs"]} color={colors.textFaint} />
               </Pressable>
-            );
-          }
-          const o = item.option;
-          return (
-            <Pressable style={[st.row, first && st.first, last && st.last]} onPress={() => router.push(`/option/${o.id}`)}>
-              <View style={[st.badge, { backgroundColor: colors.flowIcon }]}>
-                <Icon name="flowmap" size={size["icon-sm"]} color={colors.onBrand} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={st.rowTitle}>{o.name}</Text>
-                <Text style={st.rowSub}>
-                  from {item.room.name}
-                  {o.grandTotal ? ` · ${formatMoney(o.grandTotal)}` : ""} · {STATUS_LABEL[o.status] ?? o.status}
-                </Text>
-              </View>
-              <Icon name="chevron" size={14} color={colors.textFaint} />
-            </Pressable>
+              {n > 0 && (
+                <Pressable style={st.toggle} onPress={() => setOpenRooms((m) => ({ ...m, [r.id]: !open }))} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${n} ${n === 1 ? "flowmap" : "flowmaps"}, view only`}>
+                  <Icon name={open ? "caretDown" : "caretRight"} size={size["icon-xs"]} color={colors.textMuted} />
+                  <Text style={st.toggleText}>
+                    {n} {n === 1 ? "flowmap" : "flowmaps"}
+                  </Text>
+                  <View style={{ flex: 1 }} />
+                  {open && <Text style={st.toggleNote}>View only</Text>}
+                </Pressable>
+              )}
+              {open &&
+                item.options.map((o) => (
+                  <Pressable key={o.id} style={st.sub} onPress={() => router.push(`/option/${o.id}`)}>
+                    <View style={[st.subBadge, { backgroundColor: colors.flowIcon }]}>
+                      <Icon name="flowmap" size={size["icon-xs"]} color={colors.onBrand} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={st.subTitle} numberOfLines={1}>
+                        {o.name}
+                      </Text>
+                      <Text style={st.rowSub} numberOfLines={1}>
+                        {[o.grandTotal ? formatMoney(o.grandTotal) : "", STATUS_LABEL[o.status] ?? o.status].filter(Boolean).join(" · ")}
+                      </Text>
+                    </View>
+                    <Icon name="chevron" size={size["icon-xs"]} color={colors.textFaint} />
+                  </Pressable>
+                ))}
+            </View>
           );
         }}
       />
@@ -182,16 +176,19 @@ const st = themed(() => StyleSheet.create({
   client: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[2] },
   search: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, paddingHorizontal: space[4], height: space[9], marginVertical: space[5] },
   searchInput: { flex: 1, fontSize: type.callout, color: colors.text },
-  row: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, paddingHorizontal: space[4], paddingVertical: space[4], borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  cell: { backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, overflow: "hidden" },
+  row: { flexDirection: "row", alignItems: "center", gap: space[4], paddingHorizontal: space[4], paddingVertical: space[4] },
   first: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   last: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, borderBottomWidth: 0 },
+  toggle: { flexDirection: "row", alignItems: "center", gap: space[2], minHeight: size["control-md"], paddingLeft: space[4] + space[8] + space[4], paddingRight: space[4], marginTop: -space[3], paddingBottom: space[3] },
+  toggleText: { fontSize: type.footnote, fontWeight: weight.medium, color: colors.textMuted },
+  toggleNote: { fontSize: type.caption, color: colors.textFaint },
+  sub: { flexDirection: "row", alignItems: "center", gap: space[4], paddingLeft: space[4] + space[8] + space[4], paddingRight: space[4], paddingVertical: space[3], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  subBadge: { width: size["control-md"], height: size["control-md"], borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
+  subTitle: { fontSize: type.subhead, color: colors.text },
   badge: { width: space[8], height: space[8], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   rowTitle: { fontSize: type.callout, color: colors.text },
   rowSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
   empty: { color: colors.textMuted, textAlign: "center", marginTop: space[9], marginBottom: space[9] },
   pending: { alignSelf: "flex-start", fontSize: type.caption2, fontWeight: weight.medium, color: colors.warning, backgroundColor: colors.dangerSoft, borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1], marginTop: space[2], overflow: "hidden" },
-  designsHead: { flexDirection: "row", alignItems: "center", gap: space[3], height: size["control-xl"], marginTop: space[5] },
-  designsTitle: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted },
-  designsCount: { fontSize: type.footnote, color: colors.textFaint },
-  designsNote: { fontSize: type.caption, color: colors.textFaint },
 }));
