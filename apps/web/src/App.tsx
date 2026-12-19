@@ -10,6 +10,7 @@ import { SurveyPage } from "./pages/SurveyPage";
 import { ForgotPage, ResetPage, VerifyBanner, VerifyPage } from "./pages/RecoverPages";
 import { JoinPage, TeamPage } from "./pages/TeamPage";
 import { BillingPage, PayPage } from "./pages/BillingPage";
+import { AdminPage } from "./pages/AdminPage";
 import { match, useLocation } from "./router";
 import { setSession, useSession } from "./session";
 import { ToastHost } from "./ui/Toast";
@@ -64,6 +65,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/join") return <JoinPage />;
   if (path === "/team") return <TeamPage />;
   if (path === "/billing") return <BillingPage />;
+  if (path === "/admin") return <AdminPage />;
   if ((m = match("/projects/:id", path))) return <GalleryPage projectId={m.id!} />;
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
