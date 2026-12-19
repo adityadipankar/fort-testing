@@ -42,6 +42,20 @@ describe("routeCables", () => {
     for (const r of rs) expect(orthogonal(r.points)).toBe(true);
   });
 
+  it("keeps labels on parallel cables a gap apart, staggered along the run", () => {
+    const L = { w: 70, h: 14 };
+    const far: RouteBox = { id: "f", x: 600, y: 0, w: 100, h: 100 };
+    const cables = [20, 40, 60, 80].map((y, i) => ({ id: `c${i}`, a: { x: 100, y, side: "r" as const }, b: { x: 600, y, side: "l" as const }, label: L }));
+    const rs = routeCables(cables, [a, far], { lead: 24, clearance: 12, lane: 20, labelGap: 8 });
+    const ls = rs.map((r) => r.label!);
+    for (let i = 0; i < ls.length; i++)
+      for (let j = i + 1; j < ls.length; j++) {
+        const dx = Math.abs(ls[i]!.x - ls[j]!.x) - L.w;
+        const dy = Math.abs(ls[i]!.y - ls[j]!.y) - L.h;
+        expect(Math.max(dx, dy)).toBeGreaterThanOrEqual(8);
+      }
+  });
+
   it("keeps a pinned cable's bends and re-attaches its leads", () => {
     const [r] = routeCables([{ id: "c", a: { x: 100, y: 60, side: "r" }, b: { x: 300, y: 20, side: "l" }, via: [{ x: 140, y: 50 }, { x: 140, y: 200 }, { x: 260, y: 200 }, { x: 260, y: 30 }] }], [a, b], opts);
     expect(r!.pinned).toBe(true);

@@ -166,7 +166,7 @@ const MICRO = textStyle["mono-micro"];
 /** Cables bend with rounded corners. */
 const CABLE_RADIUS = radius.md;
 /** How cables route: lead out of a port, space from cards, space between parallel cables. */
-const ROUTING = { lead: sizes["map-cable-lead"], clearance: sizes["map-cable-clear"], lane: sizes["map-cable-lane"] };
+const ROUTING = { lead: sizes["map-cable-lead"], clearance: sizes["map-cable-clear"], lane: sizes["map-cable-lane"], labelGap: sizes["map-cable-label-gap"] };
 /** Dragged things snap into line when an edge or centre comes within this many screen px. */
 const SNAP_PX = 6;
 /** The Comment tool's cursor, like Figma's: a speech bubble whose square corner (bottom left) is the point that drops the pin. */
@@ -297,6 +297,11 @@ export function Canvas(p: Props) {
     if (!c) return;
     const base = c.getBoundingClientRect();
     const z = base.width / (c.offsetWidth || 1) || 1;
+    // Screen rects divided back by the zoom carry tiny float errors that change
+    // with every zoom step; snapping them to a fixed grid keeps the numbers (and
+    // so the routes and cable labels) identical while zooming. A third of a px
+    // never lands on the browser's layout grid, so values don't flip between steps.
+    const q = (v: number) => Math.round(v * 3) / 3;
     const next: Record<string, PortPoint> = {};
     c.querySelectorAll<HTMLElement>("[data-ports]").forEach((el) => {
       const r = el.getBoundingClientRect();
@@ -305,19 +310,34 @@ export function Canvas(p: Props) {
       const card = el.closest<HTMLElement>("[data-route-box]:not([data-route-soft])");
       const cr = card?.getBoundingClientRect();
       const pt: PortPoint = {
-        x: (r.left + r.width / 2 - base.left) / z,
-        y: (r.top + r.height / 2 - base.top) / z,
+        x: q((r.left + r.width / 2 - base.left) / z),
+        y: q((r.top + r.height / 2 - base.top) / z),
         side,
         ...(within ? { within } : {}),
-        ...(card && cr ? { owner: card.dataset.routeBox, edge: ((side === "r" ? cr.right : cr.left) - base.left) / z } : {}),
+        ...(card && cr ? { owner: card.dataset.routeBox, edge: q(((side === "r" ? cr.right : cr.left) - base.left) / z) } : {}),
       };
       for (const k of el.dataset.ports!.split("|")) if (!next[k]) next[k] = pt;
     });
     setPoints((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     const bs: RouteBox[] = [];
     c.querySelectorAll<HTMLElement>("[data-route-box]").forEach((el) => {
-      const r = el.getBoundingClientRect();
-      const box: RouteBox = { id: el.dataset.routeBox!, x: (r.left - base.left) / z, y: (r.top - base.top) / z, w: r.width / z, h: r.height / z };
+      let box: RouteBox;
+      if (el.dataset.routeFixed) {
+        // Area names keep their size on screen, so on the map they grow as you
+        // zoom out. Route round their size at 100% instead, or every zoom step
+        // would move the cables beside them.
+        const pr = (el.offsetParent as HTMLElement | null)?.getBoundingClientRect() ?? base;
+        const px = (pr.left - base.left) / z;
+        const py = (pr.top - base.top) / z;
+        const room = (el.offsetParent as HTMLElement | null)?.offsetWidth ?? el.scrollWidth;
+        const name = el.querySelector<HTMLElement>(".map-name");
+        const cut = !!name && name.scrollWidth > name.clientWidth; // truncated when zoomed far out
+        const w = Math.min(cut ? Infinity : el.offsetWidth, Math.max(0, room - 2 * el.offsetLeft));
+        box = { id: el.dataset.routeBox!, x: q(px + el.offsetLeft), y: q(py + el.offsetTop - el.offsetHeight / 2), w: q(w), h: q(el.offsetHeight) };
+      } else {
+        const r = el.getBoundingClientRect();
+        box = { id: el.dataset.routeBox!, x: q((r.left - base.left) / z), y: q((r.top - base.top) / z), w: q(r.width / z), h: q(r.height / z) };
+      }
       if (el.dataset.routeSoft) box.soft = true;
       bs.push(box);
     });
@@ -1177,7 +1197,7 @@ export function Canvas(p: Props) {
               style={{ left: pos.x, top: pos.y, width: w, height: h }}
               onClick={(e) => (e.stopPropagation(), pick({ kind: "area", id: a.id }))}
             >
-              <span className="area-label" data-route-box={`label:${a.id}`} style={labelStyle(w)} title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
+              <span className="area-label" data-route-box={`label:${a.id}`} data-route-fixed="1" style={labelStyle(w)} title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
                 <Icon name="area" size="xs" />
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
               </span>

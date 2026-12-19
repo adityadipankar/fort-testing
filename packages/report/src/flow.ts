@@ -31,7 +31,7 @@ const RACK_HEAD = 30;
 const U_H = 18;
 const RADIUS = 6;
 /** Cable routing at drawing scale: lead out of a port, space from cards, space between parallel cables. */
-const ROUTING = { lead: space[5], clearance: space[3], lane: space[4] };
+const ROUTING = { lead: space[5], clearance: space[3], lane: space[4], labelGap: space[2] };
 const LABEL_H = 10;
 
 interface Box {
