@@ -1466,7 +1466,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Room survey (drawn on mobile)
   app.get("/rooms/:id", async (c) => {
     const room = await getRoom(db, c.req.param("id"));
-    if (room.deletedAt) throw new NotFoundError("This sketch is in the Trash. Restore it from the Trash to open it.");
+    if (room.deletedAt) throw new NotFoundError("This sketch is in Recently Deleted. Restore it from there to open it.");
     return c.json({ ...room, access: accessOf(c) });
   });
   app.patch("/rooms/:id", async (c) => {
@@ -1514,7 +1514,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Option design documents
   app.get("/options/:id", async (c) => {
     const option = await getOption(db, c.req.param("id"));
-    if (option.deletedAt) throw new NotFoundError("This flowmap is in the Trash. Restore it from the Trash to open it.");
+    if (option.deletedAt) throw new NotFoundError("This flowmap is in Recently Deleted. Restore it from there to open it.");
     // Cables are numbered with the pattern of the team that owns the project, whoever opens it.
     const settings = await getTeamSettings(db, c.var.access.teamId);
     return c.json({

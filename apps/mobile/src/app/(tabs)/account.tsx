@@ -1,5 +1,5 @@
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Icon, type IconName } from "../../components/Icon";
 import { useSyncStatus } from "../../components/SyncBadge";
@@ -10,7 +10,7 @@ import { useStore, useStoreApi } from "../../lib/StoreContext";
 import { colors, opacity, radius, size, space, themed, type, weight } from "../../theme";
 import { useTheme, type Preference } from "../../lib/ThemeContext";
 
-/** Account, as the dashboard's account menu: who is signed in, settings, and the Trash. */
+/** Account, as the dashboard's account menu: who is signed in, settings, and Recently Deleted. */
 export default function AccountScreen() {
   const { preference, setPreference } = useTheme();
   const store = useStoreApi();
@@ -18,6 +18,17 @@ export default function AccountScreen() {
   const [apiUrl, setApiUrl] = useState(settings.apiUrl);
   const [check, setCheck] = useState("");
   const auth = useStore((s) => s.auth);
+  // How many items are in Recently Deleted: it lives on the server, so it's looked up each time Account opens, and hidden offline.
+  const [deletedCount, setDeletedCount] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      store.trash().then((t) => live && setDeletedCount(t.length), () => live && setDeletedCount(0));
+      return () => {
+        live = false;
+      };
+    }, [store]),
+  );
   const syncStatus = useSyncStatus();
 
   const [saved, setSaved] = useState(false);
@@ -113,11 +124,18 @@ export default function AccountScreen() {
           </View>
         </>
       )}
-      <Pressable style={[st.row, { marginTop: space[7] }]} onPress={() => router.push("/trash")} accessibilityRole="button" accessibilityLabel="Trash">
+      <Pressable
+        style={[st.row, { marginTop: space[7] }]}
+        onPress={() => router.push("/trash")}
+        accessibilityRole="button"
+        accessibilityLabel={deletedCount ? `Recently Deleted, ${deletedCount} item${deletedCount === 1 ? "" : "s"}` : "Recently Deleted"}
+      >
         <Icon name="phTrash" size={size["icon-md"]} color={colors.textMuted} />
-        <Text style={st.rowText}>Trash</Text>
+        <Text style={st.rowText}>Recently Deleted</Text>
+        {deletedCount ? <Text style={st.count}>{deletedCount}</Text> : null}
         <Icon name="chevron" size={size["icon-sm"]} color={colors.textFaint} />
       </Pressable>
+      <Text style={st.caption}>Items are deleted permanently 30 days after you delete them.</Text>
     </ScrollView>
     </View>
   );
@@ -135,6 +153,8 @@ const st = themed(() => StyleSheet.create({
   dot: { width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full },
   syncRow: { flexDirection: "row", alignItems: "center", gap: space[4] },
   iconBtn: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSubtle },
+  count: { fontSize: type.subhead, color: colors.textMuted },
+  caption: { fontSize: type.caption2, color: colors.textMuted, marginTop: space[3], paddingHorizontal: space[2] },
   rowText: { flex: 1, fontSize: type.body, color: colors.text },
   account: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[5], borderWidth: 1, borderColor: colors.border },
   accountName: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },

@@ -62,7 +62,7 @@ export function TeamProjects({ members, projects, reload }: { members: Member[];
                     {p.name}
                   </a>
                 )}
-                {p.deletedAt && <span className="chip warn">In Trash</span>}
+                {p.deletedAt && <span className="chip warn">Recently deleted</span>}
               </div>
               <div className="faint ellipsis text-caption">
                 {[p.client, `${ACCESS_LABEL[p.generalAccess] ?? p.generalAccess} ${ROLE_WORD[p.generalRole] ?? ""}`, p.invitedCount ? `${p.invitedCount} invited` : ""]
@@ -283,9 +283,9 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
     case "renamed":
       return { verb: `renamed ${k}`, target: str(d.from), rest: ` to ${t}` };
     case "trashed":
-      return { verb: "moved", target: t, rest: " to the Trash" };
+      return { verb: "moved", target: t, rest: " (Recently Deleted)" };
     case "restored":
-      return { verb: "restored", target: t, rest: " from the Trash" };
+      return { verb: "restored", target: t, rest: " from Recently Deleted" };
     case "exported":
       return { verb: "exported", target: t, rest: ` as ${str(d.format).toUpperCase()}${d.what ? ` (${WHAT_WORD[str(d.what)] ?? str(d.what).replace(/-/g, " ")})` : ""}` };
   }

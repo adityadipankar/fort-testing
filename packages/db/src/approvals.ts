@@ -79,7 +79,7 @@ export async function createApprovalLink(
   input: { optionId: string; createdBy: { id: string; name: string }; clientName?: string; clientEmail?: string },
 ): Promise<ApprovalLinkSummary> {
   const option = await getOption(db, input.optionId);
-  if (option.deletedAt) throw new NotFoundError("This flowmap is in the Trash.");
+  if (option.deletedAt) throw new NotFoundError("This flowmap is in Recently Deleted.");
   const [ctx] = await db
     .select({ room: rooms, project: projects, teamName: teams.name })
     .from(rooms)

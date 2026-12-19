@@ -94,16 +94,16 @@ export function useCardMenu(onChanged: () => void): { open: (e: MouseEvent | { c
         onSelect: () => api.removeRecent(t.kind, t.id).then(onChanged, fail("remove it from Recent")),
       });
     items.push("separator", {
-      label: "Move to Trash",
+      label: "Delete",
       danger: true,
       onSelect: () =>
         api.moveToTrash(t.kind, t.id).then(() => {
-          toast(`"${t.name}" moved to Trash`, {
+          toast(`"${t.name}" moved to Recently Deleted`, {
             label: "Undo",
             run: () => api.restore(t.kind, t.id).then(onChanged, fail("restore it")),
           });
           onChanged();
-        }, fail("move it to the Trash")),
+        }, fail("delete it")),
     });
     return items;
   };

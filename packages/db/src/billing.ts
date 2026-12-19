@@ -82,7 +82,7 @@ export async function assertCanAdd(db: Db, teamId: string, what: "editors" | "pr
   throw new PlanLimitError(
     what === "editors"
       ? `The ${plan.name} plan includes ${max} editor. Upgrade to Pro to add teammates who edit. People you share a project with stay free.`
-      : `The ${plan.name} plan includes ${max} active projects. Upgrade to Pro for unlimited projects, or move one to the Trash.`,
+      : `The ${plan.name} plan includes ${max} active projects. Upgrade to Pro for unlimited projects, or delete one.`,
     what,
   );
 }

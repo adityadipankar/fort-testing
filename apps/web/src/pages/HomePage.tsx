@@ -37,9 +37,9 @@ const VIEWS: { view: HomeView; path: string; label: string; icon: IconName }[] =
   { view: "recent", path: "/", label: "Recent", icon: "clock" },
   { view: "projects", path: "/projects", label: "Projects", icon: "folder" },
   { view: "shared", path: "/shared", label: "Shared with me", icon: "users" },
-  { view: "trash", path: "/trash", label: "Trash", icon: "trash" },
+  { view: "trash", path: "/trash", label: "Recently Deleted", icon: "trash" },
 ];
-const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", shared: "Shared with me", favorites: "Favorites", search: "Search", trash: "Trash" };
+const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", shared: "Shared with me", favorites: "Favorites", search: "Search", trash: "Recently Deleted" };
 
 /** Where a starred file opens. */
 const filePath = (f: MyFile) => (f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`);
@@ -53,6 +53,7 @@ export function HomePage({ view }: { view: HomeView }) {
   // Projects other teams shared with this person.
   const [shared, setShared] = useState<ProjectSummary[] | null>(null);
   const [files, setFiles] = useState<MyFiles | null>(null);
+  const [deletedCount, setDeletedCount] = useState<number | null>(null);
   const [error, setError] = useState(false);
   const [creating, setCreating] = useState(false);
   // One click selects a card, a double-click opens it (as on the project page).
@@ -62,6 +63,7 @@ export function HomePage({ view }: { view: HomeView }) {
     api.projects().then(setProjects, () => setError(true));
     api.myFiles().then(setFiles, () => setError(true));
     api.sharedProjects().then(setShared, () => setShared([]));
+    api.trash().then((t) => setDeletedCount(t.length), () => setDeletedCount(null));
   }, []);
   useEffect(() => {
     reload();
@@ -197,6 +199,7 @@ export function HomePage({ view }: { view: HomeView }) {
               <Icon name={v.icon} /> <span className="grow">{v.label}</span>
               {v.view === "projects" && projects && <span className="faint">{projects.length}</span>}
               {v.view === "shared" && shared && shared.length > 0 && <span className="faint">{shared.length}</span>}
+              {v.view === "trash" && !!deletedCount && <span className="faint">{deletedCount}</span>}
             </a>
           ))}
         </nav>
@@ -355,7 +358,7 @@ function TrashView({ onChanged }: { onChanged: () => void }) {
       () => toast("Couldn't restore it. Check the connection and try again."),
     );
 
-  if (failed) return <div className="gaps">Couldn't load the Trash. Refresh to try again.</div>;
+  if (failed) return <div className="gaps">Couldn't load Recently Deleted. Refresh to try again.</div>;
   if (!items) return <div className="empty">Loading…</div>;
   if (!items.length)
     return (
@@ -363,8 +366,8 @@ function TrashView({ onChanged }: { onChanged: () => void }) {
         <span className="tile lg sketch">
           <Icon name="trash" />
         </span>
-        <strong>The Trash is empty</strong>
-        <p className="muted">Projects, rooms and flowmaps you move to the Trash stay here for 30 days, then they're deleted for good. Right-click a card or a room's name to move it here.</p>
+        <strong>Nothing recently deleted</strong>
+        <p className="muted">Projects, rooms and flowmaps you delete stay here for 30 days, then they're deleted for good. Right-click a card or a room's name to delete it.</p>
       </div>
     );
   const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000));

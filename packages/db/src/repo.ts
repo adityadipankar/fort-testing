@@ -175,7 +175,7 @@ export async function projectPricing(db: Db, projectId: string): Promise<Pricing
 export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup): Promise<ProjectTree> {
   const [project] = await db.select().from(projects).where(eq(projects.id, id));
   if (!project) throw new NotFoundError(`Project ${id} not found`);
-  if (project.deletedAt) throw new NotFoundError("This project is in the Trash. Restore it from the Trash to open it.");
+  if (project.deletedAt) throw new NotFoundError("This project is in Recently Deleted. Restore it from there to open it.");
   const roomRows = await db
     .select()
     .from(rooms)
