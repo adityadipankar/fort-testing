@@ -38,7 +38,7 @@ export default function SurveysScreen() {
       <TabHeader
         title="Surveys"
         action={
-          <Pressable onPress={() => router.push("/new-survey")} hitSlop={space[3]} style={({ pressed }) => [st.newBtn, pressed && { backgroundColor: colors.brandSoft }]} accessibilityRole="button" accessibilityLabel="New survey">
+          <Pressable onPress={() => router.push("/new-survey")} hitSlop={space[3]} style={({ pressed }) => [st.newBtn, pressed && { backgroundColor: colors.brandSoft }]} accessibilityRole="button" accessibilityLabel="New sketch">
             <Icon name="phPlus" size={size["icon-lg"]} color={colors.brand} />
           </Pressable>
         }
@@ -51,7 +51,7 @@ export default function SurveysScreen() {
         stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) => <Text style={st.section}>{section.title}</Text>}
         ListEmptyComponent={
-          loaded ? <EmptyState icon="sketch" title="No surveys in progress" text="Start a new survey, or open a room from Projects. Sketches you work on show up here." /> : undefined
+          loaded ? <EmptyState icon="sketch" title="No sketches in progress" text="Start a new sketch with +, or open a room from Projects. Sketches you work on show up here." /> : undefined
         }
         renderItem={({ item }) => <SurveyRow room={item} starred={starredIds.has(item.meta.id)} project={store.projectName(item.meta.projectId)} />}
       />

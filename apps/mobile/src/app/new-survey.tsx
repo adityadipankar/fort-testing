@@ -62,7 +62,7 @@ export default function NewSurveyScreen() {
         <Pressable onPress={() => (projectId ? setProjectId(null) : router.back())} style={st.headBtn} accessibilityRole="button">
           <Text style={st.headBtnText}>{projectId ? "Back" : "Cancel"}</Text>
         </Pressable>
-        <Text style={st.headTitle}>New survey</Text>
+        <Text style={st.headTitle}>New sketch</Text>
         <View style={st.headBtn} />
       </View>
       <Text style={st.step}>{projectId ? "Step 2 of 2 · Name the room" : "Step 1 of 2 · Pick a project"}</Text>

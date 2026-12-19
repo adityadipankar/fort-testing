@@ -50,7 +50,7 @@ export default function ProjectsScreen() {
           !loaded ? undefined : filter === "shared" ? (
             <EmptyState icon="users" title="Nothing shared with you yet" text="Projects from other teams show up here when someone invites you by email or sends you a link to one." />
           ) : (
-            <Text style={[cardSt.empty, { marginTop: space[9] }]}>No projects yet. Start one with New survey, or create one in RiggStudio on the web, then pull down here to sync it.</Text>
+            <Text style={[cardSt.empty, { marginTop: space[9] }]}>No projects yet. Start one with New sketch, or create one in RiggStudio on the web, then pull down here to sync it.</Text>
           )
         }
         renderItem={({ item }) => <ProjectCard project={item} from="Projects" shared={sharedIds.has(item.id)} />}

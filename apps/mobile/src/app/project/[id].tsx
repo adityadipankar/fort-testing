@@ -97,14 +97,14 @@ export default function ProjectScreen() {
         stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) =>
           section.key === "rooms" ? (
-            roomRows.length === 0 ? <Text style={st.empty}>{query.trim() ? "No rooms match." : "No rooms yet. Tap + to start a survey."}</Text> : null
+            roomRows.length === 0 ? <Text style={st.empty}>{query.trim() ? "No rooms match." : "No rooms yet. Tap + to add a room and start its sketch."}</Text> : null
           ) : (
-            <Pressable style={st.designsHead} onPress={() => setDesignsOpen(!showDesigns)} accessibilityRole="button" accessibilityState={{ expanded: showDesigns }} accessibilityLabel={`Designs, ${designRows.length}`}>
+            <Pressable style={st.designsHead} onPress={() => setDesignsOpen(!showDesigns)} accessibilityRole="button" accessibilityState={{ expanded: showDesigns }} accessibilityLabel={`Flowmaps, ${designRows.length}`}>
               <Icon name={showDesigns ? "caretDown" : "caretRight"} size={size["icon-sm"]} color={colors.textMuted} />
-              <Text style={st.designsTitle}>Designs</Text>
+              <Text style={st.designsTitle}>Flowmaps</Text>
               <Text style={st.designsCount}>{designRows.length}</Text>
               <View style={{ flex: 1 }} />
-              <Text style={st.designsNote}>Flowmaps and BOMs · view only</Text>
+              <Text style={st.designsNote}>View only</Text>
             </Pressable>
           )
         }
