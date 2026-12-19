@@ -18,6 +18,7 @@
     "@signal/core": "workspace:*",
     "@signal/report": "workspace:*",
     "@signal/tokens": "workspace:*",
+    "pdfjs-dist": "^6.5.438",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

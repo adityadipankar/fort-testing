@@ -13,6 +13,7 @@ export * from "./clipboard";
 export * from "./comments";
 export * from "./survey";
 export * from "./sketchDiff";
+export * from "./coverage";
 export * from "./itemTypes";
 export * from "./onboarding";
 export * from "./cables";

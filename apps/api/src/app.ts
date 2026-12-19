@@ -27,7 +27,7 @@ import {
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
-import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import {
@@ -1020,6 +1020,23 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.put("/rooms/:id/survey", async (c) => {
     const { baseVersion, survey } = await body(c, SaveSurveyInput);
     return c.json(await saveSurvey(db, c.req.param("id"), baseVersion, survey));
+  });
+  // Floor plan under the sketch: like a cover, the browser asks for a signed
+  // upload form and sends the image straight to storage (a PDF page is turned
+  // into an image in the browser first); the key is then saved in the sketch.
+  app.post("/rooms/:id/plan/upload", async (c) => {
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
+    const key = `plans/${c.var.access.projectId}/${randomUUID()}.${IMAGE_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_PLAN_BYTES, ...(await media.uploadForm(key, contentType, MAX_PLAN_BYTES)) });
+  });
+  // A short-lived link to the plan this sketch shows. Only a plan the saved
+  // sketch names is signed; copies of a room keep pointing at the same file.
+  app.get("/rooms/:id/plan", async (c) => {
+    const key = (await getRoom(db, c.req.param("id"))).survey.sketch.background?.key;
+    if (!key || !key.startsWith("plans/") || key.includes("..")) throw new NotFoundError("This sketch has no floor plan");
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    return c.json({ url: await media.readUrl(key) });
   });
   app.post("/rooms/:id/survey/status", async (c) => {
     const { status } = await body(c, SurveyStatusInput);
