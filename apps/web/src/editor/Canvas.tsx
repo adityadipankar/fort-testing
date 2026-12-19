@@ -1741,15 +1741,6 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
                   </button>
                 ),
               ])}
-            {c.readOnly ? (
-              <span className="free-chip static">{size}U free</span>
-            ) : (
-              <button className="free-chip" data-hit title="Add a device here" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top, at(e)))}>
-                {size}U free
-                <span className="sep" />
-                <Icon name="plus" size="2xs" />
-              </button>
-            )}
           </div>
         </div>,
       );

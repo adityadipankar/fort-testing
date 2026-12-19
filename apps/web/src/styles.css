@@ -459,12 +459,6 @@ span.bay-empty { cursor: default; }
 .chip.floating.wire-hint { gap: var(--gap-sm); pointer-events: none; }
 .add-cta { display: grid; place-items: center; width: var(--size-control-xs); height: var(--size-control-xs); padding: 0; border: 1px dashed var(--border-strong); border-radius: var(--radius-full); background: var(--bg-surface-raised); color: var(--icon-default); cursor: pointer; }
 .add-cta:hover { border-color: var(--border-selected); color: var(--text-link); }
-.free-chip { position: relative; z-index: var(--layer-raised); display: inline-flex; align-items: center; gap: var(--gap-xs); padding: 2px var(--inset-xs) 2px var(--inset-sm); border: 1px dashed var(--border-strong); border-radius: var(--radius-full); background: var(--map-rack-bg); box-shadow: var(--shadow-map-chip); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); color: var(--text-tertiary); cursor: pointer; }
-.free-chip.static { padding: 2px var(--inset-sm); cursor: default; }
-.free-chip .sep { align-self: stretch; width: 1px; background: var(--line-very-subtle); }
-.free-chip svg { color: var(--icon-default); }
-.free-chip:hover { border-color: var(--border-selected); color: var(--text-link); }
-.free-chip:hover svg { color: var(--text-link); }
 
 /* -------------------------------------------------------------- Toolbar */
 .toolbar { position: absolute; left: 50%; bottom: var(--inset-lg); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: var(--inset-xs) var(--inset-sm); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-1); }
