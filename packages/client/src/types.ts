@@ -49,7 +49,47 @@ export interface ProjectSharing {
   members: ShareMember[];
   /** The team's owners and admins: they can always edit. */
   admins: { email: string; name: string }[];
+  /** Who owns the project; absent from older servers, null for an old project nobody owns. */
+  owner?: { id: string; email: string; name: string } | null;
   canShare: boolean;
+}
+
+/** One project in the Team page's admin list: every project in the team, with its owner. */
+export interface TeamProject {
+  id: string;
+  name: string;
+  client: string;
+  owner: { id: string; name: string; email: string } | null;
+  generalAccess: GeneralAccess;
+  generalRole: ProjectRole;
+  invitedCount: number;
+  createdAt: string;
+  updatedAt: string;
+  /** In the Trash since then. */
+  deletedAt: string | null;
+}
+
+export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exported" | "team" | "other";
+
+/** One line of the team's audit log. */
+export interface AuditEvent {
+  id: string;
+  at: string;
+  actor: { id: string | null; name: string; email: string };
+  /** e.g. "project.created", "flowmap.approved", "team.member_removed". */
+  action: string;
+  category: AuditCategory;
+  target: { kind: string; id: string; name: string };
+  project: { id: string; name: string } | null;
+  details: Record<string, unknown>;
+}
+
+export interface AuditFilter {
+  category?: AuditCategory;
+  actorId?: string;
+  projectId?: string;
+  before?: string;
+  limit?: number;
 }
 
 export interface ProjectSummary extends Project {
@@ -220,7 +260,9 @@ export interface ProjectTree extends Project {
 export type TeamRole = "owner" | "admin" | "member";
 
 export interface Session {
-  user: { id: string; email: string; name: string; /** False until they open the link in the sign-up email (or sign in with Google). */ emailVerified?: boolean };
+  user: { id: string; email: string; name: string; /** False until they open the link in the sign-up email (or sign in with Google). */ emailVerified?: boolean;
+    /** False until they answer (or skip) the questions shown after sign-up. Older servers leave it out. */
+    onboarded?: boolean };
   team: { id: string; name: string };
   role: TeamRole;
   teams: { id: string; name: string; role: TeamRole }[];

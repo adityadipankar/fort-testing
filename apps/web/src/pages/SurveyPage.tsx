@@ -332,6 +332,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     const w = window.open("", "_blank");
     w?.document.write(html);
     w?.document.close();
+    void api.exported("survey", room.id, "pdf", "survey-report");
   };
 
   return (

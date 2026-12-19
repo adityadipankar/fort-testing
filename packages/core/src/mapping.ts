@@ -1,6 +1,6 @@
 import type { Area, AreaKind, Connection, DeviceObject, Placement, Port, PortRef, Product, Rack, RackBay, RoomDesign } from "./model";
 import { getObjectType } from "./objectTypes";
-import { nextName, nextRef, rackUsage, type ProductLookup, type RackSlot } from "./ops";
+import { designLookup, nextName, nextRef, rackUsage, type ProductLookup, type RackSlot } from "./ops";
 import { signalsCompatible } from "./validate";
 import { unpinFromArea } from "./comments";
 
@@ -119,7 +119,7 @@ export function connect(
   const signal = pa.port.signal === "other" ? pb.port.signal : pa.port.signal;
   const cable = cablesFor(products, signal).find((p) => p.cableSignal && signalsCompatible(p.cableSignal, signal));
   const connection: Connection = { id, from, to, cable: cable ? { productId: cable.id } : {}, note: "" };
-  return { design: { ...design, connections: [...design.connections, connection] }, connection };
+  return { design: { ...withProduct(design, cable), connections: [...design.connections, connection] }, connection };
 }
 
 export function updateConnection(design: RoomDesign, id: string, patch: Partial<Omit<Connection, "id">>): RoomDesign {
@@ -259,7 +259,7 @@ export function rackFreeBelow(design: RoomDesign, rackId: string, topU: number, 
 export function moveRackDevice(design: RoomDesign, objectId: string, rackId: string, topU: number, lookup: ProductLookup, bay?: RackBay): RoomDesign {
   const o = design.objects.find((x) => x.id === objectId);
   if (!o || o.placement.kind !== "rack") return design;
-  const height = (o.productId && lookup(o.productId)?.rackUnits) || 1;
+  const height = (o.productId && designLookup(design, lookup)(o.productId)?.rackUnits) || 1;
   if (!rackSpanFree(design, rackId, topU, height, lookup, objectId, bay)) return design;
   const startU = topU - height + 1;
   if (o.placement.rackId === rackId && o.placement.startU === startU && o.placement.bay === bay) return design;
@@ -281,6 +281,12 @@ export function mergeRackUnit(design: RoomDesign, rackId: string, u: number, loo
   const slot = design.racks.some((r) => r.id === rackId) ? rackUsage(design, rackId, lookup).slots.find((s) => s.u === u) : undefined;
   if (!slot?.split || slot.left || slot.right) return design;
   return { ...design, racks: design.racks.map((r) => (r.id === rackId ? { ...r, splitUs: (r.splitUs ?? []).filter((x) => x !== u) } : r)) };
+}
+
+/** The design with `product` kept in `design.products` (unchanged when it is already there). */
+function withProduct(design: RoomDesign, product: Product | undefined): RoomDesign {
+  if (!product || design.products?.[product.id]) return design;
+  return { ...design, products: { ...design.products, [product.id]: product } };
 }
 
 /** Mount a new device of `objectType` in a rack with its top at `topU`, full width or in `bay` of split units. */
@@ -310,7 +316,7 @@ export function addRackDevice(
     bomQuantity: 1,
     ports: product && newId ? product.ports.map((p) => ({ ...p, id: newId() })) : [],
   };
-  return { design: { ...design, objects: [...design.objects, object] }, object };
+  return { design: { ...withProduct(design, product), objects: [...design.objects, object] }, object };
 }
 
 /** The base of a new area's default name, by kind ("Wall 2", "Ceiling 1"). */
@@ -353,7 +359,7 @@ export function addAreaObject(
     bomQuantity: 1,
     ports: product && newId ? product.ports.map((p) => ({ ...p, id: newId() })) : [],
   };
-  return { design: { ...design, objects: [...design.objects, object] }, object };
+  return { design: { ...withProduct(design, product), objects: [...design.objects, object] }, object };
 }
 
 /** Products that suit an object's type (any product when the type has no categories). */

@@ -15,7 +15,7 @@ export class ForbiddenError extends Error {}
 
 export type UserRow = typeof users.$inferSelect;
 export type TeamRow = typeof teams.$inferSelect;
-export type PublicUser = Pick<UserRow, "id" | "email" | "name"> & { emailVerified: boolean };
+export type PublicUser = Pick<UserRow, "id" | "email" | "name"> & { emailVerified: boolean; onboarded: boolean };
 
 export const SESSION_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,7 +25,7 @@ const id = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("base64url");
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
-const publicUser = (u: UserRow): PublicUser => ({ id: u.id, email: u.email, name: u.name, emailVerified: !!u.emailVerifiedAt });
+const publicUser = (u: UserRow): PublicUser => ({ id: u.id, email: u.email, name: u.name, emailVerified: !!u.emailVerifiedAt, onboarded: !!u.onboardedAt });
 
 // ------------------------------------------------------------- passwords
 
@@ -149,7 +149,8 @@ export async function signUp(db: Db, input: SignUpInput): Promise<SignedIn> {
 
   const [user] = await db
     .insert(users)
-    .values({ id: id("usr"), email, name: input.name.trim(), passwordHash: await hashPassword(input.password) })
+    // People who join a teammate's team from an invite skip the onboarding questions.
+    .values({ id: id("usr"), email, name: input.name.trim(), passwordHash: await hashPassword(input.password), onboardedAt: invite ? new Date() : null })
     .returning();
   let teamId: string;
   if (invite) {
@@ -238,7 +239,7 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
   if (!user) {
     [user] = await db
       .insert(users)
-      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub, emailVerifiedAt: new Date() })
+      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub, emailVerifiedAt: new Date(), onboardedAt: invite ? new Date() : null })
       .returning();
     if (!invite) {
       const teamId = id("team");
@@ -250,6 +251,7 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
   if (invite) {
     await db.insert(teamMembers).values({ teamId: invite.teamId, userId: user!.id, role: invite.role }).onConflictDoNothing();
     await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: user!.id, updatedAt: new Date() }).where(eq(invites.id, invite.id));
+    await db.update(users).set({ onboardedAt: new Date() }).where(and(eq(users.id, user!.id), isNull(users.onboardedAt)));
   }
   const teamId = invite?.teamId ?? (await teamsOf(db, user!.id))[0]?.id;
   if (!teamId) throw new AuthError("This account is not in any team. Ask a teammate for an invite.");
@@ -463,6 +465,8 @@ export async function acceptInvite(db: Db, sessionToken: string, userId: string,
   if (!inv) throw new AuthError("This invite link is invalid or has expired.");
   await db.insert(teamMembers).values({ teamId: inv.teamId, userId, role: inv.role }).onConflictDoNothing();
   await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: userId, updatedAt: new Date() }).where(eq(invites.id, inv.id));
+  // Joining a teammate's team counts as onboarded (no questions for invited people).
+  await db.update(users).set({ onboardedAt: new Date() }).where(and(eq(users.id, userId), isNull(users.onboardedAt)));
   await switchTeam(db, sessionToken, userId, inv.teamId);
   return inv.teamId;
 }

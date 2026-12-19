@@ -1,5 +1,6 @@
+import type { OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -18,6 +19,13 @@ export interface ApiOptions {
   onUnauthorized?: () => void;
   /** Ask for the token in the login response (mobile). */
   wantsToken?: boolean;
+}
+
+function auditQuery(f: AuditFilter, format?: "csv") {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...f, format })) if (v !== undefined && v !== "") q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : "";
 }
 
 /** Thin client for apps/api. Network failures surface as TypeError from fetch. */
@@ -55,6 +63,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<{ session: Session; token?: string }>("POST", "/auth/signup", { ...input, ...client }),
     logIn: (email: string, password: string) => call<{ session: Session; token?: string }>("POST", "/auth/login", { email, password, ...client }),
     /** Which sign-in methods the server offers. */
+    /** Answers to the questions after sign-up; `next` is the page to open. */
+    saveOnboarding: (answers: OnboardingAnswers & { skipped?: boolean }) =>
+      call<{ session: Session; next: string }>("POST", "/me/onboarding", answers),
     providers: () =>
       call<{ google: boolean; passwordReset?: boolean; uploads?: boolean }>("GET", "/auth/providers").catch(() => ({ google: false, passwordReset: false, uploads: false })),
     /** Email a password reset link (answers the same whether or not the account exists). */
@@ -90,7 +101,20 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createInvite: (input: { role?: TeamRole; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
     revokeInvite: (id: string) => call<{ ok: true }>("DELETE", `/team/invites/${id}`),
     setRole: (userId: string, role: TeamRole) => call<unknown>("PATCH", `/team/members/${userId}`, { role }),
-    removeMember: (userId: string) => call<{ ok: true }>("DELETE", `/team/members/${userId}`),
+    /** Remove someone (or leave). Their projects go to `transferTo`, else to whoever removes them (or, leaving, to a team owner). */
+    removeMember: (userId: string, transferTo?: string) =>
+      call<{ ok: true; projectsMoved: number }>("DELETE", `/team/members/${userId}${transferTo ? `?transferTo=${encodeURIComponent(transferTo)}` : ""}`),
+    /** Owners and admins: every project in the team, with who owns it. */
+    teamProjects: () => call<TeamProject[]>("GET", "/team/projects"),
+    /** Owners and admins: the team's audit log, newest first; `next` fetches the page after. */
+    auditLog: (f: AuditFilter = {}) => call<{ events: AuditEvent[]; next: string | null }>("GET", `/team/audit${auditQuery(f)}`),
+    /** The audit log (with the same filters) as CSV text. */
+    auditCsv: (f: AuditFilter = {}) => call<string>("GET", `/team/audit${auditQuery({ ...f, before: undefined, limit: undefined }, "csv")}`, undefined, true),
+    /** Hand a project to someone else in its team. */
+    transferProject: (projectId: string, userId: string) => call<ProjectSharing>("PUT", `/projects/${encodeURIComponent(projectId)}/owner`, { userId }),
+    /** Note a file made on this device (a PDF, a CSV…) in the team's audit log. Never throws. */
+    exported: (kind: ItemKind, id: string, format: string, what?: string) =>
+      call<{ ok: true }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/exported`, { format, what }).catch(() => undefined),
     // Dashboard: what this person opened lately and starred
     myFiles: () => call<MyFiles>("GET", "/me/files"),
     /** Projects, surveys, flowmaps and what's drawn in them, best match first. */
@@ -114,7 +138,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** The engineer has looked at a newer sketch version: count the flowmap as based on it. */
     markReviewed: (id: string, rev: number) => call<Option>("POST", `/options/${encodeURIComponent(id)}/reviewed`, { rev }),
     // Projects
+    /** The retired built-in catalog: only to resolve products that older designs point at. */
     products: () => call<Product[]>("GET", "/catalog/products"),
+    /** The team's private library of devices, racks and cables. */
+    library: () => call<Product[]>("GET", "/library"),
+    saveLibraryItem: (item: Product) => call<Product>("PUT", `/library/${encodeURIComponent(item.id)}`, item),
+    deleteLibraryItem: (id: string) => call<{ ok: true }>("DELETE", `/library/${encodeURIComponent(id)}`),
     projects: () => call<ProjectSummary[]>("GET", "/projects"),
     /** Projects other teams shared with you. */
     sharedProjects: () => call<ProjectSummary[]>("GET", "/shared-projects"),

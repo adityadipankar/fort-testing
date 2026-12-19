@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type {
   OptionStatus,
+  OnboardingAnswers,
   Product,
   ProductCategory,
   RoomDesign,
@@ -59,6 +60,10 @@ export const users = pgTable(
     googleId: text("google_id"),
     /** When the user proved they own the email (link in an email, or Google). Null until then. */
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    /** Answers to the questions asked once after sign-up (team size, organisation, what to explore first). */
+    onboarding: jsonb("onboarding").$type<OnboardingAnswers>(),
+    /** When they finished or skipped those questions. Null = ask on next visit to RiggStudio. */
+    onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_google_id_idx").on(t.googleId)],
@@ -199,6 +204,12 @@ export const projects = pgTable(
     generalAccess: text("general_access").$type<GeneralAccess>().notNull().default("team"),
     /** What general access allows: view or edit. */
     generalRole: text("general_role").$type<ProjectRole>().notNull().default("edit"),
+    /**
+     * The person who owns the project: whoever made it, until it is handed to
+     * someone else. They can always edit it. Team owners and admins can hand
+     * it over; when its owner leaves the team it passes to someone who stays.
+     */
+    ownerId: text("owner_id").references(() => users.id, { onDelete: "set null" }),
     /** When it went to the Trash (null when it isn't there). Purged for good 30 days later. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
@@ -359,4 +370,62 @@ export const userItems = pgTable(
     starredAt: timestamp("starred_at", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.userId, t.kind, t.itemId] })],
+);
+
+// ------------------------------------------------------------- team library
+
+/**
+ * A team's private library of devices, racks and cables: products the team
+ * typed in once and reuses in later designs. Picking one copies it into the
+ * design, so editing or deleting a library item never changes a design.
+ * The full product (ports, price…) lives in `data`.
+ */
+export const libraryItems = pgTable(
+  "library_items",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    category: text("category").$type<ProductCategory>().notNull(),
+    data: jsonb("data").$type<Product>().notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("library_items_team_idx").on(t.teamId)],
+);
+
+// ------------------------------------------------------------- audit log
+
+/**
+ * Who did what, and when, in a team: projects and files made, shared,
+ * approved, deleted and exported, and changes to the team itself. Rows are
+ * only ever added. The actor's name and email, and the target's name, are
+ * copied in, so the log still reads right after a rename or a removal.
+ */
+export const auditEvents = pgTable(
+  "audit_events",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** Null for something the server did by itself, or once the account is deleted. */
+    actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
+    actorName: text("actor_name").notNull().default(""),
+    actorEmail: text("actor_email").notNull().default(""),
+    /** e.g. "project.created", "flowmap.approved", "team.member_removed". */
+    action: text("action").notNull(),
+    /** What it was done to: "project" | "sketch" | "flowmap" | "member" | "invite" | "team". */
+    targetKind: text("target_kind").notNull(),
+    targetId: text("target_id").notNull().default(""),
+    targetName: text("target_name").notNull().default(""),
+    /** The project it happened in, when there is one (not a foreign key: the log outlives the project). */
+    projectId: text("project_id"),
+    projectName: text("project_name").notNull().default(""),
+    /** Anything else worth showing: emails shared with, roles, formats, from and to. */
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("audit_events_team_idx").on(t.teamId, t.createdAt)],
 );

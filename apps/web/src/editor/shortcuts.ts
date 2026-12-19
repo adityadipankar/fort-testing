@@ -31,7 +31,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { label: "Comment", keys: [["C"]] },
       { label: "Cursor chat (everyone on the map sees it)", keys: [["/"]] },
       { label: "Add area", keys: [["A"]] },
-      { label: "Add object and product", keys: [["P"]] },
+      { label: "Add object and choose its device", keys: [["P"]] },
       { label: "Add rack", keys: [["R"]] },
     ],
   },
@@ -64,7 +64,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
     items: [
       { label: "Show or hide panels", keys: [["Mod", "\\"]] },
       { label: "Show or hide Layers", keys: [["Alt", "1"]] },
-      { label: "Find a product for the selected object", keys: [["Mod", "K"]] },
+      { label: "Choose a device for the selected object", keys: [["Mod", "K"]] },
       { label: "Keyboard shortcuts", keys: [["?"]] },
     ],
   },
