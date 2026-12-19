@@ -15,7 +15,7 @@ export class ForbiddenError extends Error {}
 
 export type UserRow = typeof users.$inferSelect;
 export type TeamRow = typeof teams.$inferSelect;
-export type PublicUser = Pick<UserRow, "id" | "email" | "name"> & { emailVerified: boolean };
+export type PublicUser = Pick<UserRow, "id" | "email" | "name"> & { emailVerified: boolean; onboarded: boolean };
 
 export const SESSION_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,7 +25,7 @@ const id = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("base64url");
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
-const publicUser = (u: UserRow): PublicUser => ({ id: u.id, email: u.email, name: u.name, emailVerified: !!u.emailVerifiedAt });
+const publicUser = (u: UserRow): PublicUser => ({ id: u.id, email: u.email, name: u.name, emailVerified: !!u.emailVerifiedAt, onboarded: !!u.onboardedAt });
 
 // ------------------------------------------------------------- passwords
 

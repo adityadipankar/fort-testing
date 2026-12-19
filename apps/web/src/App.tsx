@@ -5,6 +5,7 @@ import { GalleryPage } from "./pages/GalleryPage";
 import { DeleteAccountPage, PrivacyPage, TermsPage } from "./pages/LegalPage";
 import { OptionPage } from "./pages/OptionPage";
 import { HomePage } from "./pages/HomePage";
+import { OnboardingPage } from "./pages/OnboardingPage";
 import { SurveyPage } from "./pages/SurveyPage";
 import { ForgotPage, ResetPage, VerifyBanner, VerifyPage } from "./pages/RecoverPages";
 import { JoinPage, TeamPage } from "./pages/TeamPage";
@@ -29,6 +30,8 @@ export function App() {
   if (path === "/verify") return <VerifyPage />;
   if (session === undefined) return <div className="empty">Loading…</div>;
   if (session === null) return <AuthPage />;
+  // New accounts answer a few questions first (once; "Skip for now" counts).
+  if (session.user.onboarded === false) return <OnboardingPage />;
   // Keyed by team so switching teams reloads every page's data.
   return (
     <>
