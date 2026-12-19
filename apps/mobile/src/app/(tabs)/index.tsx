@@ -9,7 +9,7 @@ import { STATUS_LABEL } from "../../lib/labels";
 import type { LocalRoom } from "../../lib/store";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
 import { useTheme } from "../../lib/ThemeContext";
-import { colors, opacity, radius, size, space, themed, type, weight } from "../../theme";
+import { colors, radius, size, space, themed, type, weight } from "../../theme";
 
 /**
  * Surveys, the home tab: the sketches you are working on (Continue), the ones
@@ -39,9 +39,8 @@ export default function SurveysScreen() {
       <TabHeader
         title="Surveys"
         action={
-          <Pressable onPress={() => router.push("/new-survey")} style={({ pressed }) => [st.newBtn, pressed && { opacity: opacity.soft }]} accessibilityRole="button" accessibilityLabel="New survey">
-            <Icon name="phPlus" size={size["icon-sm"]} color={colors.onBrand} />
-            <Text style={st.newText}>New survey</Text>
+          <Pressable onPress={() => router.push("/new-survey")} hitSlop={space[3]} style={({ pressed }) => [st.newBtn, pressed && { backgroundColor: colors.brandSoft }]} accessibilityRole="button" accessibilityLabel="New survey">
+            <Icon name="phPlus" size={size["icon-lg"]} color={colors.brand} />
           </Pressable>
         }
       />
@@ -88,8 +87,7 @@ function SurveyRow({ room, starred, project }: { room: LocalRoom; starred: boole
 }
 
 const st = themed(() => StyleSheet.create({
-  newBtn: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-lg"], paddingHorizontal: space[5], borderRadius: radius.full, backgroundColor: colors.brand },
-  newText: { fontSize: type.subhead, fontWeight: weight.semibold, color: colors.onBrand },
+  newBtn: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
   section: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted, marginTop: space[4], marginBottom: space[3] },
   row: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[4], marginBottom: space[3] },
   tile: { width: size["tile-lg"], height: size["tile-lg"], borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.sketchIcon },
