@@ -75,7 +75,7 @@ function SurveyRow({ room, starred, project }: { room: LocalRoom; starred: boole
           {room.meta.name}
         </Text>
         <Text style={st.sub} numberOfLines={1}>
-          {[room.meta.sketchName || "Sketch", project, submitted ? "Submitted" : ""].filter(Boolean).join(" · ")}
+          {[room.meta.sketchName || "Sketch", submitted ? "Submitted" : "", project].filter(Boolean).join(" · ")}
         </Text>
         {unsynced && (
           <View style={st.chips}>
@@ -90,11 +90,11 @@ function SurveyRow({ room, starred, project }: { room: LocalRoom; starred: boole
 
 const st = themed(() => StyleSheet.create({
   newBtn: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
-  section: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted, marginTop: space[4], marginBottom: space[3] },
-  row: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[4], marginBottom: space[3] },
+  section: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted, marginTop: space[6], marginBottom: space[4] },
+  row: { flexDirection: "row", alignItems: "center", gap: space[5], backgroundColor: colors.surface, borderRadius: radius.lg, paddingHorizontal: space[5], paddingVertical: space[5], marginBottom: space[4] },
   tile: { width: size["tile-lg"], height: size["tile-lg"], borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.sketchTile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   name: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
-  sub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
+  sub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[2] },
   chips: { flexDirection: "row", gap: space[2], marginTop: space[3] },
   chip: { fontSize: type.caption2, fontWeight: weight.medium, color: colors.textMuted, backgroundColor: colors.surfaceSubtle, borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1], overflow: "hidden" },
   chipPending: { color: colors.warning, backgroundColor: colors.dangerSoft },

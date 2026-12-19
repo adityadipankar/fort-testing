@@ -51,6 +51,8 @@ const refs = {
   onSketchTile: ["neutral.900", "neutral.900"],
   flowTile: ["info.600", "info.600"],
   flowIcon: ["info.600", "info.400"],
+  /** A set star, as on the web (.star-btn.on = border-selected): the selection green. */
+  starOn: ["primary.700", "primary.500"],
   warning: ["warning.700", "warning.450"],
   /** Dark chips and hints that float over the canvas. */
   dark: ["neutral.900", "neutral.750"],
