@@ -235,7 +235,7 @@ export function AdminPage() {
   const risk = paying.filter((s) => s.status === "past_due" || s.cancelAt);
 
   return (
-    <div className="page-wide admin-page">
+    <div className="page-wide admin-page" data-clarity-mask="true">
       <div className="row page-narrow-head">
         <a className="icon-btn" title="Back to the dashboard" {...linkProps("/")}>
           <Icon name="back" />

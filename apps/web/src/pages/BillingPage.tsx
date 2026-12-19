@@ -3,6 +3,7 @@ import { PAID_PLANS, PLANS, yearlySaving, type PlanId } from "@signal/core";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { loadPaddle } from "../paddle";
+import { trackPurchase } from "../analytics";
 import { linkProps } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
@@ -222,6 +223,7 @@ export function PayPage({ returnToApp = false }: { returnToApp?: boolean }) {
         if (!cfg) return setMsg("Payments aren't set up yet.");
         return loadPaddle(cfg, (e) => {
           if (e.name !== "checkout.completed") return;
+          trackPurchase(e.data);
           if (!returnToApp) return setMsg("Thanks, your payment went through. You can close this page.");
           setMsg("Thanks, your payment went through. Taking you back to RiggStudio…");
           setTimeout(() => window.location.assign(`${appOrigin()}/billing?paid=1`), 1500);

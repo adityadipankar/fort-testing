@@ -40,22 +40,39 @@ export function PrivacyContent() {
           audio and video taken in the survey app stay on your device unless a later version says otherwise.
         </li>
         <li>
+          <strong>How the website and web app are used:</strong> with your consent where the law asks for it, Google Analytics and Microsoft
+          Clarity record pages visited, buttons and features used, the kind of device and browser, an approximate location (country or city), and
+          for Clarity, recordings of clicks, scrolls and mouse movement on the page. Text you type into fields is hidden from these recordings. If
+          you're signed in we attach a random account number, never your name or email address, so we can see how the product is used over
+          time.
+        </li>
+        <li>
           <strong>Sign-in sessions:</strong> a random session code, when it expires, and your browser or app name, so we can keep you logged in and
           spot misuse.
         </li>
       </ul>
-      <p>We don't use advertising or analytics trackers, and we don't sell or rent your information to anyone.</p>
+      <p>We use analytics only to improve RiggStudio. We don't run ads, use advertising trackers, or sell or rent your information to anyone.</p>
 
-      <h2>Cookies</h2>
+      <h2 id="cookies">Cookies</h2>
       <p>
-        The web app sets one cookie to keep you logged in, and a short-lived cookie during Google sign-in to protect it from forgery. Neither is used
-        for tracking.
+        The web app sets one cookie to keep you logged in, and a short-lived cookie during Google sign-in to protect it from forgery. A{" "}
+        <code>rigg_consent</code> cookie remembers your analytics choice.
+      </p>
+      <p>
+        Analytics cookies (Google Analytics' <code>_ga</code> cookies and Microsoft Clarity's <code>_clck</code> and <code>_clsk</code>) count
+        visits and link page views together. Visitors in the European Economic Area, the UK and Switzerland are asked first, and these cookies
+        stay off unless they accept. Elsewhere they are on unless your browser sends a Global Privacy Control signal. You can change your choice
+        at any time with "Cookie settings" at the bottom of the website or in the web app's account menu.
       </p>
 
       <h2>Who else handles it</h2>
       <ul>
         <li>Our hosting and database providers (currently Vercel and Amazon Web Services) store and serve the app and its data for us.</li>
         <li>Google, when you choose Sign in with Google.</li>
+        <li>
+          Google (Google Analytics) and Microsoft (Microsoft Clarity), which measure how the website and web app are used, as described above.
+          Google Analytics keeps it for 14 months; Clarity keeps recordings for 30 days and summaries for 13 months.
+        </li>
         <li>
           Paddle (Paddle.com Market Ltd), our reseller, when your team buys a paid plan. Paddle takes the payment and keeps your billing name,
           email, address and payment details; we never see your full card number. Its own privacy notice covers what it does with them.

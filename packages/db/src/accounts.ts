@@ -203,6 +203,8 @@ export interface GoogleAccount {
   newTeam: boolean;
   /** An existing password account was linked to Google for the first time. */
   linked: boolean;
+  /** A brand-new account (a sign-up, not a sign-in). */
+  created: boolean;
 }
 
 /**
@@ -236,6 +238,7 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
   }
 
   let newTeam = false;
+  const created = !user;
   if (!user) {
     [user] = await db
       .insert(users)
@@ -255,7 +258,7 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
   }
   const teamId = invite?.teamId ?? (await teamsOf(db, user!.id))[0]?.id;
   if (!teamId) throw new AuthError("This account is not in any team. Ask a teammate for an invite.");
-  return { user: publicUser(user!), teamId, newTeam, linked };
+  return { user: publicUser(user!), teamId, newTeam, linked, created };
 }
 
 /** Start a session for an account found by `googleAccount`. */

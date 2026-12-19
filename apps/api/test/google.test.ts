@@ -78,7 +78,7 @@ describe("Sign in with Google", () => {
     expect(to.searchParams.get("code_challenge_method")).toBe("S256");
     expect(to.searchParams.get("redirect_uri")).toBe(`${BASE}/auth/google/callback`);
     expect(lastExchange?.redirectUri).toBe(`${BASE}/auth/google/callback`);
-    expect(location.toString()).toBe(`${BASE}/`);
+    expect(location.toString()).toBe(`${BASE}/?signed_in=google_signup`);
     const session = cookieOf(cb, "signal_session");
     expect(session).toBeTruthy();
     const me = await (await app.request(`${BASE}/auth/me`, { headers: { Cookie: session } })).json();

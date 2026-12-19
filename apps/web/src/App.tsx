@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { identifySession, pageView, track } from "./analytics";
 import { api } from "./api";
 import { AuthPage } from "./pages/AuthPage";
 import { GalleryPage } from "./pages/GalleryPage";
@@ -20,12 +21,33 @@ import { ProposalHost } from "./ui/ProposalDialog";
 import { ReviewPage } from "./pages/ReviewPage";
 import { ApprovalHost } from "./ui/ApprovalDialog";
 
+/** Pages anyone can open, signed in or not. */
+const PUBLIC = new Set(["/privacy", "/terms", "/delete-account", "/refunds", "/pay", "/checkout", "/forgot", "/reset", "/verify"]);
+
 export function App() {
-  const { path } = useLocation();
+  const { path, query } = useLocation();
   const session = useSession();
   useEffect(() => {
     api.me().then(setSession, () => setSession(null));
   }, []);
+  // Analytics: who is signed in, and one page view per screen.
+  useEffect(() => {
+    if (session !== undefined) identifySession(session);
+  }, [session]);
+  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" ? "Onboarding" : undefined;
+  useEffect(() => {
+    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/")) return;
+    pageView(path, screen);
+  }, [path, screen, session === undefined]);
+  // Back from Google sign-in: the API marks whether it was a sign-up.
+  useEffect(() => {
+    const how = query.get("signed_in");
+    if (!how) return;
+    track(how === "google_signup" ? "sign_up" : "login", { method: "google" });
+    const u = new URL(location.href);
+    u.searchParams.delete("signed_in");
+    history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+  }, [query.get("signed_in")]);
   // Public pages, readable without an account (Google's consent screen links here).
   if (path === "/privacy") return <PrivacyPage />;
   if (path === "/terms") return <TermsPage />;
