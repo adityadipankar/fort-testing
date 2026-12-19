@@ -71,7 +71,7 @@ function useLookup() {
 }
 
 const noop = () => {};
-const none = new Set<string>();
+const noChecks = { level: new Map(), ports: null, focus: null };
 
 /** A still of the flowmap exactly as it looks in the editor: areas, cards, rack and cables, scaled to fit. */
 function MapSnapshot({ design }: { design: RoomDesign }) {
@@ -89,7 +89,7 @@ function MapSnapshot({ design }: { design: RoomDesign }) {
         selection={null}
         readOnly
         picking={null}
-        issueIds={none}
+        checks={noChecks}
         zoomRef={zoomRef}
         onZoomChange={noop}
         tool="select"
