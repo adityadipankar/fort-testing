@@ -328,7 +328,7 @@ export type SizeToken = keyof typeof size;
 export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960 } as const;
 
 /** Opacity steps (code only): disabled controls, dimmed items, quiet artwork. */
-export const opacity = { disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
+export const opacity = { faint: 0.1, disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
 
 /**
  * Stacking order (code only). Inside a component, raised/above/lifted order

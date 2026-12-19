@@ -253,12 +253,14 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .canvas { position: absolute; inset: 0; overflow: hidden; background: var(--bg-canvas); background-image: radial-gradient(var(--map-grid) 1px, transparent 1px); background-size: var(--space-5) var(--space-5); cursor: default; }
 .canvas.panning, .canvas.tool-hand { cursor: grab; }
 .canvas.tool-hand .canvas-content { pointer-events: none; }
-.canvas.tool-select .area, .canvas.tool-select:not(.dragging) .card { cursor: grab; }
-.canvas.dragging, .canvas.dragging * { cursor: grabbing !important; user-select: none; }
+.canvas.tool-select .area, .canvas.tool-select:not(.dragging) .card { cursor: default; }
+.canvas.dragging, .canvas.dragging * { cursor: move !important; user-select: none; }
 .canvas-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; -webkit-user-select: none; }
 /* Area: Figma "Area" (7859:714) with its "Area Label" chip (8106:5158, Signal Flow) straddling the top edge. */
 .area { position: absolute; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); transition: border-color var(--motion-fast); }
-.area-label { position: absolute; top: 0; left: var(--inset-md); transform: translateY(-50%); transform-origin: 0 0; display: inline-flex; align-items: center; gap: var(--gap-xs); padding: 2px var(--inset-xs); border-radius: var(--radius-md); background: var(--line-very-subtle); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-medium); color: var(--text-primary); white-space: nowrap; cursor: grab; }
+/* A faint fill (10% of the outline colour) so areas read as spaces; works in light and dark. */
+.area::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--border-strong); opacity: var(--opacity-faint); pointer-events: none; }
+.area-label { position: absolute; top: 0; left: var(--inset-md); transform: translateY(-50%); transform-origin: 0 0; display: inline-flex; align-items: center; gap: var(--gap-xs); padding: 2px var(--inset-xs); border-radius: var(--radius-md); background: var(--line-very-subtle); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-medium); color: var(--text-primary); white-space: nowrap; cursor: default; }
 .area-label svg { flex: none; color: var(--icon-default); }
 .area-label .map-name { overflow: hidden; text-overflow: ellipsis; }
 .area-label:hover { background: var(--bg-surface-subtle); }
@@ -269,6 +271,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .area.drop { border-color: var(--border-selected); background: color-mix(in srgb, var(--bg-selected) 70%, transparent); }
 .area.sel { border-color: var(--border-focus); }
 .area.hover { border-color: var(--border-focus); }
+/* Hover on the map (Figma-style): a thin focus-blue outline on whatever is under the pointer, as when hovered in Layers. Not while dragging or drawing a cable. */
+.canvas.tool-select:not(.dragging):not(.wiring) .area:hover { border-color: var(--border-focus); }
+.canvas.tool-select:not(.dragging):not(.wiring) .card:hover,
+.canvas.tool-select:not(.dragging):not(.wiring) .rack:hover:not(:has(.rack-dev:hover)),
+.canvas.tool-select:not(.dragging):not(.wiring) .rack-dev:hover { border-color: var(--border-focus); }
 .area.hover .area-label { background: var(--bg-info-subtle); color: var(--text-info); }
 .area .resize-handle { position: absolute; right: -1px; bottom: -1px; width: var(--inset-md); height: var(--inset-md); cursor: nwse-resize; border-right: 2px solid var(--border-focus); border-bottom: 2px solid var(--border-focus); border-bottom-right-radius: var(--radius-md); opacity: 0; transition: opacity var(--motion-fast); }
 .area:hover .resize-handle, .area.sel .resize-handle { opacity: 1; }
@@ -337,7 +344,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .rack { position: absolute; width: var(--size-map-rack-w); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--map-rack-bg); box-shadow: var(--shadow-map-card); overflow: hidden; cursor: pointer; }
 .rack.sel { border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus), 0 0 0 var(--ring-focus) var(--bg-info-subtle); }
 .rack.hover { border-color: var(--border-focus); }
-.rack-head { display: flex; flex-direction: column; gap: var(--gap-sm); padding: var(--inset-md); cursor: grab; }
+.rack-head { display: flex; flex-direction: column; gap: var(--gap-sm); padding: var(--inset-md); cursor: default; }
 .rack-title { display: flex; align-items: center; gap: var(--gap-sm); color: var(--icon-default); }
 .rack-title .ellipsis { flex: 1; min-width: 0; font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-medium); color: var(--text-primary); }
 .rack-title .size { flex: none; padding: 2px var(--inset-xs); border-radius: var(--radius-sm); background: var(--map-rack-fill); font-family: var(--font-sans); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-chip); color: var(--text-primary); }
@@ -360,8 +367,13 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .rack-slot.vacant { display: flex; align-items: center; justify-content: center; background: none; padding: 0; }
 .rack-slot .u-line { position: absolute; left: 0; right: 0; height: 1px; background: var(--map-rack-rail); }
 .rack-dev { position: relative; display: flex; flex-direction: column; gap: var(--gap-xs); background: var(--map-rack-card); border: 1px solid var(--map-rack-card-border); border-radius: var(--radius-md); padding: var(--inset-sm); }
-.canvas.tool-select .rack-dev[data-drag] { cursor: grab; }
+.canvas.tool-select .rack-dev[data-drag] { cursor: default; }
 .rack-dev.lifted { z-index: var(--layer-above); cursor: grabbing; box-shadow: var(--elevation-1); }
+/* Alignment guides while dragging on the flowmap: a faint hairline where edges or centres line up. */
+/* Several selected: a drag box while picking, then one outline around them all. Border width is set inline (1 screen px at any zoom). */
+.marquee { position: absolute; z-index: var(--layer-dragging); border: 1px solid var(--border-focus); background: var(--bg-info-subtle); opacity: var(--opacity-soft); pointer-events: none; }
+.multi-box { position: absolute; z-index: var(--layer-raised); border: 1px solid var(--border-focus); border-radius: var(--radius-sm); pointer-events: none; }
+.snap-guide { position: absolute; z-index: var(--layer-dragging); background: var(--border-focus); opacity: var(--opacity-muted); pointer-events: none; }
 .rack-drop { position: absolute; left: var(--size-map-u-band); right: 0; z-index: var(--layer-raised); border: 1px dashed var(--border-selected); border-radius: var(--radius-md); background: var(--bg-selected); opacity: var(--opacity-muted); pointer-events: none; }
 .rack-drop.bad { border-color: var(--border-error); background: var(--bg-error-subtle); }
 .rack-drop.left { right: calc((100% - var(--size-map-u-band)) / 2); }
@@ -447,12 +459,6 @@ span.bay-empty { cursor: default; }
 .chip.floating.wire-hint { gap: var(--gap-sm); pointer-events: none; }
 .add-cta { display: grid; place-items: center; width: var(--size-control-xs); height: var(--size-control-xs); padding: 0; border: 1px dashed var(--border-strong); border-radius: var(--radius-full); background: var(--bg-surface-raised); color: var(--icon-default); cursor: pointer; }
 .add-cta:hover { border-color: var(--border-selected); color: var(--text-link); }
-.free-chip { position: relative; z-index: var(--layer-raised); display: inline-flex; align-items: center; gap: var(--gap-xs); padding: 2px var(--inset-xs) 2px var(--inset-sm); border: 1px dashed var(--border-strong); border-radius: var(--radius-full); background: var(--map-rack-bg); box-shadow: var(--shadow-map-chip); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); color: var(--text-tertiary); cursor: pointer; }
-.free-chip.static { padding: 2px var(--inset-sm); cursor: default; }
-.free-chip .sep { align-self: stretch; width: 1px; background: var(--line-very-subtle); }
-.free-chip svg { color: var(--icon-default); }
-.free-chip:hover { border-color: var(--border-selected); color: var(--text-link); }
-.free-chip:hover svg { color: var(--text-link); }
 
 /* -------------------------------------------------------------- Toolbar */
 .toolbar { position: absolute; left: 50%; bottom: var(--inset-lg); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: var(--inset-xs) var(--inset-sm); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-1); }
@@ -688,6 +694,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .ctx-menu { position: fixed; z-index: var(--layer-float); min-width: var(--size-popover-sm); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-2); padding: var(--inset-xs); animation: enter-down var(--motion-fast) var(--ease-standard); }
 .ctx-item { display: flex; align-items: center; width: 100%; height: var(--size-row-md); padding: 0 var(--inset-sm); border: 0; background: none; border-radius: var(--radius-md); text-align: left; color: var(--text-primary); font: inherit; font-size: var(--text-body-sm-size); outline: none; }
 .ctx-item:hover:not(:disabled), .ctx-item:focus-visible { background: var(--bg-hover); }
+.ctx-hint { margin-left: var(--gap-lg); color: var(--text-tertiary); font-size: var(--text-caption-size); }
 .ctx-item:disabled { color: var(--text-tertiary); }
 .ctx-item.danger { color: var(--text-error); }
 .ctx-sep { height: 1px; background: var(--border-default); margin: var(--gap-xs) var(--inset-xs); }
@@ -703,7 +710,6 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .pin.draft { pointer-events: none; }
 .pin.lifted { z-index: var(--layer-dragging); cursor: grabbing; }
 .canvas.tool-comment .canvas-content { pointer-events: none; }
-.canvas.tool-comment { cursor: crosshair; }
 .canvas.tool-comment .pin { cursor: pointer; }
 .pin-bubble { position: relative; display: grid; place-items: center; width: var(--size-control-md); height: var(--size-control-md); border-radius: var(--radius-full) var(--radius-full) var(--radius-full) 0; border: 2px solid var(--bg-surface-raised); background: var(--bg-action-primary); color: var(--text-on-primary); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-semibold); box-shadow: var(--elevation-2); transition: transform var(--motion-fast) var(--ease-standard); transform-origin: 0 100%; }
 .pin:hover .pin-bubble, .pin-bubble.active { transform: scale(1.12); }
@@ -1192,6 +1198,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-coverage.speaker { fill: var(--info-500); stroke: var(--info-500); }
 .sk-coverage.camera { fill: var(--warning-500); stroke: var(--warning-500); }
 .sk-coverage.sel { fill-opacity: 0.24; stroke-opacity: 1; stroke-width: 1.5; }
+.sk-guide { stroke: var(--border-focus); stroke-width: 1; opacity: var(--opacity-muted); pointer-events: none; }
 .sk-scale line { stroke: var(--border-selected); stroke-width: 2; stroke-dasharray: 6 4; }
 .sk-scale line.done { stroke-dasharray: none; }
 .sk-scale circle { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 2; }
@@ -1311,7 +1318,14 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .canvas.checking .card:not(.focus), .canvas.checking .cables g:not(:has(.focus)) { opacity: var(--opacity-disabled); transition: opacity var(--motion-fast); }
 .cables path.wire.focus { stroke-width: 2.5; }
 
-.checks-panel { min-height: 0; }
+.checks-panel { min-height: 0; display: flex; flex-direction: column; }
+/* The right column: Overview/Properties and Checks as tabs over one panel. */
+.right-stack { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border-default); background: var(--bg-surface); }
+.right-stack > .panel { flex: 1; border-left: 0; }
+.panel-tabs { display: flex; align-items: center; gap: var(--gap-xs); height: var(--size-panel-head); padding: 0 var(--inset-md); border-bottom: 1px solid var(--border-default); flex: none; }
+.panel-tab { display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-control-sm); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-md); background: none; color: var(--text-secondary); font-weight: var(--weight-medium); }
+.panel-tab:hover { color: var(--text-primary); background: var(--bg-hover); }
+.panel-tab.on, .panel-tab.on:hover { color: var(--text-primary); background: var(--bg-surface-subtle); }
 .checks-filter { margin: 0 var(--inset-lg) var(--gap-md); flex: none; }
 .checks-filter button { height: var(--size-control-sm); padding: 0 var(--inset-sm); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .checks-filter button:disabled { opacity: var(--opacity-disabled); cursor: default; }
@@ -1432,3 +1446,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .consent-quiet:hover { background: var(--bg-action-secondary-hover); }
 .consent-primary { background: var(--bg-action-primary); color: var(--text-on-primary); }
 .consent-primary:hover { background: var(--bg-action-primary-hover); }
+
+/* Help: the "?" button at the bottom right of the editor and its menu (opens upward). */
+.help-corner { position: absolute; right: var(--inset-lg); bottom: var(--inset-lg); z-index: var(--layer-float); }
+.help-btn { width: var(--size-control-md); height: var(--size-control-md); display: grid; place-items: center; padding: 0; border: 1px solid var(--border-default); border-radius: var(--radius-full); background: var(--bg-surface-raised); color: var(--icon-default); box-shadow: var(--elevation-1); }
+.help-btn:hover, .help-btn[aria-expanded="true"] { color: var(--text-primary); background: var(--bg-hover); }
+.help-menu { top: auto; bottom: calc(var(--size-control-md) + var(--gap-sm)); animation: none; }

@@ -45,10 +45,12 @@ import {
   taxLabel,
   type Bom,
   type Money,
+  liveGroups,
+  type ArrangeOp,
 } from "@signal/core";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
-import { Canvas, type CanvasControls, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
+import { Canvas, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
 import { NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
@@ -57,13 +59,15 @@ import { productTitle } from "../editor/ProductFields";
 import { LoadRows, missingText, poeText } from "../editor/Loads";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
-import { ChecksButton, ChecksPanel, canvasChecks, issueKey } from "../editor/ChecksPanel";
+import { ChecksPanel, canvasChecks, issueKey } from "../editor/ChecksPanel";
 import { CablesView } from "./CablesView";
 import { shareProject } from "../ui/ShareDialog";
 import { clientApproval } from "../ui/ApprovalDialog";
 import type { OptionSite } from "@signal/client";
 import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
+import { HelpMenu } from "../ui/HelpMenu";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { hint, modKey } from "../editor/shortcuts";
 import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
@@ -74,6 +78,9 @@ import { SaveStatus } from "../ui/SaveStatus";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { BrandMark } from "../ui/Brand";
+
+/** Figma's align shortcuts with Alt (Option): A left, H horizontal centres, D right, W top, V vertical centres, S bottom. */
+const ALIGN_KEYS: Record<string, ArrangeOp> = { KeyA: "left", KeyH: "hcenter", KeyD: "right", KeyW: "top", KeyV: "vcenter", KeyS: "bottom" };
 import { Popover, type Anchor } from "../ui/Popover";
 import { ExportMenu } from "../ui/ExportMenu";
 import { exportBom, exportFlowmap, type DrawingFormat } from "../editor/exports";
@@ -132,20 +139,21 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     if (view !== "map") return (setSiteOpen(true), navigate(`/options/${optionId}`));
     setSiteOpen((o) => !o);
   };
-  // The Checks panel (left side, in place of Layers): rule-based problems, lit up on the map.
+  // The Checks tab of the right panel (next to Overview): rule-based problems, lit up on the map.
   const [checksOpen, setChecksOpen] = useState(false);
   const [checkHover, setCheckHover] = useState<Issue | null>(null);
   const [checkPicked, setCheckPicked] = useState<string | null>(null);
-  const toggleChecks = () => {
-    if (view !== "map") return (setChecksOpen(true), navigate(`/options/${optionId}`));
-    setChecksOpen((o) => !o);
-    setCheckHover(null);
-    setCheckPicked(null);
-  };
+  const openChecks = () => (setChecksOpen(true), setCheckHover(null), setCheckPicked(null));
+  const closeChecks = () => (setChecksOpen(false), setCheckHover(null), setCheckPicked(null));
   // Feeds Recent on the dashboard.
   useEffect(() => void api.opened("option", optionId).catch(() => {}), [optionId]);
   const [selection, setSelection] = useState<Selection>(null);
+  /** Several things selected at once (then `selection` is null). */
+  const [multiSel, setMultiSel] = useState<MapItem[]>([]);
   const [popup, setPopup] = useState<Popup>(null);
+  /** The right-click menu on the map. */
+  const [mapMenu, setMapMenu] = useState<{ at: Anchor; items: MenuItem[]; label: string } | null>(null);
+  const closeMapMenu = useCallback(() => setMapMenu(null), []);
   /** Area, rack or object hovered in the layers panel, outlined on the canvas. */
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("select");
@@ -172,6 +180,25 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     (selection.kind === "object" ? design.objects : selection.kind === "rack" ? design.racks : selection.kind === "area" ? design.areas : design.connections).some((x) => x.id === selection.id)
       ? selection
       : null;
+  const exists = (id: string) => !!design && (design.objects.some((o) => o.id === id) || design.areas.some((a) => a.id === id) || design.racks.some((r) => r.id === id));
+  const liveMulti = multiSel.filter((i) => exists(i.id));
+  const groupMap = design ? liveGroups(design.groups, exists) : new Map<string, string[]>();
+  const itemOf = (id: string): MapItem | null =>
+    !design ? null : design.areas.some((a) => a.id === id) ? { kind: "area", id } : design.racks.some((r) => r.id === id) ? { kind: "rack", id } : design.objects.some((o) => o.id === id) ? { kind: "object", id } : null;
+  /** The items plus the rest of any group they belong to. */
+  const withGroups = (items: MapItem[]): MapItem[] => {
+    const ids = new Set<string>();
+    for (const i of items) {
+      ids.add(i.id);
+      for (const members of groupMap.values()) if (members.includes(i.id)) members.forEach((m) => ids.add(m));
+    }
+    return [...ids].map(itemOf).filter((x): x is MapItem => !!x);
+  };
+  /** Exactly one group is selected: its id. */
+  const selectedGroup = liveMulti.length > 1 ? [...groupMap].find(([, ids]) => ids.length === liveMulti.length && ids.every((id) => liveMulti.some((i) => i.id === id)))?.[0] : undefined;
+  // The latest of these for the stable select callbacks below.
+  const selState = useRef({ liveMulti, liveSelection, withGroups });
+  selState.current = { liveMulti, liveSelection, withGroups };
 
   // Teammates see what I have selected.
   const { share } = ed;
@@ -272,10 +299,40 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     share({ selection: selKey ? { kind: selKey.slice(0, selKey.indexOf(":")), id: selKey.slice(selKey.indexOf(":") + 1) } : null });
   }, [share, selKey]);
 
-  const select = useCallback((s: Selection) => {
-    setSelection(s);
-    if (s && s.kind !== "connection") requestAnimationFrame(() => controls.current?.reveal(s.id));
+  /** Several things at once (no group expansion); one is a plain selection. */
+  const setMany = useCallback((items: MapItem[]) => {
+    if (items.length > 1) {
+      setSelection(null);
+      setMultiSel(items);
+    } else {
+      setMultiSel([]);
+      setSelection(items[0] ?? null);
+    }
   }, []);
+  const select = useCallback(
+    (s: Selection) => {
+      const { liveMulti: cur, withGroups: expand } = selState.current;
+      // A click on one of several selected (or on a selected group's member) picks just it.
+      const group = s && s.kind !== "connection" && !cur.some((i) => i.id === s.id) ? expand([s as MapItem]) : [];
+      if (group.length > 1) return setMany(group);
+      setMultiSel([]);
+      setSelection(s);
+      if (s && s.kind !== "connection") requestAnimationFrame(() => controls.current?.reveal(s.id));
+    },
+    [setMany],
+  );
+  const selectMany = useCallback((items: MapItem[]) => setMany(selState.current.withGroups(items)), [setMany]);
+  /** Shift-click: add it (and its group) to the selection, or take them out. */
+  const toggleSelect = useCallback(
+    (item: MapItem) => {
+      const { liveMulti: cur, liveSelection: one, withGroups: expand } = selState.current;
+      const now = cur.length ? cur : one && one.kind !== "connection" ? [one as MapItem] : [];
+      const these = expand([item]);
+      const on = these.every((t) => now.some((n) => n.id === t.id));
+      setMany(on ? now.filter((n) => !these.some((t) => t.id === n.id)) : [...now, ...these.filter((t) => !now.some((n) => n.id === t.id))]);
+    },
+    [setMany],
+  );
 
   // A search result links here with ?select=object:ID (or area:, rack:): select it and bring it into view once loaded.
   const linked = useLocation().query.get("select");
@@ -299,13 +356,25 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const closeHelp = useCallback(() => setHelpOpen(false), []);
 
   const removeSelected = useCallback(() => {
+    if (design && liveMulti.length > 1 && !readOnly) {
+      let next = design;
+      // Objects first, then the areas and racks (which take their own contents along).
+      for (const i of [...liveMulti].sort((a, b) => (a.kind === "object" ? 0 : 1) - (b.kind === "object" ? 0 : 1))) {
+        if (i.kind === "object" && next.objects.some((o) => o.id === i.id)) next = removeObject(next, i.id);
+        if (i.kind === "area" && next.areas.some((a) => a.id === i.id)) next = removeArea(next, i.id);
+        if (i.kind === "rack" && next.racks.some((r) => r.id === i.id)) next = removeRack(next, i.id);
+      }
+      apply(next);
+      setMultiSel([]);
+      return;
+    }
     if (!design || !liveSelection || readOnly) return;
     if (liveSelection.kind === "object") apply(removeObject(design, liveSelection.id));
     if (liveSelection.kind === "connection") apply(disconnect(design, liveSelection.id));
     if (liveSelection.kind === "rack") apply(removeRack(design, liveSelection.id));
     if (liveSelection.kind === "area") apply(removeArea(design, liveSelection.id));
     setSelection(null);
-  }, [design, liveSelection, readOnly, apply]);
+  }, [design, liveSelection, liveMulti, readOnly, apply]);
 
   // Keyboard shortcuts for the map (see editor/shortcuts.ts). The window listener is added once and
   // calls the latest handler through a ref: re-subscribing on every render can drop a key mid-event.
@@ -440,6 +509,118 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     return true;
   };
 
+  /** Group the selected things (⌘G): they then select and move together. One group per thing. */
+  function groupSelected() {
+    if (!design || readOnly || liveMulti.length < 2) return;
+    const ids = liveMulti.map((i) => i.id);
+    const others = (design.groups ?? []).map((g) => ({ ...g, ids: g.ids.filter((id) => !ids.includes(id)) })).filter((g) => g.ids.length > 1);
+    apply({ ...design, groups: [...others, { id: newId("gr"), ids }] });
+    flash(`Grouped ${ids.length}`);
+  }
+  /** Ungroup (⇧⌘G) every group the selection touches. */
+  function ungroupSelected() {
+    if (!design || readOnly) return;
+    const ids = new Set(liveMulti.length ? liveMulti.map((i) => i.id) : liveSelection ? [liveSelection.id] : []);
+    const hit = [...groupMap].filter(([, members]) => members.some((m) => ids.has(m))).map(([gid]) => gid);
+    if (!hit.length) return flash("Nothing grouped is selected");
+    apply({ ...design, groups: (design.groups ?? []).filter((g) => !hit.includes(g.id)) });
+    flash("Ungrouped");
+  }
+  const arrangeSelected = (op: ArrangeOp) => !readOnly && liveMulti.length > 1 && controls.current?.arrange(liveMulti, op);
+
+  const canEditNow = () => {
+    if (readOnly) flash(ed.viewOnly ? "You can view and comment on this flowmap, not edit it." : "This option is approved. Reopen it to make changes.");
+    return !readOnly;
+  };
+  const copyNow = (sel: Selection) => {
+    const clip = sel && copySelection(design, sel);
+    if (!clip) return false;
+    clipboard = { clip, pastes: 0 };
+    flash(`Copied ${clip.area?.name ?? clip.rack?.name ?? clip.objects[0]?.name ?? ""}`);
+    return true;
+  };
+  const duplicateNow = (sel: Selection) => {
+    const clip = sel && copySelection(design, sel);
+    if (clip && canEditNow()) pasteNow(clip, PASTE_OFFSET);
+  };
+  const pasteInto = (sel: Selection) => {
+    if (!clipboard || !canEditNow()) return;
+    const into = sel?.kind === "area" && clipboard.clip.kind === "object" ? sel.id : undefined;
+    if (pasteNow(clipboard.clip, PASTE_OFFSET * (clipboard.pastes + 1), into)) clipboard.pastes++;
+  };
+
+  /** The right-click menu: what can be done with the thing under the pointer (selected first), or with the map. */
+  function openMapMenu(target: Selection, at: Anchor) {
+    if (!design) return;
+    const k = (...keys: string[]) => hint(...keys).slice(1, -1);
+    const edit = !readOnly;
+    const inMulti = target && liveMulti.some((i) => i.id === target.id);
+    if (target && !inMulti) select(target);
+    const items: MenuItem[] = [];
+    if (!target) {
+      items.push(
+        { label: "Paste", hint: k("Mod", "V"), disabled: !clipboard || !edit, onSelect: () => pasteInto(null) },
+        { label: "Select all", hint: k("Mod", "A"), onSelect: () => setMany([...design.areas.map((a): MapItem => ({ kind: "area", id: a.id })), ...design.racks.map((r): MapItem => ({ kind: "rack", id: r.id })), ...design.objects.filter((o) => o.placement.kind === "room").map((o): MapItem => ({ kind: "object", id: o.id }))]) },
+        "separator",
+        { label: "Add area", hint: "A", disabled: !edit, onSelect: () => setPopup({ kind: "addArea", at }) },
+        { label: "Add rack", hint: "R", disabled: !edit, onSelect: addRackNow },
+        "separator",
+        { label: "Zoom to fit", hint: k("Shift", "1"), onSelect: () => controls.current?.fit() },
+        { label: "Keyboard shortcuts", hint: "?", onSelect: () => setHelpOpen(true) },
+      );
+      return setMapMenu({ at, items, label: "Map" });
+    }
+    if (target.kind === "connection") {
+      items.push(
+        { label: "Delete cable", hint: k("Delete"), danger: true, disabled: !edit, onSelect: () => (apply(disconnect(design, target.id)), setSelection(null)) },
+      );
+      return setMapMenu({ at, items, label: "Cable" });
+    }
+    const group = [...groupMap.values()].find((ids) => ids.includes(target.id));
+    // Several selected (or a whole group): arrange them together.
+    const many = inMulti ? liveMulti : group ? withGroups([target as MapItem]) : null;
+    if (many && many.length > 1) {
+      const arr = (op: ArrangeOp) => edit && controls.current?.arrange(many, op);
+      items.push(
+        { label: "Align left", hint: k("Alt", "A"), disabled: !edit, onSelect: () => arr("left") },
+        { label: "Align horizontal centres", hint: k("Alt", "H"), disabled: !edit, onSelect: () => arr("hcenter") },
+        { label: "Align right", hint: k("Alt", "D"), disabled: !edit, onSelect: () => arr("right") },
+        { label: "Align top", hint: k("Alt", "W"), disabled: !edit, onSelect: () => arr("top") },
+        { label: "Align vertical centres", hint: k("Alt", "V"), disabled: !edit, onSelect: () => arr("vcenter") },
+        { label: "Align bottom", hint: k("Alt", "S"), disabled: !edit, onSelect: () => arr("bottom") },
+        { label: "Space evenly across", disabled: !edit || many.length < 3, onSelect: () => arr("hspace") },
+        { label: "Space evenly down", disabled: !edit || many.length < 3, onSelect: () => arr("vspace") },
+        "separator",
+        group && (!inMulti || selectedGroup)
+          ? { label: "Ungroup", hint: k("Mod", "Shift", "G"), disabled: !edit, onSelect: ungroupSelected }
+          : { label: "Group selection", hint: k("Mod", "G"), disabled: !edit, onSelect: groupSelected },
+        "separator",
+        { label: `Delete ${many.length} items`, hint: k("Delete"), danger: true, disabled: !edit, onSelect: removeSelected },
+      );
+      return setMapMenu({ at, items, label: "Selection" });
+    }
+    const obj = target.kind === "object" ? design.objects.find((o) => o.id === target.id) : undefined;
+    if (obj) items.push({ label: obj.productId ? "Change product…" : "Find a product…", hint: k("Mod", "K"), disabled: !edit, onSelect: () => setPopup({ kind: "product", objectId: obj.id, at }) });
+    if (target.kind === "area") items.push({ label: "Add object…", hint: "P", disabled: !edit, onSelect: () => openAddObject(target.id, at) });
+    if (items.length) items.push("separator");
+    items.push(
+      { label: "Copy", hint: k("Mod", "C"), onSelect: () => void copyNow(target) },
+      { label: "Paste", hint: k("Mod", "V"), disabled: !clipboard || !edit, onSelect: () => pasteInto(target) },
+      { label: "Duplicate", hint: k("Mod", "D"), disabled: !edit, onSelect: () => duplicateNow(target) },
+      "separator",
+      { label: "Comment", hint: "C", onSelect: () => (setSelection(target), setTool("comment")) },
+      { label: "Zoom to", hint: k("Shift", "2"), onSelect: () => controls.current?.zoomToItem(target.id) },
+      "separator",
+      { label: "Delete", hint: k("Delete"), danger: true, disabled: !edit, onSelect: () => {
+        if (target.kind === "object") apply(removeObject(design, target.id));
+        if (target.kind === "rack") apply(removeRack(design, target.id));
+        if (target.kind === "area") apply(removeArea(design, target.id));
+        setSelection(null);
+      } },
+    );
+    setMapMenu({ at, items, label: target.kind === "object" ? "Object" : target.kind === "rack" ? "Rack" : "Area" });
+  }
+
   function onMapKey(e: KeyboardEvent) {
     if (!design || e.defaultPrevented || isTyping(e.target)) return;
     if (popup || helpOpen) return;
@@ -470,25 +651,32 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       } else if (key === "y") {
         stop();
         ed.redo();
+      } else if (key === "a") {
+        // Select all: every area, rack and card outside an area (cards in areas come along with them).
+        stop();
+        setMany([
+          ...design.areas.map((a): MapItem => ({ kind: "area", id: a.id })),
+          ...design.racks.map((r): MapItem => ({ kind: "rack", id: r.id })),
+          ...design.objects.filter((o) => o.placement.kind === "room").map((o): MapItem => ({ kind: "object", id: o.id })),
+        ]);
+      } else if (key === "g") {
+        stop();
+        if (!canEdit()) return;
+        if (e.shiftKey) ungroupSelected();
+        else if (liveMulti.length > 1) groupSelected();
+        else flash("Select two or more things to group them");
       } else if (key === "d") {
         // Also keeps the browser's bookmark dialog away.
         stop();
-        const clip = sel && copySelection(design, sel);
-        if (clip && canEdit()) pasteNow(clip, PASTE_OFFSET);
+        duplicateNow(sel);
       } else if (key === "c") {
         // Selected text copies as usual.
         if (window.getSelection()?.toString()) return;
-        const clip = sel && copySelection(design, sel);
-        if (!clip) return;
-        stop();
-        clipboard = { clip, pastes: 0 };
-        flash(`Copied ${clip.area?.name ?? clip.rack?.name ?? clip.objects[0]?.name ?? ""}`);
+        if (copyNow(sel)) stop();
       } else if (key === "v") {
         if (!clipboard) return;
         stop();
-        if (!canEdit()) return;
-        const into = sel?.kind === "area" && clipboard.clip.kind === "object" ? sel.id : undefined;
-        if (pasteNow(clipboard.clip, PASTE_OFFSET * (clipboard.pastes + 1), into)) clipboard.pastes++;
+        pasteInto(sel);
       } else if (key === "k") {
         stop();
         if (sel?.kind === "object") {
@@ -506,6 +694,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         stop();
         controls.current?.zoomBy(1 / 1.2);
       }
+    } else if (e.altKey && !mod && liveMulti.length > 1 && ALIGN_KEYS[e.code]) {
+      stop();
+      if (canEdit()) arrangeSelected(ALIGN_KEYS[e.code]!);
     } else if (e.altKey && !mod && e.code === "Digit1") {
       stop();
       setPanels({ ...panels, layers: !panels.layers });
@@ -516,17 +707,19 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       else if (sel && sel.kind !== "connection") controls.current?.zoomToItem(sel.id);
       else flash("Select something to zoom to it");
     } else if (e.key.startsWith("Arrow") && !mod && !e.altKey) {
-      if (!sel || sel.kind === "connection") return;
+      if ((!sel || sel.kind === "connection") && liveMulti.length < 2) return;
       stop();
       if (!canEdit()) return;
       const step = e.shiftKey ? 10 : 1;
       const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
       const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
-      controls.current?.nudge(sel, dx, dy);
+      if (liveMulti.length > 1) controls.current?.nudgeMany(liveMulti, dx, dy);
+      else if (sel) controls.current?.nudge(sel, dx, dy);
     } else if (e.key === "Delete" || e.key === "Backspace") {
       removeSelected();
     } else if (e.key === "Escape") {
       setSelection(null);
+      setMultiSel([]);
       if (tool === "comment") setTool("select");
     } else if (plain && (key === "+" || key === "=")) {
       controls.current?.zoomBy(1.2);
@@ -577,24 +770,10 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         siteOpen={siteOpen && view === "map"}
         siteOutdated={siteOutdated}
         onSite={toggleSite}
-        checksOpen={checksOpen && view === "map"}
-        onChecks={toggleChecks}
       />
       {view === "map" ? (
-        <div className={`workspace${panels.layers || checksOpen ? "" : " no-left"}${siteOpen ? " with-site" : panels.props ? "" : " no-right"}`}>
-          {checksOpen ? (
-            <ChecksPanel
-              issues={ed.issues}
-              design={design}
-              picked={checkPicked}
-              onHover={setCheckHover}
-              onClose={() => (setChecksOpen(false), setCheckHover(null), setCheckPicked(null))}
-              onPick={(i) => {
-                setCheckPicked(issueKey(i));
-                showIssue(i);
-              }}
-            />
-          ) : panels.layers && (
+        <div className={`workspace${panels.layers ? "" : " no-left"}${siteOpen ? " with-site" : panels.props ? "" : " no-right"}`}>
+          {panels.layers && (
             <LayersPanel
               design={design}
               lookup={lookup}
@@ -628,6 +807,10 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               hoverId={hoverId}
               lookup={lookup}
               selection={liveSelection}
+              multi={liveMulti}
+              selectMany={selectMany}
+              toggleSelect={toggleSelect}
+              onMenu={openMapMenu}
               readOnly={readOnly}
               picking={popup?.kind === "port" ? popup.from : null}
               checks={canvasChecks(ed.issues, checksOpen, checkHover ?? (checkPicked ? (ed.issues.find((i) => issueKey(i) === checkPicked) ?? null) : null))}
@@ -670,6 +853,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 <Icon name="eye" size="xs" /> {ed.viewOnly ? "View only: you can look and comment" : "View only: this option is approved"}
               </div>
             )}
+            <HelpMenu onShortcuts={() => setHelpOpen(true)} />
             <MapToolbar
               design={design}
               readOnly={readOnly}
@@ -686,6 +870,28 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
           {siteOpen ? (
             <SitePanel optionId={optionId} onClose={() => setSiteOpen(false)} onSite={setSiteInfo} canEdit={!ed.viewOnly} />
           ) : panels.props && (
+            <div className="right-stack">
+              <div className="panel-tabs" role="tablist" aria-label="Right panel">
+                <button type="button" role="tab" aria-selected={!checksOpen} className={`panel-tab${checksOpen ? "" : " on"}`} onClick={closeChecks}>
+                  {liveMulti.length > 1 ? (selectedGroup ? "Group" : "Selection") : liveSelection ? "Properties" : "Overview"}
+                </button>
+                <button type="button" role="tab" aria-selected={checksOpen} className={`panel-tab${checksOpen ? " on" : ""}`} onClick={openChecks}>
+                  Checks
+                  {ed.issues.length > 0 && <span className={`chip ${ed.issues.some((i) => i.severity === "error") ? "error" : "warn"}`}>{ed.issues.length}</span>}
+                </button>
+              </div>
+              {checksOpen ? (
+                <ChecksPanel
+                  issues={ed.issues}
+                  design={design}
+                  picked={checkPicked}
+                  onHover={setCheckHover}
+                  onPick={(i) => {
+                    setCheckPicked(issueKey(i));
+                    showIssue(i);
+                  }}
+                />
+              ) : (
             <PropertiesPanel
               design={design}
               catalog={catalog}
@@ -697,7 +903,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               readOnly={readOnly}
               currency={ed.pricing.currency}
               issues={ed.issues}
-              openChecks={() => (setChecksOpen(true), setCheckHover(null), setCheckPicked(null))}
+              openChecks={openChecks}
               apply={apply}
               select={select}
               openProductPicker={(objectId, at) => setPopup({ kind: "product", objectId, at })}
@@ -707,7 +913,10 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               showThread={showThread}
               showResolved={showResolved}
               setShowResolved={setShowResolved}
+              multi={{ items: liveMulti, grouped: !!selectedGroup, arrange: arrangeSelected, group: groupSelected, ungroup: ungroupSelected, remove: removeSelected }}
             />
+              )}
+            </div>
           )}
         </div>
       ) : view === "cables" ? (
@@ -849,6 +1058,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         />
       )}
       {helpOpen && <ShortcutsModal onClose={closeHelp} />}
+      {mapMenu && <ContextMenu at={mapMenu.at} items={mapMenu.items} label={`${mapMenu.label} actions`} onClose={closeMapMenu} />}
       {ed.message && <div className="toast">{ed.message}</div>}
     </div>
   );
@@ -870,8 +1080,6 @@ function TopBar({
   siteOpen,
   siteOutdated,
   onSite,
-  checksOpen,
-  onChecks,
 }: {
   editor: Editor;
   view: EditorView;
@@ -880,8 +1088,6 @@ function TopBar({
   siteOpen: boolean;
   siteOutdated: boolean;
   onSite: () => void;
-  checksOpen: boolean;
-  onChecks: () => void;
 }) {
   const option = ed.option!;
   const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
@@ -933,10 +1139,9 @@ function TopBar({
         aria-pressed={siteOpen}
         title={siteOutdated ? "The survey has a newer sketch version. Open the site sketch to see what changed." : "Show the site sketch this flowmap is based on"}
       >
-        <Icon name="sketch" /> Site
+        <Icon name="sketch" /> Sketch
         {siteOutdated && <span className="site-dot" aria-label="Survey updated" />}
       </button>
-      <ChecksButton issues={ed.issues} open={checksOpen} onClick={onChecks} />
       <div className="grow" />
       <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
       <LiveBadge status={ed.liveStatus} />
