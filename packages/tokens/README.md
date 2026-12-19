@@ -43,7 +43,9 @@ never write the number in a component.
 | Opacity | disabled 0.4 · muted 0.6 · soft 0.8 (and 0/1) | `opacity`, `--opacity-*` |
 | Layers | raised 1 · above 2 · lifted 5 · dragging 6 · follow 20 · cursor 30 · popover-scrim 40 · popover 41 · modal 50 · toast 60 · float 70 · ghost 80 | `layer`, `--layer-*` |
 | Breakpoints | phone 599 · narrow 640 · tablet 720 · laptop 960 (max-width) | `breakpoint` (media queries write the number) |
-| Overlays, backdrop | scrim, hover; glass blur | `overlay`, `backdrop` |
+| Overlays, backdrop | scrim, hover, sheet; glass blur | `overlay`, `backdrop` |
+| Mobile type (Rigg Survey) | micro 10/13 · caption2 11/13 · caption 12/16 · footnote 13/18 · label 14/19 · subhead 15/20 · callout 16/21 · body 17/22 · headline 18/23 · title3 20/25 · title2 22/28 · title1 24/30 · large 26/32 · xl 28/34 · display 30/36; tracking tighter -0.4 · tight -0.3 · wide 0.5 · wider 0.8 | `mobileTextStyle`, `mobileTracking` (via `apps/mobile/src/theme.ts`: `type`, `line`, `weight`, `space`, `size`, `radius`, `opacity`) |
+| Print (PDFs) | colours `palette.print` (ink, grey, sand, hatch, paper, white) and `palette.label`; type pt micro 6 · caption 7.5 · body 8.5 · emphasis 9 · lead 12 · subtitle 14/16 · title 20 · display 30/34/40 · cover 48/60/64; line 0.95…1.45; spacing mm 1 · 1.5 · 2 · 2.5 · 3 · 4 · 5 · 6 · 7 · 8 · 10 · 12 · 14; rule 0.75pt | `print` |
 
 ## Spacing rules
 
@@ -71,17 +73,22 @@ pull request) checks every surface:
   `var(--x)` must be a token.
 - **Components** (web, site, mobile): no raw colours. Manufacturers' logos
   (`apps/web/src/ui/Logo.tsx`) are the one exception.
-- **Mobile styles**: numeric `fontSize`, `lineHeight`, padding, margin, gap,
-  radius, width/height and opacity literals must be values on their ramp;
-  weights and letter spacing come from tokens.
-- **PDF report**: no raw colours.
+- **Mobile styles**: no numeric `fontSize`, `lineHeight`, weight, tracking,
+  opacity, padding, margin, gap, position, radius or width/height literals in
+  components (0 and 1-3pt hairlines aside); name a token from `theme.ts`.
+- **PDF report** (`packages/report`): no raw colours; font size, line height,
+  tracking, weight, padding, margin and gap in its CSS interpolate the `print`
+  ramp. Page geometry (positions, widths, label-sheet specs) isn't checked.
+
+A line can opt out with a `ramp-exempt: <reason>` comment on it or the line
+above (used for Google's own logo colours, an SVG viewport and a page-grid
+column). Keep these rare and always give the reason.
 
 Drawn geometry that scales with zoom (symbols and labels on the sketch and
 flowmap canvases) is computed, not styled, and isn't checked.
 
-Files in `test/pending.json` still have off-ramp values from before the guard.
-They can't gain new ones (the test fails if a file's count goes up); take a
-file off the list once it's clean.
+`test/pending.json` lists files with known off-ramp values (empty now). A
+listed file can't gain new ones; take it off once it's clean.
 
 `apps/web/test/design-system.test.ts` adds web-only rules: no inline type,
 colour or spacing styles in components, and padding/margin/gap use the
