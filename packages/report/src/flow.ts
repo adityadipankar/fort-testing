@@ -1,5 +1,5 @@
 import { designLookup, productLabel, type DeviceObject, type Point, type ProductLookup, type Rack, type RoomDesign } from "@signal/core";
-import { fontFamily } from "@signal/tokens";
+import { fontFamily, palette } from "@signal/tokens";
 import { esc } from "./svg";
 
 /*
@@ -10,10 +10,10 @@ import { esc } from "./svg";
  * web editor, drawn in the report's ink-on-paper look so it prints crisply.
  */
 
-const INK = "#061c29";
-const GREY = "#5b6670";
-const SAND = "#ece5db";
-const PAPER = "#f9f7f5";
+const INK = palette.print.ink;
+const GREY = palette.print.grey;
+const SAND = palette.print.sand;
+const PAPER = palette.print.paper;
 const SANS = `'Report Sans', 'Merriweather Sans', Arial, sans-serif`;
 const MONO = fontFamily.mono.replace(/"/g, "'");
 

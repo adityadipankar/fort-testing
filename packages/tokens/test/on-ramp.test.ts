@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { tokensCss } from "../src";
-import { filesIn, lintColours, lintCss, lintRnStyles, rel, ROOT } from "./lint";
+import { filesIn, lintColours, lintCss, lintPrintCss, lintRnStyles, rel, ROOT } from "./lint";
 
 /**
  * Every surface (web app, marketing site, mobile app, PDF report) takes its
@@ -58,9 +58,10 @@ describe("components", () => {
 });
 
 describe("PDF report", () => {
-  it("takes its colours from the tokens", () => {
-    expectClean(filesIn("packages/report/src", (f) => f.endsWith(".ts")).flatMap((f) => lintColours(f, read(f))));
-  });
+  const files = filesIn("packages/report/src", (f) => f.endsWith(".ts"));
+  it("takes its colours from the tokens", () => expectClean(files.flatMap((f) => lintColours(f, read(f)))));
+  it("takes type, line height, tracking, weight and spacing from the print ramp", () =>
+    expectClean(files.flatMap((f) => lintPrintCss(f, read(f)))));
 });
 
 describe("pending list", () => {
