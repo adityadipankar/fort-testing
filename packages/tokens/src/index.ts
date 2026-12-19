@@ -141,6 +141,8 @@ const semanticRefs = {
   "map-cable-missing": ["warning.500", "warning.400"],
   /** A cable with everything defined (product, length where needed, no check flags it). */
   "map-cable-done": ["success.600", "success.400"],
+  /** A cable a check marks as wrong (signal mismatch, wrong direction, port used twice). */
+  "map-cable-error": ["error.500", "error.400"],
   // Equipment rack (Figma "Equipment Rack" component). Pinned to the Figma
   // primitives so the rack keeps its look if the general surfaces change.
   "map-rack-bg": ["neutral.50", "neutral.900"],

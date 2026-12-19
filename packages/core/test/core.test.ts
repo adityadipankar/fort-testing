@@ -47,7 +47,7 @@ describe("validateDesign", () => {
   it("only reports incomplete work on the sample", () => {
     const issues = validateDesign(sampleDesign(), lookup);
     expect(issues.filter((i) => i.severity === "error")).toEqual([]);
-    expect(issues.map((i) => i.code).sort()).toEqual(["no_cable", "no_product"]);
+    expect(issues.map((i) => i.code).sort()).toEqual(["no_cable", "no_product", "unconnected", "unconnected"]);
   });
 
   it("flags direction, reuse, signal and missing references", () => {

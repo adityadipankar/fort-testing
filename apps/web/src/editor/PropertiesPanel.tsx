@@ -57,6 +57,8 @@ interface Props {
   selection: Selection;
   readOnly: boolean;
   issues: Issue[];
+  /** Open the Checks panel, which lists every issue and marks them on the map. */
+  openChecks?: () => void;
   apply: (d: RoomDesign) => void;
   select: (s: Selection) => void;
   openProductPicker: (objectId: string, at: Anchor) => void;
@@ -123,7 +125,7 @@ export function PropertiesPanel(p: Props) {
   return (
     <aside className="panel right">
       {p.summary}
-      <IssuesList issues={p.issues} design={design} select={p.select} />
+      <ChecksSummary issues={p.issues} open={p.openChecks} />
       <Comments {...p} target={{ kind: "canvas", position: { x: 0, y: 0 } }} title="Comments" all />
     </aside>
   );
@@ -455,6 +457,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
         </Field>
         <textarea className="textarea" placeholder="Add a note…" disabled={readOnly} defaultValue={c.note} onBlur={(e) => e.target.value !== c.note && set({ note: e.target.value })} />
       </div>
+      {p.issues.some((i) => i.refs.includes(c.id)) && <IssuesList issues={p.issues.filter((i) => i.refs.includes(c.id))} design={design} select={p.select} title="Issues" />}
       <Comments {...p} target={{ kind: "connection", connectionId: c.id }} title="Comments" />
       {!readOnly && (
         <div className="section">
@@ -602,6 +605,28 @@ function AreaProps(p: Props & { area: Area }) {
       )}
       <Comments {...p} target={{ kind: "area", areaId: area.id }} title="Comments" />
     </aside>
+  );
+}
+
+/** With nothing selected: how the checks stand, and the way into the Checks panel. */
+function ChecksSummary({ issues, open }: { issues: Issue[]; open?: () => void }) {
+  const errors = issues.filter((i) => i.severity === "error").length;
+  const warnings = issues.length - errors;
+  return (
+    <div className="section">
+      <h3>
+        Checks{" "}
+        <span className="muted w-regular">
+          {issues.length === 0 ? "· all good" : [errors && `${errors} error${errors === 1 ? "" : "s"}`, warnings && `${warnings} warning${warnings === 1 ? "" : "s"}`].filter(Boolean).join(", ").replace(/^/, "· ")}
+        </span>
+        <span className="grow" />
+        {open && issues.length > 0 && (
+          <button type="button" className="btn ghost small" onClick={open}>
+            Review
+          </button>
+        )}
+      </h3>
+    </div>
   );
 }
 
