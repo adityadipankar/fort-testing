@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  ChartBar,
   Stack,
   ArrowLeft,
   ArrowRight,
@@ -117,6 +118,7 @@ const ICONS = {
   device: Circuitry,
   arrowDown: ArrowDown,
   arrowUp: ArrowUp,
+  chart: ChartBar,
   arrowLeft: ArrowLeft,
   arrowRight: ArrowRight,
   split: Columns,

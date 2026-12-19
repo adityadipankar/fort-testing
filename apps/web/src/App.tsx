@@ -65,7 +65,8 @@ function Routes({ path }: { path: string }) {
   if (path === "/join") return <JoinPage />;
   if (path === "/team") return <TeamPage />;
   if (path === "/billing") return <BillingPage />;
-  if (path === "/admin") return <AdminPage />;
+  if (path === "/admin") return <AdminPage section="overview" />;
+  if (path === "/admin/users") return <AdminPage section="users" />;
   if ((m = match("/projects/:id", path))) return <GalleryPage projectId={m.id!} />;
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;

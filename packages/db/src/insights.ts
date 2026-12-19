@@ -323,9 +323,9 @@ export async function platformInsights(db: Db, opts: InsightsOptions): Promise<I
     statuses: [...statusCounts.entries()].map(([status, n]) => ({ status, teams: n })).sort((a, b) => b.teams - a.teams),
     signupMethods: tally(
       [
-        { value: "password", label: "Email and password" },
+        { value: "password", label: "Email" },
         { value: "google", label: "Google" },
-        { value: "both", label: "Both" },
+        { value: "both", label: "Email + Google" },
       ],
       people.map(methodOf),
     ),
