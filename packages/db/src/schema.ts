@@ -519,3 +519,83 @@ export const auditEvents = pgTable(
   },
   (t) => [index("audit_events_team_idx").on(t.teamId, t.createdAt)],
 );
+
+// ------------------------------------------------------ API keys, webhooks
+
+/**
+ * A team's key for the read-only public API (/v1). Only a hash of the key is
+ * kept; the key itself is shown once, when an owner or admin makes it.
+ */
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** The start of the key ("rigg_k1a2b3"), to tell keys apart in the list. */
+    prefix: text("prefix").notNull(),
+    /** sha256 of the whole key, hex. */
+    hash: text("hash").notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull().default(""),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("api_keys_hash_idx").on(t.hash), index("api_keys_team_idx").on(t.teamId)],
+);
+
+/** Where a team wants events POSTed, signed with the endpoint's secret. */
+export const webhooks = pgTable(
+  "webhooks",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    description: text("description").notNull().default(""),
+    /** Event names it gets, e.g. ["flowmap.approved"]; ["*"] = all. */
+    events: jsonb("events").$type<string[]>().notNull(),
+    /** "whsec_…": the HMAC key the receiver checks signatures with. */
+    secret: text("secret").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("webhooks_team_idx").on(t.teamId)],
+);
+
+export type WebhookDeliveryState = "pending" | "succeeded" | "failed";
+
+/**
+ * One event on its way to one endpoint. Failed sends are retried with
+ * backoff until they succeed or run out of attempts. A "changed" event waits
+ * a little before it goes, so a burst of saves sends one event.
+ */
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: text("id").primaryKey(),
+    webhookId: text("webhook_id")
+      .notNull()
+      .references(() => webhooks.id, { onDelete: "cascade" }),
+    event: text("event").notNull(),
+    /** What it is about ("flowmap:opt_…"), to fold repeated "changed" events into one. */
+    subject: text("subject").notNull().default(""),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    state: text("state").$type<WebhookDeliveryState>().notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    lastStatus: integer("last_status"),
+    lastError: text("last_error").notNull().default(""),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index("webhook_deliveries_due_idx").on(t.state, t.nextAttemptAt),
+    index("webhook_deliveries_hook_idx").on(t.webhookId, t.createdAt),
+  ],
+);

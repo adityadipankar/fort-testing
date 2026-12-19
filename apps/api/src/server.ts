@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { openDb, seed } from "@signal/db";
 import { createApp } from "./app";
 import { LiveHub, attachLive } from "./live";
+import { WebhookSender } from "./webhooks";
 
 // DATABASE_URL: postgres://… for Neon/Postgres/RDS, a folder path for on-disk PGlite,
 // unset uses ./.pglite on disk. The demo project is seeded unless SEED=false.
@@ -13,7 +14,11 @@ if (process.env.SEED !== "false") await seed(db);
 
 const port = Number(process.env.PORT ?? 8787);
 const live = new LiveHub();
-const server = serve({ fetch: createApp(db, { live }).fetch, port });
+// Webhook deliveries: sent soon after an event, retried with backoff (see webhooks.ts).
+const allowPrivateWebhooks = process.env.WEBHOOK_ALLOW_PRIVATE === "1";
+const webhooks = new WebhookSender(db, { allowPrivate: allowPrivateWebhooks });
+webhooks.start();
+const server = serve({ fetch: createApp(db, { live, webhooks, allowPrivateWebhooks }).fetch, port });
 // Live editing rooms over WebSockets at /live (see live.ts).
 const wss = attachLive(server, live);
 console.log(`API listening on http://localhost:${port}`);
@@ -22,6 +27,7 @@ console.log(`API listening on http://localhost:${port}`);
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
     console.log(`${signal} received, shutting down`);
+    webhooks.stop();
     for (const ws of wss.clients) ws.close(1012, "Server restarting");
     server.close(() => void close().finally(() => process.exit(0)));
     setTimeout(() => process.exit(1), 10_000).unref();

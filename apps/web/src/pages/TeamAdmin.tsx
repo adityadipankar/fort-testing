@@ -256,6 +256,20 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "left the team", target: "", rest: d.projectsMoved ? `; ${d.projectsMoved} project(s) went to ${str(d.projectsMovedTo)}` : "" };
     case "team.member_removed":
       return { verb: "removed", target: t, rest: ` from the team${d.projectsMoved ? `; ${d.projectsMoved} project(s) went to ${str(d.projectsMovedTo)}` : ""}` };
+    case "team.api_key_created":
+      return { verb: "made the API key", target: t, rest: d.prefix ? ` (${str(d.prefix)}…)` : "" };
+    case "team.api_key_revoked":
+      return { verb: "revoked the API key", target: t, rest: d.prefix ? ` (${str(d.prefix)}…)` : "" };
+    case "team.webhook_created":
+      return { verb: "added the webhook", target: t, rest: "" };
+    case "team.webhook_deleted":
+      return { verb: "deleted the webhook", target: t, rest: "" };
+    case "team.webhook_updated":
+      return {
+        verb: d.secretRotated ? "made a new signing secret for the webhook" : d.active === false ? "switched off the webhook" : d.active === true ? "switched on the webhook" : "changed the webhook",
+        target: t,
+        rest: d.url ? ` (was ${str((d.url as { from?: string }).from)})` : "",
+      };
     case "team.template_saved":
       return { verb: "saved the room template", target: t, rest: d.fromRoom ? ` from ${str(d.fromRoom)}` : "" };
     case "team.template_deleted":

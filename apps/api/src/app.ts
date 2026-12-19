@@ -145,8 +145,29 @@ import {
   getApprovalReview,
   decideApproval,
   ApprovalClosedError,
+  createApiKey,
+  listApiKeys,
+  revokeApiKey,
+  teamOfApiKey,
+  listWebhooks,
+  createWebhook,
+  updateWebhook,
+  deleteWebhook,
+  rotateWebhookSecret,
+  listDeliveries,
+  redeliver,
+  enqueueWebhookEvent,
+  webhookSubject,
+  WEBHOOK_EVENTS,
+  WEBHOOK_CHANGED_DELAY_MS,
+  apiListProjects,
+  apiGetProject,
+  apiGetRoom,
+  apiGetFlowmap,
+  type WebhookEvent,
   type Db,
 } from "@signal/db";
+import { webhookUrlProblem } from "./webhooks";
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
@@ -221,6 +242,23 @@ const OnboardingInput = OnboardingAnswers.extend({ skipped: z.boolean().optional
 const InviteInput = z.object({ role: Role.default("member"), email: z.union([Email, z.literal("")]).optional() });
 const RoleInput = z.object({ role: Role });
 const TeamInput = z.object({ name: z.string().trim().min(1).max(100) });
+const ApiKeyInput = z.object({ name: z.string().trim().min(1, "Name the key").max(100) });
+const WebhookEventsInput = z
+  .array(z.enum(["*", ...WEBHOOK_EVENTS]))
+  .min(1, "Pick at least one event")
+  .max(20)
+  .transform((e) => [...new Set(e)]);
+const WebhookInput = z.object({
+  url: z.string().trim().min(1, "Enter the URL").max(2000),
+  description: z.string().trim().max(200).optional(),
+  events: WebhookEventsInput,
+});
+const WebhookUpdateInput = z.object({
+  url: z.string().trim().min(1).max(2000).optional(),
+  description: z.string().trim().max(200).optional(),
+  events: WebhookEventsInput.optional(),
+  active: z.boolean().optional(),
+});
 const TeamSettingsInput = z.object({
   cableIdPattern: z
     .string()
@@ -243,6 +281,17 @@ const TeamSettingsInput = z.object({
 });
 
 export const SESSION_COOKIE = "signal_session";
+
+/** Which webhook event, if any, an audit log line sends. */
+const WEBHOOK_FOR_AUDIT: Partial<Record<AuditAction, (d: Record<string, unknown>) => WebhookEvent>> = {
+  "sketch.submitted": () => "sketch.submitted",
+  "flowmap.approved": () => "flowmap.approved",
+  "flowmap.client_approved": () => "flowmap.approved",
+  "flowmap.client_changes_requested": () => "flowmap.changes_requested",
+  "flowmap.status_changed": (d) => (d.to === "bom_review" ? "flowmap.submitted" : "flowmap.changed"),
+  "flowmap.unapproved": () => "flowmap.changed",
+  "flowmap.renamed": () => "flowmap.changed",
+};
 
 type Env = { Variables: { session: SessionInfo; token: string; access: ProjectAccess } };
 
@@ -300,6 +349,13 @@ export interface AppOptions {
   live?: LiveHub;
   /** Public WebSocket address of the live rooms (LIVE_URL, e.g. wss://api.rigg.design/live). */
   liveUrl?: string;
+  /**
+   * Sends queued webhook deliveries (see webhooks.ts); told to look when an
+   * event is queued. Without one, deliveries wait for a server that has one.
+   */
+  webhooks?: { kick(): unknown };
+  /** Let webhook URLs be http:// or private addresses (development and tests; WEBHOOK_ALLOW_PRIVATE=1). */
+  allowPrivateWebhooks?: boolean;
 }
 
 const GOOGLE_COOKIE = "signal_google";
@@ -340,6 +396,30 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     opts.breachCheck ?? (process.env.VITEST || process.env.PASSWORD_BREACH_CHECK === "off" ? false : hibpBreached);
 
   /**
+   * Webhooks: queue an event about a sketch (by room id) or flowmap for every
+   * endpoint of its team that wants it. "changed" events wait a little and
+   * fold into one, so a burst of saves sends one. Never fails the request.
+   */
+  const emit = async (kind: "sketch" | "flowmap", id: string, type: WebhookEvent, u: Who | null, details?: Record<string, unknown>) => {
+    try {
+      const subject = await webhookSubject(db, kind, id);
+      if (!subject) return;
+      const changed = type.endsWith(".changed");
+      const extra = details && !changed ? Object.fromEntries(Object.entries(details).filter(([k]) => ["from", "to", "version", "comment"].includes(k))) : {};
+      const n = await enqueueWebhookEvent(
+        db,
+        subject.teamId,
+        type,
+        { ...subject.data, ...(u ? { actor: { name: u.name, email: u.email } } : {}), ...extra },
+        { subject: `${kind}:${id}`, fold: changed, delayMs: changed ? WEBHOOK_CHANGED_DELAY_MS : 0 },
+      );
+      if (n && !changed) opts.webhooks?.kick();
+    } catch (e) {
+      console.error("webhooks", e);
+    }
+  };
+
+  /**
    * The audit log. A line that fails to save is logged to the console, and
    * never fails what the person did.
    */
@@ -354,6 +434,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       } catch (e) {
         console.error("audit", e);
       }
+      const event = WEBHOOK_FOR_AUDIT[action]?.(details ?? {});
+      if (event && kind !== "project") await emit(kind, id, event, u, details);
     },
     /** Something done to the team itself. */
     team: async (teamId: string, u: Who, action: AuditAction, target: { kind: AuditTargetKind; id?: string; name?: string }, details?: Record<string, unknown>) => {
@@ -675,6 +757,43 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await getApprovalReview(db, c.req.param("token")));
   });
 
+  // ------------------------------------------------------------ public API
+  // Read-only, for a team's own tools: an API key made on the Team page
+  // (Authorization: Bearer rigg_…) sees every project of its team that isn't
+  // in the Trash. Documented at rigg.design/developers.
+  const allowApi = limiter(300, 60 * 1000);
+  const v1 = new Hono<{ Variables: { teamId: string } }>();
+  v1.use("*", async (c, next) => {
+    const h = c.req.header("Authorization") ?? "";
+    const key = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+    const found = key ? await teamOfApiKey(db, key) : null;
+    if (!found) return c.json({ error: "Send a valid API key: Authorization: Bearer rigg_…" }, 401);
+    if (!allowApi(`api:${found.keyId}`)) return c.json({ error: "Too many requests. The limit is 300 a minute per key." }, 429);
+    c.set("teamId", found.teamId);
+    await next();
+  });
+  const PageInput = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100), starting_after: z.string().max(100).optional() });
+  v1.get("/projects", async (c) => {
+    const q = PageInput.safeParse(c.req.query());
+    if (!q.success) return c.json({ error: "limit is 1 to 500" }, 400);
+    return c.json(await apiListProjects(db, c.var.teamId, { limit: q.data.limit, after: q.data.starting_after }));
+  });
+  v1.get("/projects/:id", async (c) => c.json(await apiGetProject(db, c.var.teamId, c.req.param("id"))));
+  v1.get("/rooms/:id", async (c) => c.json(await apiGetRoom(db, c.var.teamId, c.req.param("id"))));
+  v1.get("/flowmaps/:id", async (c) => c.json(await apiGetFlowmap(db, c.var.teamId, c.req.param("id"))));
+  v1.get("/flowmaps/:id/bom", async (c) => {
+    const [flowmap, catalog] = await Promise.all([apiGetFlowmap(db, c.var.teamId, c.req.param("id")), listProducts(db)]);
+    const bom = generateBom(flowmap.design, productLookup(catalog));
+    if (c.req.query("format") === "csv") {
+      c.header("Content-Type", "text/csv; charset=utf-8");
+      c.header("Content-Disposition", `attachment; filename="bom-${flowmap.id}.csv"`);
+      return c.body(bomToCsv(bom));
+    }
+    return c.json({ flowmapId: flowmap.id, version: flowmap.version, status: flowmap.status, ...bom });
+  });
+  v1.notFound((c) => c.json({ error: "No such endpoint" }, 404));
+  app.route("/v1", v1);
+
   // Everything below needs a session.
   app.use("*", async (c, next) => {
     const t = tokenOf(c);
@@ -868,6 +987,96 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       return c.body(auditToCsv(all));
     }
     return c.json(await listAudit(db, teamId, { ...q, category: q.category as AuditCategory | undefined }));
+  });
+
+  // Integrations: API keys and webhooks, managed by the team's owners and admins.
+  const allowPrivateWebhooks = opts.allowPrivateWebhooks ?? process.env.WEBHOOK_ALLOW_PRIVATE === "1";
+  const checkUrl = (url: string) => {
+    const problem = webhookUrlProblem(url, allowPrivateWebhooks);
+    if (problem) throw new HTTPException(400, { message: problem });
+  };
+  app.get("/team/api-keys", async (c) => {
+    requireAdmin(c);
+    return c.json(await listApiKeys(db, c.var.session.team.id));
+  });
+  app.post("/team/api-keys", async (c) => {
+    requireAdmin(c);
+    const { name } = await body(c, ApiKeyInput);
+    const { user, team } = c.var.session;
+    const made = await createApiKey(db, team.id, name, { id: user.id, name: user.name || user.email });
+    await audit.team(team.id, user, "team.api_key_created", { kind: "api_key", id: made.apiKey.id, name }, { prefix: made.apiKey.prefix });
+    return c.json(made, 201);
+  });
+  app.delete("/team/api-keys/:id", async (c) => {
+    requireAdmin(c);
+    const { user, team } = c.var.session;
+    const key = await revokeApiKey(db, team.id, c.req.param("id"));
+    if (!key) throw new NotFoundError("No working key with that id.");
+    await audit.team(team.id, user, "team.api_key_revoked", { kind: "api_key", id: key.id, name: key.name }, { prefix: key.prefix });
+    return c.json(key);
+  });
+  app.get("/team/webhooks", async (c) => {
+    requireAdmin(c);
+    return c.json({ webhooks: await listWebhooks(db, c.var.session.team.id), events: WEBHOOK_EVENTS });
+  });
+  app.post("/team/webhooks", async (c) => {
+    requireAdmin(c);
+    const input = await body(c, WebhookInput);
+    checkUrl(input.url);
+    const { user, team } = c.var.session;
+    const made = await createWebhook(db, team.id, input, user.id);
+    await audit.team(team.id, user, "team.webhook_created", { kind: "webhook", id: made.webhook.id, name: made.webhook.url }, { events: made.webhook.events });
+    return c.json(made, 201);
+  });
+  app.patch("/team/webhooks/:id", async (c) => {
+    requireAdmin(c);
+    const input = await body(c, WebhookUpdateInput);
+    if (input.url !== undefined) checkUrl(input.url);
+    const { user, team } = c.var.session;
+    const { before, after } = await updateWebhook(db, team.id, c.req.param("id"), input);
+    const changed: Record<string, unknown> = {};
+    if (input.url !== undefined && input.url !== before.url) changed.url = { from: before.url, to: after.url };
+    if (input.events && !sameJson(input.events, before.events)) changed.events = { from: before.events, to: after.events };
+    if (input.active !== undefined && input.active !== before.active) changed.active = after.active;
+    if (Object.keys(changed).length)
+      await audit.team(team.id, user, "team.webhook_updated", { kind: "webhook", id: after.id, name: after.url }, changed);
+    return c.json(after);
+  });
+  app.delete("/team/webhooks/:id", async (c) => {
+    requireAdmin(c);
+    const { user, team } = c.var.session;
+    const gone = await deleteWebhook(db, team.id, c.req.param("id"));
+    await audit.team(team.id, user, "team.webhook_deleted", { kind: "webhook", id: gone.id, name: gone.url });
+    return c.json({ ok: true });
+  });
+  app.post("/team/webhooks/:id/secret", async (c) => {
+    requireAdmin(c);
+    const { user, team } = c.var.session;
+    const secret = await rotateWebhookSecret(db, team.id, c.req.param("id"));
+    const hook = (await listWebhooks(db, team.id)).find((w) => w.id === c.req.param("id"))!;
+    await audit.team(team.id, user, "team.webhook_updated", { kind: "webhook", id: hook.id, name: hook.url }, { secretRotated: true });
+    return c.json({ secret });
+  });
+  app.get("/team/webhooks/:id/deliveries", async (c) => {
+    requireAdmin(c);
+    return c.json(await listDeliveries(db, c.var.session.team.id, c.req.param("id")));
+  });
+  // A "ping" event to this endpoint only, to check it is set up right.
+  app.post("/team/webhooks/:id/test", async (c) => {
+    requireAdmin(c);
+    const { user, team } = c.var.session;
+    const hook = (await listWebhooks(db, team.id)).find((w) => w.id === c.req.param("id"));
+    if (!hook) throw new NotFoundError("Webhook not found");
+    if (!hook.active) throw new HTTPException(400, { message: "Switch the webhook on to send it a test event." });
+    await enqueueWebhookEvent(db, team.id, "ping", { message: "Test event from Rigg", actor: { name: user.name, email: user.email } }, { only: hook.id });
+    await opts.webhooks?.kick();
+    return c.json((await listDeliveries(db, team.id, hook.id, 1))[0] ?? null);
+  });
+  app.post("/team/webhooks/:id/deliveries/:deliveryId/retry", async (c) => {
+    requireAdmin(c);
+    await redeliver(db, c.var.session.team.id, c.req.param("id"), c.req.param("deliveryId"));
+    await opts.webhooks?.kick();
+    return c.json({ ok: true });
   });
 
   // Catalog
@@ -1174,7 +1383,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.put("/rooms/:id/survey", async (c) => {
     const { baseVersion, survey } = await body(c, SaveSurveyInput);
-    return c.json(await saveSurvey(db, c.req.param("id"), baseVersion, survey));
+    const saved = await saveSurvey(db, c.req.param("id"), baseVersion, survey);
+    await emit("sketch", saved.id, "sketch.changed", c.var.session.user);
+    return c.json(saved);
   });
   // Floor plan under the sketch: like a cover, the browser asks for a signed
   // upload form and sends the image straight to storage (a PDF page is turned
@@ -1235,6 +1446,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     }
     const saved = await saveDesign(db, c.req.param("id"), baseVersion, design);
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, liveId ?? null);
+    await emit("flowmap", saved.id, "flowmap.changed", c.var.session.user);
     return c.json(saved);
   });
   app.post("/options/:id/status", async (c) => {

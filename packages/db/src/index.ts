@@ -11,4 +11,5 @@ export * from "./library";
 export * from "./onboarding";
 export * from "./audit";
 export * from "./approvals";
+export * from "./integrations";
 export * from "./templates";

@@ -4,6 +4,7 @@ import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, STEPS, 
 import { Arrow, Icon, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, TermsContent } from "./legal";
+import { DevelopersContent } from "./developers";
 
 /** How one build of the site links: where it lives and where the app is. */
 export type SiteConfig = {
@@ -117,6 +118,7 @@ function Footer({ c }: { c: SiteConfig }) {
           <a href={href(c, "/features")}>Features</a>
           <a href={href(c, "/features#survey")}>Rigg Survey</a>
           <a href={href(c, "/pricing")}>Pricing</a>
+          <a href={href(c, "/developers")}>API and webhooks</a>
           <a href={app(c, "/")}>Log in</a>
         </div>
         <div>
@@ -603,6 +605,18 @@ export const PAGES: Page[] = [
     render: Contact,
   },
   ...TOOL_PAGES,
+  {
+    path: "/developers",
+    file: "developers",
+    title: "API and webhooks | RiggStudio",
+    description: "Read RiggStudio projects, sketches, flowmaps and BOMs with a team API key, and get signed webhooks when sketches are submitted and flowmaps approved.",
+    render: () => (
+      <section className="section wrap prose legal-doc">
+        <h1>API and webhooks</h1>
+        <DevelopersContent />
+      </section>
+    ),
+  },
   {
     path: "/privacy",
     file: "privacy",

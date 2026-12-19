@@ -866,6 +866,19 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .card-block .input.wide { flex: 1 1 var(--size-field-min-w); }
 .invite-link { display: flex; gap: var(--gap-sm); margin-top: var(--gap-md); }
 .invite-list { margin-top: var(--gap-md); }
+/* Team > API and webhooks */
+.integrations-intro { margin-bottom: var(--gap-md); }
+.secret-once { margin-top: var(--gap-md); }
+.secret-once .invite-link { margin-top: var(--gap-xs); }
+.event-picks { display: flex; flex-wrap: wrap; gap: var(--gap-xs) var(--gap-lg); margin-top: var(--gap-md); }
+.webhook { margin-top: var(--gap-lg); padding-top: var(--gap-md); border-top: 1px solid var(--line-subtle); }
+.webhook-actions { gap: var(--gap-xs); }
+.deliveries { list-style: none; margin: var(--gap-sm) 0 0; padding: 0; }
+.delivery-row { justify-content: flex-start; text-align: left; }
+.delivery-detail { padding: 0 0 var(--inset-sm) var(--inset-lg); }
+.delivery-body { margin: var(--gap-xs) 0 0; padding: var(--inset-sm); max-height: var(--size-popover-sm); overflow: auto; border-radius: var(--radius-md); background: var(--bg-surface-subtle); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); white-space: pre; }
+.chip.ok { background: var(--bg-success-subtle); color: var(--text-success); }
+.chip.error { background: var(--bg-error-subtle); color: var(--text-error); }
 .invite-list > .text-caption { margin-bottom: var(--gap-xs); }
 .member-row { display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-sm) 0; border-top: 1px solid var(--line-subtle); }
 .member-row:first-of-type { border-top: 0; }
