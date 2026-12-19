@@ -1251,6 +1251,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
     a.download = `${[ed.room?.code || ed.room?.name, option.name].filter(Boolean).join(" ")} BOM.csv`.replace(/[\\/:*?"<>|]/g, "-");
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    void api.exported("option", option.id, "csv", "bom");
   };
   const count = bom.lines.reduce((n, l) => n + (l.priceUnit === "each" ? l.quantity : 0), 0);
   return (

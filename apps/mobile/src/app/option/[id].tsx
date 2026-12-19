@@ -97,7 +97,11 @@ export default function OptionScreen() {
         <Pressable
           accessibilityLabel="Share PDF"
           style={st.iconBtn}
-          onPress={() => void shareSurveyPdf(store.getState(), option.roomId, { name: option.name, design })}
+          onPress={() =>
+            void shareSurveyPdf(store.getState(), option.roomId, { name: option.name, design }).then(
+              () => void store.api().exported("option", option.id, "pdf", "survey-report"),
+            )
+          }
         >
           <Icon name="pdf" size={20} color={colors.brand} />
         </Pressable>

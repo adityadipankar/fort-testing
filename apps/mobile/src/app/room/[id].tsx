@@ -484,7 +484,9 @@ export default function RoomScreen() {
             icon: "pdf" as const,
             onPress: () => {
               setSheet(null);
-              shareSurveyPdf(store.getState(), id).catch((e) => Alert.alert("Couldn't create the PDF", String(e)));
+              shareSurveyPdf(store.getState(), id)
+                .then(() => void store.api().exported("survey", id, "pdf", "survey-report"))
+                .catch((e) => Alert.alert("Couldn't create the PDF", String(e)));
             },
           },
           { label: "Sync now", icon: "sync" as const, onPress: () => (setSheet(null), void store.sync()) },

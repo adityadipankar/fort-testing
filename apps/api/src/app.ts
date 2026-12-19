@@ -49,6 +49,17 @@ import {
   renameTeam,
   revokeInvite,
   seedSampleProject,
+  recordAudit,
+  auditTarget,
+  listAudit,
+  auditToCsv,
+  listTeamProjects,
+  transferProject,
+  handOverProjects,
+  defaultHeir,
+  type AuditAction,
+  type AuditCategory,
+  type AuditTargetKind,
   setMemberRole,
   signUp,
   switchTeam,
@@ -124,6 +135,8 @@ const RoomInput = z.object({
   assignedTo: z.string().optional(),
 });
 const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
+/** A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…). */
+const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional() });
 const RenameRoomInput = z
   .object({ name: z.string().trim().min(1).max(200).optional(), sketchName: z.string().trim().min(1).max(200).optional() })
   .refine((v) => v.name !== undefined || v.sketchName !== undefined, { message: "Give a name or a sketchName." });
@@ -256,6 +269,32 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const breached =
     opts.breachCheck ?? (process.env.VITEST || process.env.PASSWORD_BREACH_CHECK === "off" ? false : hibpBreached);
 
+  /**
+   * The audit log. A line that fails to save is logged to the console, and
+   * never fails what the person did.
+   */
+  type Who = { id: string; name: string; email: string };
+  const who = (u: Who): Who => ({ id: u.id, name: u.name, email: u.email });
+  const audit = {
+    /** Something done to a project, a sketch (by room id) or a flowmap: logged in the project's team. */
+    item: async (u: Who, kind: "project" | "sketch" | "flowmap", id: string, action: AuditAction, details?: Record<string, unknown>) => {
+      try {
+        const t = await auditTarget(db, kind, id);
+        if (t) await recordAudit(db, { ...t, actor: who(u), action, details });
+      } catch (e) {
+        console.error("audit", e);
+      }
+    },
+    /** Something done to the team itself. */
+    team: async (teamId: string, u: Who, action: AuditAction, target: { kind: AuditTargetKind; id?: string; name?: string }, details?: Record<string, unknown>) => {
+      try {
+        await recordAudit(db, { teamId, actor: who(u), action, target, details });
+      } catch (e) {
+        console.error("audit", e);
+      }
+    },
+  };
+
   app.onError((err, c) => {
     if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);
     if (err instanceof NotFoundError) return c.json({ error: err.message }, 404);
@@ -332,7 +371,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       });
     const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
     if (s.newTeam && opts.sampleProject === true)
-      await seedSampleProject(db, { teamId: s.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+      await seedSampleProject(db, { teamId: s.teamId, ownerId: s.user.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    if (!s.newTeam) await audit.team(s.teamId, s.user, "team.member_joined", { kind: "member", id: s.user.id, name: s.user.name || s.user.email });
     await sendVerification(c, s.user);
     return signedIn(c, s, input.client === "app");
   });
@@ -484,7 +524,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       throw e;
     }
     if (account.newTeam && opts.sampleProject === true)
-      await seedSampleProject(db, { teamId: account.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+      await seedSampleProject(db, { teamId: account.teamId, ownerId: account.user.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    if (st.invite) await audit.team(account.teamId, account.user, "team.member_joined", { kind: "member", id: account.user.id, name: account.user.name || account.user.email });
     if (st.ret && st.challenge) {
       if (!allowedReturn(c, st.ret)) return fail("Missing or invalid return address");
       return c.redirect(withParams(st.ret, { google_code: await createLoginCode(db, account, st.challenge) }));
@@ -527,7 +568,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // things opened or starred, and join live presence; changing anything needs edit.
   const viewer = (c: Context<Env>): Viewer => c.var.session.user;
   // A flowmap's design is let through for viewers too: they may comment (checked in its route).
-  const VIEWER_WRITES = /\/(opened|star|live)$|\/options\/[^/]+\/design$/;
+  const VIEWER_WRITES = /\/(opened|star|live|exported)$|\/options\/[^/]+\/design$/;
   const guard = (what: string, projectOf: (id: string) => Promise<string | null>) => async (c: Context<Env>, next: () => Promise<void>) => {
     const projectId = await projectOf(c.req.param("id")!);
     // Having the address is what "anyone with the link" means, so any visit counts as opening the link.
@@ -568,7 +609,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await getSession(db, c.var.token));
   });
   app.post("/auth/invites/:code/accept", async (c) => {
-    await acceptInvite(db, c.var.token, c.var.session.user.id, c.req.param("code"));
+    const teamId = await acceptInvite(db, c.var.token, c.var.session.user.id, c.req.param("code"));
+    const u = c.var.session.user;
+    await audit.team(teamId, u, "team.member_joined", { kind: "member", id: u.id, name: u.name || u.email });
     return c.json(await getSession(db, c.var.token));
   });
 
@@ -585,35 +628,99 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.patch("/team", async (c) => {
     requireAdmin(c);
     const { name } = await body(c, TeamInput);
-    return c.json(await renameTeam(db, c.var.session.team.id, name));
+    const before = c.var.session.team.name;
+    const renamed = await renameTeam(db, c.var.session.team.id, name);
+    await audit.team(renamed.id, c.var.session.user, "team.renamed", { kind: "team", id: renamed.id, name }, { from: before });
+    return c.json(renamed);
   });
   app.post("/team/invites", async (c) => {
     requireAdmin(c);
     const input = await body(c, InviteInput);
     if (input.role === "owner" && c.var.session.role !== "owner") throw new ForbiddenError("Only owners can invite owners.");
-    return c.json(await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, email: input.email || undefined }), 201);
+    const made = await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, email: input.email || undefined });
+    await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_created", { kind: "invite", id: made.invite.id, name: made.invite.email }, { role: made.invite.role });
+    return c.json(made, 201);
   });
   app.delete("/team/invites/:id", async (c) => {
     requireAdmin(c);
+    const inv = (await listInvites(db, c.var.session.team.id)).find((i) => i.id === c.req.param("id"));
     await revokeInvite(db, c.var.session.team.id, c.req.param("id"));
+    if (inv) await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_revoked", { kind: "invite", id: inv.id, name: inv.email }, { role: inv.role });
     return c.json({ ok: true });
   });
   app.patch("/team/members/:userId", async (c) => {
     if (c.var.session.role !== "owner") throw new ForbiddenError("Only team owners can change roles.");
     const { role } = await body(c, RoleInput);
-    return c.json(await setMemberRole(db, c.var.session.team.id, c.req.param("userId"), role));
+    const teamId = c.var.session.team.id;
+    const target = (await listMembers(db, teamId)).find((m) => m.id === c.req.param("userId"));
+    const row = await setMemberRole(db, teamId, c.req.param("userId"), role);
+    if (target && target.role !== role)
+      await audit.team(teamId, c.var.session.user, "team.role_changed", { kind: "member", id: target.id, name: target.name || target.email }, { email: target.email, from: target.role, to: role });
+    return c.json(row);
   });
   app.delete("/team/members/:userId", async (c) => {
     const target = c.req.param("userId");
+    const teamId = c.var.session.team.id;
+    const leaving = target === c.var.session.user.id;
+    const members = await listMembers(db, teamId);
+    const person = members.find((m) => m.id === target);
     // Anyone can leave; owners and admins can remove others (only owners can remove an owner).
-    if (target !== c.var.session.user.id) {
+    if (!leaving) {
       requireAdmin(c);
-      const members = await listMembers(db, c.var.session.team.id);
-      if (members.find((m) => m.id === target)?.role === "owner" && c.var.session.role !== "owner")
-        throw new ForbiddenError("Only owners can remove an owner.");
+      if (person?.role === "owner" && c.var.session.role !== "owner") throw new ForbiddenError("Only owners can remove an owner.");
     }
-    await removeMember(db, c.var.session.team.id, target);
-    return c.json({ ok: true });
+    if (!person) return c.json({ ok: true, projectsMoved: 0 });
+    // Their projects go to whoever the admin chose, else to the admin removing
+    // them, else (leaving) to the team's longest-standing owner who stays.
+    const heir = c.req.query("transferTo") || (leaving ? await defaultHeir(db, teamId, target) : c.var.session.user.id);
+    if (heir && !members.some((m) => m.id === heir)) throw new ForbiddenError("Their projects can only go to someone in the team.");
+    await removeMember(db, teamId, target); // checks the team keeps an owner, before anything changes hands
+    const moved = await handOverProjects(db, teamId, target, heir || null);
+    const to = members.find((m) => m.id === heir);
+    await audit.team(
+      teamId,
+      c.var.session.user,
+      leaving ? "team.member_left" : "team.member_removed",
+      { kind: "member", id: person.id, name: person.name || person.email },
+      { email: person.email, role: person.role, projectsMovedTo: moved && to ? to.name || to.email : undefined, projectsMoved: moved },
+    );
+    return c.json({ ok: true, projectsMoved: moved });
+  });
+
+  // Team admin: every project in the team, who owns it, and the audit log.
+  app.get("/team/projects", async (c) => {
+    requireAdmin(c);
+    return c.json(await listTeamProjects(db, c.var.session.team.id));
+  });
+  const AuditQueryInput = z.object({
+    before: z.string().max(100).optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+    category: z.enum(["created", "shared", "approved", "deleted", "exported", "team", "other"]).optional(),
+    actorId: z.string().max(100).optional(),
+    projectId: z.string().max(100).optional(),
+    format: z.enum(["json", "csv"]).optional(),
+  });
+  app.get("/team/audit", async (c) => {
+    requireAdmin(c);
+    const parsed = AuditQueryInput.safeParse(c.req.query());
+    if (!parsed.success) throw new HTTPException(400, { message: "Invalid filter" });
+    const { format, ...q } = parsed.data;
+    const teamId = c.var.session.team.id;
+    if (format === "csv") {
+      // The whole log (or what the filters leave), oldest last, up to 50,000 lines.
+      const all = [];
+      let before = q.before;
+      for (let i = 0; i < 50; i++) {
+        const page = await listAudit(db, teamId, { ...q, category: q.category as AuditCategory | undefined, before, limit: 1000 });
+        all.push(...page.events);
+        if (!page.next) break;
+        before = page.next;
+      }
+      c.header("Content-Type", "text/csv; charset=utf-8");
+      c.header("Content-Disposition", `attachment; filename="audit-log-${new Date().toISOString().slice(0, 10)}.csv"`);
+      return c.body(auditToCsv(all));
+    }
+    return c.json(await listAudit(db, teamId, { ...q, category: q.category as AuditCategory | undefined }));
   });
 
   // Catalog
@@ -655,11 +762,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   // "survey" marks are kept by room id. The team checks above cover every one of these paths.
   const marks = [
-    ["projects", "project"],
-    ["rooms", "survey"],
-    ["options", "option"],
+    ["projects", "project", "project"],
+    ["rooms", "survey", "sketch"],
+    ["options", "option", "flowmap"],
   ] as const;
-  for (const [path, kind] of marks) {
+  for (const [path, kind, auditKind] of marks) {
     app.post(`/${path}/:id/opened`, async (c) => {
       await markOpened(db, c.var.session.user.id, kind, c.req.param("id"));
       return c.json({ ok: true });
@@ -672,10 +779,19 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     // Move to the Trash, and back. A sketch goes with its room and the room's flowmaps.
     app.post(`/${path}/:id/trash`, async (c) => {
       await moveToTrash(db, kind, c.req.param("id"));
+      await audit.item(c.var.session.user, auditKind, c.req.param("id"), `${auditKind}.trashed`);
       return c.json({ ok: true });
     });
     app.post(`/${path}/:id/restore`, async (c) => {
       await restoreFromTrash(db, kind, c.req.param("id"));
+      await audit.item(c.var.session.user, auditKind, c.req.param("id"), `${auditKind}.restored`);
+      return c.json({ ok: true });
+    });
+    // Files made on the person's device (PDFs, CSVs): the app reports them for the audit log.
+    // Anyone who can open the file can export it, viewers too.
+    app.post(`/${path}/:id/exported`, async (c) => {
+      const { format, what } = await body(c, ExportedInput);
+      await audit.item(c.var.session.user, auditKind, c.req.param("id"), `${auditKind}.exported`, { format, ...(what ? { what } : {}) });
       return c.json({ ok: true });
     });
   }
@@ -694,29 +810,62 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   };
   app.patch("/projects/:id", async (c) => {
     const { name } = await body(c, NameInput);
+    const before = (await auditTarget(db, "project", c.req.param("id")))?.project.name;
     await renameProject(db, c.req.param("id"), name);
+    if (before !== name) await audit.item(c.var.session.user, "project", c.req.param("id"), "project.renamed", { from: before });
     return c.json(await card(c, c.req.param("id")));
   });
   // Copies: a whole project, a room (sketch and flowmaps), or a flowmap in its room.
   app.post("/projects/:id/duplicate", async (c) => {
     // A copy goes to the copier's own team, also when the project was shared from another one.
-    const copy = await duplicateProject(db, c.req.param("id"), newId, c.var.session.team.id);
+    const copy = await duplicateProject(db, c.req.param("id"), newId, c.var.session.team.id, c.var.session.user.id);
+    await audit.item(c.var.session.user, "project", copy.id, "project.created", { copyOf: c.req.param("id") });
     return c.json(await card(c, copy.id), 201);
   });
-  app.post("/rooms/:id/duplicate", async (c) => c.json(await duplicateRoom(db, c.req.param("id"), newId), 201));
-  app.post("/options/:id/duplicate", async (c) => c.json(await duplicateOption(db, c.req.param("id"), newId("opt")), 201));
+  app.post("/rooms/:id/duplicate", async (c) => {
+    const copy = await duplicateRoom(db, c.req.param("id"), newId);
+    await audit.item(c.var.session.user, "sketch", copy.id, "sketch.created", { copyOf: c.req.param("id") });
+    return c.json(copy, 201);
+  });
+  app.post("/options/:id/duplicate", async (c) => {
+    const copy = await duplicateOption(db, c.req.param("id"), newId("opt"));
+    await audit.item(c.var.session.user, "flowmap", copy.id, "flowmap.created", { copyOf: c.req.param("id") });
+    return c.json(copy, 201);
+  });
   app.patch("/options/:id", async (c) => {
     const { name } = await body(c, NameInput);
-    return c.json(await renameOption(db, c.req.param("id"), name));
+    const before = (await getOption(db, c.req.param("id"))).name;
+    const row = await renameOption(db, c.req.param("id"), name);
+    if (before !== name) await audit.item(c.var.session.user, "flowmap", row.id, "flowmap.renamed", { from: before });
+    return c.json(row);
   });
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
-    return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id }), 201);
+    const row = await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id, ownerId: c.var.session.user.id });
+    await audit.item(c.var.session.user, "project", row.id, "project.created");
+    return c.json(row, 201);
   });
   // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
   app.post("/sample-project", async (c) => {
-    const id = await seedSampleProject(db, { teamId: c.var.session.team.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    const id = await seedSampleProject(db, { teamId: c.var.session.team.id, ownerId: c.var.session.user.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    await audit.item(c.var.session.user, "project", id, "project.created", { sample: true });
     return c.json(await card(c, id), 201);
+  });
+  // Hand a project to someone else in its team: its owner, or the team's owners and admins.
+  app.put("/projects/:id/owner", async (c) => {
+    const id = c.req.param("id");
+    const { userId } = await body(c, z.object({ userId: z.string().min(1).max(100) }));
+    const sharing = await getSharing(db, id);
+    if (c.var.access.via !== "admin" && sharing.owner?.id !== c.var.session.user.id)
+      throw new ForbiddenError("Only the project's owner and the team's owners and admins can hand it over.");
+    const { from } = await transferProject(db, id, userId);
+    const after = await getSharing(db, id);
+    if (from !== userId)
+      await audit.item(c.var.session.user, "project", id, "project.owner_changed", {
+        from: sharing.owner ? sharing.owner.name || sharing.owner.email : null,
+        to: after.owner ? after.owner.name || after.owner.email : null,
+      });
+    return c.json({ ...after, canShare: true });
   });
   // Cover image: the browser asks for a signed upload form, sends the file
   // straight to storage, then saves the key here. null goes back to the map snapshot.
@@ -746,7 +895,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/projects/:id/share", async (c) => c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: c.var.access.canShare }));
   app.put("/projects/:id/share", async (c) => {
     const { generalAccess, generalRole } = await body(c, GeneralAccessInput);
+    const before = await getSharing(db, c.req.param("id"));
     await setGeneralAccess(db, c.req.param("id"), generalAccess, generalRole);
+    if (before.generalAccess !== generalAccess || before.generalRole !== generalRole)
+      await audit.item(c.var.session.user, "project", c.req.param("id"), "project.access_changed", {
+        from: { access: before.generalAccess, role: before.generalRole },
+        to: { access: generalAccess, role: generalRole },
+      });
     return c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: true });
   });
   app.post("/projects/:id/share/invites", async (c) => {
@@ -754,6 +909,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const id = c.req.param("id");
     const added = await inviteToProject(db, id, emails, role, c.var.session.user.id);
     const sharing = await getSharing(db, id);
+    await audit.item(c.var.session.user, "project", id, "project.shared", { emails: [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))], role });
     const from = c.var.session.user.name || c.var.session.user.email;
     for (const email of added)
       await send(
@@ -771,16 +927,22 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.patch("/projects/:id/share/members/:email", async (c) => {
     const { role } = await body(c, z.object({ role: ProjectRoleInput }));
-    await setProjectMemberRole(db, c.req.param("id"), decodeURIComponent(c.req.param("email")), role);
+    const email = decodeURIComponent(c.req.param("email")).toLowerCase();
+    await setProjectMemberRole(db, c.req.param("id"), email, role);
+    await audit.item(c.var.session.user, "project", c.req.param("id"), "project.share_role_changed", { email, role });
     return c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: true });
   });
   app.delete("/projects/:id/share/members/:email", async (c) => {
-    await removeProjectMember(db, c.req.param("id"), decodeURIComponent(c.req.param("email")));
+    const email = decodeURIComponent(c.req.param("email")).toLowerCase();
+    await removeProjectMember(db, c.req.param("id"), email);
+    await audit.item(c.var.session.user, "project", c.req.param("id"), "project.unshared", { email });
     return c.json({ ...(await getSharing(db, c.req.param("id"))), canShare: true });
   });
   app.post("/projects/:id/rooms", async (c) => {
     const input = await body(c, RoomInput);
-    return c.json(await createRoom(db, { ...input, id: input.id ?? newId("rm"), projectId: c.req.param("id") }), 201);
+    const row = await createRoom(db, { ...input, id: input.id ?? newId("rm"), projectId: c.req.param("id") });
+    await audit.item(c.var.session.user, "sketch", row.id, "sketch.created");
+    return c.json(row, 201);
   });
   // Room survey (drawn on mobile)
   app.get("/rooms/:id", async (c) => {
@@ -798,13 +960,17 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.post("/rooms/:id/survey/status", async (c) => {
     const { status } = await body(c, SurveyStatusInput);
-    return c.json(await setSurveyStatus(db, c.req.param("id"), status, c.var.session.user.name));
+    const row = await setSurveyStatus(db, c.req.param("id"), status, c.var.session.user.name);
+    await audit.item(c.var.session.user, "sketch", row.id, status === "submitted" ? "sketch.submitted" : "sketch.reopened", status === "submitted" ? { version: row.sketchRev } : undefined);
+    return c.json(row);
   });
 
   // Options: signal flow maps derived from the survey
   app.post("/rooms/:id/options", async (c) => {
     const input = await body(c, OptionInput);
-    return c.json(await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId: c.req.param("id") }), 201);
+    const row = await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId: c.req.param("id") });
+    await audit.item(c.var.session.user, "flowmap", row.id, "flowmap.created");
+    return c.json(row, 201);
   });
 
   // Option design documents
@@ -828,7 +994,16 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.post("/options/:id/status", async (c) => {
     const { status } = await body(c, OptionStatusInput);
+    const before = (await getOption(db, c.req.param("id"))).status;
     const saved = await setOptionStatus(db, c.req.param("id"), status);
+    if (before !== status)
+      await audit.item(
+        c.var.session.user,
+        "flowmap",
+        saved.id,
+        status === "approved" ? "flowmap.approved" : before === "approved" ? "flowmap.unapproved" : "flowmap.status_changed",
+        { from: before, to: status },
+      );
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status });
     return c.json(saved);
   });
@@ -869,6 +1044,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (c.req.query("format") === "csv") {
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", `attachment; filename="bom-${option.id}.csv"`);
+      await audit.item(c.var.session.user, "flowmap", option.id, "flowmap.exported", { format: "csv", what: "bom" });
       return c.body(bomToCsv(bom));
     }
     return c.json(bom);

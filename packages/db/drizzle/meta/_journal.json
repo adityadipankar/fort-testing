@@ -71,6 +71,13 @@
       "when": 1797621263724,
       "tag": "0009_project_sharing",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797667628789,
+      "tag": "0012_team_admin",
+      "breakpoints": true
     }
   ]
 }

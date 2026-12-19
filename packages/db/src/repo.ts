@@ -69,7 +69,7 @@ export async function listProducts(db: Db, filter: { category?: ProductCategory 
 
 export async function createProject(
   db: Db,
-  input: { id: string; name: string; client?: string; site?: string; description?: string; teamId?: string | null },
+  input: { id: string; name: string; client?: string; site?: string; description?: string; teamId?: string | null; ownerId?: string | null },
 ): Promise<ProjectRow> {
   const [row] = await db.insert(projects).values(input).returning();
   return row!;
