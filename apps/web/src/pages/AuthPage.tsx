@@ -49,7 +49,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
 export function AuthPage() {
   const { query } = useLocation();
   const inviteCode = query.get("invite") ?? undefined;
-  const [mode, setMode] = useState<"login" | "signup">(inviteCode ? "signup" : "login");
+  // "?signup" comes from the website's "Get started" buttons.
+  const [mode, setMode] = useState<"login" | "signup">(inviteCode || query.has("signup") ? "signup" : "login");
   const [invite, setInvite] = useState<Invite | null | undefined>(inviteCode ? undefined : null);
   const [form, setForm] = useState({ name: "", email: "", password: "", teamName: "" });
   const [showPassword, setShowPassword] = useState(false);

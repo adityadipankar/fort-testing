@@ -1,0 +1,678 @@
+import type { ReactNode } from "react";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, STEPS, TAGLINE } from "./content";
+import { Arrow, Icon, Tick } from "./icons";
+import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, TermsContent } from "./legal";
+
+/** How one build of the site links: where it lives and where the app is. */
+export type SiteConfig = {
+  /** Path prefix of the pages: "" at rigg.design, "/site" for previews on other hosts. */
+  base: string;
+  /** Where "Log in" and "Get started" go, e.g. https://app.rigg.design ("" = this host). */
+  appUrl: string;
+  /** Canonical origin of the public site. */
+  origin: string;
+  /** Previews are kept out of search engines. */
+  indexable: boolean;
+};
+
+/** Static files (CSS, fonts, pictures) are served from here on every host. */
+export const ASSETS = "/site-assets";
+const BRAND_PATH =
+  "M21 4.13672H12.2842C7.78453 4.13672 4.13672 7.78456 4.13672 12.2842V21H3V12.2842C3 7.15671 7.15667 3 12.2842 3H21V4.13672ZM21 6.97949H12.2842C9.35426 6.97949 6.97866 9.35432 6.97852 12.2842V21H5.46289V12.2842C5.46303 8.51718 8.51712 5.46387 12.2842 5.46387H21V6.97949ZM21 8.11523H12.2842C9.98208 8.11529 8.11621 9.98208 8.11621 12.2842V21H7.3584V12.2842C7.3584 9.56352 9.56351 7.35748 12.2842 7.35742H21V8.11523ZM21 9.44141H12.2842C10.7147 9.44143 9.44263 10.7138 9.44238 12.2832V20.999H8.30566V12.2832C8.30591 10.0859 10.0869 8.30471 12.2842 8.30469H21V9.44141ZM21 5.08301H12.2842C8.30774 5.08301 5.08398 8.3068 5.08398 12.2832V20.998H4.32617V12.2832C4.32617 7.88823 7.88917 4.3252 12.2842 4.3252H21V5.08301Z";
+
+export type Page = {
+  /** URL path at the site root, e.g. "/features". */
+  path: string;
+  /** Output file name without extension. */
+  file: string;
+  title: string;
+  description: string;
+  render: (c: SiteConfig) => ReactNode;
+};
+
+// ------------------------------------------------------------------ pieces
+
+function BrandMark({ size = 28 }: { size?: number }) {
+  return (
+    <svg className="brand-mark" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <rect className="brand-mark-tile" width="24" height="24" rx="5" />
+      <path className="brand-mark-lines" d={BRAND_PATH} />
+    </svg>
+  );
+}
+
+const NAV = [
+  { path: "/features", label: "Features" },
+  { path: "/pricing", label: "Pricing" },
+  { path: "/about", label: "About" },
+  { path: "/contact", label: "Contact" },
+];
+
+const href = (c: SiteConfig, path: string) => (path === "/" ? `${c.base}/` : `${c.base}${path}`);
+const app = (c: SiteConfig, path = "/") => `${c.appUrl}${path}`;
+
+function Header({ c, current }: { c: SiteConfig; current: string }) {
+  return (
+    <header className="site-head">
+      <div className="wrap site-head-row">
+        <a href={href(c, "/")} className="site-brand" aria-label="RiggStudio home">
+          <BrandMark />
+          <span>RiggStudio</span>
+        </a>
+        <nav className="site-nav" aria-label="Main">
+          {NAV.map((n) => (
+            <a key={n.path} href={href(c, n.path)} aria-current={current === n.path ? "page" : undefined}>
+              {n.label}
+            </a>
+          ))}
+        </nav>
+        <div className="site-head-ctas">
+          <a className="link-quiet" href={app(c, "/")}>
+            Log in
+          </a>
+          <a className="btn btn-dark btn-sm" href={app(c, "/?signup")}>
+            Get started
+          </a>
+          {/* Small screens: the nav folds into a menu (no script needed). */}
+          <details className="site-menu">
+            <summary aria-label="Menu">
+              <span />
+              <span />
+            </summary>
+            <nav aria-label="Main">
+              {NAV.map((n) => (
+                <a key={n.path} href={href(c, n.path)} aria-current={current === n.path ? "page" : undefined}>
+                  {n.label}
+                </a>
+              ))}
+              <a href={app(c, "/")}>Log in</a>
+            </nav>
+          </details>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function Footer({ c }: { c: SiteConfig }) {
+  return (
+    <footer className="site-foot">
+      <div className="wrap site-foot-grid">
+        <div className="site-foot-brand">
+          <a href={href(c, "/")} className="site-brand" aria-label="RiggStudio home">
+            <BrandMark size={24} />
+            <span>RiggStudio</span>
+          </a>
+          <p>Site survey, signal flow and BOM for AV teams.</p>
+        </div>
+        <div>
+          <h2>Product</h2>
+          <a href={href(c, "/features")}>Features</a>
+          <a href={href(c, "/features#survey")}>Rigg Survey</a>
+          <a href={href(c, "/pricing")}>Pricing</a>
+          <a href={app(c, "/")}>Log in</a>
+        </div>
+        <div>
+          <h2>Company</h2>
+          <a href={href(c, "/about")}>About</a>
+          <a href={href(c, "/contact")}>Contact</a>
+          <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
+        </div>
+        <div>
+          <h2>Legal</h2>
+          <a href={href(c, "/privacy")}>Privacy</a>
+          <a href={href(c, "/terms")}>Terms</a>
+          <a href={href(c, "/delete-account")}>Delete account</a>
+        </div>
+      </div>
+      <div className="wrap site-foot-base">© 2026 RiggStudio</div>
+    </footer>
+  );
+}
+
+/** A product screenshot in a quiet window frame, light or dark to match the visitor's theme. */
+function Shot({ name, alt, wide = false, eager = false, w = 1440, h = 900 }: { name: string; alt: string; wide?: boolean; eager?: boolean; w?: number; h?: number }) {
+  return (
+    <figure className={`shot${wide ? " shot-wide" : ""}`}>
+      <div className="shot-bar" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcSet={`${ASSETS}/shot-${name}-dark.webp`} />
+        <img
+          src={`${ASSETS}/shot-${name}-light.webp`}
+          alt={alt}
+          width={w}
+          height={h}
+          loading={eager ? "eager" : "lazy"}
+          decoding="async"
+          {...(eager ? { fetchPriority: "high" as const } : {})}
+        />
+      </picture>
+    </figure>
+  );
+}
+
+function CtaBand({ c }: { c: SiteConfig }) {
+  return (
+    <section className="cta-band">
+      <div className="wrap cta-band-inner">
+        <h2>Bring your next AV project into RiggStudio</h2>
+        <p>Free while in early access. Your first project is ready in a minute.</p>
+        <div className="ctas">
+          <a className="btn btn-primary" href={app(c, "/?signup")}>
+            Get started free <Arrow />
+          </a>
+          <a className="btn btn-quiet" href={href(c, "/contact")}>
+            Book a demo
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FeatureGrid({ group }: { group: FeatureGroup }) {
+  return (
+    <ul className="feature-grid">
+      {group.features.map((f) => (
+        <li key={f.title} className="feature">
+          <span className="feature-icon">
+            <Icon name={f.icon} />
+          </span>
+          <h3>{f.title}</h3>
+          <p>{f.text}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PageHero({ eyebrow, title, intro }: { eyebrow: string; title: string; intro: ReactNode }) {
+  return (
+    <section className="page-hero wrap">
+      <p className="eyebrow">{eyebrow}</p>
+      <h1>{title}</h1>
+      <p className="lede">{intro}</p>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ pages
+
+function Home(c: SiteConfig) {
+  const showcase: { group: string; shot: string; w: number; h: number; alt: string; bullets: string[] }[] = [
+    {
+      group: "survey",
+      shot: "survey",
+      w: 1120,
+      h: 780,
+      alt: "A site survey sketch of a conference room with wall, floor and ceiling areas and AV objects placed in each",
+      bullets: ["Draw the room with measurements", "Place wall, floor and ceiling objects", "Photos, voice notes and video on any object", "Works offline, syncs later"],
+    },
+    {
+      group: "flowmap",
+      shot: "flowmapzoom",
+      w: 811,
+      h: 750,
+      alt: "A signal flowmap with device cards, ports, labelled cables and an equipment rack",
+      bullets: ["Real products with real ports", "Labelled cables, drawn by dragging", "Racks laid out unit by unit", "Checks for anything still missing"],
+    },
+    {
+      group: "bom",
+      shot: "bom",
+      w: 1120,
+      h: 780,
+      alt: "A bill of materials grouped by area, with brands, models, quantities, prices and a grand total",
+      bullets: ["Built from the flowmap, never retyped", "Grouped by area or by product", "Unpriced items flagged up front", "Export to CSV"],
+    },
+  ];
+  return (
+    <>
+      <section className="hero">
+        <div className="wrap hero-copy">
+          <p className="eyebrow">For AV integrators and design teams</p>
+          <h1>
+            From site survey to signed&#8209;off <span className="nowrap">bill of materials</span>
+          </h1>
+          <p className="lede">
+            RiggStudio is one shared workspace for audio-visual projects. Survey the room on your phone, map every signal path in the browser,
+            and get a priced BOM from the same drawing.
+          </p>
+          <div className="ctas">
+            <a className="btn btn-primary" href={app(c, "/?signup")}>
+              Get started free <Arrow />
+            </a>
+            <a className="btn btn-quiet" href={href(c, "/features")}>
+              See all features
+            </a>
+          </div>
+        </div>
+        <div className="wrap hero-shot">
+          <Shot name="flowmap" alt="The RiggStudio flowmap editor: layers on the left, device cards connected by cables in the middle, checks and comments on the right" wide eager />
+        </div>
+      </section>
+
+      <section className="section wrap" aria-labelledby="how">
+        <p className="eyebrow">How it works</p>
+        <h2 id="how" className="section-title">
+          One project, four steps, no retyping
+        </h2>
+        <ol className="steps">
+          {STEPS.map((s) => (
+            <li key={s.n} className="step">
+              <span className="step-n">{s.n}</span>
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {showcase.map((s, i) => {
+        const g = FEATURE_GROUPS.find((x) => x.id === s.group)!;
+        return (
+          <section key={s.group} className={`section showcase wrap${i % 2 ? " flip" : ""}`} aria-labelledby={`sc-${s.group}`}>
+            <div className="showcase-copy">
+              <p className="eyebrow">{g.eyebrow}</p>
+              <h2 id={`sc-${s.group}`} className="section-title">
+                {g.title}
+              </h2>
+              <p className="body-lg">{g.intro}</p>
+              <ul className="ticks">
+                {s.bullets.map((b) => (
+                  <li key={b}>
+                    <Tick />
+                    {b}
+                  </li>
+                ))}
+              </ul>
+              <a className="text-link" href={href(c, `/features#${g.id}`)}>
+                More about {g.eyebrow === "Bill of materials" ? "the BOM" : g.eyebrow} <Arrow />
+              </a>
+            </div>
+            <Shot name={s.shot} alt={s.alt} w={s.w} h={s.h} />
+          </section>
+        );
+      })}
+
+      <section className="section wrap" aria-labelledby="all">
+        <p className="eyebrow">Everything in RiggStudio</p>
+        <h2 id="all" className="section-title">
+          All the features, at a glance
+        </h2>
+        <div className="all-features">
+          {FEATURE_GROUPS.map((g) => (
+            <div key={g.id} className="all-group">
+              <h3>
+                <a href={href(c, `/features#${g.id}`)}>{g.eyebrow}</a>
+              </h3>
+              <ul>
+                {g.features.map((f) => (
+                  <li key={f.title}>
+                    <Icon name={f.icon} size={16} />
+                    {f.title}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="section wrap" aria-labelledby="faq">
+        <p className="eyebrow">Questions</p>
+        <h2 id="faq" className="section-title">
+          Frequently asked
+        </h2>
+        <dl className="faq">
+          {FAQ.map((f) => (
+            <div key={f.q}>
+              <dt>{f.q}</dt>
+              <dd>{f.a}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <CtaBand c={c} />
+    </>
+  );
+}
+
+function Features(c: SiteConfig) {
+  return (
+    <>
+      <PageHero
+        eyebrow="Features"
+        title="Everything an AV project needs, from the first walk-through to the approved BOM"
+        intro="Rigg Survey on the phone and RiggStudio in the browser share one project, so every survey object becomes a device on the flowmap and a line on the BOM."
+      />
+      <nav className="wrap jump" aria-label="Feature sections">
+        {FEATURE_GROUPS.map((g) => (
+          <a key={g.id} href={`#${g.id}`}>
+            {g.eyebrow}
+          </a>
+        ))}
+      </nav>
+      {FEATURE_GROUPS.map((g) => (
+        <section key={g.id} id={g.id} className="section wrap feature-section" aria-labelledby={`h-${g.id}`}>
+          <p className="eyebrow">{g.eyebrow}</p>
+          <h2 id={`h-${g.id}`} className="section-title">
+            {g.title}
+          </h2>
+          <p className="body-lg measure">{g.intro}</p>
+          {g.id === "workspace" && <Shot name="dashboard" alt="The RiggStudio dashboard with recent sketches and flowmaps" w={1440} h={520} />}
+          <FeatureGrid group={g} />
+        </section>
+      ))}
+      <CtaBand c={c} />
+    </>
+  );
+}
+
+function Pricing(c: SiteConfig) {
+  const included = [
+    "Rigg Survey for iPhone and Android",
+    "RiggStudio web app",
+    "Unlimited projects, rooms and flowmaps",
+    "Automatic BOM with CSV export",
+    "Live co-editing and comments",
+    "Sharing with view and edit access",
+  ];
+  return (
+    <>
+      <PageHero eyebrow="Pricing" title="Free while we're in early access" intro="Use everything in RiggStudio at no cost while we build it with our first teams." />
+      <section className="section wrap pricing">
+        <div className="plan plan-main">
+          <h2>Early access</h2>
+          <p className="price">
+            <b>$0</b> <span>per user, for now</span>
+          </p>
+          <p>Every feature, for your whole team. No card needed.</p>
+          <ul className="ticks">
+            {included.map((x) => (
+              <li key={x}>
+                <Tick />
+                {x}
+              </li>
+            ))}
+          </ul>
+          <a className="btn btn-primary btn-block" href={app(c, "/?signup")}>
+            Get started free <Arrow />
+          </a>
+        </div>
+        <div className="plan">
+          <h2>Larger teams</h2>
+          <p className="price">
+            <b>Let's talk</b>
+          </p>
+          <p>Rolling RiggStudio out across offices, or need help bringing in your product catalog? We'll set it up with you.</p>
+          <ul className="ticks">
+            <li>
+              <Tick />A guided demo for your team
+            </li>
+            <li>
+              <Tick />
+              Help importing your products and prices
+            </li>
+            <li>
+              <Tick />A direct line to the people building it
+            </li>
+          </ul>
+          <a className="btn btn-quiet btn-block" href={`mailto:${CONTACT}?subject=RiggStudio%20for%20our%20team`}>
+            Email us
+          </a>
+        </div>
+      </section>
+      <section className="section wrap">
+        <dl className="faq">
+          <div>
+            <dt>Will RiggStudio stay free?</dt>
+            <dd>We'll introduce paid plans after early access. We'll tell you well before anything changes, and you can export your work at any time.</dd>
+          </div>
+          <div>
+            <dt>Do surveyors and clients need a paid seat?</dt>
+            <dd>Not during early access. Everyone you invite can use RiggStudio for free.</dd>
+          </div>
+          <div>
+            <dt>Where is my data stored?</dt>
+            <dd>
+              On our hosting and database providers, Vercel and Amazon Web Services. Read the <a href={href(c, "/privacy")}>privacy policy</a> for
+              the details.
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </>
+  );
+}
+
+function About(c: SiteConfig) {
+  return (
+    <>
+      <PageHero
+        eyebrow="About"
+        title="We're building the design tool AV projects never had"
+        intro="Designers have Figma. Architects have BIM. AV teams still pass a project between a surveyor, an engineer and an estimator through photos, sketches, Visio files and spreadsheets."
+      />
+      <section className="section wrap prose">
+        <h2>Why Rigg</h2>
+        <p>
+          Every AV installation starts with someone standing in an empty room, working out what goes on each wall, in the floor and in the ceiling.
+          That knowledge then gets redrawn as a signal flow diagram, recounted into a bill of materials, and rechecked every time the client
+          changes their mind. Each handover loses detail, and each copy drifts from the others.
+        </p>
+        <p>
+          Rigg keeps it as one model. The object a surveyor places on site is the same device the engineer wires up and the same line the client
+          approves on the BOM. Change it once and everything downstream follows.
+        </p>
+        <h2>What we believe</h2>
+        <ul className="ticks">
+          <li>
+            <Tick />
+            <span>
+              <b>Start where the work starts.</b> On site, on a phone, often with no signal.
+            </span>
+          </li>
+          <li>
+            <Tick />
+            <span>
+              <b>One source of truth.</b> Survey, flowmap and BOM are views of the same project, not three files.
+            </span>
+          </li>
+          <li>
+            <Tick />
+            <span>
+              <b>Built for the whole team.</b> Surveyors, engineers, project managers and clients, working together live.
+            </span>
+          </li>
+          <li>
+            <Tick />
+            <span>
+              <b>Calm, precise tools.</b> Software that feels as considered as a well-dressed rack.
+            </span>
+          </li>
+        </ul>
+        <h2>Talk to us</h2>
+        <p>
+          RiggStudio is in early access and shaped by the teams using it. If you design or install AV systems, we'd love to hear how you work:{" "}
+          <a href={`mailto:${CONTACT}`}>{CONTACT}</a>, or see the <a href={href(c, "/contact")}>contact page</a>.
+        </p>
+      </section>
+      <CtaBand c={c} />
+    </>
+  );
+}
+
+function Contact(c: SiteConfig) {
+  const cards = [
+    { title: "Book a demo", text: "See RiggStudio on one of your own projects, with someone from the team.", subject: "Demo request" },
+    { title: "Get help", text: "Stuck on something, or found a bug? Tell us what happened and we'll sort it out.", subject: "Help with RiggStudio" },
+    { title: "Partners and press", text: "Manufacturers, distributors, trade press and integrator networks.", subject: "Partnership" },
+  ];
+  return (
+    <>
+      <PageHero
+        eyebrow="Contact"
+        title="Talk to the team building Rigg"
+        intro={
+          <>
+            Email <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. We read every message.
+          </>
+        }
+      />
+      <section className="section wrap contact-grid">
+        {cards.map((k) => (
+          <a key={k.title} className="contact-card" href={`mailto:${CONTACT}?subject=${encodeURIComponent(k.subject)}`}>
+            <h2>{k.title}</h2>
+            <p>{k.text}</p>
+            <span className="text-link">
+              Email us <Arrow />
+            </span>
+          </a>
+        ))}
+      </section>
+      <section className="section wrap prose">
+        <h2>Already using RiggStudio?</h2>
+        <p>
+          <a href={app(c, "/")}>Log in</a> to your team. To close your account, see <a href={href(c, "/delete-account")}>Delete your account</a>.
+        </p>
+      </section>
+    </>
+  );
+}
+
+function Legal(title: string, body: ReactNode) {
+  return (
+    <section className="section wrap prose legal-doc">
+      <h1>{title}</h1>
+      <p className="legal-updated">Last updated {LEGAL_UPDATED}</p>
+      {body}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ registry
+
+export const PAGES: Page[] = [
+  { path: "/", file: "index", title: `${SITE_NAME}: ${TAGLINE}`, description: DESCRIPTION, render: Home },
+  {
+    path: "/features",
+    file: "features",
+    title: "Features | RiggStudio",
+    description:
+      "Every feature of RiggStudio and Rigg Survey: offline site surveys, signal flowmaps with ports, cables and racks, automatic BOMs, live co-editing, comments and sharing.",
+    render: Features,
+  },
+  {
+    path: "/pricing",
+    file: "pricing",
+    title: "Pricing | RiggStudio",
+    description: "RiggStudio is free while in early access: every feature, for your whole team, no card needed.",
+    render: Pricing,
+  },
+  {
+    path: "/about",
+    file: "about",
+    title: "About | RiggStudio",
+    description: "Why we're building Rigg: one model for the AV site survey, the signal flow design and the bill of materials.",
+    render: About,
+  },
+  {
+    path: "/contact",
+    file: "contact",
+    title: "Contact | RiggStudio",
+    description: `Book a demo, get help or talk partnerships. Email ${CONTACT}.`,
+    render: Contact,
+  },
+  {
+    path: "/privacy",
+    file: "privacy",
+    title: "Privacy policy | RiggStudio",
+    description: "What RiggStudio and Rigg Survey collect, why, and what you can ask us to do with it.",
+    render: () => Legal(LEGAL_TITLES.privacy, <PrivacyContent />),
+  },
+  {
+    path: "/terms",
+    file: "terms",
+    title: "Terms of service | RiggStudio",
+    description: "The terms for using RiggStudio, the Rigg Survey app and the RiggStudio web app.",
+    render: () => Legal(LEGAL_TITLES.terms, <TermsContent />),
+  },
+  {
+    path: "/delete-account",
+    file: "delete-account",
+    title: "Delete your account | RiggStudio",
+    description: "How to delete a Rigg Survey or RiggStudio account, and what gets deleted.",
+    render: () => Legal(LEGAL_TITLES["delete-account"], <DeleteAccountContent />),
+  },
+];
+
+/** Structured data for search engines and AI answers (home page only). */
+function jsonLd(c: SiteConfig) {
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      name: SITE_NAME,
+      applicationCategory: "DesignApplication",
+      operatingSystem: "Web, iOS, Android",
+      description: DESCRIPTION,
+      url: `${c.origin}/`,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free during early access" },
+    },
+    { "@context": "https://schema.org", "@type": "Organization", name: SITE_NAME, url: `${c.origin}/`, logo: `${c.origin}${ASSETS}/icon-512.png`, email: CONTACT },
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+    },
+  ];
+}
+
+// Pick light or dark before first paint, with the same stored choice as the web app.
+const THEME_SCRIPT = `try{var t=localStorage.getItem("riggstudio-theme");var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}`;
+
+/** The whole HTML document for one page. */
+export function Document({ page, c, css }: { page: Page; c: SiteConfig; css: string }) {
+  const url = `${c.origin}${page.path === "/" ? "/" : page.path}`;
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>{page.title}</title>
+        <meta name="description" content={page.description} />
+        {!c.indexable && <meta name="robots" content="noindex" />}
+        <link rel="canonical" href={url} />
+        <meta name="theme-color" content="#0a7f58" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="apple-touch-icon" href={`${ASSETS}/icon-512.png`} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content={SITE_NAME} />
+        <meta property="og:title" content={page.title} />
+        <meta property="og:description" content={page.description} />
+        <meta property="og:url" content={url} />
+        <meta property="og:image" content={`${c.origin}${ASSETS}/og.png`} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <link rel="preload" href={`${ASSETS}/geist-latin-wght-normal.woff2`} as="font" type="font/woff2" crossOrigin="" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <style dangerouslySetInnerHTML={{ __html: css }} />
+        {page.path === "/" && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(c)) }} />}
+      </head>
+      <body>
+        <a className="skip" href="#main">
+          Skip to content
+        </a>
+        <Header c={c} current={page.path} />
+        <main id="main">{page.render(c)}</main>
+        <Footer c={c} />
+      </body>
+    </html>
+  );
+}
