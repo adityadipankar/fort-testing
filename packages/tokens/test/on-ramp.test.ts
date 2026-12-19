@@ -33,6 +33,7 @@ const unknownVars = (f: string) =>
 describe.each([
   ["web app", "apps/web/src/styles.css"],
   ["marketing site", "apps/site/src/site.css"],
+  ["Mac app offline page", "apps/desktop/src/offline.css"],
 ])("%s stylesheet", (_, path) => {
   const file = join(ROOT, path);
   it("stays on the ramps", () => expectClean(lintCss(file, read(file))));

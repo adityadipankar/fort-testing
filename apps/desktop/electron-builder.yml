@@ -1,0 +1,28 @@
+# RiggStudio for Mac. `npm run dist` builds a universal (Apple silicon + Intel)
+# .dmg and .zip into release/. Signing and notarization switch on when the
+# Apple credentials are in the environment (see README.md); without them the
+# app is ad-hoc signed and macOS asks the user to allow it on first open.
+appId: design.rigg.studio
+productName: RiggStudio
+copyright: Copyright © 2026 Rigg
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - package.json
+asar: true
+mac:
+  category: public.app-category.graphics-design
+  target:
+    - dmg
+    - zip
+  icon: build/icon.png
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  artifactName: RiggStudio-${version}-mac.${ext}
+  minimumSystemVersion: "12.0"
+dmg:
+  title: RiggStudio
+  artifactName: RiggStudio-${version}-mac.${ext}
