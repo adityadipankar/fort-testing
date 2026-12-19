@@ -385,6 +385,9 @@ export default function RoomScreen() {
         </View>
       )}
 
+      {/* Scale bar, bottom left; the tool palette sits to the right of it. */}
+      <ScaleBar scale={viewport.scale} bottom={Math.max(insets.bottom, 12)} />
+
       {/* Tool palette */}
       <View style={[st.palette, { bottom: Math.max(insets.bottom, 12) }]}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
@@ -535,7 +538,10 @@ const st = themed(() => StyleSheet.create({
   emptyIcon: { width: space[11], height: space[11], borderRadius: radius.lg, borderWidth: 1, borderStyle: "dashed", borderColor: colors.textFaint, alignItems: "center", justifyContent: "center", marginBottom: space[5] },
   emptyTitle: { fontSize: type.headline, fontWeight: weight.semibold, color: colors.textMuted },
   emptyText: { fontSize: type.label, color: colors.textMuted, textAlign: "center", marginTop: space[3], lineHeight: line.label },
-  palette: { position: "absolute", alignSelf: "center", flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
+  palette: { position: "absolute", right: space[5], flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
+  scale: { position: "absolute", left: space[5], height: size["m-cta"] + space[3] * 2, justifyContent: "center", gap: space[2], paddingHorizontal: space[4], backgroundColor: colors.surface, borderRadius: radius.xl, ...shadow },
+  scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.textMuted },
+  scaleBar: { height: space[3], borderLeftWidth: StyleSheet.hairlineWidth * 3, borderRightWidth: StyleSheet.hairlineWidth * 3, borderBottomWidth: StyleSheet.hairlineWidth * 3, borderColor: colors.text },
   paletteBtn: { width: size["m-palette-btn"], height: size["m-cta"], borderRadius: radius.lg, alignItems: "center", justifyContent: "center", gap: 3 },
   paletteText: { fontSize: type.caption2, color: colors.textMuted },
   hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
@@ -545,3 +551,20 @@ const st = themed(() => StyleSheet.create({
   actionText: { fontSize: type.subhead, color: colors.text },
   actionDivider: { width: StyleSheet.hairlineWidth, height: space[7], backgroundColor: colors.border, marginHorizontal: space[1] },
 }));
+
+/** Round lengths the scale bar can show, in mm: 10 cm up to 100 m. */
+const SCALE_STEPS_MM = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+/** The longest the bar may be on screen, in points. */
+const SCALE_MAX_PT = space[9] * 2;
+
+/** A map-style scale bar: the longest round length that fits, and what it measures. */
+function ScaleBar({ scale, bottom }: { scale: number; bottom: number }) {
+  const mm = [...SCALE_STEPS_MM].reverse().find((l) => l * scale <= SCALE_MAX_PT) ?? SCALE_STEPS_MM[0]!;
+  const label = mm >= 1000 ? `${mm / 1000} m` : `${mm / 10} cm`;
+  return (
+    <View style={[st.scale, { bottom }]} pointerEvents="none" accessibilityLabel={`Scale: bar is ${label}`}>
+      <Text style={st.scaleText}>{label}</Text>
+      <View style={[st.scaleBar, { width: Math.max(space[3], mm * scale) }]} />
+    </View>
+  );
+}
