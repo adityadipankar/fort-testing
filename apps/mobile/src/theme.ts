@@ -4,6 +4,7 @@ import {
   type Ref,
   fontWeight,
   mobileTextStyle,
+  motion as motionRamp,
   mobileTracking,
   opacity as opacityRamp,
   overlay,
@@ -133,6 +134,10 @@ export const line = Object.fromEntries(Object.entries(mobileTextStyle).map(([k, 
 export const weight = Object.fromEntries(Object.entries(fontWeight).map(([k, v]) => [k, String(v)])) as { [K in keyof typeof fontWeight]: `${(typeof fontWeight)[K]}` };
 export const tracking = mobileTracking;
 export const opacity = opacityRamp;
+/** Motion durations in ms (the tokens' "150ms", "4s" as numbers, for Animated). */
+export const motion = Object.fromEntries(
+  Object.entries(motionRamp).map(([k, v]) => [k, v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000]),
+) as { [K in keyof typeof motionRamp]: number };
 
 export const shadow = Platform.select({
   web: { boxShadow: elevation[1] } as object,
