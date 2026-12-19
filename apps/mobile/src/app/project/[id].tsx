@@ -1,17 +1,19 @@
-import { formatMoney } from "@signal/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, FlatList, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { sketchSvg } from "@signal/report";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
 import { Field, Input, PromptSheet } from "../../components/ui";
-import { StarButton } from "../../components/ProjectCard";
+import { ago, FileCard } from "../../components/FileCard";
 import { STATUS_LABEL } from "../../lib/labels";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { nextName } from "../../lib/surveyOps";
 import { colors, radius, size, space, themed, type, weight } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
+/** Card previews: the web gallery's 3:2 sheet. */
+const THUMB = { width: 360, height: 240 } as const;
 
 export default function ProjectScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
@@ -32,16 +34,19 @@ export default function ProjectScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const roomList = useMemo(() => store.roomsOf(id), [store, id, trees, rooms]);
   const starred = useStore((s) => s.files.favorites);
-  // Rooms (one sketch each) are the list. A room's flowmaps sit under it, folded behind "N flowmaps".
-  const [openRooms, setOpenRooms] = useState<Record<string, boolean>>({});
+  const options = useStore((s) => s.options);
+  const { width } = useWindowDimensions();
+  // Two cards a row, as the web gallery's grid on a phone.
+  const cardW = Math.floor((width - space[5] * 2 - space[4]) / 2);
+  // Each room is a section: its name, then its files as cards (the sketch, then its flowmaps), as on the web.
   const roomRows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const rows: { room: (typeof roomList)[number]; options: (typeof roomList)[number]["options"]; matchedOption: boolean }[] = [];
+    const rows: { room: (typeof roomList)[number]; options: (typeof roomList)[number]["options"] }[] = [];
     for (const room of roomList) {
-      const roomHit = !q || room.name.toLowerCase().includes(q) || room.code.toLowerCase().includes(q);
-      const hits = q ? room.options.filter((o) => o.name.toLowerCase().includes(q)) : [];
-      if (roomHit) rows.push({ room, options: room.options, matchedOption: false });
-      else if (hits.length) rows.push({ room, options: hits, matchedOption: true });
+      const roomHit = !q || [room.name, room.code, room.sketchName ?? ""].some((t) => t.toLowerCase().includes(q));
+      const hits = q ? room.options.filter((o) => o.name.toLowerCase().includes(q)) : room.options;
+      if (roomHit) rows.push({ room, options: room.options });
+      else if (hits.length) rows.push({ room, options: hits });
     }
     return rows;
   }, [roomList, query]);
@@ -90,57 +95,53 @@ export default function ProjectScreen() {
         contentContainerStyle={{ marginHorizontal: space[5], paddingBottom: insets.bottom + space[7] }}
         ListEmptyComponent={<Text style={st.empty}>{query.trim() ? "No rooms match." : "No rooms yet. Tap + to add a room and start its sketch."}</Text>}
         renderItem={({ item, index }) => {
-          const first = index === 0;
-          const last = index === roomRows.length - 1;
           const r = item.room;
-          const isStarred = starred.some((f) => f.kind === "survey" && f.id === r.id);
-          const open = item.matchedOption || !!openRooms[r.id];
-          const n = item.options.length;
+          const local = rooms[r.id];
+          const survey = local?.survey;
+          const submitted = (local?.pendingStatus ?? r.surveyStatus) === "submitted";
+          const isStarred = (kind: "survey" | "option", fid: string) => starred.some((f) => f.kind === kind && f.id === fid);
+          const sketchStarred = isStarred("survey", r.id);
+          const sketchPlan = survey && (survey.areas.length || survey.objects.length) ? sketchSvg(survey, THUMB) : "";
           return (
-            <View style={[st.cell, first && st.first, last && st.last]}>
-              <Pressable style={st.row} onPress={() => router.push(`/room/${r.id}`)}>
-                <View style={{ flex: 1 }}>
-                  <Text style={st.rowTitle}>{r.name}</Text>
-                  <Text style={st.rowSub} numberOfLines={1}>
-                    {[
-                      r.areaCount || r.objectCount ? `${r.areaCount} ${r.areaCount === 1 ? "area" : "areas"} · ${r.objectCount} ${r.objectCount === 1 ? "object" : "objects"}` : "Not started",
-                      r.surveyStatus === "submitted" ? "Submitted" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </Text>
-                  {stuck && (rooms[r.id]?.dirty || rooms[r.id]?.pendingCreate || rooms[r.id]?.pendingStatus) ? <Text style={st.pending}>Not synced</Text> : null}
-                </View>
-                <StarButton starred={isStarred} onPress={() => void store.star("survey", r.id, !isStarred).catch(() => {})} />
-                <Icon name="chevron" size={size["icon-xs"]} color={colors.textFaint} />
-              </Pressable>
-              {n > 0 && (
-                <Pressable style={st.toggle} onPress={() => setOpenRooms((m) => ({ ...m, [r.id]: !open }))} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${n} ${n === 1 ? "flowmap" : "flowmaps"}, view only`}>
-                  <Icon name={open ? "caretDown" : "caretRight"} size={size["icon-xs"]} color={colors.textMuted} />
-                  <Text style={st.toggleText}>
-                    {n} {n === 1 ? "flowmap" : "flowmaps"}
-                  </Text>
-                  <View style={{ flex: 1 }} />
-                  {open && <Text style={st.toggleNote}>View only</Text>}
-                </Pressable>
-              )}
-              {open &&
-                item.options.map((o) => (
-                  <Pressable key={o.id} style={st.sub} onPress={() => router.push(`/option/${o.id}`)}>
-                    <View style={[st.subBadge, { backgroundColor: colors.flowTile }]}>
-                      <Icon name="flowmap" size={size["icon-xs"]} color={colors.onBrand} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={st.subTitle} numberOfLines={1}>
-                        {o.name}
-                      </Text>
-                      <Text style={st.rowSub} numberOfLines={1}>
-                        {[o.grandTotal ? formatMoney(o.grandTotal) : "", STATUS_LABEL[o.status] ?? o.status].filter(Boolean).join(" · ")}
-                      </Text>
-                    </View>
-                    <Icon name="chevron" size={size["icon-xs"]} color={colors.textFaint} />
-                  </Pressable>
-                ))}
+            <View style={[st.room, index > 0 && st.roomSep]}>
+              <View style={st.roomHead}>
+                <Text style={st.roomName} numberOfLines={1}>
+                  {r.name}
+                </Text>
+                {r.code ? <Text style={st.roomCode}>{r.code}</Text> : null}
+              </View>
+              <View style={st.cards}>
+                <FileCard
+                  kind="sketch"
+                  name={r.sketchName || "Sketch"}
+                  sub={[submitted ? "Submitted" : "Edited", ago(local?.meta.updatedAt ?? r.updatedAt)].join(" · ")}
+                  plan={sketchPlan}
+                  empty="No sketch yet"
+                  width={cardW}
+                  starred={sketchStarred}
+                  onStar={() => void store.star("survey", r.id, !sketchStarred).catch(() => {})}
+                  onPress={() => router.push(`/room/${r.id}`)}
+                  pending={stuck && !!(local?.dirty || local?.pendingCreate || local?.pendingStatus)}
+                />
+                {item.options.map((o) => {
+                  const design = options[o.id]?.option.design;
+                  const on = isStarred("option", o.id);
+                  return (
+                    <FileCard
+                      key={o.id}
+                      kind="flowmap"
+                      name={o.name}
+                      sub={`${STATUS_LABEL[o.status] ?? o.status} · ${ago(o.updatedAt)}`}
+                      plan={design && (design.areas.length || design.objects.length) ? sketchSvg(design, THUMB) : ""}
+                      empty="Empty flowmap"
+                      width={cardW}
+                      starred={on}
+                      onStar={() => void store.star("option", o.id, !on).catch(() => {})}
+                      onPress={() => router.push(`/option/${o.id}`)}
+                    />
+                  );
+                })}
+              </View>
             </View>
           );
         }}
@@ -174,16 +175,12 @@ const st = themed(() => StyleSheet.create({
   client: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[2] },
   search: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, paddingHorizontal: space[4], height: space[9], marginVertical: space[5] },
   searchInput: { flex: 1, fontSize: type.callout, color: colors.text },
-  cell: { backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, overflow: "hidden" },
-  row: { flexDirection: "row", alignItems: "center", gap: space[5], paddingHorizontal: space[5], paddingVertical: space[5] },
-  first: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
-  last: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, borderBottomWidth: 0 },
-  toggle: { flexDirection: "row", alignItems: "center", gap: space[2], minHeight: size["control-md"], paddingLeft: space[5], paddingRight: space[5], marginTop: -space[3], paddingBottom: space[4] },
-  toggleText: { fontSize: type.footnote, fontWeight: weight.medium, color: colors.textMuted },
-  toggleNote: { fontSize: type.caption, color: colors.textFaint },
-  sub: { flexDirection: "row", alignItems: "center", gap: space[4], paddingLeft: space[5] + space[7], paddingRight: space[5], paddingVertical: space[4], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  subBadge: { width: size["control-md"], height: size["control-md"], borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
-  subTitle: { fontSize: type.subhead, color: colors.text },
+  room: { paddingBottom: space[7] },
+  roomSep: { paddingTop: space[7], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  roomHead: { flexDirection: "row", alignItems: "baseline", gap: space[3], marginBottom: space[5] },
+  roomName: { flexShrink: 1, fontSize: type.headline, fontWeight: weight.semibold, color: colors.text },
+  roomCode: { fontSize: type.footnote, color: colors.textFaint, fontVariant: ["tabular-nums"] },
+  cards: { flexDirection: "row", flexWrap: "wrap", gap: space[4] },
   rowTitle: { fontSize: type.callout, color: colors.text },
   rowSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
   empty: { color: colors.textMuted, textAlign: "center", marginTop: space[9], marginBottom: space[9] },
