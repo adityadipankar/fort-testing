@@ -17,4 +17,5 @@ export * from "./coverage";
 export * from "./itemTypes";
 export * from "./onboarding";
 export * from "./cables";
+export * from "./loads";
 export * from "./flowmapStart";

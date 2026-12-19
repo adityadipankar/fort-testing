@@ -1,5 +1,6 @@
 import type { DeviceObject, Port, ProductCategory, RoomDesign, SignalType } from "./model";
 import { getObjectType } from "./objectTypes";
+import { designLoads } from "./loads";
 import { designLookup, rackUsage, type ProductLookup } from "./ops";
 
 export type IssueSeverity = "error" | "warning";
@@ -37,6 +38,7 @@ const GROUP_OF: Record<string, IssueGroup> = {
   no_input: "wiring",
   no_output: "wiring",
   unpowered: "power",
+  poe_over_budget: "power",
   no_cable: "cables",
   cable_mismatch: "cables",
   no_length: "cables",
@@ -140,6 +142,14 @@ export function validateDesign(design: RoomDesign, fallback: ProductLookup): Iss
     for (const id of usage.misplaced)
       add("error", "rack_bay", `${objects.get(id)?.ref ?? id} doesn't match the split of its units in ${rack.ref}`, [rack.id, id]);
   }
+
+  for (const o of designLoads(design, lookup).poeOverloads)
+    add(
+      "warning",
+      "poe_over_budget",
+      `${objects.get(o.objectId)?.ref ?? o.objectId} feeds ${Math.round(o.drawW)} W of PoE devices but can supply ${Math.round(o.budgetW)} W`,
+      [o.objectId],
+    );
 
   const usedPorts = new Map<string, string[]>();
   const resolvePort = (objectId: string, portId: string): Port | undefined =>
