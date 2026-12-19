@@ -8,12 +8,12 @@ import { motion, opacity, size, space } from "../theme";
 import { MARK_PATH } from "./Brand";
 import { SURVEY_WORDMARK } from "./wordmark";
 
-// Keep the native splash (the mark's lines on the brand green, app.json) up
-// until the in-app splash below has drawn the same lines in the same place.
+// Keep the native splash (plain brand green, app.json) up until the in-app
+// splash below is on screen, on the same green, so the R first appears traced.
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 SplashScreen.setOptions({ duration: motion.normal, fade: true });
 
-/** Same width as the native splash image (app.json, expo-splash-screen imageWidth). */
+/** The mark's size on the splash. */
 const MARK = 144;
 /** The splash is the logo tile itself: its green fills the screen, in light and dark. */
 const LOGO = tokenColors("light");
@@ -31,7 +31,6 @@ const WORD_GAP = space[7];
  * and the name appears. Every beat is a step of the motion ramp.
  */
 const BEAT = {
-  markOut: [0, motion.slow],
   grid: [0, motion.spin],
   trace: [motion.slow, motion.slow + motion.draw],
   fill: [motion.slow + motion.draw, motion.slow + motion.draw + motion.spin],
@@ -63,8 +62,8 @@ const OUTLINE_LEN = 4 * (21 - 12.2842) + 2 * (9.44141 - 3) + (Math.PI / 2) * (OU
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 /**
- * The launch screen. The native splash shows the mark; the in-app one draws it
- * again from a dot grid (about four seconds), then shows the Rigg Survey wordmark
+ * The launch screen. The native splash is plain green; the in-app one draws the
+ * mark from a dot grid (about four seconds), then shows the Rigg Survey wordmark
  * and fades into the first screen (Sketches when signed in, otherwise Sign in).
  * With Reduce Motion on it shows the mark and wordmark only.
  */
@@ -146,7 +145,7 @@ export function Splash({ ready }: { ready: boolean }) {
         </Svg>
       </Animated.View>
 
-      {/* The mark: it hands over to the grid, is traced dot to dot, then fills in. */}
+      {/* The mark: traced dot to dot, then filled in. */}
       <Animated.View style={[st.mark, { left, top }]} pointerEvents="none">
         <Svg width={MARK} height={MARK} viewBox="0 0 24 24">
           <AnimatedPath
@@ -163,7 +162,7 @@ export function Splash({ ready }: { ready: boolean }) {
           <AnimatedPath
             d={MARK_PATH}
             fill={LINE}
-            fillOpacity={t.interpolate({ inputRange: [0, BEAT.markOut[1], BEAT.fill[0], BEAT.fill[1]], outputRange: [1, 0, 0, 1], extrapolate: "clamp" })}
+            fillOpacity={during(BEAT.fill, 0, 1)}
           />
         </Svg>
       </Animated.View>

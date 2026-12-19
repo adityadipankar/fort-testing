@@ -9,6 +9,7 @@ describe("launch screen", () => {
     const tile = colors("light")["logo-tile"].toLowerCase();
     expect(plugin[1].backgroundColor.toLowerCase()).toBe(tile);
     expect(plugin[1].dark.backgroundColor.toLowerCase()).toBe(colors("dark")["logo-tile"].toLowerCase());
-    expect(plugin[1].imageWidth).toBe(144); // Splash.tsx MARK
+    // No logo on the native screen: the in-app splash draws the R from the grid.
+    expect((plugin[1] as unknown as { image: string }).image).toBe("./assets/splash-blank.png");
   });
 });
