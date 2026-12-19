@@ -4,7 +4,7 @@ import { PAID_PLANS, PLANS } from "@signal/core";
 import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, STEPS, TAGLINE } from "./content";
 import { Arrow, Icon, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
-import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, TermsContent } from "./legal";
+import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
 
 /** How one build of the site links: where it lives and where the app is. */
@@ -139,6 +139,7 @@ function Footer({ c }: { c: SiteConfig }) {
           <h2>Legal</h2>
           <a href={href(c, "/privacy")}>Privacy</a>
           <a href={href(c, "/terms")}>Terms</a>
+          <a href={href(c, "/refunds")}>Refunds</a>
           <a href={href(c, "/delete-account")}>Delete account</a>
         </div>
       </div>
@@ -467,7 +468,9 @@ function Pricing(c: SiteConfig) {
           </a>
         </div>
       </section>
-      <p className="wrap pricing-note">Prices in US dollars. Sales tax or VAT is added at checkout where it applies. Payments are handled by Paddle.</p>
+      <p className="wrap pricing-note">Prices in US dollars. Sales tax or VAT is added at checkout where it applies. Payments are handled by Paddle, our reseller. 14-day refunds: see the{" "}
+        <a href={href(c, "/refunds")}>refund policy</a>.
+      </p>
       <section className="section wrap">
         <dl className="faq">
           <div>
@@ -663,6 +666,13 @@ export const PAGES: Page[] = [
     description: "How to delete a Rigg Survey or RiggStudio account, and what gets deleted.",
     render: () => Legal(LEGAL_TITLES["delete-account"], <DeleteAccountContent />),
   },
+  {
+    path: "/refunds",
+    file: "refunds",
+    title: "Refund policy | RiggStudio",
+    description: "14-day refunds on RiggStudio paid plans, how to cancel, and how to ask for a refund.",
+    render: () => Legal(LEGAL_TITLES.refunds, <RefundContent />),
+  },
 ];
 
 /** Structured data for search engines and AI answers (home page only). */
@@ -676,7 +686,7 @@ function jsonLd(c: SiteConfig) {
       operatingSystem: "Web, iOS, Android",
       description: DESCRIPTION,
       url: `${c.origin}/`,
-      offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free during early access" },
+      offers: { "@type": "AggregateOffer", lowPrice: "0", highPrice: String(PLANS.team.price.month), priceCurrency: "USD", offerCount: 3 },
     },
     { "@context": "https://schema.org", "@type": "Organization", name: SITE_NAME, url: `${c.origin}/`, logo: `${c.origin}${ASSETS}/icon-512.png`, email: CONTACT },
     {
