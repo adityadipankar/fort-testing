@@ -5,7 +5,6 @@ import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { StarButton } from "../../components/ProjectCard";
 import { TabHeader } from "../../components/TabHeader";
-import { STATUS_LABEL } from "../../lib/labels";
 import type { LocalRoom } from "../../lib/store";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
 import { useTheme } from "../../lib/ThemeContext";
@@ -62,8 +61,10 @@ export default function SurveysScreen() {
 
 function SurveyRow({ room, starred, project }: { room: LocalRoom; starred: boolean; project: string }) {
   const store = useStoreApi();
-  const unsynced = room.dirty || room.pendingCreate || !!room.pendingStatus;
-  const status = room.pendingStatus ?? room.meta.surveyStatus;
+  // "Not synced" only when it can't sync right now (offline or failed), never while a sync is just on its way.
+  const stuck = useStore((s) => s.sync.state === "offline" || s.sync.state === "error");
+  const unsynced = stuck && (room.dirty || room.pendingCreate || !!room.pendingStatus);
+  const submitted = (room.pendingStatus ?? room.meta.surveyStatus) === "submitted";
   return (
     <Pressable style={st.row} onPress={() => router.push(`/room/${room.meta.id}`)} accessibilityLabel={`${room.meta.name}, ${project}`}>
       <View style={st.tile}>
@@ -74,12 +75,13 @@ function SurveyRow({ room, starred, project }: { room: LocalRoom; starred: boole
           {room.meta.name}
         </Text>
         <Text style={st.sub} numberOfLines={1}>
-          {[room.meta.sketchName || "Sketch", project].filter(Boolean).join(" · ")}
+          {[room.meta.sketchName || "Sketch", project, submitted ? "Submitted" : ""].filter(Boolean).join(" · ")}
         </Text>
-        <View style={st.chips}>
-          <Text style={[st.chip, status === "submitted" && st.chipReview]}>{STATUS_LABEL[status] ?? status}</Text>
-          {unsynced && <Text style={[st.chip, st.chipPending]}>Not synced</Text>}
-        </View>
+        {unsynced && (
+          <View style={st.chips}>
+            <Text style={[st.chip, st.chipPending]}>Not synced</Text>
+          </View>
+        )}
       </View>
       <StarButton starred={starred} onPress={() => void store.star("survey", room.meta.id, !starred).catch(() => {})} />
     </Pressable>
@@ -95,6 +97,5 @@ const st = themed(() => StyleSheet.create({
   sub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
   chips: { flexDirection: "row", gap: space[2], marginTop: space[3] },
   chip: { fontSize: type.caption2, fontWeight: weight.medium, color: colors.textMuted, backgroundColor: colors.surfaceSubtle, borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1], overflow: "hidden" },
-  chipReview: { color: colors.brand, backgroundColor: colors.brandSoft },
   chipPending: { color: colors.warning, backgroundColor: colors.dangerSoft },
 }));

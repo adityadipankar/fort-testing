@@ -24,6 +24,8 @@ export default function ProjectScreen() {
   const trees = useStore((s) => s.trees);
   const rooms = useStore((s) => s.rooms);
   const syncing = useStore((s) => s.sync.state === "syncing");
+  // "Not synced" only when it can't sync right now (offline or failed), as on the Surveys tab.
+  const stuck = useStore((s) => s.sync.state === "offline" || s.sync.state === "error");
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState("");
@@ -120,11 +122,13 @@ export default function ProjectScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={st.rowTitle}>{r.name}</Text>
                   <Text style={st.rowSub} numberOfLines={1}>
-                    {r.sketchName || "Sketch"} · {STATUS_LABEL[r.surveyStatus] ?? r.surveyStatus}
+                    {r.sketchName || "Sketch"}
                   </Text>
                   <Text style={st.rowSub} numberOfLines={1}>
                     {r.areaCount} areas · {r.objectCount} objects
+                    {r.surveyStatus === "submitted" ? " · Submitted" : ""}
                   </Text>
+                  {stuck && (rooms[r.id]?.dirty || rooms[r.id]?.pendingCreate || rooms[r.id]?.pendingStatus) ? <Text style={st.pending}>Not synced</Text> : null}
                 </View>
                 <StarButton starred={isStarred} onPress={() => void store.star("survey", r.id, !isStarred).catch(() => {})} />
                 <Icon name="chevron" size={14} color={colors.textFaint} />
@@ -185,6 +189,7 @@ const st = themed(() => StyleSheet.create({
   rowTitle: { fontSize: type.callout, color: colors.text },
   rowSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
   empty: { color: colors.textMuted, textAlign: "center", marginTop: space[9], marginBottom: space[9] },
+  pending: { alignSelf: "flex-start", fontSize: type.caption2, fontWeight: weight.medium, color: colors.warning, backgroundColor: colors.dangerSoft, borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1], marginTop: space[2], overflow: "hidden" },
   designsHead: { flexDirection: "row", alignItems: "center", gap: space[3], height: size["control-xl"], marginTop: space[5] },
   designsTitle: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted },
   designsCount: { fontSize: type.footnote, color: colors.textFaint },
