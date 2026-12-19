@@ -1156,6 +1156,28 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* Hidden frame the proposal prints from. */
 .print-frame { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; }
 
+/* Team settings: tabs, the admin project list, the activity log (PR: team admin + audit log) */
+.team-tabs { margin-bottom: var(--gap-lg); }
+.admin-project-icon { background: var(--bg-surface-subtle); color: var(--icon-muted); }
+.admin-project-name { gap: var(--gap-sm); min-width: 0; }
+.admin-project-name a { color: var(--text-primary); text-decoration: none; }
+.admin-project-name a:hover { text-decoration: underline; }
+.admin-owner { display: flex; align-items: center; gap: var(--gap-xs); flex: none; }
+.audit-head { margin-bottom: var(--gap-xs); }
+.audit-head h3 { margin-bottom: 0; }
+.audit-filters { margin: var(--gap-sm) 0 var(--gap-md); }
+.audit-list { list-style: none; margin: 0; padding: 0; }
+.audit-row { display: flex; align-items: flex-start; gap: var(--gap-md); padding: var(--inset-sm) 0; border-top: 1px solid var(--line-subtle); }
+.audit-row:first-child { border-top: 0; }
+.audit-text { color: var(--text-secondary); overflow-wrap: anywhere; }
+.audit-text strong { color: var(--text-primary); font-weight: var(--weight-medium); }
+.audit-more { display: flex; justify-content: center; padding-top: var(--gap-sm); }
+.remove-modal { display: flex; flex-direction: column; gap: var(--gap-md); }
+.remove-modal .modal-head { margin-bottom: 0; }
+.remove-modal p { margin: 0; }
+.modal-actions { display: flex; justify-content: flex-end; gap: var(--gap-sm); }
+.btn.primary.danger { background: var(--text-error); color: var(--text-on-primary); }
+
 /* Cable schedule (Cables tab): reuses the BOM table, with editable ID and length cells. */
 .cable-schedule th.cable-id { width: var(--space-12); }
 .cable-schedule th.cable-len { width: var(--space-12); }

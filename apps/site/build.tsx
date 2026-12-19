@@ -11,6 +11,7 @@
  *     and <dir>/../site-pages.json, the page paths vercel-build.mjs routes.
  */
 import { tokensCss } from "@signal/tokens";
+import { buildSync } from "esbuild";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -29,12 +30,28 @@ export function siteCss(): string {
   return tokensCss() + readFileSync(join(here, "src/site.css"), "utf8");
 }
 
+/** The calculators' browser script (src/tools/client.ts), bundled and minified to inline in their pages. */
+export function siteScripts(): Record<string, string> {
+  const out = buildSync({
+    entryPoints: [join(here, "src/tools/client.ts")],
+    bundle: true,
+    minify: true,
+    format: "iife",
+    target: "es2019",
+    write: false,
+    logLevel: "silent",
+  });
+  // Safe to inline: nothing in the bundle may close the <script> element early.
+  return { tools: out.outputFiles[0]!.text.replace(/<\/(script)/gi, "<\\/$1") };
+}
+
 /** Renders every page into `dir` as <file>.html, plus robots.txt, sitemap.xml and llms.txt. */
 export function renderPages(dir: string, c: SiteConfig): void {
   mkdirSync(dir, { recursive: true });
   const css = siteCss();
+  const scripts = siteScripts();
   for (const page of PAGES) {
-    const html = "<!doctype html>" + renderToStaticMarkup(<Document page={page} c={c} css={css} />);
+    const html = "<!doctype html>" + renderToStaticMarkup(<Document page={page} c={c} css={css} scripts={scripts} />);
     writeFileSync(join(dir, `${page.file}.html`), html);
   }
   writeFileSync(

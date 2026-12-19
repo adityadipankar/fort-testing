@@ -22,9 +22,9 @@ const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").sl
  * type, its (empty) sketch and a first flowmap, so Sketch, Flowmap and BOM
  * all have something to open.
  */
-export async function createFirstDesign(db: Db, teamId: string, roomType: FirstDesignRoom) {
+export async function createFirstDesign(db: Db, teamId: string, roomType: FirstDesignRoom, ownerId?: string) {
   const kind = FIRST_DESIGN_ROOMS.find((r) => r.value === roomType)!;
-  const project = await createProject(db, { id: newId("prj"), teamId, name: `My first ${kind.label.toLowerCase()}` });
+  const project = await createProject(db, { id: newId("prj"), teamId, ownerId, name: `My first ${kind.label.toLowerCase()}` });
   const room = await createRoom(db, { id: newId("rm"), projectId: project.id, name: kind.roomName });
   const option = await createOption(db, { id: newId("opt"), roomId: room.id, name: "Option A" });
   return { projectId: project.id, roomId: room.id, optionId: option.id };

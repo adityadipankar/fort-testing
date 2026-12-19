@@ -151,6 +151,7 @@ function ProposalDialog({ projectId, onClose }: { projectId: string; onClose: ()
         units: "css",
       });
       await printHtml(html);
+      void api.exported("project", projectId, "pdf", "proposal");
       onClose();
     } catch {
       setError("Couldn't build the proposal. Check the connection and try again.");
