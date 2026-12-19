@@ -6,7 +6,7 @@
  * windows that remember where they were, and a page for when the Mac is
  * offline. Sign-in cookies live in the app's own persistent session.
  */
-import { app, BrowserWindow, Menu, nativeTheme, session, shell, type MenuItemConstructorOptions, type WebContents } from "electron";
+import { app, BrowserWindow, Menu, nativeTheme, session, shell, WebContentsView, type MenuItemConstructorOptions, type WebContents } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { colors } from "../../../packages/tokens/src/index";
@@ -17,6 +17,7 @@ const SITE_URL = "https://rigg.design/";
 const DOWNLOAD_URL = "https://rigg.design/download";
 const HELP_EMAIL = "mailto:hey@rigg.design";
 const OFFLINE_PAGE = join(__dirname, "offline.html");
+const SPLASH_PAGE = join(__dirname, "splash.html");
 
 app.setName("RiggStudio");
 app.setAboutPanelOptions({
@@ -83,13 +84,14 @@ function guard(contents: WebContents) {
 // Windows.
 
 const background = () => colors(nativeTheme.shouldUseDarkColors ? "dark" : "light")["bg-canvas"];
+const brand = () => colors("light")["logo-tile"];
 
 function windowOptions(): Electron.BrowserWindowConstructorOptions {
   return {
     minWidth: 1024,
     minHeight: 640,
     show: false,
-    backgroundColor: background(),
+    backgroundColor: brand(),
     title: "RiggStudio",
     tabbingIdentifier: "riggstudio",
     webPreferences: {
@@ -111,11 +113,11 @@ function createWindow(url = APP_URL): BrowserWindow {
     ...(first && b.x !== undefined && b.y !== undefined ? { x: b.x, y: b.y } : {}),
   });
   if (first && b.maximized) win.maximize();
-  win.once("ready-to-show", () => win.show());
   win.on("close", () => saveBounds(win));
 
   const wc = win.webContents;
   guard(wc);
+  showSplash(win);
   // If the app can't load (offline, DNS, server down), show the offline page; it retries on its own.
   wc.on("did-fail-load", (_e, code, _desc, failedUrl, isMainFrame) => {
     if (!isMainFrame || code === -3 /* aborted, e.g. a redirect */) return;
@@ -124,6 +126,56 @@ function createWindow(url = APP_URL): BrowserWindow {
   });
   void win.loadURL(url);
   return win;
+}
+
+// ---------------------------------------------------------------------------
+// Loading screen: the Rigg mark on the brand green (like Rigg Survey's splash)
+// covers the window until the web app has drawn its first screen. Its spinner
+// only shows when loading is slow.
+
+const SPLASH_MIN_MS = 600; // long enough not to flash
+const SPLASH_SETTLE_MS = 150; // lets React paint after the page has loaded
+const SPLASH_FADE_MS = 300; // --motion-slow, the page's own fade
+
+function showSplash(win: BrowserWindow) {
+  const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
+  view.setBackgroundColor(brand());
+  const fit = () => {
+    const { width, height } = win.getContentBounds();
+    view.setBounds({ x: 0, y: 0, width, height });
+  };
+  fit();
+  win.on("resize", fit);
+  win.contentView.addChildView(view);
+  view.webContents.once("did-finish-load", () => win.show());
+  void view.webContents.loadFile(SPLASH_PAGE);
+  // Never keep the window hidden if the splash page itself fails.
+  setTimeout(() => !win.isDestroyed() && !win.isVisible() && win.show(), 2000);
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    win.off("resize", fit);
+    if (!win.isDestroyed()) win.contentView.removeChildView(view);
+    view.webContents.close();
+  };
+  win.on("closed", close);
+
+  const started = Date.now();
+  let gone = false;
+  const hide = () => {
+    if (gone || win.isDestroyed()) return;
+    gone = true;
+    const wait = Math.max(SPLASH_SETTLE_MS, SPLASH_MIN_MS - (Date.now() - started));
+    setTimeout(async () => {
+      if (win.isDestroyed()) return;
+      await view.webContents.executeJavaScript('document.body.classList.add("out")').catch(() => {});
+      setTimeout(close, SPLASH_FADE_MS);
+    }, wait);
+  };
+  // The first page to finish (the app, or the offline page) ends the splash.
+  win.webContents.on("did-finish-load", hide);
 }
 
 // ---------------------------------------------------------------------------

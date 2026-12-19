@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>RiggStudio</title>
+    <style>/*TOKENS*/</style>
+    <style>/*SPLASH*/</style>
+  </head>
+  <body>
+    <!--MARK-->
+    <!--WORDMARK-->
+    <div class="loader" role="progressbar" aria-label="Loading"></div>
+    <script>
+      // The spinner only appears if loading takes a while; main.ts fades this page out once the app has drawn.
+      setTimeout(function () { document.body.classList.add("slow"); }, 1200);
+    </script>
+  </body>
+</html>

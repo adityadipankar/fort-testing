@@ -1,0 +1,33 @@
+/* The Mac app's loading screen: the Rigg mark on the brand green, like Rigg Survey's splash. Tokens only. */
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-md);
+  background: var(--logo-tile);
+  color: var(--logo-lines);
+  cursor: default;
+  user-select: none;
+  transition: opacity var(--motion-slow) var(--ease-out);
+}
+body.out { opacity: 0; }
+.mark { width: var(--size-splash-mark); height: var(--size-splash-mark); }
+.wordmark { height: var(--size-icon-lg); width: auto; }
+.loader {
+  margin-top: var(--space-6);
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  border-radius: var(--radius-full);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  visibility: hidden;
+  animation: spin var(--motion-spin) linear infinite;
+}
+body.slow .loader { visibility: visible; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  body { transition: none; }
+  .loader { animation: none; border-right-color: currentColor; opacity: var(--opacity-muted); }
+}

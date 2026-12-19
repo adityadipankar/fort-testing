@@ -1,5 +1,5 @@
-// Bundles the main process into dist/main.js and writes dist/offline.html with
-// the design tokens inlined. Run from apps/desktop.
+// Bundles the main process into dist/main.js and writes dist/offline.html and
+// dist/splash.html with the design tokens inlined. Run from apps/desktop.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
@@ -28,3 +28,11 @@ const html = readFileSync("src/offline.html", "utf8")
   .replace("/*TOKENS*/", () => tokensCss())
   .replace("/*OFFLINE*/", () => readFileSync("src/offline.css", "utf8"));
 writeFileSync("dist/offline.html", html);
+
+// The loading screen shown while the web app starts.
+const splash = readFileSync("src/splash.html", "utf8")
+  .replace("/*TOKENS*/", () => tokensCss())
+  .replace("/*SPLASH*/", () => readFileSync("src/splash.css", "utf8"))
+  .replace("<!--MARK-->", () => readFileSync("src/brand/mark.svg", "utf8"))
+  .replace("<!--WORDMARK-->", () => readFileSync("src/brand/wordmark.svg", "utf8"));
+writeFileSync("dist/splash.html", splash);

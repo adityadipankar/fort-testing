@@ -310,6 +310,8 @@ export const size = {
   "m-cta": 52,
   "m-palette-btn": 70,
   "m-tile": 72,
+  /** The Rigg mark on the Mac app's loading screen, as big as Rigg Survey's splash (code only). */
+  "splash-mark": 144,
   "m-pill-max": 230,
 } as const;
 export type SizeToken = keyof typeof size;
