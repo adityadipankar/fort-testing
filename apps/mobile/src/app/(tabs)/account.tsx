@@ -2,7 +2,6 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Icon, type IconName } from "../../components/Icon";
-import { useSyncStatus } from "../../components/SyncBadge";
 import { TabHeader } from "../../components/TabHeader";
 import { Button, Field, Input } from "../../components/ui";
 import { createApi } from "../../lib/api";
@@ -29,7 +28,6 @@ export default function AccountScreen() {
       };
     }, [store]),
   );
-  const syncStatus = useSyncStatus();
 
   const [saved, setSaved] = useState(false);
   const save = async () => {
@@ -49,7 +47,7 @@ export default function AccountScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-    <TabHeader title="Account" />
+    <TabHeader title="Account" syncInTitle />
     <ScrollView contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[9] }} keyboardShouldPersistTaps="handled">
       {/* The cards sit one card-gap apart, as the cards on the other tabs. */}
       <View style={st.cards}>
@@ -71,33 +69,6 @@ export default function AccountScreen() {
           <Icon name="chevron" size={size["icon-sm"]} color={colors.textFaint} />
         </Pressable>
       )}
-      {/* Backup: what "synced" means (on RiggStudio, where the team sees it, or only on this phone). */}
-      <Pressable
-        style={[st.account, st.syncRow]}
-        disabled={!syncStatus.action || syncStatus.syncing}
-        onPress={() => void store.sync()}
-        accessibilityRole={syncStatus.action ? "button" : undefined}
-        accessibilityLabel={[syncStatus.title, syncStatus.detail].filter(Boolean).join(". ")}
-      >
-        <View style={[st.dot, { backgroundColor: syncStatus.tone }]} />
-        <View style={{ flex: 1 }}>
-          <Text style={st.accountName}>{syncStatus.title}</Text>
-          {syncStatus.detail ? <Text style={[st.muted, { marginTop: space[1] }]}>{syncStatus.detail}</Text> : null}
-        </View>
-        {/* Only when there is something to back up; pull to refresh still syncs. */}
-        {(syncStatus.action || syncStatus.syncing) && (
-          <Pressable
-            onPress={() => void store.sync()}
-            disabled={syncStatus.syncing}
-            hitSlop={space[3]}
-            style={({ pressed }) => [st.iconBtn, (pressed || syncStatus.syncing) && { opacity: opacity.muted }]}
-            accessibilityRole="button"
-            accessibilityLabel={syncStatus.syncing ? "Backing up" : "Back up now"}
-          >
-            <Icon name="sync" size={size["icon-md"]} color={colors.text} />
-          </Pressable>
-        )}
-      </Pressable>
       </View>
       <Field label="Appearance">
         <View style={st.segments} accessibilityRole="radiogroup">
@@ -152,7 +123,6 @@ const st = themed(() => StyleSheet.create({
   cards: { gap: space[4] },
   dot: { width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full },
   syncRow: { flexDirection: "row", alignItems: "center", gap: space[4] },
-  iconBtn: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSubtle },
   count: { fontSize: type.subhead, color: colors.textMuted },
   caption: { fontSize: type.caption2, color: colors.textMuted, marginTop: space[3], paddingHorizontal: space[2] },
   rowText: { flex: 1, fontSize: type.body, color: colors.text },

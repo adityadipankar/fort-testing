@@ -34,14 +34,14 @@ export function describeSync(s: { state: "idle" | "syncing" | "offline" | "error
   const changes = `${n} change${n === 1 ? "" : "s"}`;
   const when = s.lastSyncedAt ? ago(s.lastSyncedAt) : "";
   if (s.state === "syncing")
-    return { pill: n ? `Backing up ${n}…` : "Backing up…", title: "Backing up…", detail: n ? changes : "", action: false };
+    return { pill: n ? `Syncing ${n}…` : "Syncing…", title: "Syncing…", detail: n ? changes : "", action: false };
   if (s.state === "error")
-    return { pill: "Backup failed", title: n ? `Couldn't back up ${changes}` : "Couldn't back up", detail: "Tap to try again", action: true };
+    return { pill: "Sync failed", title: n ? `Couldn't sync ${changes}` : "Couldn't sync", detail: "Tap to try again", action: true };
   if (s.state === "offline")
     return n
-      ? { pill: `Offline · ${n} on this phone`, title: `${changes} not backed up`, detail: "Uploads when you're online", action: true }
-      : { pill: "Offline", title: "Offline", detail: when ? `Backed up ${when}` : "", action: true };
-  if (n) return { pill: `${n} not backed up`, title: `${changes} not backed up`, detail: "Uploads in a moment", action: true };
-  if (!s.lastSyncedAt) return { pill: "Not backed up yet", title: "Not backed up yet", detail: "", action: true };
-  return { pill: "Backed up", title: "Backed up", detail: when, action: false };
+      ? { pill: `Offline · ${n} on this phone`, title: `${changes} to sync`, detail: "Syncs when you're online", action: true }
+      : { pill: "Offline", title: "Offline", detail: when ? `Synced ${when}` : "", action: true };
+  if (n) return { pill: `${n} to sync`, title: `${changes} to sync`, detail: "Syncs in a moment", action: true };
+  if (!s.lastSyncedAt) return { pill: "Not synced yet", title: "Not synced yet", detail: "", action: true };
+  return { pill: "Synced", title: "Synced", detail: when, action: false };
 }

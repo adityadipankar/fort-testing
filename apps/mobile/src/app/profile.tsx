@@ -25,7 +25,7 @@ export default function ProfileScreen() {
     setSaved(true);
   };
   const logOut = async () => {
-    // Changes not backed up yet are lost on log out, so ask once when there are any.
+    // Changes not synced yet are lost on log out, so ask once when there are any.
     if (pending > 0 && !confirmLogOut) return setConfirmLogOut(true);
     await store.logOut();
     router.replace("/");
@@ -66,7 +66,7 @@ export default function ProfileScreen() {
         <View style={{ marginTop: space[9], gap: space[4] }}>
           {confirmLogOut && (
             <Text style={{ color: colors.danger }}>
-              {pending} change{pending === 1 ? " is" : "s are"} only on this phone and will be lost. Back up first from Account, or log out anyway.
+              {pending} change{pending === 1 ? " is" : "s are"} only on this phone and will be lost. Sync first from Account, or log out anyway.
             </Text>
           )}
           <Pressable style={st.row} onPress={() => void logOut()} accessibilityRole="button" accessibilityLabel={confirmLogOut ? "Log out anyway" : "Log out"}>
