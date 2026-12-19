@@ -6,7 +6,7 @@ type PaddleEvent = { name?: string; data?: unknown };
 interface PaddleJs {
   Environment: { set: (env: "sandbox") => void };
   Initialize: (opts: { token: string; eventCallback?: (e: PaddleEvent) => void; checkout?: { settings?: Record<string, unknown> } }) => void;
-  Checkout: { open: (opts: Record<string, unknown>) => void };
+  Checkout: { open: (opts: Record<string, unknown>) => void; close: () => void };
 }
 declare global {
   interface Window {

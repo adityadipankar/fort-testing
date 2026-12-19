@@ -67,7 +67,11 @@ export function BillingPage() {
       }
       const co = info.checkout;
       const paddle = await loadPaddle(co, (e) => {
-        if (e.name === "checkout.completed") void awaitUpgrade();
+        if (e.name !== "checkout.completed") return;
+        // Paddle's success screen stays up until closed: show it briefly, then
+        // return to the billing page, which updates once the webhook lands.
+        setTimeout(() => window.Paddle?.Checkout.close(), 1500);
+        void awaitUpgrade();
       });
       paddle.Checkout.open({
         items: [{ priceId: co.prices[plan][interval], quantity: co.quantity }],
