@@ -44,6 +44,8 @@ import {
   redo,
   rotateFixture,
   rotateObject,
+  rotateShape,
+  setObjectRotation,
   setEdgeLength,
   undo,
   updateAnnotation,
@@ -81,7 +83,7 @@ export default function RoomScreen() {
   const [drawTool, setDrawTool] = useState<ShapeKind>("rectangle");
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
-  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "object" | "areaEdit" | "edge" | "annotation">(null);
+  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "object" | "areaEdit" | "edge" | "annotation" | "angle">(null);
   const [edge, setEdge] = useState<{ shapeId: string; index: number } | null>(null);
   const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info"; id?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -153,6 +155,8 @@ export default function RoomScreen() {
 
   // The object's menu steps aside while it is being turned, dragged or reshaped, and fades back after.
   const [busy, setBusy] = useState(false);
+  /** The object or area whose angle is being typed in. */
+  const [angleFor, setAngleFor] = useState<NonNullable<Selection> | null>(null);
   const [menuOpacity] = useState(() => new Animated.Value(1));
   const onBusy = useCallback(
     (b: boolean) => {
@@ -323,6 +327,7 @@ export default function RoomScreen() {
         onEdgeTap={(shapeId, index) => (setEdge({ shapeId, index }), setSheet("edge"))}
         newId={() => newId("shp")}
         onBusy={onBusy}
+        onAngleTap={(sel) => (setAngleFor(sel), setSheet("angle"))}
       />
 
       {empty && (
@@ -437,6 +442,22 @@ export default function RoomScreen() {
         onSave={(o) => {
           apply(updateObject(design, o.id, o));
           setSheet(null);
+        }}
+      />
+      <PromptSheet
+        visible={sheet === "angle"}
+        title={angleFor?.kind === "shape" ? "Turn area" : "Rotation"}
+        label={angleFor?.kind === "shape" ? "Turn by, in degrees (clockwise; minus turns back)" : "Angle in degrees, clockwise from up"}
+        keyboardType="numbers-and-punctuation"
+        initial={angleFor?.kind === "object" ? String(design.objects.find((o) => o.id === angleFor.id)?.rotationDeg ?? 0) : ""}
+        placeholder={angleFor?.kind === "shape" ? "e.g. 45 or -22.5" : "e.g. 45"}
+        onClose={() => (setSheet(null), setAngleFor(null))}
+        onSubmit={(v) => {
+          const n = parseFloat(v.replace("°", "").replace(",", ".").replace("−", "-"));
+          if (angleFor && Number.isFinite(n))
+            apply(angleFor.kind === "shape" ? rotateShape(design, angleFor.id, n) : setObjectRotation(design, angleFor.id, n));
+          setSheet(null);
+          setAngleFor(null);
         }}
       />
       <PromptSheet

@@ -28,6 +28,8 @@ export interface SketchCanvasProps {
   /** A measurement chip of the selected shape was tapped. */
   onEdgeTap: (shapeId: string, edgeIndex: number) => void;
   newId: () => string;
+  /** The angle label beside a selected object's or area's rotate handle was tapped. */
+  onAngleTap?: (s: NonNullable<Selection>) => void;
   /** True while an object is being turned or dragged or a shape reshaped, so the screen can hide its menus. */
   onBusy?: (busy: boolean) => void;
 }
@@ -57,6 +59,14 @@ interface Gesture {
   vertex?: { shapeId: string; index: number };
   /** Turning an area: the plan as it was and the point it turns about. */
   turn?: { from: RoomDesign; pivot: Point; reach: number };
+  /** A touch that began on the angle label: a tap on it edits the angle. */
+  angleTap?: NonNullable<Selection>;
+}
+
+/** The angle label beside a rotate handle: fixed size on screen at every zoom. */
+function anglePill(handle: Point, label: string) {
+  const w = label.length * 7 + 12;
+  return { x: handle.x + ROTATE_HANDLE_R + 6, y: handle.y - 11, w, h: 22 };
 }
 
 /** An area's rotate handle sits straight below its middle, under its bottom edge, clear of its menu above. */
@@ -204,6 +214,31 @@ export function SketchCanvas(p: SketchCanvasProps) {
     return { point: o.point, guides: [guide] };
   };
 
+  /** The selection whose angle label is under a screen point (with a little slop, it is small). */
+  const anglePillHit = (pt: Point): NonNullable<Selection> | undefined => {
+    const sel = latest.current.selection;
+    const view = state.current.vp;
+    let handle: Point | undefined;
+    let label = "";
+    if (sel?.kind === "shape") {
+      const shape = state.current.shown.sketch.shapes.find((x) => x.id === sel.id);
+      if (!shape) return;
+      const h = shapeHandle(shape, view);
+      handle = polar(h.pivot, h.reach, SHAPE_HANDLE_DEG);
+      label = formatTurn(0);
+    } else if (sel?.kind === "object") {
+      const o = state.current.shown.objects.find((x) => x.id === sel.id);
+      const at = o && !o.locked && objectPosition(o);
+      if (!at) return;
+      handle = rotateHandleAt(toScreen(at, view), view.scale, o.rotationDeg ?? 0);
+      label = formatRotation(o.rotationDeg ?? 0);
+    }
+    if (!handle || !sel) return;
+    const r = anglePill(handle, label);
+    const slop = space[3];
+    return pt.x >= r.x - slop && pt.x <= r.x + r.w + slop && pt.y >= r.y - slop && pt.y <= r.y + r.h + slop ? sel : undefined;
+  };
+
   /** The selected, unlocked object whose rotate handle is under a screen point. */
   const rotateHandleHit = (pt: Point): string | undefined => {
     const sel = latest.current.selection;
@@ -234,7 +269,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
   const chipAt = (pt: Point): number | undefined => {
     const s = selectedShape();
     if (!s) return;
-    const i = shapeEdges(s).findIndex(([a, b]) => distance(chipPos(a, b, state.current.vp), pt) <= 18);
+    const i = shapeEdges(s).findIndex(([a, b], k) => distance(chipPos(a, b, state.current.vp, edgeChipText(s, k), s), pt) <= 18);
     return i >= 0 ? i : undefined;
   };
 
@@ -268,8 +303,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const pt = local(e);
           const props = latest.current;
           const base: Gesture = { mode: "none", start: pt, last: pt, moved: false, startViewport: state.current.vp };
-          const turning = props.tool === "select" ? rotateHandleHit(pt) : undefined;
-          if (turning && props.selection?.kind === "shape") {
+          const pill = props.tool === "select" ? anglePillHit(pt) : undefined;
+          const turning = props.tool === "select" && !pill ? rotateHandleHit(pt) : undefined;
+          if (pill) {
+            base.mode = "none";
+            base.angleTap = pill;
+          } else if (turning && props.selection?.kind === "shape") {
             const shape = state.current.shown.sketch.shapes.find((x) => x.id === turning)!;
             const h = shapeHandle(shape, state.current.vp);
             base.mode = "rotate";
@@ -434,6 +473,10 @@ export function SketchCanvas(p: SketchCanvasProps) {
               if (props.tool === "place") props.onPlace(toWorld(pt, view));
               else if (props.tool === "select") props.onSelect(cur.item ?? null);
             }
+            return;
+          }
+          if (cur.angleTap) {
+            if (!cur.moved) props.onAngleTap?.(cur.angleTap);
             return;
           }
           if (cur.mode === "rotate") {
@@ -650,14 +693,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
                   <RotateHandle at={handle} />
                 </G>
               )}
-              {turning && handle && (
-                <G>
-                  <Rect x={handle.x + ROTATE_HANDLE_R + 6} y={handle.y - 11} width={formatRotation(deg).length * 7 + 12} height={22} rx={11} fill={colors.text} />
-                  <SvgText x={handle.x + ROTATE_HANDLE_R + 12 + (formatRotation(deg).length * 7) / 2} y={handle.y + 4} fontSize={12} fontFamily={mono} textAnchor="middle" fill={colors.surface}>
-                    {formatRotation(deg)}
-                  </SvgText>
-                </G>
-              )}
+              {handle && <AnglePill at={handle} label={formatRotation(deg)} active={turning} />}
               {showText && (
                 <SvgText x={c.x} y={c.y + 3.5 * k} fontSize={9 * k} fontFamily={mono} textAnchor="middle" fill={colors.text}>
                   {prefix}
@@ -700,14 +736,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
               {turningShape && <Line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={colors.brand} strokeOpacity={opacity.muted} strokeWidth={1} strokeDasharray={[6, 4]} />}
               <Line x1={polar(h.pivot, h.reach - ROTATE_HANDLE_GAP, deg + SHAPE_HANDLE_DEG).x} y1={polar(h.pivot, h.reach - ROTATE_HANDLE_GAP, deg + SHAPE_HANDLE_DEG).y} x2={at.x} y2={at.y} stroke={colors.brand} strokeWidth={1} />
               <RotateHandle at={at} />
-              {turningShape && (
-                <G>
-                  <Rect x={at.x + ROTATE_HANDLE_R + 6} y={at.y - 11} width={label.length * 7 + 12} height={22} rx={11} fill={colors.text} />
-                  <SvgText x={at.x + ROTATE_HANDLE_R + 12 + (label.length * 7) / 2} y={at.y + 4} fontSize={12} fontFamily={mono} textAnchor="middle" fill={colors.surface}>
-                    {label}
-                  </SvgText>
-                </G>
-              )}
+              <AnglePill at={at} label={label} active={!!turningShape} />
             </G>
           );
         })()}
@@ -719,20 +748,45 @@ export function SketchCanvas(p: SketchCanvasProps) {
   );
 }
 
-function chipPos(a: Point, b: Point, v: Viewport): Point {
+/**
+ * Where an edge's length label goes: off the middle of the edge, on the side
+ * outside the shape when it is closed, and far enough out that
+ * the whole label clears the line, whichever way the edge runs.
+ */
+function chipPos(a: Point, b: Point, v: Viewport, text = "", shape?: Shape): Point {
   const sa = toScreen(a, v);
   const sb = toScreen(b, v);
   const m = edgeMid(sa, sb);
-  // Nudge the chip off the line, away from the edge's left-hand normal.
   const len = Math.max(1, distance(sa, sb));
-  return { x: m.x + ((sb.y - sa.y) / len) * -14, y: m.y + ((sa.x - sb.x) / len) * -14 };
+  let nx = -(sb.y - sa.y) / len;
+  let ny = -(sa.x - sb.x) / len;
+  if (shape && isClosedShape(shape)) {
+    // Outward: a step off the edge's middle that lands inside the shape means the other side.
+    if (pointInShape(toWorld({ x: m.x + nx * space[2], y: m.y + ny * space[2] }, v), shape)) {
+      nx = -nx;
+      ny = -ny;
+    }
+  }
+  const off = Math.abs(nx) * (chipWidth(text) / 2) + Math.abs(ny) * (CHIP_H / 2) + space[3];
+  return { x: m.x + nx * off, y: m.y + ny * off };
+}
+
+/** Length labels are a fixed size on screen, so they read the same at every zoom. */
+const CHIP_H = 18;
+function chipWidth(text: string): number {
+  return text.length * 6.8 + 10;
+}
+
+function edgeChipText(shape: Shape, i: number): string {
+  const len = edgeLength(shape, i);
+  return `${formatMetres(len.mm)}${len.measured ? "" : "~"}`;
 }
 
 function ChipSvg({ at, text, live }: { at: Point; text: string; live?: boolean }) {
-  const w = text.length * 6.8 + 10;
+  const w = chipWidth(text);
   return (
     <G>
-      <Rect x={at.x - w / 2} y={at.y - 9} width={w} height={18} rx={4} fill={live ? colors.dark : colors.inkSoft} />
+      <Rect x={at.x - w / 2} y={at.y - CHIP_H / 2} width={w} height={CHIP_H} rx={4} fill={live ? colors.dark : colors.inkSoft} />
       <SvgText x={at.x} y={at.y + 4} fontSize={11} fontFamily={mono} textAnchor="middle" fill={live ? colors.onBrand : colors.ink}>
         {text}
       </SvgText>
@@ -773,9 +827,22 @@ function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
   return (
     <G>
       {shapeEdges(shape).map(([a, b], i) => {
-        const len = edgeLength(shape, i);
-        return <ChipSvg key={i} at={chipPos(a, b, v)} text={`${formatMetres(len.mm)}${len.measured ? "" : "~"}`} />;
+        const text = edgeChipText(shape, i);
+        return <ChipSvg key={i} at={chipPos(a, b, v, text, shape)} text={text} />;
       })}
+    </G>
+  );
+}
+
+/** The angle beside a rotate handle; dark while turning, light (and tappable to type an angle) otherwise. */
+function AnglePill({ at, label, active }: { at: Point; label: string; active: boolean }) {
+  const r = anglePill(at, label);
+  return (
+    <G pointerEvents="none">
+      <Rect x={r.x} y={r.y} width={r.w} height={r.h} rx={r.h / 2} fill={active ? colors.text : colors.surface} stroke={active ? colors.text : colors.border} strokeWidth={1} />
+      <SvgText x={r.x + r.w / 2} y={r.y + r.h / 2 + 4} fontSize={12} fontFamily={mono} textAnchor="middle" fill={active ? colors.surface : colors.text}>
+        {label}
+      </SvgText>
     </G>
   );
 }
