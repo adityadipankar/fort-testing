@@ -35,6 +35,8 @@ import { PlanSection, ScalePane } from "../survey/PlanControls";
 import { PLAN_ACCEPT, isPdf, pdfPageCount, planImage, rememberPlan, uploadPlan, usePlanUrl } from "../survey/floorPlan";
 import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
 import { shareProject } from "../ui/ShareDialog";
+import { ExportMenu } from "../ui/ExportMenu";
+import { exportSketch, type DrawingFormat } from "../editor/exports";
 import { KindTile } from "../ui/KindTile";
 import { AccountMenu } from "../ui/AccountMenu";
 import { SaveStatus } from "../ui/SaveStatus";
@@ -474,6 +476,15 @@ function exists(d: RoomDesign, s: NonNullable<SurveySelection>): boolean {
 
 function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; submitted: boolean; onPdf: () => void }) {
   const room = ed.room!;
+  const sketch = (format: DrawingFormat) => () =>
+    exportSketch(format, ed.design!, {
+      roomId: room.id,
+      project: ed.tree?.name,
+      room: { name: room.name, code: room.code },
+      name: room.sketchName || "Sketch",
+      revision: room.sketchRev ? `v${room.sketchRev} · ${STATUS_LABEL[room.surveyStatus]}` : STATUS_LABEL[room.surveyStatus],
+      sheet: "SV-01",
+    });
   return (
     <header className="topbar">
       <a className="icon-btn" title="Back to gallery" {...linkProps(`/projects/${room.projectId}`)}>
@@ -506,9 +517,16 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
       <button className="btn" onClick={() => shareProject({ projectId: room.projectId, item: "This sketch", path: `/rooms/${room.id}/survey` })} title="Who has access to this project">
         <Icon name="share" size="sm" /> Share
       </button>
-      <button className="btn ghost" onClick={onPdf} title="Open the survey report to print or save as PDF">
-        <Icon name="pdf" /> Survey PDF
-      </button>
+      <ExportMenu
+        items={[
+          { label: "Survey report (PDF)", run: onPdf },
+          "separator",
+          { label: "Sketch as PNG image", run: sketch("png") },
+          { label: "Sketch as SVG", run: sketch("svg") },
+          { label: "Sketch as PDF (A3 sheet)", run: sketch("pdf") },
+          { label: "Sketch as DXF (CAD, mm)", run: sketch("dxf") },
+        ]}
+      />
       {!submitted && !ed.viewOnly && (
         <button
           className="btn primary"

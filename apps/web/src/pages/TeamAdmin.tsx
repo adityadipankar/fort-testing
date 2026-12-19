@@ -194,7 +194,15 @@ const CATEGORIES: { value: AuditCategory; label: string }[] = [
 
 const STATUS_WORD: Record<string, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
 const KIND_WORD: Record<string, string> = { project: "project", sketch: "sketch", flowmap: "flowmap" };
-const WHAT_WORD: Record<string, string> = { bom: "BOM", proposal: "proposal", "survey-report": "survey report" };
+const WHAT_WORD: Record<string, string> = {
+  bom: "BOM",
+  proposal: "proposal",
+  "survey-report": "survey report",
+  flowmap: "drawing",
+  sketch: "drawing",
+  cables: "cable schedule",
+  "cable-labels": "cable labels",
+};
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** One audit line in words: "<verb> <target><rest>". */
