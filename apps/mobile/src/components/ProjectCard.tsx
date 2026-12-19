@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import type { Project } from "../lib/types";
 import { colors, line, radius, size, space, themed, type, weight } from "../theme";
@@ -7,34 +7,28 @@ import { ago } from "../lib/labels";
 import { Icon } from "./Icon";
 
 /**
- * A project in the grid, as the web dashboard's project card: the project tile on
- * the first row, then the name, the client and "Edited 2 h ago", with the star at the
+ * A project in the list (full width), as the web dashboard's project card: the project tile on
+ * the first row, then the name and "client · Edited 2 h ago", with the star at the
  * top right. `from` names the tab for its Back button.
  */
 export function ProjectCard({ project, from, shared = false }: { project: Project & { editedAt?: string }; from: string; shared?: boolean }) {
   const store = useStoreApi();
   const starred = useStore((s) => s.files.starredProjects.includes(project.id));
   const edited = project.editedAt ?? project.updatedAt;
-  // Two to a row (the web grid on a phone); a lone card keeps its column width.
-  const { width } = useWindowDimensions();
-  const cardW = Math.floor((width - space[5] * 2 - space[4]) / 2);
   return (
-    <Pressable style={[st.card, { width: cardW }]} onPress={() => router.push({ pathname: "/project/[id]", params: { id: project.id, from } })} accessibilityRole="button" accessibilityLabel={project.name}>
+    <Pressable style={st.card} onPress={() => router.push({ pathname: "/project/[id]", params: { id: project.id, from } })} accessibilityRole="button" accessibilityLabel={project.name}>
       <View style={st.top}>
         <View style={st.tile}>
           <Icon name="folder" size={size["icon-md"]} color={colors.onStageTile} />
         </View>
         <StarButton starred={starred} onPress={() => void store.star("project", project.id, !starred).catch(() => {})} />
       </View>
-      <Text style={st.cardTitle} numberOfLines={2}>
+      <Text style={st.cardTitle} numberOfLines={1}>
         {project.name}
       </Text>
-      {project.client || project.site ? (
-        <Text style={st.cardSub} numberOfLines={1}>
-          {project.client || project.site}
-        </Text>
-      ) : null}
-      {edited ? <Text style={st.cardSub}>Edited {ago(edited)}</Text> : null}
+      <Text style={st.cardSub} numberOfLines={1}>
+        {[project.client || project.site, edited ? `Edited ${ago(edited)}` : ""].filter(Boolean).join(" · ")}
+      </Text>
       {shared && (
         <View style={st.sharedTag}>
           <Icon name="users" size={size["icon-xs"]} color={colors.textMuted} />
