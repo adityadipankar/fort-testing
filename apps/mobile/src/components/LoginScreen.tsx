@@ -12,7 +12,7 @@ import { Icon } from "./Icon";
 /** The logo tile beside the wordmark, and the wordmark sized to half the tile's height. */
 const LOGO = size["m-cta"];
 const [, , WORD_VW, WORD_VH] = SURVEY_WORDMARK.viewBox.split(" ").map(Number) as [number, number, number, number];
-const WORD_H = LOGO * 0.36;
+const WORD_H = LOGO * 0.5;
 const WORD_W = (WORD_H * WORD_VW) / WORD_VH;
 import { useTheme } from "../lib/ThemeContext";
 import { SURVEY_WORDMARK } from "./wordmark";
@@ -330,7 +330,7 @@ const st = themed(() => StyleSheet.create({
   ctaText: { color: colors.onInk2, fontSize: type.body, fontWeight: weight.medium },
   forgotRow: { flexDirection: "row", justifyContent: "flex-end", marginTop: space[5] },
   notice: { marginTop: space[5], color: colors.textMuted, fontSize: type.label, lineHeight: line.label },
-  switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: space[8] },
+  switchRow: { flexDirection: "row", justifyContent: "flex-start", alignItems: "center", flexWrap: "wrap", marginTop: space[8] },
   switchText: { color: colors.text, fontSize: type.subhead, fontWeight: weight.medium },
   link: { color: colors.text, fontSize: type.subhead, textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: colors.textFaint },
   google: { marginTop: space[8], height: size["m-cta"], borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
@@ -342,5 +342,5 @@ const st = themed(() => StyleSheet.create({
   pwBar: { flex: 1, height: space[2], borderRadius: radius.xs, backgroundColor: colors.border },
   pwHint: { marginTop: space[3], color: colors.textMuted, fontSize: type.label, lineHeight: line.label },
   pwLabel: { color: colors.text, fontWeight: weight.medium },
-  legal: { marginTop: "auto", paddingTop: space[8], textAlign: "center", color: colors.textFaint, fontSize: type.footnote },
+  legal: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: "auto", paddingTop: space[8], textAlign: "left", color: colors.textFaint, fontSize: type.footnote },
 }));
