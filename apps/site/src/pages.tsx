@@ -1,3 +1,4 @@
+import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, STEPS, TAGLINE } from "./content";
 import { Arrow, Icon, Tick } from "./icons";
@@ -648,7 +649,7 @@ export function Document({ page, c, css }: { page: Page; c: SiteConfig; css: str
         <meta name="description" content={page.description} />
         {!c.indexable && <meta name="robots" content="noindex" />}
         <link rel="canonical" href={url} />
-        <meta name="theme-color" content="#0a7f58" />
+        <meta name="theme-color" content={colors("light")["bg-action-primary"]} />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href={`${ASSETS}/icon-512.png`} />
         <meta property="og:type" content="website" />

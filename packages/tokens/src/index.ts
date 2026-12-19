@@ -259,8 +259,60 @@ export const size = {
   "map-glyph": 7,
   "icon-2xs": 11,
   "icon-3xs": 10,
+  /** A small tick or notch drawn as a line (rack U marks). */
+  "tick": 4,
+  /** Tall buttons on the marketing site. */
+  "control-xl": 44,
+  /** Login and sign-up form column. */
+  "auth-w": 336,
+  /** The soft glow behind the login form (an ellipse). */
+  "auth-glow-w": 380,
+  "auth-glow-h": 420,
+  /** Single-column forms (new project). */
+  "form-w": 520,
+  /** Narrowest a text field may shrink to before wrapping onto its own line. */
+  "field-min-w": 220,
+  // Reading widths: short lines (ledes, CTAs), body copy, wide headings.
+  "measure-sm": 640,
+  measure: 720,
+  "measure-lg": 880,
+  /** Marketing site: header height and page width. */
+  "site-head": 64,
+  "site-w": 1152,
+  /** Marketing site: the mobile menu button and its dropdown. */
+  "site-menu-btn": 36,
+  "site-menu-w": 200,
 } as const;
 export type SizeToken = keyof typeof size;
+
+/**
+ * Breakpoints, in px (code only): the widest viewport each layout applies to.
+ * CSS can't read custom properties in media queries, so stylesheets write the
+ * number and the guard checks it is one of these.
+ */
+export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960 } as const;
+
+/** Opacity steps (code only): disabled controls, dimmed items, quiet artwork. */
+export const opacity = { disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
+
+/**
+ * Stacking order (code only). Inside a component, raised/above/lifted order
+ * siblings; app-level layers float over everything below them.
+ */
+export const layer = {
+  raised: 1,
+  above: 2,
+  lifted: 5,
+  dragging: 6,
+  follow: 20,
+  cursor: 30,
+  "popover-scrim": 40,
+  popover: 41,
+  modal: 50,
+  toast: 60,
+  float: 70,
+  ghost: 80,
+} as const;
 
 // -------------------------------------------------------------- typography
 
@@ -274,11 +326,19 @@ export type FontWeightToken = keyof typeof fontWeight;
 
 /** Figma text styles: size and line height in px. Weight is chosen separately. */
 export const textStyle = {
+  /** Marketing site hero headline (code only). */
+  "display-xl": { family: "sans", size: 56, lineHeight: 60 },
+  /** Marketing page headlines and prices (code only). */
+  "display-lg": { family: "sans", size: 44, lineHeight: 48 },
   display: { family: "sans", size: 40, lineHeight: 44 },
   h1: { family: "sans", size: 32, lineHeight: 38 },
   h2: { family: "sans", size: 28, lineHeight: 34 },
   h3: { family: "sans", size: 24, lineHeight: 30 },
   h4: { family: "sans", size: 20, lineHeight: 26 },
+  /** Marketing ledes (code only). */
+  lede: { family: "sans", size: 20, lineHeight: 30 },
+  /** Marketing body copy and legal prose (code only). */
+  "body-lg": { family: "sans", size: 18, lineHeight: 28 },
   body: { family: "sans", size: 16, lineHeight: 24 },
   "body-sm": { family: "sans", size: 14, lineHeight: 20 },
   caption: { family: "sans", size: 12, lineHeight: 16 },
@@ -293,7 +353,7 @@ export const textStyle = {
 export type TextStyleToken = keyof typeof textStyle;
 
 /** Uppercase eyebrow labels (code only). */
-export const letterSpacing = { tight: "-0.01em", normal: "0", ui: "0.01em", wide: "0.05em" } as const;
+export const letterSpacing = { tightest: "-0.03em", tighter: "-0.02em", tight: "-0.01em", normal: "0", ui: "0.01em", wide: "0.05em" } as const;
 
 // --------------------------------------------------------------- elevation
 
@@ -309,6 +369,8 @@ export const elevation = {
   control: "0 0 0 0.5px rgb(17 24 21 / 0.08), 0 1px 2px rgb(17 24 21 / 0.08)",
   1: "0 0 0 0.5px rgb(17 24 21 / 0.04), 0 1px 3px rgb(17 24 21 / 0.06), 0 2px 10px rgb(17 24 21 / 0.08)",
   2: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12)",
+  /** Marketing product shots: popover depth plus a long brand-green glow below. */
+  hero: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12), 0 40px 80px -40px rgb(10 128 89 / 0.25)",
 } as const;
 
 /** Dark theme elevation (code only): soft shadows read as a dark halo plus a faint light edge. */
@@ -316,7 +378,17 @@ export const elevationDark: Record<keyof typeof elevation, string> = {
   control: "0 0 0 0.5px rgb(249 251 250 / 0.08), 0 1px 2px rgb(0 0 0 / 0.4)",
   1: "0 0 0 1px rgb(249 251 250 / 0.06), 0 2px 8px rgb(0 0 0 / 0.5)",
   2: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6)",
+  hero: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6), 0 40px 80px -40px rgb(10 128 89 / 0.25)",
 } as const;
+
+/** Focus and hover rings drawn with box-shadow (code only): ring width, then the colour token. */
+export const ring = { focus: 4, halo: 4 } as const;
+
+/** Reading measures in characters (code only): short helper text under empty states and forms. */
+export const measure = { short: "46ch" } as const;
+
+/** Frosted glass behind sticky headers (code only). */
+export const backdrop = { glass: "saturate(1.4) blur(12px)" } as const;
 
 /** Letter spacing of the small type styles in Figma, as a share of the size (code only). */
 export const tracking = { caption: "0.01em", mono: "0.02em", chip: "0.04em", symbol: "-0.04em", micro: "0.03em" } as const;
@@ -344,7 +416,9 @@ export const mapShadowDark = {
  * they open from; dialogs rise 5px. Every animation stops under
  * prefers-reduced-motion.
  */
-export const motion = { instant: "50ms", fast: "75ms", normal: "150ms", slow: "300ms" } as const;
+export const motion = { instant: "50ms", fast: "75ms", normal: "150ms", slow: "300ms", spin: "700ms", linger: "4s" } as const;
+/** How far things travel as they appear (code only): menus slide 3px, dialogs rise 5px. */
+export const shift = { menu: 3, dialog: 5 } as const;
 export const easing = { standard: "ease-in-out", out: "cubic-bezier(0.33, 0, 0, 1)", in: "cubic-bezier(0.45, 0, 0.2, 1)" } as const;
 
 // ---------------------------------------------------------------- CSS vars
@@ -374,6 +448,12 @@ export function tokensCss(): string {
     ...Object.entries(elevation).map(([k, v]) => [`elevation-${k}`, v] as [string, string]),
     ...Object.entries(overlay).map(([k, v]) => [`overlay-${k}`, v] as [string, string]),
     ...Object.entries(motion).map(([k, v]) => [`motion-${k}`, v] as [string, string]),
+    ...Object.entries(shift).map(([k, v]) => [`shift-${k}`, px(v)] as [string, string]),
+    ...Object.entries(opacity).map(([k, v]) => [`opacity-${k}`, String(v)] as [string, string]),
+    ...Object.entries(layer).map(([k, v]) => [`layer-${k}`, String(v)] as [string, string]),
+    ...Object.entries(ring).map(([k, v]) => [`ring-${k}`, px(v)] as [string, string]),
+    ...Object.entries(measure).map(([k, v]) => [`measure-${k}`, v] as [string, string]),
+    ...Object.entries(backdrop).map(([k, v]) => [`backdrop-${k}`, v] as [string, string]),
     ...Object.entries(easing).map(([k, v]) => [`ease-${k}`, v] as [string, string]),
   ];
   const themed = (t: Theme) => Object.entries(colors(t)) as [string, string][];

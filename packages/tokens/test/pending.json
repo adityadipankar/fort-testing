@@ -1,0 +1,20 @@
+{
+  "apps/mobile/src/app/index.tsx": 6,
+  "apps/mobile/src/app/option/[id].tsx": 36,
+  "apps/mobile/src/app/project/[id].tsx": 6,
+  "apps/mobile/src/app/room/[id].tsx": 13,
+  "apps/mobile/src/app/settings.tsx": 11,
+  "apps/mobile/src/components/Brand.tsx": 5,
+  "apps/mobile/src/components/LoginScreen.tsx": 38,
+  "apps/mobile/src/components/ObjectSheet.tsx": 13,
+  "apps/mobile/src/components/Sheets.tsx": 5,
+  "apps/mobile/src/components/Splash.tsx": 5,
+  "apps/mobile/src/components/SyncBadge.tsx": 3,
+  "apps/mobile/src/components/UpdateBanner.tsx": 10,
+  "apps/mobile/src/components/ui.tsx": 33,
+  "apps/mobile/src/theme.ts": 60,
+  "packages/report/src/flow.ts": 4,
+  "packages/report/src/proposal.ts": 23,
+  "packages/report/src/report.ts": 31,
+  "packages/report/src/svg.ts": 1
+}
