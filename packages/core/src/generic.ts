@@ -15,22 +15,22 @@ export const GENERIC_BRAND = "Generic";
 
 // ------------------------------------------------------------------ helpers
 
-function port(name: string, signal: SignalType, direction: PortDirection): PortSpec {
+export function port(name: string, signal: SignalType, direction: PortDirection): PortSpec {
   return { name, signal, direction };
 }
 
 /** "HDMI IN 1", "HDMI IN 2", … */
-function many(count: number, label: string, signal: SignalType, direction: PortDirection): PortSpec[] {
+export function many(count: number, label: string, signal: SignalType, direction: PortDirection): PortSpec[] {
   return Array.from({ length: count }, (_, i) => port(count === 1 ? label : `${label} ${i + 1}`, signal, direction));
 }
 
-const LAN = port("LAN", "ethernet", "bidirectional");
-const POE_IN = port("PoE", "poe", "in");
-const RS232 = port("RS-232", "rs232", "bidirectional");
-const IR = port("IR", "ir", "out");
-const POWER = port("Power", "power", "in");
+export const LAN = port("LAN", "ethernet", "bidirectional");
+export const POE_IN = port("PoE", "poe", "in");
+export const RS232 = port("RS-232", "rs232", "bidirectional");
+export const IR = port("IR", "ir", "out");
+export const POWER = port("Power", "power", "in");
 
-interface DeviceDef {
+export interface DeviceDef {
   key: string; // becomes id gen_<key> and sku GEN-<KEY>
   name: string;
   category: ProductCategory;
@@ -319,7 +319,7 @@ function rackAndMountDefs(): DeviceDef[] {
   ];
 }
 
-const DEVICE_DEFS: DeviceDef[] = [
+export const DEVICE_DEFS: DeviceDef[] = [
   ...displays(),
   ...projectionDefs(),
   ...cameraDefs(),
@@ -336,7 +336,7 @@ const DEVICE_DEFS: DeviceDef[] = [
 
 // ------------------------------------------------------------------- cables
 
-interface CableDef {
+export interface CableDef {
   key: string;
   name: string;
   signal: SignalType;
@@ -346,7 +346,7 @@ interface CableDef {
   perMeterCents?: number;
 }
 
-const CABLE_DEFS: CableDef[] = [
+export const CABLE_DEFS: CableDef[] = [
   // Pre-terminated, priced each.
   { key: "hdmi", name: "HDMI 2.0 cable (18 Gbps)", signal: "hdmi", lengths: [[1, 15], [2, 20], [3, 25], [5, 40], [10, 90]] },
   { key: "hdmi_aoc", name: "HDMI 2.1 active optical cable", signal: "hdmi", lengths: [[10, 150], [15, 190], [20, 230], [30, 320], [50, 480]] },

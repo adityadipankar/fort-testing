@@ -360,3 +360,26 @@ export const userItems = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.kind, t.itemId] })],
 );
+
+// ------------------------------------------------------------- team library
+
+/**
+ * A team's private library of devices, racks and cables: products the team
+ * typed in once and reuses in later designs. Picking one copies it into the
+ * design, so editing or deleting a library item never changes a design.
+ * The full product (ports, price…) lives in `data`.
+ */
+export const libraryItems = pgTable(
+  "library_items",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    category: text("category").$type<ProductCategory>().notNull(),
+    data: jsonb("data").$type<Product>().notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("library_items_team_idx").on(t.teamId)],
+);

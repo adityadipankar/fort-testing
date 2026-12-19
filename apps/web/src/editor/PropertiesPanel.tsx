@@ -19,6 +19,9 @@ import {
   updateConnection,
   updateObject,
   updateRack,
+  updateProduct,
+  detachProduct,
+  putProduct,
   isPin,
   type Comment,
   type CommentThread,
@@ -36,6 +39,7 @@ import { Logo } from "../ui/Logo";
 import { ConnectionGlyph } from "../ui/Glyph";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
+import { ProductFields, productTitle } from "./ProductFields";
 import type { Anchor } from "../ui/Popover";
 import type { Selection } from "./Canvas";
 
@@ -43,8 +47,13 @@ type CommentTargetT = Comment["target"];
 
 interface Props {
   design: RoomDesign;
+  /** What can go on an object, rack or cable: the design's products, the team library, item types. */
   catalog: Product[];
+  /** The team's library. */
+  library: Product[];
+  saveToLibrary: (p: Product) => void;
   lookup: (id: string) => Product | undefined;
+  newId: (prefix: string) => string;
   selection: Selection;
   readOnly: boolean;
   issues: Issue[];
@@ -160,7 +169,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             <div key={c.id} className="conn-row" onClick={() => p.select({ kind: "connection", id: c.id })}>
               <span>{port.name}</span>
               <span className={`cable ellipsis ${cable ? "" : "missing"}`}>
-                {cable ? `${cable.brand} ${cable.model}`.toUpperCase() : "NO CABLE"}
+                {cable ? productTitle(cable).toUpperCase() : "NO CABLE"}
               </span>
               <span className="muted ellipsis peer">
                 {op ? `${op.object.ref} · ${op.port.name}` : "?"}
@@ -251,27 +260,38 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
         )}
       </div>
       <div className="section">
-        <h3>Product</h3>
+        <h3>Device</h3>
         <button
           className="product-btn"
           disabled={readOnly}
+          title={readOnly ? undefined : "Pick from this flowmap, your team library or the item types"}
           onClick={(e) => p.openProductPicker(o.id, { x: e.clientX - 380, y: e.clientY - 40 })}
         >
           {product ? (
             <>
-              <Logo brand={product.brand} size="md" />
+              <Logo brand={product.brand || product.name} size="md" />
               <span className="grow">
-                <div className="sku">{product.sku}</div>
-                <div className="sub ellipsis">
-                  {product.brand} · {product.name}
-                </div>
+                <div className="sku ellipsis">{productTitle(product)}</div>
+                <div className="sub ellipsis">{product.brand || product.model ? product.name : "Brand and model not set"}</div>
               </span>
               {!readOnly && <Icon name="chevron" />}
             </>
           ) : (
-            <span className="muted row gap-xs">{readOnly ? "No product chosen" : <><Icon name="plus" size="xs" /> Choose a product</>}</span>
+            <span className="muted row gap-xs">{readOnly ? "No device details yet" : <><Icon name="plus" size="xs" /> Choose a device type</>}</span>
           )}
         </button>
+        {product && (
+          <ProductFields
+            product={product}
+            design={design}
+            readOnly={readOnly}
+            rackUnits={o.placement.kind === "rack"}
+            onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
+            inLibrary={p.library.some((x) => x.id === product.id)}
+            onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
+            onDetach={() => apply(detachProduct(design, o.id, p.newId("pd"), lookup))}
+          />
+        )}
         <Field label="BOM quantity">
           <TextField
             value={String(o.bomQuantity)}
@@ -289,7 +309,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             <span className="mono">{formatMoney({ ...product.unitPrice, amount: product.unitPrice.amount * o.bomQuantity })}</span>
           </Field>
         )}
-        {product?.source && (
+        {product?.source && !design.products[product.id] && (
           <Field label="Specs">
             <a className="spec-source" href={product.source.url} target="_blank" rel="noreferrer noopener">
               Manufacturer page, checked {product.source.checked}
@@ -301,7 +321,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
         <h3>Connections</h3>
         {o.ports.length === 0 ? (
           <div className="muted text-caption">
-            Choose a product to get its ports, or add ports with + on the card.
+            Choose a device type to get its typical ports, or add ports with + on the card.
           </div>
         ) : (
           <>
@@ -342,7 +362,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
           {info.object.ref} · {info.port.name}
         </span>
         <span className="grow" />
-        <span className="sku ellipsis">{info.object.productId ? lookup(info.object.productId)?.model : ""}</span>
+        <span className="sku ellipsis">{info.object.productId ? lookup(info.object.productId)?.model || "" : ""}</span>
         <TypeSymbol object={info.object} px={tokenSize["icon-sm"]} />
       </button>
     );
@@ -367,23 +387,43 @@ function ConnectionProps(p: Props & { connectionId: string }) {
           <div className="flow-rows">
             {end("OUT", a)}
             <div>
-              <span className={`cable-chip ${cable ? "" : "none"}`}>{(cable ? cable.model : "No cable").toUpperCase()}</span>
+              <span className={`cable-chip ${cable ? "" : "none"}`}>{(cable ? cable.model || cable.name : "No cable").toUpperCase()}</span>
             </div>
             {end("IN", b)}
           </div>
         </div>
       </div>
       <div className="section">
-        <Field label="Model">
-          <Select disabled={readOnly} value={c.cable.productId ?? ""} onChange={(e) => set({ cable: { ...c.cable, productId: e.target.value || undefined } })}>
+        <Field label="Cable">
+          <Select
+            disabled={readOnly}
+            value={c.cable.productId ?? ""}
+            onChange={(e) => {
+              const k = cables.find((x) => x.id === e.target.value) ?? (e.target.value ? lookup(e.target.value) : undefined);
+              const next = k && !design.products[k.id] ? putProduct(design, k) : design;
+              apply(updateConnection(next, c.id, { cable: { ...c.cable, productId: k?.id } }));
+            }}
+          >
             <option value="">No cable chosen</option>
+            {cable && !cables.some((k) => k.id === cable.id) && <option value={cable.id}>{productTitle(cable)}</option>}
             {cables.map((k) => (
               <option key={k.id} value={k.id}>
-                {k.brand} {k.model} · {k.name}
+                {k.brand || k.model ? `${productTitle(k)} · ${k.name}` : k.name}
               </option>
             ))}
           </Select>
         </Field>
+        {cable && (
+          <ProductFields
+            product={cable}
+            design={design}
+            readOnly={readOnly}
+            priceUnit
+            onChange={(patch) => apply(updateProduct(design, cable.id, patch, lookup))}
+            inLibrary={p.library.some((x) => x.id === cable.id)}
+            onSaveToLibrary={() => p.saveToLibrary(cable)}
+          />
+        )}
         <Field label="Length">
           <TextField
             value={c.cable.lengthM !== undefined ? String(c.cable.lengthM) : ""}
@@ -402,7 +442,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
           </Field>
         )}
         <Field label="Label">
-          <TextField value={c.cable.label ?? ""} mono placeholder={cable?.model ?? "Printed cable label"} disabled={readOnly} onCommit={(v) => set({ cable: { ...c.cable, label: v.trim() || undefined } })} />
+          <TextField value={c.cable.label ?? ""} mono placeholder={cable?.model || "Printed cable label"} disabled={readOnly} onCommit={(v) => set({ cable: { ...c.cable, label: v.trim() || undefined } })} />
         </Field>
         <textarea className="textarea" placeholder="Add a note…" disabled={readOnly} defaultValue={c.note} onBlur={(e) => e.target.value !== c.note && set({ note: e.target.value })} />
       </div>
@@ -419,8 +459,9 @@ function ConnectionProps(p: Props & { connectionId: string }) {
 }
 
 function RackProps(p: Props & { rack: Rack }) {
-  const { rack, design, apply, readOnly, catalog } = p;
+  const { rack, design, apply, readOnly, catalog, lookup } = p;
   const racks = catalog.filter((x) => x.category === "rack");
+  const product = rack.productId ? lookup(rack.productId) : undefined;
   const set = (patch: Partial<Rack>) => apply(updateRack(design, rack.id, patch));
   const count = design.objects.filter((o) => o.placement.kind === "rack" && o.placement.rackId === rack.id).length;
   return (
@@ -433,30 +474,41 @@ function RackProps(p: Props & { rack: Rack }) {
         <Field label="Reference">
           <TextField value={rack.ref} mono disabled={readOnly} onCommit={(v) => v.trim() && set({ ref: v.trim().toUpperCase() })} />
         </Field>
-        <Field label="Product">
+        <Field label="Rack type">
           <Select
-            
             disabled={readOnly}
             value={rack.productId ?? ""}
             onChange={(e) => {
               const prod = racks.find((r) => r.id === e.target.value);
-              set({ productId: prod?.id, sizeU: prod?.capacityU ?? rack.sizeU });
+              const next = prod && !design.products[prod.id] ? putProduct(design, prod) : design;
+              apply(updateRack(next, rack.id, { productId: prod?.id, sizeU: prod?.capacityU ?? rack.sizeU }));
             }}
           >
-            <option value="">No rack product</option>
+            <option value="">Not on the BOM</option>
+            {product && !racks.some((r) => r.id === product.id) && <option value={product.id}>{productTitle(product)}</option>}
             {racks.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.brand} {r.model}
+                {r.brand || r.model ? `${productTitle(r)} · ${r.name}` : r.name}
               </option>
             ))}
           </Select>
         </Field>
+        {product && (
+          <ProductFields
+            product={product}
+            design={design}
+            readOnly={readOnly}
+            onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
+            inLibrary={p.library.some((x) => x.id === product.id)}
+            onSaveToLibrary={() => p.saveToLibrary(product)}
+          />
+        )}
         <Field label="Size">
           <TextField
             value={String(rack.sizeU)}
             type="number"
             mono
-            disabled={readOnly || !!rack.productId}
+            disabled={readOnly}
             onCommit={(v) => {
               const n = Math.round(Number(v));
               if (n >= 1 && n <= 60) set({ sizeU: n });

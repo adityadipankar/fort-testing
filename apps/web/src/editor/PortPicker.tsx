@@ -98,7 +98,7 @@ export function PortPicker({
                   <span className="addr">
                     {c.object.ref} · {c.port.name}
                   </span>
-                  <span className="sub ellipsis grow">{p ? `${p.brand} ${p.model}` : c.object.name}</span>
+                  <span className="sub ellipsis grow">{p ? [p.brand, p.model].filter(Boolean).join(" ") || p.name : c.object.name}</span>
                   <span className={`signal-chip ${c.match ? "match" : ""}`}>{signalLabel(c.port.signal)}</span>
                 </button>
               );

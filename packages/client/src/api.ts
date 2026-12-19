@@ -114,7 +114,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** The engineer has looked at a newer sketch version: count the flowmap as based on it. */
     markReviewed: (id: string, rev: number) => call<Option>("POST", `/options/${encodeURIComponent(id)}/reviewed`, { rev }),
     // Projects
+    /** The retired built-in catalog: only to resolve products that older designs point at. */
     products: () => call<Product[]>("GET", "/catalog/products"),
+    /** The team's private library of devices, racks and cables. */
+    library: () => call<Product[]>("GET", "/library"),
+    saveLibraryItem: (item: Product) => call<Product>("PUT", `/library/${encodeURIComponent(item.id)}`, item),
+    deleteLibraryItem: (id: string) => call<{ ok: true }>("DELETE", `/library/${encodeURIComponent(id)}`),
     projects: () => call<ProjectSummary[]>("GET", "/projects"),
     /** Projects other teams shared with you. */
     sharedProjects: () => call<ProjectSummary[]>("GET", "/shared-projects"),

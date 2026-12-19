@@ -8,8 +8,12 @@ import {
   OptionStatus,
   SurveyStatus,
   OBJECT_TYPES,
+  Product,
   ProductCategory,
   RoomDesign,
+  ITEM_TYPES,
+  CABLE_TYPES,
+  keepProducts,
   bomToCsv,
   generateBom,
   productLookup,
@@ -83,6 +87,9 @@ import {
   setOptionStatus,
   setSurveyStatus,
   listProducts,
+  listLibrary,
+  saveLibraryItem,
+  deleteLibraryItem,
   listProjects,
   setProjectCover,
   saveDesign,
@@ -618,11 +625,27 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   // Catalog
   app.get("/catalog/object-types", (c) => c.json(OBJECT_TYPES));
+  // Built-in item and cable types: brand-neutral kinds of equipment with typical ports, no prices.
+  app.get("/catalog/item-types", (c) => c.json({ devices: ITEM_TYPES, cables: CABLE_TYPES }));
+  // The retired built-in catalog of real products. Not offered in the apps any more; older
+  // designs still point at its products, so clients use it to resolve those ids.
   app.get("/catalog/products", async (c) => {
     const category = c.req.query("category");
     const parsed = category ? ProductCategory.safeParse(category) : undefined;
     if (parsed && !parsed.success) throw new HTTPException(400, { message: `Unknown category ${category}` });
     return c.json(await listProducts(db, { category: parsed?.data }));
+  });
+
+  // The team's private library: products the team saved to reuse in later designs.
+  app.get("/library", async (c) => c.json(await listLibrary(db, c.var.session.team.id)));
+  app.put("/library/:id", async (c) => {
+    const item = await body(c, Product);
+    if (item.id !== c.req.param("id")) throw new HTTPException(400, { message: "Item id does not match the address" });
+    return c.json(await saveLibraryItem(db, c.var.session.team.id, item, c.var.session.user.id));
+  });
+  app.delete("/library/:id", async (c) => {
+    await deleteLibraryItem(db, c.var.session.team.id, c.req.param("id"));
+    return c.json({ ok: true });
   });
 
   // The signed-in person's dashboard: files they opened lately, and what they starred.
@@ -814,10 +837,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ...option, access: accessOf(c) });
   });
   app.put("/options/:id/design", async (c) => {
-    const { baseVersion, design, liveId } = await body(c, SaveDesignInput);
+    const input = await body(c, SaveDesignInput);
+    const { baseVersion, liveId } = input;
+    const current = await getOption(db, c.req.param("id"));
+    // An app from before products lived in the design drops them on save: keep the stored ones.
+    const design = keepProducts(current.design, input.design);
     // People who can view may add and answer comments, and change nothing else.
     if (c.var.access.role === "view") {
-      const current = await getOption(db, c.req.param("id"));
       const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined });
       if (!sameJson(strip(current.design), strip(design)))
         throw new ForbiddenError("You can view and comment on this flowmap but not edit it. Ask someone who can edit to give you edit access.");

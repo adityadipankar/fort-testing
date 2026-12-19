@@ -1115,3 +1115,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .share-general .share-who > .select-wrap { align-self: flex-start; }
 .share-general .select.inline { margin-left: calc(-1 * var(--inset-sm)); }
 .share-foot { display: flex; align-items: center; gap: var(--gap-sm); padding-top: var(--gap-sm); border-top: 1px solid var(--border-subtle); }
+
+/* Device details typed in by the team (no catalog): shared-product note and library button. */
+.product-shared { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-xs); margin: var(--gap-sm) 0; }
+.panel .section > .btn.ghost { margin-top: var(--gap-sm); }

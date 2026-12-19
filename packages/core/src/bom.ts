@@ -1,5 +1,5 @@
 import { ProductCategory, type Money, type PriceUnit, type Product, type RoomDesign } from "./model";
-import type { ProductLookup } from "./ops";
+import { designLookup, type ProductLookup } from "./ops";
 
 export interface BomLine {
   /** Stable key: productId + location. */
@@ -22,7 +22,7 @@ export interface BomLine {
 }
 
 export interface BomGap {
-  kind: "object_without_product" | "connection_without_cable" | "cable_without_length" | "unknown_product";
+  kind: "object_without_product" | "connection_without_cable" | "cable_without_length" | "unknown_product" | "product_without_price";
   id: string;
   label: string;
 }
@@ -58,7 +58,8 @@ function lineTotal(unit: Money, quantity: number): Money {
 /** BOM location of objects that sit in the room but in no area. */
 export const ROOM_LOCATION = "Room (no area)";
 
-export function generateBom(design: RoomDesign, lookup: ProductLookup): Bom {
+export function generateBom(design: RoomDesign, fallback: ProductLookup): Bom {
+  const lookup = designLookup(design, fallback);
   const lines = new Map<string, BomLine>();
   const gaps: BomGap[] = [];
   const locationOrder: string[] = [];
@@ -147,6 +148,11 @@ export function generateBom(design: RoomDesign, lookup: ProductLookup): Bom {
       addTo(product, CABLING_LOCATION, 1, undefined, c.id);
     }
   }
+
+  // A product nobody has priced yet: listed once, so the total isn't read as complete.
+  const unpriced = new Set<string>();
+  for (const l of lines.values())
+    if (l.unitPrice.amount === 0 && !unpriced.has(l.productId) && unpriced.add(l.productId)) gaps.push({ kind: "product_without_price", id: l.sourceIds[0]!, label: [l.brand, l.model].filter(Boolean).join(" ") || l.name });
 
   const ordered = [...lines.values()]
     .map((l) => ({ ...l, total: lineTotal(l.unitPrice, l.quantity) }))

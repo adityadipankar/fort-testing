@@ -1,0 +1,140 @@
+import { CABLE_DEFS, DEVICE_DEFS, IR, LAN, POE_IN, POWER, RS232, many, port, type DeviceDef } from "./generic";
+import { Product, type ProductCategory } from "./model";
+
+/**
+ * Built-in item types: brand-neutral kinds of AV equipment, each with the
+ * ports a typical unit has. Rigg keeps no catalog of real products; a team
+ * starts a device from one of these (or from its own library) and types in
+ * the brand, model and price it settles on.
+ *
+ * Item types carry no price. Ids are `type_<key>`; picking one copies it into
+ * the design under a new id, so a team's edits never touch the type itself.
+ */
+
+type TypeDef = Omit<DeviceDef, "price"> & { price?: number };
+
+const MIC = (n: number) => many(n, "MIC IN", "analog_audio", "in");
+const LINE_OUT = (n: number) => many(n, "LINE OUT", "analog_audio", "out");
+const DANTE = port("Dante", "dante", "bidirectional");
+const USB = port("USB", "usb", "bidirectional");
+const HDMI_IN = (n: number) => many(n, "HDMI IN", "hdmi", "in");
+const HDMI_OUT = (n: number) => many(n, "HDMI OUT", "hdmi", "out");
+
+/** Kinds the generic catalog never had, so the list covers a whole AV install. */
+const EXTRA_DEFS: TypeDef[] = [
+  // Displays and video sources
+  { key: "display_32", name: '32" display / confidence monitor', category: "display", ports: [...HDMI_IN(2), LAN, POWER] },
+  { key: "display_110", name: '110" display', category: "display", ports: [...HDMI_IN(4), LAN, RS232, POWER] },
+  { key: "led_wall_cabinet", name: "LED video wall cabinet", category: "display", ports: [port("Data IN", "ethernet", "in"), port("Data OUT", "ethernet", "out"), POWER] },
+  { key: "digital_signage_player", name: "Digital signage player", category: "switcher", ports: [...HDMI_OUT(1), LAN, POWER] },
+  { key: "media_player", name: "Media player", category: "switcher", ports: [...HDMI_OUT(1), ...LINE_OUT(1), LAN, POWER] },
+  { key: "bluray_player", name: "Blu-ray player", category: "switcher", rackUnits: 2, ports: [...HDMI_OUT(1), LAN, IR, POWER] },
+  { key: "iptv_receiver", name: "IPTV / set-top box receiver", category: "switcher", ports: [...HDMI_OUT(1), LAN, port("IR IN", "ir", "in"), POWER] },
+  { key: "room_pc", name: "Room PC / mini PC", category: "switcher", ports: [...HDMI_OUT(2), ...many(4, "USB", "usb", "bidirectional"), LAN, POWER] },
+  { key: "laptop_input", name: "Laptop (guest source)", category: "accessory", ports: [port("HDMI OUT", "hdmi", "out"), port("USB-C", "usb", "bidirectional")] },
+  // Video processing
+  { key: "matrix_switcher_8x8", name: "8x8 HDMI matrix switcher", category: "switcher", rackUnits: 2, ports: [...HDMI_IN(8), ...HDMI_OUT(8), LAN, RS232, POWER] },
+  { key: "matrix_switcher_hdbt_8x8", name: "8x8 HDBaseT matrix switcher", category: "switcher", rackUnits: 2, ports: [...many(8, "HDBT IN", "hdbaset", "in"), ...many(8, "HDBT OUT", "hdbaset", "out"), LAN, RS232, POWER] },
+  { key: "scaler", name: "Video scaler", category: "switcher", rackUnits: 1, ports: [...HDMI_IN(2), port("DP IN", "displayport", "in"), ...HDMI_OUT(1), LAN, RS232, POWER] },
+  { key: "multiviewer", name: "Multiviewer (4 in)", category: "switcher", rackUnits: 1, ports: [...HDMI_IN(4), ...HDMI_OUT(1), LAN, POWER] },
+  { key: "video_mixer", name: "Live video switcher / production mixer", category: "switcher", ports: [...HDMI_IN(4), ...many(4, "SDI IN", "sdi", "in"), port("PGM OUT", "hdmi", "out"), port("USB OUT", "usb", "out"), LAN, POWER] },
+  { key: "streaming_encoder", name: "Streaming / recording encoder", category: "switcher", rackUnits: 1, ports: [...HDMI_IN(2), port("SDI IN", "sdi", "in"), port("Audio IN", "analog_audio", "in"), LAN, POWER] },
+  { key: "usb_capture", name: "HDMI to USB capture device", category: "extender", ports: [...HDMI_IN(1), port("USB OUT", "usb", "out")] },
+  { key: "sdi_hdmi_converter", name: "SDI to HDMI converter", category: "extender", ports: [port("SDI IN", "sdi", "in"), port("HDMI OUT", "hdmi", "out"), POWER] },
+  { key: "kvm_extender", name: "KVM extender (pair)", category: "extender", ports: [...HDMI_IN(1), ...HDMI_OUT(1), port("USB Host", "usb", "in"), port("USB Device", "usb", "out"), port("Link", "hdbaset", "bidirectional"), POWER] },
+  { key: "usb_hub", name: "USB hub", category: "connectivity", ports: [port("USB Host", "usb", "in"), ...many(4, "USB", "usb", "out")] },
+  { key: "conferencing_touch_controller", name: "Video conferencing touch controller", category: "control", ports: [POE_IN] },
+  // Audio
+  { key: "audio_mixer_analog", name: "Analog audio mixer", category: "dsp", ports: [...MIC(8), port("Main L", "analog_audio", "out"), port("Main R", "analog_audio", "out"), ...many(2, "AUX OUT", "analog_audio", "out"), POWER] },
+  { key: "audio_console_digital", name: "Digital audio console", category: "dsp", ports: [...MIC(16), ...LINE_OUT(8), DANTE, LAN, POWER] },
+  { key: "dante_stagebox", name: "Dante stage box (16x8)", category: "dsp", rackUnits: 2, ports: [...MIC(16), ...LINE_OUT(8), DANTE, POWER] },
+  { key: "dante_interface_2x2", name: "Dante interface, 2 in / 2 out", category: "dsp", ports: [...many(2, "Audio IN", "analog_audio", "in"), ...LINE_OUT(2), POE_IN, DANTE] },
+  { key: "dante_usb_interface", name: "Dante to USB interface", category: "dsp", ports: [USB, POE_IN, DANTE] },
+  { key: "mic_preamp", name: "Microphone preamp (2 channel)", category: "dsp", ports: [...MIC(2), ...LINE_OUT(2), POWER] },
+  { key: "di_box", name: "DI box", category: "accessory", ports: [port("Instrument IN", "analog_audio", "in"), port("Mic OUT", "analog_audio", "out")] },
+  { key: "wireless_mic_receiver_4ch", name: "Wireless mic receiver, 4 channel", category: "microphone", rackUnits: 1, ports: [...LINE_OUT(4), DANTE, LAN, ...many(2, "Antenna", "other", "in"), POWER] },
+  { key: "antenna_distribution", name: "Wireless antenna distribution", category: "microphone", rackUnits: 1, ports: [...many(2, "Antenna IN", "other", "in"), ...many(8, "Antenna OUT", "other", "out"), POWER] },
+  { key: "paging_station", name: "Paging microphone station", category: "microphone", ports: [POE_IN, DANTE] },
+  { key: "usb_speakerphone", name: "USB speakerphone", category: "microphone", ports: [port("USB", "usb", "bidirectional")] },
+  { key: "line_array", name: "Line array speaker", category: "speaker", ports: [port("Speaker IN", "speaker", "in")] },
+  { key: "column_speaker", name: "Column speaker", category: "speaker", ports: [port("Speaker IN", "speaker", "in")] },
+  { key: "powered_speaker", name: "Powered speaker", category: "speaker", ports: [port("Line IN", "analog_audio", "in"), POWER] },
+  { key: "stage_monitor", name: "Stage monitor wedge", category: "speaker", ports: [port("Speaker IN", "speaker", "in")] },
+  { key: "horn_speaker", name: "Outdoor / horn speaker, 70/100 V", category: "speaker", ports: [port("Speaker IN", "speaker", "in")] },
+  { key: "amplifier_8ch", name: "8-channel power amplifier", category: "speaker", rackUnits: 2, ports: [...many(8, "Audio IN", "analog_audio", "in"), ...many(8, "Speaker OUT", "speaker", "out"), DANTE, LAN, POWER] },
+  { key: "assistive_listening", name: "Assistive listening transmitter", category: "accessory", ports: [port("Audio IN", "analog_audio", "in"), port("Antenna", "other", "out"), POWER] },
+  { key: "induction_loop_driver", name: "Hearing loop driver", category: "accessory", rackUnits: 1, ports: [...many(2, "Audio IN", "analog_audio", "in"), port("Loop OUT", "other", "out"), POWER] },
+  { key: "interpretation_system", name: "Interpretation / language distribution system", category: "dsp", rackUnits: 1, ports: [...many(4, "Audio IN", "analog_audio", "in"), DANTE, LAN, POWER] },
+  { key: "intercom_base", name: "Intercom base station", category: "accessory", rackUnits: 1, ports: [...many(2, "Party line", "analog_audio", "bidirectional"), DANTE, LAN, POWER] },
+  { key: "bluetooth_audio_receiver", name: "Bluetooth audio receiver", category: "accessory", ports: [...LINE_OUT(2), POWER] },
+  // Network and control
+  { key: "poe_switch_8", name: "8-port PoE network switch", category: "network", ports: [...many(8, "PoE", "poe", "out"), port("Uplink", "ethernet", "bidirectional"), POWER] },
+  { key: "poe_switch_24", name: "24-port PoE network switch", category: "network", rackUnits: 1, ports: [...many(24, "PoE", "poe", "out"), ...many(2, "SFP", "other", "bidirectional"), POWER] },
+  { key: "poe_switch_48", name: "48-port PoE network switch", category: "network", rackUnits: 1, ports: [...many(48, "PoE", "poe", "out"), ...many(4, "SFP", "other", "bidirectional"), POWER] },
+  { key: "poe_injector", name: "PoE injector", category: "network", ports: [port("Data IN", "ethernet", "in"), port("PoE OUT", "poe", "out"), POWER] },
+  { key: "media_converter", name: "Fiber media converter", category: "network", ports: [port("SFP", "other", "bidirectional"), LAN, POWER] },
+  { key: "io_relay_module", name: "Control I/O and relay module", category: "control", ports: [...many(4, "Relay", "control", "out"), ...many(4, "I/O", "control", "bidirectional"), LAN, POWER] },
+  { key: "ir_emitter", name: "IR emitter", category: "control", ports: [port("IR IN", "ir", "in")] },
+  { key: "touch_panel_table", name: "Tabletop touch panel", category: "control", ports: [POE_IN] },
+  { key: "button_panel_usb", name: "One-touch join / button panel", category: "control", ports: [port("USB", "usb", "bidirectional")] },
+  { key: "shade_motor", name: "Motorized shade / blind", category: "control", ports: [port("Control IN", "control", "in"), POWER] },
+  { key: "lighting_dimmer", name: "Lighting dimmer / DALI controller", category: "control", rackUnits: 1, ports: [port("DMX IN", "control", "in"), port("DALI", "control", "out"), LAN, POWER] },
+  { key: "camera_tracking", name: "Camera tracking controller", category: "camera", ports: [LAN, POE_IN, RS232] },
+  { key: "power_sequencer", name: "Power sequencer", category: "accessory", rackUnits: 1, ports: [port("Power IN", "power", "in"), ...many(8, "Power OUT", "power", "out"), RS232] },
+  // Furniture, mounts and physical
+  { key: "lectern", name: "Lectern / podium", category: "accessory", ports: [] },
+  { key: "av_credenza", name: "AV credenza / cabinet", category: "accessory", ports: [] },
+  { key: "mount_speaker", name: "Speaker mount / bracket", category: "mount", ports: [] },
+  { key: "mount_ceiling_tile", name: "Ceiling tile bridge / mounting plate", category: "mount", ports: [] },
+  { key: "mount_tv_ceiling", name: "Display ceiling mount", category: "mount", ports: [] },
+  { key: "mount_video_wall", name: "Video wall mount", category: "mount", ports: [] },
+  { key: "backbox", name: "Recessed wall backbox", category: "mount", ports: [] },
+];
+
+function typeProduct(d: TypeDef): Product {
+  return Product.parse({
+    id: `type_${d.key}`,
+    sku: "",
+    brand: "",
+    model: "",
+    name: d.name,
+    category: d.category,
+    description: d.description,
+    unitPrice: { amount: 0, currency: "USD" },
+    ports: d.ports,
+    rackUnits: d.rackUnits,
+    capacityU: d.capacityU,
+  });
+}
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Every built-in device type, grouped by category in catalog order. */
+export const ITEM_TYPES: Product[] = (() => {
+  const seen = new Set<string>();
+  const order = Product.shape.category.options as readonly ProductCategory[];
+  return [...DEVICE_DEFS, ...EXTRA_DEFS]
+    .filter((d) => !seen.has(d.key) && seen.add(d.key))
+    .map((d) => typeProduct({ ...d, name: capitalize(d.name) }))
+    .sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.name.localeCompare(b.name));
+})();
+
+/** Built-in cable types: one per kind of cable, sold by the metre or each (length set on the connection). */
+export const CABLE_TYPES: Product[] = CABLE_DEFS.map((c) =>
+  Product.parse({
+    id: `type_cbl_${c.key}`,
+    name: c.name,
+    category: "cable",
+    priceUnit: c.perMeterCents !== undefined ? "meter" : "each",
+    cableSignal: c.signal,
+    ports: [],
+  }),
+);
+
+/** True for an id of a built-in item or cable type. */
+export const isItemType = (id: string) => id.startsWith("type_");
+
+/** A fresh product for a design, started from an item type or a library item: same facts, its own id, so later edits stay local. */
+export function copyProduct(source: Product, id: string): Product {
+  return Product.parse({ ...structuredClone(source), id });
+}

@@ -7,6 +7,80 @@ export function productLookup(products: readonly Product[]): ProductLookup {
   return (id) => map.get(id);
 }
 
+/**
+ * Look products up in the design first (`design.products`), then in
+ * `fallback`: the retired built-in catalog that older designs still point at.
+ * Safe to wrap twice.
+ */
+export function designLookup(design: { products?: Record<string, Product> }, fallback?: ProductLookup): ProductLookup {
+  const own = design.products ?? {};
+  return (id) => own[id] ?? fallback?.(id);
+}
+
+/** The product an object, rack or cable uses, if any. */
+export function productOf(design: RoomDesign, productId: string | undefined, fallback?: ProductLookup): Product | undefined {
+  return productId ? designLookup(design, fallback)(productId) : undefined;
+}
+
+/** Put a product into the design (or replace it), keyed by its id. */
+export function putProduct(design: RoomDesign, product: Product): RoomDesign {
+  return { ...design, products: { ...design.products, [product.id]: product } };
+}
+
+/**
+ * Change a product's fields (brand, model, price, ports…). A product the
+ * design only knows through the fallback lookup is copied in first, so the
+ * edit is kept in the design from then on. Every object using it changes.
+ */
+export function updateProduct(design: RoomDesign, productId: string, patch: Partial<Omit<Product, "id">>, fallback?: ProductLookup): RoomDesign {
+  const current = productOf(design, productId, fallback);
+  if (!current) throw new Error(`Unknown product ${productId}`);
+  return putProduct(design, { ...current, ...patch, id: productId });
+}
+
+/**
+ * Give one object its own copy of the product it shares with others, so its
+ * brand, model or price can change without touching the rest.
+ */
+export function detachProduct(design: RoomDesign, objectId: string, newProductId: string, fallback?: ProductLookup): RoomDesign {
+  const obj = design.objects.find((o) => o.id === objectId);
+  const product = productOf(design, obj?.productId, fallback);
+  if (!obj || !product) return design;
+  return {
+    ...putProduct(design, { ...structuredClone(product), id: newProductId }),
+    objects: design.objects.map((o) => (o.id === objectId ? { ...o, productId: newProductId } : o)),
+  };
+}
+
+/** How many objects, racks and cables use a product. */
+export function productUseCount(design: RoomDesign, productId: string): number {
+  return (
+    design.objects.filter((o) => o.productId === productId).length +
+    design.racks.filter((r) => r.productId === productId).length +
+    design.connections.filter((c) => c.cable.productId === productId).length
+  );
+}
+
+/** Products the design uses that only the fallback knows: copy them in, so the design stands on its own. */
+export function embedProducts(design: RoomDesign, fallback: ProductLookup): RoomDesign {
+  const ids = new Set<string>();
+  for (const o of design.objects) if (o.productId) ids.add(o.productId);
+  for (const r of design.racks) if (r.productId) ids.add(r.productId);
+  for (const c of design.connections) if (c.cable.productId) ids.add(c.cable.productId);
+  const missing = [...ids].filter((id) => !design.products[id]).map(fallback).filter((p): p is Product => !!p);
+  if (!missing.length) return design;
+  return { ...design, products: { ...design.products, ...Object.fromEntries(missing.map((p) => [p.id, p])) } };
+}
+
+/**
+ * Keep products a client left out. An app version from before products moved
+ * into the design drops `design.products` when it saves; anything the saved
+ * design still points at is carried over from the stored copy.
+ */
+export function keepProducts(stored: RoomDesign, incoming: RoomDesign): RoomDesign {
+  return embedProducts(incoming, (id) => stored.products[id]);
+}
+
 /** "Wall 1", "Wall 2"…: the first numbered name not already taken (case-insensitive). */
 export function nextName(base: string, taken: Iterable<string>): string {
   const used = new Set([...taken].map((t) => t.trim().toLowerCase()));
@@ -37,7 +111,7 @@ export function portsFromProduct(
 }
 
 /**
- * Assign a catalog product to an object. Returns a new design; connections to
+ * Assign a product to an object (and keep it in `design.products`). Returns a new design; connections to
  * ports that no longer exist are removed and reported.
  */
 export function assignProduct(
@@ -64,6 +138,8 @@ export function assignProduct(
       ...design,
       objects: design.objects.map((o) => (o.id === objectId ? updated : o)),
       connections,
+      // The design's own copy wins: it may carry edits the picked source doesn't.
+      products: design.products[product.id] ? design.products : { ...design.products, [product.id]: product },
     },
     removedConnectionIds,
   };
@@ -95,7 +171,8 @@ export interface RackUsage {
 }
 
 /** Rack fill, using each device's product rackUnits (1U when unknown). */
-export function rackUsage(design: RoomDesign, rackId: string, lookup: ProductLookup): RackUsage {
+export function rackUsage(design: RoomDesign, rackId: string, fallback: ProductLookup): RackUsage {
+  const lookup = designLookup(design, fallback);
   const rack = design.racks.find((r) => r.id === rackId);
   if (!rack) throw new Error(`Unknown rack ${rackId}`);
   const split = new Set((rack.splitUs ?? []).filter((u) => u >= 1 && u <= rack.sizeU));
@@ -132,7 +209,8 @@ export function cableLabel(design: RoomDesign, connectionId: string, lookup: Pro
   const c = design.connections.find((x) => x.id === connectionId);
   if (!c) return "";
   if (c.cable.label) return c.cable.label;
-  if (c.cable.productId) return lookup(c.cable.productId)?.model ?? "";
+  const p = productOf(design, c.cable.productId, lookup);
+  if (p) return p.model || p.name;
   return "";
 }
 
@@ -160,4 +238,9 @@ export function surveyOnly(design: RoomDesign): RoomDesign {
     objects,
     comments: design.comments.filter((c) => c.target.kind !== "object" || kept.has(c.target.objectId)),
   });
+}
+
+/** "Brand Model", or the item's name while brand and model are blank. */
+export function productLabel(p: Pick<Product, "brand" | "model" | "name">): string {
+  return [p.brand, p.model].filter(Boolean).join(" ") || p.name;
 }
