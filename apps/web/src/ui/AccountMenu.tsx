@@ -74,6 +74,11 @@ export function AccountMenu() {
             <a className="account-item" {...linkProps("/billing")} onClick={(e) => (setOpen(false), linkProps("/billing").onClick(e))}>
               Plan and billing
             </a>
+            {session.staff && (
+              <a className="account-item" {...linkProps("/admin")} onClick={(e) => (setOpen(false), linkProps("/admin").onClick(e))}>
+                Admin dashboard
+              </a>
+            )}
             <button
               className="account-item"
               onClick={async () => {

@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -100,6 +100,10 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     invite: (code: string) => call<{ teamName: string; email: string; role: TeamRole }>("GET", `/auth/invites/${encodeURIComponent(code)}`),
     acceptInvite: (code: string) => call<Session>("POST", `/auth/invites/${encodeURIComponent(code)}/accept`, {}),
     team: () => call<TeamInfo>("GET", "/team"),
+    // RiggStudio staff only (404 for everyone else)
+    insights: (days: InsightRange, includeInternal = false) =>
+      call<Insights>("GET", `/admin/insights?days=${days}${includeInternal ? "&internal=include" : ""}`),
+    accountsCsv: (includeInternal = false) => call<string>("GET", `/admin/users.csv${includeInternal ? "?internal=include" : ""}`, undefined, true),
     // Plans and billing (Paddle)
     billing: () => call<BillingInfo>("GET", "/billing"),
     /** A link to Paddle's customer portal: invoices, payment method, cancel. */

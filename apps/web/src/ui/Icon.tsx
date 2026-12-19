@@ -1,5 +1,6 @@
 import {
   ArrowDown,
+  ArrowUp,
   Stack,
   ArrowLeft,
   ArrowRight,
@@ -115,6 +116,7 @@ const ICONS = {
   plugs: PlugsConnected,
   device: Circuitry,
   arrowDown: ArrowDown,
+  arrowUp: ArrowUp,
   arrowLeft: ArrowLeft,
   arrowRight: ArrowRight,
   split: Columns,

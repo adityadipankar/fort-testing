@@ -51,4 +51,9 @@ services:
       PADDLE_PRICE_PRO_YEAR: _env(PADDLE_PRICE_PRO_YEAR)
       PADDLE_PRICE_TEAM_MONTH: _env(PADDLE_PRICE_TEAM_MONTH)
       PADDLE_PRICE_TEAM_YEAR: _env(PADDLE_PRICE_TEAM_YEAR)
+      # Staff admin dashboard (app.rigg.design/admin): who may open it, comma-separated
+      # emails (must be verified). INTERNAL_EMAILS (emails or "@domain") are left out of
+      # its numbers by default, along with the admins themselves.
+      ADMIN_EMAILS: _env(ADMIN_EMAILS)
+      INTERNAL_EMAILS: _env(INTERNAL_EMAILS)
     stop_grace: 15
