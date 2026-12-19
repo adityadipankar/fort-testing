@@ -41,7 +41,10 @@ describe("survey editing", () => {
     expect(r.object.ref).toBe("FP-01");
     expect(r.object.mount).toBe("wall");
     expect(r.object.placement).toMatchObject({ kind: "area", areaId: areaAt(d, { x: 1, y: 1 })!.id });
-    expect(placeObject(d, "flat_panel_display", { x: 9000, y: 9000 }, newId)).toHaveProperty("error");
+    // Outside every area the object sits loose in the room ("Room (no area)").
+    const loose = placeObject(d, "flat_panel_display", { x: 9000, y: 9000 }, () => "ob_2");
+    if ("error" in loose) throw new Error(loose.error);
+    expect(loose.object.placement).toEqual({ kind: "room", position: { x: 9000, y: 9000 } });
   });
 
   it("re-homes an object dragged into another area", () => {

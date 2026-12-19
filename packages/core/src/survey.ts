@@ -49,6 +49,18 @@ export function areaAt(d: RoomDesign, p: Point): Area | undefined {
   return best?.area;
 }
 
+/** Where an object sits on the sketch: in an area or loose in the room ("Room (no area)"); racked objects have no spot. */
+export function objectPosition(o: DeviceObject): Point | undefined {
+  return o.placement.kind === "area" || o.placement.kind === "room" ? o.placement.position : undefined;
+}
+
+/** Objects placed in the room but in no area (or in an area that no longer exists), listed as "Room (no area)". */
+export function looseObjects(d: RoomDesign): DeviceObject[] {
+  const ids = new Set(d.areas.map((a) => a.id));
+  return d.objects.filter((o) => o.placement.kind === "room" || (o.placement.kind === "area" && !ids.has(o.placement.areaId)));
+}
+
+/** Place an object where it was tapped: in the area under it, or loose in the room when there is none. */
 export function placeObject(
   d: RoomDesign,
   objectType: string,
@@ -56,14 +68,13 @@ export function placeObject(
   newId: NewId,
 ): { design: RoomDesign; object: DeviceObject } | { error: string } {
   const area = areaAt(d, position);
-  if (!area) return { error: "Tap inside an area to place the object" };
   const type = getObjectType(objectType);
   const object: DeviceObject = {
     id: newId(),
     ref: nextRef(d, type?.refPrefix ?? "OB"),
     name: defaultObjectName(d, objectType),
     objectType,
-    placement: { kind: "area", areaId: area.id, position },
+    placement: area ? { kind: "area", areaId: area.id, position } : { kind: "room", position },
     mount: type?.defaultMount,
     notes: "",
     media: [],
@@ -73,21 +84,21 @@ export function placeObject(
   return { design: { ...d, objects: [...d.objects, object] }, object };
 }
 
-/** Move an object; it joins whichever area it is dropped in (or stays put if none). */
+/** Move an object; it joins whichever area it is dropped in, or sits loose in the room outside every area. */
 export function moveObject(d: RoomDesign, objectId: string, position: Point): RoomDesign {
   const area = areaAt(d, position);
   return {
     ...d,
     objects: d.objects.map((o) => {
-      if (o.id !== objectId || o.placement.kind !== "area") return o;
-      return { ...o, placement: { kind: "area", areaId: area?.id ?? o.placement.areaId, position } };
+      if (o.id !== objectId || o.placement.kind === "rack") return o;
+      return { ...o, placement: area ? { kind: "area", areaId: area.id, position } : { kind: "room", position } };
     }),
   };
 }
 
 export function duplicateObject(d: RoomDesign, objectId: string, newId: NewId, offset = 400): RoomDesign {
   const src = d.objects.find((o) => o.id === objectId);
-  if (!src || src.placement.kind !== "area") return d;
+  if (!src || src.placement.kind === "rack") return d;
   const type = getObjectType(src.objectType);
   const pos = src.placement.position ? translatePoint(src.placement.position, offset, 0) : undefined;
   const copy: DeviceObject = {
@@ -340,7 +351,7 @@ export function calibrateBackground(d: RoomDesign, a: Point, b: Point, realMm: n
 
 /** Whether anything is drawn that a new scale could move. */
 export function sketchHasContent(d: RoomDesign): boolean {
-  return d.sketch.shapes.length + d.sketch.fixtures.length + d.sketch.annotations.length > 0 || d.objects.some((o) => o.placement.kind === "area");
+  return d.sketch.shapes.length + d.sketch.fixtures.length + d.sketch.annotations.length > 0 || d.objects.some((o) => !!objectPosition(o));
 }
 
 /**

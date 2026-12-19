@@ -8,6 +8,7 @@ import {
   designLookup,
   type ProductLookup,
   type RoomDesign,
+  looseObjects,
 } from "@signal/core";
 import { fontWeight, palette, print } from "@signal/tokens";
 import { REPORT_FONT_WOFF2 } from "./font";
@@ -301,8 +302,14 @@ export function surveyReportHtml(input: SurveyReportInput): string {
 
   // ── Area drawings ────────────────────────────────────────────────────────
   const LEGEND_MAX = 14;
-  survey.areas.forEach((area, i) => {
-    const objs = objectsIn(area.id);
+  // Each area gets a drawing; objects placed in no area get one more, "Room (no area)", on the whole plan.
+  const loose = looseObjects(design);
+  const zones = [
+    ...survey.areas.map((area) => ({ objs: objectsIn(area.id), name: area.name, kind: AREA_KIND_LABEL[area.kind] ?? "Area", notes: area.notes, areaId: area.id as string | undefined })),
+    ...(loose.length ? [{ objs: loose, name: "Room (no area)", kind: "Room", notes: "", areaId: undefined }] : []),
+  ];
+  zones.forEach((zone, i) => {
+    const objs = zone.objs;
     const conns = objs.reduce((n, o) => n + connCount(o.id), 0);
     const photoCount = objs.reduce((n, o) => n + o.media.filter((m) => m.kind === "photo").length, 0);
     const legend = objs
@@ -310,16 +317,16 @@ export function surveyReportHtml(input: SurveyReportInput): string {
       .map((o) => `<span class="ref">${esc(o.ref)}</span><span>${esc(clip(o.name, 34))}</span>`)
       .join("");
     const more = objs.length > LEGEND_MAX ? `<span></span><span>+${objs.length - LEGEND_MAX} more, see schedule</span>` : "";
-    const kind = AREA_KIND_LABEL[area.kind] ?? "Area";
+    const kind = zone.kind;
     pages.push({
       section: "Survey drawings",
       html: `
-        <div class="dw-plan">${sketchSvg(survey, { areaId: area.id, width: 760, height: 450, tone: "print" })}</div>
+        <div class="dw-plan">${sketchSvg(survey, { areaId: zone.areaId, width: 760, height: 450, tone: "print" })}</div>
         <div class="dw-vline"></div>
         <div class="dw-side">
-          <h2>${esc(room.name)}<span>${esc(area.name)}</span></h2>
+          <h2>${esc(room.name)}<span>${esc(zone.name)}</span></h2>
           <div class="rule"></div>
-          <h3>${esc(kind)}, zone ${i + 1} of ${survey.areas.length}</h3>
+          <h3>${esc(kind)}, zone ${i + 1} of ${zones.length}</h3>
           <div class="kv"><span>Objects (${objs.length})</span><span>Photos (${photoCount})</span><span>Connections (${conns})</span><span>${esc(kind)}</span></div>
           <div class="rule"></div>
           <h3>Legend</h3>
@@ -328,8 +335,8 @@ export function surveyReportHtml(input: SurveyReportInput): string {
         <div class="dw-foot"><div class="in">
           <h2>${objs.length} ${objs.length === 1 ? "object" : "objects"}, ${conns} ${conns === 1 ? "connection" : "connections"}</h2>
           <p>${esc(
-            area.notes
-              ? `NOTE: ${area.notes}`
+            zone.notes
+              ? `NOTE: ${zone.notes}`
               : "NOTE: Survey drawings show approximate positions for design intent only and are not to scale. All dimensions, mounting heights and site conditions are to be verified on site before installation.",
           )}</p>
         </div></div>`,

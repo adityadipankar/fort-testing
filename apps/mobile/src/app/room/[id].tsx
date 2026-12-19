@@ -38,6 +38,8 @@ import {
   defaultAreaName,
   duplicateObject,
   historyOf,
+  objectPosition,
+  sketchHasContent,
   placeObject,
   redo,
   rotateFixture,
@@ -157,7 +159,7 @@ export default function RoomScreen() {
     let w: Point | undefined;
     if (selection.kind === "object") {
       const o = design.objects.find((x) => x.id === selection.id);
-      w = o?.placement.kind === "area" ? o.placement.position : undefined;
+      w = o && objectPosition(o);
     } else if (selection.kind === "fixture") w = design.sketch.fixtures.find((f) => f.id === selection.id)?.position;
     else if (selection.kind === "annotation") w = design.sketch.annotations.find((a) => a.id === selection.id)?.position;
     else if (selection.kind === "shape" && selectedShape) {
@@ -282,9 +284,9 @@ export default function RoomScreen() {
   const pointBox = (w: Point | undefined): Bounds | undefined => w && { minX: w.x, minY: w.y, maxX: w.x, maxY: w.y };
   // An object or marker is a point: this much room keeps its symbol, label and toolbar clear too.
   const POINT_PAD = 72;
-  const objectPos = selectedObject?.placement.kind === "area" ? selectedObject.placement.position : undefined;
+  const objectPos = selectedObject && objectPosition(selectedObject);
 
-  const empty = design.sketch.shapes.length === 0 && tool === "select";
+  const empty = !sketchHasContent(design) && tool === "select";
   // How far a selected object's symbol reaches past its default 12 px size, so its toolbar clears it.
   const reach = selection?.kind === "object" ? Math.max(0, objectRadiusPx(viewport.scale) * 1.6 - 19) : 0;
   const edgeShape = edge ? design.sketch.shapes.find((s) => s.id === edge.shapeId) : undefined;
@@ -313,7 +315,7 @@ export default function RoomScreen() {
             <Icon name="pencil" size={26} color={colors.textFaint} />
           </View>
           <Text style={st.emptyTitle}>Start your sketch</Text>
-          <Text style={st.emptyText}>Draw an area for a wall, floor or ceiling, then drop objects and markers onto it.</Text>
+          <Text style={st.emptyText}>Draw an area for a wall, floor or ceiling, or drop objects and markers straight onto the room.</Text>
         </View>
       )}
 

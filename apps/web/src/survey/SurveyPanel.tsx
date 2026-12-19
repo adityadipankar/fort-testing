@@ -135,7 +135,7 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
             <div className="w-semibold ellipsis">{type?.label ?? o.name}</div>
             <div className="text-mono-xs muted">
               {o.ref}
-              {area ? ` · ${area.name}` : ""}
+              {area ? ` · ${area.name}` : o.placement.kind === "rack" ? "" : " · Room (no area)"}
             </div>
           </div>
         </div>

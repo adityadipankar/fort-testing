@@ -1,28 +1,4 @@
-import {
-  angleAt,
-  areaKindLabel,
-  distance,
-  edgeLength,
-  formatMetres,
-  getObjectType,
-  isClosedShape,
-  nearShapeOutline,
-  normaliseRect,
-  pointInShape,
-  pointOnFixture,
-  shapeBounds,
-  shapeEdges,
-  shapeVertices,
-  snapOrthogonal,
-  toScreen,
-  toWorld,
-  zoomAt,
-  type Point,
-  type RoomDesign,
-  type Shape,
-  type ShapeKind,
-  type Viewport,
-} from "@signal/core";
+import { angleAt, areaKindLabel, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
@@ -110,7 +86,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
     const near = (w: Point, r = HIT) => distance(toScreen(w, view), pt) <= r;
     const objectHit = Math.max(HIT, objectRadiusPx(view.scale) + 6);
     for (const o of [...d.objects].reverse())
-      if (o.placement.kind === "area" && o.placement.position && near(o.placement.position, objectHit)) return { kind: "object", id: o.id };
+      if (objectPosition(o) && near(objectPosition(o)!, objectHit)) return { kind: "object", id: o.id };
     // The whole door (leaf and swing) or window is clickable, not just its anchor point.
     for (const f of d.sketch.fixtures)
       if (near(f.position) || pointOnFixture(pt, toScreen(f.position, view), f.rotationDeg, f.kind, Math.max(14, (f.widthMm ?? 900) * view.scale), 14))
@@ -248,8 +224,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
               const d = props.design;
               if (it.kind === "object") {
                 const o = d.objects.find((x) => x.id === it.id);
-                if (o?.placement.kind === "area" && o.placement.position)
-                  setLive(moveObject(d, it.id, { x: o.placement.position.x + dx, y: o.placement.position.y + dy }));
+                const at = o && objectPosition(o);
+                if (at)
+                  setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
               } else if (it.kind === "fixture") {
                 const f = d.sketch.fixtures.find((x) => x.id === it.id)!;
                 setLive(moveFixture(d, it.id, { x: f.position.x + dx, y: f.position.y + dy }));
@@ -430,8 +407,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
         })}
 
         {shown.objects.map((o) => {
-          if (o.placement.kind !== "area" || !o.placement.position) return null;
-          const c = toScreen(o.placement.position, vp);
+          const at = objectPosition(o);
+          if (!at) return null;
+          const c = toScreen(at, vp);
           const sel = selection?.kind === "object" && selection.id === o.id;
           const type = getObjectType(o.objectType);
           const prefix = type?.refPrefix ?? o.ref.split("-")[0] ?? "";
