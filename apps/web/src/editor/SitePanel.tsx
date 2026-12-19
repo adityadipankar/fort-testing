@@ -48,11 +48,11 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optio
     );
 
   return (
-    <aside className="panel right site-panel" aria-label="Site">
+    <aside className="panel right site-panel" aria-label="Sketch">
       <div className="panel-head">
         <Icon name="sketch" size="sm" />
-        <span className="grow">Site</span>
-        <button className="icon-btn" onClick={onClose} title="Close the Site panel" aria-label="Close the Site panel">
+        <span className="grow">Sketch</span>
+        <button className="icon-btn" onClick={onClose} title="Close the sketch panel" aria-label="Close the sketch panel">
           <Icon name="close" size="sm" />
         </button>
       </div>

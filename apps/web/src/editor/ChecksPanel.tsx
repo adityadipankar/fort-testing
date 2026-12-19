@@ -43,14 +43,12 @@ export function ChecksPanel({
   picked,
   onPick,
   onHover,
-  onClose,
 }: {
   issues: Issue[];
   design: RoomDesign;
   picked: string | null;
   onPick: (issue: Issue) => void;
   onHover: (issue: Issue | null) => void;
-  onClose: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const errors = issues.filter((i) => i.severity === "error").length;
@@ -67,14 +65,7 @@ export function ChecksPanel({
   const empty = design.objects.length === 0;
 
   return (
-    <aside className="panel left checks-panel" aria-label="Checks">
-      <div className="panel-head">
-        <Icon name="alert" size="sm" />
-        <span className="grow">Checks</span>
-        <button className="icon-btn" onClick={onClose} title="Close Checks" aria-label="Close Checks">
-          <Icon name="close" size="sm" />
-        </button>
-      </div>
+    <aside className="panel checks-panel" aria-label="Checks">
       {issues.length === 0 ? (
         <div className="checks-clear">
           <span className="checks-clear-icon">

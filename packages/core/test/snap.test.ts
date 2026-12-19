@@ -34,3 +34,28 @@ describe("snapBox", () => {
     expect(r).toEqual({ dx: 2, dy: 0, guides: [{ axis: "x", at: 100, from: 20, to: 500 }] });
   });
 });
+
+import { arrangeBoxes, liveGroups } from "../src/snap";
+
+describe("arrangeBoxes", () => {
+  const boxes = { a: { x: 0, y: 0, w: 10, h: 10 }, b: { x: 30, y: 5, w: 20, h: 10 }, c: { x: 100, y: 40, w: 10, h: 30 } };
+  it("aligns left, right and centres", () => {
+    expect(arrangeBoxes(boxes, "left")).toEqual({ b: { x: 0, y: 5 }, c: { x: 0, y: 40 } });
+    expect(arrangeBoxes(boxes, "right")).toEqual({ a: { x: 100, y: 0 }, b: { x: 90, y: 5 } });
+    expect(arrangeBoxes(boxes, "vcenter")).toEqual({ a: { x: 0, y: 30 }, b: { x: 30, y: 30 }, c: { x: 100, y: 20 } });
+  });
+  it("spaces evenly, keeping the ends", () => {
+    // total span 0..110, sizes 40 -> gaps of 35
+    expect(arrangeBoxes(boxes, "hspace")).toEqual({ b: { x: 45, y: 5 } });
+  });
+  it("needs three to distribute", () => {
+    expect(arrangeBoxes({ a: boxes.a, b: boxes.b }, "hspace")).toEqual({});
+  });
+});
+
+describe("liveGroups", () => {
+  it("drops groups with fewer than two members left", () => {
+    const g = liveGroups([{ id: "g1", ids: ["a", "b", "x"] }, { id: "g2", ids: ["a", "x"] }], (id) => id !== "x");
+    expect([...g]).toEqual([["g1", ["a", "b"]]]);
+  });
+});

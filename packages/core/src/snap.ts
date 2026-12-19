@@ -139,3 +139,81 @@ export function sketchSnapTargets(d: RoomDesign, skip: SketchSnapItem | null, sk
   for (const a of d.sketch.annotations) if (!skipped("annotation", a.id)) out.push(atPoint(a.position));
   return out;
 }
+
+// ---------------------------------------------------------- align/distribute
+
+export type ArrangeOp = "left" | "hcenter" | "right" | "top" | "vcenter" | "bottom" | "hspace" | "vspace";
+
+/**
+ * Line up or evenly space several boxes (Figma's align and distribute).
+ * Align moves every box to the outermost edge (or the middle) of them all;
+ * distribute keeps the first and last box and makes the gaps between them equal.
+ * Returns the new top-left of each box that moves.
+ */
+export function arrangeBoxes(boxes: Record<string, SnapBox>, op: ArrangeOp): Record<string, { x: number; y: number }> {
+  const ids = Object.keys(boxes);
+  const out: Record<string, { x: number; y: number }> = {};
+  if (ids.length < 2) return out;
+  const all = ids.map((id) => boxes[id]!);
+  const minX = Math.min(...all.map((b) => b.x));
+  const maxX = Math.max(...all.map((b) => b.x + b.w));
+  const minY = Math.min(...all.map((b) => b.y));
+  const maxY = Math.max(...all.map((b) => b.y + b.h));
+  const set = (id: string, x: number, y: number) => {
+    const b = boxes[id]!;
+    if (Math.round(x) !== Math.round(b.x) || Math.round(y) !== Math.round(b.y)) out[id] = { x: Math.round(x), y: Math.round(y) };
+  };
+  if (op === "hspace" || op === "vspace") {
+    if (ids.length < 3) return out;
+    const h = op === "hspace";
+    const sorted = [...ids].sort((a, b) => (h ? boxes[a]!.x - boxes[b]!.x : boxes[a]!.y - boxes[b]!.y));
+    const size = sorted.reduce((s, id) => s + (h ? boxes[id]!.w : boxes[id]!.h), 0);
+    const gapSize = ((h ? maxX - minX : maxY - minY) - size) / (sorted.length - 1);
+    let at = h ? minX : minY;
+    for (const id of sorted) {
+      const b = boxes[id]!;
+      if (h) set(id, at, b.y);
+      else set(id, b.x, at);
+      at += (h ? b.w : b.h) + gapSize;
+    }
+    return out;
+  }
+  for (const id of ids) {
+    const b = boxes[id]!;
+    if (op === "left") set(id, minX, b.y);
+    else if (op === "right") set(id, maxX - b.w, b.y);
+    else if (op === "hcenter") set(id, (minX + maxX) / 2 - b.w / 2, b.y);
+    else if (op === "top") set(id, b.x, minY);
+    else if (op === "bottom") set(id, b.x, maxY - b.h);
+    else set(id, b.x, (minY + maxY) / 2 - b.h / 2);
+  }
+  return out;
+}
+
+/** The box around several boxes. */
+export function unionBox(boxes: SnapBox[]): SnapBox | null {
+  if (!boxes.length) return null;
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+}
+
+/** Do two boxes touch or overlap? */
+export function boxesTouch(a: SnapBox, b: SnapBox): boolean {
+  return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+}
+
+/** Is `inner` wholly inside `outer`? */
+export function boxInside(inner: SnapBox, outer: SnapBox): boolean {
+  return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
+}
+
+/** The members of each usable group (two or more of them still exist), by group id. */
+export function liveGroups(groups: { id: string; ids: string[] }[] | undefined, exists: (id: string) => boolean): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const g of groups ?? []) {
+    const ids = g.ids.filter(exists);
+    if (ids.length >= 2) out.set(g.id, ids);
+  }
+  return out;
+}

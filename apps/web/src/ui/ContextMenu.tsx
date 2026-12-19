@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean } | "separator";
+export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; /** Keyboard shortcut shown on the right, e.g. "⌘D". */ hint?: string } | "separator";
 
 /**
  * A right-click menu at the pointer. It stays inside the window, and closes on
@@ -81,7 +81,8 @@ export function ContextMenu({ at, items, label, onClose }: { at: { x: number; y:
               item.onSelect();
             }}
           >
-            {item.label}
+            <span className="grow">{item.label}</span>
+            {item.hint && <span className="ctx-hint">{item.hint}</span>}
           </button>
         ),
       )}
