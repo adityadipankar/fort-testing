@@ -1,1 +1,0 @@
-ALTER TABLE "projects" ADD COLUMN "pricing" jsonb DEFAULT '{}'::jsonb NOT NULL;
