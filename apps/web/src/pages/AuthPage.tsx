@@ -38,7 +38,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           {children}
         </div>
         <footer className="auth-legal">
-          © {new Date().getFullYear()} RiggStudio · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
+          © {new Date().getFullYear()} RiggStudio · <a href="https://rigg.design/pricing">Pricing</a> · <a href="/privacy">Privacy</a> ·{" "}
+          <a href="/terms">Terms</a> · <a href="/refunds">Refunds</a> · <a href="mailto:hey@rigg.design">Contact</a>
         </footer>
       </main>
     </div>
