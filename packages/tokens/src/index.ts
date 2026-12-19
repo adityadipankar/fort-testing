@@ -321,6 +321,9 @@ export const size = {
   "m-palette-btn": 70,
   "m-tile": 72,
   "m-pill-max": 230,
+  /** The size a sketch's plan preview is drawn at, then scaled into a file card's 3:2 sheet. */
+  "m-thumb-w": 360,
+  "m-thumb-h": 240,
 } as const;
 export type SizeToken = keyof typeof size;
 
