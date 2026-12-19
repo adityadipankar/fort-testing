@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqua
 import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Db } from "./client";
 import type { EmailTokenKind, TeamSettings } from "./schema";
-import { emailTokens, invites, loginCodes, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
+import { emailTokens, invites, loginCodes, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
 
 /**
  * Accounts: users sign in with email and password; everything they make
@@ -99,13 +99,7 @@ export async function getSession(db: Db, sessionToken: string): Promise<SessionI
     expiresAt = new Date(Date.now() + SESSION_DAYS * DAY);
     await db.update(sessions).set({ expiresAt, teamId: current.id, updatedAt: new Date() }).where(eq(sessions.id, sid));
   }
-  // Invited people never see the onboarding questions, including those who signed up before this rule.
-  let user = row.u;
-  if (!user.onboardedAt && (memberships.some((m) => m.role !== "owner") || (await wasInvited(db, user.email)))) {
-    user = { ...user, onboardedAt: new Date() };
-    await db.update(users).set({ onboardedAt: user.onboardedAt }).where(and(eq(users.id, user.id), isNull(users.onboardedAt)));
-  }
-  return { user: publicUser(user), team: { id: current.id, name: current.name }, role: current.role, teams: memberships, expiresAt };
+  return { user: publicUser(row.u), team: { id: current.id, name: current.name }, role: current.role, teams: memberships, expiresAt };
 }
 
 export async function logOut(db: Db, sessionToken: string): Promise<void> {
@@ -146,22 +140,6 @@ export interface SignedIn {
   newTeam: boolean;
 }
 
-/**
- * Whether someone already invited this email: to a project ("Shared with me") or
- * to a team, even if they sign up without following the invite link. Invited
- * people skip the onboarding questions.
- */
-export async function wasInvited(db: Db, email: string): Promise<boolean> {
-  const [project] = await db.select({ e: projectMembers.email }).from(projectMembers).where(eq(projectMembers.email, email)).limit(1);
-  if (project) return true;
-  const [team] = await db
-    .select({ id: invites.id })
-    .from(invites)
-    .where(and(eq(invites.email, email), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())))
-    .limit(1);
-  return !!team;
-}
-
 export async function signUp(db: Db, input: SignUpInput): Promise<SignedIn> {
   const email = normalizeEmail(input.email);
   const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
@@ -171,8 +149,8 @@ export async function signUp(db: Db, input: SignUpInput): Promise<SignedIn> {
 
   const [user] = await db
     .insert(users)
-    // People who were invited (to a team or a project) skip the onboarding questions.
-    .values({ id: id("usr"), email, name: input.name.trim(), passwordHash: await hashPassword(input.password), onboardedAt: invite || (await wasInvited(db, email)) ? new Date() : null })
+    // People who join a teammate's team from an invite skip the onboarding questions.
+    .values({ id: id("usr"), email, name: input.name.trim(), passwordHash: await hashPassword(input.password), onboardedAt: invite ? new Date() : null })
     .returning();
   let teamId: string;
   if (invite) {
@@ -264,7 +242,7 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
   if (!user) {
     [user] = await db
       .insert(users)
-      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub, emailVerifiedAt: new Date(), onboardedAt: invite || (await wasInvited(db, email)) ? new Date() : null })
+      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub, emailVerifiedAt: new Date(), onboardedAt: invite ? new Date() : null })
       .returning();
     if (!invite) {
       const teamId = id("team");
