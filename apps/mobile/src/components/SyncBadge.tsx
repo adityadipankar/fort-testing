@@ -19,13 +19,20 @@ export function useSyncStatus() {
           : pending
             ? `${pending} to sync`
             : "Synced";
-  return { label, tone };
+  /** Something the surveyor should know: work not on the server yet, or a failed sync. */
+  const attention = sync.state === "offline" || sync.state === "error" || pending > 0;
+  return { label: sync.state === "syncing" && pending ? `${pending} to sync` : label, tone, attention };
 }
 
-/** Shows whether changes are on the server; tap to sync now. */
-export function SyncBadge() {
+/**
+ * Shows whether changes are on the server; tap to sync now. `quiet` hides it
+ * while all is synced (or a sync is just running), so it only appears when
+ * there is something to act on.
+ */
+export function SyncBadge({ quiet = false }: { quiet?: boolean }) {
   const store = useStoreApi();
-  const { label, tone } = useSyncStatus();
+  const { label, tone, attention } = useSyncStatus();
+  if (quiet && !attention) return null;
   return (
     <Pressable onPress={() => void store.sync()} style={st.badge} accessibilityLabel={`${label}. Sync now`}>
       <View style={[st.dot, { backgroundColor: tone }]} />
