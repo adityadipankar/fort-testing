@@ -8,14 +8,19 @@ import {
   OptionStatus,
   SurveyStatus,
   OBJECT_TYPES,
+  Product,
   ProductCategory,
   RoomDesign,
+  ITEM_TYPES,
+  CABLE_TYPES,
+  keepProducts,
   bomToCsv,
   generateBom,
   productLookup,
   validateDesign,
   checkPassword,
   PASSWORD_MAX,
+  OnboardingAnswers,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -60,6 +65,9 @@ import {
   type AuditAction,
   type AuditCategory,
   type AuditTargetKind,
+  saveOnboarding,
+  createFirstDesign,
+  firstDesignPath,
   setMemberRole,
   signUp,
   switchTeam,
@@ -94,6 +102,9 @@ import {
   setOptionStatus,
   setSurveyStatus,
   listProducts,
+  listLibrary,
+  saveLibraryItem,
+  deleteLibraryItem,
   listProjects,
   setProjectCover,
   saveDesign,
@@ -168,6 +179,7 @@ const ForgotInput = z.object({ email: Email });
 const ResetInput = z.object({ token: z.string().min(1).max(200), password: Password, client: z.literal("app").optional() });
 const VerifyInput = z.object({ token: z.string().min(1).max(200) });
 const SwitchTeamInput = z.object({ teamId: z.string().min(1) });
+const OnboardingInput = OnboardingAnswers.extend({ skipped: z.boolean().optional() });
 const InviteInput = z.object({ role: Role.default("member"), email: z.union([Email, z.literal("")]).optional() });
 const RoleInput = z.object({ role: Role });
 const TeamInput = z.object({ name: z.string().trim().min(1).max(100) });
@@ -603,6 +615,22 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await sendVerification(c, user);
     return c.json({ ok: true, sent: true });
   });
+  // The questions asked once after sign-up. Answers are saved. With a room
+  // type ("Let's create your first design") a project with that room is made,
+  // and the reply says where to go: its sketch, flowmap or BOM, whichever
+  // they chose to explore first.
+  app.post("/me/onboarding", async (c) => {
+    const { skipped, ...answers } = await body(c, OnboardingInput);
+    const { user, team } = c.var.session;
+    let next = "/";
+    if (!skipped && answers.roomType) {
+      const first = await createFirstDesign(db, team.id, answers.roomType, user.id);
+      await audit.item(user, "project", first.projectId, "project.created", { firstDesign: true });
+      next = firstDesignPath(first, answers.explore);
+    }
+    await saveOnboarding(db, user.id, skipped ? {} : answers);
+    return c.json({ session: await getSession(db, c.var.token), next });
+  });
   app.post("/auth/team", async (c) => {
     const { teamId } = await body(c, SwitchTeamInput);
     await switchTeam(db, c.var.token, c.var.session.user.id, teamId);
@@ -725,11 +753,27 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   // Catalog
   app.get("/catalog/object-types", (c) => c.json(OBJECT_TYPES));
+  // Built-in item and cable types: brand-neutral kinds of equipment with typical ports, no prices.
+  app.get("/catalog/item-types", (c) => c.json({ devices: ITEM_TYPES, cables: CABLE_TYPES }));
+  // The retired built-in catalog of real products. Not offered in the apps any more; older
+  // designs still point at its products, so clients use it to resolve those ids.
   app.get("/catalog/products", async (c) => {
     const category = c.req.query("category");
     const parsed = category ? ProductCategory.safeParse(category) : undefined;
     if (parsed && !parsed.success) throw new HTTPException(400, { message: `Unknown category ${category}` });
     return c.json(await listProducts(db, { category: parsed?.data }));
+  });
+
+  // The team's private library: products the team saved to reuse in later designs.
+  app.get("/library", async (c) => c.json(await listLibrary(db, c.var.session.team.id)));
+  app.put("/library/:id", async (c) => {
+    const item = await body(c, Product);
+    if (item.id !== c.req.param("id")) throw new HTTPException(400, { message: "Item id does not match the address" });
+    return c.json(await saveLibraryItem(db, c.var.session.team.id, item, c.var.session.user.id));
+  });
+  app.delete("/library/:id", async (c) => {
+    await deleteLibraryItem(db, c.var.session.team.id, c.req.param("id"));
+    return c.json({ ok: true });
   });
 
   // The signed-in person's dashboard: files they opened lately, and what they starred.
@@ -980,10 +1024,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ...option, access: accessOf(c) });
   });
   app.put("/options/:id/design", async (c) => {
-    const { baseVersion, design, liveId } = await body(c, SaveDesignInput);
+    const input = await body(c, SaveDesignInput);
+    const { baseVersion, liveId } = input;
+    const current = await getOption(db, c.req.param("id"));
+    // An app from before products lived in the design drops them on save: keep the stored ones.
+    const design = keepProducts(current.design, input.design);
     // People who can view may add and answer comments, and change nothing else.
     if (c.var.access.role === "view") {
-      const current = await getOption(db, c.req.param("id"));
       const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined });
       if (!sameJson(strip(current.design), strip(design)))
         throw new ForbiddenError("You can view and comment on this flowmap but not edit it. Ask someone who can edit to give you edit access.");

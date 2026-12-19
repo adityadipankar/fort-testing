@@ -11,6 +11,7 @@ import { ContextMenu } from "../ui/ContextMenu";
 import { toast } from "../ui/Toast";
 import { EditableName } from "../ui/EditableName";
 import { shareProject } from "../ui/ShareDialog";
+import { generateProposal } from "../ui/ProposalDialog";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
@@ -257,6 +258,9 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               <Icon name="eye" size="sm" /> View only
             </span>
           )}
+          <button className="btn" onClick={() => generateProposal(tree.id)} title="A PDF of the project's sketches, flowmaps and bills of materials">
+            <Icon name="pdf" size="sm" /> Proposal
+          </button>
           <button className="btn primary" onClick={() => shareProject({ projectId: tree.id })} title="Who has access to this project">
             <Icon name="share" size="sm" /> Share
           </button>

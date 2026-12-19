@@ -10,6 +10,7 @@ import {
   addRack,
   addRackDevice,
   assignProduct,
+  putProduct,
   connect,
   disconnect,
   formatMoney,
@@ -47,6 +48,7 @@ import { NewThread, ThreadView, currentCommenter, makeCommentActions } from "../
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
+import { productTitle } from "../editor/ProductFields";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
 import { shareProject } from "../ui/ShareDialog";
@@ -79,7 +81,8 @@ type Popup =
   | null;
 
 export const STATUS_LABEL: Record<OptionStatus, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
-const RACK_PRODUCT = "prd_midatl_ptrk1426";
+/** New racks start as this built-in rack type (editable, priced by the team). */
+const RACK_TYPE = "type_rack_24u_floor";
 
 /** Cursor chat: gone this long after the last keystroke or mouse move. */
 const CHAT_SHOW_MS = 5000;
@@ -331,9 +334,11 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const pick = {
     product: (p: Product) => {
       if (popup?.kind !== "product") return;
-      const { design: next, removedConnectionIds } = assignProduct(design, popup.objectId, p, () => newId("pt"));
+      // A new blank device gets its own id; item types and library items keep theirs, so items using the same one share it.
+      const product = p.id ? p : { ...p, id: newId("pd") };
+      const { design: next, removedConnectionIds } = assignProduct(design, popup.objectId, product, () => newId("pt"));
       apply(next);
-      if (removedConnectionIds.length) flash(`${removedConnectionIds.length} connection(s) removed: those ports don't exist on ${p.model}`);
+      if (removedConnectionIds.length) flash(`${removedConnectionIds.length} connection(s) removed: those ports don't exist on ${productTitle(product)}`);
       setPopup(null);
     },
     port: (to: PortRef) => {
@@ -348,8 +353,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
 
   const addRackNow = () => {
     const id = newId("rk");
-    const product = lookup(RACK_PRODUCT);
-    apply(addRack(design, { id, name: `Rack ${design.racks.length + 1}`, sizeU: product?.rackUnits && product.rackUnits > 4 ? product.rackUnits : 18, productId: product?.id }));
+    const product = lookup(RACK_TYPE) ?? catalog.find((p) => p.id === RACK_TYPE);
+    const withRack = product && !design.products[product.id] ? putProduct(design, product) : design;
+    apply(addRack(withRack, { id, name: `Rack ${design.racks.length + 1}`, sizeU: product?.capacityU ?? 24, productId: product?.id }));
     select({ kind: "rack", id });
   };
 
@@ -626,6 +632,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
             <PropertiesPanel
               design={design}
               catalog={catalog}
+              library={ed.library}
+              saveToLibrary={(p) => void ed.saveToLibrary(p)}
+              newId={newId}
               lookup={lookup}
               selection={liveSelection}
               readOnly={readOnly}
@@ -649,7 +658,17 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       {popup?.kind === "product" &&
         (() => {
           const o = design.objects.find((x) => x.id === popup.objectId);
-          return o ? <ProductPicker object={o} catalog={catalog} anchor={popup.at} onPick={pick.product} onClose={closePopup} /> : null;
+          return o ? (
+            <ProductPicker
+              object={o}
+              design={design}
+              library={ed.library}
+              anchor={popup.at}
+              onPick={pick.product}
+              onRemoveFromLibrary={(id) => void ed.removeFromLibrary(id)}
+              onClose={closePopup}
+            />
+          ) : null;
         })()}
       {popup?.kind === "newComment" && (
         <Popover anchor={popup.at} onClose={closePopup} width="md">
@@ -1152,7 +1171,7 @@ function AddObjectPicker({
         {tech.length + groups.length === 0 && <div className="empty">Nothing matches “{q}”.</div>}
       </div>
       <div className="popover-foot">
-        <span>Then pick its product</span>
+        <span>Then choose its device</span>
         <span>
           <kbd>esc</kbd> to close
         </span>
@@ -1161,7 +1180,7 @@ function AddObjectPicker({
   );
 }
 
-/** Pick what goes into a free rack slot: a product that fits, or a bare device type. */
+/** Pick what goes into a free rack slot: a device that fits (this flowmap's, the team library's or an item type), or a bare device type. */
 function RackDevicePicker({
   catalog,
   anchor,
@@ -1203,10 +1222,10 @@ function RackDevicePicker({
                 const fits = (p.rackUnits ?? 1) <= freeU;
                 return (
                   <button key={p.id} className="popover-item" disabled={!fits} onClick={() => onPick(type.key, p)} title={fits ? undefined : `Needs ${p.rackUnits}U`}>
-                    <Logo brand={p.brand} size="md" />
+                    <Logo brand={p.brand || p.name} size="md" />
                     <span className="grow">
                       <div className="mono w-semibold">
-                        {p.brand} {p.model}
+                        {productTitle(p)}
                       </div>
                       <div className="sub ellipsis">
                         {p.name}
@@ -1221,7 +1240,7 @@ function RackDevicePicker({
                   <span className="plus">
                     <Icon name="plus" size="xs" />
                   </span>
-                  <span className="muted">{type.label} without a product (1U)</span>
+                  <span className="muted">{type.label} without details (1U)</span>
                 </button>
               )}
             </div>
@@ -1292,7 +1311,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
       <table>
         <thead>
           <tr>
-            <th className="product">Product</th>
+            <th className="product">Item</th>
             <th>Brand</th>
             <th>Model</th>
             <th className="num">Qty</th>
@@ -1309,7 +1328,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           {bom.lines.length === 0 && (
             <tr>
               <td colSpan={8} className="empty">
-                Nothing on the BOM yet. Add products to objects on the flowmap.
+                Nothing on the BOM yet. Choose a device for objects on the flowmap.
               </td>
             </tr>
           )}
@@ -1333,10 +1352,11 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
 const BOM_GROUP_KEY = "rigg.bom.group";
 
 const GAP_TEXT: Record<string, string> = {
-  object_without_product: "no product chosen",
+  object_without_product: "no device chosen",
   connection_without_cable: "no cable chosen",
   cable_without_length: "cable length missing",
-  unknown_product: "product not in the catalog",
+  unknown_product: "product details missing",
+  product_without_price: "no price entered",
 };
 
 function GroupRows({ location, lines }: { location: string; lines: ReturnType<typeof generateBom>["lines"] }) {
@@ -1354,7 +1374,7 @@ function GroupRows({ location, lines }: { location: string; lines: ReturnType<ty
         <tr key={l.key}>
           <td>
             <div className="row">
-              <Logo brand={l.brand} size="sm" />
+              <Logo brand={l.brand || l.name} size="sm" />
               <span>{l.name}</span>
             </div>
           </td>
@@ -1362,7 +1382,7 @@ function GroupRows({ location, lines }: { location: string; lines: ReturnType<ty
           <td className="mono">{l.model}</td>
           <td className="num mono">{l.priceUnit === "meter" ? l.quantity.toFixed(1) : l.quantity}</td>
           <td className="muted">{l.priceUnit === "meter" ? "m" : "ea"}</td>
-          <td className="num mono">{formatMoney(l.unitPrice)}</td>
+          <td className="num mono">{l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}</td>
           <td className="num mono">{formatMoney(l.total)}</td>
           <td className="notes">{l.refs.join(", ")}</td>
         </tr>

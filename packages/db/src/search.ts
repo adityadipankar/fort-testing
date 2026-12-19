@@ -96,7 +96,7 @@ export async function searchTeam(db: Db, teamId: string, query: string, catalog:
   const counts: Record<SearchKind, number> = { project: 0, survey: 0, flowmap: 0, object: 0 };
   if (!terms.length) return { query, total: 0, counts, hits: [] };
 
-  // Labels that live outside the documents: catalog products and object type names.
+  // Labels that live outside the documents: the retired catalog's products (older designs) and object type names.
   const productText = (p: Product) => `${p.brand} ${p.model} ${p.name} ${p.sku}`;
   const products = new Map(catalog.map((p) => [p.id, p]));
   const typeLabel = new Map(OBJECT_TYPES.map((t) => [t.key, t.label]));
@@ -211,12 +211,12 @@ export async function searchTeam(db: Db, teamId: string, query: string, catalog:
     const rackName = new Map(design.racks.map((k) => [k.id, k.name]));
 
     for (const o of design.objects) {
-      const product = o.productId ? products.get(o.productId) : undefined;
+      const product = o.productId ? (design.products?.[o.productId] ?? products.get(o.productId)) : undefined;
       const type = typeLabel.get(o.objectType);
       const fields: [string | undefined, string, number][] = [
         [o.name, "Name", 1],
         [o.ref, "Reference", 0.9],
-        [product && `${product.brand} ${product.model}`, "Product", 0.85],
+        [product && [product.brand, product.model].filter(Boolean).join(" "), "Product", 0.85],
         [product?.name, "Product", 0.7],
         [product?.sku, "SKU", 0.7],
         [type, "Type", 0.6],
@@ -241,7 +241,7 @@ export async function searchTeam(db: Db, teamId: string, query: string, catalog:
       add({ ...base, key: `area:${keyBase}:${a.id}`, id: a.id, objectKind: "area", title: a.name, detail: `${AREA_LABEL[a.kind] ?? "Area"} · ${fileName}` }, score);
     }
     for (const k of design.racks) {
-      const product = k.productId ? products.get(k.productId) : undefined;
+      const product = k.productId ? (design.products?.[k.productId] ?? products.get(k.productId)) : undefined;
       const score = scoreFields(terms, [
         [k.name, 1],
         [k.ref, 0.9],

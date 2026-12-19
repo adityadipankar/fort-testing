@@ -1,4 +1,4 @@
-import { builtInCatalog, sampleDesign, surveyOnly } from "@signal/core";
+import { builtInCatalog, embedProducts, productLookup, sampleDesign, surveyOnly } from "@signal/core";
 import { eq } from "drizzle-orm";
 import type { Db } from "./client";
 import { createOption, createProject, createRoom, setSurveyStatus, upsertProducts } from "./repo";
@@ -45,7 +45,9 @@ export async function seedSampleProject(db: Db, opts: { teamId: string | null; s
   await setSurveyStatus(db, idOf("rm_cr402"), "submitted");
 
   // Option A is the fully mapped sample; Option B starts fresh from the survey.
-  await createOption(db, { id: idOf("opt_cr402_a"), roomId: idOf("rm_cr402"), name: "Option A · Standard", design: sampleDesign() });
+  // The sample's products travel with it, like any design's (there is no catalog to look them up in).
+  const mapped = embedProducts(sampleDesign(), productLookup(builtInCatalog()));
+  await createOption(db, { id: idOf("opt_cr402_a"), roomId: idOf("rm_cr402"), name: "Option A · Standard", design: mapped });
   await createOption(db, { id: idOf("opt_cr402_b"), roomId: idOf("rm_cr402"), name: "Option B · Premium" });
   return projectId;
 }

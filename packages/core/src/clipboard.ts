@@ -1,6 +1,6 @@
-import type { Area, Connection, DeviceObject, LayoutBox, Rack, RoomDesign } from "./model";
+import type { Area, Connection, DeviceObject, LayoutBox, Product, Rack, RoomDesign } from "./model";
 import { freeRuns } from "./mapping";
-import { nextName, nextRef, type ProductLookup } from "./ops";
+import { designLookup, nextName, nextRef, type ProductLookup } from "./ops";
 
 /**
  * Copy, paste and duplicate on the signal flow map (web editor shortcuts).
@@ -16,12 +16,22 @@ export interface Clip {
   connections: Connection[];
   /** Map positions of the copied things, as stored in design.layout. */
   layout: Record<string, LayoutBox>;
+  /** The products the copied things use, so they paste into another flowmap intact. */
+  products?: Record<string, Product>;
 }
 
 export type ClipTarget = { kind: "object" | "area" | "rack"; id: string };
 
 /** Copy what's selected. Cables can't be copied on their own (null). */
 export function copySelection(design: RoomDesign, sel: { kind: string; id: string }): Clip | null {
+  const clip = copyRecords(design, sel);
+  if (!clip) return null;
+  const ids = [...clip.objects.map((o) => o.productId), clip.rack?.productId, ...clip.connections.map((c) => c.cable.productId)];
+  const products = Object.fromEntries(ids.filter((id): id is string => !!id && !!design.products?.[id]).map((id) => [id, design.products[id]!]));
+  return { ...clip, products };
+}
+
+function copyRecords(design: RoomDesign, sel: { kind: string; id: string }): Clip | null {
   const L = design.layout ?? {};
   const positions = (ids: string[]) => Object.fromEntries(ids.filter((id) => L[id]).map((id) => [id, { ...L[id]! }]));
   const between = (objs: DeviceObject[]) => {
@@ -67,7 +77,8 @@ const shifted = (b: LayoutBox | undefined, d: number): LayoutBox | undefined => 
 
 /** Paste a clip as new records (new ids, refs and names). Returns what to select, or why it can't go in. */
 export function pasteClip(design: RoomDesign, clip: Clip, opts: PasteOptions): { design: RoomDesign; select: ClipTarget } | { error: string } {
-  let next: RoomDesign = { ...design, layout: { ...(design.layout ?? {}) } };
+  // Products the clip brought from another flowmap; ones this design already has stay as they are.
+  let next: RoomDesign = { ...design, layout: { ...(design.layout ?? {}) }, products: { ...(clip.products ?? {}), ...(design.products ?? {}) } };
   const layout = next.layout!;
   const portIds = new Map<string, Map<string, string>>();
   const objectIds = new Map<string, string>();
@@ -137,7 +148,7 @@ export function pasteClip(design: RoomDesign, clip: Clip, opts: PasteOptions): {
     const { rackId, startU } = o.placement;
     const rack = next.racks.find((r) => r.id === rackId);
     if (!rack) return { error: "The rack it was copied from is gone" };
-    const h = (o.productId && opts.lookup(o.productId)?.rackUnits) || 1;
+    const h = (o.productId && designLookup(next, opts.lookup)(o.productId)?.rackUnits) || 1;
     const runs = freeRuns(next, rackId, opts.lookup).filter((r) => r.size >= h);
     const run = runs.find((r) => r.topU < startU) ?? runs[0];
     if (!run) return { error: `No room left in ${rack.name}` };

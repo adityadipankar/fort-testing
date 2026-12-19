@@ -223,7 +223,7 @@ export function LayersPanel({
           }
           meta={
             <>
-              {!p && !readOnly && <span className="chip warn">no product</span>}
+              {!p && !readOnly && <span className="chip warn">no device</span>}
               {inRack && p?.rackUnits ? <span className="size">{p.rackUnits}U</span> : null}
             </>
           }
@@ -231,7 +231,7 @@ export function LayersPanel({
         {expanded && (
           <>
             {p && (
-              <Row depth={depth + 1} compact icon={<Logo brand={p.brand} size="xs" />} children={<span className="mono">{p.sku}</span>} />
+              <Row depth={depth + 1} compact icon={<Logo brand={p.brand || p.name} size="xs" />} children={<span className="mono">{p.model || p.sku || p.name}</span>} />
             )}
             <Row
               depth={depth + 1}

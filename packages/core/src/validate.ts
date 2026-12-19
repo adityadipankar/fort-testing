@@ -1,6 +1,6 @@
 import type { Port, RoomDesign, SignalType } from "./model";
 import { getObjectType } from "./objectTypes";
-import { rackUsage, type ProductLookup } from "./ops";
+import { designLookup, rackUsage, type ProductLookup } from "./ops";
 
 export type IssueSeverity = "error" | "warning";
 
@@ -32,7 +32,8 @@ function findDuplicates(values: string[]): string[] {
  * Errors make the design inconsistent; warnings flag incomplete work
  * (e.g. no product chosen yet) that would make the BOM incomplete.
  */
-export function validateDesign(design: RoomDesign, lookup: ProductLookup): Issue[] {
+export function validateDesign(design: RoomDesign, fallback: ProductLookup): Issue[] {
+  const lookup = designLookup(design, fallback);
   const issues: Issue[] = [];
   const add = (severity: IssueSeverity, code: string, message: string, refs: string[]) =>
     issues.push({ severity, code, message, refs });
@@ -67,7 +68,7 @@ export function validateDesign(design: RoomDesign, lookup: ProductLookup): Issue
     } else {
       const product = lookup(obj.productId);
       if (!product) {
-        add("error", "unknown_product", `${obj.ref} uses a product that is not in the catalog`, [obj.id]);
+        add("error", "unknown_product", `${obj.ref} uses a product whose details are missing`, [obj.id]);
       } else {
         const type = getObjectType(obj.objectType);
         if (type && type.categories.length > 0 && !type.categories.includes(product.category))
@@ -83,7 +84,7 @@ export function validateDesign(design: RoomDesign, lookup: ProductLookup): Issue
 
   for (const rack of design.racks) {
     if (rack.productId && !lookup(rack.productId))
-      add("error", "unknown_product", `${rack.ref} uses a product that is not in the catalog`, [rack.id]);
+      add("error", "unknown_product", `${rack.ref} uses a product whose details are missing`, [rack.id]);
     const usage = rackUsage(design, rack.id, lookup);
     for (const o of usage.overlaps)
       add("error", "rack_overlap", `${rack.ref} U${o.u} is used by more than one device`, [rack.id, ...o.objectIds]);
@@ -122,7 +123,7 @@ export function validateDesign(design: RoomDesign, lookup: ProductLookup): Issue
     } else {
       const cable = lookup(c.cable.productId);
       if (!cable) {
-        add("error", "unknown_product", `${label} uses a cable that is not in the catalog`, [c.id]);
+        add("error", "unknown_product", `${label} uses a cable whose details are missing`, [c.id]);
       } else {
         if (cable.cableSignal && !signalsCompatible(cable.cableSignal, from.signal))
           add("warning", "cable_mismatch", `${label} uses a ${cable.cableSignal} cable for ${from.signal}`, [c.id]);
