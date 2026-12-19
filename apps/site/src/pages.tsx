@@ -1,11 +1,13 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, STEPS, TAGLINE } from "./content";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, SITE_UPDATED, STEPS } from "./content";
 import { Arrow, Icon, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
+import { SOLUTION_PAGES } from "./solutions";
+import { SOLUTIONS } from "./solutions-content";
 
 /** How one build of the site links: where it lives and where the app is. */
 export type SiteConfig = {
@@ -36,8 +38,12 @@ export type Page = {
   render: (c: SiteConfig) => ReactNode;
   /** A bundled script to inline at the end of the page (see build.tsx). */
   script?: "tools";
-  /** Structured data for this page. */
+  /** Structured data for this page (the site-wide Organization and WebSite are added to every page). */
   jsonLd?: (c: SiteConfig) => object[];
+  /** When the page's content last changed (YYYY-MM-DD), for sitemap.xml. Defaults to SITE_UPDATED. */
+  updated?: string;
+  /** Name in breadcrumbs; pages without one (and with no jsonLd of their own) get no BreadcrumbList. */
+  crumb?: string;
 };
 
 // ------------------------------------------------------------------ pieces
@@ -122,6 +128,11 @@ function Footer({ c }: { c: SiteConfig }) {
           <a href={href(c, "/features#survey")}>Rigg Survey</a>
           <a href={href(c, "/pricing")}>Pricing</a>
           <a href={href(c, "/developers")}>API and webhooks</a>
+          {SOLUTIONS.map((x) => (
+            <a key={x.path} href={href(c, x.path)}>
+              {x.name}
+            </a>
+          ))}
           <a href={app(c, "/login")}>Log in</a>
         </div>
         <div>
@@ -156,7 +167,7 @@ function Footer({ c }: { c: SiteConfig }) {
 }
 
 /** A product screenshot in a quiet window frame, light or dark to match the visitor's theme. */
-function Shot({ name, alt, wide = false, eager = false, w = 1440, h = 900 }: { name: string; alt: string; wide?: boolean; eager?: boolean; w?: number; h?: number }) {
+export function Shot({ name, alt, wide = false, eager = false, w = 1440, h = 900 }: { name: string; alt: string; wide?: boolean; eager?: boolean; w?: number; h?: number }) {
   return (
     <figure className={`shot${wide ? " shot-wide" : ""}`}>
       <div className="shot-bar" aria-hidden="true">
@@ -199,7 +210,7 @@ export function CtaBand({ c }: { c: SiteConfig }) {
   );
 }
 
-function FeatureGrid({ group }: { group: FeatureGroup }) {
+export function FeatureGrid({ group }: { group: FeatureGroup }) {
   return (
     <ul className="feature-grid">
       {group.features.map((f) => (
@@ -608,12 +619,16 @@ function Legal(title: string, body: ReactNode) {
 
 // ------------------------------------------------------------------ registry
 
+/** "19 December 2026" -> "2026-12-19". */
+const LEGAL_UPDATED_ISO = new Date(`${LEGAL_UPDATED} UTC`).toISOString().slice(0, 10);
+
 export const PAGES: Page[] = [
-  { path: "/", file: "index", title: `${SITE_NAME}: ${TAGLINE}`, description: DESCRIPTION, render: Home },
+  { path: "/", file: "index", title: `${SITE_NAME}: AV design software, from site survey to BOM`, description: DESCRIPTION, render: Home, jsonLd: homeJsonLd },
   {
     path: "/features",
     file: "features",
-    title: "Features | RiggStudio",
+    title: "Features: AV site surveys, signal flow and BOMs | RiggStudio",
+    crumb: "Features",
     description:
       "Every feature of RiggStudio and Rigg Survey: offline site surveys, signal flowmaps with ports, cables and racks, automatic BOMs, live co-editing, comments and sharing.",
     render: Features,
@@ -621,29 +636,34 @@ export const PAGES: Page[] = [
   {
     path: "/pricing",
     file: "pricing",
-    title: "Pricing | RiggStudio",
+    title: "Pricing: free plan, Pro and Team per editor | RiggStudio",
+    crumb: "Pricing",
     description: "RiggStudio pricing: Free for 1 editor, Pro from $29 and Team from $49 per editor a month. Viewers, surveyors and clients are always free.",
     render: Pricing,
   },
   {
     path: "/about",
     file: "about",
-    title: "About | RiggStudio",
+    title: "About Rigg: why we build AV design software | RiggStudio",
+    crumb: "About",
     description: "Why we're building Rigg: one model for the AV site survey, the signal flow design and the bill of materials.",
     render: About,
   },
   {
     path: "/contact",
     file: "contact",
-    title: "Contact | RiggStudio",
+    title: "Contact RiggStudio: demos, help and partnerships",
+    crumb: "Contact",
     description: `Book a demo, get help or talk partnerships. Email ${CONTACT}.`,
     render: Contact,
   },
+  ...SOLUTION_PAGES,
   ...TOOL_PAGES,
   {
     path: "/developers",
     file: "developers",
     title: "API and webhooks | RiggStudio",
+    crumb: "API and webhooks",
     description: "Read RiggStudio projects, sketches, flowmaps and BOMs with a team API key, and get signed webhooks when sketches are submitted and flowmaps approved.",
     render: () => (
       <section className="section wrap prose legal-doc">
@@ -655,6 +675,7 @@ export const PAGES: Page[] = [
   {
     path: "/privacy",
     file: "privacy",
+    updated: LEGAL_UPDATED_ISO,
     title: "Privacy policy | RiggStudio",
     description: "What RiggStudio and Rigg Survey collect, why, and what you can ask us to do with it.",
     render: () => Legal(LEGAL_TITLES.privacy, <PrivacyContent />),
@@ -662,6 +683,7 @@ export const PAGES: Page[] = [
   {
     path: "/terms",
     file: "terms",
+    updated: LEGAL_UPDATED_ISO,
     title: "Terms of service | RiggStudio",
     description: "The terms for using RiggStudio, the Rigg Survey app and the RiggStudio web app.",
     render: () => Legal(LEGAL_TITLES.terms, <TermsContent />),
@@ -669,6 +691,7 @@ export const PAGES: Page[] = [
   {
     path: "/delete-account",
     file: "delete-account",
+    updated: LEGAL_UPDATED_ISO,
     title: "Delete your account | RiggStudio",
     description: "How to delete a Rigg Survey or RiggStudio account, and what gets deleted.",
     render: () => Legal(LEGAL_TITLES["delete-account"], <DeleteAccountContent />),
@@ -676,26 +699,63 @@ export const PAGES: Page[] = [
   {
     path: "/refunds",
     file: "refunds",
+    updated: LEGAL_UPDATED_ISO,
     title: "Refund policy | RiggStudio",
     description: "Full refunds within 14 days of your first payment or a yearly renewal, how to cancel, and how to ask for a refund.",
     render: () => Legal(LEGAL_TITLES.refunds, <RefundContent />),
   },
 ];
 
-/** Structured data for search engines and AI answers (home page only). */
-function jsonLd(c: SiteConfig) {
+/** Who we are, on every page, so search engines and AI answers tie all pages to one brand. */
+function siteJsonLd(c: SiteConfig) {
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "@id": `${c.origin}/#org`,
+      name: SITE_NAME,
+      alternateName: ["Rigg", "Rigg Survey"],
+      url: `${c.origin}/`,
+      logo: { "@type": "ImageObject", url: `${c.origin}${ASSETS}/icon-512.png`, width: 512, height: 512 },
+      email: CONTACT,
+      contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: CONTACT, availableLanguage: ["en"] },
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "@id": `${c.origin}/#website`,
+      name: SITE_NAME,
+      url: `${c.origin}/`,
+      inLanguage: "en",
+      publisher: { "@id": `${c.origin}/#org` },
+    },
+  ];
+}
+
+/** The product and the FAQ, on the home page. */
+function homeJsonLd(c: SiteConfig) {
+  const paid = PAID_PLANS.map((id) => PLANS[id]);
   return [
     {
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
+      "@id": `${c.origin}/#app`,
       name: SITE_NAME,
+      alternateName: "Rigg",
       applicationCategory: "DesignApplication",
-      operatingSystem: "Web, iOS, Android",
+      applicationSubCategory: "AV system design",
+      operatingSystem: "Web, iOS, Android, macOS",
       description: DESCRIPTION,
       url: `${c.origin}/`,
-      offers: { "@type": "AggregateOffer", lowPrice: "0", highPrice: String(PLANS.team.price.month), priceCurrency: "USD", offerCount: 3 },
+      image: `${c.origin}${ASSETS}/og.png`,
+      screenshot: ["flowmap", "survey", "bom"].map((n) => `${c.origin}${ASSETS}/shot-${n}-light.webp`),
+      featureList: FEATURE_GROUPS.flatMap((g) => g.features.map((f) => f.title)),
+      publisher: { "@id": `${c.origin}/#org` },
+      offers: [
+        { "@type": "Offer", name: PLANS.free.name, price: "0", priceCurrency: "USD", url: `${c.origin}/pricing` },
+        ...paid.map((p) => ({ "@type": "Offer", name: p.name, price: String(p.price.month), priceCurrency: "USD", url: `${c.origin}/pricing` })),
+      ],
     },
-    { "@context": "https://schema.org", "@type": "Organization", name: SITE_NAME, url: `${c.origin}/`, logo: `${c.origin}${ASSETS}/icon-512.png`, email: CONTACT },
     {
       "@context": "https://schema.org",
       "@type": "FAQPage",
@@ -704,12 +764,32 @@ function jsonLd(c: SiteConfig) {
   ];
 }
 
+/** A BreadcrumbList from the home page down to `trail`. */
+export function breadcrumbs(c: SiteConfig, trail: { name: string; path: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [{ name: "RiggStudio", path: "/" }, ...trail].map((t, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: t.name,
+      item: `${c.origin}${t.path}`,
+    })),
+  };
+}
+
+/** Every page's structured data: the site-wide pieces, then the page's own (or its breadcrumb). */
+export function pageJsonLd(page: Page, c: SiteConfig): object[] {
+  const own = page.jsonLd?.(c) ?? (page.crumb ? [breadcrumbs(c, [{ name: page.crumb, path: page.path }])] : []);
+  return [...siteJsonLd(c), ...own];
+}
+
 // Pick light or dark before first paint, with the same stored choice as the web app.
 const THEME_SCRIPT = `try{var t=localStorage.getItem("riggstudio-theme");var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}`;
 
 /** The whole HTML document for one page. */
 export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteConfig; css: string; scripts?: Record<string, string> }) {
-  const ld = page.path === "/" ? jsonLd(c) : page.jsonLd?.(c);
+  const ld = pageJsonLd(page, c);
   const script = page.script && scripts[page.script];
   const url = `${c.origin}${page.path === "/" ? "/" : page.path}`;
   return (
@@ -719,12 +799,14 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{page.title}</title>
         <meta name="description" content={page.description} />
-        {!c.indexable && <meta name="robots" content="noindex" />}
+        <meta name="robots" content={c.indexable ? "index, follow, max-image-preview:large, max-snippet:-1" : "noindex"} />
         <link rel="canonical" href={url} />
         <meta name="theme-color" content={colors("light")["bg-action-primary"]} />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href={`${ASSETS}/icon-512.png`} />
+        <link rel="alternate" type="text/plain" href={`${c.origin}/llms.txt`} title="RiggStudio for AI assistants" />
         <meta property="og:type" content="website" />
+        <meta property="og:locale" content="en_US" />
         <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:title" content={page.title} />
         <meta property="og:description" content={page.description} />
@@ -732,11 +814,15 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
         <meta property="og:image" content={`${c.origin}${ASSETS}/og.png`} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content="RiggStudio: site survey, signal flow and bill of materials for AV teams" />
         <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={page.title} />
+        <meta name="twitter:description" content={page.description} />
+        <meta name="twitter:image" content={`${c.origin}${ASSETS}/og.png`} />
         <link rel="preload" href={`${ASSETS}/geist-latin-wght-normal.woff2`} as="font" type="font/woff2" crossOrigin="" />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <style dangerouslySetInnerHTML={{ __html: css }} />
-        {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
+        {ld.length > 0 && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
       </head>
       <body>
         <a className="skip" href="#main">
