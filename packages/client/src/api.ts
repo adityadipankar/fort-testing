@@ -141,6 +141,11 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createRoom: (projectId: string, room: { id: string; name: string; code?: string; surveyedBy?: string }) =>
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),
+    /** A signed form to upload a floor plan image for a room's sketch (straight to storage). */
+    planUpload: (roomId: string, contentType: string) =>
+      call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/rooms/${encodeURIComponent(roomId)}/plan/upload`, { contentType }),
+    /** A short-lived link to the floor plan the saved sketch shows. */
+    planUrl: (roomId: string) => call<{ url: string }>("GET", `/rooms/${encodeURIComponent(roomId)}/plan`),
     renameRoom: (id: string, name: string) => call<Room>("PATCH", `/rooms/${id}`, { name }),
     renameSketch: (id: string, sketchName: string) => call<Room>("PATCH", `/rooms/${id}`, { sketchName }),
     saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>

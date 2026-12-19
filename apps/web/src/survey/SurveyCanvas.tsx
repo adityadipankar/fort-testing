@@ -1,6 +1,10 @@
 import {
   angleAt,
   areaKindLabel,
+  backgroundBounds,
+  coverageGeometry,
+  coverageOf,
+  updateBackground,
   distance,
   edgeLength,
   formatMetres,
@@ -34,8 +38,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
  * empty space or scroll to pan, pinch or ⌘/Ctrl + scroll to zoom.
  */
 
-export type SurveySelection = { kind: "object" | "shape" | "fixture" | "annotation"; id: string } | null;
-export type SurveyTool = "select" | "hand" | "draw" | "place";
+export type SurveySelection = { kind: "object" | "shape" | "fixture" | "annotation" | "background"; id: string } | null;
+/** "scale": picking two points on the floor plan to set its scale. */
+export type SurveyTool = "select" | "hand" | "draw" | "place" | "scale";
 
 export interface SurveyCanvasProps {
   design: RoomDesign;
@@ -48,7 +53,7 @@ export interface SurveyCanvasProps {
   /** A finished edit (drag, vertex move). */
   onChange: (d: RoomDesign) => void;
   onShapeDrawn: (shape: Shape) => void;
-  /** A click while placing an object, fixture or note. */
+  /** A click while placing an object, fixture or note, or picking a scale point. */
   onPlace: (world: Point) => void;
   /** A measurement chip of the selected shape was clicked. */
   onEdgeClick: (shapeId: string, edgeIndex: number) => void;
@@ -56,6 +61,14 @@ export interface SurveyCanvasProps {
   pendingNote?: Point | null;
   newId: () => string;
   onSize?: (size: { w: number; h: number }) => void;
+  /** A link to the imported floor plan's image (sketch.background), once known. */
+  planUrl?: string | null;
+  /** The plan's link stopped working (it expired): ask for a fresh one. */
+  onPlanError?: () => void;
+  /** Draw speaker and camera coverage. */
+  showCoverage?: boolean;
+  /** Points picked so far with the scale tool. */
+  scalePoints?: Point[];
 }
 
 const CLICK_SLOP = 4;
@@ -184,7 +197,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       const size = (b.maxX - b.minX) * (b.maxY - b.minY);
       if (!best || size < best.size) best = { id: s.id, size };
     }
-    return best ? { kind: "shape", id: best.id } : null;
+    if (best) return { kind: "shape", id: best.id };
+    // An unlocked floor plan can be picked up anywhere on it; a locked one lets clicks through.
+    const bg = d.sketch.background;
+    if (bg && !bg.locked) {
+      const b = backgroundBounds(bg);
+      if (w.x >= b.minX && w.x <= b.maxX && w.y >= b.minY && w.y <= b.maxY) return { kind: "background", id: "plan" };
+    }
+    return null;
   };
 
   const selectedShape = (): Shape | undefined => {
@@ -262,7 +282,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     const pt = local(e);
     const props = latest.current.p;
     const view = latest.current.vp;
-    if (props.tool === "place") setHover(pt);
+    if (props.tool === "place" || props.tool === "scale") setHover(pt);
     if (props.tool === "draw" && props.drawTool === "polygon")
       setDraft((dr) => {
         const prev = dr?.points[dr.points.length - 1];
@@ -290,6 +310,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         } else if (it.kind === "fixture") {
           const f = d.sketch.fixtures.find((x) => x.id === it.id)!;
           setLive(moveFixture(d, it.id, { x: f.position.x + dx, y: f.position.y + dy }));
+        } else if (it.kind === "background") {
+          const bg = d.sketch.background;
+          if (bg) setLive(updateBackground(d, { origin: { x: bg.origin.x + dx, y: bg.origin.y + dy } }));
         } else if (it.kind === "annotation") {
           const a = d.sketch.annotations.find((x) => x.id === it.id)!;
           setLive({ ...d, sketch: { ...d.sketch, annotations: d.sketch.annotations.map((x) => (x.id === it.id ? { ...x, position: { x: a.position.x + dx, y: a.position.y + dy } } : x)) } });
@@ -315,7 +338,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       if (lv) props.onViewport(lv);
       setLiveViewport(null);
       if (!cur.moved) {
-        if (props.tool === "place") props.onPlace(toWorld(pt, view));
+        if (props.tool === "place" || props.tool === "scale") props.onPlace(toWorld(pt, view));
         else if (props.tool === "select") props.onSelect(cur.item ?? null);
       }
       return;
@@ -352,12 +375,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
 
   const selShape = selection?.kind === "shape" ? shown.sketch.shapes.find((s) => s.id === selection.id) : undefined;
   const panning = !!liveViewport;
+  const bg = shown.sketch.background;
+  const bgBox = bg ? backgroundBounds(bg) : null;
 
   return (
     <div
       ref={root}
       tabIndex={-1}
-      className={`sketch-canvas tool-${p.tool}${panning ? " panning" : ""}`}
+      className={`sketch-canvas tool-${p.tool}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -371,9 +396,36 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           </pattern>
         </defs>
 
+        {bg && bgBox && (() => {
+          const tl = toScreen({ x: bgBox.minX, y: bgBox.minY }, vp);
+          const w = (bgBox.maxX - bgBox.minX) * vp.scale;
+          const h = (bgBox.maxY - bgBox.minY) * vp.scale;
+          const sel = selection?.kind === "background";
+          return (
+            <g className={`sk-plan${sel ? " sel" : ""}`}>
+              <rect x={tl.x} y={tl.y} width={w} height={h} className="sk-plan-sheet" />
+              {p.planUrl && <image href={p.planUrl} x={tl.x} y={tl.y} width={w} height={h} opacity={bg.opacity} preserveAspectRatio="none" onError={p.onPlanError} />}
+              {(sel || !bg.locked) && <rect x={tl.x} y={tl.y} width={w} height={h} className="sk-plan-frame" />}
+            </g>
+          );
+        })()}
+
         {shown.sketch.shapes.map((s) => (
           <ShapeView key={s.id} shape={s} v={vp} selected={s.id === selShape?.id} />
         ))}
+
+        {p.showCoverage &&
+          shown.objects.map((o) => {
+            const g = coverageGeometry(o);
+            if (!g) return null;
+            const cls = `sk-coverage ${coverageOf(o)!.kind}${selection?.kind === "object" && selection.id === o.id ? " sel" : ""}`;
+            const c = toScreen(g.center, vp);
+            if (g.shape === "circle") return <circle key={`cov-${o.id}`} cx={c.x} cy={c.y} r={g.radiusMm * vp.scale} className={cls} />;
+            const a = toScreen(g.from, vp);
+            const b = toScreen(g.to, vp);
+            const r = g.rangeMm * vp.scale;
+            return <path key={`cov-${o.id}`} d={`M${c.x},${c.y} L${a.x},${a.y} A${r},${r} 0 ${g.angleDeg > 180 ? 1 : 0} 1 ${b.x},${b.y} Z`} className={cls} />;
+          })}
         {shown.areas.map((a) => {
           const s = shown.sketch.shapes.find((x) => x.id === a.shapeId);
           if (!s) return null;
@@ -468,9 +520,27 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         {selShape && <SelectionHandles shape={selShape} v={vp} />}
         {selShape && <Measurements shape={selShape} v={vp} />}
         {draft && <DraftView draft={draft} v={vp} />}
+        {p.tool === "scale" && <ScalePick points={p.scalePoints ?? []} hover={hover ? toWorld(hover, vp) : null} v={vp} />}
         {p.tool === "place" && hover && <circle cx={hover.x} cy={hover.y} r={Math.max(6, objectRadiusPx(vp.scale))} className="sk-ghost" />}
       </svg>
     </div>
+  );
+}
+
+/** The two points picked to set the plan's scale, joined by a line (to the cursor while picking the second). */
+function ScalePick({ points, hover, v }: { points: Point[]; hover: Point | null; v: Viewport }) {
+  const pts = points.length === 1 && hover ? [points[0]!, hover] : points;
+  const s = pts.map((x) => toScreen(x, v));
+  return (
+    <g className="sk-scale">
+      {s.length === 2 && <line x1={s[0]!.x} y1={s[0]!.y} x2={s[1]!.x} y2={s[1]!.y} className={points.length === 2 ? "done" : ""} />}
+      {s.slice(0, points.length).map((x, i) => (
+        <g key={i}>
+          <circle cx={x.x} cy={x.y} r={5} />
+          <path d={`M${x.x - 10},${x.y} h20 M${x.x},${x.y - 10} v20`} />
+        </g>
+      ))}
+    </g>
   );
 }
 

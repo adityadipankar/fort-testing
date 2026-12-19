@@ -54,6 +54,8 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
       shapes: mergeById(base.sketch.shapes, local.sketch.shapes, remote.sketch.shapes),
       fixtures: mergeById(base.sketch.fixtures, local.sketch.fixtures, remote.sketch.fixtures),
       annotations: mergeById(base.sketch.annotations, local.sketch.annotations, remote.sketch.annotations),
+      // One plan per sketch: changed here wins, else theirs.
+      background: same(local.sketch.background, base.sketch.background) ? remote.sketch.background : local.sketch.background,
     },
     areas: mergeById(base.areas, local.areas, remote.areas),
     objects: mergeById(base.objects, local.objects, remote.objects),

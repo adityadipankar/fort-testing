@@ -178,10 +178,39 @@ export const Annotation = z.object({
 });
 export type Annotation = z.infer<typeof Annotation>;
 
+/**
+ * An imported floor plan (a PDF page or an image) under the sketch. The file
+ * sits in private storage under `key`; it is laid out in plan millimetres
+ * from `origin` (its top-left corner) at `mmPerPx`, which "Set scale" fixes.
+ */
+export const SketchBackground = z.object({
+  key: z.string().min(1).max(300),
+  /** The file it came from, e.g. "Level 4.pdf". */
+  name: z.string().max(200).default(""),
+  /** The PDF page it shows (1-based); absent for images. */
+  page: z.number().int().positive().optional(),
+  widthPx: z.number().positive(),
+  heightPx: z.number().positive(),
+  origin: Point,
+  mmPerPx: z.number().positive(),
+  /** True once someone set the scale from two points and a known distance. */
+  scaled: z.boolean().default(false),
+  opacity: z.number().min(0.1).max(1).default(0.6),
+  /** Locked: clicks and drags go through it to the plan. Unlocked: it can be dragged. */
+  locked: z.boolean().default(true),
+});
+export type SketchBackground = z.infer<typeof SketchBackground>;
+
 export const Sketch = z.object({
   shapes: z.array(Shape).default([]),
   fixtures: z.array(Fixture).default([]),
   annotations: z.array(Annotation).default([]),
+  /**
+   * null = removed on purpose. Absent = this client doesn't know about plans
+   * (an older Rigg Survey build): the server keeps the saved one (see
+   * keepNewerSketchFields).
+   */
+  background: SketchBackground.nullable().optional(),
 });
 export type Sketch = z.infer<typeof Sketch>;
 
@@ -250,6 +279,18 @@ export const DeviceObject = z.object({
   ports: z.array(Port).default([]),
   /** Pinned in place on the survey sketch: a drag on it pans instead of moving it. */
   locked: z.boolean().optional(),
+  /** Coverage drawn on the sketch for speakers and cameras (see coverage.ts); absent = defaults. */
+  coverage: z
+    .object({
+      /** Speaker dispersion or camera field of view, in degrees. */
+      angleDeg: z.number().min(1).max(360).optional(),
+      /** How far a camera sees or a wall speaker throws, in mm. */
+      rangeMm: z.number().positive().optional(),
+      /** Where it points: 0 = up the plan, clockwise. */
+      directionDeg: z.number().optional(),
+      hidden: z.boolean().optional(),
+    })
+    .optional(),
 });
 export type DeviceObject = z.infer<typeof DeviceObject>;
 

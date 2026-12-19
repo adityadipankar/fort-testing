@@ -4,6 +4,10 @@ import {
   addFixture,
   addShape,
   areaForShape,
+  backgroundBounds,
+  calibrateBackground,
+  removeBackground,
+  setBackground,
   boundsOf,
   defaultAreaName,
   deleteAnnotation,
@@ -27,6 +31,8 @@ import { api, newId } from "../api";
 import { linkProps, useLocation } from "../router";
 import { SurveyCanvas, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
 import { SurveyPanel } from "../survey/SurveyPanel";
+import { PlanSection, ScalePane } from "../survey/PlanControls";
+import { PLAN_ACCEPT, isPdf, pdfPageCount, planImage, rememberPlan, uploadPlan, usePlanUrl } from "../survey/floorPlan";
 import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
 import { shareProject } from "../ui/ShareDialog";
 import { KindTile } from "../ui/KindTile";
@@ -59,13 +65,12 @@ const OBJECTS: { context: TechContext; mark: TechMark; objectType: string; label
 ];
 
 function designBounds(d: RoomDesign) {
-  const pts: Point[] = d.sketch.shapes.flatMap((s) => {
-    const b = shapeBounds(s);
-    return [
-      { x: b.minX, y: b.minY },
-      { x: b.maxX, y: b.maxY },
-    ];
-  });
+  const boxes = d.sketch.shapes.map(shapeBounds);
+  if (d.sketch.background) boxes.push(backgroundBounds(d.sketch.background));
+  const pts: Point[] = boxes.flatMap((b) => [
+    { x: b.minX, y: b.minY },
+    { x: b.maxX, y: b.maxY },
+  ]);
   return boundsOf(pts);
 }
 
@@ -87,6 +92,14 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info" } | null>(null);
   const [focusEdge, setFocusEdge] = useState<{ shapeId: string; index: number; n: number } | null>(null);
   const [spacePan, setSpacePan] = useState(false);
+  const [showCoverage, setShowCoverage] = useState(true);
+  const [scalePoints, setScalePoints] = useState<Point[]>([]);
+  const [importing, setImporting] = useState(false);
+  const planInput = useRef<HTMLInputElement>(null);
+  const plan = usePlanUrl(roomId, design?.sketch.background?.key);
+  // The sketch as it is now, for work that finishes after an await (an upload).
+  const designNow = useRef(design);
+  designNow.current = design;
 
   // Fit the plan to the stage once both are known (leaving room for the toolbar).
   const fit = useCallback(() => {
@@ -120,6 +133,50 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   const chooseTool = (t: SurveyTool) => {
     setTool(t);
     if (t !== "place") setPlacing(null);
+    setScalePoints([]);
+  };
+
+  const startScale = () => {
+    chooseTool("scale");
+    select(null);
+  };
+
+  /** Import a PDF page or an image as the plan under the sketch, then go straight to setting its scale. */
+  const importPlan = async (file: File) => {
+    if (!design) return;
+    let page = 1;
+    setImporting(true);
+    try {
+      if (isPdf(file)) {
+        const pages = await pdfPageCount(file);
+        if (pages > 1) {
+          const answer = window.prompt(`This PDF has ${pages} pages. Which page is the floor plan?`, "1");
+          if (answer === null) return;
+          page = Math.min(pages, Math.max(1, parseInt(answer, 10) || 1));
+        }
+      }
+      const image = await planImage(file, page);
+      const key = await uploadPlan(roomId, image);
+      rememberPlan(key, image.blob);
+      const current = designNow.current ?? design;
+      let next = setBackground(current, { key, name: image.name, page: image.page, widthPx: image.widthPx, heightPx: image.heightPx });
+      const fresh = !current.sketch.background;
+      // A blank sketch gets a floor area over the whole plan, so devices can go straight onto it.
+      if (fresh && next.sketch.shapes.length === 0 && next.areas.length === 0) {
+        const b = backgroundBounds(next.sketch.background!);
+        const shapeId = newId("shp");
+        next = addShape(next, { id: shapeId, kind: "rectangle", points: [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.maxY }], closed: false, edgeLengthsMm: {} });
+        next = addAreaForShape(next, shapeId, "floor", defaultAreaName(next, "floor"), () => newId("ar")).design;
+      }
+      ed.apply(next);
+      if (size) setViewport(fitViewport(designBounds(next), size.w, size.h - 80, 60));
+      if (fresh || !next.sketch.background?.scaled) startScale();
+      else ed.flash("Plan replaced. It keeps the old plan's place and scale.");
+    } catch (e) {
+      ed.flash(e instanceof Error ? e.message : "Couldn't import that file.");
+    } finally {
+      setImporting(false);
+    }
   };
 
   const makeArea = useCallback(
@@ -145,6 +202,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   };
 
   const onPlace = (w: Point) => {
+    if (tool === "scale") return setScalePoints((pts) => (pts.length >= 2 ? [w] : [...pts, w]));
     if (!design || !placing) return;
     if (placing.kind === "object") {
       const r = placeObject(design, placing.objectType, w, () => newId("ob"));
@@ -198,7 +256,10 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       const s = liveSelection;
       if (!s) return;
       e.preventDefault();
-      if (s.kind === "object") ed.apply(deleteObject(design, s.id));
+      if (s.kind === "background") {
+        if (!window.confirm("Remove the floor plan? What you drew on it stays.")) return;
+        ed.apply(removeBackground(design));
+      } else if (s.kind === "object") ed.apply(deleteObject(design, s.id));
       else if (s.kind === "fixture") ed.apply(deleteFixture(design, s.id));
       else if (s.kind === "annotation") ed.apply(deleteAnnotation(design, s.id));
       else {
@@ -213,6 +274,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     if (e.key === " " && !e.repeat) return (e.preventDefault(), setSpacePan(true));
     const k = e.key.toLowerCase();
     if (k === "v") chooseTool("select");
+    else if (k === "c") setShowCoverage((x) => !x);
     else if (k === "h") chooseTool("hand");
     else if (e.shiftKey && e.key === "!") fit();
   };
@@ -239,7 +301,11 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   const submitted = room.surveyStatus === "submitted";
   const empty = design.sketch.shapes.length === 0 && tool !== "draw";
   const hint =
-    tool === "place" && placing
+    tool === "scale"
+      ? scalePoints.length < 2
+        ? `Click ${scalePoints.length ? "the second" : "the first"} of two points a known distance apart`
+        : "Type the real distance on the right"
+      : tool === "place" && placing
       ? `Click to place the ${placing.label}`
       : tool === "draw"
         ? drawTool === "polygon"
@@ -288,14 +354,34 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             pendingNote={pendingNote?.position ?? null}
             newId={() => newId("shp")}
             onSize={setSize}
+            planUrl={plan.url}
+            onPlanError={plan.refresh}
+            showCoverage={showCoverage}
+            scalePoints={scalePoints}
           />
-          {empty && (
+          <input
+            ref={planInput}
+            type="file"
+            accept={PLAN_ACCEPT}
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void importPlan(f);
+            }}
+          />
+          {empty && !design.sketch.background && (
             <div className="sketch-empty">
               <div className="sketch-empty-icon">
                 <Icon name="sketch" size="lg" />
               </div>
               <div className="text-h4">Start your sketch</div>
-              <div className="muted">Draw an area for a wall, floor or ceiling, then drop objects and markers onto it.</div>
+              <div className="muted">Draw an area for a wall, floor or ceiling, then drop objects and markers onto it. Or start from a floor plan.</div>
+              {!ed.viewOnly && (
+                <button className="btn sketch-empty-btn" disabled={importing} onClick={() => planInput.current?.click()}>
+                  <Icon name="plan" /> {importing ? "Importing…" : "Import floor plan"}
+                </button>
+              )}
             </div>
           )}
           {hint && (
@@ -321,6 +407,12 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             }}
             onPick={pick}
             onFit={fit}
+            hasPlan={!!design.sketch.background}
+            importing={importing}
+            showCoverage={showCoverage}
+            onImport={() => planInput.current?.click()}
+            onScale={startScale}
+            onCoverage={() => setShowCoverage((x) => !x)}
           />
         </div>
         <SurveyPanel
@@ -340,7 +432,30 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             setPendingNote(null);
             setSelection({ kind: "annotation", id: aid });
           }}
-          overview={<Overview editor={ed} design={design} />}
+          overview={
+            <>
+              <PlanSection design={design} apply={ed.apply} busy={importing} viewOnly={ed.viewOnly} onImport={() => planInput.current?.click()} onScale={startScale} />
+              <Overview editor={ed} design={design} />
+            </>
+          }
+          override={
+            tool === "scale" && design.sketch.background ? (
+              <ScalePane
+                key={scalePoints.length === 2 ? `${scalePoints[0]!.x},${scalePoints[1]!.x}` : "pick"}
+                design={design}
+                points={scalePoints}
+                onCancel={() => chooseTool("select")}
+                onApply={(mm, withSketch) => {
+                  const [a, b] = scalePoints as [Point, Point];
+                  const next = calibrateBackground(design, a, b, mm, withSketch);
+                  ed.apply(next);
+                  chooseTool("select");
+                  if (size) setViewport(fitViewport(designBounds(next), size.w, size.h - 80, 60));
+                  ed.flash("Scale set. Lengths on the plan are now real.");
+                }}
+              />
+            ) : undefined
+          }
         />
       </div>
       {ed.message && <div className="toast">{ed.message}</div>}
@@ -349,6 +464,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
 }
 
 function exists(d: RoomDesign, s: NonNullable<SurveySelection>): boolean {
+  if (s.kind === "background") return !!d.sketch.background;
   if (s.kind === "object") return d.objects.some((o) => o.id === s.id);
   if (s.kind === "shape") return d.sketch.shapes.some((x) => x.id === s.id);
   if (s.kind === "fixture") return d.sketch.fixtures.some((x) => x.id === s.id);
@@ -452,6 +568,12 @@ function SurveyToolbar({
   onDraw,
   onPick,
   onFit,
+  hasPlan,
+  importing,
+  showCoverage,
+  onImport,
+  onScale,
+  onCoverage,
 }: {
   tool: SurveyTool;
   drawTool: ShapeKind;
@@ -462,6 +584,12 @@ function SurveyToolbar({
   onDraw: (k: ShapeKind) => void;
   onPick: (p: Placing) => void;
   onFit: () => void;
+  hasPlan: boolean;
+  importing: boolean;
+  showCoverage: boolean;
+  onImport: () => void;
+  onScale: () => void;
+  onCoverage: () => void;
 }) {
   const placingType = placing?.kind === "object" ? placing.objectType : placing?.kind === "fixture" ? placing.fixture : placing?.kind === "annotation" ? placing.annotation : null;
   return (
@@ -502,6 +630,16 @@ function SurveyToolbar({
       </button>
       <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" onClick={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })}>
         <Icon name="info" size="lg" />
+      </button>
+      <span className="sep" />
+      <button className="icon-btn" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>
+        <Icon name="plan" size="lg" />
+      </button>
+      <button className={`icon-btn ${tool === "scale" ? "on" : ""}`} title="Scale" disabled={!hasPlan || ed.viewOnly} onClick={onScale}>
+        <Icon name="ruler" size="lg" />
+      </button>
+      <button className={`icon-btn ${showCoverage ? "on" : ""}`} title="Coverage (C)" onClick={onCoverage}>
+        <Icon name="coverage" size="lg" />
       </button>
       <span className="sep" />
       <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo} onClick={ed.undo}>

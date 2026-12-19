@@ -1,5 +1,5 @@
 import { pointInShape, shapeBounds, translatePoint } from "./geometry";
-import type { Annotation, Area, AreaKind, DeviceObject, Fixture, MediaRef, Point, RoomDesign, Shape } from "./model";
+import type { Annotation, Area, AreaKind, DeviceObject, Fixture, MediaRef, Point, RoomDesign, Shape, SketchBackground } from "./model";
 import { getObjectType } from "./objectTypes";
 import { nextName, nextRef } from "./ops";
 
@@ -241,4 +241,120 @@ export function redo(h: History): History {
   const [next, ...rest] = h.future;
   if (!next) return h;
   return { past: [...h.past, h.present], present: next, future: rest };
+}
+
+// ---------------------------------------------------------------------------
+// Imported floor plan (background)
+// ---------------------------------------------------------------------------
+
+/** Until someone sets the scale, a new plan is laid out this wide. */
+export const UNSCALED_PLAN_WIDTH_MM = 20000;
+
+/**
+ * Put an imported plan under the sketch (replacing any earlier one). It keeps
+ * the old plan's place and scale when there was one; otherwise it is laid out
+ * UNSCALED_PLAN_WIDTH_MM wide, centred on what is drawn (or at the origin).
+ */
+export function setBackground(
+  d: RoomDesign,
+  file: { key: string; name: string; page?: number; widthPx: number; heightPx: number },
+): RoomDesign {
+  const prev = d.sketch.background;
+  let origin: Point = { x: 0, y: 0 };
+  let mmPerPx = UNSCALED_PLAN_WIDTH_MM / file.widthPx;
+  if (prev) {
+    origin = prev.origin;
+    // Same real width as before, so a re-exported plan of the same drawing lines up.
+    mmPerPx = (prev.widthPx * prev.mmPerPx) / file.widthPx;
+  } else if (d.sketch.shapes.length) {
+    const xs = d.sketch.shapes.flatMap((s) => [shapeBounds(s).minX, shapeBounds(s).maxX]);
+    const ys = d.sketch.shapes.flatMap((s) => [shapeBounds(s).minY, shapeBounds(s).maxY]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    origin = { x: cx - (file.widthPx * mmPerPx) / 2, y: cy - (file.heightPx * mmPerPx) / 2 };
+  }
+  const background: SketchBackground = {
+    key: file.key,
+    name: file.name,
+    ...(file.page ? { page: file.page } : {}),
+    widthPx: file.widthPx,
+    heightPx: file.heightPx,
+    origin,
+    mmPerPx,
+    scaled: prev?.scaled ?? false,
+    opacity: prev?.opacity ?? 0.6,
+    locked: true,
+  };
+  return { ...d, sketch: { ...d.sketch, background } };
+}
+
+export function updateBackground(d: RoomDesign, patch: Partial<Omit<SketchBackground, "key">>): RoomDesign {
+  const bg = d.sketch.background;
+  if (!bg) return d;
+  return { ...d, sketch: { ...d.sketch, background: { ...bg, ...patch } } };
+}
+
+export function removeBackground(d: RoomDesign): RoomDesign {
+  if (!d.sketch.background) return d;
+  return { ...d, sketch: { ...d.sketch, background: null } };
+}
+
+/** The plan's corners in plan millimetres. */
+export function backgroundBounds(bg: SketchBackground): { minX: number; minY: number; maxX: number; maxY: number } {
+  return { minX: bg.origin.x, minY: bg.origin.y, maxX: bg.origin.x + bg.widthPx * bg.mmPerPx, maxY: bg.origin.y + bg.heightPx * bg.mmPerPx };
+}
+
+const scaleAbout = (p: Point, about: Point, k: number): Point => ({ x: about.x + (p.x - about.x) * k, y: about.y + (p.y - about.y) * k });
+
+/**
+ * Set the plan's scale: `a` and `b` (picked on the plan, in plan mm) are
+ * really `realMm` apart. The plan is resized about `a`, so that point stays
+ * put. With `withSketch`, what is drawn on the plan (outlines, objects, doors,
+ * windows, notes) is resized with it, so it stays on the same spots of the
+ * drawing; typed measurements are kept as they are.
+ */
+export function calibrateBackground(d: RoomDesign, a: Point, b: Point, realMm: number, withSketch: boolean): RoomDesign {
+  const bg = d.sketch.background;
+  const now = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!bg || now <= 0 || !(realMm > 0)) return d;
+  const k = realMm / now;
+  const background: SketchBackground = { ...bg, origin: scaleAbout(bg.origin, a, k), mmPerPx: bg.mmPerPx * k, scaled: true };
+  if (!withSketch) return { ...d, sketch: { ...d.sketch, background } };
+  const s = (p: Point) => scaleAbout(p, a, k);
+  return {
+    ...d,
+    sketch: {
+      ...d.sketch,
+      background,
+      shapes: d.sketch.shapes.map((x) => ({ ...x, points: x.points.map(s) })),
+      fixtures: d.sketch.fixtures.map((f) => ({ ...f, position: s(f.position) })),
+      annotations: d.sketch.annotations.map((n) => ({ ...n, position: s(n.position) })),
+    },
+    objects: d.objects.map((o) =>
+      (o.placement.kind === "area" || o.placement.kind === "room") && o.placement.position
+        ? { ...o, placement: { ...o.placement, position: s(o.placement.position) } }
+        : o,
+    ),
+  };
+}
+
+/** Whether anything is drawn that a new scale could move. */
+export function sketchHasContent(d: RoomDesign): boolean {
+  return d.sketch.shapes.length + d.sketch.fixtures.length + d.sketch.annotations.length > 0 || d.objects.some((o) => o.placement.kind === "area");
+}
+
+/**
+ * Older app builds drop fields they don't know when they save a sketch: the
+ * floor plan and object coverage. Put back what the saved copy has where the
+ * incoming one says nothing at all (a deliberate removal is an explicit null,
+ * or coverage set to something).
+ */
+export function keepNewerSketchFields(saved: RoomDesign, incoming: RoomDesign): RoomDesign {
+  let out = incoming;
+  if (incoming.sketch.background === undefined && saved.sketch.background)
+    out = { ...out, sketch: { ...out.sketch, background: saved.sketch.background } };
+  const kept = new Map(saved.objects.filter((o) => o.coverage).map((o) => [o.id, o.coverage!]));
+  if (kept.size && out.objects.some((o) => o.coverage === undefined && kept.has(o.id)))
+    out = { ...out, objects: out.objects.map((o) => (o.coverage === undefined && kept.has(o.id) ? { ...o, coverage: kept.get(o.id) } : o)) };
+  return out;
 }
