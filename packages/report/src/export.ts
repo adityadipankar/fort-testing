@@ -1,5 +1,5 @@
 import { isClosedShape, shapeBounds, shapeVertices, type Point, type ProductLookup, type RoomDesign } from "@signal/core";
-import { palette } from "@signal/tokens";
+import { palette, print } from "@signal/tokens";
 import { Dxf } from "./dxf";
 import { flowSvg } from "./flow";
 import { FONT_FACE, formatDate } from "./report";
@@ -111,13 +111,13 @@ export function drawingSheetHtml(input: DrawingSheetInput): string {
 html, body { margin: 0; padding: 0; background: ${P.paper}; }
 body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${P.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .page { width: ${W}mm; height: ${H}mm; position: relative; overflow: hidden; background: ${P.paper}; }
-.frame { position: absolute; left: 7mm; right: 7mm; top: 7mm; bottom: 7mm; border: .75pt solid ${P.ink}; }
+.frame { position: absolute; left: 7mm; right: 7mm; top: 7mm; bottom: 7mm; border: ${print.rule}pt solid ${P.ink}; }
 .fig { position: absolute; left: 5mm; right: 5mm; top: 5mm; bottom: 24mm; display: flex; align-items: center; justify-content: center; }
 .fig svg { width: 100%; height: 100%; }
-.tb { position: absolute; left: 0; right: 0; bottom: 0; height: 19mm; border-top: .75pt solid ${P.ink}; display: grid; grid-template-columns: 1.3fr 1fr 1.6fr .8fr .8fr .6fr; }
-.tb div { padding: 2.4mm 3mm; border-left: .75pt solid ${P.ink}; font-size: 7pt; text-transform: uppercase; letter-spacing: .02em; overflow: hidden; }
+.tb { position: absolute; left: 0; right: 0; bottom: 0; height: 19mm; border-top: ${print.rule}pt solid ${P.ink}; display: grid; grid-template-columns: 1.3fr 1fr 1.6fr .8fr .8fr .6fr; }
+.tb div { padding: ${print.space[4]}mm ${print.space[5]}mm; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; overflow: hidden; }
 .tb div:first-child { border-left: none; }
-.tb span { display: block; margin-top: 2mm; font-size: 9pt; text-transform: none; letter-spacing: 0; color: ${P.ink}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb span { display: block; margin-top: ${print.space[3]}mm; font-size: ${print.type.emphasis}pt; text-transform: none; letter-spacing: 0; color: ${P.ink}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb div { color: ${P.grey}; }
 `;
   const title = [input.room, input.name].filter(Boolean).join(" ");

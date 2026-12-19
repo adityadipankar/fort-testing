@@ -11,7 +11,10 @@ import { esc } from "./svg";
  * web editor, drawn in the report's ink-on-paper look so it prints crisply.
  */
 
-const { ink: INK, grey: GREY, sand: SAND, paper: PAPER } = palette.print;
+const INK = palette.print.ink;
+const GREY = palette.print.grey;
+const SAND = palette.print.sand;
+const PAPER = palette.print.paper;
 const SANS = `'Report Sans', 'Merriweather Sans', Arial, sans-serif`;
 const MONO = fontFamily.mono.replace(/"/g, "'");
 

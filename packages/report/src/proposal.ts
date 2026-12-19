@@ -1,4 +1,5 @@
 import { formatMoney, generateBom, productLabel, type Money, type ProductLookup, type RoomDesign } from "@signal/core";
+import { fontWeight, palette, print } from "@signal/tokens";
 import { flowSvg } from "./flow";
 import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
 import { esc, sketchSvg } from "./svg";
@@ -50,65 +51,65 @@ export const PROPOSAL_PAGE = {
 const css = (W: number, H: number, portrait: boolean) => `
 @page { size: ${W}mm ${H}mm; margin: 0; }
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: #f9f7f5; }
-body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: #061c29; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.page { width: ${W}mm; height: ${H}mm; position: relative; overflow: hidden; background: #f9f7f5; page-break-after: always; break-after: page; }
+html, body { margin: 0; padding: 0; background: ${palette.print.paper}; }
+body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${palette.print.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: ${W}mm; height: ${H}mm; position: relative; overflow: hidden; background: ${palette.print.paper}; page-break-after: always; break-after: page; }
 .page:last-child { page-break-after: auto; break-after: auto; }
-.hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: ${portrait ? "1fr 1fr auto" : `calc(50% - 7mm) 1fr auto`}; font-size: 7.5pt; letter-spacing: .02em; z-index: 2; }
+.hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: ${portrait ? "1fr 1fr auto" : `calc(50% - 7mm) 1fr auto`}; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; z-index: 2; }
 .hd .mid { text-transform: uppercase; }
-p { font-size: 8.5pt; line-height: 1.4; color: #5b6670; margin: 0; }
-.big { font-size: ${portrait ? 30 : 34}pt; line-height: 1; font-weight: 400; text-transform: uppercase; letter-spacing: -.005em; margin: 0; }
-.big span { display: block; color: #5b6670; }
-.big .sub { font-size: ${portrait ? 16 : 14}pt; line-height: 1.2; margin-top: 2mm; }
-.rule { border-top: .75pt solid #061c29; }
+p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; color: ${palette.print.grey}; margin: 0; }
+.big { font-size: ${portrait ? print.type["display-sm"] : print.type.display}pt; line-height: 1; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.display}; margin: 0; }
+.big span { display: block; color: ${palette.print.grey}; }
+.big .sub { font-size: ${portrait ? print.type["subtitle-lg"] : print.type.subtitle}pt; line-height: ${print.line["snug"]}; margin-top: ${print.space[3]}mm; }
+.rule { border-top: ${print.rule}pt solid ${palette.print.ink}; }
 .abs { position: absolute; }
 .fig { position: absolute; display: flex; align-items: center; justify-content: center; }
 .fig svg { width: 100%; height: 100%; }
-.panel { background: #ece5db; }
+.panel { background: ${palette.print.sand}; }
 
 /* Cover */
-.cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: 7.5pt; line-height: 1.3; }
+.cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; }
 .cover-sub .gap { height: 3mm; }
 .cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; }
-.cover-title .code { font-size: 14pt; letter-spacing: .04em; margin-bottom: 2mm; text-transform: uppercase; }
-.cover-title h1 { font-size: ${portrait ? 48 : 60}pt; line-height: .95; font-weight: 400; text-transform: uppercase; margin: 0; letter-spacing: -.01em; }
-.cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 6mm; margin-top: 7mm; }
-.cover-meta div { font-size: 7.5pt; padding-top: 1.6mm; border-top: .75pt solid #061c29; }
-.cover-meta span { display: block; color: #5b6670; margin-top: 1mm; }
+.cover-title .code { font-size: ${print.type["subtitle"]}pt; letter-spacing: ${print.tracking.code}; margin-bottom: ${print.space[3]}mm; text-transform: uppercase; }
+.cover-title h1 { font-size: ${portrait ? print.type["cover-sm"] : print.type.cover}pt; line-height: ${print.line["cover"]}; font-weight: ${fontWeight.regular}; text-transform: uppercase; margin: 0; letter-spacing: ${print.tracking.cover}; }
+.cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: ${print.space[8]}mm; margin-top: ${print.space[9]}mm; }
+.cover-meta div { font-size: ${print.type["caption"]}pt; padding-top: ${print.space[2]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.cover-meta span { display: block; color: ${palette.print.grey}; margin-top: ${print.space[1]}mm; }
 
 /* Contents */
-.toc div { display: flex; justify-content: space-between; font-size: 7.5pt; padding: 1.6mm 0 3mm; border-top: .75pt solid #061c29; }
+.toc div { display: flex; justify-content: space-between; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[5]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
 
 /* Key-value fields */
-.fields { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; }
-.fields div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.6mm 0 2.4mm; border-top: .75pt solid #061c29; }
-.fields div span:last-child { color: #5b6670; text-align: right; }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 9pt; }
-.stats b { font-weight: 400; font-size: 20pt; display: block; margin-bottom: 1mm; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[8]}mm; }
+.fields div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[4]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.fields div span:last-child { color: ${palette.print.grey}; text-align: right; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: ${print.type["emphasis"]}pt; }
+.stats b { font-weight: ${fontWeight.regular}; font-size: ${print.type["title"]}pt; display: block; margin-bottom: ${print.space[1]}mm; }
 
 /* Drawing pages */
-.side h3 { font-size: 8.5pt; font-weight: 500; margin: 6mm 0 3mm; text-transform: uppercase; }
-.side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: 8.5pt; color: #5b6670; line-height: 1.35; }
-.legend { display: grid; grid-template-columns: 14mm 1fr; font-size: 7.5pt; color: #5b6670; line-height: 1.45; }
-.legend .ref { color: #061c29; }
-.legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: 2mm; }
+.side h3 { font-size: ${print.type["body"]}pt; font-weight: ${fontWeight.medium}; margin: ${print.space[8]}mm 0 ${print.space[5]}mm; text-transform: uppercase; }
+.side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: ${print.type["body"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; }
+.legend { display: grid; grid-template-columns: 14mm 1fr; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["loose"]}; }
+.legend .ref { color: ${palette.print.ink}; }
+.legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: ${print.space[3]}mm; }
 
 /* Tables */
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-th { text-align: left; font-size: 7.5pt; font-weight: 500; padding: 0 2mm 2.5mm 0; border-bottom: .75pt solid #061c29; }
-td { font-size: 7.5pt; color: #5b6670; line-height: 1.38; padding: 3mm 2mm 3.4mm 0; vertical-align: top; border-bottom: .75pt solid #061c29; overflow-wrap: anywhere; }
+th { text-align: left; font-size: ${print.type["caption"]}pt; font-weight: ${fontWeight.medium}; padding: 0 ${print.space[3]}mm ${print.space[4]}mm 0; border-bottom: ${print.rule}pt solid ${palette.print.ink}; }
+td { font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; padding: ${print.space[5]}mm ${print.space[3]}mm ${print.space[5]}mm 0; vertical-align: top; border-bottom: ${print.rule}pt solid ${palette.print.ink}; overflow-wrap: anywhere; }
 tr:last-child td { border-bottom: none; }
-td.ink { color: #061c29; }
+td.ink { color: ${palette.print.ink}; }
 .num { text-align: right; }
-tr.total td { border-top: .75pt solid #061c29; border-bottom: none; color: #061c29; font-size: 9pt; padding-top: 3mm; }
-.gaps { margin-top: 3mm; }
+tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bottom: none; color: ${palette.print.ink}; font-size: ${print.type["emphasis"]}pt; padding-top: ${print.space[5]}mm; }
+.gaps { margin-top: ${print.space[5]}mm; }
 
 /* Acceptance */
-.who { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8mm; }
-.who .lbl { font-size: 7.5pt; text-transform: uppercase; }
-.who .name { font-size: 14pt; margin: 2mm 0 14mm; }
-.who .lines { display: grid; grid-template-columns: 1fr 1fr; column-gap: 4mm; font-size: 7.5pt; color: #5b6670; }
-.who .lines span { border-top: .75pt solid #061c29; padding-top: 1.5mm; }
+.who { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[10]}mm; }
+.who .lbl { font-size: ${print.type["caption"]}pt; text-transform: uppercase; }
+.who .name { font-size: ${print.type["subtitle"]}pt; margin: ${print.space[3]}mm 0 ${print.space[13]}mm; }
+.who .lines { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; }
+.who .lines span { border-top: ${print.rule}pt solid ${palette.print.ink}; padding-top: ${print.space[2]}mm; }
 `;
 
 interface Page {
@@ -248,14 +249,14 @@ export function proposalHtml(input: ProposalInput): string {
          <div class="abs" style="left:7mm;right:7mm;top:44mm"><p>${esc(summaryText)}</p></div>
          <div class="abs fields" style="left:7mm;right:7mm;top:74mm">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v || "—")}</span></div>`).join("")}</div>
          <div class="abs" style="left:7mm;right:7mm;top:104mm">${statsBlock}</div>
-         <div class="abs" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:3mm"><span class="big" style="font-size:12pt">Indicative total</span><span class="big" style="font-size:20pt">${esc(
+         <div class="abs" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:${print.space[5]}mm"><span class="big" style="font-size:${print.type["lead"]}pt">Indicative total</span><span class="big" style="font-size:${print.type["title"]}pt">${esc(
            moneyList(grand, locale),
          )}</span></div></div>`
       : `<div class="abs" style="left:7mm;width:${W / 2 - 14}mm;top:${ovTop}mm"><h2 class="big">Summary</h2></div>
          <div class="abs" style="left:50%;right:7mm;top:${ovTop}mm"><p>${esc(summaryText)}</p>
-           <div class="fields" style="margin-top:8mm">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v || "—")}</span></div>`).join("")}</div></div>
+           <div class="fields" style="margin-top:${print.space[10]}mm">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v || "—")}</span></div>`).join("")}</div></div>
          <div class="abs" style="left:7mm;right:7mm;top:120mm">${statsBlock}</div>
-         <div class="abs" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:3mm"><span class="big" style="font-size:12pt">Indicative total</span><span class="big" style="font-size:20pt">${esc(
+         <div class="abs" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:${print.space[5]}mm"><span class="big" style="font-size:${print.type["lead"]}pt">Indicative total</span><span class="big" style="font-size:${print.type["title"]}pt">${esc(
            moneyList(grand, locale),
          )}</span></div></div>`,
   });
@@ -288,14 +289,14 @@ export function proposalHtml(input: ProposalInput): string {
           ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">${esc(room.name)}<span>Sketch</span></h2></div>
              <div class="fig" style="left:7mm;right:7mm;top:44mm;height:150mm">${plan}</div>
              <div class="abs side" style="left:7mm;right:7mm;top:200mm"><div class="rule"></div>
-               <div style="display:grid;grid-template-columns:1fr 2fr;column-gap:8mm"><div><h3>${esc(roomTitle)}</h3>${kv}<div style="margin-top:5mm">${note}</div></div>
+               <div style="display:grid;grid-template-columns:1fr 2fr;column-gap:${print.space[10]}mm"><div><h3>${esc(roomTitle)}</h3>${kv}<div style="margin-top:${print.space[7]}mm">${note}</div></div>
                <div><h3>Legend</h3><div class="legend two">${legend || `<span></span><span>No objects</span>`}</div></div></div></div>`
-          : `<div class="abs side" style="left:7mm;width:72mm;top:16mm"><h2 class="big" style="font-size:20pt;line-height:1.12">${esc(room.name)}<span>Sketch</span></h2>
-               <div class="rule" style="margin-top:8mm"></div><h3>${esc(roomTitle)}</h3>${kv}
-               <div class="rule" style="margin-top:5mm"></div><h3>Legend</h3><div class="legend">${legend || `<span></span><span>No objects</span>`}</div></div>
-             <div class="abs" style="left:86mm;top:16mm;bottom:0;border-left:.75pt solid #061c29"></div>
+          : `<div class="abs side" style="left:7mm;width:72mm;top:16mm"><h2 class="big" style="font-size:${print.type["title"]}pt;line-height:${print.line["title"]}">${esc(room.name)}<span>Sketch</span></h2>
+               <div class="rule" style="margin-top:${print.space[10]}mm"></div><h3>${esc(roomTitle)}</h3>${kv}
+               <div class="rule" style="margin-top:${print.space[7]}mm"></div><h3>Legend</h3><div class="legend">${legend || `<span></span><span>No objects</span>`}</div></div>
+             <div class="abs" style="left:86mm;top:16mm;bottom:0;border-left:${print.rule}pt solid ${palette.print.ink}"></div>
              <div class="fig" style="left:92mm;right:7mm;top:16mm;height:150mm">${plan}</div>
-             <div class="abs" style="left:92mm;right:7mm;top:172mm"><div class="rule"></div><div style="padding-top:4mm">${note}</div></div>`,
+             <div class="abs" style="left:92mm;right:7mm;top:172mm"><div class="rule"></div><div style="padding-top:${print.space[6]}mm">${note}</div></div>`,
       });
     }
 
@@ -312,14 +313,14 @@ export function proposalHtml(input: ProposalInput): string {
           html: portrait
             ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">${esc(title)}<span>${esc(f.name)}</span></h2></div>
                <div class="fig" style="left:7mm;right:7mm;top:48mm;bottom:40mm">${flowSvg(d, lookup, { aspect: (W - 14) / (H - 88) })}</div>
-               <div class="abs side" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:8mm"><div><h3>Flowmap</h3>${meta}</div><div><h3>Racks</h3><p>${esc(
+               <div class="abs side" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:${print.space[10]}mm"><div><h3>Flowmap</h3>${meta}</div><div><h3>Racks</h3><p>${esc(
                  racks,
                )}</p></div></div></div>`
-            : `<div class="abs side" style="left:7mm;width:72mm;top:16mm"><h2 class="big" style="font-size:20pt;line-height:1.12">${esc(title)}<span>${esc(f.name)}</span></h2>
-                 <div class="rule" style="margin-top:8mm"></div><h3>Flowmap</h3>${meta}
-                 <div class="rule" style="margin-top:5mm"></div><h3>Racks</h3><p>${esc(racks)}</p>
-                 <div class="rule" style="margin-top:5mm"></div><h3>Reading the drawing</h3><p>Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.</p></div>
-               <div class="abs" style="left:86mm;top:16mm;bottom:0;border-left:.75pt solid #061c29"></div>
+            : `<div class="abs side" style="left:7mm;width:72mm;top:16mm"><h2 class="big" style="font-size:${print.type["title"]}pt;line-height:${print.line["title"]}">${esc(title)}<span>${esc(f.name)}</span></h2>
+                 <div class="rule" style="margin-top:${print.space[10]}mm"></div><h3>Flowmap</h3>${meta}
+                 <div class="rule" style="margin-top:${print.space[7]}mm"></div><h3>Racks</h3><p>${esc(racks)}</p>
+                 <div class="rule" style="margin-top:${print.space[7]}mm"></div><h3>Reading the drawing</h3><p>Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.</p></div>
+               <div class="abs" style="left:86mm;top:16mm;bottom:0;border-left:${print.rule}pt solid ${palette.print.ink}"></div>
                <div class="fig" style="left:92mm;right:7mm;top:16mm;bottom:8mm">${flowSvg(d, lookup, { aspect: (W - 99) / (H - 24) })}</div>`,
         });
       }
@@ -383,7 +384,7 @@ export function proposalHtml(input: ProposalInput): string {
         f.bom.lines.length
       }</td><td class="num ink">${f.bom.grandTotal ? esc(formatMoney(f.bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`,
     empty: "No flowmaps in this proposal.",
-    after: `<table><tbody><tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table><div style="margin-top:12mm">${accept}</div>`,
+    after: `<table><tbody><tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table><div style="margin-top:${print.space[12]}mm">${accept}</div>`,
     afterH: 58,
   });
 

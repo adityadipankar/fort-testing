@@ -1,5 +1,5 @@
 import { signalName, type CableRow } from "@signal/core";
-import { palette } from "@signal/tokens";
+import { fontWeight, palette, print } from "@signal/tokens";
 import { REPORT_FONT_WOFF2 } from "./font";
 import { esc } from "./svg";
 
@@ -123,7 +123,7 @@ export function labelSheetHtml(input: LabelSheetInput): string {
   const scale = Math.min(1.3, s.label.h / 25.4, s.label.w / 63.5 + 0.25);
   const pt = (n: number) => `${(n * scale).toFixed(2)}pt`;
   const css = `
-@font-face { font-family: "Report Sans"; src: url(data:font/woff2;base64,${REPORT_FONT_WOFF2}) format("woff2"); font-weight: 300 800; font-style: normal; }
+@font-face { font-family: "Report Sans"; src: url(data:font/woff2;base64,${REPORT_FONT_WOFF2}) format("woff2"); font-weight: ${fontWeight.light} ${fontWeight.heavy}; font-style: normal; }
 @page { size: ${s.page.w}mm ${s.page.h}mm; margin: 0; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { background: ${palette.label.paper}; color: ${palette.label.ink}; font-family: "Report Sans", "Helvetica Neue", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -131,10 +131,10 @@ html, body { background: ${palette.label.paper}; color: ${palette.label.ink}; fo
 .page:last-child { page-break-after: auto; break-after: auto; }
 .slot { position: absolute; width: ${s.label.w}mm; height: ${s.label.h}mm; padding: ${Math.min(2.5, s.label.h * 0.1).toFixed(2)}mm ${Math.min(3, s.label.w * 0.06).toFixed(2)}mm; overflow: hidden; }
 .label { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: ${pt(1.5)}; }
-.id { font-weight: 800; font-size: ${pt(16)}; line-height: 1; letter-spacing: 0.02em; }
-.route { font-weight: 600; font-size: ${pt(7.5)}; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.arrow { font-weight: 400; }
-.meta { font-size: ${pt(6)}; line-height: 1.2; color: ${palette.label.meta}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.id { font-weight: ${fontWeight.heavy}; font-size: ${pt(print.type["subtitle-lg"])}; line-height: 1; letter-spacing: ${print.tracking.caps}; }
+.route { font-weight: ${fontWeight.semibold}; font-size: ${pt(print.type["caption"])}; line-height: ${print.line["snug"]}; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.arrow { font-weight: ${fontWeight.regular}; }
+.meta { font-size: ${pt(print.type["micro"])}; line-height: ${print.line["snug"]}; color: ${palette.label.meta}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 `;
   const empty = `<section class="page"><div class="slot" style="left:${s.margin.left}mm;top:${s.margin.top}mm"><div class="label"><div class="route">No cables on this flowmap yet.</div></div></div></section>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>Cable labels</title><style>${css}</style></head><body>${pages.join("") || empty}</body></html>`;

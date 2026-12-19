@@ -21,8 +21,8 @@ export const palette = {
   info: { 50: "#f4f7fb", 100: "#e7f0f9", 150: "#d8e7f6", 200: "#c9def3", 250: "#b2d0ee", 300: "#9bc2e9", 350: "#85b2e1", 400: "#6ea3d8", 450: "#4f92d7", 500: "#2980d6", 550: "#2175ca", 600: "#186bbf", 650: "#1361af", 700: "#0d57a0", 750: "#0c4e8f", 800: "#0a457f", 850: "#0a3c6e", 900: "#09335d", 950: "#061f37" },
   /** Cable labels printed on label printers (code only): pure black on white, grey for secondary text. */
   label: { paper: "#ffffff", ink: "#000000", meta: "#333333" },
-  /** Exported drawings and PDFs (code only): navy ink on warm off-white paper, like an architect's sheet. */
-  print: { paper: "#f9f7f5", ink: "#061c29", grey: "#5b6670", sand: "#ece5db", hatch: "#d8cdbf" },
+  /** PDF reports and proposals (code only): navy ink on warm paper, grey secondary text, sand panels. */
+  print: { white: "#ffffff", paper: "#f9f7f5", sand: "#ece5db", hatch: "#d8cdbf", grey: "#5b6670", ink: "#061c29" },
   /** The Rigg logo's white cable lines. Its square is primary green (see logo-tile). Code only. */
   logo: { white: "#ffffff" },
   violet: { 50: "#f7f4fb", 100: "#eee7f9", 150: "#e5d8f6", 200: "#dac9f3", 250: "#cbb2ee", 300: "#bb9be9", 350: "#ab85e1", 400: "#9a6ed8", 450: "#884fd7", 500: "#7129d6", 550: "#6721ca", 600: "#5d18bf", 650: "#5413af", 700: "#4a0da0", 750: "#430c8f", 800: "#3b0a7f", 850: "#340a6e", 900: "#2c095d", 950: "#1b0637" },
@@ -348,7 +348,7 @@ export const fontFamily = {
   mono: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace',
 } as const;
 
-export const fontWeight = { regular: 400, medium: 500, semibold: 600, bold: 700 } as const;
+export const fontWeight = { light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800 } as const;
 export type FontWeightToken = keyof typeof fontWeight;
 
 /** Figma text styles: size and line height in px. Weight is chosen separately. */
@@ -402,6 +402,23 @@ export const mobileTextStyle = {
   display: { size: 30, lineHeight: 36 },
 } as const;
 export type MobileTextStyleToken = keyof typeof mobileTextStyle;
+
+/**
+ * Print ramps for the PDF report, proposal and cable labels (code only). The
+ * PDFs follow their own concept-deck look (packages/report), so they get their
+ * own scale in print units: type in pt, spacing in mm, unitless line heights.
+ */
+export const print = {
+  type: { micro: 6, caption: 7.5, body: 8.5, emphasis: 9, lead: 12, subtitle: 14, "subtitle-lg": 16, title: 20, "display-sm": 30, display: 34, "display-lg": 40, "cover-sm": 48, cover: 60, "cover-lg": 64 },
+  line: { cover: 0.95, solid: 1, title: 1.12, snug: 1.2, normal: 1.3, body: 1.38, loose: 1.45 },
+  tracking: { display: "-0.005em", cover: "-0.01em", caps: "0.02em", code: "0.04em" },
+  /** Spacing in mm. */
+  space: { 1: 1, 2: 1.5, 3: 2, 4: 2.5, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, 10: 8, 11: 10, 12: 12, 13: 14 },
+  /** Hairline rules in pt. */
+  rule: 0.75,
+  /** Darkens the top and bottom of the cover photo so the white type reads. */
+  "cover-shade": "linear-gradient(180deg, rgba(6,28,41,.25) 0%, rgba(6,28,41,0) 30%, rgba(6,28,41,0) 55%, rgba(6,28,41,.45) 100%)",
+} as const;
 
 /** Mobile letter spacing in pt (code only): tight titles, wide uppercase eyebrows. */
 export const mobileTracking = { tighter: -0.4, tight: -0.3, wide: 0.5, wider: 0.8 } as const;
