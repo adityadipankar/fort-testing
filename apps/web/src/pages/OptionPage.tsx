@@ -40,6 +40,7 @@ import {
   type RoomDesign,
   commentThreads,
   moveCommentPin,
+  type Issue,
 } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
@@ -51,6 +52,7 @@ import { ProductPicker } from "../editor/ProductPicker";
 import { productTitle } from "../editor/ProductFields";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
+import { ChecksButton, ChecksPanel, canvasChecks, issueKey } from "../editor/ChecksPanel";
 import { CablesView } from "./CablesView";
 import { shareProject } from "../ui/ShareDialog";
 import { clientApproval } from "../ui/ApprovalDialog";
@@ -121,6 +123,16 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const toggleSite = () => {
     if (view !== "map") return (setSiteOpen(true), navigate(`/options/${optionId}`));
     setSiteOpen((o) => !o);
+  };
+  // The Checks panel (left side, in place of Layers): rule-based problems, lit up on the map.
+  const [checksOpen, setChecksOpen] = useState(false);
+  const [checkHover, setCheckHover] = useState<Issue | null>(null);
+  const [checkPicked, setCheckPicked] = useState<string | null>(null);
+  const toggleChecks = () => {
+    if (view !== "map") return (setChecksOpen(true), navigate(`/options/${optionId}`));
+    setChecksOpen((o) => !o);
+    setCheckHover(null);
+    setCheckPicked(null);
   };
   // Feeds Recent on the dashboard.
   useEffect(() => void api.opened("option", optionId).catch(() => {}), [optionId]);
@@ -532,14 +544,49 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     }
   }
 
+  /** From the Checks panel: select what an issue is about and bring it into view. */
+  function showIssue(i: Issue) {
+    if (!design) return;
+    const id = i.refs.find((r) => design.objects.some((o) => o.id === r) || design.racks.some((x) => x.id === r)) ?? i.refs[0];
+    if (!id) return;
+    const cable = design.connections.find((c) => c.id === id);
+    if (cable) {
+      setSelection({ kind: "connection", id });
+      requestAnimationFrame(() => controls.current?.reveal(cable.from.objectId));
+    } else if (design.objects.some((o) => o.id === id)) select({ kind: "object", id });
+    else if (design.racks.some((r) => r.id === id)) select({ kind: "rack", id });
+  }
+
   const summary = <MapSummary editor={ed} design={design} />;
 
   return (
     <div className="shell">
-      <TopBar editor={ed} view={view} followId={followed?.id ?? null} onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))} siteOpen={siteOpen && view === "map"} siteOutdated={siteOutdated} onSite={toggleSite} />
+      <TopBar
+        editor={ed}
+        view={view}
+        followId={followed?.id ?? null}
+        onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
+        siteOpen={siteOpen && view === "map"}
+        siteOutdated={siteOutdated}
+        onSite={toggleSite}
+        checksOpen={checksOpen && view === "map"}
+        onChecks={toggleChecks}
+      />
       {view === "map" ? (
-        <div className={`workspace${panels.layers ? "" : " no-left"}${siteOpen ? " with-site" : panels.props ? "" : " no-right"}`}>
-          {panels.layers && (
+        <div className={`workspace${panels.layers || checksOpen ? "" : " no-left"}${siteOpen ? " with-site" : panels.props ? "" : " no-right"}`}>
+          {checksOpen ? (
+            <ChecksPanel
+              issues={ed.issues}
+              design={design}
+              picked={checkPicked}
+              onHover={setCheckHover}
+              onClose={() => (setChecksOpen(false), setCheckHover(null), setCheckPicked(null))}
+              onPick={(i) => {
+                setCheckPicked(issueKey(i));
+                showIssue(i);
+              }}
+            />
+          ) : panels.layers && (
             <LayersPanel
               design={design}
               lookup={lookup}
@@ -575,7 +622,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               selection={liveSelection}
               readOnly={readOnly}
               picking={popup?.kind === "port" ? popup.from : null}
-              issueIds={new Set(ed.issues.flatMap((i) => i.refs))}
+              checks={canvasChecks(ed.issues, checksOpen, checkHover ?? (checkPicked ? (ed.issues.find((i) => issueKey(i) === checkPicked) ?? null) : null))}
               zoomRef={controls}
               select={select}
               portClick={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
@@ -641,6 +688,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               selection={liveSelection}
               readOnly={readOnly}
               issues={ed.issues}
+              openChecks={() => (setChecksOpen(true), setCheckHover(null), setCheckPicked(null))}
               apply={apply}
               select={select}
               openProductPicker={(objectId, at) => setPopup({ kind: "product", objectId, at })}
@@ -813,6 +861,8 @@ function TopBar({
   siteOpen,
   siteOutdated,
   onSite,
+  checksOpen,
+  onChecks,
 }: {
   editor: Editor;
   view: EditorView;
@@ -821,6 +871,8 @@ function TopBar({
   siteOpen: boolean;
   siteOutdated: boolean;
   onSite: () => void;
+  checksOpen: boolean;
+  onChecks: () => void;
 }) {
   const option = ed.option!;
   const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
@@ -865,6 +917,7 @@ function TopBar({
         <Icon name="sketch" /> Site
         {siteOutdated && <span className="site-dot" aria-label="Survey updated" />}
       </button>
+      <ChecksButton issues={ed.issues} open={checksOpen} onClick={onChecks} />
       <div className="grow" />
       <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
       <LiveBadge status={ed.liveStatus} />

@@ -139,3 +139,25 @@ export function lintRnStyles(file: string, source: string): string[] {
   }
   return out;
 }
+
+// ------------------------------------------------------ print (PDF) CSS
+
+/**
+ * Lints the CSS that packages/report writes into template strings. Type,
+ * line height, tracking, weight and spacing must interpolate a token
+ * (`${print.type.body}pt`, `${print.space[5]}mm`); only 0 and a line height
+ * of 1 may be literal. Page geometry (positions, widths, the grid) isn't
+ * checked: the PDFs lay out on a fixed A4 grid.
+ */
+export function lintPrintCss(file: string, source: string): string[] {
+  const out: string[] = [];
+  const re = /(?<![\w-])(font-size|line-height|letter-spacing|font-weight|padding(?:-[a-z]+)?|margin(?:-[a-z]+)?|gap|row-gap|column-gap)\s*:\s*((?:\$\{[^}]*\}|[^;"}{$])+)/g;
+  for (const m of source.matchAll(re)) {
+    const line = lineOf(source, m.index!);
+    if (exempt(source, line)) continue;
+    const rest = m[2]!.replace(/\$\{[^}]*\}(mm|pt|px)?/g, "").trim();
+    if (m[1] === "line-height" && rest === "1") continue;
+    if (/\d/.test(rest.replace(/(^|\s)0(?=\s|$)/g, ""))) out.push(`${rel(file)}:${line} ${m[1]}: ${m[2]!.trim()} (not from the print ramp)`);
+  }
+  return out;
+}

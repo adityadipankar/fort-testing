@@ -1,8 +1,20 @@
-import type { Port, RoomDesign, SignalType } from "./model";
+import type { DeviceObject, Port, ProductCategory, RoomDesign, SignalType } from "./model";
 import { getObjectType } from "./objectTypes";
 import { designLookup, rackUsage, type ProductLookup } from "./ops";
 
 export type IssueSeverity = "error" | "warning";
+
+/** What part of the design a check is about; the Checks panel groups by it. */
+export type IssueGroup = "wiring" | "power" | "cables" | "products" | "racks" | "data";
+
+export const ISSUE_GROUPS: { key: IssueGroup; label: string }[] = [
+  { key: "wiring", label: "Connections" },
+  { key: "power", label: "Power" },
+  { key: "cables", label: "Cables" },
+  { key: "products", label: "Products" },
+  { key: "racks", label: "Racks" },
+  { key: "data", label: "Design data" },
+];
 
 export interface Issue {
   severity: IssueSeverity;
@@ -10,7 +22,42 @@ export interface Issue {
   message: string;
   /** Ids of the objects, connections, racks or areas the issue is about. */
   refs: string[];
+  group: IssueGroup;
+  /** Ports the issue is about, as "objectId/portId", so the map can mark the exact port. */
+  ports?: string[];
 }
+
+const GROUP_OF: Record<string, IssueGroup> = {
+  direction: "wiring",
+  self_connection: "wiring",
+  signal_mismatch: "wiring",
+  port_reused: "wiring",
+  missing_port: "wiring",
+  unconnected: "wiring",
+  no_input: "wiring",
+  no_output: "wiring",
+  unpowered: "power",
+  no_cable: "cables",
+  cable_mismatch: "cables",
+  no_length: "cables",
+  no_product: "products",
+  category_mismatch: "products",
+  unknown_product: "products",
+  rack_overlap: "racks",
+  rack_overflow: "racks",
+  rack_bay: "racks",
+};
+
+/** Signals that only run alongside a device's main signal path (control, power), not instead of it. */
+const AUX_SIGNALS: SignalType[] = ["power", "control", "rs232", "ir", "cec"];
+/** Network ports carry media both ways (Dante, NDI, IP video) whatever their direction says. */
+const NETWORK_SIGNALS: SignalType[] = ["ethernet", "poe", "dante", "ndi"];
+/** Devices that are pointless without a signal coming in. */
+const SINKS: ProductCategory[] = ["display", "projector", "speaker"];
+/** Devices that are pointless without their signal going somewhere. */
+const SOURCES: ProductCategory[] = ["camera", "microphone"];
+
+const portKey = (objectId: string, portId: string) => `${objectId}/${portId}`;
 
 /** Signals that can share a cable/port family. */
 const SIGNAL_FAMILIES: SignalType[][] = [["ethernet", "poe", "dante", "ndi"]];
@@ -35,8 +82,8 @@ function findDuplicates(values: string[]): string[] {
 export function validateDesign(design: RoomDesign, fallback: ProductLookup): Issue[] {
   const lookup = designLookup(design, fallback);
   const issues: Issue[] = [];
-  const add = (severity: IssueSeverity, code: string, message: string, refs: string[]) =>
-    issues.push({ severity, code, message, refs });
+  const add = (severity: IssueSeverity, code: string, message: string, refs: string[], ports?: string[]) =>
+    issues.push({ severity, code, message, refs, group: GROUP_OF[code] ?? "data", ...(ports?.length ? { ports } : {}) });
 
   const allIds = [
     ...design.areas.map((a) => a.id),
@@ -97,44 +144,127 @@ export function validateDesign(design: RoomDesign, fallback: ProductLookup): Iss
   const usedPorts = new Map<string, string[]>();
   const resolvePort = (objectId: string, portId: string): Port | undefined =>
     objects.get(objectId)?.ports.find((p) => p.id === portId);
+  const portName = (objectId: string, portId: string) => `${objects.get(objectId)?.ref ?? objectId} ${resolvePort(objectId, portId)?.name ?? portId}`;
 
   for (const c of design.connections) {
     const from = resolvePort(c.from.objectId, c.from.portId);
     const to = resolvePort(c.to.objectId, c.to.portId);
     if (!from || !to) {
-      add("error", "missing_port", `Connection ${c.id} points at a port that does not exist`, [c.id]);
+      add("error", "missing_port", `A cable points at a port that no longer exists`, [c.id]);
       continue;
     }
-    for (const key of [`${c.from.objectId}/${c.from.portId}`, `${c.to.objectId}/${c.to.portId}`])
-      usedPorts.set(key, [...(usedPorts.get(key) ?? []), c.id]);
+    const fromKey = portKey(c.from.objectId, c.from.portId);
+    const toKey = portKey(c.to.objectId, c.to.portId);
+    for (const key of [fromKey, toKey]) usedPorts.set(key, [...(usedPorts.get(key) ?? []), c.id]);
 
     const label = `${objects.get(c.from.objectId)?.ref} ${from.name} → ${objects.get(c.to.objectId)?.ref} ${to.name}`;
-    if (c.from.objectId === c.to.objectId && c.from.portId === c.to.portId)
-      add("error", "self_connection", `${label} connects a port to itself`, [c.id]);
-    if (from.direction === "in")
-      add("error", "direction", `${label} starts at an input port`, [c.id]);
-    if (to.direction === "out")
-      add("error", "direction", `${label} ends at an output port`, [c.id]);
+    const tag = c.cable.tag ? `${c.cable.tag} (${label})` : label;
+    if (fromKey === toKey) add("error", "self_connection", `${tag} connects a port to itself`, [c.id], [fromKey]);
+    if (from.direction === "in") add("error", "direction", `${tag} starts at an input port`, [c.id], [fromKey]);
+    if (to.direction === "out") add("error", "direction", `${tag} ends at an output port`, [c.id], [toKey]);
     if (!signalsCompatible(from.signal, to.signal))
-      add("warning", "signal_mismatch", `${label} joins ${from.signal} to ${to.signal}`, [c.id]);
+      add("error", "signal_mismatch", `${tag} joins ${signalLabel(from.signal)} to ${signalLabel(to.signal)}`, [c.id], [fromKey, toKey]);
 
     if (!c.cable.productId) {
-      add("warning", "no_cable", `${label} has no cable selected`, [c.id]);
+      add("warning", "no_cable", `${tag} has no cable type`, [c.id]);
     } else {
       const cable = lookup(c.cable.productId);
       if (!cable) {
-        add("error", "unknown_product", `${label} uses a cable whose details are missing`, [c.id]);
+        add("error", "unknown_product", `${tag} uses a cable whose details are missing`, [c.id]);
       } else {
         if (cable.cableSignal && !signalsCompatible(cable.cableSignal, from.signal))
-          add("warning", "cable_mismatch", `${label} uses a ${cable.cableSignal} cable for ${from.signal}`, [c.id]);
+          add("warning", "cable_mismatch", `${tag} uses a ${signalLabel(cable.cableSignal)} cable for ${signalLabel(from.signal)}`, [c.id]);
         if (cable.priceUnit === "meter" && !c.cable.lengthM)
-          add("warning", "no_length", `${label} needs a cable length for the BOM`, [c.id]);
+          add("warning", "no_length", `${tag} needs a cable length for the BOM`, [c.id]);
       }
     }
   }
 
-  for (const [key, ids] of usedPorts)
-    if (ids.length > 1) add("error", "port_reused", `Port ${key} has ${ids.length} cables`, ids);
+  for (const [key, ids] of usedPorts) {
+    if (ids.length < 2) continue;
+    const [objectId, portId] = key.split("/") as [string, string];
+    add("error", "port_reused", `${portName(objectId, portId)} has ${ids.length} cables on one port`, [objectId, ...ids], [key]);
+  }
+
+  // Completeness of each device's connections: nothing connected, no signal in or out, no power.
+  const peers = new Map<string, Port[]>(); // port key → the ports at the other end of its cables
+  for (const c of design.connections) {
+    const a = resolvePort(c.from.objectId, c.from.portId);
+    const b = resolvePort(c.to.objectId, c.to.portId);
+    if (!a || !b) continue;
+    const ka = portKey(c.from.objectId, c.from.portId);
+    const kb = portKey(c.to.objectId, c.to.portId);
+    peers.set(ka, [...(peers.get(ka) ?? []), b]);
+    peers.set(kb, [...(peers.get(kb) ?? []), a]);
+  }
+  const linked = (o: DeviceObject, p: Port) => peers.has(portKey(o.id, p.id));
+  for (const o of design.objects) {
+    if (o.ports.length === 0) continue;
+    const signalPorts = o.ports.filter((p) => p.signal !== "power");
+    // Outlets, PDUs and sequencers hand power out: they are the source, not something to feed.
+    const distributesPower = o.ports.some((p) => p.signal === "power" && p.direction === "out");
+    const any = o.ports.some((p) => linked(o, p));
+    if (!any) {
+      if (signalPorts.length > 0 && !distributesPower)
+        add("warning", "unconnected", `${o.ref} ${o.name} has nothing connected yet`, [o.id]);
+      continue;
+    }
+
+    const category = objectCategory(o, lookup);
+    const main = (dir: "in" | "out") => o.ports.filter((p) => !AUX_SIGNALS.includes(p.signal) && (p.direction === dir || p.direction === "bidirectional" || NETWORK_SIGNALS.includes(p.signal)));
+    if (category && SINKS.includes(category)) {
+      const inputs = main("in");
+      if (inputs.length > 0 && !inputs.some((p) => linked(o, p)))
+        add("warning", "no_input", `${o.ref} ${o.name} has no signal coming in`, [o.id], inputs.map((p) => portKey(o.id, p.id)));
+    }
+    if (category && SOURCES.includes(category)) {
+      const outputs = main("out");
+      if (outputs.length > 0 && !outputs.some((p) => linked(o, p)))
+        add("warning", "no_output", `${o.ref} ${o.name} isn't sending its signal anywhere`, [o.id], outputs.map((p) => portKey(o.id, p.id)));
+    }
+
+    if (distributesPower) continue;
+    const mains = o.ports.filter((p) => p.signal === "power" && p.direction !== "out");
+    const poe = o.ports.filter((p) => p.signal === "poe" && p.direction !== "out");
+    const poeOnly = mains.length === 0 && poe.some((p) => p.direction === "in");
+    if (mains.length === 0 && !poeOnly) continue; // can't tell how it's powered
+    const fedByMains = mains.some((p) => linked(o, p));
+    const fedByPoe = poe.some((p) => (peers.get(portKey(o.id, p.id)) ?? []).some((q) => q.signal === "poe" && q.direction !== "in"));
+    if (!fedByMains && !fedByPoe) {
+      const why = poeOnly ? "its PoE port isn't fed by a PoE switch or injector" : "its power input isn't connected";
+      add("warning", "unpowered", `${o.ref} ${o.name} has no power: ${why}`, [o.id], (poeOnly ? poe : mains).map((p) => portKey(o.id, p.id)));
+    }
+  }
 
   return issues;
+}
+
+/** The product category an object is, from its product or else an object type with only one category. */
+function objectCategory(o: DeviceObject, lookup: ProductLookup): ProductCategory | undefined {
+  const product = o.productId ? lookup(o.productId) : undefined;
+  if (product) return product.category;
+  const cats = getObjectType(o.objectType)?.categories ?? [];
+  return cats.length === 1 ? cats[0] : undefined;
+}
+
+const SIGNAL_LABELS: Partial<Record<SignalType, string>> = {
+  hdmi: "HDMI",
+  hdbaset: "HDBaseT",
+  displayport: "DisplayPort",
+  sdi: "SDI",
+  usb: "USB",
+  ethernet: "Ethernet",
+  poe: "PoE",
+  dante: "Dante",
+  ndi: "NDI",
+  analog_audio: "analog audio",
+  speaker: "speaker level",
+  cec: "CEC",
+  rs232: "RS-232",
+  ir: "IR",
+};
+
+/** A signal type as people write it, e.g. "HDMI", "analog audio". */
+export function signalLabel(s: SignalType): string {
+  return SIGNAL_LABELS[s] ?? s;
 }

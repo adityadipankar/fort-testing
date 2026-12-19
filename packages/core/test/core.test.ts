@@ -47,7 +47,7 @@ describe("validateDesign", () => {
   it("only reports incomplete work on the sample", () => {
     const issues = validateDesign(sampleDesign(), lookup);
     expect(issues.filter((i) => i.severity === "error")).toEqual([]);
-    expect(issues.map((i) => i.code).sort()).toEqual(["no_cable", "no_product"]);
+    expect(issues.map((i) => i.code).sort()).toEqual(["no_cable", "no_product", "unconnected", "unconnected"]);
   });
 
   it("flags direction, reuse, signal and missing references", () => {
@@ -180,13 +180,71 @@ describe("survey and options", () => {
     expect(validateDesign(s, lookup).filter((i) => i.severity === "error")).toEqual([]);
   });
 
-  it("derives an option as an independent copy of the survey", async () => {
-    const { deriveOptionDesign, surveyOnly } = await import("../src");
+  it("starts a flowmap from the survey: devices with default ports, grouped by area, plus an empty rack", async () => {
+    const { deriveOptionDesign, surveyOnly, defaultItemType, ITEM_TYPES, generateBom, productLookup } = await import("../src");
     const survey = surveyOnly(sampleDesign());
-    const option = deriveOptionDesign(survey);
-    expect(option).toEqual(survey);
+    let n = 0;
+    const option = deriveOptionDesign(survey, (p) => `${p}_${++n}`);
+
+    // Everything the survey holds is kept, by id, in the same areas.
+    expect(option.sketch).toEqual(survey.sketch);
+    expect(option.areas).toEqual(survey.areas);
+    expect(option.objects.map((o) => [o.id, o.ref, o.placement])).toEqual(survey.objects.map((o) => [o.id, o.ref, o.placement]));
+
+    // Each object with a known kind is now a device of its default item type, with that type's ports.
+    for (const o of option.objects) {
+      const type = defaultItemType(o);
+      if (!type) continue;
+      expect(o.productId).toBe(type.id);
+      expect(option.products[type.id]).toEqual(type);
+      expect(o.ports.map((p) => [p.name, p.signal, p.direction])).toEqual(type.ports.map((p) => [p.name, p.signal, p.direction]));
+      expect(new Set(o.ports.map((p) => p.id)).size).toBe(o.ports.length);
+    }
+    expect(option.objects.filter((o) => o.ports.length > 0).length).toBeGreaterThan(0);
+
+    // An empty rack to connect back to; nothing is connected yet.
+    expect(option.racks).toHaveLength(1);
+    expect(option.racks[0]).toMatchObject({ ref: "RK-01", sizeU: 24, productId: "type_rack_24u_floor" });
+    expect(option.objects.some((o) => o.placement.kind === "rack")).toBe(false);
+    expect(option.connections).toEqual([]);
+    expect(validateDesign(option, lookup).filter((i) => i.severity === "error")).toEqual([]);
+    expect(generateBom(option, productLookup(ITEM_TYPES)).lines.length).toBeGreaterThan(0);
+
+    // An independent copy: editing the flowmap leaves the survey alone.
     option.objects[0]!.name = "Changed";
     expect(survey.objects[0]!.name).not.toBe("Changed");
+  });
+
+  it("names generic survey markers by what the surveyor called them, and keeps ports and racks already there", async () => {
+    const { deriveOptionDesign, defaultItemType, RoomDesign } = await import("../src");
+    expect(defaultItemType({ objectType: "wall_object", name: "Projector 2" })?.id).toBe("type_projector_5k");
+    expect(defaultItemType({ objectType: "ceiling_object", name: "video bar" })?.id).toBe("type_video_bar");
+    expect(defaultItemType({ objectType: "floor_object", name: "Lectern" })?.id).toBe("type_lectern");
+    expect(defaultItemType({ objectType: "wall_object", name: "Speaker 3" })).toBeUndefined(); // several kinds fit: engineering picks
+    expect(defaultItemType({ objectType: "wall_object", name: "Wall object 1" })).toBeUndefined();
+    expect(defaultItemType({ objectType: "power_clock", name: "Clock outlet 1" })).toBeUndefined();
+
+    const survey = RoomDesign.parse({
+      areas: [{ id: "a1", name: "Wall 1", kind: "wall" }],
+      objects: [
+        { id: "o1", ref: "WO-01", name: "Wall object 1", objectType: "wall_object", placement: { kind: "area", areaId: "a1" } },
+        { id: "o2", ref: "FP-01", name: "Display", objectType: "flat_panel_display", placement: { kind: "area", areaId: "a1" },
+          ports: [{ id: "p1", name: "HDMI", signal: "hdmi", direction: "in" }] },
+        { id: "o3", ref: "FP-02", name: "Display 2", objectType: "flat_panel_display", placement: { kind: "area", areaId: "a1" } },
+        { id: "o4", ref: "FP-03", name: "Display 3", objectType: "flat_panel_display", placement: { kind: "area", areaId: "a1" } },
+      ],
+      racks: [{ id: "r1", ref: "RK-01", name: "Existing", sizeU: 12 }],
+    });
+    const option = deriveOptionDesign(survey);
+    const [o1, o2, o3, o4] = option.objects;
+    expect(o1!.ports).toEqual([]);
+    expect(o1!.productId).toBeUndefined();
+    expect(o2!.ports).toEqual(survey.objects[1]!.ports);
+    // Same kind, one shared product; port ids are their own.
+    expect(o3!.productId).toBe("type_display_65");
+    expect(o4!.productId).toBe("type_display_65");
+    expect(Object.keys(option.products)).toEqual(["type_display_65"]);
+    expect(option.racks).toEqual(survey.racks);
   });
 
   it("enforces workflow transitions", async () => {

@@ -10,7 +10,8 @@ import { printHtml } from "../ui/ProposalDialog";
 import { GroupRows, STATUS_LABEL } from "./OptionPage";
 
 const noop = () => {};
-const none = new Set<string>();
+/** The client sees the design, not the team's checks. */
+const noChecks = { level: new Map(), ports: null, focus: null };
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -105,7 +106,7 @@ function ReviewMap({ review }: { review: ApprovalReview }) {
         selection={null}
         readOnly
         picking={null}
-        issueIds={none}
+        checks={noChecks}
         zoomRef={zoomRef}
         onZoomChange={noop}
         tool="hand"
