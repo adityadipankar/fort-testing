@@ -76,6 +76,8 @@ export interface Insights {
     users: number;
     verified: number;
     onboarded: number;
+    /** Answered at least one of the sign-up questions (onboarded also counts those who skipped). */
+    answered: number;
     teams: number;
     payingTeams: number;
     paidSeats: number;
@@ -294,6 +296,7 @@ export async function platformInsights(db: Db, opts: InsightsOptions): Promise<I
       users: people.length,
       verified: people.filter((u) => u.verifiedAt).length,
       onboarded: people.filter((u) => u.onboardedAt).length,
+      answered: people.filter((u) => u.onboarding && Object.values(u.onboarding).some(Boolean)).length,
       teams: teamList.length,
       payingTeams: paying.length,
       paidSeats: paying.reduce((s, t) => s + t.seats, 0),

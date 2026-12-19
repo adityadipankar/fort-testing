@@ -331,7 +331,7 @@ export function AdminPage() {
                 steps={[
                   { label: "Signed up", n: p.signups },
                   { label: "Confirmed their email", n: p.signupsVerified },
-                  { label: "Finished onboarding", n: p.signupsOnboarded },
+                  { label: "Got past the sign-up questions", n: p.signupsOnboarded },
                   { label: "On a paid team", n: data.signups.filter((u) => u.team && u.team.plan !== "free").length },
                 ]}
               />
@@ -385,7 +385,7 @@ export function AdminPage() {
                   <div className="faint text-caption">active in the last 30 days</div>
                 </div>
                 <div>
-                  <div className="admin-legend-value">{pct(t.onboarded, t.users)}</div>
+                  <div className="admin-legend-value">{pct(t.answered, t.users)}</div>
                   <div className="faint text-caption">answered the sign-up questions</div>
                 </div>
               </div>

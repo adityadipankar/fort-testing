@@ -81,6 +81,7 @@ describe("admin dashboard", () => {
     expect(r.subscriptions).toHaveLength(1);
     expect(r.subscriptions[0]).toMatchObject({ teamName: "Ana AV", mrr: 87, owner: { email: "ana@integrator.com" }, members: 1 });
     expect(r.totals.activeUsers7).toBe(2);
+    expect(r.totals.answered).toBe(0);
   });
 
   it("includes internal accounts when asked, and buckets the year by week", async () => {

@@ -484,6 +484,7 @@ export interface Insights {
     users: number;
     verified: number;
     onboarded: number;
+    answered: number;
     teams: number;
     payingTeams: number;
     paidSeats: number;
