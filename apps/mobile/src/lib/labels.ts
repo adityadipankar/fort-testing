@@ -20,9 +20,8 @@ export function ago(iso: string): string {
 }
 
 /**
- * What "synced" means, in words a surveyor understands: whether their work is
- * backed up to RiggStudio (where the team sees it) or still only on this
- * phone. `pill` is the short form for the sync pill; `title` and `detail` are
+ * What "synced" means, in a few words: whether the surveyor's work is backed
+ * up to RiggStudio or still only on this phone. `pill` is the short form for the sync pill; `title` and `detail` are
  * the Account card's. `action` is true when "Sync now" is worth offering.
  */
 export function describeSync(s: { state: "idle" | "syncing" | "offline" | "error"; pending: number; lastSyncedAt: string | null }): {
@@ -33,21 +32,16 @@ export function describeSync(s: { state: "idle" | "syncing" | "offline" | "error
 } {
   const n = s.pending;
   const changes = `${n} change${n === 1 ? "" : "s"}`;
-  const when = s.lastSyncedAt ? ` · Backed up ${ago(s.lastSyncedAt)}` : "";
+  const when = s.lastSyncedAt ? ago(s.lastSyncedAt) : "";
   if (s.state === "syncing")
-    return { pill: n ? `Backing up ${n}…` : "Backing up…", title: n ? `Backing up ${changes}…` : "Checking for changes…", detail: "Uploading to RiggStudio now", action: false };
+    return { pill: n ? `Backing up ${n}…` : "Backing up…", title: "Backing up…", detail: n ? changes : "", action: false };
   if (s.state === "error")
-    return {
-      pill: "Backup failed",
-      title: n ? `Couldn't back up ${changes}` : "Couldn't reach RiggStudio",
-      detail: n ? "They're safe on this phone. Tap to try again." : `Your work is safe on this phone. Tap to try again.${when}`,
-      action: true,
-    };
+    return { pill: "Backup failed", title: n ? `Couldn't back up ${changes}` : "Couldn't back up", detail: "Tap to try again", action: true };
   if (s.state === "offline")
     return n
-      ? { pill: `Offline · ${n} on this phone`, title: `${changes} on this phone only`, detail: "They'll upload when you're back online", action: true }
-      : { pill: "Offline", title: "You're offline", detail: `New changes will upload when you're back online${when}`, action: true };
-  if (n) return { pill: `${n} not backed up`, title: `${changes} on this phone only`, detail: "They'll upload in a moment, or tap to back up now", action: true };
-  if (!s.lastSyncedAt) return { pill: "Not backed up yet", title: "Nothing backed up yet", detail: "Your sketches upload to RiggStudio as you work", action: true };
-  return { pill: "Backed up", title: "Everything's backed up", detail: `Your sketches are saved to RiggStudio, so your team can see them${when}`, action: false };
+      ? { pill: `Offline · ${n} on this phone`, title: `${changes} not backed up`, detail: "Uploads when you're online", action: true }
+      : { pill: "Offline", title: "Offline", detail: when ? `Backed up ${when}` : "", action: true };
+  if (n) return { pill: `${n} not backed up`, title: `${changes} not backed up`, detail: "Uploads in a moment", action: true };
+  if (!s.lastSyncedAt) return { pill: "Not backed up yet", title: "Not backed up yet", detail: "", action: true };
+  return { pill: "Backed up", title: "Backed up", detail: when, action: false };
 }

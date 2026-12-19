@@ -66,12 +66,12 @@ export default function AccountScreen() {
         disabled={!syncStatus.action || syncStatus.syncing}
         onPress={() => void store.sync()}
         accessibilityRole={syncStatus.action ? "button" : undefined}
-        accessibilityLabel={`${syncStatus.title}. ${syncStatus.detail}`}
+        accessibilityLabel={[syncStatus.title, syncStatus.detail].filter(Boolean).join(". ")}
       >
         <View style={[st.dot, { backgroundColor: syncStatus.tone }]} />
         <View style={{ flex: 1 }}>
           <Text style={st.accountName}>{syncStatus.title}</Text>
-          <Text style={[st.muted, { marginTop: space[1] }]}>{syncStatus.detail}</Text>
+          {syncStatus.detail ? <Text style={[st.muted, { marginTop: space[1] }]}>{syncStatus.detail}</Text> : null}
         </View>
         {/* Only when there is something to back up; pull to refresh still syncs. */}
         {(syncStatus.action || syncStatus.syncing) && (
