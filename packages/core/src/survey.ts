@@ -397,3 +397,19 @@ export function keepNewerSketchFields(saved: RoomDesign, incoming: RoomDesign): 
     out = { ...out, objects: out.objects.map((o) => (o.coverage === undefined && kept.has(o.id) ? { ...o, coverage: kept.get(o.id) } : o)) };
   return out;
 }
+
+/** A project's initials for sketch names: the first letter of each word, "Frankfurt HQ Refit" → "FHR". */
+export function projectInitials(name: string): string {
+  const letters = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => w[0]!.toUpperCase());
+  return letters.slice(0, 4).join("") || "P";
+}
+
+/** The next free default sketch name in a project: "FHR Sketch 01", "FHR Sketch 02", … */
+export function nextSketchName(projectName: string, taken: string[]): string {
+  const initials = projectInitials(projectName);
+  const used = new Set(taken.map((n) => n.toLowerCase()));
+  for (let n = taken.length + 1; ; n++) {
+    const name = `${initials} Sketch ${String(n).padStart(2, "0")}`;
+    if (!used.has(name.toLowerCase())) return name;
+  }
+}

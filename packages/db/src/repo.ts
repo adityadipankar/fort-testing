@@ -8,6 +8,7 @@ import {
   emptyDesign,
   generateBom,
   keepNewerSketchFields,
+  nextSketchName,
   resolvePricing,
   type Pricing,
   type Money,
@@ -230,21 +231,8 @@ export async function createRoom(
   return row!;
 }
 
-/** A project's initials for sketch names: the first letter of each word, "Frankfurt HQ Refit" → "FHR". */
-export function projectInitials(name: string): string {
-  const letters = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => w[0]!.toUpperCase());
-  return letters.slice(0, 4).join("") || "P";
-}
-
-/** The next free default sketch name in a project: "FHR Sketch 01", "FHR Sketch 02", … */
-export function nextSketchName(projectName: string, taken: string[]): string {
-  const initials = projectInitials(projectName);
-  const used = new Set(taken.map((n) => n.toLowerCase()));
-  for (let n = taken.length + 1; ; n++) {
-    const name = `${initials} Sketch ${String(n).padStart(2, "0")}`;
-    if (!used.has(name.toLowerCase())) return name;
-  }
-}
+// Sketch names come from core, so the phone can show the name a new sketch will get.
+export { nextSketchName, projectInitials } from "@signal/core";
 
 export async function getRoom(db: Db, id: string): Promise<RoomRow> {
   const [row] = await db.select().from(rooms).where(eq(rooms.id, id));
