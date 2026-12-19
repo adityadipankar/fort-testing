@@ -4,6 +4,7 @@ import { api } from "../api";
 import { navigate } from "../router";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { shareProject } from "./ShareDialog";
+import { generateProposal } from "./ProposalDialog";
 import { toast } from "./Toast";
 
 /** What a card's right-click menu acts on. */
@@ -59,6 +60,7 @@ export function useCardMenu(onChanged: () => void): { open: (e: MouseEvent | { c
       { label: "Copy Link", onSelect: () => void copyLink(t.path) },
       { label: "Share…", onSelect: () => shareProject({ projectId: t.projectId, item: t.kind === "project" ? undefined : `This ${NOUN[t.kind]}`, path: t.path }) },
     ];
+    if (t.kind === "project") items.push({ label: "Generate Proposal…", onSelect: () => generateProposal(t.projectId) });
     if (t.canEdit === false) {
       if (t.inRecent) items.push("separator", { label: "Remove from Recent", onSelect: () => api.removeRecent(t.kind, t.id).then(onChanged, fail("remove it from Recent")) });
       return items;
