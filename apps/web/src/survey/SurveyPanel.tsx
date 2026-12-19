@@ -15,6 +15,8 @@ import {
   isDefaultName,
   rotateFixture,
   rotateObject,
+  rotateShape,
+  ROTATION_STEP_DEG,
   setObjectRotation,
   snapRotation,
   formatRotation,
@@ -317,8 +319,19 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
           )}
         </div>
         <Measurements shape={shape} design={design} apply={apply} focusEdge={p.focusEdge} />
-        <div className="section">
-          <button className="btn danger ghost" onClick={() => (apply(deleteShape(design, shape.id)), p.select(null))}>
+        <div className="section col gap-sm">
+          <div className="row gap-sm">
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, -ROTATION_STEP_DEG))} title="Turn anticlockwise">
+            <Icon name="rotate" /> −{ROTATION_STEP_DEG}°
+          </button>
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, ROTATION_STEP_DEG))} title="Turn clockwise">
+            <Icon name="rotate" /> +{ROTATION_STEP_DEG}°
+          </button>
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, 90))}>
+            <Icon name="rotate" /> 90°
+          </button>
+        </div>
+        <button className="btn danger ghost" onClick={() => (apply(deleteShape(design, shape.id)), p.select(null))}>
             <Icon name="trash" /> Delete
           </button>
         </div>
@@ -359,7 +372,18 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
           </button>
         ))}
       </div>
-      <div className="section">
+      <div className="section col gap-sm">
+        <div className="row gap-sm">
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, -ROTATION_STEP_DEG))} title="Turn anticlockwise">
+            <Icon name="rotate" /> −{ROTATION_STEP_DEG}°
+          </button>
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, ROTATION_STEP_DEG))} title="Turn clockwise">
+            <Icon name="rotate" /> +{ROTATION_STEP_DEG}°
+          </button>
+          <button className="btn" onClick={() => apply(rotateShape(design, shape.id, 90))}>
+            <Icon name="rotate" /> 90°
+          </button>
+        </div>
         <button
           className="btn danger ghost"
           onClick={() => {

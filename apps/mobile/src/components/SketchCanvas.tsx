@@ -2,7 +2,7 @@ import { angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, dis
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
-import { fitAreaCorner, formatRotation, moveFixture, moveObject, moveShape, setObjectRotation, snapRotation } from "../lib/surveyOps";
+import { fitAreaCorner, formatRotation, formatTurn, moveFixture, moveObject, moveShape, rotateShape, setObjectRotation, shapePivot, snapRotation } from "../lib/surveyOps";
 import { colors, mono, opacity, space } from "../theme";
 
 export type Selection = { kind: "object" | "shape" | "fixture" | "annotation"; id: string } | null;
@@ -55,11 +55,29 @@ interface Gesture {
   pinchStartMid?: Point;
   item?: Selection;
   vertex?: { shapeId: string; index: number };
+  /** Turning an area: the plan as it was and the point it turns about. */
+  turn?: { from: RoomDesign; pivot: Point; reach: number };
+}
+
+/** An area's rotate handle sits straight below its middle, under its bottom edge, clear of its menu above. */
+const SHAPE_HANDLE_DEG = 180;
+function shapeHandle(shape: Shape, view: Viewport): { pivot: Point; reach: number } {
+  const pivot = toScreen(shapePivot(shape), view);
+  const bottom = toScreen({ x: 0, y: shapeBounds(shape).maxY }, view).y;
+  return { pivot, reach: Math.max(bottom - pivot.y, 0) + ROTATE_HANDLE_GAP * 2 };
+}
+
+/** A point `reach` from `c` at `deg` clockwise from up. */
+function polar(c: Point, reach: number, deg: number): Point {
+  const a = (deg * Math.PI) / 180;
+  return { x: c.x + reach * Math.sin(a), y: c.y - reach * Math.cos(a) };
 }
 
 /** The rotate handle sits this far out from the selection ring, on the side the object faces. */
 const ROTATE_HANDLE_GAP = 22;
-const ROTATE_HANDLE_R = 9;
+const ROTATE_HANDLE_R = 14;
+/** How much room above a selection its rotate handle takes, for menus placed over it. */
+export const ROTATE_HANDLE_CLEARANCE = ROTATE_HANDLE_GAP + ROTATE_HANDLE_R * 2 + space[3];
 /** The object shadow: many very faint layers spreading out to space[4], so its edge fades softly. */
 const SHADOW_LAYERS = [space[1], space[2], space[2] + space[1], space[3], space[3] + space[1], space[4]] as const;
 const SHADOW_OPACITY = opacity.faint / 30;
@@ -116,7 +134,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [liveViewport, setLiveViewport] = useState<Viewport | null>(null);
   /** The object being turned by its handle, and the angle it is at, for the readout and the axis. */
-  const [rotating, setRotating] = useState<{ id: string; deg: number } | null>(null);
+  /** Alignment guides for a corner being dragged. */
+  const [guides, setGuides] = useState<SnapGuide[]>([]);
+  const [rotating, setRotating] = useState<{ id: string; deg: number; pivot?: Point; reach?: number } | null>(null);
 
   const shown = live ?? design;
   const vp = liveViewport ?? v;
@@ -187,6 +207,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
   /** The selected, unlocked object whose rotate handle is under a screen point. */
   const rotateHandleHit = (pt: Point): string | undefined => {
     const sel = latest.current.selection;
+    if (sel?.kind === "shape") {
+      const shape = state.current.shown.sketch.shapes.find((x) => x.id === sel.id);
+      if (!shape) return;
+      const h = shapeHandle(shape, state.current.vp);
+      return distance(polar(h.pivot, h.reach, SHAPE_HANDLE_DEG), pt) <= HIT ? shape.id : undefined;
+    }
     if (sel?.kind !== "object") return;
     const o = state.current.shown.objects.find((x) => x.id === sel.id);
     const at = o && !o.locked && objectPosition(o);
@@ -243,7 +269,15 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const props = latest.current;
           const base: Gesture = { mode: "none", start: pt, last: pt, moved: false, startViewport: state.current.vp };
           const turning = props.tool === "select" ? rotateHandleHit(pt) : undefined;
-          if (turning) {
+          if (turning && props.selection?.kind === "shape") {
+            const shape = state.current.shown.sketch.shapes.find((x) => x.id === turning)!;
+            const h = shapeHandle(shape, state.current.vp);
+            base.mode = "rotate";
+            base.item = { kind: "shape", id: turning };
+            base.turn = { from: props.design, pivot: shapePivot(shape), reach: h.reach };
+            setRotating({ id: turning, deg: 0, pivot: shapePivot(shape), reach: h.reach });
+            props.onBusy?.(true);
+          } else if (turning) {
             base.mode = "rotate";
             base.item = { kind: "object", id: turning };
             const o = state.current.shown.objects.find((x) => x.id === turning);
@@ -338,6 +372,15 @@ export function SketchCanvas(p: SketchCanvasProps) {
             }
             case "rotate": {
               const id = cur.item!.id;
+              if (cur.turn) {
+                const deg = snapRotation(bearing(toScreen(cur.turn.pivot, view), pt) - SHAPE_HANDLE_DEG);
+                if (deg !== rotatingRef.current?.deg) {
+                  tick(deg % 45 === 0);
+                  setRotating({ id, deg, pivot: cur.turn.pivot, reach: cur.turn.reach });
+                  setLive(rotateShape(cur.turn.from, id, deg));
+                }
+                break;
+              }
               const o = props.design.objects.find((x) => x.id === id);
               const at = o && objectPosition(o);
               if (!at) break;
@@ -350,9 +393,17 @@ export function SketchCanvas(p: SketchCanvasProps) {
               }
               break;
             }
-            case "drag-vertex":
-              setLive(applyVertex(props.design, cur.vertex!, toWorld(pt, view)));
+            case "drag-vertex": {
+              // A dragged corner lines up with the other corners and with what else is on the sketch.
+              const w = toWorld(pt, view);
+              const snap = snapBox({ x: w.x, y: w.y, w: 0, h: 0 }, sketchSnapTargets(props.design, null, cur.vertex), GUIDE_SNAP_PX / view.scale);
+              const key = snap.guides.map((gd) => `${gd.axis}${gd.at}`).join();
+              if (key && key !== guideKey.current) tick(false);
+              guideKey.current = key;
+              setGuides(snap.guides);
+              setLive(applyVertex(props.design, cur.vertex!, { x: w.x + snap.dx, y: w.y + snap.dy }));
               break;
+            }
             case "draw":
               setDraft((dr) => (dr ? { ...dr, points: [dr.points[0]!, toWorld(pt, view)] } : dr));
               break;
@@ -392,6 +443,8 @@ export function SketchCanvas(p: SketchCanvasProps) {
             return;
           }
           if (cur.mode === "drag-item" || cur.mode === "drag-vertex") {
+            setGuides([]);
+            guideKey.current = "";
             if (cur.moved && liveRef.current) props.onChange(liveRef.current);
             else if (cur.mode === "drag-vertex" && cur.vertex) {
               // A double-tap on a corner handle of a rectangle area snaps that corner to the objects inside.
@@ -594,14 +647,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
               {handle && (
                 <G>
                   <Line x1={c.x + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.x - c.x)} y1={c.y + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.y - c.y)} x2={handle.x} y2={handle.y} stroke={colors.brand} strokeWidth={1} />
-                  <Circle cx={handle.x} cy={handle.y} r={ROTATE_HANDLE_R} fill={turning ? colors.brand : colors.surface} stroke={colors.brand} strokeWidth={1.5} />
-                  <Path
-                    d={`M${handle.x + 4},${handle.y} a4,4 0 1 1 -1.2,-2.9 M${handle.x + 3},${handle.y - 4.6} v2.4 h-2.4`}
-                    fill="none"
-                    stroke={turning ? colors.onBrand : colors.brand}
-                    strokeWidth={1.2}
-                    strokeLinecap="round"
-                  />
+                  <RotateHandle at={handle} />
                 </G>
               )}
               {turning && handle && (
@@ -637,7 +683,34 @@ export function SketchCanvas(p: SketchCanvasProps) {
           );
         })}
 
+        {guides.length > 0 && <GuideLines guides={guides} v={vp} />}
         {selShape && <SelectionHandles shape={selShape} v={vp} />}
+        {selShape && (() => {
+          // The area's rotate handle, and while turning, its axis across the screen and how far it has turned.
+          const turningShape = rotating && rotating.id === selShape.id && rotating.pivot ? rotating : null;
+          const h = turningShape ? { pivot: toScreen(turningShape.pivot!, vp), reach: turningShape.reach! } : shapeHandle(selShape, vp);
+          const deg = turningShape?.deg ?? 0;
+          const at = polar(h.pivot, h.reach, deg + SHAPE_HANDLE_DEG);
+          const far = 4000;
+          const a = polar(h.pivot, far, deg);
+          const b = polar(h.pivot, -far, deg);
+          const label = formatTurn(deg);
+          return (
+            <G pointerEvents="none">
+              {turningShape && <Line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={colors.brand} strokeOpacity={opacity.muted} strokeWidth={1} strokeDasharray={[6, 4]} />}
+              <Line x1={polar(h.pivot, h.reach - ROTATE_HANDLE_GAP, deg + SHAPE_HANDLE_DEG).x} y1={polar(h.pivot, h.reach - ROTATE_HANDLE_GAP, deg + SHAPE_HANDLE_DEG).y} x2={at.x} y2={at.y} stroke={colors.brand} strokeWidth={1} />
+              <RotateHandle at={at} />
+              {turningShape && (
+                <G>
+                  <Rect x={at.x + ROTATE_HANDLE_R + 6} y={at.y - 11} width={label.length * 7 + 12} height={22} rx={11} fill={colors.text} />
+                  <SvgText x={at.x + ROTATE_HANDLE_R + 12 + (label.length * 7) / 2} y={at.y + 4} fontSize={12} fontFamily={mono} textAnchor="middle" fill={colors.surface}>
+                    {label}
+                  </SvgText>
+                </G>
+              )}
+            </G>
+          );
+        })()}
         {selShape && <Measurements shape={selShape} v={vp} />}
         {draft?.kind === "polygon" && <PolygonGuides draft={draft} v={vp} />}
         {draft && <DraftView draft={draft} v={vp} />}
@@ -707,6 +780,24 @@ function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
   );
 }
 
+/** The handle held to rotate: a solid brand-green disc with a white turn arrow, ringed in the surface colour. */
+function RotateHandle({ at }: { at: Point }) {
+  return (
+    <G pointerEvents="none">
+      <Circle cx={at.x} cy={at.y + space[1]} r={ROTATE_HANDLE_R + 1} fill={colors.shadow} fillOpacity={opacity.faint / 2} />
+      <Circle cx={at.x} cy={at.y} r={ROTATE_HANDLE_R} fill={colors.brand} stroke={colors.surface} strokeWidth={2} />
+      <Path
+        d={`M${at.x + 6},${at.y} a6,6 0 1 1 -1.8,-4.3 M${at.x + 4.6},${at.y - 7} v3.4 h-3.4`}
+        fill="none"
+        stroke={colors.onBrand}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </G>
+  );
+}
+
 /** Faint horizontal and vertical lines through every point dropped, and the ones the next point is on, stronger. */
 function PolygonGuides({ draft, v }: { draft: Draft; v: Viewport }) {
   const far = 4000;
@@ -721,12 +812,22 @@ function PolygonGuides({ draft, v }: { draft: Draft; v: Viewport }) {
           </G>
         );
       })}
-      {(draft.guides ?? []).map((gd, i) => {
+      <GuideLines guides={draft.guides ?? []} v={v} />
+    </G>
+  );
+}
+
+/** Alignment guides a point has snapped to, as dashed lines across the screen. */
+function GuideLines({ guides, v }: { guides: SnapGuide[]; v: Viewport }) {
+  const far = 4000;
+  return (
+    <G pointerEvents="none">
+      {guides.map((gd, i) => {
         const a = toScreen(gd.axis === "x" ? { x: gd.at, y: 0 } : { x: 0, y: gd.at }, v);
         return gd.axis === "x" ? (
-          <Line key={`g${i}`} x1={a.x} y1={-far} x2={a.x} y2={far} stroke={colors.brand} strokeOpacity={opacity.soft} strokeWidth={1} strokeDasharray={[6, 4]} />
+          <Line key={i} x1={a.x} y1={-far} x2={a.x} y2={far} stroke={colors.brand} strokeOpacity={opacity.soft} strokeWidth={1} strokeDasharray={[6, 4]} />
         ) : (
-          <Line key={`g${i}`} x1={-far} y1={a.y} x2={far} y2={a.y} stroke={colors.brand} strokeOpacity={opacity.soft} strokeWidth={1} strokeDasharray={[6, 4]} />
+          <Line key={i} x1={-far} y1={a.y} x2={far} y2={a.y} stroke={colors.brand} strokeOpacity={opacity.soft} strokeWidth={1} strokeDasharray={[6, 4]} />
         );
       })}
     </G>

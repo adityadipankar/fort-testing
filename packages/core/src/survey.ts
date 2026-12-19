@@ -188,6 +188,65 @@ export function moveShape(d: RoomDesign, shapeId: string, dx: number, dy: number
   };
 }
 
+/** A turn shown with its direction: "+25°", "−12.5°", "0°". */
+export function formatTurn(deg: number): string {
+  const n = normaliseDeg(deg);
+  const signed = n > 180 ? n - 360 : n;
+  if (!signed) return "0°";
+  const abs = Math.abs(signed);
+  return `${signed > 0 ? "+" : "−"}${Number.isInteger(abs) ? abs : abs.toFixed(1)}°`;
+}
+
+/** The point a shape turns about: a circle's centre, else the middle of its bounds. */
+export function shapePivot(s: Shape): Point {
+  if (s.kind === "circle") return s.points[0]!;
+  const b = shapeBounds(s);
+  return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+}
+
+function turnPoint(p: Point, c: Point, deg: number): Point {
+  const a = (deg * Math.PI) / 180;
+  const dx = p.x - c.x;
+  const dy = p.y - c.y;
+  // Clockwise on screen (y down), the same sense as an object's rotationDeg.
+  return { x: c.x + dx * Math.cos(a) - dy * Math.sin(a), y: c.y + dx * Math.sin(a) + dy * Math.cos(a) };
+}
+
+/**
+ * Turn a shape by `deltaDeg` (clockwise) about its middle. A rectangle becomes
+ * a closed four-point polygon, since a rectangle is kept as two corners. Like
+ * moving an area, what is in it turns with it: its objects (which also face
+ * round by the same amount), and the doors, windows and notes inside.
+ */
+export function rotateShape(d: RoomDesign, shapeId: string, deltaDeg: number): RoomDesign {
+  const shape = d.sketch.shapes.find((s) => s.id === shapeId);
+  if (!shape || !normaliseDeg(deltaDeg)) return d;
+  const c = shapePivot(shape);
+  const area = areaForShape(d, shapeId);
+  const inside = (p: Point) => pointInShape(p, shape);
+  const turned: Shape =
+    shape.kind === "rectangle"
+      ? { ...shape, kind: "polygon", closed: true, points: shapeVertices(shape).map((p) => turnPoint(p, c, deltaDeg)) }
+      : { ...shape, points: shape.points.map((p) => turnPoint(p, c, deltaDeg)) };
+  let next: RoomDesign = {
+    ...d,
+    sketch: {
+      ...d.sketch,
+      shapes: d.sketch.shapes.map((s) => (s.id === shapeId ? turned : s)),
+      fixtures: d.sketch.fixtures.map((f) => (inside(f.position) ? { ...f, position: turnPoint(f.position, c, deltaDeg), rotationDeg: normaliseDeg(f.rotationDeg + deltaDeg) } : f)),
+      annotations: d.sketch.annotations.map((a) => (inside(a.position) ? { ...a, position: turnPoint(a.position, c, deltaDeg) } : a)),
+    },
+    objects: d.objects.map((o) =>
+      o.placement.kind === "area" && o.placement.areaId === area?.id && o.placement.position
+        ? { ...o, placement: { ...o.placement, position: turnPoint(o.placement.position, c, deltaDeg) } }
+        : o,
+    ),
+  };
+  for (const o of next.objects)
+    if (o.placement.kind === "area" && o.placement.areaId === area?.id && o.placement.position) next = setObjectRotation(next, o.id, (o.rotationDeg ?? 0) + deltaDeg);
+  return next;
+}
+
 export function setEdgeLength(d: RoomDesign, shapeId: string, edgeIndex: number, mm: number | null): RoomDesign {
   return {
     ...d,
@@ -227,7 +286,7 @@ export function moveFixture(d: RoomDesign, id: string, position: Point): RoomDes
 }
 
 /** Rotating an object snaps to steps of this many degrees. */
-export const ROTATION_STEP_DEG = 12.5;
+export const ROTATION_STEP_DEG = 22.5;
 /** Angles that pull harder than the step, so right angles and diagonals stay easy to reach. */
 export const ROTATION_SNAP_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
 /** How close (degrees) a free angle has to come to one of ROTATION_SNAP_ANGLES to land on it. */
