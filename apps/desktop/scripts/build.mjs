@@ -29,10 +29,12 @@ const html = readFileSync("src/offline.html", "utf8")
   .replace("/*OFFLINE*/", () => readFileSync("src/offline.css", "utf8"));
 writeFileSync("dist/offline.html", html);
 
-// The loading screen shown while the web app starts.
+// The loading screen shown while the web app starts, with its animation bundled in.
+const splashScript = await build({ entryPoints: ["src/splash-client.ts"], bundle: true, format: "iife", platform: "browser", target: "chrome120", minify: true, write: false });
 const splash = readFileSync("src/splash.html", "utf8")
   .replace("/*TOKENS*/", () => tokensCss())
   .replace("/*SPLASH*/", () => readFileSync("src/splash.css", "utf8"))
   .replace("<!--MARK-->", () => readFileSync("src/brand/mark.svg", "utf8"))
-  .replace("<!--WORDMARK-->", () => readFileSync("src/brand/wordmark.svg", "utf8"));
+  .replace("<!--WORDMARK-->", () => readFileSync("src/brand/wordmark.svg", "utf8"))
+  .replace("/*SCRIPT*/", () => splashScript.outputFiles[0].text.replace(/<\/script/gi, "<\\/script"));
 writeFileSync("dist/splash.html", splash);

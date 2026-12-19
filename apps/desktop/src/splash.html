@@ -7,13 +7,11 @@
     <style>/*TOKENS*/</style>
     <style>/*SPLASH*/</style>
   </head>
-  <body>
+  <body aria-label="RiggStudio is starting">
+    <svg id="stage" aria-hidden="true"></svg>
     <!--MARK-->
     <!--WORDMARK-->
     <div class="loader" role="progressbar" aria-label="Loading"></div>
-    <script>
-      // The spinner only appears if loading takes a while; main.ts fades this page out once the app has drawn.
-      setTimeout(function () { document.body.classList.add("slow"); }, 1200);
-    </script>
+    <script>/*SCRIPT*/</script>
   </body>
 </html>

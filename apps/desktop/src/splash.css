@@ -1,33 +1,35 @@
-/* The Mac app's loading screen: the Rigg mark on the brand green, like Rigg Survey's splash. Tokens only. */
+/* The Mac app's loading screen: the R drawn from a dot grid on the brand green, like Rigg Survey's splash. Tokens only. */
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--gap-md);
+  position: relative;
   background: var(--logo-tile);
   color: var(--logo-lines);
   cursor: default;
   user-select: none;
-  transition: opacity var(--motion-slow) var(--ease-out);
+  transition: opacity var(--motion-slow) var(--ease-standard);
 }
 body.out { opacity: 0; }
-.mark { width: var(--size-splash-mark); height: var(--size-splash-mark); }
-.wordmark { height: var(--size-icon-lg); width: auto; }
+#stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mark { position: absolute; width: var(--size-splash-mark); height: var(--size-splash-mark); }
+.mark path { fill-opacity: 0; }
+.wordmark { position: absolute; left: 50%; height: auto; opacity: 0; transform: translateX(-50%); }
 .loader {
-  margin-top: var(--space-6);
+  position: absolute;
+  left: 50%;
   width: var(--size-icon-md);
   height: var(--size-icon-md);
+  margin-left: calc(var(--size-icon-md) / -2);
+  box-sizing: border-box;
   border-radius: var(--radius-full);
   border: 2px solid currentColor;
   border-right-color: transparent;
-  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--motion-normal) var(--ease-standard);
   animation: spin var(--motion-spin) linear infinite;
 }
-body.slow .loader { visibility: visible; }
+body.slow .loader { opacity: 1; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  body { transition: none; }
-  .loader { animation: none; border-right-color: currentColor; opacity: var(--opacity-muted); }
+  body, .loader { transition: none; }
+  .loader { animation: none; border-right-color: currentColor; }
 }

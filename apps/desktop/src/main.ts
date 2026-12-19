@@ -6,11 +6,12 @@
  * windows that remember where they were, and a page for when the Mac is
  * offline. Sign-in cookies live in the app's own persistent session.
  */
-import { app, BrowserWindow, Menu, nativeTheme, session, shell, WebContentsView, type MenuItemConstructorOptions, type WebContents } from "electron";
+import { app, BrowserWindow, Menu, nativeTheme, session, shell, systemPreferences, WebContentsView, type MenuItemConstructorOptions, type WebContents } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { colors } from "../../../packages/tokens/src/index";
 import { classify, DEFAULT_APP_URL, userAgent } from "./links";
+import { HOLD, motion, TOTAL } from "./splash-timeline";
 
 const APP_URL = process.env.RIGG_APP_URL || DEFAULT_APP_URL;
 const SITE_URL = "https://rigg.design/";
@@ -130,10 +131,12 @@ function createWindow(url = APP_URL): BrowserWindow {
 
 // ---------------------------------------------------------------------------
 // Loading screen: the Rigg mark on the brand green (like Rigg Survey's splash)
-// covers the window until the web app has drawn its first screen. Its spinner
-// only shows when loading is slow.
+// covers the window while the R is drawn from a dot grid (src/splash-client.ts),
+// until the web app has drawn its first screen. Its spinner only shows when
+// loading is slow.
 
-const SPLASH_MIN_MS = 600; // long enough not to flash
+// The R is drawn in full before the app appears; with Reduce Motion the mark just shows briefly.
+const splashMinMs = () => (systemPreferences.getAnimationSettings().prefersReducedMotion ? motion.spin : TOTAL + HOLD);
 const SPLASH_SETTLE_MS = 150; // lets React paint after the page has loaded
 const SPLASH_FADE_MS = 300; // --motion-slow, the page's own fade
 
@@ -167,7 +170,7 @@ function showSplash(win: BrowserWindow) {
   const hide = () => {
     if (gone || win.isDestroyed()) return;
     gone = true;
-    const wait = Math.max(SPLASH_SETTLE_MS, SPLASH_MIN_MS - (Date.now() - started));
+    const wait = Math.max(SPLASH_SETTLE_MS, splashMinMs() - (Date.now() - started));
     setTimeout(async () => {
       if (win.isDestroyed()) return;
       await view.webContents.executeJavaScript('document.body.classList.add("out")').catch(() => {});

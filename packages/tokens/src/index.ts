@@ -491,7 +491,7 @@ export const mapShadowDark = {
  * they open from; dialogs rise 5px. Every animation stops under
  * prefers-reduced-motion.
  */
-export const motion = { instant: "50ms", fast: "75ms", normal: "150ms", slow: "300ms", spin: "700ms", linger: "4s" } as const;
+export const motion = { instant: "50ms", fast: "75ms", normal: "150ms", slow: "300ms", spin: "700ms", draw: "1500ms", linger: "4s" } as const;
 /** How far things travel as they appear (code only): menus slide 3px, dialogs rise 5px. */
 export const shift = { menu: 3, dialog: 5 } as const;
 export const easing = { standard: "ease-in-out", out: "cubic-bezier(0.33, 0, 0, 1)", in: "cubic-bezier(0.45, 0, 0.2, 1)" } as const;
