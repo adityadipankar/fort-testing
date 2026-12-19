@@ -218,10 +218,11 @@ export function LoginScreen() {
           </View>
           <View style={[st.switchRow, { marginTop: space[4] }]}>
             {mode !== "join" ? <Link label="I have an invite link" onPress={() => (setMode("join"), setError(""))} /> : null}
-            {mode !== "join" ? <Text style={st.switchText}>{"   ·   "}</Text> : null}
-            <Link label={showServer ? "Hide server" : "Server address"} onPress={() => setShowServer((v) => !v)} />
+            {/* Another server is for development only; release builds always use RiggStudio. */}
+            {__DEV__ && mode !== "join" ? <Text style={st.switchText}>{"   ·   "}</Text> : null}
+            {__DEV__ ? <Link label={showServer ? "Hide server" : "Server address"} onPress={() => setShowServer((v) => !v)} /> : null}
           </View>
-          {showServer && <Field label="Server address" value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://…" />}
+          {__DEV__ && showServer && <Field label="Server address" value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://…" />}
         </View>
         <Text style={st.legal}>© {new Date().getFullYear()} RiggStudio</Text>
       </ScrollView>

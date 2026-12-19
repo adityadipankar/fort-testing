@@ -1,27 +1,19 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { describeSync } from "../lib/labels";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import { colors, radius, size, space, themed, type } from "../theme";
 import { Icon } from "./Icon";
 
-/** Whether changes are on the server, as a short label and a colour. */
+/** Whether changes are backed up to RiggStudio, as words (see describeSync) and a colour. */
 export function useSyncStatus() {
   const store = useStoreApi();
   const sync = useStore((s) => s.sync);
   const pending = useStore(() => store.pendingCount());
   const tone = sync.state === "error" ? colors.danger : sync.state === "offline" || pending ? colors.warning : colors.brand;
-  const label =
-    sync.state === "syncing"
-      ? "Syncing…"
-      : sync.state === "offline"
-        ? `Offline${pending ? ` · ${pending} to sync` : ""}`
-        : sync.state === "error"
-          ? "Sync failed"
-          : pending
-            ? `${pending} to sync`
-            : "Synced";
+  const words = describeSync({ state: sync.state, pending, lastSyncedAt: sync.lastSyncedAt });
   /** Something the surveyor should know: work not on the server yet, or a failed sync. */
   const attention = sync.state === "offline" || sync.state === "error" || pending > 0;
-  return { label: sync.state === "syncing" && pending ? `${pending} to sync` : label, tone, attention };
+  return { label: words.pill, title: words.title, detail: words.detail, action: words.action, tone, attention, syncing: sync.state === "syncing" };
 }
 
 /**
@@ -34,7 +26,7 @@ export function SyncBadge({ quiet = false }: { quiet?: boolean }) {
   const { label, tone, attention } = useSyncStatus();
   if (quiet && !attention) return null;
   return (
-    <Pressable onPress={() => void store.sync()} style={st.badge} accessibilityLabel={`${label}. Sync now`}>
+    <Pressable onPress={() => void store.sync()} style={st.badge} accessibilityLabel={`${label}. Back up now`}>
       <View style={[st.dot, { backgroundColor: tone }]} />
       <Text style={st.text}>{label}</Text>
       <Icon name="sync" size={13} color={colors.textMuted} />

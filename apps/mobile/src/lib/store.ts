@@ -86,6 +86,8 @@ export function createStore(
   defaults: Settings,
   apiFactory: (url: string, opts: ApiOptions) => Api = createApi,
   secrets: Pick<KeyValue, "getItem" | "setItem" | "removeItem"> = kv,
+  /** Release builds: always use defaults.apiUrl, even if another server was saved before (that setting is development-only). */
+  fixedApiUrl = false,
 ) {
   let state: State = {
     loaded: false,
@@ -133,7 +135,7 @@ export function createStore(
     set({
       loaded: true,
       auth: token && session ? { token, session } : null,
-      settings: { ...defaults, ...(await read<Settings>(K.settings)) },
+      settings: { ...defaults, ...(await read<Settings>(K.settings)), ...(fixedApiUrl ? { apiUrl: defaults.apiUrl } : {}) },
       projects: (await read<Project[]>(K.projects)) ?? [],
       shared: (await read<ProjectSummary[]>(K.shared)) ?? [],
       files: (await read<MyFiles>(K.files)) ?? NO_FILES,
