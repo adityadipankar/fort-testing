@@ -1,5 +1,5 @@
 import type { Issue, OptionStatus, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, BillingInfo } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -18,6 +18,8 @@ export interface ApiOptions {
   onUnauthorized?: () => void;
   /** Ask for the token in the login response (mobile). */
   wantsToken?: boolean;
+  /** Called when the team's plan doesn't allow something (402), e.g. to offer an upgrade. */
+  onPlanLimit?: (info: { error: string; limit: "editors" | "projects" }) => void;
 }
 
 /** Thin client for apps/api. Network failures surface as TypeError from fetch. */
@@ -41,6 +43,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       if (raw && res.ok) return (await res.text()) as T;
       const data = await res.json().catch(() => null);
       if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup") && !path.startsWith("/auth/password") && path !== "/auth/verify") opts.onUnauthorized?.();
+      if (res.status === 402 && data) opts.onPlanLimit?.(data as { error: string; limit: "editors" | "projects" });
       if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? res.statusText, data);
       return data as T;
     } finally {
@@ -86,6 +89,14 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     invite: (code: string) => call<{ teamName: string; email: string; role: TeamRole }>("GET", `/auth/invites/${encodeURIComponent(code)}`),
     acceptInvite: (code: string) => call<Session>("POST", `/auth/invites/${encodeURIComponent(code)}/accept`, {}),
     team: () => call<TeamInfo>("GET", "/team"),
+    // Plans and billing (Paddle)
+    billing: () => call<BillingInfo>("GET", "/billing"),
+    /** A link to Paddle's customer portal: invoices, payment method, cancel. */
+    billingPortal: () => call<{ url: string }>("POST", "/billing/portal"),
+    /** Switch an existing subscription to another plan or interval (prorated). */
+    changePlan: (plan: "pro" | "team", interval: "month" | "year") => call<{ ok: true }>("POST", "/billing/change", { plan, interval }),
+    /** Paddle.js settings for the public payment page (no session needed). */
+    paddleJs: () => call<{ environment: "sandbox" | "production"; clientToken: string } | null>("GET", "/billing/paddle-js"),
     renameTeam: (name: string) => call<{ id: string; name: string }>("PATCH", "/team", { name }),
     createInvite: (input: { role?: TeamRole; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
     revokeInvite: (id: string) => call<{ ok: true }>("DELETE", `/team/invites/${id}`),

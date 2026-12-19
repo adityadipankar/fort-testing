@@ -21,6 +21,8 @@ import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
+import { billingRoutes, type BillingHooks } from "./billing";
+import { paddleFromEnv, type PaddleConfig } from "./paddle";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import {
   AuthError,
@@ -100,6 +102,10 @@ import {
   duplicateRoom,
   duplicateOption,
   setStarred,
+  PlanLimitError,
+  assertCanAdd,
+  inviteTeamId,
+  teamOfProject,
   type Db,
 } from "@signal/db";
 
@@ -217,6 +223,11 @@ export interface AppOptions {
   live?: LiveHub;
   /** Public WebSocket address of the live rooms (LIVE_URL, e.g. wss://api.rigg.design/live). */
   liveUrl?: string;
+  /**
+   * Paid plans through Paddle (see paddle.ts). Defaults to the PADDLE_* env;
+   * false or unset leaves billing off, and then no plan limits apply.
+   */
+  paddle?: PaddleConfig | false;
 }
 
 const GOOGLE_COOKIE = "signal_google";
@@ -264,6 +275,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (err instanceof InvalidTransitionError) return c.json({ error: err.message }, 422);
     if (err instanceof AuthError) return c.json({ error: err.message }, 401);
     if (err instanceof ForbiddenError) return c.json({ error: err.message }, 403);
+    if (err instanceof PlanLimitError) return c.json({ error: err.message, limit: err.limit, upgrade: true }, 402);
     // Unique violation, e.g. a client retrying a create with the same id.
     const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
     if (code === "23505") return c.json({ error: "Already exists" }, 409);
@@ -272,6 +284,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
 
   app.get("/health", (c) => c.json({ ok: true }));
+
+  // Billing. Plan limits apply only once Paddle is set up, so a server without
+  // it (local, previews) behaves as before.
+  const paddle = opts.paddle === undefined ? (process.env.VITEST ? false : paddleFromEnv()) : opts.paddle;
+  const limit = async (teamId: string, what: "editors" | "projects") => {
+    if (paddle) await assertCanAdd(db, teamId, what);
+  };
+  const billing: BillingHooks = billingRoutes(app, db, paddle || null);
 
   // ------------------------------------------------------------------ auth
   const tokenOf = (c: Context) => {
@@ -330,7 +350,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       throw new HTTPException(400, {
         message: "This password has appeared in a known data breach. Choose a different one.",
       });
+    const joining = input.inviteCode ? await inviteTeamId(db, input.inviteCode) : null;
+    if (joining) await limit(joining, "editors");
     const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
+    if (joining) await billing.syncSeats(joining);
     if (s.newTeam && opts.sampleProject === true)
       await seedSampleProject(db, { teamId: s.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
     await sendVerification(c, s.user);
@@ -477,12 +500,15 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       return fail("Couldn't sign in with Google. Try again.");
     }
     let account;
+    const joining = st.invite ? await inviteTeamId(db, st.invite) : null;
     try {
+      if (joining) await limit(joining, "editors");
       account = await googleAccount(db, profile, st.invite);
     } catch (e) {
-      if (e instanceof AuthError) return fail(e.message);
+      if (e instanceof AuthError || e instanceof PlanLimitError) return fail(e.message);
       throw e;
     }
+    if (joining) await billing.syncSeats(joining);
     if (account.newTeam && opts.sampleProject === true)
       await seedSampleProject(db, { teamId: account.teamId, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
     if (st.ret && st.challenge) {
@@ -553,6 +579,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   /** What the client needs to know about its own access, sent with a project, room or flowmap. */
   const accessOf = (c: Context<Env>) => ({ role: c.var.access.role, canShare: c.var.access.canShare });
 
+  billing.routes((c) => c.var.session.role !== "member");
+
   app.get("/auth/me", (c) => c.json(c.var.session));
   app.post("/auth/verify/resend", async (c) => {
     const user = c.var.session.user;
@@ -568,7 +596,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await getSession(db, c.var.token));
   });
   app.post("/auth/invites/:code/accept", async (c) => {
+    const joining = await inviteTeamId(db, c.req.param("code"));
+    if (joining && !c.var.session.teams.some((t) => t.id === joining)) await limit(joining, "editors");
     await acceptInvite(db, c.var.token, c.var.session.user.id, c.req.param("code"));
+    if (joining) await billing.syncSeats(joining);
     return c.json(await getSession(db, c.var.token));
   });
 
@@ -591,6 +622,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     requireAdmin(c);
     const input = await body(c, InviteInput);
     if (input.role === "owner" && c.var.session.role !== "owner") throw new ForbiddenError("Only owners can invite owners.");
+    await limit(c.var.session.team.id, "editors");
     return c.json(await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, email: input.email || undefined }), 201);
   });
   app.delete("/team/invites/:id", async (c) => {
@@ -613,6 +645,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         throw new ForbiddenError("Only owners can remove an owner.");
     }
     await removeMember(db, c.var.session.team.id, target);
+    await billing.syncSeats(c.var.session.team.id);
     return c.json({ ok: true });
   });
 
@@ -675,6 +708,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       return c.json({ ok: true });
     });
     app.post(`/${path}/:id/restore`, async (c) => {
+      if (kind === "project") {
+        const teamId = await teamOfProject(db, c.req.param("id"));
+        if (teamId) await limit(teamId, "projects");
+      }
       await restoreFromTrash(db, kind, c.req.param("id"));
       return c.json({ ok: true });
     });
@@ -700,6 +737,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Copies: a whole project, a room (sketch and flowmaps), or a flowmap in its room.
   app.post("/projects/:id/duplicate", async (c) => {
     // A copy goes to the copier's own team, also when the project was shared from another one.
+    await limit(c.var.session.team.id, "projects");
     const copy = await duplicateProject(db, c.req.param("id"), newId, c.var.session.team.id);
     return c.json(await card(c, copy.id), 201);
   });
@@ -711,10 +749,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.post("/projects", async (c) => {
     const input = await body(c, ProjectInput);
+    await limit(c.var.session.team.id, "projects");
     return c.json(await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id }), 201);
   });
   // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
   app.post("/sample-project", async (c) => {
+    await limit(c.var.session.team.id, "projects");
     const id = await seedSampleProject(db, { teamId: c.var.session.team.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
     return c.json(await card(c, id), 201);
   });

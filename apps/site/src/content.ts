@@ -153,6 +153,6 @@ export const FAQ = [
   },
   {
     q: "How much does it cost?",
-    a: "RiggStudio is free while it is in early access. See the pricing page for details.",
+    a: "There is a free plan for one editor and three projects. Pro is $29 and Team $49 per editor a month, billed yearly. Viewers, surveyors and clients are always free. Paid plans open soon; until then every feature is free.",
   },
 ] as const;

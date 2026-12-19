@@ -1,0 +1,176 @@
+import { createHmac } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openDb, seed, type DbHandle } from "@signal/db";
+import { createApp } from "../src/app";
+import { verifySignature, type PaddleConfig } from "../src/paddle";
+
+const SECRET = "pdl_ntfset_test_secret";
+const prices = {
+  pro: { month: "pri_pro_m", year: "pri_pro_y" },
+  team: { month: "pri_team_m", year: "pri_team_y" },
+};
+const calls: { method: string; path: string; body?: unknown }[] = [];
+const paddle: PaddleConfig = {
+  environment: "sandbox",
+  apiKey: "key",
+  webhookSecret: SECRET,
+  clientToken: "test_client",
+  prices,
+  request: async (method, path, body) => {
+    calls.push({ method, path, body });
+    if (path.endsWith("/portal-sessions")) return { urls: { general: { overview: "https://customer-portal.paddle.com/x" } } };
+    const b = body as { items: { price_id: string; quantity: number }[] };
+    return { id: path.split("/").pop(), status: "active", customer_id: "ctm_1", items: [{ quantity: b.items[0]!.quantity, price: { id: b.items[0]!.price_id } }] };
+  },
+};
+
+let h: DbHandle;
+let app: ReturnType<typeof createApp>;
+beforeAll(async () => {
+  h = await openDb();
+  await seed(h.db);
+  app = createApp(h.db, { media: false, mailer: false, paddle });
+});
+afterAll(() => h.close());
+
+const req = (method: string, path: string, token: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const json = async (method: string, path: string, token: string, body?: unknown) => (await req(method, path, token, body)).json();
+async function signUp(email: string, extra: Record<string, unknown> = {}) {
+  const res = await app.request("/auth/signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-forwarded-for": email },
+    body: JSON.stringify({ email, password: "plum kettle orbit 42", name: email.split("@")[0], client: "app", ...extra }),
+  });
+  return { status: res.status, ...((await res.json()) as { token: string; error?: string }) };
+}
+
+const sign = (raw: string, ts = Math.floor(Date.now() / 1000)) => `ts=${ts};h1=${createHmac("sha256", SECRET).update(`${ts}:${raw}`).digest("hex")}`;
+let n = 0;
+const webhook = (type: string, data: Record<string, unknown>, occurredAt = new Date()) => {
+  const raw = JSON.stringify({ event_id: `evt_${++n}`, event_type: type, occurred_at: occurredAt.toISOString(), data });
+  return app.request("/billing/webhook", { method: "POST", headers: { "Paddle-Signature": sign(raw), "Content-Type": "application/json" }, body: raw });
+};
+const subscription = (custom: unknown, over: Record<string, unknown> = {}) => ({
+  id: "sub_1",
+  status: "active",
+  customer_id: "ctm_1",
+  custom_data: custom,
+  items: [{ quantity: 1, price: { id: "pri_pro_y" } }],
+  current_billing_period: { starts_at: "2026-12-19T00:00:00Z", ends_at: "2027-12-19T00:00:00Z" },
+  scheduled_change: null,
+  ...over,
+});
+
+describe("webhook signatures", () => {
+  it("accepts Paddle's signature and refuses tampered, old or missing ones", () => {
+    const raw = '{"a":1}';
+    expect(verifySignature(raw, sign(raw), SECRET)).toBe(true);
+    expect(verifySignature(raw + " ", sign(raw), SECRET)).toBe(false);
+    expect(verifySignature(raw, sign(raw, Math.floor(Date.now() / 1000) - 3600), SECRET)).toBe(false);
+    expect(verifySignature(raw, undefined, SECRET)).toBe(false);
+    // Any one h1 may match (secret rotation).
+    expect(verifySignature(raw, `${sign(raw)};h1=deadbeef`, SECRET)).toBe(true);
+  });
+});
+
+describe("billing", () => {
+  it("limits the Free plan to 1 editor and 3 projects, then lifts both on Pro", async () => {
+    const owner = (await signUp("owner@billing.test", { teamName: "Billing Co" })).token;
+    let b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({ enabled: true, effective: "free", usage: { editors: 1, projects: 0 }, limits: { editors: 1, projects: 3 } });
+    expect(b.checkout).toMatchObject({ environment: "sandbox", clientToken: "test_client", quantity: 1, customer: { email: "owner@billing.test" } });
+
+    // No teammates on Free.
+    const invite = await req("POST", "/team/invites", owner, { role: "member" });
+    expect(invite.status).toBe(402);
+    expect(await invite.json()).toMatchObject({ limit: "editors", upgrade: true });
+
+    // 3 projects, then no more; the Trash frees a slot, and restoring is limited too.
+    const made: string[] = [];
+    for (let i = 0; i < 3; i++) made.push((await json("POST", "/projects", owner, { name: `P${i}` })).id);
+    expect((await req("POST", "/projects", owner, { name: "P4" })).status).toBe(402);
+    expect((await req("POST", `/projects/${made[0]}/duplicate`, owner)).status).toBe(402);
+    expect((await req("POST", "/sample-project", owner)).status).toBe(402);
+    expect((await req("POST", `/projects/${made[0]}/trash`, owner)).status).toBe(200);
+    expect((await req("POST", "/projects", owner, { name: "P4" })).status).toBe(201);
+    expect((await req("POST", `/projects/${made[0]}/restore`, owner)).status).toBe(402);
+    // Projects over the limit stay readable.
+    expect((await req("GET", `/projects/${made[1]}`, owner)).status).toBe(200);
+
+    // A forged team id is ignored.
+    const forged = await webhook("subscription.created", subscription({ team_id: b.checkout.customData.team_id, team_sig: "0".repeat(32) }));
+    expect(await forged.json()).toMatchObject({ ignored: true });
+
+    // Paddle confirms the checkout.
+    const res = await webhook("subscription.created", subscription(b.checkout.customData));
+    expect(await res.json()).toMatchObject({ ok: true, applied: true });
+    b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({ plan: "pro", effective: "pro", interval: "year", seats: 1, hasSubscription: true, limits: { editors: null, projects: null } });
+    expect(b.checkout.customer).toEqual({ id: "ctm_1" });
+    expect((await req("POST", "/projects", owner, { name: "P5" })).status).toBe(201);
+
+    // A teammate joins: the subscription goes to 2 seats.
+    const { code } = await json("POST", "/team/invites", owner, { role: "member" });
+    const member = (await signUp("member@billing.test", { inviteCode: code })).token;
+    expect(calls.at(-1)).toEqual({
+      method: "PATCH",
+      path: "/subscriptions/sub_1",
+      body: { items: [{ price_id: "pri_pro_y", quantity: 2 }], proration_billing_mode: "prorated_immediately" },
+    });
+    expect((await json("GET", "/billing", owner)).seats).toBe(2);
+
+    // Members see the plan but can't manage it.
+    const mb = await json("GET", "/billing", member);
+    expect(mb).toMatchObject({ effective: "pro", canManage: false, checkout: null });
+    expect((await req("POST", "/billing/portal", member)).status).toBe(403);
+    expect(await json("POST", "/billing/portal", owner)).toEqual({ url: "https://customer-portal.paddle.com/x" });
+
+    // Switch to Team monthly.
+    expect((await req("POST", "/billing/change", owner, { plan: "team", interval: "month" })).status).toBe(200);
+    expect(await json("GET", "/billing", owner)).toMatchObject({ plan: "team", interval: "month", seats: 2 });
+
+    // They leave: back to 1 seat.
+    const meId = (await json("GET", "/auth/me", member)).user.id;
+    expect((await req("DELETE", `/team/members/${meId}`, owner)).status).toBe(200);
+    expect(calls.at(-1)?.body).toEqual({ items: [{ price_id: "pri_team_m", quantity: 1 }], proration_billing_mode: "prorated_immediately" });
+
+    // A late, older event doesn't undo newer state.
+    const stale = await webhook("subscription.updated", subscription(b.checkout.customData, { status: "paused" }), new Date(Date.now() - 60_000));
+    expect(await stale.json()).toMatchObject({ applied: false });
+
+    // Cancelled at the end of the period: still Team until then, Free after.
+    await webhook("subscription.updated", subscription(null, { items: [{ quantity: 1, price: { id: "pri_team_m" } }], scheduled_change: { action: "cancel", effective_at: "2027-01-19T00:00:00Z" } }));
+    b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({ effective: "team", cancelAt: "2027-01-19T00:00:00.000Z" });
+    await webhook("subscription.canceled", subscription(null, { status: "canceled", items: [{ quantity: 1, price: { id: "pri_team_m" } }] }), new Date(Date.now() + 1000));
+    b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({ plan: "free", effective: "free", hasSubscription: false });
+    // Everything they made stays; they just can't add more on Free.
+    expect((await json("GET", "/projects", owner)).length).toBe(4);
+    expect((await req("POST", "/projects", owner, { name: "P6" })).status).toBe(402);
+  });
+
+  it("refuses unsigned webhooks", async () => {
+    const res = await app.request("/billing/webhook", { method: "POST", body: "{}" });
+    expect(res.status).toBe(401);
+  });
+
+  it("applies no limits when Paddle isn't set up", async () => {
+    const off = createApp(h.db, { media: false, mailer: false });
+    const r = await off.request("/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "nolimit" },
+      body: JSON.stringify({ email: "solo@billing.test", password: "plum kettle orbit 42", name: "Solo", client: "app" }),
+    });
+    const { token } = (await r.json()) as { token: string };
+    const invite = await off.request("/team/invites", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: "{}" });
+    expect(invite.status).toBe(201);
+    const b = await (await off.request("/billing", { headers: { Authorization: `Bearer ${token}` } })).json();
+    expect(b).toMatchObject({ enabled: false, checkout: null });
+  });
+});

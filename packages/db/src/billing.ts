@@ -1,0 +1,145 @@
+import { createHash } from "node:crypto";
+import { and, count, eq, gt, isNull } from "drizzle-orm";
+import { effectivePlan, PLANS, type BillingInterval, type PlanId } from "@signal/core";
+import type { Db } from "./client";
+import { billingEvents, invites, projects, teamMembers, teams } from "./schema";
+
+/** A team's subscription as stored, and what it gets. */
+export interface TeamBilling {
+  teamId: string;
+  /** What the team pays for. */
+  plan: PlanId;
+  /** What it gets now: "free" once a subscription is paused or canceled. */
+  effective: PlanId;
+  status: string | null;
+  interval: BillingInterval | null;
+  seats: number;
+  customerId: string | null;
+  subscriptionId: string | null;
+  currentPeriodEnd: Date | null;
+  cancelAt: Date | null;
+}
+
+export class PlanLimitError extends Error {
+  constructor(
+    message: string,
+    readonly limit: "editors" | "projects",
+  ) {
+    super(message);
+  }
+}
+
+const asPlan = (p: string): PlanId => (p === "pro" || p === "team" ? p : "free");
+
+export async function getTeamBilling(db: Db, teamId: string): Promise<TeamBilling | null> {
+  const [t] = await db.select().from(teams).where(eq(teams.id, teamId));
+  if (!t) return null;
+  return {
+    teamId,
+    plan: asPlan(t.plan),
+    effective: effectivePlan(t.plan, t.billingStatus),
+    status: t.billingStatus,
+    interval: t.billingInterval === "month" || t.billingInterval === "year" ? t.billingInterval : null,
+    seats: t.seats,
+    customerId: t.paddleCustomerId,
+    subscriptionId: t.paddleSubscriptionId,
+    currentPeriodEnd: t.currentPeriodEnd,
+    cancelAt: t.cancelAt,
+  };
+}
+
+/** Editors (team members) and active projects (not in the Trash). */
+export async function teamUsage(db: Db, teamId: string): Promise<{ editors: number; projects: number }> {
+  const [[e], [p]] = await Promise.all([
+    db.select({ n: count() }).from(teamMembers).where(eq(teamMembers.teamId, teamId)),
+    db.select({ n: count() }).from(projects).where(and(eq(projects.teamId, teamId), isNull(projects.deletedAt))),
+  ]);
+  return { editors: Number(e?.n ?? 0), projects: Number(p?.n ?? 0) };
+}
+
+/** The team an open invite code is for, or null. */
+export async function inviteTeamId(db: Db, code: string): Promise<string | null> {
+  const [row] = await db
+    .select({ teamId: invites.teamId })
+    .from(invites)
+    .where(and(eq(invites.codeHash, createHash("sha256").update(code).digest("hex")), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())));
+  return row?.teamId ?? null;
+}
+
+/**
+ * Throws PlanLimitError when the team's plan doesn't allow one more editor or
+ * project. Paid plans have no limit: a new editor adds a seat to the bill.
+ * Nothing here ever hides or locks what a team already has.
+ */
+export async function assertCanAdd(db: Db, teamId: string, what: "editors" | "projects"): Promise<void> {
+  const billing = await getTeamBilling(db, teamId);
+  if (!billing) return;
+  const plan = PLANS[billing.effective];
+  const max = what === "editors" ? plan.maxEditors : plan.maxProjects;
+  if (max === null) return;
+  const used = (await teamUsage(db, teamId))[what];
+  if (used < max) return;
+  throw new PlanLimitError(
+    what === "editors"
+      ? `The ${plan.name} plan includes ${max} editor. Upgrade to Pro to add teammates who edit. People you share a project with stay free.`
+      : `The ${plan.name} plan includes ${max} active projects. Upgrade to Pro for unlimited projects, or move one to the Trash.`,
+    what,
+  );
+}
+
+/**
+ * Remembers a Paddle event. Returns false when it was already handled, so a
+ * redelivered webhook does nothing twice.
+ */
+export async function recordBillingEvent(db: Db, id: string, type: string, teamId: string | null): Promise<boolean> {
+  const rows = await db.insert(billingEvents).values({ id, type, teamId }).onConflictDoNothing().returning();
+  return rows.length > 0;
+}
+
+export async function teamOfSubscription(db: Db, subscriptionId: string): Promise<string | null> {
+  const [t] = await db.select({ id: teams.id }).from(teams).where(eq(teams.paddleSubscriptionId, subscriptionId));
+  return t?.id ?? null;
+}
+
+export interface SubscriptionUpdate {
+  plan: PlanId;
+  status: string;
+  interval: BillingInterval | null;
+  seats: number;
+  customerId: string | null;
+  subscriptionId: string;
+  currentPeriodEnd: Date | null;
+  cancelAt: Date | null;
+  /** When Paddle says the change happened; older updates than the last one applied are ignored. */
+  occurredAt: Date;
+}
+
+/** Applies a subscription's state to its team. Returns false when it was stale. */
+export async function applySubscription(db: Db, teamId: string, u: SubscriptionUpdate): Promise<boolean> {
+  const [t] = await db.select().from(teams).where(eq(teams.id, teamId));
+  if (!t) return false;
+  if (t.billingUpdatedAt && t.billingUpdatedAt > u.occurredAt) return false;
+  // A canceled old subscription mustn't overwrite a newer one the team has since bought.
+  if (t.paddleSubscriptionId && t.paddleSubscriptionId !== u.subscriptionId && u.status === "canceled") return false;
+  await db
+    .update(teams)
+    .set({
+      plan: u.status === "canceled" ? "free" : u.plan,
+      billingStatus: u.status,
+      billingInterval: u.interval,
+      seats: u.status === "canceled" ? 0 : u.seats,
+      paddleCustomerId: u.customerId ?? t.paddleCustomerId,
+      paddleSubscriptionId: u.subscriptionId,
+      currentPeriodEnd: u.currentPeriodEnd,
+      cancelAt: u.cancelAt,
+      billingUpdatedAt: u.occurredAt,
+      updatedAt: new Date(),
+    })
+    .where(eq(teams.id, teamId));
+  return true;
+}
+
+/** Records the seat count right after the app changed it in Paddle (the webhook confirms it later). */
+export async function setSeats(db: Db, teamId: string, seats: number): Promise<void> {
+  await db.update(teams).set({ seats, updatedAt: new Date() }).where(eq(teams.id, teamId));
+}

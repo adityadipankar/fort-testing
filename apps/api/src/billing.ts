@@ -1,0 +1,184 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import type { Context, Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { PLANS, type PaidPlanId } from "@signal/core";
+import {
+  ForbiddenError,
+  applySubscription,
+  getTeamBilling,
+  recordBillingEvent,
+  setSeats,
+  teamOfSubscription,
+  teamUsage,
+  type Db,
+  type SessionInfo,
+} from "@signal/db";
+import { paddleApi, planOfPrice, verifySignature, type PaddleConfig, type PaddleEvent, type PaddleSubscription } from "./paddle";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyApp = Hono<any>;
+type Authed = Context<{ Variables: { session: SessionInfo } }>;
+
+export interface BillingHooks {
+  /** Registers the signed-in billing routes (call after the session middleware). */
+  routes: (isAdmin: (c: Authed) => boolean) => void;
+  /** Bills a paid team for exactly as many editors as it has (after someone joins or leaves). */
+  syncSeats: (teamId: string) => Promise<void>;
+}
+
+const ChangeInput = z.object({ plan: z.enum(["pro", "team"]), interval: z.enum(["month", "year"]) });
+
+/**
+ * Billing routes. The webhook is public (Paddle signs it); the rest need a
+ * session. See paddle.ts for the setup.
+ */
+export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null): BillingHooks {
+  const api = paddle ? paddleApi(paddle) : null;
+  /**
+   * Checkout passes the team id to Paddle as custom data, signed so nobody can
+   * point their own subscription at someone else's team.
+   */
+  const teamSig = (teamId: string) => createHmac("sha256", paddle!.webhookSecret).update(`team:${teamId}`).digest("hex").slice(0, 32);
+  const signedTeam = (custom: Record<string, unknown> | null | undefined): string | null => {
+    const teamId = typeof custom?.team_id === "string" ? custom.team_id : null;
+    const sig = typeof custom?.team_sig === "string" ? custom.team_sig : "";
+    if (!teamId || !paddle) return null;
+    const want = Buffer.from(teamSig(teamId));
+    const got = Buffer.from(sig);
+    return got.length === want.length && timingSafeEqual(got, want) ? teamId : null;
+  };
+
+  const toUpdate = (sub: PaddleSubscription, occurredAt: Date) => {
+    const item = sub.items?.[0];
+    const price = item?.price?.id ? planOfPrice(paddle!.prices, item.price.id) : null;
+    if (!price) return null;
+    const cancel = sub.scheduled_change?.action === "cancel" ? sub.scheduled_change.effective_at : undefined;
+    return {
+      plan: price.plan,
+      interval: price.interval,
+      status: sub.status,
+      seats: Math.max(0, Math.floor(item?.quantity ?? 0)),
+      customerId: sub.customer_id ?? null,
+      subscriptionId: sub.id,
+      currentPeriodEnd: sub.current_billing_period?.ends_at ? new Date(sub.current_billing_period.ends_at) : null,
+      cancelAt: cancel ? new Date(cancel) : null,
+      occurredAt,
+    };
+  };
+
+  // Paddle.js settings for the public /pay page (Paddle's default payment link
+  // opens it for emailed invoices and payment-method updates). Public by design.
+  app.get("/billing/paddle-js", (c) => c.json(paddle ? { environment: paddle.environment, clientToken: paddle.clientToken } : null));
+
+  app.post("/billing/webhook", async (c) => {
+    if (!paddle) return c.json({ error: "Billing isn't set up on this server." }, 404);
+    const raw = await c.req.text();
+    if (!verifySignature(raw, c.req.header("Paddle-Signature"), paddle.webhookSecret)) return c.json({ error: "Bad signature" }, 401);
+    let event: PaddleEvent;
+    try {
+      event = JSON.parse(raw) as PaddleEvent;
+    } catch {
+      return c.json({ error: "Body must be JSON" }, 400);
+    }
+    // Everything we need is on the subscription events; others are acknowledged and ignored.
+    if (!event.event_type?.startsWith("subscription.") || !event.data?.id) return c.json({ ok: true, ignored: true });
+    const sub = event.data;
+    const teamId = signedTeam(sub.custom_data) ?? (await teamOfSubscription(db, sub.id));
+    if (!teamId) {
+      console.warn("paddle: subscription for no known team", sub.id, event.event_id);
+      return c.json({ ok: true, ignored: true });
+    }
+    const update = toUpdate(sub, new Date(event.occurred_at || Date.now()));
+    if (!update) {
+      console.warn("paddle: subscription with an unknown price", sub.id, event.event_id);
+      return c.json({ ok: true, ignored: true });
+    }
+    const applied = await applySubscription(db, teamId, update);
+    await recordBillingEvent(db, event.event_id, event.event_type, teamId);
+    return c.json({ ok: true, applied });
+  });
+
+  const syncSeats = async (teamId: string) => {
+    if (!api || !paddle) return;
+    try {
+      const b = await getTeamBilling(db, teamId);
+      if (!b || b.effective === "free" || !b.subscriptionId || !b.interval || b.status === "canceled") return;
+      const { editors } = await teamUsage(db, teamId);
+      const want = Math.max(1, editors);
+      if (want === b.seats) return;
+      await api.updateSubscription(b.subscriptionId, paddle.prices[b.effective as PaidPlanId][b.interval], want);
+      await setSeats(db, teamId, want);
+    } catch (e) {
+      // The join itself must not fail; the next change (or the webhook) catches up.
+      console.error("paddle: seat sync", teamId, e);
+    }
+  };
+
+  const routes = (isAdmin: (c: Authed) => boolean) => {
+    const requireAdmin = (c: Authed) => {
+      if (!isAdmin(c)) throw new ForbiddenError("Only team owners and admins can manage billing.");
+    };
+
+    app.get("/billing", async (c: Authed) => {
+      const { team, user } = c.var.session;
+      const b = (await getTeamBilling(db, team.id))!;
+      const usage = await teamUsage(db, team.id);
+      const plan = PLANS[b.effective];
+      const canManage = isAdmin(c);
+      return c.json({
+        enabled: !!paddle,
+        plan: b.plan,
+        effective: b.effective,
+        status: b.status,
+        interval: b.interval,
+        seats: b.seats,
+        currentPeriodEnd: b.currentPeriodEnd,
+        cancelAt: b.cancelAt,
+        hasSubscription: !!b.subscriptionId && b.status !== "canceled",
+        usage,
+        limits: { editors: plan.maxEditors, projects: plan.maxProjects },
+        canManage,
+        checkout:
+          paddle && canManage
+            ? {
+                environment: paddle.environment,
+                clientToken: paddle.clientToken,
+                prices: paddle.prices,
+                quantity: Math.max(1, usage.editors),
+                customData: { team_id: team.id, team_sig: teamSig(team.id) },
+                customer: b.customerId ? { id: b.customerId } : { email: user.email },
+              }
+            : null,
+      });
+    });
+
+    // Paddle's customer portal: invoices, receipts, payment method, cancel.
+    app.post("/billing/portal", async (c: Authed) => {
+      requireAdmin(c);
+      if (!api) throw new HTTPException(404, { message: "Billing isn't set up on this server." });
+      const b = (await getTeamBilling(db, c.var.session.team.id))!;
+      if (!b.customerId) throw new HTTPException(400, { message: "This team has no billing account yet. Choose a plan first." });
+      return c.json({ url: await api.portalUrl(b.customerId, b.subscriptionId) });
+    });
+
+    // Switch plan (Pro ⇄ Team) or interval on an existing subscription, prorated.
+    app.post("/billing/change", async (c: Authed) => {
+      requireAdmin(c);
+      if (!api || !paddle) throw new HTTPException(404, { message: "Billing isn't set up on this server." });
+      const raw = await c.req.json().catch(() => null);
+      const parsed = ChangeInput.safeParse(raw);
+      if (!parsed.success) throw new HTTPException(400, { message: z.prettifyError(parsed.error) });
+      const teamId = c.var.session.team.id;
+      const b = (await getTeamBilling(db, teamId))!;
+      if (!b.subscriptionId || b.effective === "free") throw new HTTPException(400, { message: "Choose a plan first." });
+      const { editors } = await teamUsage(db, teamId);
+      const sub = await api.updateSubscription(b.subscriptionId, paddle.prices[parsed.data.plan][parsed.data.interval], Math.max(1, editors));
+      const update = sub && toUpdate(sub, new Date());
+      if (update) await applySubscription(db, teamId, update);
+      return c.json({ ok: true });
+    });
+  };
+
+  return { routes, syncSeats };
+}

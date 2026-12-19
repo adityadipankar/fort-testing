@@ -71,6 +71,9 @@ export function AccountMenu() {
             <a className="account-item" {...linkProps("/team")} onClick={(e) => (setOpen(false), linkProps("/team").onClick(e))}>
               Team and invites
             </a>
+            <a className="account-item" {...linkProps("/billing")} onClick={(e) => (setOpen(false), linkProps("/billing").onClick(e))}>
+              Plan and billing
+            </a>
             <button
               className="account-item"
               onClick={async () => {
