@@ -356,3 +356,7 @@ p { margin: 0; }
 .consent-quiet:hover { background: var(--bg-action-secondary-hover); }
 .consent-primary { background: var(--bg-action-primary); color: var(--text-on-primary); }
 .consent-primary:hover { background: var(--bg-action-primary-hover); }
+
+/* Landing pages (solutions.tsx): the quick answer, then its buttons. */
+.quick .ctas { margin-top: var(--space-6); }
+.prose .ticks { margin: var(--space-4) 0; }

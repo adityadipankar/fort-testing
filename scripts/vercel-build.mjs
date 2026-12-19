@@ -127,6 +127,9 @@ writeFileSync(
       routes: [
         // Never cached, so open tabs see a new deployment as soon as it is live.
         { src: "^/(_survey-host/)?version\\.json$", headers: { "cache-control": "no-store" }, continue: true },
+        // The survey web app stays out of search results (the website at rigg.design is what should rank).
+        { src: "^/survey(/.*)?$", headers: { "x-robots-tag": "noindex" }, continue: true },
+        ...(surveyHost ? [{ src: "/(.*)", has: [{ type: "host", value: surveyHost }], headers: { "x-robots-tag": "noindex" }, continue: true }] : []),
         apiOrigin ? { src: "^/api/?(.*)$", dest: `${apiOrigin}/$1` } : { src: "^/api/?(.*)$", dest: "/api?__path=$1" },
         ...(surveyHost
           ? [

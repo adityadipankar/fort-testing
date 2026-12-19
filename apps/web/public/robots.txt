@@ -1,0 +1,7 @@
+# app.rigg.design is the RiggStudio web app. Its pages carry a noindex tag (the
+# public website lives at rigg.design), so crawling stays allowed: a crawler
+# has to fetch a page to see that tag.
+User-agent: *
+Allow: /
+
+Sitemap: https://rigg.design/sitemap.xml
