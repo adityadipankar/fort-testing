@@ -16,6 +16,7 @@ import {
   validateDesign,
   checkPassword,
   PASSWORD_MAX,
+  OnboardingAnswers,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -49,6 +50,9 @@ import {
   renameTeam,
   revokeInvite,
   seedSampleProject,
+  saveOnboarding,
+  createFirstDesign,
+  firstDesignPath,
   setMemberRole,
   signUp,
   switchTeam,
@@ -155,6 +159,7 @@ const ForgotInput = z.object({ email: Email });
 const ResetInput = z.object({ token: z.string().min(1).max(200), password: Password, client: z.literal("app").optional() });
 const VerifyInput = z.object({ token: z.string().min(1).max(200) });
 const SwitchTeamInput = z.object({ teamId: z.string().min(1) });
+const OnboardingInput = OnboardingAnswers.extend({ skipped: z.boolean().optional() });
 const InviteInput = z.object({ role: Role.default("member"), email: z.union([Email, z.literal("")]).optional() });
 const RoleInput = z.object({ role: Role });
 const TeamInput = z.object({ name: z.string().trim().min(1).max(100) });
@@ -561,6 +566,18 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!allowEmail(`verify|${user.id}`)) throw new HTTPException(429, { message: "Too many requests. Try again in a few minutes." });
     await sendVerification(c, user);
     return c.json({ ok: true, sent: true });
+  });
+  // The questions asked once after sign-up. Answers are saved. With a room
+  // type ("Let's create your first design") a project with that room is made,
+  // and the reply says where to go: its sketch, flowmap or BOM, whichever
+  // they chose to explore first.
+  app.post("/me/onboarding", async (c) => {
+    const { skipped, ...answers } = await body(c, OnboardingInput);
+    const { user, team } = c.var.session;
+    let next = "/";
+    if (!skipped && answers.roomType) next = firstDesignPath(await createFirstDesign(db, team.id, answers.roomType), answers.explore);
+    await saveOnboarding(db, user.id, skipped ? {} : answers);
+    return c.json({ session: await getSession(db, c.var.token), next });
   });
   app.post("/auth/team", async (c) => {
     const { teamId } = await body(c, SwitchTeamInput);
