@@ -229,7 +229,7 @@ export function AdminPage({ section }: { section: AdminSection }) {
 
   const current = SECTIONS.find((s) => s.section === section)!;
   return (
-    <div className="home admin-page">
+    <div className="home admin-page" data-clarity-mask="true">
       <aside className="side home-side">
         <div className="side-brand">
           <span className="brand-box" role="img" aria-label="RiggStudio" title="RiggStudio">

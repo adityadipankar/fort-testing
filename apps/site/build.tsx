@@ -32,17 +32,18 @@ export function siteCss(): string {
 
 /** The calculators' browser script (src/tools/client.ts), bundled and minified to inline in their pages. */
 export function siteScripts(): Record<string, string> {
-  const out = buildSync({
-    entryPoints: [join(here, "src/tools/client.ts")],
-    bundle: true,
-    minify: true,
-    format: "iife",
-    target: "es2019",
-    write: false,
-    logLevel: "silent",
-  });
-  // Safe to inline: nothing in the bundle may close the <script> element early.
-  return { tools: out.outputFiles[0]!.text.replace(/<\/(script)/gi, "<\\/$1") };
+  const bundle = (entry: string) =>
+    buildSync({ entryPoints: [join(here, entry)], bundle: true, minify: true, format: "iife", target: "es2019", write: false, logLevel: "silent" })
+      // Safe to inline: nothing in the bundle may close the <script> element early.
+      .outputFiles[0]!.text.replace(/<\/(script)/gi, "<\\/$1");
+  return { tools: bundle("src/tools/client.ts"), analytics: bundle("src/analytics-client.ts") };
+}
+
+/** GA / Clarity ids for the production site, from the build's environment (see scripts/vercel-build.mjs). */
+function analyticsIds(): SiteConfig["analytics"] {
+  const gaId = process.env.SITE_GA_ID?.trim() || undefined;
+  const clarityId = process.env.SITE_CLARITY_ID?.trim() || undefined;
+  return gaId || clarityId ? { gaId, clarityId } : undefined;
 }
 
 /** Renders every page into `dir` as <file>.html, plus robots.txt, sitemap.xml and llms.txt. */
@@ -101,7 +102,7 @@ export function copyAssets(dir: string): void {
 const args = process.argv.slice(2);
 if (args[0] === "--vercel") {
   const staticDir = args[1]!;
-  renderPages(join(staticDir, "_site"), { base: "", appUrl: APP_URL, origin: SITE_ORIGIN, indexable: true });
+  renderPages(join(staticDir, "_site"), { base: "", appUrl: APP_URL, origin: SITE_ORIGIN, indexable: true, analytics: analyticsIds() });
   renderPages(join(staticDir, "site"), { base: "/site", appUrl: "", origin: SITE_ORIGIN, indexable: false });
   copyAssets(join(staticDir, ASSETS.slice(1)));
   writeFileSync(join(staticDir, "..", "site-pages.json"), JSON.stringify(PAGES.map((p) => ({ path: p.path, file: p.file }))));

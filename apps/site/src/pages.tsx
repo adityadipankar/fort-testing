@@ -17,6 +17,8 @@ export type SiteConfig = {
   origin: string;
   /** Previews are kept out of search engines. */
   indexable: boolean;
+  /** Google Analytics / Clarity ids: production site only (see analytics-client.ts). */
+  analytics?: { gaId?: string; clarityId?: string };
 };
 
 /** Static files (CSS, fonts, pictures) are served from here on every host. */
@@ -141,6 +143,11 @@ function Footer({ c }: { c: SiteConfig }) {
           <a href={href(c, "/terms")}>Terms</a>
           <a href={href(c, "/refunds")}>Refunds</a>
           <a href={href(c, "/delete-account")}>Delete account</a>
+          {c.analytics && (
+            <a href={href(c, "/privacy#cookies")} data-consent-settings="">
+              Cookie settings
+            </a>
+          )}
         </div>
       </div>
       <div className="wrap site-foot-base">© 2026 RiggStudio</div>
@@ -415,7 +422,7 @@ function Pricing(c: SiteConfig) {
               </li>
             ))}
           </ul>
-          <a className="btn btn-quiet btn-block" href={app(c, "/?signup")}>
+          <a className="btn btn-quiet btn-block" href={app(c, "/?signup")} data-track="plan-free">
             Get started free
           </a>
         </div>
@@ -435,7 +442,7 @@ function Pricing(c: SiteConfig) {
                 </li>
               ))}
             </ul>
-            <a className={`btn btn-block ${p.id === "pro" ? "btn-primary" : "btn-quiet"}`} href={app(c, "/?signup")}>
+            <a className={`btn btn-block ${p.id === "pro" ? "btn-primary" : "btn-quiet"}`} href={app(c, "/?signup")} data-track={`plan-${p.id}`}>
               Start with {p.name} <Arrow />
             </a>
           </div>
@@ -739,6 +746,9 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
         <main id="main">{page.render(c)}</main>
         <Footer c={c} />
         {script && <script dangerouslySetInnerHTML={{ __html: script }} />}
+        {c.analytics && scripts.analytics && (
+          <script dangerouslySetInnerHTML={{ __html: `window.__RIGG_ANALYTICS__=${JSON.stringify(c.analytics).replace(/</g, "\\u003c")};${scripts.analytics}` }} />
+        )}
       </body>
     </html>
   );

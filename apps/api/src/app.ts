@@ -726,7 +726,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       return c.redirect(withParams(st.ret, { google_code: await createLoginCode(db, account, st.challenge) }));
     }
     setSessionCookie(c, await openSession(db, account, c.req.header("User-Agent")));
-    return c.redirect(webHome);
+    // Tells the web app's analytics whether this was a sign-up or a sign-in (it removes the parameter).
+    return c.redirect(withParams(webHome, { signed_in: account.created ? "google_signup" : "google" }));
   });
 
   app.post("/auth/google/exchange", async (c) => {

@@ -1421,3 +1421,14 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
   .admin-grid { grid-template-columns: minmax(0, 1fr); }
   .admin-span-2 { grid-column: auto; }
 }
+
+/* Cookie banner (packages/analytics builds it; same look on rigg.design, see site.css). */
+.consent { position: fixed; left: var(--inset-md); bottom: var(--inset-md); z-index: var(--layer-toast); max-width: var(--size-popover-md); display: grid; gap: var(--gap-md); padding: var(--inset-md); background: var(--bg-surface-raised); color: var(--text-primary); border-radius: var(--radius-lg); box-shadow: var(--elevation-2); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.consent-text { margin: 0; color: var(--text-secondary); }
+.consent-text a { color: var(--text-primary); text-decoration: underline; text-underline-offset: var(--space-1); }
+.consent-actions { display: flex; justify-content: flex-end; gap: var(--gap-sm); }
+.consent-btn { height: var(--size-control-sm); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-md); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
+.consent-quiet { background: var(--bg-action-secondary); color: var(--text-primary); }
+.consent-quiet:hover { background: var(--bg-action-secondary-hover); }
+.consent-primary { background: var(--bg-action-primary); color: var(--text-on-primary); }
+.consent-primary:hover { background: var(--bg-action-primary-hover); }
