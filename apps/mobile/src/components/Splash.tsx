@@ -1,10 +1,10 @@
 import { colors as tokenColors } from "@signal/tokens";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, StyleSheet, useWindowDimensions } from "react-native";
-import Svg, { Circle, G, Path, Rect } from "react-native-svg";
-import { motion, opacity, space } from "../theme";
+import Svg, { Circle, Path } from "react-native-svg";
+import { motion, opacity, size, space } from "../theme";
 import { MARK_PATH } from "./Brand";
 import { SURVEY_WORDMARK } from "./wordmark";
 
@@ -26,58 +26,47 @@ const WORD_H = (WORD_W * WH) / WW;
 const WORD_GAP = space[7];
 
 /**
- * The rig being set up, in a 200 × 140 box: a room is sketched on the grid, a
- * rack and a display are placed in it, a cable is run between them with rounded
- * bends, current runs along it and the display comes on. Then the scene gives way
- * to the mark and wordmark. Every beat is a step of the motion ramp.
+ * The R drawn from the grid: dots fill the screen one R-stem apart, a line runs
+ * from dot to dot around the R's outline, the R fills in from it, the grid goes,
+ * and the name appears. Every beat is a step of the motion ramp.
  */
 const BEAT = {
   markOut: [0, motion.normal],
   grid: [0, motion.slow],
-  room: [motion.normal, motion.normal + motion.spin],
-  rack: [motion.spin, motion.spin + motion.slow],
-  display: [motion.spin + motion.normal, motion.spin + motion.normal + motion.slow],
-  cable: [motion.spin + motion.slow, motion.spin * 2 + motion.slow],
-  current: [motion.spin * 2 + motion.normal, motion.spin * 3 + motion.normal],
-  on: [motion.spin * 3, motion.spin * 3 + motion.slow],
-  sceneOut: [motion.spin * 3 + motion.slow, motion.spin * 3 + motion.slow + motion.normal],
-  resolve: [motion.spin * 3 + motion.slow + motion.normal, motion.spin * 3 + motion.slow * 2 + motion.normal],
+  trace: [motion.normal, motion.normal + motion.spin],
+  fill: [motion.normal + motion.spin, motion.normal + motion.spin + motion.slow],
+  gridOut: [motion.spin + motion.slow, motion.spin + motion.slow * 2],
+  word: [motion.normal + motion.spin + motion.slow, motion.normal + motion.spin + motion.slow * 2],
 } as const;
-const TOTAL = BEAT.resolve[1];
+const TOTAL = BEAT.word[1];
 /** The mark and wordmark stay a moment before the first screen fades in. */
 const HOLD = motion.spin;
-/** If the app is still loading this long after the scene, a small loader appears, so fast launches never see one. */
+/** If the app is still loading this long after, a small loader appears, so fast launches never see one. */
 const LOADER_AFTER_MS = TOTAL + HOLD + 600;
 
-// The room: a rounded rectangle, drawn on from its top-left corner.
-const ROOM = { x: 20, y: 18, w: 160, h: 104, r: 6 };
-const ROOM_PATH = roundedRect(ROOM.x, ROOM.y, ROOM.w, ROOM.h, ROOM.r);
-const ROOM_LEN = 2 * (ROOM.w + ROOM.h) - 8 * ROOM.r + 2 * Math.PI * ROOM.r;
-// The rack (left) and the display (right), each with a port the cable meets.
-const RACK = { x: 38, y: 40, w: 22, h: 30 };
-const DISPLAY = { x: 128, y: 82, w: 34, h: 22 };
-const RACK_PATH = roundedRect(RACK.x, RACK.y, RACK.w, RACK.h, 2);
-const DISPLAY_PATH = roundedRect(DISPLAY.x, DISPLAY.y, DISPLAY.w, DISPLAY.h, 2);
-const RACK_LEN = 2 * (RACK.w + RACK.h);
-const DISPLAY_LEN = 2 * (DISPLAY.w + DISPLAY.h);
-// The cable: out of the rack's side, down and across with rounded bends, into the display.
-const BEND = 8;
-const CABLE_PATH = `M60 55 H92 A${BEND} ${BEND} 0 0 1 100 63 V85 A${BEND} ${BEND} 0 0 0 108 93 H128`;
-const CABLE_LEN = 32 + 22 + 20 + Math.PI * BEND;
-const PULSE = 14;
+/** The mark's 24-unit box at its splash size. */
+const UNIT = MARK / 24;
+/**
+ * Grid pitch: the R's stem (6.44 units), rounded to 6 so that every corner of
+ * the R's outline (3, 9, 15 and 21 units across and down) lands on a dot.
+ */
+const PITCH = 6 * UNIT;
+/** The R's outline in the mark's units: up the stem, round the outer bend, along the top, back round the inner bend. */
+const OUTER_R = 12.2842 - 3;
+const INNER_R = 12.2842 - 9.44141;
+const OUTLINE = `M3 21 V12.2842 A${OUTER_R} ${OUTER_R} 0 0 1 12.2842 3 H21 V9.44141 H12.2842 A${INNER_R} ${INNER_R} 0 0 0 9.44141 12.2842 V21 Z`;
+const OUTLINE_LEN = 4 * (21 - 12.2842) + 2 * (9.44141 - 3) + (Math.PI / 2) * (OUTER_R + INNER_R);
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const AnimatedRect = Animated.createAnimatedComponent(Rect);
-const AnimatedG = Animated.createAnimatedComponent(G);
 
 /**
- * The launch screen. The native splash shows the mark; the in-app one sets up a
- * small rig on a dot grid (about two and a half seconds), then shows the mark and
- * the Rigg Survey wordmark and fades into the first screen (Sketches when signed
- * in, otherwise Sign in). With Reduce Motion on it shows the mark and wordmark only.
+ * The launch screen. The native splash shows the mark; the in-app one draws it
+ * again from a dot grid (about two seconds), then shows the Rigg Survey wordmark
+ * and fades into the first screen (Sketches when signed in, otherwise Sign in).
+ * With Reduce Motion on it shows the mark and wordmark only.
  */
 export function Splash({ ready }: { ready: boolean }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [shownAt] = useState(() => Date.now());
   const [gone, setGone] = useState(false);
   const [screen] = useState(() => new Animated.Value(1));
@@ -118,9 +107,20 @@ export function Splash({ ready }: { ready: boolean }) {
   const during = ([a, b]: readonly [number, number], from: number, to: number, ease = Easing.out(Easing.cubic)) =>
     t.interpolate({ inputRange: [a, b], outputRange: [from, to], easing: ease, extrapolate: "clamp" });
 
-  const scene = Math.min(width - space[7] * 2, 340);
-  const sceneOut = during(BEAT.sceneOut, 1, 0, Easing.in(Easing.quad));
-  const brandIn = during(BEAT.resolve, 0, 1);
+  // Dots on the grid that runs through the R's corners: 3 units in from the mark's top-left, every PITCH.
+  const dots = useMemo(() => {
+    const ox = width / 2 - MARK / 2 + 3 * UNIT;
+    const oy = height / 2 - MARK / 2 + 3 * UNIT;
+    const out: [number, number][] = [];
+    for (let x = ox - Math.ceil(ox / PITCH) * PITCH; x <= width; x += PITCH)
+      for (let y = oy - Math.ceil(oy / PITCH) * PITCH; y <= height; y += PITCH) out.push([x, y]);
+    return out;
+  }, [width, height]);
+  const gridOpacity = t.interpolate({
+    inputRange: [BEAT.grid[0], BEAT.grid[1], BEAT.gridOut[0], BEAT.gridOut[1]],
+    outputRange: [0, opacity.muted, opacity.muted, 0],
+    extrapolate: "clamp",
+  });
 
   if (gone) return null;
   return (
@@ -132,110 +132,38 @@ export function Splash({ ready }: { ready: boolean }) {
     >
       <StatusBar style="light" />
 
-      {/* The rig being set up. */}
-      <Animated.View style={[StyleSheet.absoluteFill, st.center, { opacity: sceneOut }]} pointerEvents="none">
-        <Svg width={scene} height={(scene * 140) / 200} viewBox="0 0 200 140">
-          <AnimatedG opacity={during(BEAT.grid, 0, opacity.faint)}>
-            {DOTS.map(([x, y, o]) => (
-              <Circle key={`${x}-${y}`} cx={x} cy={y} r={0.9} fill={LINE} fillOpacity={o} />
-            ))}
-          </AnimatedG>
-
-          {/* The room, sketched on, then lightly filled. */}
-          <AnimatedPath d={ROOM_PATH} fill={LINE} fillOpacity={during(BEAT.rack, 0, 0.06)} />
-          <AnimatedPath
-            d={ROOM_PATH}
-            fill="none"
-            stroke={LINE}
-            strokeOpacity={opacity.soft}
-            strokeWidth={1.4}
-            strokeLinecap="round"
-            strokeDasharray={[ROOM_LEN, ROOM_LEN]}
-            strokeDashoffset={during(BEAT.room, ROOM_LEN, 0, Easing.inOut(Easing.cubic))}
-          />
-
-          {/* The rack, with its three units. */}
-          <AnimatedG opacity={during(BEAT.rack, 0, 1)}>
-            <AnimatedPath
-              d={RACK_PATH}
-              fill="none"
-              stroke={LINE}
-              strokeWidth={1.4}
-              strokeDasharray={[RACK_LEN, RACK_LEN]}
-              strokeDashoffset={during(BEAT.rack, RACK_LEN, 0)}
-            />
-            {[0, 1, 2].map((i) => (
-              <Rect key={i} x={RACK.x + 4} y={RACK.y + 5 + i * 8} width={RACK.w - 8} height={4} rx={1} fill={LINE} fillOpacity={opacity.muted} />
-            ))}
-          </AnimatedG>
-
-          {/* The display, dark until the current reaches it. */}
-          <AnimatedG opacity={during(BEAT.display, 0, 1)}>
-            <AnimatedPath
-              d={DISPLAY_PATH}
-              fill="none"
-              stroke={LINE}
-              strokeWidth={1.4}
-              strokeDasharray={[DISPLAY_LEN, DISPLAY_LEN]}
-              strokeDashoffset={during(BEAT.display, DISPLAY_LEN, 0)}
-            />
-            <AnimatedRect x={DISPLAY.x + 3} y={DISPLAY.y + 3} width={DISPLAY.w - 6} height={DISPLAY.h - 6} rx={1} fill={LINE} fillOpacity={during(BEAT.on, 0, opacity.soft)} />
-          </AnimatedG>
-          {/* Light spilling from the display once it's on. */}
-          <AnimatedRect
-            x={DISPLAY.x - 6}
-            y={DISPLAY.y - 6}
-            width={DISPLAY.w + 12}
-            height={DISPLAY.h + 12}
-            rx={6}
-            fill="none"
-            stroke={LINE}
-            strokeWidth={1}
-            strokeOpacity={t.interpolate({ inputRange: [BEAT.on[0], BEAT.on[1], BEAT.resolve[1]], outputRange: [0, opacity.disabled, opacity.disabled], extrapolate: "clamp" })}
-          />
-
-          {/* The cable, run with rounded bends, then the current along it. */}
-          <AnimatedPath
-            d={CABLE_PATH}
-            fill="none"
-            stroke={LINE}
-            strokeOpacity={opacity.muted}
-            strokeWidth={1.6}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeDasharray={[CABLE_LEN, CABLE_LEN]}
-            strokeDashoffset={during(BEAT.cable, CABLE_LEN, 0, Easing.inOut(Easing.cubic))}
-          />
-          {[{ w: 6, o: opacity.faint }, { w: 2.4, o: 1 }].map(({ w, o }) => (
-            <AnimatedPath
-              key={w}
-              d={CABLE_PATH}
-              fill="none"
-              stroke={LINE}
-              strokeOpacity={t.interpolate({ inputRange: [BEAT.current[0] - 1, BEAT.current[0], BEAT.current[1] - motion.normal, BEAT.current[1]], outputRange: [0, o, o, 0], extrapolate: "clamp" })}
-              strokeWidth={w}
-              strokeLinecap="round"
-              strokeDasharray={[PULSE, CABLE_LEN + PULSE]}
-              strokeDashoffset={during(BEAT.current, PULSE, -CABLE_LEN, Easing.inOut(Easing.quad))}
-            />
+      {/* The grid, across the screen, one R-stem apart and lined up with the mark. */}
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: gridOpacity }]} pointerEvents="none">
+        <Svg width={width} height={height}>
+          {dots.map(([x, y]) => (
+            <Circle key={`${x}-${y}`} cx={x} cy={y} r={size["status-dot"] / 4} fill={LINE} />
           ))}
-          {/* The ports the cable plugs into. */}
-          <AnimatedG opacity={during(BEAT.cable, 0, 1)}>
-            <Circle cx={60} cy={55} r={2} fill={LINE} />
-            <Circle cx={128} cy={93} r={2} fill={LINE} />
-          </AnimatedG>
         </Svg>
       </Animated.View>
 
-      {/* The mark, where the native launch screen drew it: it hands over to the scene, and the scene hands back. */}
+      {/* The mark: it hands over to the grid, is traced dot to dot, then fills in. */}
       <Animated.View style={[StyleSheet.absoluteFill, st.center]} pointerEvents="none">
-        <Animated.View style={{ opacity: t.interpolate({ inputRange: [0, BEAT.markOut[1], BEAT.resolve[0], BEAT.resolve[1]], outputRange: [1, 0, 0, 1], extrapolate: "clamp" }) }}>
-          <Svg width={MARK} height={MARK} viewBox="0 0 24 24">
-            <Path d={MARK_PATH} fill={LINE} />
-          </Svg>
-        </Animated.View>
+        <Svg width={MARK} height={MARK} viewBox="0 0 24 24">
+          <AnimatedPath
+            d={OUTLINE}
+            fill="none"
+            stroke={LINE}
+            strokeWidth={1.5 / UNIT}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            strokeDasharray={[OUTLINE_LEN, OUTLINE_LEN]}
+            strokeDashoffset={during(BEAT.trace, OUTLINE_LEN, 0, Easing.inOut(Easing.cubic))}
+            strokeOpacity={t.interpolate({ inputRange: [BEAT.trace[0], BEAT.fill[0], BEAT.fill[1]], outputRange: [1, 1, 0], extrapolate: "clamp" })}
+          />
+          <AnimatedPath
+            d={MARK_PATH}
+            fill={LINE}
+            fillOpacity={t.interpolate({ inputRange: [0, BEAT.markOut[1], BEAT.fill[0], BEAT.fill[1]], outputRange: [1, 0, 0, 1], extrapolate: "clamp" })}
+          />
+        </Svg>
       </Animated.View>
-      <Animated.View style={[st.word, { opacity: brandIn, transform: [{ translateY: during(BEAT.resolve, space[3], 0) }] }]}>
+
+      <Animated.View style={[st.word, { opacity: during(BEAT.word, 0, 1), transform: [{ translateY: during(BEAT.word, space[3], 0) }] }]}>
         <Svg width={WORD_W} height={WORD_H} viewBox={SURVEY_WORDMARK.viewBox} accessibilityLabel="Rigg Survey">
           {SURVEY_WORDMARK.paths.map((d) => (
             <Path key={d} d={d} fill={LINE} fillOpacity={opacity.soft} />
@@ -249,19 +177,6 @@ export function Splash({ ready }: { ready: boolean }) {
       </Animated.View>
     </Animated.View>
   );
-}
-
-/** The dot grid, one dot every 10 units, fading out towards the edges. */
-const DOTS: [number, number, number][] = [];
-for (let x = 0; x <= 200; x += 10)
-  for (let y = 0; y <= 140; y += 10) {
-    const d = Math.hypot((x - 100) / 100, (y - 70) / 70);
-    DOTS.push([x, y, Math.max(0, Math.min(1, (1.15 - d) / 0.6))]);
-  }
-
-/** A rounded rectangle as one path, starting after the top-left corner and going clockwise. */
-function roundedRect(x: number, y: number, w: number, h: number, r: number): string {
-  return `M${x + r} ${y} H${x + w - r} A${r} ${r} 0 0 1 ${x + w} ${y + r} V${y + h - r} A${r} ${r} 0 0 1 ${x + w - r} ${y + h} H${x + r} A${r} ${r} 0 0 1 ${x} ${y + h - r} V${y + r} A${r} ${r} 0 0 1 ${x + r} ${y} Z`;
 }
 
 const st = StyleSheet.create({
