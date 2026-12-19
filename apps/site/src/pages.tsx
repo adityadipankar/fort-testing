@@ -670,7 +670,7 @@ export const PAGES: Page[] = [
     path: "/refunds",
     file: "refunds",
     title: "Refund policy | RiggStudio",
-    description: "14-day refunds on RiggStudio paid plans, how to cancel, and how to ask for a refund.",
+    description: "Full refunds within 14 days of your first payment or a yearly renewal, how to cancel, and how to ask for a refund.",
     render: () => Legal(LEGAL_TITLES.refunds, <RefundContent />),
   },
 ];

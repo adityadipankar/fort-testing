@@ -133,8 +133,9 @@ export function TermsContent() {
       </p>
       <p>
         You can cancel at any time under Plan and billing, Manage billing. Your plan stays active until the end of the period you've paid for,
-        and then your team moves to the Free plan. Nothing is deleted. See the <a href="https://rigg.design/refunds">refund policy</a> for
-        refunds.
+        and then your team moves to the Free plan. Nothing is deleted. Cancelling doesn't refund or prorate the rest of that period. You can get a
+        full refund within 14 days of your first payment or of a yearly renewal: see the{" "}
+        <a href="https://rigg.design/refunds">refund policy</a>.
       </p>
 
       <h2>Product information and prices</h2>
@@ -220,20 +221,21 @@ export function RefundContent() {
 
       <h2>14-day refunds</h2>
       <p>
-        If you're not happy with a paid plan, ask for a refund within 14 days of a payment and we'll refund that payment in full. This covers
-        your first payment and later renewals, monthly or yearly. No questions asked, and you don't have to have used it.
+        If you're not happy with RiggStudio, ask for a refund within 14 days of your first payment for a paid plan and we'll refund it in full.
+        The same goes for a yearly renewal: ask within 14 days of the renewal payment. No questions asked, and you don't have to have used it.
       </p>
 
       <h2>After 14 days</h2>
       <p>
-        Payments older than 14 days aren't refunded, but you can cancel at any time and you won't be charged again. Your plan stays active until
-        the end of the period you've paid for. If something went wrong on our side, such as a long outage or a charge you didn't expect, write to
-        us and we'll put it right.
+        Monthly renewals, and payments older than 14 days, aren't refunded, and we don't prorate the unused part of a period. You can cancel at
+        any time under Plan and billing, Manage billing, and you won't be charged again. Your plan stays active until the end of the period you've
+        paid for. If something went wrong on our side, such as a long outage or a charge you didn't expect, write to us and we'll put it right.
       </p>
 
       <h2>Removing editors</h2>
       <p>
-        When an editor leaves your team, the unused part of their seat is credited to your next bill automatically. You don't need to ask.
+        When an editor leaves your team, the unused part of their seat is credited to your next bill automatically. This is a credit, not a
+        refund, and you don't need to ask.
       </p>
 
       <h2>How to ask</h2>
@@ -258,7 +260,10 @@ export function RefundContent() {
       </p>
 
       <h2>Your legal rights</h2>
-      <p>This policy doesn't take away any rights you have under the consumer law where you live.</p>
+      <p>
+        This policy doesn't take away any rights you have under the consumer law where you live. If you're a consumer in the EU or UK, you can
+        also cancel a purchase within 14 days for a full refund under your statutory right to cancel.
+      </p>
 
       <h2>Contact</h2>
       <p>
