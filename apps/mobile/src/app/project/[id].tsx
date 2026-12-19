@@ -52,7 +52,7 @@ export default function ProjectScreen() {
 
   if (!project) {
     return (
-      <View style={[st.root, { paddingTop: insets.top + 40 }]}>
+      <View style={[st.root, { paddingTop: insets.top + space[9] }]}>
         <Text style={{ textAlign: "center", color: colors.textMuted }}>Project not found on this device.</Text>
       </View>
     );
@@ -71,19 +71,19 @@ export default function ProjectScreen() {
     <View style={[st.root, { paddingTop: insets.top }]}>
       <View style={st.nav}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel={`Back to ${from ?? "Projects"}`}>
-          <Icon name="back" size={18} color={colors.brand} />
+          <Icon name="back" size={size["icon-md"]} color={colors.brand} />
           <Text style={st.backText}>{from ?? "Projects"}</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
         <Pressable onPress={() => setAdding(true)} style={st.add} accessibilityLabel="Add room">
-          <Icon name="plus" size={22} color={colors.brand} />
+          <Icon name="plus" size={size["icon-lg"]} color={colors.brand} />
         </Pressable>
       </View>
       <View style={{ paddingHorizontal: space[5] }}>
         <Text style={st.title}>{project.name}</Text>
         <Text style={st.client}>{[project.client, project.site].filter(Boolean).join(" · ")}</Text>
         <View style={st.search}>
-          <Icon name="search" size={16} color={colors.textFaint} />
+          <Icon name="search" size={size["icon-sm"]} color={colors.textFaint} />
           <TextInput value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={colors.textFaint} style={st.searchInput} />
         </View>
       </View>
@@ -172,11 +172,11 @@ const st = themed(() => StyleSheet.create({
   add: { width: size["control-xl"], height: size["control-xl"], alignItems: "center", justifyContent: "center" },
   title: { fontSize: type.xl, fontWeight: weight.bold, color: colors.text },
   client: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[2] },
-  search: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, paddingHorizontal: space[4], height: space[9], marginVertical: space[5] },
+  search: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, paddingHorizontal: space[4], height: space[9], marginTop: space[5], marginBottom: space[4] },
   searchInput: { flex: 1, fontSize: type.callout, color: colors.text },
   room: { paddingBottom: space[7] },
   roomSep: { paddingTop: space[7], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  roomHead: { flexDirection: "row", alignItems: "baseline", gap: space[3], marginBottom: space[5] },
+  roomHead: { flexDirection: "row", alignItems: "baseline", gap: space[3], marginBottom: space[4] },
   roomName: { flexShrink: 1, fontSize: type.headline, fontWeight: weight.semibold, color: colors.text },
   roomCode: { fontSize: type.footnote, color: colors.textFaint, fontVariant: ["tabular-nums"] },
   cards: { flexDirection: "row", flexWrap: "wrap", gap: space[4] },

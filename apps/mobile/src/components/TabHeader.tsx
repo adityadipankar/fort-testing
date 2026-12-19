@@ -34,7 +34,7 @@ export function TabHeader({ title, action }: { title: string; action?: ReactNode
 
 const st = themed(() => StyleSheet.create({
   topRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: space[5], height: size["control-xl"] },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: space[4], paddingHorizontal: space[5], marginBottom: space[4] },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: space[4], paddingHorizontal: space[5], minHeight: size["control-xl"], marginBottom: space[4] },
   title: { flex: 1, fontSize: type.display, fontWeight: weight.bold, color: colors.text },
   message: { color: colors.warning, paddingHorizontal: space[5], marginBottom: space[3] },
 }));

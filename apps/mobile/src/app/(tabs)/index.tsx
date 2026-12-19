@@ -55,7 +55,7 @@ export default function SketchesScreen() {
         ) : null}
         {sections.map((section) => (
           <View key={section.title}>
-            <Text style={st.section}>{section.title}</Text>
+            <Text style={[st.section, section !== sections[0] && st.sectionNext]}>{section.title}</Text>
             <View style={st.cards}>
               {section.data.map((room) => (
                 <SketchCard key={room.meta.id} room={room} width={cardW} starred={starredIds.has(room.meta.id)} project={store.projectName(room.meta.projectId)} />
@@ -93,6 +93,7 @@ function SketchCard({ room, starred, project, width }: { room: LocalRoom; starre
 
 const st = themed(() => StyleSheet.create({
   newBtn: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
-  section: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted, marginTop: space[6], marginBottom: space[4] },
+  section: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted, marginBottom: space[4] },
+  sectionNext: { marginTop: space[7] },
   cards: { flexDirection: "row", flexWrap: "wrap", gap: space[4] },
 }));

@@ -52,6 +52,8 @@ export default function AccountScreen() {
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
     <TabHeader title="Account" />
     <ScrollView contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[9] }} keyboardShouldPersistTaps="handled">
+      {/* The cards sit one card-gap apart, as the cards on the other tabs. */}
+      <View style={st.cards}>
       {auth && (
         <View style={st.account}>
           <Text style={st.accountName}>{auth.session.user.name}</Text>
@@ -83,6 +85,7 @@ export default function AccountScreen() {
         <Text style={st.rowText}>Trash</Text>
         <Icon name="chevron" size={size["icon-sm"]} color={colors.textFaint} />
       </Pressable>
+      </View>
       <Field label="Appearance">
         <View style={st.segments} accessibilityRole="radiogroup">
           {APPEARANCE.map((o) => {
@@ -118,13 +121,14 @@ const APPEARANCE: { value: Preference; label: string }[] = [
 ];
 
 const st = themed(() => StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.lg, paddingHorizontal: space[5], height: size["control-xl"] + space[4], marginTop: space[4], borderWidth: 1, borderColor: colors.border },
+  row: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.lg, paddingHorizontal: space[5], height: size["control-xl"] + space[4], borderWidth: 1, borderColor: colors.border },
+  cards: { gap: space[4] },
   dot: { width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full },
   rowText: { flex: 1, fontSize: type.body, color: colors.text },
-  account: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[5], marginTop: space[3], borderWidth: 1, borderColor: colors.border },
+  account: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[5], borderWidth: 1, borderColor: colors.border },
   accountName: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
   muted: { color: colors.textMuted },
-  segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: 3, gap: 3 },
+  segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1] },
   segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.segmentOn },
   segmentText: { fontSize: type.label, color: colors.textMuted },
