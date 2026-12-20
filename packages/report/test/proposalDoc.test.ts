@@ -105,6 +105,17 @@ describe("renderProposal", () => {
     expect(alone.blocks.map((b) => b.kind)).toEqual(["summary"]);
   });
 
+  it("prints a drawing page's own note, escaped, in place of the default", () => {
+    const blocks = base.blocks.map((b) => (b.kind === "sketch" || b.kind === "flowmap" ? { ...b, note: "Ceiling <void> & risers\nsee photos" } : b));
+    const r = renderProposal(input({ blocks }));
+    for (const kind of ["sketch", "flowmap"] as const) {
+      const html = r.pages.find((p) => p.kind === kind)!.html;
+      expect(html).toContain('<p class="dnote" data-note>Ceiling &lt;void&gt; &amp; risers\nsee photos</p>');
+    }
+    const plain = renderProposal(input()).pages.find((p) => p.kind === "flowmap")!.html;
+    expect(plain).toContain("<p class=\"dnote\" data-note>Each area is a column of devices");
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));

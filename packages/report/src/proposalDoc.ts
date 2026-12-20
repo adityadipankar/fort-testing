@@ -186,7 +186,7 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .dcol p { font-size: ${print.type["caption"]}pt; line-height: ${print.line["body"]}; }
 .dcol p.ink { color: ${palette.print.ink}; }
 .dcol p + p { margin-top: ${print.space[2]}mm; }
-.dcol .dnote { margin-top: ${print.space[8]}mm; }
+.dcol .dnote { margin-top: ${print.space[8]}mm; white-space: pre-line; }
 .dcol .legend { grid-template-columns: ${print.space[11]}mm 1fr; }
 .dcol .legend.two { grid-template-columns: ${print.space[11]}mm 1fr ${print.space[11]}mm 1fr; }
 .legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: ${print.space[3]}mm; }
@@ -483,7 +483,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const room = input.rooms[b.roomId]!;
         const s = room.survey;
         const objs = s.objects.filter((o) => o.placement.kind !== "rack");
-        const note = clip(room.description || "Approximate positions for design intent, not to scale. Verify dimensions and site conditions before installation.", 200);
+        const note = b.note?.trim() ? b.note : clip(room.description || "Approximate positions for design intent, not to scale. Verify dimensions and site conditions before installation.", 200);
         // The legend runs down a column under the title; a long one takes a second column.
         const fit = Math.max(4, Math.floor((H - DRAW_TOP - 12 - NOTE_RESERVE) / LINE) - 1);
         const cols = objs.length > fit ? 2 : 1;
@@ -492,7 +492,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           shown.map((o) => `<span class="ref">${esc(o.ref)}</span><span>${esc(clip(o.name, 24))}</span>`).join("") +
           (objs.length > shown.length ? `<span></span><span>+${objs.length - shown.length} more</span>` : "");
         const col = drawingColumn(
-          `<h3>Legend</h3><div class="legend${cols === 2 ? " two" : ""}">${legend || `<span></span><span>No objects</span>`}</div><p class="dnote">${esc(note)}</p>`,
+          `<h3>Legend</h3><div class="legend${cols === 2 ? " two" : ""}">${legend || `<span></span><span>No objects</span>`}</div><p class="dnote" data-note>${esc(note)}</p>`,
           cols,
         );
         const plan = isBlankSketch(s) ? `<p>No sketch drawn for this room yet.</p>` : sketchSvg(s, { width: Math.round(col.drawW * 5), height: Math.round(DRAW_H * 5), tone: "print" });
@@ -520,7 +520,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         ].filter(Boolean);
         const col = drawingColumn(
           `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(facts.join(" · "))}</p>
-           <p class="dnote">Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.</p>`,
+           <p class="dnote" data-note>${esc(b.note?.trim() ? b.note : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.")}</p>`,
           1,
         );
         drafts.push({

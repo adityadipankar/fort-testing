@@ -386,7 +386,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         </aside>
 
         <main className="stage pp-stage">
-          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} onPick={(blockId, kind) => setSel(kind === "cover" ? { kind: "cover" } : blockId ? { kind: "block", id: blockId } : null)} sel={sel} />
+          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} onPick={(blockId, kind) => setSel(kind === "cover" ? { kind: "cover" } : blockId ? { kind: "block", id: blockId } : null)}
+            onNote={canEdit ? (id, text) => update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === id && (b.kind === "sketch" || b.kind === "flowmap") ? { ...b, note: text } : b)) })) : null}
+            sel={sel}
+          />
         </main>
 
         <aside className="panel right pp-inspector" aria-label="Settings">
@@ -605,6 +608,7 @@ const Preview = function Preview({
   pxW,
   sel,
   onPick,
+  onNote,
 }: {
   ref: React.Ref<PreviewHandle>;
   head: string;
@@ -612,13 +616,23 @@ const Preview = function Preview({
   pxW: number;
   sel: Selection;
   onPick: (blockId: string | null, kind: DrawnPage["kind"]) => void;
+  /** A drawing page's paragraph, edited in place; null when nobody can edit. */
+  onNote: ((blockId: string, text: string) => void) | null;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const noted = useRef(onNote);
+  noted.current = onNote;
+  // While a paragraph is being typed in, the pages aren't redrawn (it would lose the caret); they catch up on blur.
+  const editing = useRef(false);
+  const latest = useRef(pages);
+  latest.current = pages;
   const [ready, setReady] = useState(false);
   const [width, setWidth] = useState(0);
   const picked = useRef(onPick);
   picked.current = onPick;
-  const desk = `body{background:${palette.print.hatch};padding:${print.space[10]}mm 0;}.page{margin:0 auto ${print.space[10]}mm;cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}`;
+  const desk = `body{background:${palette.print.hatch};padding:${print.space[10]}mm 0;}.page{margin:0 auto ${print.space[10]}mm;cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}${
+    onNote ? `[data-note]{cursor:text;}[data-note]:hover,[data-note][contenteditable]{outline:${print.rule}pt dashed ${palette.print.grey};outline-offset:${print.space[2]}mm;}[data-note][contenteditable]:focus{outline-style:solid;outline-color:${palette.print.ink};}` : ""
+  }`;
 
   useEffect(() => {
     const el = frame.current?.parentElement;
@@ -634,7 +648,7 @@ const Preview = function Preview({
   }, [head, ready, desk]);
   useEffect(() => {
     const d = frame.current?.contentDocument;
-    if (!ready || !d) return;
+    if (!ready || !d || editing.current) return;
     d.body.innerHTML = pages.map((p) => p.html).join("");
   }, [pages, ready]);
   useEffect(() => {
@@ -669,6 +683,22 @@ const Preview = function Preview({
       onLoad={() => {
         const d = frame.current?.contentDocument;
         d?.addEventListener("click", (e) => {
+          const note = (e.target as HTMLElement).closest("[data-note]") as HTMLElement | null;
+          const owner = note?.closest(".page") as HTMLElement | null;
+          if (note && owner?.dataset.block && noted.current && !note.isContentEditable) {
+            const blockId = owner.dataset.block;
+            editing.current = true;
+            note.contentEditable = "plaintext-only";
+            note.focus();
+            const done = () => {
+              note.removeAttribute("contenteditable");
+              editing.current = false;
+              d.body.innerHTML = latest.current.map((p) => p.html).join("");
+            };
+            note.addEventListener("input", () => noted.current?.(blockId, note.innerText));
+            note.addEventListener("keydown", (k) => k.key === "Escape" && note.blur());
+            note.addEventListener("blur", done, { once: true });
+          }
           const page = (e.target as HTMLElement).closest(".page") as HTMLElement | null;
           if (!page) return;
           const i = [...d.querySelectorAll(".page")].indexOf(page);
@@ -985,6 +1015,23 @@ function BlockSettings({
           <p className="faint pp-note">
             {block.kind === "flowmap" ? "Shows the signal flow drawing as the flowmap is now." : "Lists the flowmap's bill of materials as it is now, priced in the project's currency."}
           </p>
+        </div>
+      )}
+      {(block.kind === "sketch" || block.kind === "flowmap") && (
+        <div className="section">
+          <div className="field stacked">
+            <label htmlFor="pp-page-note">Page note</label>
+            <textarea
+              id="pp-page-note"
+              className="textarea"
+              value={block.note ?? ""}
+              maxLength={2000}
+              placeholder={block.kind === "sketch" ? "The room's description, or a line saying the sketch isn't to scale" : "How to read the drawing"}
+              disabled={!canEdit}
+              onChange={(e) => patch({ note: e.target.value })}
+            />
+          </div>
+          <p className="faint pp-note">Or click the paragraph on the page to write it there.</p>
         </div>
       )}
       {about[block.kind] && (

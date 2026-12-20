@@ -59,9 +59,21 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
   /** A page (or several, when it runs long) of the team's own text. */
   z.object({ id, kind: z.literal("text"), title: z.string().max(200), body: RichNodeSchema }),
   /** A room's sketch. */
-  z.object({ id, kind: z.literal("sketch"), roomId: id }),
+  z.object({
+    id,
+    kind: z.literal("sketch"),
+    roomId: id,
+    /** The paragraph beside the drawing; unset, the room's description or the "not to scale" line. */
+    note: z.string().max(2000).optional(),
+  }),
   /** A flowmap's signal flow drawing. */
-  z.object({ id, kind: z.literal("flowmap"), optionId: id }),
+  z.object({
+    id,
+    kind: z.literal("flowmap"),
+    optionId: id,
+    /** The paragraph beside the drawing; unset, how to read the drawing. */
+    note: z.string().max(2000).optional(),
+  }),
   /** A flowmap's bill of materials. */
   z.object({ id, kind: z.literal("bom"), optionId: id }),
   /** Totals of every BOM in the proposal. */
