@@ -158,3 +158,13 @@ export const FAQ = [
     a: "There is a free plan for one editor and three projects. Pro is $29 and Team $49 per editor a month, billed yearly. Viewers, surveyors and clients are always free. Paid plans open soon; until then every feature is free.",
   },
 ] as const;
+
+/**
+ * Rigg Survey in the phone stores. Both were sent for review on 2026-12-20:
+ * set `live` once a listing is public (and the App Store link once Apple gives
+ * the app its id); until then the site shows the badge as "Coming soon".
+ */
+export const MOBILE_APPS = [
+  { store: "App Store", platform: "iPhone", url: "", live: false },
+  { store: "Google Play", platform: "Android", url: "https://play.google.com/store/apps/details?id=design.rigg.survey", live: false },
+] as const;

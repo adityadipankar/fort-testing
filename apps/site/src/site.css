@@ -135,6 +135,15 @@ p { margin: 0; }
 .hero.is-playing .hero-word { opacity: 0; }
 .hero h1 { font-size: var(--text-display-xl-size); line-height: var(--text-display-xl-line); letter-spacing: var(--tracking-tightest); max-width: var(--size-measure-lg); margin-bottom: var(--space-7); }
 .hero .lede { margin-bottom: var(--grid-1); }
+.hero-apps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-top: var(--space-6); color: var(--text-tertiary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
+/* Store badges: dark pills like the stores' own, quiet while "Coming soon". */
+.stores { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.showcase-copy .stores, .site-foot-brand .stores { margin-top: var(--space-7); }
+.store { display: inline-flex; align-items: center; gap: var(--space-3); height: var(--size-control-xl); padding: 0 var(--space-5); border-radius: var(--radius-md); background: var(--bg-inverse); color: var(--text-inverse); text-decoration: none; font-size: var(--text-body-sm-size); line-height: var(--text-caption-line); font-weight: var(--weight-semibold); transition: opacity var(--motion-instant) var(--ease-standard); }
+.store span { display: grid; }
+.store small { font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-regular); opacity: var(--opacity-soft); }
+a.store:hover { opacity: var(--opacity-soft); }
+.store.is-soon { background: var(--bg-surface-raised); color: var(--text-secondary); box-shadow: var(--elevation-control); cursor: default; }
 .hero-note { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-6); color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 .hero-note svg { color: var(--icon-success); }
 /* The scene: the flowmap frame runs off the right edge of the page; the phone sits over its corner. */

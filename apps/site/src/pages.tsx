@@ -1,8 +1,8 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, SITE_UPDATED, STEPS } from "./content";
-import { Arrow, ArrowUpRight, Icon, Tick } from "./icons";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, MOBILE_APPS, SITE_NAME, SITE_UPDATED, STEPS } from "./content";
+import { Apple, Arrow, ArrowUpRight, GooglePlay, Icon, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
@@ -123,6 +123,7 @@ function Footer({ c }: { c: SiteConfig }) {
             <span>RiggStudio</span>
           </a>
           <p>Site survey, signal flow and BOM for AV teams.</p>
+          <StoreBadges />
         </div>
         <div>
           <h2>Product</h2>
@@ -268,6 +269,34 @@ function Frame({ name, size, selected = false, className = "", children }: { nam
   );
 }
 
+/** Rigg Survey's store badges; a store that isn't live yet shows "Coming soon" instead of a link. */
+export function StoreBadges() {
+  return (
+    <div className="stores">
+      {MOBILE_APPS.map((a) => {
+        const inner = (
+          <>
+            {a.store === "App Store" ? <Apple /> : <GooglePlay />}
+            <span>
+              <small>{a.live ? `Rigg Survey on ${a.store === "App Store" ? "the" : ""}` : "Coming soon to"}</small>
+              {a.store}
+            </span>
+          </>
+        );
+        return a.live && a.url ? (
+          <a key={a.store} className="store" href={a.url} rel="noopener">
+            {inner}
+          </a>
+        ) : (
+          <span key={a.store} className="store is-soon" title={`Rigg Survey for ${a.platform} is in review`}>
+            {inner}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 /** A screenshot without window chrome: it sits on the canvas as a frame. */
 function Screen({ name, alt, w, h, eager = false, phone = false }: { name: string; alt: string; w: number; h: number; eager?: boolean; phone?: boolean }) {
   return (
@@ -348,11 +377,15 @@ function Home(c: SiteConfig) {
                 Get started free <Arrow />
               </a>
               <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
-                Download for Mac
+                <Apple /> Download for Mac
               </a>
               <a className="btn btn-quiet" href={href(c, "/features")}>
                 See all features
               </a>
+            </div>
+            <div className="hero-apps">
+              <span>Rigg Survey for phones</span>
+              <StoreBadges />
             </div>
             <p className="hero-note">
               <Tick /> Try Pro free for 14 days. The Free plan for one editor stays free.
@@ -403,6 +436,7 @@ function Home(c: SiteConfig) {
                   </li>
                 ))}
               </ul>
+              {s.group === "survey" && <StoreBadges />}
               <a className="text-link" href={href(c, `/features#${g.id}`)}>
                 More about {g.eyebrow === "Bill of materials" ? "the BOM" : g.eyebrow} <Arrow />
               </a>
@@ -711,7 +745,7 @@ function Download(c: SiteConfig) {
         </p>
         <div className="ctas">
           <a className="btn btn-primary" href={file} data-mac-download>
-            Download for Mac <Arrow />
+            <Apple /> Download for Mac <Arrow />
           </a>
           <a className="btn btn-quiet" href={app(c, "/")}>
             Open in the browser
