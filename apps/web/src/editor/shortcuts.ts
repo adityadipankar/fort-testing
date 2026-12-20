@@ -43,6 +43,8 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { label: "Zoom to 100%", keys: [["Shift", "0"]] },
       { label: "Zoom in", keys: [["Mod", "+"], ["+"]] },
       { label: "Zoom out", keys: [["Mod", "−"], ["−"]] },
+      { label: "Cables: show, hint or hide", keys: [["Shift", "C"]] },
+      { label: "Show or hide cable IDs", keys: [["Shift", "L"]] },
     ],
   },
   {
