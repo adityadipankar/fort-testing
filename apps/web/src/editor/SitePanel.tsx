@@ -17,7 +17,7 @@ import { toast } from "../ui/Toast";
  */
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optionId: string; onClose: () => void; onSite?: (s: OptionSite) => void; canEdit?: boolean }) {
+export function SitePanel({ optionId, onClose, onSite, canEdit = true, embedded = false }: { optionId: string; onClose?: () => void; onSite?: (s: OptionSite) => void; canEdit?: boolean; /** Shown as a tab of the right panel: no heading of its own. */ embedded?: boolean }) {
   const [site, setSite] = useState<OptionSite | null>(null);
   const [failed, setFailed] = useState(false);
   const [showing, setShowing] = useState<"base" | "now">("base");
@@ -54,7 +54,8 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optio
     );
 
   return (
-    <aside className="panel right site-panel" aria-label="Sketch">
+    <aside className={`panel site-panel${embedded ? " site-tab" : " right"}`} aria-label="Sketch">
+      {!embedded && (
       <div className="panel-head">
         <Icon name="sketch" size="sm" />
         <span className="grow">Sketch</span>
@@ -62,6 +63,7 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optio
           <Icon name="close" size="sm" />
         </button>
       </div>
+      )}
       {failed ? (
         <div className="site-body muted">Couldn't load the site sketch. Reopen the panel to try again.</div>
       ) : !site ? (

@@ -139,6 +139,7 @@ import {
   renameOption,
   duplicateProject,
   duplicateRoom,
+  moveRoom,
   duplicateOption,
   setStarred,
   PlanLimitError,
@@ -200,6 +201,7 @@ const RoomInput = z.object({
   assignedTo: z.string().optional(),
 });
 const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
+const MoveInput = z.object({ projectId: z.string().min(1).max(100) });
 const FromTemplateInput = z.object({ templateId: z.string().min(1).max(100), name: z.string().trim().max(200).optional() });
 /** A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…). */
 const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional() });
@@ -1328,6 +1330,17 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await audit.item(c.var.session.user, "sketch", copy.id, "sketch.created", { copyOf: c.req.param("id") });
     return c.json(copy, 201);
   });
+  // Move a room (its sketch and flowmaps) to another project of the team you can edit.
+  app.post("/rooms/:id/move", async (c) => {
+    const { projectId } = await body(c, MoveInput);
+    const to = await projectAccess(db, viewer(c), projectId);
+    if (!to) throw new NotFoundError("Project not found");
+    if (to.role !== "edit") throw new ForbiddenError("You can view that project but not edit it, so nothing can be moved into it.");
+    const before = await getRoom(db, c.req.param("id"));
+    const row = await moveRoom(db, before.id, projectId);
+    if (before.projectId !== projectId) await audit.item(c.var.session.user, "sketch", row.id, "sketch.moved", { from: before.projectId, to: projectId });
+    return c.json(row);
+  });
   app.post("/options/:id/duplicate", async (c) => {
     const copy = await duplicateOption(db, c.req.param("id"), newId("opt"));
     await audit.item(c.var.session.user, "flowmap", copy.id, "flowmap.created", { copyOf: c.req.param("id") });
@@ -1600,6 +1613,22 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
 
   // Client approval links (see the public /review routes above). Viewers can't make or withdraw them.
+  // A flowmap's history, for anyone who can open it: what happened to it and to the sketch it was made from.
+  app.get("/options/:id/history", async (c) => {
+    const o = await getOption(db, c.req.param("id"));
+    const t = await auditTarget(db, "flowmap", o.id);
+    if (!t) return c.json({ events: [] });
+    const { events } = await listAudit(db, t.teamId, { targetIds: [o.id, o.roomId], limit: 200 });
+    // A flowmap's history shows its own sketch's versions, not other flowmaps made from it.
+    return c.json({ events: events.filter((e) => e.target.id === o.id || e.action.startsWith("sketch.")) });
+  });
+  app.get("/rooms/:id/history", async (c) => {
+    const r = await getRoom(db, c.req.param("id"));
+    const t = await auditTarget(db, "sketch", r.id);
+    if (!t) return c.json({ events: [] });
+    const { events } = await listAudit(db, t.teamId, { targetIds: [r.id], limit: 200 });
+    return c.json({ events });
+  });
   app.get("/options/:id/approval-links", async (c) => {
     const links = await listApprovalLinks(db, c.req.param("id"));
     // The token is what lets someone decide: only people who can edit get it.

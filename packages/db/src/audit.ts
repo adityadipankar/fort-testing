@@ -26,6 +26,7 @@ export type AuditAction =
   | "sketch.submitted"
   | "sketch.version_created"
   | "sketch.reopened"
+  | "sketch.moved"
   | "sketch.exported"
   | "flowmap.created"
   | "flowmap.renamed"
@@ -71,7 +72,7 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
     [
       "project.created", "project.renamed", "project.trashed", "project.restored", "project.owner_changed", "project.access_changed",
       "project.shared", "project.share_role_changed", "project.unshared", "project.exported", "sketch.created", "sketch.trashed",
-      "sketch.restored", "sketch.submitted", "sketch.version_created", "sketch.reopened", "sketch.exported", "flowmap.created", "flowmap.renamed",
+      "sketch.restored", "sketch.submitted", "sketch.version_created", "sketch.reopened", "sketch.moved", "sketch.exported", "flowmap.created", "flowmap.renamed",
       "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
       "team.renamed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.member_removed",
@@ -168,6 +169,8 @@ export interface AuditQuery {
   category?: AuditCategory;
   actorId?: string;
   projectId?: string;
+  /** Only lines about these things (sketch, flowmap or project ids): an item's own history. */
+  targetIds?: string[];
 }
 
 /** A team's audit log, newest first, a page at a time. */
@@ -189,6 +192,7 @@ export async function listAudit(db: Db, teamId: string, q: AuditQuery = {}): Pro
         actions ? (actions.length ? inArray(auditEvents.action, actions) : sql`false`) : undefined,
         q.actorId ? eq(auditEvents.actorId, q.actorId) : undefined,
         q.projectId ? eq(auditEvents.projectId, q.projectId) : undefined,
+        q.targetIds ? (q.targetIds.length ? inArray(auditEvents.targetId, q.targetIds) : sql`false`) : undefined,
       ),
     )
     .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))

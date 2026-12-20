@@ -712,6 +712,8 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .ctx-hint { margin-left: var(--gap-lg); color: var(--text-tertiary); font-size: var(--text-caption-size); }
 .ctx-item:disabled { color: var(--text-tertiary); }
 .ctx-item.danger { color: var(--text-error); }
+.ctx-item.open { background: var(--bg-hover); }
+.ctx-check { display: inline-flex; width: var(--size-icon-sm); margin-right: var(--gap-sm); flex: none; }
 .ctx-sep { height: 1px; background: var(--border-default); margin: var(--gap-xs) var(--inset-xs); }
 
 /* -------------------------------------------- Properties panel content */
@@ -1490,3 +1492,13 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .canvas, .sketch-canvas { --cursor-arrow: var(--cursor-select); }
 .sketch-canvas { cursor: var(--cursor-arrow); }
 .toolbar { --cursor-arrow: default; }
+
+/* The file's name and its menu in an editor's top bar. */
+.file-name { display: flex; align-items: center; gap: var(--gap-xs); min-width: 0; font-weight: var(--weight-semibold); }
+.file-caret.on { background: var(--bg-toolbar-hover); }
+.move-list { list-style: none; padding: 0; margin: 0; max-height: var(--size-popover-max-h); overflow: auto; }
+.move-list .ctx-item { gap: var(--gap-sm); }
+/* An item's history in the right panel. */
+.history-list { list-style: none; padding: 0 var(--inset-lg) var(--inset-lg); margin: 0; display: flex; flex-direction: column; gap: var(--gap-md); }
+.history-list li { display: flex; flex-direction: column; gap: var(--gap-xs); font-size: var(--text-body-sm-size); }
+.site-tab .site-body { padding-top: var(--inset-lg); overflow: auto; }

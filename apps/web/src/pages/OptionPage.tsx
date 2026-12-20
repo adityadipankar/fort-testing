@@ -61,6 +61,8 @@ import { productTitle } from "../editor/ProductFields";
 import { LoadRows, missingText, poeText } from "../editor/Loads";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
+import { HistoryPanel } from "../editor/HistoryPanel";
+import { FileName, fileActions, useStar } from "../ui/FileMenu";
 import { ChecksPanel, canvasChecks, issueKey } from "../editor/ChecksPanel";
 import { CablesView } from "./CablesView";
 import { shareProject } from "../ui/ShareDialog";
@@ -84,7 +86,7 @@ import { BrandMark } from "../ui/Brand";
 /** Figma's align shortcuts with Alt (Option): A left, H horizontal centres, D right, W top, V vertical centres, S bottom. */
 const ALIGN_KEYS: Record<string, ArrangeOp> = { KeyA: "left", KeyH: "hcenter", KeyD: "right", KeyW: "top", KeyV: "vcenter", KeyS: "bottom" };
 import { Popover, type Anchor } from "../ui/Popover";
-import { ExportMenu } from "../ui/ExportMenu";
+import { toast } from "../ui/Toast";
 import { exportBom, exportFlowmap, type DrawingFormat } from "../editor/exports";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
@@ -131,22 +133,25 @@ export type EditorView = "map" | "bom" | "cables";
 
 export function OptionPage({ optionId, view, site = false }: { optionId: string; view: EditorView; site?: boolean }) {
   const ed = useEditor(optionId);
-  // The Site panel: the sketch this flowmap is based on, for reference. Opened by the Site button or /options/:id/sketch.
-  const [siteOpen, setSiteOpen] = useState(site);
-  useEffect(() => setSiteOpen((o) => o || site), [site]);
+  // The right panel's tabs: Overview (or what is selected), Checks, and Sketch, the sketch this
+  // flowmap was made from (also opened by /options/:id/sketch). Version history takes the panel over.
+  const [rightTab, setRightTab] = useState<"main" | "checks" | "sketch" | "history">(site ? "sketch" : "main");
+  useEffect(() => void (site && setRightTab("sketch")), [site]);
   const [siteInfo, setSiteInfo] = useState<OptionSite | null>(null);
   useEffect(() => void api.optionSite(optionId).then(setSiteInfo, () => {}), [optionId]);
   const siteOutdated = !!siteInfo && !!siteInfo.base && siteInfo.changed;
-  const toggleSite = () => {
-    if (view !== "map") return (setSiteOpen(true), navigate(`/options/${optionId}`));
-    setSiteOpen((o) => !o);
-  };
-  // The Checks tab of the right panel (next to Overview): rule-based problems, lit up on the map.
-  const [checksOpen, setChecksOpen] = useState(false);
+  // Checks: rule-based problems, lit up on the map.
+  const checksOpen = rightTab === "checks";
   const [checkHover, setCheckHover] = useState<Issue | null>(null);
   const [checkPicked, setCheckPicked] = useState<string | null>(null);
-  const openChecks = () => (setChecksOpen(true), setCheckHover(null), setCheckPicked(null));
-  const closeChecks = () => (setChecksOpen(false), setCheckHover(null), setCheckPicked(null));
+  const showTab = (t: "main" | "checks" | "sketch" | "history") => (setRightTab(t), setCheckHover(null), setCheckPicked(null));
+  const openChecks = () => showTab("checks");
+  const closeChecks = () => showTab("main");
+  const openHistory = () => {
+    if (view !== "map") navigate(`/options/${optionId}`);
+    if (!panels.props) setPanels({ ...panels, props: true });
+    showTab("history");
+  };
   // Feeds Recent on the dashboard.
   useEffect(() => void api.opened("option", optionId).catch(() => {}), [optionId]);
   const [selection, setSelection] = useState<Selection>(null);
@@ -781,12 +786,10 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         view={view}
         followId={followed?.id ?? null}
         onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
-        siteOpen={siteOpen && view === "map"}
-        siteOutdated={siteOutdated}
-        onSite={toggleSite}
+        onHistory={openHistory}
       />
       {view === "map" ? (
-        <div className={`workspace${panels.layers ? "" : " no-left"}${siteOpen ? " with-site" : panels.props ? "" : " no-right"}`}>
+        <div className={`workspace${panels.layers ? "" : " no-left"}${!panels.props ? " no-right" : rightTab === "sketch" || rightTab === "history" ? " with-site" : ""}`}>
           {panels.layers && (
             <LayersPanel
               design={design}
@@ -882,20 +885,33 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               onReopen={ed.viewOnly ? undefined : () => void ed.setStatus("bom_review")}
             />
           </div>
-          {siteOpen ? (
-            <SitePanel optionId={optionId} onClose={() => setSiteOpen(false)} onSite={setSiteInfo} canEdit={!ed.viewOnly} />
+          {panels.props && rightTab === "history" ? (
+            <HistoryPanel kind="option" id={optionId} onClose={() => showTab("main")} />
           ) : panels.props && (
             <div className="right-stack">
               <div className="panel-tabs" role="tablist" aria-label="Right panel">
-                <button type="button" role="tab" aria-selected={!checksOpen} className={`panel-tab${checksOpen ? "" : " on"}`} onClick={closeChecks}>
+                <button type="button" role="tab" aria-selected={rightTab === "main"} className={`panel-tab${rightTab === "main" ? " on" : ""}`} onClick={closeChecks}>
                   {liveMulti.length > 1 ? (selectedGroup ? "Group" : "Selection") : liveSelection ? "Properties" : "Overview"}
                 </button>
                 <button type="button" role="tab" aria-selected={checksOpen} className={`panel-tab${checksOpen ? " on" : ""}`} onClick={openChecks}>
                   Checks
                   {ed.issues.length > 0 && <span className={`chip ${ed.issues.some((i) => i.severity === "error") ? "error" : "warn"}`}>{ed.issues.length}</span>}
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === "sketch"}
+                  className={`panel-tab${rightTab === "sketch" ? " on" : ""}`}
+                  onClick={() => showTab("sketch")}
+                  title={siteOutdated ? "The sketch has changed since this flowmap was made from it" : "The sketch this flowmap was made from"}
+                >
+                  Sketch
+                  {siteOutdated && <span className="site-dot" aria-label="Sketch changed" />}
+                </button>
               </div>
-              {checksOpen ? (
+              {rightTab === "sketch" ? (
+                <SitePanel optionId={optionId} onSite={setSiteInfo} canEdit={!ed.viewOnly} embedded />
+              ) : checksOpen ? (
                 <ChecksPanel
                   issues={ed.issues}
                   design={design}
@@ -1085,24 +1101,19 @@ export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, 
   return rackFreeBelow(design, rackId, topU, lookup, bay);
 }
 
-const VIEW_PATH: Record<EditorView, string> = { map: "", bom: "/bom", cables: "/cables" };
 
 function TopBar({
   editor: ed,
   view,
   followId,
   onFollow,
-  siteOpen,
-  siteOutdated,
-  onSite,
+  onHistory,
 }: {
   editor: Editor;
   view: EditorView;
   followId: string | null;
   onFollow: (peerId: string) => void;
-  siteOpen: boolean;
-  siteOutdated: boolean;
-  onSite: () => void;
+  onHistory: () => void;
 }) {
   const option = ed.option!;
   const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
@@ -1117,23 +1128,48 @@ function TopBar({
   };
   const drawing = (format: DrawingFormat) => () => exportFlowmap(format, ed.design!, ed.lookup, ctx);
   const bom = (format: "csv" | "xlsx") => () => exportBom(format, ed.design!, ed.lookup, { ...ctx, grouping: bomGrouping(), pricing: ed.pricing });
+  const star = useStar("option", option.id);
+  const run = (f: () => void | Promise<void>) => () =>
+    void Promise.resolve()
+      .then(f)
+      .catch((e: unknown) => (console.error(e), toast("Couldn't make that file. Try again, or pick another format.")));
+  const projectId = ed.tree?.id ?? "";
+  const menu = (startRename: () => void): MenuItem[] => [
+    ...(ed.viewOnly ? [] : [{ label: "Rename", onSelect: startRename }]),
+    {
+      label: "View",
+      items: [
+        { label: "Flowmap", checked: view === "map", onSelect: () => navigate(`/options/${option.id}`) },
+        { label: "Bill of materials", checked: view === "bom", onSelect: () => navigate(`/options/${option.id}/bom`) },
+        { label: "Cables", checked: view === "cables", onSelect: () => navigate(`/options/${option.id}/cables`) },
+      ],
+    },
+    { label: "Show Version History", onSelect: onHistory },
+    "separator",
+    {
+      label: "Export",
+      disabled: !ed.design,
+      items: [
+        { label: "Flowmap as PNG image", onSelect: run(drawing("png")) },
+        { label: "Flowmap as SVG", onSelect: run(drawing("svg")) },
+        { label: "Flowmap as PDF (A3 sheet)", onSelect: run(drawing("pdf")) },
+        { label: "Flowmap as DXF (CAD)", onSelect: run(drawing("dxf")) },
+        "separator",
+        { label: "BOM as CSV", onSelect: run(bom("csv")) },
+        { label: "BOM as Excel", onSelect: run(bom("xlsx")) },
+      ],
+    },
+    { label: "Send for Client Approval…", onSelect: () => clientApproval({ optionId: option.id, name: option.name, version: option.version, canEdit: !ed.viewOnly }) },
+    "separator",
+    ...fileActions({ kind: "option", id: option.id, name: option.name, roomId: option.roomId, projectId, canEdit: !ed.viewOnly && !!projectId, star, onMoved: () => void ed.reload() }),
+  ];
   return (
     <header className="topbar">
       <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
         <BrandMark size={28} neutral />
       </a>
       <nav className="crumbs">
-        {roomSummary && roomSummary.options.length > 1 ? (
-          <Select inline value={option.id} onChange={(e) => navigate(`/options/${e.target.value}${VIEW_PATH[view]}`)}>
-            {roomSummary.options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </Select>
-        ) : (
-          <strong className="ellipsis">{option.name}</strong>
-        )}
+        <FileName name={option.name} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Flowmap" />
       </nav>
       <div className="grow" />
       <div className="seg">
@@ -1147,45 +1183,15 @@ function TopBar({
           <Icon name="plugs" /> Cables
         </a>
       </div>
-      <button
-        type="button"
-        className={`btn site-btn${siteOpen ? " on" : ""}`}
-        onClick={onSite}
-        aria-pressed={siteOpen}
-        title={siteOutdated ? "The sketch has changed since this flowmap was made from it. Open the site sketch to see what changed." : "Show the site sketch this flowmap is based on"}
-      >
-        <Icon name="sketch" /> Sketch
-        {siteOutdated && <span className="site-dot" aria-label="Sketch changed" />}
-      </button>
       <div className="grow" />
       <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
       <LiveBadge status={ed.liveStatus} />
       <SaveStatus state={ed.saveState} />
       <AccountMenu />
-      <ExportMenu
-        disabled={!ed.design}
-        items={[
-          { label: "Flowmap as PNG image", run: drawing("png") },
-          { label: "Flowmap as SVG", run: drawing("svg") },
-          { label: "Flowmap as PDF (A3 sheet)", run: drawing("pdf") },
-          { label: "Flowmap as DXF (CAD)", run: drawing("dxf") },
-          "separator",
-          { label: "BOM as CSV", run: bom("csv") },
-          { label: "BOM as Excel", run: bom("xlsx") },
-        ]}
-      />
       <button type="button" className="btn" onClick={() => shareProject({ projectId: ed.tree?.id ?? "", item: "This flowmap", path: `/options/${option.id}` })} disabled={!ed.tree} title="Who has access to this project">
         <Icon name="share" size="sm" /> Share
       </button>
-      <button
-        type="button"
-        className="btn"
-        onClick={() => clientApproval({ optionId: option.id, name: option.name, version: option.version, canEdit: !ed.viewOnly })}
-        title="Send this version to your client to approve, no account needed"
-      >
-        <Icon name="send" size="sm" /> Client approval
-      </button>
-      <StatusActions editor={ed} />
+      {view === "bom" && <StatusActions editor={ed} />}
     </header>
   );
 }

@@ -14,7 +14,7 @@ export function ExportMenu({ items, label = "Export", disabled }: { items: (Menu
   // The open menu closes itself on any mousedown outside it, this button's too: then the click shouldn't reopen it.
   const wasOpen = useRef(false);
   const menu: MenuItem[] = items.map((it) =>
-    it === "separator" || "onSelect" in it
+    it === "separator" || !("run" in it)
       ? it
       : {
           label: it.label,

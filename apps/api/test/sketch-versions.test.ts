@@ -91,6 +91,26 @@ describe("sketch versions", () => {
     expect((await json("GET", `/options/${copied.id}/site`, t)).base.rev).toBe(2);
   });
 
+  it("moves a room with its sketch and flowmaps to another project of the team", async () => {
+    const t = await signUp("mover@acme.test");
+    const other = await signUp("mover-other@acme.test");
+    const p1 = await json("POST", "/projects", t, { name: "One" });
+    const p2 = await json("POST", "/projects", t, { name: "Two" });
+    const foreign = await json("POST", "/projects", other, { name: "Theirs" });
+    const room = await json("POST", `/projects/${p1.id}/rooms`, t, { name: "Lab" });
+    const o = await json("POST", `/rooms/${room.id}/options`, t, { name: "A" });
+    expect((await req("POST", `/rooms/${room.id}/move`, t, { projectId: foreign.id })).status).toBe(404);
+    expect((await req("POST", `/rooms/${room.id}/move`, other, { projectId: foreign.id })).status).toBe(404);
+    const moved = await json("POST", `/rooms/${room.id}/move`, t, { projectId: p2.id });
+    expect(moved.projectId).toBe(p2.id);
+    expect((await json("GET", `/projects/${p1.id}`, t)).rooms).toHaveLength(0);
+    const tree = await json("GET", `/projects/${p2.id}`, t);
+    expect(tree.rooms[0].options.map((x: { id: string }) => x.id)).toEqual([o.id]);
+    expect((await json("GET", `/options/${o.id}/site`, t)).basedOnRev).toBe(1);    const hist = (await json("GET", `/options/${o.id}/history`, t)).events.map((e: { action: string }) => e.action);
+    expect(hist).toEqual(expect.arrayContaining(["flowmap.created", "sketch.version_created", "sketch.moved"]));
+    expect((await req("GET", `/options/${o.id}/history`, other)).status).toBe(404);
+  });
+
   it("keeps other teams out of a flowmap's site", async () => {
     const owner = await signUp("site-owner@acme.test");
     const other = await signUp("site-other@acme.test");

@@ -39,6 +39,10 @@ import { PLAN_ACCEPT, isPdf, pdfPageCount, planImage, rememberPlan, uploadPlan, 
 import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
 import { shareProject } from "../ui/ShareDialog";
 import { ExportMenu } from "../ui/ExportMenu";
+import { FileName, fileActions, useStar } from "../ui/FileMenu";
+import type { MenuItem } from "../ui/ContextMenu";
+import { toast } from "../ui/Toast";
+import { HistoryPanel } from "../editor/HistoryPanel";
 import { exportSketch, type DrawingFormat } from "../editor/exports";
 import { BrandMark } from "../ui/Brand";
 import { AccountMenu } from "../ui/AccountMenu";
@@ -87,6 +91,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   // Feeds Recent on the dashboard.
   useEffect(() => void api.opened("survey", roomId).catch(() => {}), [roomId]);
   const design = ed.design;
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [tool, setTool] = useState<SurveyTool>("select");
@@ -340,7 +345,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
 
   return (
     <div className="shell">
-      <SurveyTopBar editor={ed} onPdf={() => void openPdf()} />
+      <SurveyTopBar editor={ed} onPdf={() => void openPdf()} onHistory={() => setHistoryOpen(true)} />
       <div className="workspace no-left">
         <div className="stage">
           <SurveyCanvas
@@ -444,7 +449,9 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             </>
           }
           override={
-            tool === "scale" && design.sketch.background ? (
+            historyOpen ? (
+              <HistoryPanel kind="survey" id={room.id} onClose={() => setHistoryOpen(false)} embedded />
+            ) : tool === "scale" && design.sketch.background ? (
               <ScalePane
                 key={scalePoints.length === 2 ? `${scalePoints[0]!.x},${scalePoints[1]!.x}` : "pick"}
                 design={design}
@@ -476,7 +483,7 @@ function exists(d: RoomDesign, s: NonNullable<SurveySelection>): boolean {
   return d.sketch.annotations.some((x) => x.id === s.id);
 }
 
-function SurveyTopBar({ editor: ed, onPdf }: { editor: SurveyEditor; onPdf: () => void }) {
+function SurveyTopBar({ editor: ed, onPdf, onHistory }: { editor: SurveyEditor; onPdf: () => void; onHistory: () => void }) {
   const room = ed.room!;
   const sketch = (format: DrawingFormat) => () =>
     exportSketch(format, ed.design!, {
@@ -487,13 +494,37 @@ function SurveyTopBar({ editor: ed, onPdf }: { editor: SurveyEditor; onPdf: () =
       revision: room.sketchRev ? `v${room.sketchRev}` : "Draft",
       sheet: "SV-01",
     });
+  const star = useStar("survey", room.id);
+  const run = (f: () => void | Promise<void>) => () =>
+    void Promise.resolve()
+      .then(f)
+      .catch((e: unknown) => (console.error(e), toast("Couldn't make that file. Try again, or pick another format.")));
+  const menu = (startRename: () => void): MenuItem[] => [
+    ...(ed.viewOnly ? [] : [{ label: "Rename", onSelect: startRename }]),
+    { label: "Show Version History", onSelect: onHistory },
+    "separator",
+    {
+      label: "Export",
+      disabled: !ed.design,
+      items: [
+        { label: "Survey report (PDF)", onSelect: run(onPdf) },
+        "separator",
+        { label: "Sketch as PNG image", onSelect: run(sketch("png")) },
+        { label: "Sketch as SVG", onSelect: run(sketch("svg")) },
+        { label: "Sketch as PDF (A3 sheet)", onSelect: run(sketch("pdf")) },
+        { label: "Sketch as DXF (CAD, mm)", onSelect: run(sketch("dxf")) },
+      ],
+    },
+    "separator",
+    ...fileActions({ kind: "survey", id: room.id, name: room.sketchName || room.name, roomId: room.id, projectId: room.projectId, canEdit: !ed.viewOnly, star }),
+  ];
   return (
     <header className="topbar">
       <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
         <BrandMark size={28} neutral />
       </a>
       <nav className="crumbs">
-        <strong className="ellipsis">{room.sketchName || "Sketch"}</strong>
+        <FileName name={room.sketchName || "Sketch"} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Sketch" />
       </nav>
       <div className="grow" />
       {ed.viewOnly ? (

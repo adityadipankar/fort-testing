@@ -1,6 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { gap, inset } from "@signal/tokens";
+import { Icon } from "./Icon";
 
-export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; /** Keyboard shortcut shown on the right, e.g. "⌘D". */ hint?: string } | "separator";
+export type MenuItem =
+  | {
+      label: string;
+      onSelect?: () => void;
+      danger?: boolean;
+      disabled?: boolean;
+      /** Keyboard shortcut shown on the right, e.g. "⌘D". */
+      hint?: string;
+      /** A submenu, opened by hovering the item, clicking it or pressing →. */
+      items?: MenuItem[];
+      /** Shown with a check mark (a view that is on). */
+      checked?: boolean;
+    }
+  | "separator";
 
 /**
  * A right-click menu at the pointer. It stays inside the window, and closes on
@@ -10,6 +25,12 @@ export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; 
 export function ContextMenu({ at, items, label, onClose }: { at: { x: number; y: number }; items: MenuItem[]; label: string; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
+  /** The open submenu: which item, and where it opens. */
+  const [sub, setSub] = useState<{ i: number; at: { x: number; y: number } } | null>(null);
+  const openSub = (i: number, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setSub({ i, at: { x: r.right + gap.xs, y: r.top - inset.xs } });
+  };
 
   // Keep it on screen: flip left or up when it would run off the edge.
   useLayoutEffect(() => {
@@ -61,9 +82,74 @@ export function ContextMenu({ at, items, label, onClose }: { at: { x: number; y:
       style={{ left: pos.x, top: pos.y }}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
+        if (e.target instanceof Node && !e.currentTarget.contains(e.target)) return;
         if (e.key === "ArrowDown") (e.preventDefault(), move(1));
         if (e.key === "ArrowUp") (e.preventDefault(), move(-1));
         if (e.key === "Tab") (e.preventDefault(), move(e.shiftKey ? -1 : 1));
+      }}
+    >
+      {items.map((item, i) =>
+        item === "separator" ? (
+          <div key={i} className="ctx-sep" role="separator" />
+        ) : (
+          <button
+            key={i}
+            type="button"
+            role="menuitem"
+            aria-haspopup={item.items ? "menu" : undefined}
+            aria-expanded={item.items ? sub?.i === i : undefined}
+            className={`ctx-item${item.danger ? " danger" : ""}${item.items && sub?.i === i ? " open" : ""}`}
+            disabled={item.disabled}
+            onMouseEnter={(e) => (item.items ? openSub(i, e.currentTarget) : setSub(null))}
+            onKeyDown={(e) => {
+              if (item.items && e.key === "ArrowRight") (e.preventDefault(), openSub(i, e.currentTarget));
+            }}
+            onClick={(e) => {
+              if (item.items) return openSub(i, e.currentTarget);
+              onClose();
+              item.onSelect?.();
+            }}
+          >
+            {item.checked !== undefined && <span className="ctx-check">{item.checked && <Icon name="check" size="xs" />}</span>}
+            <span className="grow">{item.label}</span>
+            {item.hint && <span className="ctx-hint">{item.hint}</span>}
+            {item.items && <Icon name="right" size="xs" />}
+          </button>
+        ),
+      )}
+      {sub && (() => {
+        const parent = items[sub.i];
+        return parent && parent !== "separator" && parent.items ? (
+          <SubMenu at={sub.at} items={parent.items} label={parent.label} onClose={onClose} onBack={() => setSub(null)} />
+        ) : null;
+      })()}
+    </div>
+  );
+}
+
+/** A submenu beside its item: stays on screen, ← goes back to the parent. */
+function SubMenu({ at, items, label, onClose, onBack }: { at: { x: number; y: number }; items: MenuItem[]; label: string; onClose: () => void; onBack: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState(at);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const { width, height } = el.getBoundingClientRect();
+    setPos({ x: at.x + width > window.innerWidth ? Math.max(0, at.x - width * 2) : at.x, y: Math.min(at.y, Math.max(0, window.innerHeight - height)) });
+  }, [at]);
+  return (
+    <div
+      ref={ref}
+      className="ctx-menu ctx-sub"
+      role="menu"
+      aria-label={label}
+      style={{ left: pos.x, top: pos.y }}
+      onKeyDown={(e) => {
+        const buttons = [...(ref.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
+        const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        if (e.key === "ArrowDown") (e.preventDefault(), e.stopPropagation(), buttons[(i + 1) % buttons.length]?.focus());
+        if (e.key === "ArrowUp") (e.preventDefault(), e.stopPropagation(), buttons[(i - 1 + buttons.length) % buttons.length]?.focus());
+        if (e.key === "ArrowLeft") (e.preventDefault(), e.stopPropagation(), onBack());
       }}
     >
       {items.map((item, i) =>
@@ -78,9 +164,10 @@ export function ContextMenu({ at, items, label, onClose }: { at: { x: number; y:
             disabled={item.disabled}
             onClick={() => {
               onClose();
-              item.onSelect();
+              item.onSelect?.();
             }}
           >
+            {item.checked !== undefined && <span className="ctx-check">{item.checked && <Icon name="check" size="xs" />}</span>}
             <span className="grow">{item.label}</span>
             {item.hint && <span className="ctx-hint">{item.hint}</span>}
           </button>

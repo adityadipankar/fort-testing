@@ -134,7 +134,23 @@ export function useSurvey(roomId: string) {
     [schedule, viewOnly],
   );
 
+  const rename = useCallback(
+    async (sketchName: string) => {
+      const before = room?.sketchName ?? "";
+      if (!sketchName.trim() || sketchName === before) return;
+      setRoom((r) => (r ? { ...r, sketchName } : r));
+      try {
+        await api.renameSketch(roomId, sketchName);
+      } catch {
+        setRoom((r) => (r ? { ...r, sketchName: before } : r));
+        flash("Couldn't rename the sketch");
+      }
+    },
+    [room?.sketchName, roomId, flash],
+  );
+
   return {
+    rename,
     room,
     tree,
     viewOnly,
