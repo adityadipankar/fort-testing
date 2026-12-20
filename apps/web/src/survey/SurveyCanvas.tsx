@@ -36,9 +36,10 @@ import {
   type Viewport,
   zoomAt,
 } from "@signal/core";
+import { parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
-import { useChipLength } from "./unit";
+import { useChipLength, useLengthUnit } from "./unit";
 
 /**
  * The survey sketch canvas for the desktop: the same plan as the Rigg Survey
@@ -111,13 +112,47 @@ function chipPos(a: Point, b: Point, v: Viewport): Point {
   return { x: m.x + ((sb.y - sa.y) / len) * -14, y: m.y + ((sa.x - sb.x) / len) * -14 };
 }
 
+/** A shape being drawn. `armed`: a line, box or circle started with a click, following the pointer until the next click. */
+type Draft = { kind: ShapeKind; points: Point[]; cursor?: Point; closes?: boolean; armed?: boolean };
+/** Lengths typed while drawing (CAD-style dynamic input): length/angle, width/height or radius. */
+type Typed = { fields: string[]; active: number };
+
+const TYPED_LABELS: Record<ShapeKind, string[]> = { polygon: ["Length", "Angle"], line: ["Length", "Angle"], rectangle: ["Width", "Height"], circle: ["Radius"] };
+
+/** The draft with what was typed applied: the next point lands at the typed length (and angle), towards the pointer. */
+function applyTyped(dr: Draft, typed: Typed | null, unit: LengthUnit): Draft {
+  if (!typed) return dr;
+  const len = (i: number) => {
+    const v = typed.fields[i] ? parseLength(typed.fields[i]!, unit) : null;
+    return v !== null && v > 0 ? v : null;
+  };
+  const deg = (i: number) => {
+    const n = parseFloat((typed.fields[i] ?? "").replace(",", ".").replace("°", ""));
+    return Number.isFinite(n) ? n : null;
+  };
+  if (dr.kind === "polygon") {
+    const prev = dr.points[dr.points.length - 1];
+    const L = len(0);
+    if (!prev || !dr.cursor || L === null) return dr;
+    return { ...dr, cursor: pointAtLength(prev, dr.cursor, L, deg(1)), closes: false };
+  }
+  const [a, b] = dr.points as [Point, Point];
+  if (dr.kind === "rectangle") return { ...dr, points: [a, rectCorner(a, b, len(0), len(1))] };
+  const L = len(0);
+  if (L === null) return dr;
+  return { ...dr, points: [a, pointAtLength(a, b, L, dr.kind === "line" ? deg(1) : null)] };
+}
+
 export function SurveyCanvas(p: SurveyCanvasProps) {
   const { design, viewport: v, selection } = p;
   const root = useRef<HTMLDivElement>(null);
   const g = useRef<Gesture | null>(null);
   const [live, setLive] = useState<RoomDesign | null>(null);
   const [liveViewport, setLiveViewport] = useState<Viewport | null>(null);
-  const [draft, setDraft] = useState<{ kind: ShapeKind; points: Point[]; cursor?: Point; closes?: boolean } | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [typed, setTyped] = useState<Typed | null>(null);
+  const unit = useLengthUnit();
+  if (!draft && typed) setTyped(null);
   const [hover, setHover] = useState<Point | null>(null);
   /** The topmost item under the pointer with the select tool, outlined like Figma's hover. */
   const [hoverItem, setHoverItem] = useState<SurveySelection>(null);
@@ -126,9 +161,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
 
   const shown = live ?? design;
   const vp = liveViewport ?? v;
-  const latest = useRef({ p, shown, vp, draft, live, liveViewport });
+  const latest = useRef({ p, shown, vp, draft, live, liveViewport, typed, unit });
   useLayoutEffect(() => {
-    latest.current = { p, shown, vp, draft, live, liveViewport };
+    latest.current = { p, shown, vp, draft, live, liveViewport, typed, unit };
   });
 
   // A polygon in progress or a half-drawn shape goes away when the tool changes.
@@ -138,11 +173,80 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     setDraft(null);
   }
 
-  // Esc drops a polygon in progress; Enter closes it.
+  // While drawing, typing a number sets the next length (Tab: the angle, or the height); Enter places it, Esc clears it.
+  // Otherwise Esc drops a polygon in progress and Enter closes it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const dr = latest.current.draft;
-      if (!dr || dr.kind !== "polygon") return;
+      if (!dr) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("input, textarea, select, [contenteditable]")) return;
+      const ty = latest.current.typed;
+      const ready = dr.kind === "polygon" ? dr.points.length > 0 : true;
+      const n = TYPED_LABELS[dr.kind].length;
+      const take = () => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+      if (ready && plain && e.key.length === 1 && (/[0-9.]/.test(e.key) || (ty && /[0-9.,'"/ a-z°-]/i.test(e.key)))) {
+        take();
+        setTyped((cur) => {
+          const c = cur ?? { fields: Array(n).fill(""), active: 0 };
+          const fields = [...c.fields];
+          fields[c.active] = (fields[c.active] ?? "") + e.key;
+          return { ...c, fields };
+        });
+        return;
+      }
+      if (ty) {
+        if (e.key === "Backspace") {
+          take();
+          setTyped((cur) => {
+            if (!cur) return cur;
+            const fields = [...cur.fields];
+            if (fields[cur.active]) fields[cur.active] = fields[cur.active]!.slice(0, -1);
+            else if (cur.active > 0) return { ...cur, active: cur.active - 1 };
+            return fields.every((f) => !f) ? null : { ...cur, fields };
+          });
+          return;
+        }
+        if (e.key === "Tab") {
+          take();
+          setTyped((cur) => (cur ? { ...cur, active: (cur.active + (e.shiftKey ? n - 1 : 1)) % n } : cur));
+          return;
+        }
+        if (e.key === "Escape") {
+          take();
+          setTyped(null);
+          return;
+        }
+        if (e.key === "Enter") {
+          take();
+          const eff = applyTyped(dr, ty, latest.current.unit);
+          setTyped(null);
+          if (dr.kind === "polygon") {
+            if (eff.cursor) setDraft({ ...dr, points: [...dr.points, eff.cursor], cursor: eff.cursor, closes: false });
+            return;
+          }
+          const [a, b] = eff.points as [Point, Point];
+          g.current = null;
+          setDraft(null);
+          if (distance(a, b) > 0) {
+            const points = dr.kind === "rectangle" ? normaliseRect(a, b) : [a, b];
+            latest.current.p.onShapeDrawn({ id: latest.current.p.newId(), kind: dr.kind, points, closed: false, edgeLengthsMm: {} });
+          }
+          return;
+        }
+      }
+      if (dr.kind !== "polygon") {
+        if (e.key === "Escape") {
+          take();
+          g.current = null;
+          setDraft(null);
+        }
+        return;
+      }
       if (e.key === "Escape") {
         setDraft(null);
         e.stopPropagation();
@@ -281,8 +385,17 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         base.mode = hit && !locked ? "drag-item" : "pan";
       }
     } else if (props.tool === "draw") {
+      const armed = latest.current.draft;
       if (props.drawTool === "polygon") base.mode = "none";
-      else {
+      else if (armed?.armed) {
+        // The second click of a click–click line, box or circle.
+        base.mode = "none";
+        const eff = applyTyped({ ...armed, points: [armed.points[0]!, toWorld(pt, latest.current.vp)] }, latest.current.typed, latest.current.unit);
+        const [a, b] = eff.points as [Point, Point];
+        setDraft(null);
+        if (distance(toScreen(a, latest.current.vp), toScreen(b, latest.current.vp)) >= 12 || latest.current.typed)
+          props.onShapeDrawn({ id: props.newId(), kind: armed.kind, points: armed.kind === "rectangle" ? normaliseRect(a, b) : [a, b], closed: false, edgeLengthsMm: {} });
+      } else {
         base.mode = "draw";
         const w = toWorld(pt, latest.current.vp);
         setDraft({ kind: props.drawTool, points: [w, w] });
@@ -310,6 +423,10 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         setDraft({ ...dr, cursor: s.point, closes: s.closes });
         setGuides(s.guides);
       }
+    }
+    if (!g.current && latest.current.draft?.armed) {
+      const dr = latest.current.draft;
+      setDraft({ ...dr, points: [dr.points[0]!, toWorld(pt, view)] });
     }
     const cur = g.current;
     if (!cur) return;
@@ -386,10 +503,16 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       return;
     }
     if (cur.mode === "draw") {
+      if (!dr) return;
+      // A click without a drag starts a click–click shape: it follows the pointer until the next click (or a typed length).
+      if (!cur.moved) {
+        setDraft({ ...dr, armed: true });
+        return;
+      }
       setDraft(null);
-      if (!dr || !cur.moved) return;
-      const [a, b] = dr.points as [Point, Point];
-      if (distance(toScreen(a, view), toScreen(b, view)) < 12) return;
+      const eff = applyTyped(dr, latest.current.typed, latest.current.unit);
+      const [a, b] = eff.points as [Point, Point];
+      if (!latest.current.typed && distance(toScreen(a, view), toScreen(b, view)) < 12) return;
       const points = dr.kind === "rectangle" ? normaliseRect(a, b) : [a, b];
       props.onShapeDrawn({ id: props.newId(), kind: dr.kind, points, closed: false, edgeLengthsMm: {} });
       return;
@@ -595,7 +718,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         })}
         {selShape && <SelectionHandles shape={selShape} v={vp} />}
         {selShape && <Measurements shape={selShape} v={vp} />}
-        {draft && <DraftView draft={draft} v={vp} />}
+        {draft && <DraftView draft={applyTyped(draft, typed, unit)} v={vp} />}
+        {draft && typed && <TypedBox draft={applyTyped(draft, typed, unit)} typed={typed} v={vp} />}
         {p.tool === "scale" && <ScalePick points={p.scalePoints ?? []} hover={hover ? toWorld(hover, vp) : null} v={vp} />}
         {p.tool === "place" && hover && <circle cx={hover.x} cy={hover.y} r={Math.max(6, objectRadiusPx(vp.scale))} className="sk-ghost" />}
       </svg>
@@ -616,6 +740,33 @@ function ScalePick({ points, hover, v }: { points: Point[]; hover: Point | null;
           <path d={`M${x.x - 10},${x.y} h20 M${x.x},${x.y - 10} v20`} />
         </g>
       ))}
+    </g>
+  );
+}
+
+/** The typed length (and angle or height) by the point it places, the field being typed into marked. */
+function TypedBox({ draft, typed, v }: { draft: Draft; typed: Typed; v: Viewport }) {
+  const end = draft.kind === "polygon" ? draft.cursor : draft.points[1];
+  if (!end) return null;
+  const at = toScreen(end, v);
+  const labels = TYPED_LABELS[draft.kind];
+  let x = at.x + 16;
+  return (
+    <g className="sk-typed">
+      {labels.map((label, i) => {
+        const text = `${label} ${typed.fields[i] || "–"}${i === typed.active ? "▏" : ""}${label === "Angle" && typed.fields[i] ? "°" : ""}`;
+        const w = text.length * 6.8 + 12;
+        const g = (
+          <g key={label} className={i === typed.active ? "on" : ""}>
+            <rect x={x} y={at.y + 14} width={w} height={20} rx={4} />
+            <text x={x + 6} y={at.y + 28}>
+              {text}
+            </text>
+          </g>
+        );
+        x += w + 4;
+        return g;
+      })}
     </g>
   );
 }
@@ -674,7 +825,7 @@ function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
   );
 }
 
-function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cursor?: Point; closes?: boolean }; v: Viewport }) {
+function DraftView({ draft, v }: { draft: Draft; v: Viewport }) {
   const fmt = useChipLength();
   const pts = draft.points;
   if (draft.kind === "polygon") {

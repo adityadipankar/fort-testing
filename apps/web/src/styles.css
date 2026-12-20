@@ -1152,6 +1152,11 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-measure .sk-chip:hover rect { stroke: var(--border-selected); }
 .sk-chip.live rect { fill: var(--bg-inverse); stroke: none; }
 .sk-chip.live text { fill: var(--text-inverse); }
+/* Lengths typed while drawing, by the point they place. */
+.sk-typed rect { fill: var(--bg-surface-raised); stroke: var(--border-default); stroke-width: 1; }
+.sk-typed text { fill: var(--text-secondary); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); }
+.sk-typed .on rect { fill: var(--bg-inverse); stroke: none; }
+.sk-typed .on text { fill: var(--text-inverse); }
 .sk-draft-line { fill: none; stroke: var(--text-primary); stroke-width: 1.5; }
 .sk-draft-line.dashed { stroke-dasharray: 4 3; }
 .sk-draft-pt { fill: var(--text-primary); }
