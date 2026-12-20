@@ -1,5 +1,5 @@
 {
-  "id": "7751b378-8189-4308-83d5-df201c84af74",
+  "id": "ac296255-ebc3-46d0-9059-c05689e73db9",
   "prevId": "e768c8fb-43e2-4ea2-b2f7-50f4be24416a",
   "version": "7",
   "dialect": "postgresql",
@@ -2080,6 +2080,12 @@
         },
         "trial_ends_at": {
           "name": "trial_ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trial_reminder_sent_at": {
+          "name": "trial_reminder_sent_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

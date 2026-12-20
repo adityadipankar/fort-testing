@@ -92,6 +92,9 @@ export const ACTIVE_SUBSCRIPTION = new Set(["active", "trialing", "past_due"]);
 export const TRIAL_DAYS = 14;
 export const TRIAL_PLAN: PaidPlanId = "pro";
 
+/** Owners and admins get an email this many days before the trial ends. */
+export const TRIAL_REMINDER_DAYS = 3;
+
 /** When a trial that starts at `from` ends. */
 export const trialEnd = (from: Date = new Date()) => new Date(from.getTime() + TRIAL_DAYS * 86_400_000);
 

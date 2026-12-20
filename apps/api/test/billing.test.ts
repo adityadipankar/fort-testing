@@ -2,6 +2,8 @@ import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDb, seed, setTrialEnd, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
+import { sendTrialReminders } from "../src/trial";
+import type { Mail } from "../src/mail";
 import { paddleFromEnv, verifySignature, type PaddleConfig } from "../src/paddle";
 
 const SECRET = "pdl_ntfset_test_secret";
@@ -104,6 +106,38 @@ describe("billing", () => {
     // Everything made during the trial stays; only adding more is limited.
     expect((await json("GET", "/projects", owner)).length).toBe(4);
     expect((await req("POST", "/projects", owner, { name: "T5" })).status).toBe(402);
+  });
+
+  it("emails owners and admins once, 3 days before an unpaid trial ends", async () => {
+    const sent: Mail[] = [];
+    const mailer = async (m: Mail) => void sent.push(m);
+    const owner = (await signUp("remind@billing.test", { teamName: "Remind Co" })).token;
+    const teamId = (await json("GET", "/billing", owner)).checkout.customData.team_id;
+    const paid = (await signUp("paid-trial@billing.test", { teamName: "Paid Co" })).token;
+    const paidTeam = (await json("GET", "/billing", paid)).checkout.customData.team_id;
+    await webhook("subscription.created", subscription({ team_id: paidTeam, team_sig: (await json("GET", "/billing", paid)).checkout.customData.team_sig }, { id: "sub_paid" }));
+    // Clear out reminders already due for other tests' teams.
+    await sendTrialReminders(h.db, async () => {}, "x");
+
+    // 14 days out: nothing yet.
+    expect(await sendTrialReminders(h.db, mailer, "https://app.rigg.design/")).toBe(0);
+    // 2 days out: one email to the owner, then never again.
+    const end = new Date(Date.now() + 2 * 86_400_000);
+    await setTrialEnd(h.db, teamId, end);
+    await setTrialEnd(h.db, paidTeam, end);
+    expect(await sendTrialReminders(h.db, mailer, "https://app.rigg.design/")).toBe(1);
+    expect(sent[0]).toMatchObject({ to: "remind@billing.test", subject: expect.stringContaining("Pro trial ends on") });
+    expect(sent[0]!.text).toContain("https://app.rigg.design/billing");
+    expect(sent[0]!.text).toContain("Remind Co");
+    expect(await sendTrialReminders(h.db, mailer, "https://app.rigg.design")).toBe(0);
+
+    // A failed send is retried on the next pass.
+    const other = (await signUp("retry@billing.test", { teamName: "Retry Co" })).token;
+    const otherTeam = (await json("GET", "/billing", other)).checkout.customData.team_id;
+    await setTrialEnd(h.db, otherTeam, end);
+    await expect(sendTrialReminders(h.db, async () => { throw new Error("down"); }, "x")).resolves.toBe(0);
+    expect(await sendTrialReminders(h.db, mailer, "https://app.rigg.design")).toBe(1);
+    expect(sent.at(-1)?.to).toBe("retry@billing.test");
   });
 
   it("limits the Free plan to 1 editor and 3 projects, then lifts both on Pro", async () => {

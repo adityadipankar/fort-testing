@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { and, count, eq, gt, isNull } from "drizzle-orm";
-import { effectivePlan, onTrial, PLANS, type BillingInterval, type PlanId } from "@signal/core";
+import { and, count, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { ACTIVE_SUBSCRIPTION, effectivePlan, onTrial, PLANS, TRIAL_REMINDER_DAYS, type BillingInterval, type PlanId } from "@signal/core";
 import type { Db } from "./client";
-import { billingEvents, invites, projects, teamMembers, teams } from "./schema";
+import { billingEvents, invites, projects, teamMembers, teams, users } from "./schema";
 
 /** A team's subscription as stored, and what it gets. */
 export interface TeamBilling {
@@ -153,4 +153,56 @@ export async function setSeats(db: Db, teamId: string, seats: number): Promise<v
 /** Sets when a team's free trial ends (null = no trial). Used by tests and support. */
 export async function setTrialEnd(db: Db, teamId: string, trialEndsAt: Date | null): Promise<void> {
   await db.update(teams).set({ trialEndsAt, updatedAt: new Date() }).where(eq(teams.id, teamId));
+}
+
+/** A team whose trial ends soon, and the owners and admins to tell. */
+export interface TrialReminder {
+  teamId: string;
+  teamName: string;
+  trialEndsAt: Date;
+  to: { email: string; name: string }[];
+}
+
+/**
+ * Claims the teams whose free trial ends within TRIAL_REMINDER_DAYS, that
+ * haven't subscribed and haven't been reminded: marks them reminded (so
+ * another server or pass skips them) and returns who to email.
+ */
+export async function claimTrialReminders(db: Db, now: Date = new Date(), limit = 50): Promise<TrialReminder[]> {
+  const soon = new Date(now.getTime() + TRIAL_REMINDER_DAYS * 86_400_000);
+  const due = await db
+    .select({ id: teams.id })
+    .from(teams)
+    .where(
+      and(
+        gt(teams.trialEndsAt, now),
+        lte(teams.trialEndsAt, soon),
+        isNull(teams.trialReminderSentAt),
+        or(isNull(teams.billingStatus), sql`${teams.billingStatus} not in ${[...ACTIVE_SUBSCRIPTION]}`),
+      ),
+    )
+    .limit(limit);
+  if (!due.length) return [];
+  const claimed = await db
+    .update(teams)
+    .set({ trialReminderSentAt: now })
+    .where(and(inArray(teams.id, due.map((d) => d.id)), isNull(teams.trialReminderSentAt)))
+    .returning({ id: teams.id, name: teams.name, trialEndsAt: teams.trialEndsAt });
+  if (!claimed.length) return [];
+  const people = await db
+    .select({ teamId: teamMembers.teamId, email: users.email, name: users.name })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(and(inArray(teamMembers.teamId, claimed.map((t) => t.id)), inArray(teamMembers.role, ["owner", "admin"])));
+  return claimed.map((t) => ({
+    teamId: t.id,
+    teamName: t.name,
+    trialEndsAt: t.trialEndsAt!,
+    to: people.filter((p) => p.teamId === t.id).map(({ email, name }) => ({ email, name })),
+  }));
+}
+
+/** Lets a team be reminded again (after the email couldn't be sent). */
+export async function unclaimTrialReminder(db: Db, teamId: string): Promise<void> {
+  await db.update(teams).set({ trialReminderSentAt: null }).where(eq(teams.id, teamId));
 }
