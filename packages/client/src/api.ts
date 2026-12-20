@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, Proposal, ProposalSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -192,6 +192,17 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Room>("POST", `/projects/${encodeURIComponent(projectId)}/rooms/from-template`, { templateId, name }),
     renameTemplate: (id: string, name: string) => call<RoomTemplate>("PATCH", `/templates/${encodeURIComponent(id)}`, { name }),
     deleteTemplate: (id: string) => call<{ ok: true }>("DELETE", `/templates/${encodeURIComponent(id)}`),
+    /** A project's proposals; a new one starts from its rooms' sketches and default flowmaps. */
+    proposals: (projectId: string) => call<ProposalSummary[]>("GET", `/projects/${encodeURIComponent(projectId)}/proposals`),
+    createProposal: (projectId: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc } = {}) =>
+      call<Proposal>("POST", `/projects/${encodeURIComponent(projectId)}/proposals`, input),
+    proposal: (id: string) => call<Proposal>("GET", `/proposals/${encodeURIComponent(id)}`),
+    saveProposal: (id: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc }) => call<Proposal>("PATCH", `/proposals/${encodeURIComponent(id)}`, input),
+    duplicateProposal: (id: string) => call<Proposal>("POST", `/proposals/${encodeURIComponent(id)}/duplicate`),
+    deleteProposal: (id: string) => call<{ ok: true }>("DELETE", `/proposals/${encodeURIComponent(id)}`),
+    proposalImageUpload: (id: string, contentType: string) =>
+      call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/proposals/${encodeURIComponent(id)}/images/upload`, { contentType }),
+    proposalImage: (id: string, key: string) => call<{ url: string }>("GET", `/proposals/${encodeURIComponent(id)}/image?key=${encodeURIComponent(key)}`),
     projects: () => call<ProjectSummary[]>("GET", "/projects"),
     /** Projects other teams shared with you. */
     sharedProjects: () => call<ProjectSummary[]>("GET", "/shared-projects"),
@@ -223,6 +234,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/rooms/${encodeURIComponent(roomId)}/plan/upload`, { contentType }),
     /** A short-lived link to the floor plan the saved sketch shows. */
     planUrl: (roomId: string) => call<{ url: string }>("GET", `/rooms/${encodeURIComponent(roomId)}/plan`),
+    /** A signed form to upload a picture dropped on a sketch ("rooms") or a flowmap ("options"). */
+    imageUpload: (on: "rooms" | "options", id: string, contentType: string) =>
+      call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/${on}/${encodeURIComponent(id)}/images/upload`, { contentType }),
+    /** A short-lived link to a picture the saved sketch or flowmap shows. */
+    imageUrl: (on: "rooms" | "options", id: string, key: string) =>
+      call<{ url: string }>("GET", `/${on}/${encodeURIComponent(id)}/image?key=${encodeURIComponent(key)}`),
     renameRoom: (id: string, name: string) => call<Room>("PATCH", `/rooms/${id}`, { name }),
     /** Move a room, with its sketch and flowmaps, to another project of the team. */
     /** What happened to a flowmap and the sketch it was made from, newest first. */

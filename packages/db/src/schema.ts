@@ -20,6 +20,7 @@ import type {
   RoomDesign,
   TeamPricing,
   RoomTemplateContent,
+  ProposalDoc,
   SurveyStatus,
 } from "@signal/core";
 
@@ -508,6 +509,28 @@ export const roomTemplates = pgTable(
     ...timestamps,
   },
   (t) => [index("room_templates_team_idx").on(t.teamId)],
+);
+
+// ------------------------------------------------------------- proposals
+
+/**
+ * Proposals: a project-level document drawn as a PDF, collecting sketches,
+ * flowmaps and BOMs from any of the project's rooms with the team's own text
+ * pages, a cover and contents (core ProposalDoc). What they show stays live.
+ */
+export const proposals = pgTable(
+  "proposals",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    doc: jsonb("doc").$type<ProposalDoc>().notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("proposals_project_idx").on(t.projectId)],
 );
 
 // ------------------------------------------------------------- audit log

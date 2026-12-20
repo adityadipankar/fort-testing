@@ -20,8 +20,8 @@ import { PricingHost } from "./ui/PricingDialog";
 import { MoveHost } from "./ui/MoveDialog";
 import { DialogHost } from "./ui/Dialog";
 import { ExportHost } from "./ui/ExportDialog";
-import { ProposalHost } from "./ui/ProposalDialog";
 import { ReviewPage } from "./pages/ReviewPage";
+import { ProposalPage } from "./proposal/ProposalPage";
 import { ApprovalHost } from "./ui/ApprovalDialog";
 
 /** Pages anyone can open, signed in or not. */
@@ -77,7 +77,6 @@ export function App() {
       <VerifyBanner />
       <Routes key={session.team.id} path={path} />
       <ShareHost />
-      <ProposalHost />
       <ExportHost />
       <PricingHost />
       <MoveHost />
@@ -97,6 +96,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/admin/users") return <AdminPage section="users" />;
   if ((m = match("/projects/:id", path))) return <GalleryPage projectId={m.id!} />;
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
+  if ((m = match("/proposals/:id", path))) return <ProposalPage key={m.id} proposalId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
   if ((m = match("/options/:id/cables", path))) return <OptionPage optionId={m.id!} view="cables" />;

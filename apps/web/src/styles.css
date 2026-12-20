@@ -1568,3 +1568,80 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .area-peek-head svg { color: var(--icon-default); }
 .area-peek .site-drawing svg { display: block; width: 100%; height: auto; }
 /* The Area | Object switch in the sketch's right panel: the same space below it as below the section title. */
+
+/* Pictures dropped on the sketch or the flowmap (ui/canvasImages.tsx): under areas and devices. */
+.canvas-images { pointer-events: none; }
+.canvas-images.interactive .canvas-image-hit, .canvas-image-handle { pointer-events: all; }
+.canvas-image-frame { pointer-events: none; }
+.canvas-image-sheet { fill: var(--bg-surface-subtle); stroke: var(--border-default); stroke-width: var(--size-map-stroke); }
+.canvas-image-hit { fill: transparent; cursor: var(--cursor-arrow); }
+.canvas-image:hover .canvas-image-sheet { stroke: var(--border-focus); }
+.canvas-image-frame { fill: none; stroke: var(--border-focus); stroke-width: calc(1.5 * var(--size-map-stroke)); }
+.canvas-image-handle { fill: var(--bg-surface-raised); stroke: var(--border-focus); stroke-width: var(--size-map-stroke); }
+.canvas-image-handle.nwse { cursor: nwse-resize; }
+.canvas-image-handle.nesw { cursor: nesw-resize; }
+.map-images { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.drop-choice { position: fixed; z-index: var(--layer-float); display: flex; flex-direction: column; gap: var(--gap-xs); padding: var(--inset-sm); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); }
+.drop-choice-title { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
+.drop-choice-actions { display: flex; gap: var(--gap-xs); }
+
+/* An editor loading: its logo alone, centred, fading in after --motion-slow so quick loads show nothing. */
+.editor-loading { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg-surface); animation: fade-in var(--motion-normal) var(--ease-standard) var(--motion-slow) both; }
+
+/* ---------------------------------------------------------------- proposals */
+/* Editor: page thumbnails (drag to reorder) · the PDF preview · settings. */
+.workspace.pp-workspace { grid-template-columns: var(--size-sidebar-w) 1fr var(--size-site-panel-w); }
+.pp-pages { display: flex; flex-direction: column; }
+.pp-list { display: flex; flex-direction: column; gap: var(--gap-xs); padding: 0 var(--inset-sm) var(--inset-lg); overflow: auto; min-height: 0; }
+.pp-group { position: relative; display: flex; flex-direction: column; gap: var(--gap-xs); padding: var(--inset-xs); border-radius: var(--radius-md); transition: background var(--motion-fast), opacity var(--motion-fast); }
+.pp-group[draggable="true"] { cursor: grab; }
+.pp-group:hover { background: var(--bg-hover); }
+.pp-group.on, .pp-group.on:hover { background: var(--bg-selected); }
+.pp-group.dragging { opacity: var(--opacity-disabled); }
+.pp-group.drop-before::before, .pp-group.drop-after::after { content: ""; position: absolute; left: var(--inset-xs); right: var(--inset-xs); height: 2px; border-radius: var(--radius-full); background: var(--border-selected); }
+.pp-group.drop-before::before { top: calc(-1 * var(--gap-xs)); }
+.pp-group.drop-after::after { bottom: calc(-1 * var(--gap-xs)); }
+.pp-thumb-btn { display: flex; flex-direction: column; align-items: center; gap: var(--gap-xs); width: 100%; padding: var(--inset-xs) 0; border: 0; background: none; color: var(--text-secondary); cursor: inherit; }
+.pp-group.on .pp-thumb-btn { color: var(--text-selected); }
+.pp-thumb { position: relative; display: block; overflow: hidden; border-radius: var(--radius-sm); box-shadow: var(--elevation-1); background: var(--bg-surface); }
+.pp-group.on .pp-thumb { box-shadow: 0 0 0 2px var(--border-selected); }
+.pp-group.blank .pp-thumb { opacity: var(--opacity-disabled); }
+.pp-thumb iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
+.pp-thumb-label { display: flex; align-items: center; justify-content: center; gap: var(--gap-sm); max-width: 100%; font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.pp-stage { background: var(--bg-canvas); }
+.pp-preview { display: block; width: 100%; height: 100%; border: 0; }
+.pp-inspector { display: flex; flex-direction: column; }
+.pp-note { margin-top: var(--gap-sm); }
+.pp-note:first-child { margin-top: 0; }
+.pp-cover-img { display: block; width: 100%; max-height: calc(var(--space-12) * 3); object-fit: cover; border-radius: var(--radius-md); margin-bottom: var(--gap-md); }
+.pp-inspector .section .check-label { display: flex; margin-bottom: var(--gap-sm); }
+.pp-text-section { display: flex; flex-direction: column; gap: var(--gap-md); flex: 1; min-height: 0; }
+.pp-text-section .field { margin-bottom: 0; }
+
+/* Rich text editor (text pages): toolbar and text sit straight on the inspector, with no box or rules; groups of tools are set apart by space. */
+.rich-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.rich-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0; margin: 0 calc(-1 * var(--inset-xs)) var(--gap-sm); }
+.rich-toolbar .icon-btn { width: var(--size-control-sm); height: var(--size-control-sm); }
+.rich-tool-text { font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-semibold); }
+.rich-sep { width: var(--inset-sm); }
+.rich-body { flex: 1; overflow: auto; min-height: calc(var(--space-12) * 4); }
+.rich-editor { min-height: 100%; padding: 0; outline: none; font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); color: var(--text-primary); user-select: text; -webkit-user-select: text; cursor: text; }
+.rich-editor > * + * { margin-top: var(--gap-sm); }
+.rich-editor h1 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-regular); text-transform: uppercase; }
+.rich-editor h2 { font-size: var(--text-h4-size); line-height: var(--text-h4-line); font-weight: var(--weight-regular); }
+.rich-editor h3 { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-semibold); }
+.rich-editor ul, .rich-editor ol { padding-left: var(--inset-xl); }
+.rich-editor blockquote { margin: 0; padding-left: var(--inset-md); border-left: 2px solid var(--border-default); color: var(--text-secondary); }
+.rich-editor hr { border: 0; border-top: 1px solid var(--border-default); }
+.rich-editor a { color: var(--text-link); text-decoration: underline; }
+.rich-editor img { display: block; max-width: 100%; border-radius: var(--radius-sm); }
+.rich-editor img.ProseMirror-selectednode { outline: 2px solid var(--border-selected); }
+.rich-editor p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--text-tertiary); float: left; height: 0; pointer-events: none; }
+
+/* Gallery card: a small printed cover. */
+.proposal-sheet { display: grid; place-items: center; background: var(--bg-surface-subtle); }
+.proposal-thumb { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--gap-xs); height: 80%; aspect-ratio: 1.414 / 1; padding: var(--inset-sm); background: var(--bg-sketch-paper); color: var(--bg-stage-proposal); box-shadow: var(--elevation-1); border-radius: var(--radius-xs); overflow: hidden; }
+.proposal-thumb.portrait { aspect-ratio: 1 / 1.414; }
+.proposal-thumb-eyebrow { font-size: var(--text-mono-micro-size); line-height: var(--text-mono-micro-line); text-transform: uppercase; letter-spacing: var(--tracking-chip); opacity: var(--opacity-disabled); }
+.proposal-thumb-title { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-regular); text-transform: uppercase; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.tile.kind-proposal { background: var(--bg-stage-proposal); }

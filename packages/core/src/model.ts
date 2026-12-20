@@ -220,6 +220,26 @@ export const SketchBackground = z.object({
 });
 export type SketchBackground = z.infer<typeof SketchBackground>;
 
+/**
+ * A picture dropped or pasted on a canvas (a photo, a reference drawing). The
+ * file sits in private storage under `key` (images/<projectId>/…); the box is
+ * in the canvas's own units: millimetres on the sketch, map pixels on the
+ * flowmap. Pictures draw under areas and devices.
+ */
+export const CanvasImage = z.object({
+  id: Id,
+  key: z.string().min(1).max(300),
+  /** The file it came from, e.g. "rack-photo.jpg". */
+  name: z.string().max(200).default(""),
+  widthPx: z.number().positive(),
+  heightPx: z.number().positive(),
+  x: z.number(),
+  y: z.number(),
+  w: z.number().positive(),
+  h: z.number().positive(),
+});
+export type CanvasImage = z.infer<typeof CanvasImage>;
+
 /** A guide dragged out of a ruler: axis "x" is an up–down line at x = `at` mm, "y" a left–right one at y = `at`. */
 export const SketchGuide = z.object({ id: Id, axis: z.enum(["x", "y"]), at: z.number() });
 export type SketchGuide = z.infer<typeof SketchGuide>;
@@ -238,6 +258,8 @@ export const Sketch = z.object({
   unit: LengthUnit.optional(),
   /** Ruler guides: lines across the sketch at a plan position. Absent: none (or an older build that doesn't know them). */
   guides: z.array(SketchGuide).optional(),
+  /** Pictures placed on the sketch. Absent: none (or an older build that doesn't know them; the server keeps the saved ones). */
+  images: z.array(CanvasImage).optional(),
 });
 export type Sketch = z.infer<typeof Sketch>;
 
@@ -449,6 +471,8 @@ export const RoomDesign = z.object({
    * resolve through a fallback lookup until they are edited.
    */
   products: z.record(z.string(), Product).default({}),
+  /** Pictures placed on the flowmap, in map pixels. Absent: none (or a build that doesn't know them). */
+  mapImages: z.array(CanvasImage).optional(),
 });
 export type RoomDesign = z.infer<typeof RoomDesign>;
 export type RoomDesignInput = z.input<typeof RoomDesign>;

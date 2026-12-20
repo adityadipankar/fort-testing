@@ -63,6 +63,9 @@ const semanticRefs = {
   "bg-auth": ["neutral.0", "neutral.900"], // login and sign-up page (code only)
   "logo-tile": ["primary.800", "primary.800"], // the Rigg mark: the brand green of the primary action (code only)
   "logo-lines": ["logo.white", "logo.white"],
+  "device-bezel": ["neutral.900", "neutral.950"], // the phone frame around Rigg Survey screens on the website (code only)
+  "site-guide": ["neutral.350", "neutral.750"], // the website's guide lines: the lines that have content on them (code only)
+  "site-dot": ["neutral.200", "neutral.850"], // the website's dot grid, quieter than the editors' (code only)
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
   "bg-info": ["info.600", "info.400"],
@@ -85,6 +88,7 @@ const semanticRefs = {
   "bg-stage-flowmap": ["info.600", "info.600"],
   "bg-stage-billing": ["primary.800", "primary.800"],
   "bg-stage-project": ["warning.600", "warning.600"],
+  "bg-stage-proposal": ["info.900", "info.900"], // proposal file tile: the navy ink of the printed proposal
   // Text
   "text-primary": ["neutral.900", "neutral.50"],
   "text-secondary": ["neutral.600", "neutral.300"],
@@ -337,6 +341,28 @@ export const size = {
 export type SizeToken = keyof typeof size;
 
 /**
+ * The dot grid (code only): Rigg Survey's splash, the Mac app's loading screen
+ * and the website all sit on it. One pitch is a third of the R's height at
+ * splash size (the R spans 18 of the mark's 24 units), so the R's edges run
+ * along lines of dots. Steps are whole pitches (plus a half), and the website
+ * lays out frames, gaps and sections on them.
+ */
+const PITCH = (size["splash-mark"] * 18) / 24 / 3;
+export const grid = {
+  half: PITCH / 2,
+  1: PITCH,
+  2: PITCH * 2,
+  3: PITCH * 3,
+  4: PITCH * 4,
+  5: PITCH * 5,
+  6: PITCH * 6,
+  7: PITCH * 7,
+  8: PITCH * 8,
+  12: PITCH * 12,
+} as const;
+export type GridToken = keyof typeof grid;
+
+/**
  * Breakpoints, in px (code only): the widest viewport each layout applies to.
  * CSS can't read custom properties in media queries, so stylesheets write the
  * number and the guard checks it is one of these.
@@ -547,6 +573,7 @@ export function tokensCss(): string {
     ["indent", px(indent)],
     ...Object.entries(radius).map(([k, v]) => [`radius-${k}`, px(v)] as [string, string]),
     ...Object.entries(size).map(([k, v]) => [`size-${k}`, px(v)] as [string, string]),
+    ...Object.entries(grid).map(([k, v]) => [`grid-${k}`, px(v)] as [string, string]),
     ["font-sans", fontFamily.sans],
     ["font-mono", fontFamily.mono],
     ...Object.entries(fontWeight).map(([k, v]) => [`weight-${k}`, String(v)] as [string, string]),

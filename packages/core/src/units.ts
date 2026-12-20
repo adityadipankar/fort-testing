@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 
-export const LengthUnit = z.enum(["mm", "cm", "m", "ft-in", "in"]);
+export const LengthUnit = z.enum(["mm", "cm", "m", "ft-in", "ft", "in", "pt"]);
 export type LengthUnit = z.infer<typeof LengthUnit>;
 
 export const LENGTH_UNITS: { id: LengthUnit; label: string }[] = [
@@ -15,11 +15,15 @@ export const LENGTH_UNITS: { id: LengthUnit; label: string }[] = [
   { id: "cm", label: "Centimetres (cm)" },
   { id: "m", label: "Metres (m)" },
   { id: "ft-in", label: "Feet and inches (ft-in)" },
+  { id: "ft", label: "Decimal feet (ft)" },
   { id: "in", label: "Inches (in)" },
+  { id: "pt", label: "Points (pt)" },
 ];
 
-const MM_PER: Record<Exclude<LengthUnit, "ft-in">, number> = { mm: 1, cm: 10, m: 1000, in: 25.4 };
 const MM_PER_FT = 304.8;
+/** A typographic point: 1/72 inch. */
+const MM_PER_PT = 25.4 / 72;
+const MM_PER: Record<Exclude<LengthUnit, "ft-in">, number> = { mm: 1, cm: 10, m: 1000, ft: MM_PER_FT, in: 25.4, pt: MM_PER_PT };
 
 /** The unit a new sketch reads in: feet and inches in the US, Liberia and Myanmar, millimetres elsewhere. */
 export function defaultLengthUnit(locale?: string): LengthUnit {
@@ -54,6 +58,10 @@ export function formatLength(mm: number, unit: LengthUnit, opts: { suffix?: bool
       return `${neg}${(v / 1000).toFixed(2)}${suffix ? " m" : ""}`;
     case "in":
       return `${neg}${fraction(v / 25.4)}"`;
+    case "ft":
+      return `${neg}${trim(v / MM_PER_FT, 2)}${suffix ? " ft" : ""}`;
+    case "pt":
+      return `${neg}${trim(v / MM_PER_PT, 1)}${suffix ? " pt" : ""}`;
     case "ft-in": {
       let inches = Math.round((v / 25.4) * 8) / 8;
       let ft = Math.floor(inches / 12);
@@ -78,7 +86,7 @@ function fraction(inches: number): string {
 /**
  * A typed length in millimetres, or null when it can't be read. Any unit may
  * be typed with its suffix ("3.2m", "320 cm", "3200mm", "10'6\"", "10' 6 1/2\"",
- * "126in", "4ft"); a bare number is taken in `unit` (and in feet for ft-in).
+ * "126in", "4ft", "12.5'", "36pt"); a bare number is taken in `unit` (and in feet for ft-in).
  */
 export function parseLength(text: string, unit: LengthUnit): number | null {
   const t = text.trim().toLowerCase().replace(/,/g, ".").replace(/[’′]/g, "'").replace(/[”″]/g, '"');
@@ -97,12 +105,12 @@ export function parseLength(text: string, unit: LengthUnit): number | null {
     const inch = fi[2] ? num(fi[2]) : 0;
     return inch === null ? null : ft * MM_PER_FT + inch * 25.4;
   }
-  const withUnit = t.match(/^(.+?)\s*(mm|cm|m|in|inch|inches|")$/);
+  const withUnit = t.match(/^(.+?)\s*(mm|cm|m|in|inch|inches|"|pt)$/);
   if (withUnit) {
     const v = num(withUnit[1]!);
     if (v === null) return null;
     const u = withUnit[2]!;
-    return v * (u === "mm" ? 1 : u === "cm" ? 10 : u === "m" ? 1000 : 25.4);
+    return v * (u === "mm" ? 1 : u === "cm" ? 10 : u === "m" ? 1000 : u === "pt" ? MM_PER_PT : 25.4);
   }
   const v = num(t);
   if (v === null) return null;
@@ -118,7 +126,7 @@ const IMPERIAL_BAR_MM = [1, 3, 6, 12, 24, 60, 120, 240, 600].map((inch) => inch 
 
 /** The scale bar in a unit: the longest round length that fits, in feet and inches for imperial units. */
 export function scaleBarIn(scale: number, maxLength: number, unit: LengthUnit, metricSteps: readonly number[]): { mm: number; length: number; label: string } {
-  const imperial = unit === "ft-in" || unit === "in";
+  const imperial = unit === "ft-in" || unit === "ft" || unit === "in" || unit === "pt";
   const steps = imperial ? IMPERIAL_BAR_MM : metricSteps;
   const mm = [...steps].reverse().find((l) => l * scale <= maxLength) ?? steps[0]!;
   const label = imperial

@@ -1,0 +1,179 @@
+import { z } from "zod";
+
+/**
+ * Proposals: a project-level document that collects sketches, flowmaps and
+ * bills of materials from any of the project's rooms, with text pages, a
+ * cover and a contents page, on a chosen paper size. The PDF is drawn from it
+ * by packages/report (proposalDocHtml); the web app edits it.
+ */
+
+/** Paper sizes, portrait width × height in millimetres. */
+export const PAPER_SIZES = {
+  A5: { label: "A5", widthMm: 148, heightMm: 210 },
+  A4: { label: "A4", widthMm: 210, heightMm: 297 },
+  A3: { label: "A3", widthMm: 297, heightMm: 420 },
+  Letter: { label: "US Letter", widthMm: 215.9, heightMm: 279.4 },
+  Legal: { label: "US Legal", widthMm: 215.9, heightMm: 355.6 },
+  Tabloid: { label: "Tabloid", widthMm: 279.4, heightMm: 431.8 },
+} as const;
+export type PaperSize = keyof typeof PAPER_SIZES;
+export const PAPER_SIZE_IDS = Object.keys(PAPER_SIZES) as [PaperSize, ...PaperSize[]];
+export type PaperOrientation = "portrait" | "landscape";
+
+/** Page width × height in mm for a paper size and orientation. */
+export function paperMm(paper: PaperSize, orientation: PaperOrientation): { widthMm: number; heightMm: number } {
+  const p = PAPER_SIZES[paper] ?? PAPER_SIZES.A4;
+  return orientation === "landscape" ? { widthMm: p.heightMm, heightMm: p.widthMm } : { widthMm: p.widthMm, heightMm: p.heightMm };
+}
+
+/**
+ * Rich text, as the editor's document tree (ProseMirror JSON). Only the node
+ * and mark types the PDF knows are drawn (see report/richText.ts); anything
+ * else is skipped, so stored text can never inject markup.
+ */
+export interface RichNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: RichNode[];
+  text?: string;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+}
+const RichNodeSchema: z.ZodType<RichNode> = z.lazy(() =>
+  z.object({
+    type: z.string().max(40),
+    attrs: z.record(z.string(), z.unknown()).optional(),
+    content: z.array(RichNodeSchema).max(5000).optional(),
+    text: z.string().max(100_000).optional(),
+    marks: z.array(z.object({ type: z.string().max(40), attrs: z.record(z.string(), z.unknown()).optional() })).max(20).optional(),
+  }),
+);
+
+const id = z.string().min(1).max(100);
+
+/** One part of a proposal, in reading order. */
+export const ProposalBlock = z.discriminatedUnion("kind", [
+  /** The contents list, with page numbers. */
+  z.object({ id, kind: z.literal("contents") }),
+  /** Project summary: client, site, counts and the indicative total. */
+  z.object({ id, kind: z.literal("summary") }),
+  /** A page (or several, when it runs long) of the team's own text. */
+  z.object({ id, kind: z.literal("text"), title: z.string().max(200), body: RichNodeSchema }),
+  /** A room's sketch. */
+  z.object({ id, kind: z.literal("sketch"), roomId: id }),
+  /** A flowmap's signal flow drawing. */
+  z.object({ id, kind: z.literal("flowmap"), optionId: id }),
+  /** A flowmap's bill of materials. */
+  z.object({ id, kind: z.literal("bom"), optionId: id }),
+  /** Totals of every BOM in the proposal. */
+  z.object({ id, kind: z.literal("investment") }),
+  /** Signature blocks for the client and the team. */
+  z.object({ id, kind: z.literal("acceptance") }),
+]);
+export type ProposalBlock = z.infer<typeof ProposalBlock>;
+export type ProposalBlockKind = ProposalBlock["kind"];
+
+export const ProposalCover = z.object({
+  /** Defaults to the project's name. */
+  title: z.string().max(200).default(""),
+  /** A line above the title; defaults to "Proposal for <client>". */
+  subtitle: z.string().max(200).default(""),
+  /** Storage key of an uploaded cover image (media store); null draws the first sketch instead. */
+  imageKey: z.string().max(300).nullable().default(null),
+  /** "full" bleeds the image over the whole page with the title on it; "framed" keeps the paper colour around it. */
+  imageFit: z.enum(["full", "framed"]).default("framed"),
+});
+export type ProposalCover = z.infer<typeof ProposalCover>;
+
+export const ProposalDoc = z.object({
+  paper: z.enum(PAPER_SIZE_IDS).default("A4"),
+  orientation: z.enum(["portrait", "landscape"]).default("landscape"),
+  /**
+   * Printed and folded as a booklet: a blank page after the cover, sections
+   * starting on right-hand pages when asked, and blank pages at the end so
+   * the count is a multiple of four.
+   */
+  booklet: z.boolean().default(false),
+  /** In a booklet, start every section on a right-hand (odd) page. */
+  sectionsOnRight: z.boolean().default(false),
+  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed" }),
+  blocks: z.array(ProposalBlock).max(500).default([]),
+});
+export type ProposalDoc = z.infer<typeof ProposalDoc>;
+
+/** What kind of block a section in the contents is named after. */
+export const PROPOSAL_BLOCK_LABEL: Record<ProposalBlockKind, string> = {
+  contents: "Contents",
+  summary: "Summary",
+  text: "Text page",
+  sketch: "Sketch",
+  flowmap: "Flowmap",
+  bom: "Bill of materials",
+  investment: "Investment",
+  acceptance: "Acceptance",
+};
+
+/** The rooms and flowmaps a new proposal can start from. */
+export interface ProposalSource {
+  rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string }[] }[];
+}
+
+/**
+ * A new proposal's starting document: cover, contents, summary, then for each
+ * room its sketch and its default flowmap (the approved one, else the latest
+ * edited) with its BOM, then the investment and acceptance pages.
+ */
+export function defaultProposalDoc(source: ProposalSource, newId: (prefix: string) => string): ProposalDoc {
+  const blocks: ProposalBlock[] = [
+    { id: newId("pb"), kind: "contents" },
+    { id: newId("pb"), kind: "summary" },
+  ];
+  for (const r of source.rooms) {
+    if (r.hasSketch) blocks.push({ id: newId("pb"), kind: "sketch", roomId: r.id });
+    const approved = r.flowmaps.filter((f) => f.approved);
+    const pool = approved.length ? approved : r.flowmaps;
+    const pick = [...pool].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    if (pick) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: pick.id }, { id: newId("pb"), kind: "bom", optionId: pick.id });
+  }
+  blocks.push({ id: newId("pb"), kind: "investment" }, { id: newId("pb"), kind: "acceptance" });
+  return ProposalDoc.parse({ blocks });
+}
+
+/** Plain text of a rich text tree (for search, previews and empty checks). */
+export function richText(node: RichNode | undefined): string {
+  if (!node) return "";
+  if (node.type === "text") return node.text ?? "";
+  const inner = (node.content ?? []).map(richText);
+  const block = ["paragraph", "heading", "listItem", "blockquote", "doc"].includes(node.type);
+  return block ? inner.join(node.type === "doc" ? "\n" : "") : inner.join("");
+}
+
+/** Media keys a proposal points at (the cover and images in text pages), to sign links for and to check on save. */
+export function proposalImageKeys(doc: ProposalDoc): string[] {
+  const keys = new Set<string>();
+  if (doc.cover.imageKey) keys.add(doc.cover.imageKey);
+  const walk = (n: RichNode) => {
+    if (n.type === "image" && typeof n.attrs?.key === "string") keys.add(n.attrs.key);
+    n.content?.forEach(walk);
+  };
+  for (const b of doc.blocks) if (b.kind === "text") walk(b.body);
+  return [...keys];
+}
+
+/**
+ * A proposal for a copy of its project: rooms and flowmaps point at their
+ * copies, and parts whose room or flowmap wasn't copied (it was in the Trash)
+ * are left out. Text, cover and image keys stay as they are.
+ */
+export function remapProposalDoc(doc: ProposalDoc, roomIds: ReadonlyMap<string, string>, optionIds: ReadonlyMap<string, string>): ProposalDoc {
+  const blocks: ProposalBlock[] = [];
+  for (const b of doc.blocks) {
+    if (b.kind === "sketch") {
+      const roomId = roomIds.get(b.roomId);
+      if (roomId) blocks.push({ ...b, roomId });
+    } else if (b.kind === "flowmap" || b.kind === "bom") {
+      const optionId = optionIds.get(b.optionId);
+      if (optionId) blocks.push({ ...b, optionId });
+    } else blocks.push(b);
+  }
+  return { ...doc, blocks };
+}
