@@ -455,7 +455,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         })()}
 
         {shown.sketch.shapes.map((s) => (
-          <ShapeView key={s.id} shape={s} v={vp} selected={s.id === selShape?.id} hovered={isHover("shape", s.id) && s.id !== selShape?.id} />
+          <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} hovered={isHover("shape", s.id) && s.id !== selShape?.id} />
         ))}
 
         {p.showCoverage &&
@@ -631,8 +631,9 @@ function Chip({ at, text, live }: { at: Point; text: string; live?: boolean }) {
   );
 }
 
-function ShapeView({ shape, v, selected, hovered }: { shape: Shape; v: Viewport; selected: boolean; hovered?: boolean }) {
-  const cls = `sk-shape${selected ? " sel" : hovered ? " hov" : ""}${isClosedShape(shape) || shape.kind === "circle" ? " closed" : ""}`;
+/** A drawn outline. Areas are hatched; a plain object (a table, a pillar) is just its outline. */
+function ShapeView({ shape, v, selected, hovered, area = true }: { shape: Shape; v: Viewport; selected: boolean; hovered?: boolean; area?: boolean }) {
+  const cls = `sk-shape${selected ? " sel" : hovered ? " hov" : ""}${area && (isClosedShape(shape) || shape.kind === "circle") ? " closed" : ""}`;
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const sc = toScreen(c, v);

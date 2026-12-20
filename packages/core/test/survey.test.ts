@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addAreaForShape, addShape, duplicateObject, emptyDesign, fitAreaCorner, looseObjects, moveObject, placeObject, sketchHasContent } from "../src";
+import { addAreaForShape, addShape, deriveOptionDesign, duplicateObject, shapeToObject, emptyDesign, fitAreaCorner, looseObjects, moveObject, placeObject, sketchHasContent } from "../src";
 
 let n = 0;
 const id = () => `id${++n}`;
@@ -67,5 +67,30 @@ describe("fitting an area to its objects", () => {
     const d = twoObjects();
     expect(fitAreaCorner(d, "nope", 2, 100)).toBe(d);
     expect(fitAreaCorner(d, "sh1", 2, -1000)).toBe(d);
+  });
+});
+
+describe("area or object", () => {
+  it("turns an area into a plain shape; its devices join the area underneath, or the room", () => {
+    // A floor with a table area inside it, a device on the table and one beside it.
+    let d = withArea();
+    d = addShape(d, { id: "tbl", kind: "rectangle", points: [{ x: 200, y: 200 }, { x: 400, y: 400 }], closed: true, edgeLengthsMm: {} });
+    d = addAreaForShape(d, "tbl", "table", "Table", id).design;
+    const table = d.areas.find((a) => a.shapeId === "tbl")!;
+    const floor = d.areas.find((a) => a.shapeId === "sh1")!;
+    const on = placeObject(d, "display", { x: 300, y: 300 }, id);
+    if ("error" in on) throw new Error(on.error);
+    expect(on.object.placement).toMatchObject({ areaId: table.id });
+    let next = shapeToObject(on.design, "tbl");
+    expect(next.areas.map((a) => a.id)).toEqual([floor.id]);
+    expect(next.sketch.shapes.map((s) => s.id)).toContain("tbl");
+    expect(next.objects[0]!.placement).toEqual({ kind: "area", areaId: floor.id, position: { x: 300, y: 300 } });
+    // The flowmap starts from areas only: the table is left out.
+    expect(deriveOptionDesign(next, (p) => `${p}${++n}`).areas.map((a) => a.name)).toEqual(["Floor"]);
+    // With nothing underneath, the device sits loose in the room.
+    next = shapeToObject(next, "sh1");
+    expect(next.areas).toEqual([]);
+    expect(next.objects[0]!.placement).toEqual({ kind: "room", position: { x: 300, y: 300 } });
+    expect(shapeToObject(next, "sh1")).toBe(next);
   });
 });

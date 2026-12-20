@@ -37,6 +37,28 @@ export function areaForShape(d: RoomDesign, shapeId: string): Area | undefined {
   return d.areas.find((a) => a.shapeId === shapeId);
 }
 
+/**
+ * Turn an area back into a plain drawn shape (a table, a pillar): the outline
+ * stays but it is no longer an area, so it gets no name tag and starts no
+ * flowmap area. Devices that were in it join the area underneath, or sit loose
+ * in the room when there is none. Unchanged when the shape isn't an area.
+ */
+export function shapeToObject(d: RoomDesign, shapeId: string): RoomDesign {
+  const area = areaForShape(d, shapeId);
+  if (!area) return d;
+  const rest: RoomDesign = { ...d, areas: d.areas.filter((a) => a.id !== area.id) };
+  return {
+    ...rest,
+    objects: d.objects.map((o) => {
+      if (o.placement.kind !== "area" || o.placement.areaId !== area.id) return o;
+      const position = o.placement.position;
+      if (!position) return { ...o, placement: { kind: "room" } };
+      const under = areaAt(rest, position);
+      return { ...o, placement: under ? { kind: "area", areaId: under.id, position } : { kind: "room", position } };
+    }),
+  };
+}
+
 /** The area whose shape contains p; the smallest one wins when shapes overlap. */
 export function areaAt(d: RoomDesign, p: Point): Area | undefined {
   let best: { area: Area; size: number } | undefined;
