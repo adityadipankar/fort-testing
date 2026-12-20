@@ -246,9 +246,9 @@ export function doorOpening(f: Fixture): [Point, Point] {
  */
 export function doorGaps(sketch: Sketch, tolMm: number): [Point, Point][] {
   const edges = sketch.shapes.flatMap((s) => (s.kind === "circle" ? [] : shapeEdges(s)));
+  // Doors and windows both break the wall line, as on an architect's plan.
   return sketch.fixtures
-    .filter((f) => f.kind === "door")
-    .map(doorOpening)
+    .map(fixtureOpening)
     .filter(([a, b]) => edges.some(([p, q]) => distanceToSegment(a, p, q) <= tolMm && distanceToSegment(b, p, q) <= tolMm));
 }
 

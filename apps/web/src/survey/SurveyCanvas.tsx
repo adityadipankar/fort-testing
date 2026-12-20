@@ -99,6 +99,8 @@ const HIT = 14;
 const DOOR_ON_EDGE_PX = 8;
 /** How thick a door leaf is drawn, in screen px (a window is drawn 8 px deep). */
 const DOOR_LEAF_PX = 4;
+/** Half the wall thickness a door's or window's jambs cross, in screen px. */
+const JAMB_PX = 4;
 /** How thick the rulers are, in screen px. */
 const RULER_PX = space[6];
 /** How near (screen px) a ruler guide can be grabbed. */
@@ -868,12 +870,19 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
             >
               {f.kind === "door" ? (
                 <>
-                  {/* The leaf, drawn open (as solid as a window), and the swing its edge sweeps (light). */}
+                  {/* As on an architect's plan: jambs at both ends of the opening, the leaf drawn open at 90° from the hinge, and the arc its edge sweeps. */}
+                  <path d={`M${c.x},${c.y - JAMB_PX} v${2 * JAMB_PX} M${c.x + w},${c.y - JAMB_PX} v${2 * JAMB_PX}`} className="jamb" />
                   <path d={`M${c.x + w},${c.y} a${w},${w} 0 0,1 ${-w},${w}`} className="door-swing" />
                   <rect x={c.x - DOOR_LEAF_PX} y={c.y} width={DOOR_LEAF_PX} height={w} className="door" />
                 </>
               ) : (
-                <rect x={c.x - w / 2} y={c.y - 4} width={w} height={8} rx={2} className="window" />
+                <>
+                  {/* Jambs at both ends, the frame's two faces and the glass between them. */}
+                  <rect x={c.x - w / 2} y={c.y - JAMB_PX} width={w} height={2 * JAMB_PX} className="window-hit" />
+                  <path d={`M${c.x - w / 2},${c.y - JAMB_PX} v${2 * JAMB_PX} M${c.x + w / 2},${c.y - JAMB_PX} v${2 * JAMB_PX}`} className="jamb" />
+                  <path d={`M${c.x - w / 2},${c.y - JAMB_PX} h${w} M${c.x - w / 2},${c.y + JAMB_PX} h${w}`} className="window" />
+                  <path d={`M${c.x - w / 2},${c.y} h${w}`} className="window glass" />
+                </>
               )}
             </g>
           );

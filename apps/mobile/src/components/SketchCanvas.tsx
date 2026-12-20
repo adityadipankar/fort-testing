@@ -608,11 +608,15 @@ export function SketchCanvas(p: SketchCanvasProps) {
             <G key={f.id} transform={fixtureTransform(f, c, w)}>
               {f.kind === "door" ? (
                 <>
-                  <Path d={`M${c.x + w},${c.y} a${w},${w} 0 0,1 ${-w},${w}`} stroke={sel ? colors.brand : colors.text} strokeWidth={1} strokeDasharray="3 2" opacity={0.6} fill="none" />
+                  <Path d={`M${c.x},${c.y - 4} v8 M${c.x + w},${c.y - 4} v8`} stroke={sel ? colors.brand : colors.text} strokeWidth={2} fill="none" />
+                  <Path d={`M${c.x + w},${c.y} a${w},${w} 0 0,1 ${-w},${w}`} stroke={sel ? colors.brand : colors.text} strokeWidth={1} fill="none" />
                   <Rect x={c.x - 4} y={c.y} width={4} height={w} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={2} />
                 </>
               ) : (
-                <Rect x={c.x - w / 2} y={c.y - 4} width={w} height={8} rx={2} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={1.2} />
+                <>
+                  <Path d={`M${c.x - w / 2},${c.y - 4} v8 M${c.x + w / 2},${c.y - 4} v8`} stroke={sel ? colors.brand : colors.text} strokeWidth={2} fill="none" />
+                  <Path d={`M${c.x - w / 2},${c.y - 4} h${w} M${c.x - w / 2},${c.y + 4} h${w} M${c.x - w / 2},${c.y} h${w}`} stroke={sel ? colors.brand : colors.text} strokeWidth={1} fill="none" />
+                </>
               )}
             </G>
           );

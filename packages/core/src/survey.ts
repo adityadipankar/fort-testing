@@ -691,6 +691,17 @@ export function fixtureOnEdge(d: RoomDesign, kind: Fixture["kind"], p: Point, wi
 }
 
 /**
+ * Where an object that was never placed on the plan (added from a list, or on
+ * mobile) starts when it is first moved: the middle of its area.
+ */
+export function defaultObjectPosition(d: RoomDesign, o: DeviceObject): Point | undefined {
+  if (o.placement.kind !== "area") return undefined;
+  const areaId = o.placement.areaId;
+  const shape = d.sketch.shapes.find((s) => s.id === d.areas.find((a) => a.id === areaId)?.shapeId);
+  return shape ? shapePivot(shape) : undefined;
+}
+
+/**
  * Move one selected item by (dx, dy) mm, for the arrow keys. An area takes
  * what is in it; a door or window slides along its wall (the part of the move
  * along its opening), so a nudge across the wall does nothing.
@@ -699,7 +710,7 @@ export function nudgeItem(d: RoomDesign, item: { kind: "object" | "shape" | "fix
   if (item.kind === "shape") return moveShape(d, item.id, dx, dy);
   if (item.kind === "object") {
     const o = d.objects.find((x) => x.id === item.id);
-    const p = o && objectPosition(o);
+    const p = o && (objectPosition(o) ?? defaultObjectPosition(d, o));
     return p ? moveObject(d, item.id, { x: p.x + dx, y: p.y + dy }) : d;
   }
   if (item.kind === "fixture") {
