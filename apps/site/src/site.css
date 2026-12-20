@@ -34,7 +34,11 @@ body {
   margin: 0;
   overflow-x: clip;
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(circle at center, var(--map-grid) 0 1.5px, transparent 2px);
+  /* The canvas: dots on a pitch of one grid step, joined by very faint guide lines that content aligns to. */
+  background-image:
+    radial-gradient(circle at center, var(--map-grid) 0 1.5px, transparent 2px),
+    linear-gradient(90deg, transparent calc(50% - 1px), var(--site-guide) 0 50%, transparent 0),
+    linear-gradient(0deg, transparent calc(50% - 1px), var(--site-guide) 0 50%, transparent 0);
   background-size: var(--grid-1) var(--grid-1);
   background-position: 50% calc(-1 * var(--grid-half));
   font-family: var(--font-sans);
@@ -63,7 +67,7 @@ p { margin: 0; }
   -webkit-backdrop-filter: var(--backdrop-glass);
   border-bottom: 1px solid var(--line-very-subtle);
 }
-.site-head-row { display: flex; align-items: center; gap: var(--grid-1); height: var(--grid-2); }
+.site-head-row { display: flex; align-items: center; gap: var(--grid-1); height: calc(var(--grid-2) - 1px); } /* the border makes it a whole two grid steps */
 .site-brand { display: inline-flex; align-items: center; gap: var(--space-3); text-decoration: none; font-weight: var(--weight-semibold); font-size: var(--text-body-size); letter-spacing: var(--tracking-tight); }
 .brand-mark-tile { fill: var(--logo-tile); }
 .brand-mark-lines { fill: var(--logo-lines); }
@@ -131,10 +135,21 @@ p { margin: 0; }
 /* ---------------------------------------------------------------- hero */
 .hero { position: relative; padding: var(--grid-2) 0 var(--grid-4); }
 .hero-stage { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--logo-tile); }
-.hero-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--grid-2); align-items: center; }
+.hero-grid {
+  /* Both columns start on a guide line: the copy takes five twelfths, rounded to whole grid steps. */
+  --copy-w: round(down, (var(--wrap-w) - var(--grid-2)) * 5 / 12, var(--grid-1));
+  --scene-w: calc(var(--wrap-w) - var(--copy-w) - var(--grid-2) + var(--bleed));
+  --hero-shift: 0;
+  display: grid; grid-template-columns: var(--copy-w) minmax(0, 1fr); gap: var(--grid-2); align-items: start;
+}
+/* The flowmap frame is cropped to whole grid steps tall, so its bottom edge sits on a guide line too. */
+.hero-flowmap .screen img { height: round(var(--scene-w) * 900 / 1440, var(--grid-1)); object-fit: cover; object-position: top left; }
+/* home-client.ts centres the shorter column on the taller one in whole grid steps (--hero-shift), so both stay on the guide lines. */
+.hero-grid > * { margin-top: var(--hero-shift); }
+.hero-grid > .is-taller { margin-top: 0; }
 .hero-copy { display: flex; flex-direction: column; align-items: flex-start; position: relative; z-index: var(--layer-raised); }
 /* The splash mark: its R spans three pitches and its edges sit on lines of dots (the mark's box starts half a pitch out). */
-.hero-logo { position: relative; z-index: var(--layer-raised); display: flex; align-items: flex-end; gap: var(--grid-half); margin: calc(-1 * var(--grid-half)) 0 var(--grid-1) calc(-1 * var(--grid-half)); }
+.hero-logo { position: relative; z-index: var(--layer-raised); display: flex; align-items: flex-end; gap: var(--grid-half); margin: calc(-1 * var(--grid-half)) 0 var(--grid-half) calc(-1 * var(--grid-half)); }
 .hero-mark { width: var(--size-splash-mark); height: var(--size-splash-mark); flex: none; color: var(--logo-tile); overflow: visible; }
 .hero-mark-fill { fill: currentColor; }
 .hero-mark-trace { fill: none; stroke: currentColor; stroke-width: 0.25; stroke-linejoin: round; stroke-dasharray: 1 1; stroke-dashoffset: 0; stroke-opacity: 0; }
@@ -144,16 +159,18 @@ p { margin: 0; }
 .hero.is-playing .hero-mark-trace { stroke-dashoffset: 1; stroke-opacity: 1; }
 .hero.is-playing .hero-word { opacity: 0; }
 .hero h1 { font-size: var(--text-display-xl-size); line-height: var(--text-display-xl-line); letter-spacing: var(--tracking-tightest); max-width: var(--size-measure-lg); margin-bottom: var(--space-7); }
-.hero .lede { margin-bottom: var(--grid-1); }
+.hero .lede { line-height: var(--grid-1); margin-bottom: var(--grid-1); }
+.hero .ctas { gap: 0 var(--space-4); }
+.hero .ctas > * { margin-block: calc((var(--grid-2) - var(--size-control-xl)) / 2); }
 
 /* The pitch as a signal chain: each line is a node on the page grid, its port on a dot column in the gutter, one cable down the side. */
-.hero h1.chain { font-size: var(--text-display-xl-size); line-height: var(--grid-2); max-width: none; margin-bottom: var(--grid-half); position: relative; }
+.hero h1.chain { font-size: var(--text-display-xl-size); line-height: var(--grid-2); max-width: none; margin-bottom: var(--grid-1); position: relative; }
 .chain-node { display: block; position: relative; }
-.chain-port { display: block; font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--grid-half); font-weight: var(--weight-regular); letter-spacing: var(--tracking-normal); color: var(--text-tertiary); }
+.chain-port { display: block; font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--grid-1); font-weight: var(--weight-regular); letter-spacing: var(--tracking-normal); color: var(--text-tertiary); }
 .chain-line { display: block; white-space: nowrap; }
-.chain-node::before { content: ""; position: absolute; left: calc(-1 * var(--grid-1)); top: calc(var(--grid-half) + var(--grid-1)); width: var(--size-map-dot); height: var(--size-map-dot); transform: translate(-50%, -50%); border-radius: var(--radius-full); background: var(--logo-tile); border: 1.5px solid var(--logo-tile); box-sizing: border-box; z-index: var(--layer-raised); transition: background var(--motion-slow) var(--ease-out); transition-delay: inherit; }
-.chain-node::after { content: ""; position: absolute; left: calc(-1 * var(--grid-1)); width: calc(var(--grid-1) - var(--space-3)); top: calc(var(--grid-half) + var(--grid-1)); border-top: 1.5px solid var(--logo-tile); transform: translateY(-50%); }
-.chain::before, .chain::after { content: ""; position: absolute; left: calc(-1 * var(--grid-1)); top: calc(var(--grid-half) + var(--grid-1)); bottom: var(--grid-1); border-left: 1.5px solid var(--map-cable-rest); transform: translateX(-50%); }
+.chain-node::before { content: ""; position: absolute; left: calc(-1 * var(--grid-1)); top: var(--grid-2); width: var(--size-map-dot); height: var(--size-map-dot); transform: translate(-50%, -50%); border-radius: var(--radius-full); background: var(--logo-tile); border: 1.5px solid var(--logo-tile); box-sizing: border-box; z-index: var(--layer-raised); transition: background var(--motion-slow) var(--ease-out); transition-delay: inherit; }
+.chain-node::after { content: ""; position: absolute; left: calc(-1 * var(--grid-1)); width: calc(var(--grid-1) - var(--space-3)); top: var(--grid-2); border-top: 1.5px solid var(--logo-tile); transform: translateY(-50%); }
+.chain::before, .chain::after { content: ""; position: absolute; left: calc(-1 * var(--grid-1)); top: var(--grid-2); bottom: var(--grid-1); border-left: 1.5px solid var(--map-cable-rest); transform: translateX(-50%); }
 .chain::after { border-left-color: var(--logo-tile); transform-origin: top; transition: scale var(--motion-draw) var(--ease-out); }
 .chain-node:nth-child(2) { transition-delay: calc(var(--motion-draw) / 2); }
 .chain-node:nth-child(3) { transition-delay: var(--motion-draw); }
@@ -169,7 +186,7 @@ p { margin: 0; }
 .note p { margin: 0; }
 .hero.is-playing .note { opacity: 0; translate: 0 var(--space-3); }
 .hero-phone .note { --i: 2; }
-.hero-apps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-top: var(--space-6); color: var(--text-tertiary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
+.hero-apps { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); min-height: var(--grid-2); color: var(--text-tertiary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 /* Store badges: dark pills like the stores' own, quiet while "Coming soon". */
 .stores { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .showcase-copy .stores, .site-foot-brand .stores { margin-top: var(--space-7); }
@@ -178,7 +195,7 @@ p { margin: 0; }
 .store small { font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-regular); opacity: var(--opacity-soft); }
 a.store:hover { opacity: var(--opacity-soft); }
 .store.is-soon { background: var(--bg-surface-raised); color: var(--text-secondary); box-shadow: var(--elevation-control); cursor: default; }
-.hero-note { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-6); color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
+.hero-note { display: flex; align-items: center; gap: var(--space-3); margin: 0; color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--grid-1); }
 .hero-note { color: var(--logo-tile); font-weight: var(--weight-medium); }
 .hero-note svg { color: var(--logo-tile); }
 /* The scene: the flowmap frame runs off the right edge of the page; the phone sits over its corner. */
@@ -436,6 +453,7 @@ a.store:hover { opacity: var(--opacity-soft); }
 /* ---------------------------------------------------------------- small screens */
 @media (max-width: 960px) {
   .hero-grid { grid-template-columns: 1fr; gap: var(--grid-3); }
+  .hero-flowmap .screen img { height: auto; }
   .hero-scene { padding-top: 0; margin-left: var(--grid-2); }
   .showcase-frame, .showcase.flip .showcase-frame { margin-left: 0; margin-right: calc(-1 * var(--bleed)); }
   .showcase.flip .showcase-frame .screen { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
@@ -464,6 +482,8 @@ a.store:hover { opacity: var(--opacity-soft); }
   .hero .nowrap { white-space: normal; }
   .note { display: none; }
   .hero h1.chain { font-size: var(--text-h1-size); line-height: var(--grid-1); }
+  .chain-port { line-height: var(--grid-half); }
+  .chain-node { padding-bottom: var(--grid-half); }
   .chain-node::before, .chain-node::after { top: var(--grid-1); left: calc(-1 * var(--grid-half)); }
   .chain-node::after { width: calc(var(--grid-half) - var(--space-2)); }
   .chain::before, .chain::after { top: var(--grid-1); bottom: var(--grid-half); left: calc(-1 * var(--grid-half)); }

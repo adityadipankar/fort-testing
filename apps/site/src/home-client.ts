@@ -123,3 +123,29 @@ if (hero && stage && mark && trace && fill && word) {
     tick();
   }
 }
+
+/**
+ * The hero's two columns sit on the page's guide lines. The shorter one is
+ * centred on the taller one, rounded to whole grid steps so it stays on them.
+ */
+function snapHero() {
+  const g = document.querySelector<HTMLElement>(".hero-grid");
+  if (!g) return;
+  const a = g.children[0] as HTMLElement | undefined;
+  const b = g.children[1] as HTMLElement | undefined;
+  if (!a || !b) return;
+  const pitch = grid[1];
+  const fit = () => {
+    g.style.removeProperty("--hero-shift");
+    a.classList.remove("is-taller");
+    b.classList.remove("is-taller");
+    if (getComputedStyle(g).gridTemplateColumns.split(" ").length < 2) return;
+    const [ha, hb] = [a.offsetHeight, b.offsetHeight];
+    (ha >= hb ? a : b).classList.add("is-taller");
+    g.style.setProperty("--hero-shift", `${Math.max(0, Math.round(Math.abs(ha - hb) / 2 / pitch)) * pitch}px`);
+  };
+  fit();
+  addEventListener("resize", fit);
+  addEventListener("load", fit);
+}
+snapHero();

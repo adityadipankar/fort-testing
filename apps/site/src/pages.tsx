@@ -534,9 +534,6 @@ function Home(c: SiteConfig) {
               <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
                 <Apple /> Download for Mac
               </a>
-              <a className="btn btn-quiet" href={href(c, "/features")}>
-                See all features
-              </a>
             </div>
             <div className="hero-apps">
               <span>Rigg Survey for phones</span>
