@@ -68,6 +68,8 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
   z.object({ id, kind: z.literal("investment") }),
   /** Signature blocks for the client and the team. */
   z.object({ id, kind: z.literal("acceptance") }),
+  /** An empty page: no header, no contents entry. */
+  z.object({ id, kind: z.literal("blank") }),
 ]);
 export type ProposalBlock = z.infer<typeof ProposalBlock>;
 export type ProposalBlockKind = ProposalBlock["kind"];
@@ -110,6 +112,7 @@ export const PROPOSAL_BLOCK_LABEL: Record<ProposalBlockKind, string> = {
   bom: "Bill of materials",
   investment: "Investment",
   acceptance: "Acceptance",
+  blank: "Blank page",
 };
 
 /** The rooms and flowmaps a new proposal can start from. */

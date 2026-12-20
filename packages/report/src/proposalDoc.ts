@@ -72,7 +72,7 @@ export interface ProposalDocInput {
 
 /** One page of the drawn proposal. */
 export interface ProposalPage {
-  /** The block it belongs to; null for blank and cover pages. */
+  /** The block it belongs to; null for the cover and for blank pages added for a booklet (a blank page someone added has its block). */
   blockId: string | null;
   kind: "cover" | "blank" | ProposalBlock["kind"];
   /** Short name for the page list, e.g. "Bill of materials · Main hall". */
@@ -596,6 +596,11 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         });
         break;
       }
+
+      case "blank":
+        // A page left empty on purpose: no header, nothing in the contents.
+        drafts.push({ blockId: b.id, kind: "blank", label: "Blank page", html: "" });
+        break;
     }
   }
 
@@ -613,7 +618,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     pages = [];
     drafts.forEach((d, i) => {
       if (i === 1) pages.push(blank()); // inside front cover
-      const startsBlock = d.blockId && drafts[i - 1]?.blockId !== d.blockId;
+      // A blank page someone added isn't a section, so it never gets moved to a right-hand page.
+      const startsBlock = d.blockId && d.kind !== "blank" && drafts[i - 1]?.blockId !== d.blockId;
       if (i > 0 && doc.sectionsOnRight && startsBlock && pages.length % 2 === 1) pages.push(blank());
       pages.push(d);
     });

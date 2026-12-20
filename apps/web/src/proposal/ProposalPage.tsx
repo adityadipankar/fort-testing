@@ -267,6 +267,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const has = (kind: ProposalBlock["kind"]) => !!doc?.blocks.some((b) => b.kind === kind);
   const addItems: MenuItem[] = [
     { label: "Text page", onSelect: () => insert({ id: newBlockId(), kind: "text", title: "New page", body: EMPTY_TEXT }) },
+    { label: "Blank page", onSelect: () => insert({ id: newBlockId(), kind: "blank" }) },
     "separator",
     { label: "Sketch", items: (tree?.rooms ?? []).map((r) => ({ label: r.name, onSelect: () => insert({ id: newBlockId(), kind: "sketch", roomId: r.id }) })), disabled: !tree?.rooms.length },
     { label: "Flowmap", items: flowmapItems("flowmap"), disabled: !flowmapItems("flowmap").length },
@@ -881,6 +882,7 @@ function BlockSettings({
     summary: "The project's description, client and site, counts, and the indicative total of every BOM in the proposal.",
     investment: "The total of each flowmap's BOM in the proposal, and the overall total with taxes.",
     acceptance: "Signature and date lines for the client and for your team.",
+    blank: "An empty page with no header and no line in the contents, for notes by hand or to start the next part on a fresh page.",
   };
   return (
     <>

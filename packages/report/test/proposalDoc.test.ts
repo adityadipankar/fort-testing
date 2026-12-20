@@ -31,6 +31,28 @@ describe("renderProposal", () => {
     expect(contents).toContain(`<span>Acceptance</span><span>${String(r.pages.length).padStart(2, "0")}</span>`);
   });
 
+  it("draws a blank page someone added as an empty page with no header and no contents line", () => {
+    const blocks = [...base.blocks];
+    blocks.splice(2, 0, { id: "blank1", kind: "blank" });
+    const r = renderProposal(input({ blocks }));
+    const page = r.pages.find((p) => p.blockId === "blank1")!;
+    expect(page.kind).toBe("blank");
+    expect(page.html).not.toContain('class="hd"');
+    expect(page.html).toContain('data-block="blank1"');
+    expect(r.pages[1]!.html).not.toContain("Blank");
+    // It counts as a page: the sketch after it moves from page 4 to page 5.
+    expect(r.pages[1]!.html).toContain("<span>Conference Room · Sketch</span><span>05</span>");
+  });
+
+  it("never moves a blank page someone added to a right-hand page in a booklet", () => {
+    const blocks = [...base.blocks];
+    blocks.splice(2, 0, { id: "blank1", kind: "blank" });
+    const r = renderProposal(input({ blocks, booklet: true, sectionsOnRight: true }));
+    const at = r.pages.findIndex((p) => p.blockId === "blank1");
+    expect(r.pages[at - 1]!.kind).not.toBe("blank");
+    expect(r.pages.length % 4).toBe(0);
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));

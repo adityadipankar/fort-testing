@@ -80,6 +80,7 @@ describe("proposals", () => {
         { id: "f1", kind: "flowmap", optionId: kept.id },
         { id: "b1", kind: "bom", optionId: kept.id },
         { id: "s1", kind: "sketch", roomId: room.id },
+        { id: "bl1", kind: "blank" },
         { id: "f2", kind: "flowmap", optionId: binned.id },
         { id: "t1", kind: "text", title: "Scope", body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Lobby screens" }] }] } },
       ],
@@ -101,6 +102,7 @@ describe("proposals", () => {
     expect(blocks.filter((b) => b.optionId).map((b) => b.optionId)).toEqual([newOption.id, newOption.id]);
     expect(blocks.find((b) => b.kind === "sketch")?.roomId).toBe(newRoom.id);
     expect(blocks.find((b) => b.kind === "text")?.title).toBe("Scope");
+    expect(blocks.filter((b) => b.kind === "blank")).toHaveLength(1);
     // The original is untouched.
     expect((await json("GET", `/proposals/${prop.id}`, me)).doc.blocks).toHaveLength(doc.blocks.length);
   });
