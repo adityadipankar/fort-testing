@@ -252,3 +252,28 @@ export const WHY = [
   { icon: "cursor" as IconName, title: "Work on it together, live", text: "Engineers, surveyors and sales on the same drawing, with live cursors, comments on the canvas and shared libraries." },
   { icon: "export" as IconName, title: "Fits the tools you already use", text: "PDF, DXF, Visio, CSV and Excel out, a read API and webhooks for your other systems." },
 ];
+
+/**
+ * The homepage pitch, drawn as a signal chain: each line is a node on the
+ * page's dot grid, joined by one cable, with the product that does it as its
+ * port label.
+ */
+export const HERO_CHAIN = [
+  { line: "Walk the room.", port: "Rigg Survey · on site" },
+  { line: "Wire the system.", port: "Rigg Flowmap · in the studio" },
+  { line: "Win the job.", port: "Rigg BOM + Proposals · to the client" },
+] as const;
+
+export const HERO_LEDE =
+  "Rigg is the design canvas for AV teams. One drawing carries the job from the site walk to the client's signature, so nothing is redrawn or retyped.";
+
+/**
+ * Canvas comments pinned on the hero screens, where the thing they talk about
+ * is. x and y are percentages of the screen they sit on; `flip` opens the
+ * bubble to the left of its pin.
+ */
+export const HERO_NOTES = [
+  { on: "flowmap", x: 80, y: 34, flip: true, who: "Checks", text: "The wireless AP has no PoE port. Caught on the drawing, not up a ladder." },
+  { on: "flowmap", x: 46, y: 80, flip: false, who: "3 people here", text: "Engineer, sales and PM in one flowmap, live. No file called final-v7." },
+  { on: "phone", x: 74, y: 22, flip: false, who: "Site walk", text: "Sketched on site, already on the engineer's screen." },
+] as const;

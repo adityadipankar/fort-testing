@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_CHAIN, HERO_LEDE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, GooglePlay, Icon, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
@@ -480,6 +480,20 @@ function ProductPage(p: Product) {
   };
 }
 
+/** Figma-style comment pins on the hero screens: a pin, and a bubble whose sharp corner sits on it. */
+function HeroNotes({ on }: { on: "flowmap" | "phone" }) {
+  return (
+    <>
+      {HERO_NOTES.filter((n) => n.on === on).map((n, i) => (
+        <figure key={n.who} className={n.flip ? "note is-flipped" : "note"} style={{ left: `${n.x}%`, top: `${n.y}%`, ["--i" as string]: i }}>
+          <figcaption>{n.who}</figcaption>
+          <p>{n.text}</p>
+        </figure>
+      ))}
+    </>
+  );
+}
+
 function Home(c: SiteConfig) {
   return (
     <>
@@ -502,14 +516,17 @@ function Home(c: SiteConfig) {
         </div>
         <div className="wrap hero-grid">
           <div className="hero-copy">
-            <p className="eyebrow">For AV integrators and design teams</p>
-            <h1>
-              From site survey to signed&#8209;off <span className="nowrap">bill of materials</span>
+            <h1 className="chain">
+              {HERO_CHAIN.map((n) => (
+                <span key={n.line} className="chain-node">
+                  <span className="chain-port" aria-hidden="true">
+                    {n.port}
+                  </span>
+                  <span className="chain-line">{n.line}</span>
+                </span>
+              ))}
             </h1>
-            <p className="lede">
-              RiggStudio is one shared workspace for audio-visual projects. Survey the room on your phone, map every signal path in the browser,
-              and get a priced BOM from the same drawing.
-            </p>
+            <p className="lede">{HERO_LEDE}</p>
             <div className="ctas">
               <a className="btn btn-primary" href={app(c, "/?signup")}>
                 Get started free <Arrow />
@@ -532,9 +549,11 @@ function Home(c: SiteConfig) {
           <div className="hero-scene">
             <Frame name="Flowmap / Northlight AV, Boardroom" className="hero-flowmap">
               <Screen name="flowmap" w={1440} h={900} eager alt="The RiggStudio flowmap editor: layers on the left, device cards connected by cables in the middle, checks and comments on the right" />
+              <HeroNotes on="flowmap" />
             </Frame>
             <div className="hero-phone">
               <IPhone name="phone-sketch" alt="Rigg Survey on an iPhone: a room sketched with AV objects in it" />
+              <HeroNotes on="phone" />
             </div>
           </div>
         </div>

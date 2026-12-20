@@ -145,6 +145,30 @@ p { margin: 0; }
 .hero.is-playing .hero-word { opacity: 0; }
 .hero h1 { font-size: var(--text-display-xl-size); line-height: var(--text-display-xl-line); letter-spacing: var(--tracking-tightest); max-width: var(--size-measure-lg); margin-bottom: var(--space-7); }
 .hero .lede { margin-bottom: var(--grid-1); }
+
+/* The pitch as a signal chain: each line is a node on the page grid, its port on a dot column in the gutter, one cable down the side. */
+.hero h1.chain { font-size: var(--text-display-xl-size); line-height: var(--grid-2); max-width: none; margin-bottom: var(--grid-half); position: relative; }
+.chain-node { display: block; position: relative; }
+.chain-port { display: block; font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--grid-half); font-weight: var(--weight-regular); letter-spacing: var(--tracking-normal); color: var(--text-tertiary); }
+.chain-line { display: block; white-space: nowrap; }
+.chain-node::before { content: ""; position: absolute; left: calc(-1 * var(--grid-1)); top: calc(var(--grid-half) + var(--grid-1)); width: var(--size-map-dot); height: var(--size-map-dot); transform: translate(-50%, -50%); border-radius: var(--radius-full); background: var(--logo-tile); border: 1.5px solid var(--logo-tile); box-sizing: border-box; z-index: var(--layer-raised); transition: background var(--motion-slow) var(--ease-out); transition-delay: inherit; }
+.chain-node::after { content: ""; position: absolute; left: calc(-1 * var(--grid-1)); width: calc(var(--grid-1) - var(--space-3)); top: calc(var(--grid-half) + var(--grid-1)); border-top: 1.5px solid var(--logo-tile); transform: translateY(-50%); }
+.chain::before, .chain::after { content: ""; position: absolute; left: calc(-1 * var(--grid-1)); top: calc(var(--grid-half) + var(--grid-1)); bottom: var(--grid-1); border-left: 1.5px solid var(--map-cable-rest); transform: translateX(-50%); }
+.chain::after { border-left-color: var(--logo-tile); transform-origin: top; transition: scale var(--motion-draw) var(--ease-out); }
+.chain-node:nth-child(2) { transition-delay: calc(var(--motion-draw) / 2); }
+.chain-node:nth-child(3) { transition-delay: var(--motion-draw); }
+.hero.is-playing .chain::after { scale: 1 0; }
+.hero.is-playing .chain-node::before { background: var(--bg-canvas); }
+.hero.is-playing .chain-node:first-child::before { background: var(--logo-tile); }
+
+/* Canvas comments on the hero screens, Figma-style: the bubble's sharp corner is the pin. */
+.note { position: absolute; z-index: var(--layer-above); width: var(--grid-6); margin: 0; padding: var(--space-3) var(--space-4); background: var(--bg-surface-raised); color: var(--text-primary); border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) 0; box-shadow: var(--elevation-2); transform: translateY(-100%); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); transition: opacity var(--motion-slow) var(--ease-out), translate var(--motion-slow) var(--ease-out); transition-delay: calc(var(--motion-draw) + var(--i) * var(--motion-slow)); transform-origin: bottom left; }
+.note.is-flipped { transform: translate(-100%, -100%); border-radius: var(--radius-lg) var(--radius-lg) 0 var(--radius-lg); transform-origin: bottom right; }
+.note figcaption { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); color: var(--text-tertiary); margin-bottom: var(--space-1); }
+.note figcaption::before { content: ""; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-full); background: var(--logo-tile); }
+.note p { margin: 0; }
+.hero.is-playing .note { opacity: 0; translate: 0 var(--space-3); }
+.hero-phone .note { --i: 2; }
 .hero-apps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-top: var(--space-6); color: var(--text-tertiary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 /* Store badges: dark pills like the stores' own, quiet while "Coming soon". */
 .stores { display: flex; flex-wrap: wrap; gap: var(--space-3); }
@@ -438,6 +462,11 @@ a.store:hover { opacity: var(--opacity-soft); }
   .site-head-row { justify-content: space-between; }
   .hero h1 { font-size: var(--text-display-size); line-height: var(--text-display-line); }
   .hero .nowrap { white-space: normal; }
+  .note { display: none; }
+  .hero h1.chain { font-size: var(--text-h1-size); line-height: var(--grid-1); }
+  .chain-node::before, .chain-node::after { top: var(--grid-1); left: calc(-1 * var(--grid-half)); }
+  .chain-node::after { width: calc(var(--grid-half) - var(--space-2)); }
+  .chain::before, .chain::after { top: var(--grid-1); bottom: var(--grid-half); left: calc(-1 * var(--grid-half)); }
   .lede { font-size: var(--text-body-lg-size); line-height: var(--text-body-lg-line); }
   .page-hero h1, .page-hero .page-title { font-size: var(--text-h1-size); line-height: var(--text-h1-line); }
   .section { padding-top: var(--space-11); padding-bottom: var(--space-11); }
