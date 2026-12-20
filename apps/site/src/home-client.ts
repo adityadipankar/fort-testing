@@ -149,3 +149,54 @@ function snapHero() {
   addEventListener("load", fit);
 }
 snapHero();
+
+/**
+ * The product tour: clicking a tab shows its step; the picked tab's timer line
+ * fills, and when it is full the tour moves to the next step, round and round.
+ * Hovering or focusing the tour holds the timer. With reduced motion the timer
+ * doesn't run (no animation), so the tour only changes on a click.
+ */
+const tour = document.querySelector<HTMLElement>("[data-tour]");
+if (tour) {
+  const tabs = Array.from(tour.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const panels = tabs.map((t) => document.getElementById(t.getAttribute("aria-controls") ?? ""));
+  const row = tour.querySelector<HTMLElement>(".tour-tabs");
+  const phone = matchMedia("(max-width: 720px)");
+  let on = 0;
+  const show = (i: number, focus = false) => {
+    on = (i + tabs.length) % tabs.length;
+    tabs.forEach((t, n) => {
+      const picked = n === on;
+      t.classList.toggle("is-on", picked);
+      t.setAttribute("aria-selected", String(picked));
+      t.tabIndex = picked ? 0 : -1;
+      const p = panels[n];
+      if (p) p.hidden = !picked;
+    });
+    const t = tabs[on]!;
+    if (focus) t.focus();
+    // On phones the tabs scroll sideways: bring the picked one into view without moving the page.
+    if (row && phone.matches) row.scrollTo({ left: t.offsetLeft - row.offsetLeft, behavior: "smooth" });
+  };
+  tabs.forEach((t, n) => {
+    t.addEventListener("click", () => show(n));
+    t.querySelector(".tour-timer i")?.addEventListener("animationend", () => {
+      if (n === on) show(on + 1);
+    });
+  });
+  tour.addEventListener("keydown", (e) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (step && tabs.includes(document.activeElement as HTMLButtonElement)) {
+      e.preventDefault();
+      show(on + step, true);
+    }
+  });
+  const hold = (v: boolean) => tour.classList.toggle("is-paused", v);
+  tour.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && hold(true));
+  tour.addEventListener("pointerleave", () => hold(false));
+  tour.addEventListener("focusin", () => hold(true));
+  tour.addEventListener("focusout", (e) => !tour.contains(e.relatedTarget as Node) && hold(false));
+  const orient = () => row?.setAttribute("aria-orientation", phone.matches ? "horizontal" : "vertical");
+  orient();
+  phone.addEventListener("change", orient);
+}

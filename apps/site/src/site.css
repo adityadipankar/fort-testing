@@ -458,6 +458,47 @@ a.store:hover { opacity: var(--opacity-soft); }
 .sheet-3 { left: var(--grid-8); top: var(--grid-5); }
 .site-foot-base { margin-top: var(--space-11); font-size: var(--text-caption-size); color: var(--text-tertiary); }
 
+/* ---------------------------------------------------------------- product tour (homepage) */
+/*
+ * The four products as steps: tabs on the left, the picked step's visual on
+ * the right, straight on the canvas with no boxes. The only line is the timer
+ * beside the picked tab, which fills until the tour moves on to the next step.
+ */
+.tour { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--grid-2); align-items: start; margin-top: var(--grid-2); }
+.tour-tabs { display: flex; flex-direction: column; gap: var(--space-2); }
+.tour-tab { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); width: 100%; padding: var(--space-5) 0 var(--space-5) var(--space-7); border: 0; background: none; font: inherit; text-align: left; color: var(--text-tertiary); cursor: pointer; transition: color var(--motion-normal) var(--ease-out); }
+.tour-tab:hover { color: var(--text-secondary); }
+.tour-tab.is-on { color: var(--text-primary); }
+.tour-step { font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); }
+.tour-tab.is-on .tour-step { color: var(--logo-tile); }
+.tour-name { font-size: var(--text-h4-size); line-height: var(--text-h4-line); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); }
+.tour-line { display: none; color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
+.tour-tab.is-on .tour-line { display: block; }
+/* The timer: a hairline beside the picked tab that fills from top to bottom. */
+.tour-timer { position: absolute; left: 0; top: var(--space-5); bottom: var(--space-5); width: 2px; border-radius: var(--radius-full); overflow: hidden; }
+.tour-tab.is-on .tour-timer { background: var(--line-very-subtle); }
+.tour-timer i { position: absolute; inset: 0; background: var(--logo-tile); transform: scale(1, 0); transform-origin: top; }
+.tour-tab.is-on .tour-timer i { animation: tour-fill-y calc(var(--motion-linger) * 1.5) linear forwards; }
+.tour.is-paused .tour-timer i { animation-play-state: paused; }
+@keyframes tour-fill-y { from { transform: scale(1, 0); } to { transform: scale(1, 1); } }
+@keyframes tour-fill-x { from { transform: scale(0, 1); } to { transform: scale(1, 1); } }
+@keyframes tour-in { from { opacity: 0; } }
+/* Panels share one cell, so the section keeps the height of the tallest and the page doesn't jump. */
+.tour-panels { display: grid; }
+.tour-panel { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); animation: tour-in var(--motion-slow) var(--ease-out); }
+.tour-panel[hidden] { display: flex; visibility: hidden; animation: none; }
+.tour-more { margin-top: var(--space-2); }
+.tour-phones { display: flex; gap: var(--grid-1); align-items: flex-start; }
+.tour-phones .iphone { width: var(--grid-6); flex: none; }
+.tour-phones .iphone:nth-child(2) { margin-top: var(--grid-2); }
+.tour-frame { width: 100%; margin-top: var(--space-7); }
+.tour-frame .screen img { max-height: calc(var(--grid-12) + var(--grid-2)); object-fit: cover; object-position: top left; }
+.tour-sheets { position: relative; width: 100%; height: calc(var(--grid-12) + var(--grid-2)); }
+.tour-sheets img { position: absolute; width: 66%; height: auto; box-shadow: var(--elevation-hero); }
+.tour-sheets img:nth-child(1) { left: 0; top: 0; }
+.tour-sheets img:nth-child(2) { left: 17%; top: var(--grid-2); }
+.tour-sheets img:nth-child(3) { left: 34%; top: var(--grid-4); }
+
 /* ---------------------------------------------------------------- small screens */
 @media (max-width: 960px) {
   .hero-grid { grid-template-columns: 1fr; gap: var(--grid-3); }
@@ -502,6 +543,17 @@ a.store:hover { opacity: var(--opacity-soft); }
   .steps, .why, .feature-grid, .faq, .pricing, .contact-grid { grid-template-columns: 1fr; }
   .download-pointer { display: none; }
   .all-features { grid-template-columns: 1fr; }
+  /* The tour on phones: tabs in a row on top, the timer filling along the bottom of the picked one. */
+  .tour { grid-template-columns: 1fr; gap: var(--space-7); }
+  .tour-tabs { flex-direction: row; gap: var(--space-6); overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--bleed)); padding-right: var(--bleed); }
+  .tour-tab { flex: none; width: auto; padding: 0 0 var(--space-4); }
+  .tour-name { font-size: var(--text-body-size); line-height: var(--text-body-line); white-space: nowrap; }
+  .tour-tab.is-on .tour-line { display: none; }
+  .tour-timer { top: auto; bottom: 0; left: 0; right: 0; width: auto; height: 2px; }
+  .tour-timer i { transform: scale(0, 1); transform-origin: left; }
+  .tour-tab.is-on .tour-timer i { animation-name: tour-fill-x; }
+  .tour-phones .iphone { width: calc(50% - var(--grid-half)); }
+  .tour-sheets { height: calc(var(--grid-6) + var(--grid-2)); }
   .plan { padding: var(--space-8) var(--space-7); }
   .cta-band-inner { padding: var(--space-11) var(--space-6); }
   .prose h1 { font-size: var(--text-h1-size); line-height: var(--text-h1-line); }
