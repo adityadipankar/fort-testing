@@ -417,7 +417,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     <div
       ref={root}
       tabIndex={-1}
-      className={`sketch-canvas tool-${p.tool}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}`}
+      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

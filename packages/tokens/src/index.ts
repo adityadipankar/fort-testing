@@ -349,7 +349,12 @@ const cursorArrowhead = (fill: string, outline: string) =>
   `url("data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M3 3 L20 10 L12.5 12.5 L10 20 Z' fill='${fill}' stroke='${outline}' stroke-width='1.5' stroke-linejoin='round'/></svg>`,
   )}") 3 3, default`;
-export const cursor = { arrow: "default", select: cursorArrowhead(palette.neutral[950], palette.neutral[0]) } as const;
+/** The pen nib of vector tools (Figma's pen): same dark fill and light outline, hotspot at the nib's tip, bottom left. */
+const cursorPen = (fill: string, outline: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g transform='translate(3 21) rotate(45)' stroke='${outline}' stroke-width='1.5' stroke-linejoin='round'><path d='M0 0 L-5 -12 L-3 -16 L3 -16 L5 -12 Z' fill='${fill}'/><path d='M-4 -16 h8 v-3 h-8 Z' fill='${fill}'/><path d='M0 -1 V-8' stroke-width='1' fill='none'/><circle cx='0' cy='-9.5' r='1.5' fill='${outline}' stroke='none'/></g></svg>`,
+  )}") 3 21, crosshair`;
+export const cursor = { arrow: "default", select: cursorArrowhead(palette.neutral[950], palette.neutral[0]), pen: cursorPen(palette.neutral[950], palette.neutral[0]) } as const;
 
 /** Opacity steps (code only): disabled controls, dimmed items, quiet artwork. */
 export const opacity = { wash: 0.05, faint: 0.1, tint: 0.32, disabled: 0.4, muted: 0.6, soft: 0.8 } as const;

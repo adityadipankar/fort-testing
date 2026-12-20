@@ -1101,6 +1101,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sketch-canvas.tool-hand, .sketch-canvas.panning { cursor: grab; }
 .sketch-canvas.panning { cursor: grabbing; }
 .sketch-canvas.tool-draw, .sketch-canvas.tool-place { cursor: crosshair; }
+/* The polygon tool draws with a pen nib, like a vector pen tool. */
+.sketch-canvas.tool-draw.draw-polygon:not(.panning) { cursor: var(--cursor-pen); }
 .sketch-canvas svg { display: block; }
 .sketch-canvas text { font-family: var(--font-sans); }
 .sk-hatch { stroke: var(--line-subtle); stroke-width: 1; }
