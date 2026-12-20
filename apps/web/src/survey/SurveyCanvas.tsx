@@ -43,6 +43,7 @@ import {
 import { space } from "@signal/tokens";
 import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
 import { clampObjectStroke } from "../ui/objectStroke";
+import { dragHasFiles, imageFiles } from "../ui/canvasImages";
 import { deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
@@ -59,6 +60,10 @@ export type SurveySelection = { kind: "object" | "shape" | "fixture" | "annotati
 export type SurveyTool = "select" | "hand" | "draw" | "place" | "scale";
 
 export interface SurveyCanvasProps {
+  /** Pictures on the sketch, drawn over the plan and under everything else; `frame` takes mm to screen px. */
+  images?: (frame: Viewport, controls: Element | null) => React.ReactNode;
+  /** Picture files dropped (or pasted) on the sketch: at a plan point in mm, with mm per screen px and the spot on screen (client px). */
+  onDropImages?: (files: File[], at: Point, mmPerScreenPx: number, screen: Point) => void;
   design: RoomDesign;
   viewport: Viewport;
   onViewport: (v: Viewport) => void;
@@ -356,6 +361,25 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // A picture pasted (⌘V) on the sketch lands in the middle of the view.
+  const [imageTop, setImageTop] = useState<SVGGElement | null>(null);
+  const pasteRef = useRef<(files: File[]) => void>(() => {});
+  pasteRef.current = (files) => {
+    if (!p.onDropImages || !root.current) return;
+    const r = root.current.getBoundingClientRect();
+    p.onDropImages(files, toWorld({ x: r.width / 2, y: r.height / 2 }, vp), 1 / vp.scale, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  };
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const files = imageFiles(e.clipboardData);
+      if (!files.length || (e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=true]")) return;
+      e.preventDefault();
+      pasteRef.current(files);
+    };
+    window.addEventListener("paste", paste);
+    return () => window.removeEventListener("paste", paste);
   }, []);
 
   const local = (e: { clientX: number; clientY: number }): Point => {
@@ -793,6 +817,16 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${hoverScale ? ` scale-${hoverScale}` : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
       style={gridStyle}
       onPointerDown={onPointerDown}
+      onDragOver={(e) => {
+        if (!p.onDropImages || !dragHasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDrop={(e) => {
+        if (!p.onDropImages || !dragHasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        p.onDropImages(imageFiles(e.dataTransfer), toWorld(local(e), vp), 1 / vp.scale, { x: e.clientX, y: e.clientY });
+      }}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
@@ -840,6 +874,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
             </g>
           );
         })()}
+
+        {p.images?.(vp, imageTop)}
 
         {/* A door on a wall breaks the wall line under its opening, as on a plan drawing. */}
         {doorGapLines.length > 0 && (
@@ -1086,6 +1122,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
             <line key={gd.id} y1={gd.at * vp.scale + vp.ty} y2={gd.at * vp.scale + vp.ty} x1={0} x2="100%" className={`sk-ruler-guide y${guideCls(gd)}`} />
           ),
         )}
+        {/* A selected picture's frame and handles, above everything so they can always be grabbed. */}
+        <g ref={setImageTop} />
       </svg>
       {p.rulers && <Rulers v={vp} size={size} unit={unit} sel={selBox} />}
       {guideDrag?.deleting && (

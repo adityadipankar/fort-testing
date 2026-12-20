@@ -250,3 +250,35 @@ export function ImageLayer(p: {
 /** A dropped picture shows at its own size on screen, its longest side at most this; several dropped at once step down and right. */
 export const DROP_MAX_PX = space[12] * 6;
 export const DROP_STEP_PX = space[7];
+
+/**
+ * After a drop on a sketch with no floor plan: is the picture the plan, or a
+ * picture on it? Small, beside the drop; Escape or a click elsewhere cancels.
+ */
+export function DropChoice({ at, onPlan, onImage, onCancel }: { at: Point; onPlan: () => void; onImage: () => void; onCancel: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    const down = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onCancel();
+    window.addEventListener("keydown", key);
+    window.addEventListener("pointerdown", down, true);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("pointerdown", down, true);
+    };
+  }, [onCancel]);
+  return (
+    <div ref={ref} className="drop-choice" role="dialog" aria-label="Use the picture as" style={{ left: at.x + space[3], top: at.y + space[3] }}>
+      <span className="drop-choice-title">This sketch has no floor plan yet.</span>
+      <div className="drop-choice-actions">
+        <button className="btn primary small" onClick={onPlan}>
+          Use as floor plan
+        </button>
+        <button className="btn small" onClick={onImage}>
+          Place as image
+        </button>
+      </div>
+    </div>
+  );
+}

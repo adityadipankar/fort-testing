@@ -1581,6 +1581,6 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .canvas-image-handle.nwse { cursor: nwse-resize; }
 .canvas-image-handle.nesw { cursor: nesw-resize; }
 .map-images { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.drop-choice { position: absolute; z-index: var(--layer-float); display: flex; flex-direction: column; gap: var(--gap-xs); padding: var(--inset-sm); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); }
+.drop-choice { position: fixed; z-index: var(--layer-float); display: flex; flex-direction: column; gap: var(--gap-xs); padding: var(--inset-sm); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); }
 .drop-choice-title { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
 .drop-choice-actions { display: flex; gap: var(--gap-xs); }
