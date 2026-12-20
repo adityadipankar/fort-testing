@@ -108,6 +108,8 @@ const POSTIT_W = 200;
 
 /** Object symbols have a real size on the plan (a 520 mm circle or square). */
 const OBJECT_RADIUS_MM = SKETCH_OBJECT_RADIUS_MM;
+const OBJECT_STROKE_MIN = 1;
+const OBJECT_STROKE_MAX = 3;
 export function objectRadiusPx(scale: number): number {
   return Math.max(3, OBJECT_RADIUS_MM * scale);
 }
@@ -917,12 +919,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const prefix = type?.refPrefix ?? o.ref.split("-")[0] ?? "";
           const r = objectRadiusPx(vp.scale);
           const k = r / 12;
+          // The outline thins as the plan zooms out and thickens as it zooms in, within 1–3 px.
+          const sw = { strokeWidth: Math.min(OBJECT_STROKE_MAX, Math.max(OBJECT_STROKE_MIN, k * 2.5)) };
           return (
             <g key={o.id} className={`sk-object${sel ? " sel" : isHover("object", o.id) ? " hov" : ""}`}>
               {sel && <circle cx={c.x} cy={c.y} r={r + Math.max(4, 7 * k)} className="sk-ring" />}
               <g transform={o.rotationDeg ? `rotate(${o.rotationDeg} ${c.x} ${c.y})` : undefined}>
-                {o.mount === "floor" ? <rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} className="body" /> : <circle cx={c.x} cy={c.y} r={r} className="body" />}
-                {o.mount === "wall" && <path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} className="tick" />}
+                {o.mount === "floor" ? <rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} className="body" style={sw} /> : <circle cx={c.x} cy={c.y} r={r} className="body" style={sw} />}
+                {o.mount === "wall" && <path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} className="tick" style={sw} />}
                 {!!o.rotationDeg && o.mount !== "wall" && <path d={`M${c.x - 3 * k},${c.y - r - 1} L${c.x},${c.y - r - 5 * k} L${c.x + 3 * k},${c.y - r - 1} Z`} className="facing" />}
               </g>
               {r >= 7 && (
