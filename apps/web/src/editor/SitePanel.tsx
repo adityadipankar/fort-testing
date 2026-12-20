@@ -10,14 +10,17 @@ import { toast } from "../ui/Toast";
 
 /**
  * The Site panel in the flowmap editor: the room's sketch as it was when this
- * flowmap was based on it, read-only, for reference while designing. When the
- * surveyor has submitted a newer version it says so and lists what changed;
- * the engineer carries over what they need by hand, then marks it reviewed.
+ * flowmap was made from it (the version kept then), read-only, for reference
+ * while designing. When the sketch has changed since, it says so and lists what
+ * changed; the engineer carries over what they need by hand, then marks it
+ * reviewed, which bases the flowmap on the sketch as it is now.
  */
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
 export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optionId: string; onClose: () => void; onSite?: (s: OptionSite) => void; canEdit?: boolean }) {
   const [site, setSite] = useState<OptionSite | null>(null);
   const [failed, setFailed] = useState(false);
-  const [showing, setShowing] = useState<"base" | "latest">("base");
+  const [showing, setShowing] = useState<"base" | "now">("base");
   const [changesOpen, setChangesOpen] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -31,15 +34,18 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optio
   );
   useEffect(() => void load(), [load]);
 
-  const outdated = !!site && site.latestRev > (site.basedOnRev ?? 0);
-  const shown: RoomDesign | null = site ? (showing === "latest" && site.latest ? site.latest.survey : (site.base?.survey ?? site.draft ?? site.latest?.survey ?? null)) : null;
-  const changes = useMemo(() => (site?.base && site.latest && outdated ? diffSketch(site.base.survey, site.latest.survey) : []), [site, outdated]);
+  // The sketch as it is now: the live sketch when it changed, else its newest version.
+  const now: RoomDesign | null = site ? (site.current ?? site.draft ?? site.latest?.survey ?? null) : null;
+  // A flowmap made before versions were kept has no base: offer to tie it to the sketch as it is.
+  const outdated = !!site && (site.base ? site.changed : true);
+  const shown: RoomDesign | null = site ? (showing === "now" || !site.base ? now : site.base.survey) : null;
+  const changes = useMemo(() => (site?.base && now && outdated ? diffSketch(site.base.survey, now) : []), [site, now, outdated]);
 
   const markReviewed = () =>
     site &&
-    api.markReviewed(optionId, site.latestRev).then(
-      () => {
-        toast(`This flowmap is now based on sketch v${site.latestRev}`);
+    api.markReviewed(optionId).then(
+      (o) => {
+        toast(`This flowmap is now based on sketch v${o.basedOnRev ?? site.latestRev}`);
         setShowing("base");
         setChangesOpen(false);
         void load();
@@ -65,8 +71,7 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optio
           <div className="site-title">
             <strong className="ellipsis">{site.sketchName || "Sketch"}</strong>
             <span className="muted text-caption">
-              {site.roomName} ·{" "}
-              {site.basedOnRev ? `This flowmap is based on v${site.basedOnRev}` : "Based on a draft sketch that was never submitted"}
+              {site.base ? `Made from v${site.base.rev} · ${fmtDate(site.base.submittedAt)}` : `${site.roomName} · not tied to a sketch version`}
             </span>
           </div>
 
@@ -75,10 +80,12 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optio
               <div className="row">
                 <Icon name="info" size="sm" />
                 <strong className="grow">
-                  {site.base ? `Survey updated to v${site.latestRev}` : `Sketch submitted as v${site.latestRev} since this flowmap was started`}
+                  {site.base ? "The sketch has changed since" : "Made before sketch versions were kept"}
                 </strong>
               </div>
-              <p className="muted text-caption">The flowmap doesn't change on its own. Carry over what you need, then mark it reviewed.</p>
+              <p className="muted text-caption">
+                The flowmap doesn't change on its own. Carry over what you need, then mark it reviewed to base it on the sketch as it is now.
+              </p>
               <div className="row site-actions">
                 {site.base && (
                   <button className="btn small" onClick={() => setChangesOpen((o) => !o)} aria-expanded={changesOpen}>
@@ -96,7 +103,7 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optio
                   {changes.length === 0 && <li className="muted">Nothing a flowmap uses changed.</li>}
                   {changes.map((c, i) => (
                     <li key={i} className={`chg ${c.kind}`}>
-                      <button type="button" className="link-btn" disabled={c.subject !== "object" || !site.latest?.survey.objects.some((o) => o.id === c.id)} onClick={() => (setShowing("latest"), setPicked(c.id ?? null))}>
+                      <button type="button" className="link-btn" disabled={c.subject !== "object" || !now?.objects.some((o) => o.id === c.id)} onClick={() => (setShowing("now"), setPicked(c.id ?? null))}>
                         <span className="chg-mark" aria-hidden>{c.kind === "added" ? "+" : c.kind === "removed" ? "−" : "~"}</span>
                         {c.text}
                       </button>
@@ -107,20 +114,20 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true }: { optio
             </div>
           )}
 
-          {outdated && (
+          {outdated && site.base && (
             <div className="seg site-versions" role="group" aria-label="Sketch version">
               <button className={showing === "base" ? "on" : ""} onClick={() => setShowing("base")}>
-                {site.basedOnRev ? `v${site.basedOnRev} · this flowmap` : "Draft · this flowmap"}
+                v{site.base.rev} · this flowmap
               </button>
-              <button className={showing === "latest" ? "on" : ""} onClick={() => setShowing("latest")}>
-                v{site.latestRev} · latest
+              <button className={showing === "now" ? "on" : ""} onClick={() => setShowing("now")}>
+                Now
               </button>
             </div>
           )}
 
           {shown && <SiteSketch design={shown} picked={picked} onPick={setPicked} />}
 
-          <a className="btn site-edit" {...linkProps(`/rooms/${site.roomId}/survey`)} title="Open the survey. Changes there make a new sketch version when submitted.">
+          <a className="btn site-edit" {...linkProps(`/rooms/${site.roomId}/survey`)} title="Open the sketch. A new version is kept when a flowmap is made from it or marked reviewed.">
             <Icon name="pencil" size="sm" /> Edit sketch
           </a>
         </div>

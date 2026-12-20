@@ -173,7 +173,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** The sketch versions behind a flowmap: the one it is based on and the latest. */
     optionSite: (id: string) => call<OptionSite>("GET", `/options/${encodeURIComponent(id)}/site`),
     /** The engineer has looked at a newer sketch version: count the flowmap as based on it. */
-    markReviewed: (id: string, rev: number) => call<Option>("POST", `/options/${encodeURIComponent(id)}/reviewed`, { rev }),
+    /** Base the flowmap on a sketch version; without one, on the sketch as it is now (kept as a new version if it changed). */
+    markReviewed: (id: string, rev?: number) => call<Option>("POST", `/options/${encodeURIComponent(id)}/reviewed`, rev === undefined ? {} : { rev }),
     // Projects
     /** The retired built-in catalog: only to resolve products that older designs point at. */
     products: () => call<Product[]>("GET", "/catalog/products"),

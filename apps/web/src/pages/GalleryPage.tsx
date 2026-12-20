@@ -23,7 +23,6 @@ import { ago } from "./HomePage";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
 
-const SURVEY_LABEL = { surveying: "Surveying", submitted: "Survey submitted" } as const;
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -501,13 +500,13 @@ function SheetCard({
   );
 }
 
-/** A sketch card's tooltip: status, who surveyed it, counts and when it was submitted. */
+/** A sketch card's tooltip: who surveyed it, counts and its latest kept version. */
 function sketchDetail(room: RoomSummary): string {
   return [
-    [SURVEY_LABEL[room.surveyStatus], room.surveyedBy].filter(Boolean).join(" · "),
+    room.surveyedBy ? `Surveyed by ${room.surveyedBy}` : "",
     `${plural(room.areaCount, "area")} · ${plural(room.objectCount, "object")}`,
-    room.surveySubmittedAt ? `Submitted ${when(room.surveySubmittedAt)}` : "Not submitted yet",
-  ].join("\n");
+    room.sketchRev ? `Latest version v${room.sketchRev}` : "No versions kept yet",
+  ].filter(Boolean).join("\n");
 }
 
 /** A flowmap card's tooltip: status and version, counts, BOM total and when it was updated. */

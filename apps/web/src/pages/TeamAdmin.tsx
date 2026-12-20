@@ -226,8 +226,13 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: `removed ${str(d.email)}'s access to`, target: t, rest: "" };
     case "project.owner_changed":
       return { verb: "handed", target: t, rest: ` to ${str(d.to) || "nobody"}${d.from ? ` (was ${str(d.from)})` : ""}` };
-    case "sketch.submitted":
+    case "sketch.version_created":
+      return { verb: "kept", target: t, rest: typeof d.version === "number" ? ` as v${d.version}` : "" };
+    case "sketch.submitted": // before sketch versions were kept automatically
       return { verb: "submitted", target: t, rest: typeof d.version === "number" && d.version ? ` as v${d.version}` : "" };
+    case "flowmap.created":
+      if (d.sketch) return { verb: "created flowmap", target: t, rest: ` from ${str(d.sketch)}${typeof d.version === "number" ? ` v${d.version}` : ""}` };
+      break;
     case "sketch.reopened":
       return { verb: "reopened", target: t, rest: " for changes" };
     case "flowmap.approved":

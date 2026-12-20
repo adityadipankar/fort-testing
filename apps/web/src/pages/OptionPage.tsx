@@ -136,7 +136,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   useEffect(() => setSiteOpen((o) => o || site), [site]);
   const [siteInfo, setSiteInfo] = useState<OptionSite | null>(null);
   useEffect(() => void api.optionSite(optionId).then(setSiteInfo, () => {}), [optionId]);
-  const siteOutdated = !!siteInfo && siteInfo.latestRev > (siteInfo.basedOnRev ?? 0);
+  const siteOutdated = !!siteInfo && !!siteInfo.base && siteInfo.changed;
   const toggleSite = () => {
     if (view !== "map") return (setSiteOpen(true), navigate(`/options/${optionId}`));
     setSiteOpen((o) => !o);
@@ -1152,10 +1152,10 @@ function TopBar({
         className={`btn site-btn${siteOpen ? " on" : ""}`}
         onClick={onSite}
         aria-pressed={siteOpen}
-        title={siteOutdated ? "The survey has a newer sketch version. Open the site sketch to see what changed." : "Show the site sketch this flowmap is based on"}
+        title={siteOutdated ? "The sketch has changed since this flowmap was made from it. Open the site sketch to see what changed." : "Show the site sketch this flowmap is based on"}
       >
         <Icon name="sketch" /> Sketch
-        {siteOutdated && <span className="site-dot" aria-label="Survey updated" />}
+        {siteOutdated && <span className="site-dot" aria-label="Sketch changed" />}
       </button>
       <div className="grow" />
       <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
