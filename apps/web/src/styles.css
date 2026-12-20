@@ -707,7 +707,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 
 /* Right-click menu on cards. */
 .ctx-menu { position: fixed; z-index: var(--layer-float); min-width: var(--size-popover-sm); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-2); padding: var(--inset-xs); animation: enter-down var(--motion-fast) var(--ease-standard); }
-.ctx-item { display: flex; align-items: center; width: 100%; height: var(--size-row-md); padding: 0 var(--inset-sm); border: 0; background: none; border-radius: var(--radius-md); text-align: left; color: var(--text-primary); font: inherit; font-size: var(--text-body-sm-size); outline: none; }
+.ctx-item { display: flex; align-items: center; width: 100%; height: var(--size-row-md); padding: 0 var(--inset-sm); border: 0; background: none; border-radius: var(--radius-md); text-align: left; color: var(--text-primary); font: inherit; font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); outline: none; }
 .ctx-item:hover:not(:disabled), .ctx-item:focus-visible { background: var(--bg-hover); }
 .ctx-hint { margin-left: var(--gap-lg); color: var(--text-tertiary); font-size: var(--text-caption-size); }
 .ctx-item:disabled { color: var(--text-tertiary); }
@@ -1502,3 +1502,5 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .history-list { list-style: none; padding: 0 var(--inset-lg) var(--inset-lg); margin: 0; display: flex; flex-direction: column; gap: var(--gap-md); }
 .history-list li { display: flex; flex-direction: column; gap: var(--gap-xs); font-size: var(--text-body-sm-size); }
 .site-tab .site-body { padding-top: var(--inset-lg); overflow: auto; }
+/* Menus and dropdowns read at the same size as the side panels' rows (.tree-row). */
+.account-item, .popover-item, .account-menu, .ctx-menu { font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); }

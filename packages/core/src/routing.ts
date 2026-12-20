@@ -79,10 +79,11 @@ const DY = [0, 1, 0, -1];
 const horizontal = (d: number) => d === 0 || d === 2;
 
 /** Route every cable. Results come back in the order asked. */
-export function routeCables(cables: CableRequest[], boxes: RouteBox[], opts: RouteOptions): CableRoute[] {
-  const o: Required<RouteOptions> = { bendCost: opts.lead * 2, softCost: 4, ...opts, labelGap: opts.labelGap ?? 0 };
+export function routeCables(requested: CableRequest[], boxes: RouteBox[], opts: RouteOptions): CableRoute[] {
+  const o: Required<RouteOptions> = { bendCost: opts.lead * 2, softCost: 40, ...opts, labelGap: opts.labelGap ?? 0 };
   const hard = boxes.filter((b) => !b.soft);
   const soft = boxes.filter((b) => b.soft);
+  const cables = requested.map((c) => ({ ...c, a: leaveRack(c.a, soft, hard), b: leaveRack(c.b, soft, hard) }));
   const grid = cables.some((c) => !c.via) ? buildGrid(cables, hard, soft, o) : null;
   const routes: CableRoute[] = cables.map((c) => {
     if (c.via?.length) return { id: c.id, points: pinnedPoints(c, o.lead), pinned: true };
@@ -94,6 +95,25 @@ export function routeCables(cables: CableRequest[], boxes: RouteBox[], opts: Rou
   for (const r of routes) r.points = simplify(r.points);
   placeLabels(routes, cables, hard, o.labelGap);
   return routes;
+}
+
+/**
+ * A port on a device in a rack leads straight out through the rack's side, so
+ * the cable runs outside the rack and never over it or its other devices. When
+ * another device sits in the way on that side (the next bay of a split unit),
+ * the port keeps a short lead and routes inside the rack as before.
+ */
+function leaveRack(e: RouteEnd, soft: RouteBox[], hard: RouteBox[]): RouteEnd {
+  const rack = e.within?.length ? soft.find((b) => e.within!.includes(b.id)) : undefined;
+  if (!rack) return e;
+  const from = e.edge ?? e.x;
+  const out = e.side === "r" ? rack.x + rack.w : rack.x;
+  const lo = Math.min(from, out);
+  const hi = Math.max(from, out);
+  const blocked = hard.some((b) => b.id !== e.owner && b.y < e.y && b.y + b.h > e.y && b.x < hi - EPS && b.x + b.w > lo + EPS);
+  if (blocked) return e;
+  const { within: _within, ...rest } = e;
+  return { ...rest, edge: out };
 }
 
 // ------------------------------------------------------------------ the grid

@@ -38,7 +38,6 @@ import { PlanSection, ScalePane } from "../survey/PlanControls";
 import { PLAN_ACCEPT, isPdf, pdfPageCount, planImage, rememberPlan, uploadPlan, usePlanUrl } from "../survey/floorPlan";
 import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
 import { shareProject } from "../ui/ShareDialog";
-import { ExportMenu } from "../ui/ExportMenu";
 import { FileName, fileActions, useStar } from "../ui/FileMenu";
 import type { MenuItem } from "../ui/ContextMenu";
 import { toast } from "../ui/Toast";
@@ -538,16 +537,6 @@ function SurveyTopBar({ editor: ed, onPdf, onHistory }: { editor: SurveyEditor; 
       <button className="btn" onClick={() => shareProject({ projectId: room.projectId, item: "This sketch", path: `/rooms/${room.id}/survey` })} title="Who has access to this project">
         <Icon name="share" size="sm" /> Share
       </button>
-      <ExportMenu
-        items={[
-          { label: "Survey report (PDF)", run: onPdf },
-          "separator",
-          { label: "Sketch as PNG image", run: sketch("png") },
-          { label: "Sketch as SVG", run: sketch("svg") },
-          { label: "Sketch as PDF (A3 sheet)", run: sketch("pdf") },
-          { label: "Sketch as DXF (CAD, mm)", run: sketch("dxf") },
-        ]}
-      />
     </header>
   );
 }
