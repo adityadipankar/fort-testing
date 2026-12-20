@@ -15,3 +15,4 @@ export * from "./approvals";
 export * from "./integrations";
 export * from "./templates";
 export * from "./insights";
+export * from "./proposals";

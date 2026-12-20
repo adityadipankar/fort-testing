@@ -1,0 +1,955 @@
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import type { Option, Proposal, ProjectTree, Room } from "@signal/client";
+import {
+  PAPER_SIZES,
+  PAPER_SIZE_IDS,
+  PROPOSAL_BLOCK_LABEL,
+  emptyDesign,
+  productLookup,
+  type PaperSize,
+  type Product,
+  type ProposalBlock,
+  type ProposalDoc,
+  type RichNode,
+} from "@signal/core";
+import { renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
+import { palette, print } from "@signal/tokens";
+import { api } from "../api";
+import { Field } from "../editor/PropertiesPanel";
+import type { SaveState } from "../editor/useEditor";
+import { STATUS_LABEL } from "../pages/OptionPage";
+import { linkProps, navigate } from "../router";
+import { useSession } from "../session";
+import { AccountMenu } from "../ui/AccountMenu";
+import { BrandMark } from "../ui/Brand";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
+import { confirmDialog } from "../ui/Dialog";
+import { EditorLoading } from "../ui/EditorLoading";
+import { FileName } from "../ui/FileMenu";
+import { Icon } from "../ui/Icon";
+import { printHtml } from "../ui/printFrame";
+import { SaveStatus } from "../ui/SaveStatus";
+import { Select } from "../ui/Select";
+import { shareProject } from "../ui/ShareDialog";
+import { toast } from "../ui/Toast";
+import { RichTextEditor } from "./RichTextEditor";
+
+const PX_PER_MM = 96 / 25.4;
+const THUMB_W = 132;
+let seq = 0;
+const newBlockId = () => `pb_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const EMPTY_TEXT: RichNode = { type: "doc", content: [{ type: "paragraph" }] };
+
+/** What's picked in the page list: the cover, a block, or nothing (document settings). */
+type Selection = { kind: "cover" } | { kind: "block"; id: string } | null;
+
+/**
+ * The proposal editor: page thumbnails on the left (drag a part to move it,
+ * like Preview), the PDF as it will print in the middle, and the picked
+ * page's settings, or the document's, on the right. Sketches, flowmaps and
+ * BOMs are drawn from the live designs every time.
+ */
+export function ProposalPage({ proposalId }: { proposalId: string }) {
+  const session = useSession();
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [doc, setDoc] = useState<ProposalDoc | null>(null);
+  const [name, setName] = useState("");
+  const [tree, setTree] = useState<ProjectTree | null>(null);
+  const [rooms, setRooms] = useState<Record<string, Room>>({});
+  const [options, setOptions] = useState<Record<string, Option>>({});
+  const [products, setProducts] = useState<Product[]>([]);
+  const [images, setImages] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [sel, setSel] = useState<Selection>(null);
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const canEdit = proposal?.access?.role !== "view";
+
+  // ── Load ────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    let live = true;
+    api.proposal(proposalId).then(
+      async (p) => {
+        if (!live) return;
+        setProposal(p);
+        setDoc(p.doc);
+        setName(p.name);
+        setImages(p.images);
+        const [t, prods] = await Promise.all([api.project(p.projectId), api.products().catch(() => [] as Product[])]);
+        if (!live) return;
+        setTree(t);
+        setProducts(prods);
+      },
+      () => live && setError("This proposal couldn't be opened. It may have been deleted, or you may not have access."),
+    );
+    return () => void (live = false);
+  }, [proposalId]);
+
+  // Fetch the sketches and flowmaps the proposal shows (and keep what's fetched).
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!doc) return;
+    for (const b of doc.blocks) {
+      const key = b.kind === "sketch" ? `r:${b.roomId}` : b.kind === "flowmap" || b.kind === "bom" ? `o:${b.optionId}` : "";
+      if (!key || asked.current.has(key)) continue;
+      asked.current.add(key);
+      if (b.kind === "sketch") api.room(b.roomId).then((r) => setRooms((m) => ({ ...m, [r.id]: r })), () => undefined);
+      else if (b.kind === "flowmap" || b.kind === "bom") api.option(b.optionId).then((o) => setOptions((m) => ({ ...m, [o.id]: o })), () => undefined);
+    }
+  }, [doc]);
+
+  // ── Save (shortly after each change) ───────────────────────────────────
+  const pending = useRef<{ doc?: ProposalDoc; name?: string }>({});
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flush = useCallback(async () => {
+    const patch = pending.current;
+    pending.current = {};
+    if (!patch.doc && !patch.name) return;
+    setSaveState("saving");
+    try {
+      const saved = await api.saveProposal(proposalId, patch);
+      setImages((m) => ({ ...saved.images, ...m }));
+      setSaveState(Object.keys(pending.current).length ? "unsaved" : "saved");
+    } catch (e) {
+      pending.current = { ...patch, ...pending.current };
+      setSaveState(navigator.onLine ? "error" : "offline");
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void flush(), 5000);
+      void e;
+    }
+  }, [proposalId]);
+  const queue = useCallback(
+    (patch: { doc?: ProposalDoc; name?: string }) => {
+      pending.current = { ...pending.current, ...patch };
+      setSaveState("unsaved");
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void flush(), 700);
+    },
+    [flush],
+  );
+  useEffect(() => {
+    const away = () => void flush();
+    window.addEventListener("beforeunload", away);
+    return () => (window.removeEventListener("beforeunload", away), void flush());
+  }, [flush]);
+  const update = useCallback(
+    (f: (d: ProposalDoc) => ProposalDoc) =>
+      setDoc((d) => {
+        if (!d) return d;
+        const next = f(d);
+        queue({ doc: next });
+        return next;
+      }),
+    [queue],
+  );
+  const rename = (n: string) => {
+    setName(n);
+    queue({ name: n });
+  };
+
+  // ── Draw ────────────────────────────────────────────────────────────────
+  const shownDoc = useDeferredValue(doc);
+  const lookup = useMemo(() => productLookup(products), [products]);
+  const drawn = useMemo(() => {
+    if (!shownDoc || !tree) return null;
+    const roomMap: Record<string, ProposalDocRoom> = {};
+    for (const r of tree.rooms) {
+      const full = rooms[r.id];
+      roomMap[r.id] = { name: r.name, code: r.code, description: r.description, survey: full?.survey ?? emptyDesign() };
+    }
+    const flowmaps = Object.fromEntries(
+      Object.values(options).map((o) => [o.id, { name: o.name, roomId: o.roomId, status: STATUS_LABEL[o.status], version: o.version, design: o.design }]),
+    );
+    // Parts whose design hasn't arrived yet are left out until it does.
+    const ready = { ...shownDoc, blocks: shownDoc.blocks.filter((b) => (b.kind === "sketch" ? !!rooms[b.roomId] : b.kind === "flowmap" || b.kind === "bom" ? !!options[b.optionId] : true)) };
+    const input = {
+      doc: ready,
+      name,
+      companyName: session?.team.name,
+      preparedBy: session?.user.name,
+      project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
+      rooms: roomMap,
+      flowmaps,
+      lookup,
+      pricing: tree.resolvedPricing,
+      images,
+    };
+    return { input, render: renderProposal(input) };
+  }, [shownDoc, tree, rooms, options, lookup, images, name, session]);
+  const render = drawn?.render;
+
+  // ── Downloads ───────────────────────────────────────────────────────────
+  const [busy, setBusy] = useState(false);
+  const download = async (layout: "pages" | "spreads") => {
+    if (!drawn || !tree) return;
+    setBusy(true);
+    try {
+      const html = layout === "pages" ? drawn.render.html : renderProposal({ ...drawn.input, layout: "spreads" }).html;
+      await printHtml(html);
+      void api.exported("project", tree.id, "pdf", "proposal");
+    } catch {
+      toast("Couldn't build the PDF. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ── Blocks ──────────────────────────────────────────────────────────────
+  const selectedBlock = sel?.kind === "block" ? doc?.blocks.find((b) => b.id === sel.id) : undefined;
+  const insert = (b: ProposalBlock) => {
+    update((d) => {
+      const at = selectedBlock ? d.blocks.findIndex((x) => x.id === selectedBlock.id) + 1 : d.blocks.length;
+      const blocks = [...d.blocks];
+      blocks.splice(at, 0, b);
+      return { ...d, blocks };
+    });
+    setSel({ kind: "block", id: b.id });
+  };
+  const patchBlock = (id: string, patch: Partial<ProposalBlock>) =>
+    update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === id ? ({ ...b, ...patch } as ProposalBlock) : b)) }));
+  const removeBlock = (id: string) => {
+    const i = doc?.blocks.findIndex((b) => b.id === id) ?? -1;
+    update((d) => ({ ...d, blocks: d.blocks.filter((b) => b.id !== id) }));
+    const next = doc?.blocks[i + 1] ?? doc?.blocks[i - 1];
+    setSel(next && next.id !== id ? { kind: "block", id: next.id } : null);
+  };
+  const duplicateBlock = (id: string) => {
+    const b = doc?.blocks.find((x) => x.id === id);
+    if (!b) return;
+    const copy = { ...structuredClone(b), id: newBlockId() } as ProposalBlock;
+    if (copy.kind === "text") copy.title = `${copy.title} copy`;
+    update((d) => {
+      const blocks = [...d.blocks];
+      blocks.splice(blocks.findIndex((x) => x.id === id) + 1, 0, copy);
+      return { ...d, blocks };
+    });
+    setSel({ kind: "block", id: copy.id });
+  };
+  const move = (id: string, beforeId: string | null) =>
+    update((d) => {
+      const b = d.blocks.find((x) => x.id === id);
+      if (!b || id === beforeId) return d;
+      const rest = d.blocks.filter((x) => x.id !== id);
+      const at = beforeId ? rest.findIndex((x) => x.id === beforeId) : rest.length;
+      rest.splice(at < 0 ? rest.length : at, 0, b);
+      return { ...d, blocks: rest };
+    });
+  const nudge = (id: string, by: -1 | 1) => {
+    if (!doc) return;
+    const i = doc.blocks.findIndex((b) => b.id === id);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= doc.blocks.length) return;
+    move(id, by < 0 ? doc.blocks[j]!.id : (doc.blocks[j + 1]?.id ?? null));
+  };
+
+  // Delete / Backspace removes the picked part; ⌘↑ / ⌘↓ move it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("input, textarea, select, [contenteditable='true']") || sel?.kind !== "block" || !canEdit) return;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        removeBlock(sel.id);
+      } else if ((e.metaKey || e.ctrlKey) && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        e.preventDefault();
+        nudge(sel.id, e.key === "ArrowUp" ? -1 : 1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // ── Add-page menu ───────────────────────────────────────────────────────
+  const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null);
+  const flowmapItems = (kind: "flowmap" | "bom"): MenuItem[] =>
+    (tree?.rooms ?? []).flatMap((r) =>
+      r.options.map((o) => ({ label: `${r.name} · ${o.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id }) })),
+    );
+  const has = (kind: ProposalBlock["kind"]) => !!doc?.blocks.some((b) => b.kind === kind);
+  const addItems: MenuItem[] = [
+    { label: "Text page", onSelect: () => insert({ id: newBlockId(), kind: "text", title: "New page", body: EMPTY_TEXT }) },
+    "separator",
+    { label: "Sketch", items: (tree?.rooms ?? []).map((r) => ({ label: r.name, onSelect: () => insert({ id: newBlockId(), kind: "sketch", roomId: r.id }) })), disabled: !tree?.rooms.length },
+    { label: "Flowmap", items: flowmapItems("flowmap"), disabled: !flowmapItems("flowmap").length },
+    { label: "Bill of materials", items: flowmapItems("bom"), disabled: !flowmapItems("bom").length },
+    "separator",
+    { label: "Contents", onSelect: () => insert({ id: newBlockId(), kind: "contents" }), disabled: has("contents") },
+    { label: "Summary", onSelect: () => insert({ id: newBlockId(), kind: "summary" }) },
+    { label: "Investment", onSelect: () => insert({ id: newBlockId(), kind: "investment" }) },
+    { label: "Acceptance", onSelect: () => insert({ id: newBlockId(), kind: "acceptance" }) },
+  ];
+
+  // ── Page list: drag a part to move it ──────────────────────────────────
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; id: string } | null>(null);
+  const preview = useRef<PreviewHandle>(null);
+  const pick = (s: Selection, page?: number) => {
+    setSel(s);
+    if (page !== undefined) preview.current?.scrollTo(page);
+  };
+
+  if (error)
+    return (
+      <div className="shell">
+        <Topbar name="Proposal" />
+        <div className="empty">{error}</div>
+      </div>
+    );
+  if (!proposal || !doc || !tree || !render) return <EditorLoading kind="proposal" />;
+
+  const fileMenu = (startRename: () => void): MenuItem[] => [
+    { label: "Rename", onSelect: startRename, disabled: !canEdit },
+    {
+      label: "Duplicate",
+      onSelect: () => void api.duplicateProposal(proposalId).then((c) => navigate(`/proposals/${c.id}`), () => toast("Couldn't duplicate the proposal.")),
+      disabled: !canEdit,
+    },
+    "separator",
+    { label: "Open project", onSelect: () => navigate(`/projects/${proposal.projectId}`) },
+    "separator",
+    {
+      label: "Delete proposal",
+      danger: true,
+      disabled: !canEdit,
+      onSelect: async () => {
+        if (!(await confirmDialog({ title: `Delete ${name}?`, body: "The sketches, flowmaps and BOMs it shows stay in the project.", action: "Delete proposal", danger: true }))) return;
+        await api.deleteProposal(proposalId).then(
+          () => navigate(`/projects/${proposal.projectId}`, { replace: true }),
+          () => toast("Couldn't delete the proposal."),
+        );
+      },
+    },
+  ];
+
+  const groups = groupPages(render.pages);
+  const pxW = render.widthMm * PX_PER_MM;
+  const pxH = render.heightMm * PX_PER_MM;
+  const missing = doc.blocks.length - doc.blocks.filter((b) => (b.kind === "sketch" ? tree.rooms.some((r) => r.id === b.roomId) : b.kind === "flowmap" || b.kind === "bom" ? tree.rooms.some((r) => r.options.some((o) => o.id === b.optionId)) : true)).length;
+
+  return (
+    <div className="shell">
+      <Topbar name={name}>
+        <FileName name={name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" />
+        <div className="grow" />
+        {canEdit ? (
+          <SaveStatus state={saveState} />
+        ) : (
+          <span className="chip" title="You can open and read this proposal, but not change it.">
+            <Icon name="eye" size="sm" /> View only
+          </span>
+        )}
+        <AccountMenu />
+        {doc.booklet && (
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() => void download("spreads")}
+            title="Two pages to a sheet, in the order that folds into a booklet. Print double-sided, flipping on the short edge, then fold and staple."
+          >
+            <Icon name="booklet" size="sm" /> Print as booklet
+          </button>
+        )}
+        <button className="btn" disabled={busy} onClick={() => void download("pages")} title="Save the proposal as a PDF (opens the print dialog: choose Save as PDF)">
+          <Icon name="pdf" size="sm" /> Download PDF
+        </button>
+        <button className="btn primary" onClick={() => shareProject({ projectId: proposal.projectId, item: "This proposal", path: `/proposals/${proposal.id}` })} title="Who has access to this project">
+          <Icon name="share" size="sm" /> Share
+        </button>
+      </Topbar>
+
+      <div className="workspace pp-workspace">
+        <aside className="panel left pp-pages" aria-label="Pages">
+          <div className="panel-head">
+            <span className="grow">Pages</span>
+            <span className="faint w-regular">{render.pages.length}</span>
+            {canEdit && (
+              <button className="icon-btn" title="Add a page" aria-label="Add a page" onClick={(e) => setAddAt({ x: e.currentTarget.getBoundingClientRect().left, y: e.currentTarget.getBoundingClientRect().bottom })}>
+                <Icon name="plus" size="sm" />
+              </button>
+            )}
+          </div>
+          <PageList
+            groups={groups}
+            head={render.head}
+            pxW={pxW}
+            pxH={pxH}
+            sel={sel}
+            canEdit={canEdit}
+            onPick={pick}
+            onMove={move}
+            onMenu={(id, at) => setMenu({ id, at })}
+          />
+        </aside>
+
+        <main className="stage pp-stage">
+          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} onPick={(blockId, kind) => setSel(kind === "cover" ? { kind: "cover" } : blockId ? { kind: "block", id: blockId } : null)} sel={sel} />
+        </main>
+
+        <aside className="panel right pp-inspector" aria-label="Settings">
+          {sel ? (
+            <div className="panel-head">
+              <button className="icon-btn" title="Document settings" aria-label="Back to document settings" onClick={() => setSel(null)}>
+                <Icon name="back" size="sm" />
+              </button>
+              <span className="grow ellipsis">{sel.kind === "cover" ? "Cover" : selectedBlock ? blockTitle(selectedBlock, tree, options) : "Page"}</span>
+            </div>
+          ) : (
+            <div className="panel-head">Document</div>
+          )}
+          {sel?.kind === "cover" && <CoverSettings doc={doc} update={update} canEdit={canEdit} proposalId={proposalId} images={images} setImages={setImages} />}
+          {selectedBlock && (
+            <BlockSettings
+              block={selectedBlock}
+              tree={tree}
+              canEdit={canEdit}
+              patch={(p) => patchBlock(selectedBlock.id, p)}
+              remove={() => removeBlock(selectedBlock.id)}
+              duplicate={() => duplicateBlock(selectedBlock.id)}
+              proposalId={proposalId}
+              images={images}
+              setImages={setImages}
+            />
+          )}
+          {!sel && (
+            <DocSettings doc={doc} update={update} canEdit={canEdit} pages={render.pages.length} missing={missing} onAdd={(e) => setAddAt({ x: e.left, y: e.bottom })} />
+          )}
+        </aside>
+      </div>
+
+      {addAt && <ContextMenu at={addAt} label="Add a page" items={addItems} onClose={() => setAddAt(null)} />}
+      {menu && (
+        <ContextMenu
+          at={menu.at}
+          label="Page"
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "Move up", hint: "⌘↑", onSelect: () => nudge(menu.id, -1), disabled: !canEdit },
+            { label: "Move down", hint: "⌘↓", onSelect: () => nudge(menu.id, 1), disabled: !canEdit },
+            { label: "Duplicate", onSelect: () => duplicateBlock(menu.id), disabled: !canEdit },
+            "separator",
+            { label: "Add a page after", items: addItems, disabled: !canEdit },
+            "separator",
+            { label: "Remove from proposal", hint: "⌫", danger: true, onSelect: () => removeBlock(menu.id), disabled: !canEdit },
+          ]}
+        />
+      )}
+    </div>
+  );
+}
+
+function Topbar({ name, children }: { name: string; children?: ReactNode }) {
+  useEffect(() => {
+    const before = document.title;
+    document.title = `${name} · RiggStudio`;
+    return () => void (document.title = before);
+  }, [name]);
+  return (
+    <header className="topbar">
+      <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
+        <BrandMark size={28} neutral />
+      </a>
+      <nav className="crumbs">{children ? null : <span>{name}</span>}</nav>
+      {children}
+    </header>
+  );
+}
+
+/** The name a part goes by in the editor. */
+function blockTitle(b: ProposalBlock, tree: ProjectTree, options: Record<string, Option>): string {
+  if (b.kind === "text") return b.title || "Text page";
+  if (b.kind === "sketch") return `Sketch · ${tree.rooms.find((r) => r.id === b.roomId)?.name ?? "missing room"}`;
+  if (b.kind === "flowmap" || b.kind === "bom") {
+    const room = tree.rooms.find((r) => r.options.some((o) => o.id === b.optionId));
+    const o = room?.options.find((x) => x.id === b.optionId) ?? options[b.optionId];
+    return `${PROPOSAL_BLOCK_LABEL[b.kind]} · ${room ? `${room.name} · ` : ""}${o?.name ?? "missing flowmap"}`;
+  }
+  return PROPOSAL_BLOCK_LABEL[b.kind];
+}
+
+// ── Page list ────────────────────────────────────────────────────────────
+
+interface PageGroup {
+  blockId: string | null;
+  kind: DrawnPage["kind"];
+  /** 0-based index of its first page. */
+  start: number;
+  pages: DrawnPage[];
+}
+
+/** Consecutive pages of one part go together: dragging any of them moves the part. */
+function groupPages(pages: DrawnPage[]): PageGroup[] {
+  const out: PageGroup[] = [];
+  pages.forEach((p, i) => {
+    const last = out[out.length - 1];
+    if (last && p.blockId && last.blockId === p.blockId) last.pages.push(p);
+    else out.push({ blockId: p.blockId, kind: p.kind, start: i, pages: [p] });
+  });
+  return out;
+}
+
+function PageList({
+  groups,
+  head,
+  pxW,
+  pxH,
+  sel,
+  canEdit,
+  onPick,
+  onMove,
+  onMenu,
+}: {
+  groups: PageGroup[];
+  head: string;
+  pxW: number;
+  pxH: number;
+  sel: Selection;
+  canEdit: boolean;
+  onPick: (s: Selection, page?: number) => void;
+  onMove: (id: string, beforeId: string | null) => void;
+  onMenu: (id: string, at: { x: number; y: number }) => void;
+}) {
+  const [drag, setDrag] = useState<string | null>(null);
+  const [drop, setDrop] = useState<{ id: string | null; after: boolean } | null>(null);
+  const blockGroups = groups.filter((g) => g.blockId);
+  const over = (e: DragEvent, g: PageGroup) => {
+    if (!drag || !g.blockId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const r = e.currentTarget.getBoundingClientRect();
+    setDrop({ id: g.blockId, after: e.clientY > r.top + r.height / 2 });
+  };
+  const dropped = (e: DragEvent) => {
+    e.preventDefault();
+    if (drag && drop?.id) {
+      // "After" a part means before the next part.
+      const i = blockGroups.findIndex((g) => g.blockId === drop.id);
+      const before = drop.after ? (blockGroups.slice(i + 1).find((g) => g.blockId !== drop.id)?.blockId ?? null) : drop.id;
+      if (before !== drag) onMove(drag, before);
+    }
+    setDrag(null);
+    setDrop(null);
+  };
+  return (
+    <div className="pp-list" onDragOver={(e) => drag && e.preventDefault()} onDrop={dropped}>
+      {groups.map((g, gi) => {
+        const on = g.kind === "cover" ? sel?.kind === "cover" : !!g.blockId && sel?.kind === "block" && sel.id === g.blockId;
+        const target = drop && drop.id === g.blockId && drag !== g.blockId ? (drop.after ? " drop-after" : " drop-before") : "";
+        return (
+          <div
+            key={`${g.blockId ?? g.kind}-${gi}`}
+            className={`pp-group${on ? " on" : ""}${drag && drag === g.blockId ? " dragging" : ""}${target}${g.kind === "blank" ? " blank" : ""}`}
+            draggable={canEdit && !!g.blockId}
+            onDragStart={(e) => {
+              if (!g.blockId) return;
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", g.blockId);
+              setDrag(g.blockId);
+            }}
+            onDragEnd={() => (setDrag(null), setDrop(null))}
+            onDragOver={(e) => over(e, g)}
+            onContextMenu={(e) => {
+              if (!g.blockId) return;
+              e.preventDefault();
+              onPick({ kind: "block", id: g.blockId });
+              onMenu(g.blockId, { x: e.clientX, y: e.clientY });
+            }}
+          >
+            {g.pages.map((p, pi) => (
+              <button
+                key={pi}
+                type="button"
+                className="pp-thumb-btn"
+                title={g.blockId && canEdit ? `${p.label}. Drag to move, right-click for more.` : p.label}
+                onClick={() => onPick(g.kind === "cover" ? { kind: "cover" } : g.blockId ? { kind: "block", id: g.blockId } : null, g.start + pi)}
+              >
+                <Thumb head={head} html={p.html} pxW={pxW} pxH={pxH} />
+                <span className="pp-thumb-label">
+                  <span className="mono">{g.start + pi + 1}</span>
+                  <span className="ellipsis">{g.kind === "blank" ? "Blank" : p.label}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** One page, drawn small. Unchanged pages keep their frame, so only edited pages redraw. */
+function Thumb({ head, html, pxW, pxH }: { head: string; html: string; pxW: number; pxH: number }) {
+  const scale = THUMB_W / pxW;
+  const src = useMemo(() => `<!DOCTYPE html><html><head>${head}</head><body>${html}</body></html>`, [head, html]);
+  return (
+    <span className="pp-thumb" style={{ width: THUMB_W, height: Math.round(pxH * scale) }}>
+      <iframe srcDoc={src} title="" tabIndex={-1} aria-hidden="true" loading="lazy" style={{ width: pxW, height: pxH, transform: `scale(${scale})` }} />
+    </span>
+  );
+}
+
+// ── Preview ──────────────────────────────────────────────────────────────
+
+interface PreviewHandle {
+  scrollTo(page: number): void;
+}
+
+/** The pages as they print, on a desk, fitted to the width. Edits redraw in place, keeping the scroll. */
+const Preview = function Preview({
+  ref,
+  head,
+  pages,
+  pxW,
+  sel,
+  onPick,
+}: {
+  ref: React.Ref<PreviewHandle>;
+  head: string;
+  pages: DrawnPage[];
+  pxW: number;
+  sel: Selection;
+  onPick: (blockId: string | null, kind: DrawnPage["kind"]) => void;
+}) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [ready, setReady] = useState(false);
+  const [width, setWidth] = useState(0);
+  const picked = useRef(onPick);
+  picked.current = onPick;
+  const desk = `body{background:${palette.print.hatch};padding:${print.space[10]}mm 0;}.page{margin:0 auto ${print.space[10]}mm;cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}`;
+
+  useEffect(() => {
+    const el = frame.current?.parentElement;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    const d = frame.current?.contentDocument;
+    if (!ready || !d) return;
+    d.head.innerHTML = `${head}<style>${desk}</style>`;
+  }, [head, ready, desk]);
+  useEffect(() => {
+    const d = frame.current?.contentDocument;
+    if (!ready || !d) return;
+    d.body.innerHTML = pages.map((p) => p.html).join("");
+  }, [pages, ready]);
+  useEffect(() => {
+    const d = frame.current?.contentDocument;
+    if (!ready || !d) return;
+    const id = sel?.kind === "block" ? sel.id : null;
+    d.querySelectorAll(".page").forEach((el, i) => el.classList.toggle("sel", sel?.kind === "cover" ? i === 0 : !!id && (el as HTMLElement).dataset.block === id));
+  }, [sel, pages, ready]);
+  useEffect(() => {
+    const d = frame.current?.contentDocument;
+    if (!ready || !d || !width) return;
+    // Fit the page to the width, leaving a margin either side; never bigger than life size.
+    d.documentElement.style.zoom = String(Math.min(1, (width - 64) / pxW));
+  }, [width, pxW, ready]);
+  useEffect(() => {
+    const h: PreviewHandle = {
+      scrollTo(page) {
+        const d = frame.current?.contentDocument;
+        d?.querySelectorAll(".page")[page]?.scrollIntoView({ block: "start", behavior: "smooth" });
+      },
+    };
+    if (typeof ref === "function") ref(h);
+    else if (ref) (ref as React.RefObject<PreviewHandle | null>).current = h;
+  }, [ref]);
+
+  return (
+    <iframe
+      ref={frame}
+      className="pp-preview"
+      title="Proposal preview"
+      srcDoc="<!DOCTYPE html><html><head></head><body></body></html>"
+      onLoad={() => {
+        const d = frame.current?.contentDocument;
+        d?.addEventListener("click", (e) => {
+          const page = (e.target as HTMLElement).closest(".page") as HTMLElement | null;
+          if (!page) return;
+          const i = [...d.querySelectorAll(".page")].indexOf(page);
+          picked.current(page.dataset.block ?? null, i === 0 ? "cover" : page.dataset.block ? "text" : "blank");
+        });
+        setReady(true);
+      }}
+    />
+  );
+};
+
+// ── Settings ─────────────────────────────────────────────────────────────
+
+function DocSettings({
+  doc,
+  update,
+  canEdit,
+  pages,
+  missing,
+  onAdd,
+}: {
+  doc: ProposalDoc;
+  update: (f: (d: ProposalDoc) => ProposalDoc) => void;
+  canEdit: boolean;
+  pages: number;
+  missing: number;
+  onAdd: (r: DOMRect) => void;
+}) {
+  const set = (patch: Partial<ProposalDoc>) => update((d) => ({ ...d, ...patch }));
+  return (
+    <>
+      <div className="section">
+        <h3>Page</h3>
+        <Field label="Size">
+          <Select value={doc.paper} disabled={!canEdit} onChange={(e) => set({ paper: e.target.value as PaperSize })}>
+            {PAPER_SIZE_IDS.map((p) => (
+              <option key={p} value={p}>
+                {PAPER_SIZES[p].label} · {fmtMm(PAPER_SIZES[p].widthMm)} × {fmtMm(PAPER_SIZES[p].heightMm)} mm
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Orientation">
+          <div className="seg" role="radiogroup" aria-label="Orientation">
+            {(["landscape", "portrait"] as const).map((o) => (
+              <button key={o} type="button" role="radio" aria-checked={doc.orientation === o} className={doc.orientation === o ? "on" : ""} disabled={!canEdit} onClick={() => set({ orientation: o })}>
+                {o === "landscape" ? "Landscape" : "Portrait"}
+              </button>
+            ))}
+          </div>
+        </Field>
+        <p className="faint">
+          {pages} {pages === 1 ? "page" : "pages"}
+        </p>
+      </div>
+      <div className="section">
+        <h3>Printing</h3>
+        <label className="check-label" title="A blank page after the cover, and blank pages at the end so the page count is a multiple of four">
+          <input type="checkbox" checked={doc.booklet} disabled={!canEdit} onChange={(e) => set({ booklet: e.target.checked })} />
+          Print as a booklet
+        </label>
+        {doc.booklet && (
+          <>
+            <label className="check-label" title="Adds a blank page before any part that would start on a left-hand page">
+              <input type="checkbox" checked={doc.sectionsOnRight} disabled={!canEdit} onChange={(e) => set({ sectionsOnRight: e.target.checked })} />
+              Start each part on a right-hand page
+            </label>
+            <p className="faint pp-note">
+              {doc.orientation === "portrait"
+                ? `Print as booklet puts two pages on each ${bookletSheet(doc.paper)} sheet in folding order. Print double-sided, flipping on the short edge, then fold and staple.`
+                : "Print as booklet puts two pages side by side on each sheet in folding order. Landscape booklets need wide paper; portrait pages fold onto standard sheets."}
+            </p>
+          </>
+        )}
+      </div>
+      {canEdit && (
+        <div className="section">
+          <h3>Pages</h3>
+          <p className="faint pp-note">Drag pages in the list to reorder them. Click a page to change it.</p>
+          <button className="btn" onClick={(e) => onAdd(e.currentTarget.getBoundingClientRect())}>
+            <Icon name="plus" size="sm" /> Add a page
+          </button>
+          {missing > 0 && (
+            <p className="tone-warning pp-note">
+              {missing} {missing === 1 ? "part shows a sketch or flowmap" : "parts show sketches or flowmaps"} that are no longer in the project, so {missing === 1 ? "it's" : "they're"} left out.
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+const fmtMm = (n: number) => String(Math.round(n * 10) / 10);
+/** The paper two portrait pages fit on side by side. */
+const bookletSheet = (paper: PaperSize) => ({ A5: "A4", A4: "A3", A3: "A2", Letter: "Tabloid", Legal: "8.5 × 28 in", Tabloid: "17 × 22 in" })[paper];
+
+/** Upload a picture for a proposal; returns its storage key and keeps a link to show it. */
+async function uploadProposalImage(proposalId: string, file: File, setImages: (f: (m: Record<string, string>) => Record<string, string>) => void): Promise<string> {
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) throw new Error("Pick a PNG, JPG or WebP picture.");
+  const form = await api.proposalImageUpload(proposalId, file.type);
+  if (file.size > form.maxBytes) throw new Error(`Pictures can be up to ${Math.round(form.maxBytes / 1024 / 1024)} MB. Try a smaller one.`);
+  const data = new FormData();
+  for (const [k, v] of Object.entries(form.fields)) data.append(k, v);
+  data.append("file", file);
+  const res = await fetch(form.url, { method: "POST", body: data });
+  if (!res.ok) throw new Error("The upload failed. Try again.");
+  const local = await new Promise<string>((resolve) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.readAsDataURL(file);
+  });
+  // A data link prints without waiting on the network; the saved proposal gets a signed one next time.
+  setImages((m) => ({ ...m, [form.key]: local }));
+  return form.key;
+}
+
+function CoverSettings({
+  doc,
+  update,
+  canEdit,
+  proposalId,
+  images,
+  setImages,
+}: {
+  doc: ProposalDoc;
+  update: (f: (d: ProposalDoc) => ProposalDoc) => void;
+  canEdit: boolean;
+  proposalId: string;
+  images: Record<string, string>;
+  setImages: (f: (m: Record<string, string>) => Record<string, string>) => void;
+}) {
+  const set = (patch: Partial<ProposalDoc["cover"]>) => update((d) => ({ ...d, cover: { ...d.cover, ...patch } }));
+  const file = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const pickImage = async (f: File | undefined) => {
+    if (!f) return;
+    setUploading(true);
+    try {
+      set({ imageKey: await uploadProposalImage(proposalId, f, setImages) });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't upload the picture.");
+    } finally {
+      setUploading(false);
+    }
+  };
+  const img = doc.cover.imageKey ? images[doc.cover.imageKey] : undefined;
+  return (
+    <>
+      <div className="section">
+        <h3>Cover text</h3>
+        <div className="field stacked">
+          <label htmlFor="pp-cover-title">Title</label>
+          <input id="pp-cover-title" className="input" value={doc.cover.title} placeholder="The project's name" disabled={!canEdit} onChange={(e) => set({ title: e.target.value })} />
+        </div>
+        <div className="field stacked">
+          <label htmlFor="pp-cover-sub">Line above the title</label>
+          <input id="pp-cover-sub" className="input" value={doc.cover.subtitle} placeholder="Proposal for the client" disabled={!canEdit} onChange={(e) => set({ subtitle: e.target.value })} />
+        </div>
+      </div>
+      <div className="section">
+        <h3>Cover image</h3>
+        {img ? <img className="pp-cover-img" src={img} alt="Cover" /> : <p className="faint pp-note">Without an image, the cover shows the first sketch in the proposal.</p>}
+        {canEdit && (
+          <div className="row">
+            <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
+              <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : img ? "Change image" : "Choose image"}
+            </button>
+            {doc.cover.imageKey && (
+              <button className="btn ghost" onClick={() => set({ imageKey: null })}>
+                Remove
+              </button>
+            )}
+            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void pickImage(e.target.files?.[0]), (e.target.value = ""))} />
+          </div>
+        )}
+        {doc.cover.imageKey && (
+          <Field label="Layout">
+            <div className="seg" role="radiogroup" aria-label="Cover layout">
+              {(["framed", "full"] as const).map((f) => (
+                <button key={f} type="button" role="radio" aria-checked={doc.cover.imageFit === f} className={doc.cover.imageFit === f ? "on" : ""} disabled={!canEdit} onClick={() => set({ imageFit: f })}>
+                  {f === "framed" ? "Framed" : "Full page"}
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+      </div>
+    </>
+  );
+}
+
+function BlockSettings({
+  block,
+  tree,
+  canEdit,
+  patch,
+  remove,
+  duplicate,
+  proposalId,
+  images,
+  setImages,
+}: {
+  block: ProposalBlock;
+  tree: ProjectTree;
+  canEdit: boolean;
+  patch: (p: Partial<ProposalBlock>) => void;
+  remove: () => void;
+  duplicate: () => void;
+  proposalId: string;
+  images: Record<string, string>;
+  setImages: (f: (m: Record<string, string>) => Record<string, string>) => void;
+}) {
+  const about: Partial<Record<ProposalBlock["kind"], string>> = {
+    contents: "Lists every part with its page number. It updates as pages move.",
+    summary: "The project's description, client and site, counts, and the indicative total of every BOM in the proposal.",
+    investment: "The total of each flowmap's BOM in the proposal, and the overall total with taxes.",
+    acceptance: "Signature and date lines for the client and for your team.",
+  };
+  return (
+    <>
+      {block.kind === "text" && (
+        <div className="section pp-text-section">
+          <div className="field stacked">
+            <label htmlFor="pp-text-title">Page title</label>
+            <input id="pp-text-title" className="input" value={block.title} disabled={!canEdit} onChange={(e) => patch({ title: e.target.value })} />
+          </div>
+          <RichTextEditor
+            value={block.body}
+            readOnly={!canEdit}
+            onChange={(body) => patch({ body })}
+            uploadImage={canEdit ? (f) => uploadProposalImage(proposalId, f, setImages) : undefined}
+            imageUrl={(k) => images[k]}
+          />
+        </div>
+      )}
+      {block.kind === "sketch" && (
+        <div className="section">
+          <Field label="Room">
+            <Select value={block.roomId} disabled={!canEdit} onChange={(e) => patch({ roomId: e.target.value })}>
+              {!tree.rooms.some((r) => r.id === block.roomId) && <option value={block.roomId}>Missing room</option>}
+              {tree.rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <p className="faint pp-note">Shows the room's sketch as it is now, with its legend and notes.</p>
+        </div>
+      )}
+      {(block.kind === "flowmap" || block.kind === "bom") && (
+        <div className="section">
+          <Field label="Flowmap">
+            <Select value={block.optionId} disabled={!canEdit} onChange={(e) => patch({ optionId: e.target.value })}>
+              {!tree.rooms.some((r) => r.options.some((o) => o.id === block.optionId)) && <option value={block.optionId}>Missing flowmap</option>}
+              {tree.rooms.map((r) => (
+                <optgroup key={r.id} label={r.name}>
+                  {r.options.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name} · {STATUS_LABEL[o.status]}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </Select>
+          </Field>
+          <p className="faint pp-note">
+            {block.kind === "flowmap" ? "Shows the signal flow drawing as the flowmap is now." : "Lists the flowmap's bill of materials as it is now, priced in the project's currency."}
+          </p>
+        </div>
+      )}
+      {about[block.kind] && (
+        <div className="section">
+          <p className="faint pp-note">{about[block.kind]}</p>
+        </div>
+      )}
+      {canEdit && (
+        <div className="section row">
+          <button className="btn" onClick={duplicate}>
+            <Icon name="copy" size="sm" /> Duplicate
+          </button>
+          <button className="btn ghost danger" onClick={remove} title="Takes this part out of the proposal. Nothing in the project changes.">
+            <Icon name="trash" size="sm" /> Remove
+          </button>
+        </div>
+      )}
+    </>
+  );
+}

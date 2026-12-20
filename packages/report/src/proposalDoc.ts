@@ -1,0 +1,687 @@
+import {
+  formatMoney,
+  generateBom,
+  paperMm,
+  productLabel,
+  taxLabel,
+  type Bom,
+  type Money,
+  type Pricing,
+  type ProductLookup,
+  type ProposalBlock,
+  type ProposalDoc,
+  type RichNode,
+  type RoomDesign,
+} from "@signal/core";
+import { fontWeight, palette, print } from "@signal/tokens";
+import { flowSvg } from "./flow";
+import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
+import { paginateRich, richPageHtml } from "./richText";
+import { esc, sketchSvg } from "./svg";
+
+/**
+ * A saved proposal (core ProposalDoc) drawn as print-ready HTML: any paper
+ * size, the blocks in the order the team chose, text pages from the rich
+ * text editor, a contents page with real page numbers, and booklet options
+ * (blank pages so sections start on the right, a multiple of four pages, and
+ * printer spreads for folding). Same concept-deck look as the survey report
+ * and the first proposal (proposal.ts).
+ */
+
+export interface ProposalDocRoom {
+  name: string;
+  code?: string;
+  description?: string;
+  sketchRev?: number;
+  survey: RoomDesign;
+}
+
+export interface ProposalDocFlowmap {
+  name: string;
+  roomId: string;
+  status?: string;
+  version?: number;
+  design: RoomDesign;
+}
+
+export interface ProposalDocInput {
+  doc: ProposalDoc;
+  /** The proposal's own name, used as the document title when the cover has none. */
+  name?: string;
+  companyName?: string;
+  preparedBy?: string;
+  project: { name: string; client?: string; site?: string; description?: string };
+  rooms: Record<string, ProposalDocRoom>;
+  flowmaps: Record<string, ProposalDocFlowmap>;
+  lookup: ProductLookup;
+  pricing?: Pricing;
+  /** Signed links for uploaded images (cover, text pages), by storage key. */
+  images?: Record<string, string>;
+  date?: string;
+  locale?: string;
+  units?: "css" | "points";
+  /**
+   * "pages" (default): one page per sheet, for screen and normal printing.
+   * "spreads": two pages side by side on a sheet twice as wide, in the order
+   * that folds into a booklet when printed double-sided (flip on short edge).
+   */
+  layout?: "pages" | "spreads";
+  /** For the editor's preview: pages on a grey desk with gaps, not for printing. */
+  preview?: boolean;
+}
+
+/** One page of the drawn proposal. */
+export interface ProposalPage {
+  /** The block it belongs to; null for blank and cover pages. */
+  blockId: string | null;
+  kind: "cover" | "blank" | ProposalBlock["kind"];
+  /** Short name for the page list, e.g. "Bill of materials · Main hall". */
+  label: string;
+  /** The page's <section> element. */
+  html: string;
+}
+
+export interface ProposalRender {
+  /** The whole document, ready to print (or to show in a frame). */
+  html: string;
+  /** <head> contents (fonts and CSS), to draw single pages as thumbnails. */
+  head: string;
+  pages: ProposalPage[];
+  widthMm: number;
+  heightMm: number;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const isBlankSketch = (d: RoomDesign) => !d.sketch.shapes.length && !d.objects.some((o) => o.placement.kind !== "rack" && o.placement.position);
+const mm = (n: number) => `${Number(n.toFixed(2))}mm`;
+
+function sumBoms(boms: Bom[]): { subtotal: Money; taxes: { name: string; percent: number; amount: Money }[]; total: Money } | null {
+  const priced = boms.filter((b) => b.lines.length);
+  if (!priced.length || priced.some((b) => !b.subtotal || !b.grandTotal)) return null;
+  const currency = priced[0]!.subtotal!.currency;
+  if (priced.some((b) => b.subtotal!.currency !== currency)) return null;
+  const taxes = new Map<string, { name: string; percent: number; amount: Money }>();
+  for (const b of priced)
+    for (const t of b.taxes) {
+      const cur = taxes.get(t.id);
+      taxes.set(t.id, { name: t.name, percent: t.percent, amount: { currency, amount: (cur?.amount.amount ?? 0) + t.amount.amount } });
+    }
+  const add = (f: (b: Bom) => Money) => ({ currency, amount: priced.reduce((n, b) => n + f(b).amount, 0) });
+  return { subtotal: add((b) => b.subtotal!), taxes: [...taxes.values()], total: add((b) => b.grandTotal!) };
+}
+
+const moneyList = (totals: Map<string, number>, locale: string) =>
+  [...totals].map(([currency, amount]) => formatMoney({ currency, amount }, locale)).join(" + ") || "—";
+
+/** Display type grows a little on big paper and shrinks on small paper; body type stays put. */
+const displayScale = (W: number, H: number) => Math.min(1.35, Math.max(0.8, Math.min(W, H) / 210));
+
+function css(W: number, H: number, portrait: boolean, k: number, preview: boolean, spreads: boolean) {
+  const t = (n: number) => `${Number((n * k).toFixed(1))}pt`;
+  const sheetW = spreads ? W * 2 : W;
+  return `
+@page { size: ${mm(sheetW)} ${mm(H)}; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: ${preview ? palette.print.hatch : palette.print.paper}; }
+body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${palette.print.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+${preview ? `body { padding: ${print.space[10]}mm 0; } .page { margin: 0 auto ${print.space[10]}mm; }` : ""}
+.sheet { display: flex; width: ${mm(sheetW)}; height: ${mm(H)}; page-break-after: always; break-after: page; }
+.sheet:last-child { page-break-after: auto; break-after: auto; }
+.page { width: ${mm(W)}; height: ${mm(H)}; position: relative; overflow: hidden; background: ${palette.print.paper}; ${spreads ? "flex: none;" : "page-break-after: always; break-after: page;"} }
+${spreads ? "" : ".page:last-child { page-break-after: auto; break-after: auto; }"}
+.hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: ${portrait ? "1fr 1fr auto" : `calc(50% - 7mm) 1fr auto`}; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; z-index: 2; }
+.hd .mid { text-transform: uppercase; }
+p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; color: ${palette.print.grey}; margin: 0; }
+.big { font-size: ${t(portrait ? print.type["display-sm"] : print.type.display)}; line-height: 1; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.display}; margin: 0; }
+.big span { display: block; color: ${palette.print.grey}; }
+.big .sub { font-size: ${t(portrait ? print.type["subtitle-lg"] : print.type.subtitle)}; line-height: ${print.line["snug"]}; margin-top: ${print.space[3]}mm; }
+.mid-title { font-size: ${t(print.type.title)}; line-height: ${print.line.title}; }
+.rule { border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.abs { position: absolute; }
+.fig { position: absolute; display: flex; align-items: center; justify-content: center; }
+.fig svg { width: 100%; height: 100%; }
+.fig img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.panel { background: ${palette.print.sand}; }
+
+/* Cover */
+.cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; z-index: 2; }
+.cover-sub .gap { height: 3mm; }
+.cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; z-index: 2; }
+.cover-title .code { font-size: ${t(print.type["subtitle"])}; letter-spacing: ${print.tracking.code}; margin-bottom: ${print.space[3]}mm; text-transform: uppercase; }
+.cover-title h1 { font-size: ${t(portrait ? print.type["cover-sm"] : print.type.cover)}; line-height: ${print.line["cover"]}; font-weight: ${fontWeight.regular}; text-transform: uppercase; margin: 0; letter-spacing: ${print.tracking.cover}; overflow-wrap: anywhere; }
+.cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: ${print.space[8]}mm; margin-top: ${print.space[9]}mm; }
+.cover-meta div { font-size: ${print.type["caption"]}pt; padding-top: ${print.space[2]}mm; border-top: ${print.rule}pt solid currentColor; }
+.cover-meta span { display: block; opacity: .8; margin-top: ${print.space[1]}mm; }
+.cover-full { color: ${palette.print.white}; }
+.cover-full .shade { position: absolute; inset: 0; background: ${print["cover-shade"]}; z-index: 1; }
+
+/* Contents */
+.toc div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[5]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.toc div.sub { padding-left: ${print.space[8]}mm; color: ${palette.print.grey}; }
+
+/* Key-value fields */
+.fields { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[8]}mm; }
+.fields div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[4]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.fields div span:last-child { color: ${palette.print.grey}; text-align: right; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: ${print.type["emphasis"]}pt; }
+.stats b { font-weight: ${fontWeight.regular}; font-size: ${t(print.type["title"])}; display: block; margin-bottom: ${print.space[1]}mm; }
+
+/* Drawing pages */
+.side h3 { font-size: ${print.type["body"]}pt; font-weight: ${fontWeight.medium}; margin: ${print.space[8]}mm 0 ${print.space[5]}mm; text-transform: uppercase; }
+.side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: ${print.type["body"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; }
+.legend { display: grid; grid-template-columns: 14mm 1fr; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["loose"]}; }
+.legend .ref { color: ${palette.print.ink}; }
+.legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: ${print.space[3]}mm; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th { text-align: left; font-size: ${print.type["caption"]}pt; font-weight: ${fontWeight.medium}; padding: 0 ${print.space[3]}mm ${print.space[4]}mm 0; border-bottom: ${print.rule}pt solid ${palette.print.ink}; }
+td { font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; padding: ${print.space[5]}mm ${print.space[3]}mm ${print.space[5]}mm 0; vertical-align: top; border-bottom: ${print.rule}pt solid ${palette.print.ink}; overflow-wrap: anywhere; }
+tr:last-child td { border-bottom: none; }
+td.ink { color: ${palette.print.ink}; }
+.num { text-align: right; }
+tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bottom: none; color: ${palette.print.ink}; font-size: ${print.type["emphasis"]}pt; padding-top: ${print.space[5]}mm; }
+.gaps { margin-top: ${print.space[5]}mm; }
+
+/* Text pages */
+.rich { color: ${palette.print.ink}; }
+.rich p { font-size: ${print.type["body"]}pt; line-height: ${print.line["loose"]}; color: ${palette.print.ink}; margin: 0 0 ${print.space[3]}mm; }
+.rich h2 { font-size: ${t(print.type["title"])}; line-height: ${print.line.title}; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.display}; margin: ${print.space[7]}mm 0 ${print.space[5]}mm; }
+.rich h3 { font-size: ${print.type["lead"]}pt; line-height: ${print.line.snug}; font-weight: ${fontWeight.regular}; margin: ${print.space[7]}mm 0 ${print.space[3]}mm; }
+.rich h4 { font-size: ${print.type["body"]}pt; font-weight: ${fontWeight.medium}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; margin: ${print.space[6]}mm 0 ${print.space[3]}mm; }
+.rich > :first-child { margin-top: 0; }
+.rich ul, .rich ol { margin: 0 0 ${print.space[3]}mm; padding-left: ${print.space[8]}mm; font-size: ${print.type["body"]}pt; line-height: ${print.line["loose"]}; }
+.rich li p { margin: 0; }
+.rich blockquote { margin: 0 0 ${print.space[3]}mm; padding-left: ${print.space[6]}mm; border-left: ${print.rule}pt solid ${palette.print.ink}; }
+.rich blockquote p { font-size: ${print.type["lead"]}pt; line-height: ${print.line.snug}; color: ${palette.print.grey}; }
+.rich hr { border: 0; border-top: ${print.rule}pt solid ${palette.print.ink}; margin: ${print.space[6]}mm 0; }
+.rich a { color: inherit; }
+.rich code { font-family: ui-monospace, Menlo, monospace; font-size: ${print.type["caption"]}pt; }
+.rich figure { margin: 0 0 ${print.space[5]}mm; }
+.rich img { display: block; max-width: 100%; max-height: 90mm; }
+
+/* Acceptance */
+.who { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[10]}mm; }
+.who .lbl { font-size: ${print.type["caption"]}pt; text-transform: uppercase; }
+.who .name { font-size: ${print.type["subtitle"]}pt; margin: ${print.space[3]}mm 0 ${print.space[13]}mm; }
+.who .lines { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; }
+.who .lines span { border-top: ${print.rule}pt solid ${palette.print.ink}; padding-top: ${print.space[2]}mm; }
+`;
+}
+
+interface Draft {
+  blockId: string | null;
+  kind: ProposalPage["kind"];
+  label: string;
+  /** Running header text; none on the cover and blank pages. */
+  section?: string;
+  html: string;
+  /** A contents entry starts here. */
+  toc?: { title: string; sub?: boolean };
+}
+
+/** Saddle-stitch order: for each sheet, front [left, right] then back [left, right], as 0-based page indexes. */
+export function bookletOrder(pageCount: number): [number, number][] {
+  const n = Math.ceil(pageCount / 4) * 4;
+  const out: [number, number][] = [];
+  for (let s = 0; s < n / 4; s++) {
+    out.push([n - 1 - 2 * s, 2 * s]);
+    out.push([2 * s + 1, n - 2 - 2 * s]);
+  }
+  return out;
+}
+
+/** Draw a saved proposal. */
+export function renderProposal(input: ProposalDocInput): ProposalRender {
+  const { doc, project, lookup } = input;
+  const locale = input.locale ?? "en-US";
+  const portrait = doc.orientation === "portrait";
+  const { widthMm: W, heightMm: H } = paperMm(doc.paper, doc.orientation);
+  const k = displayScale(W, H);
+  const company = input.companyName || "RiggStudio";
+  const when = formatDate(input.date ?? new Date().toISOString(), locale);
+  const brand = (project.name || company).toUpperCase();
+  const images = input.images ?? {};
+  const SIDE = Math.min(72, W * 0.26); // the info column of landscape drawing pages
+  const titleBlock = (heading: string, sub: string | undefined) =>
+    `<h2 class="big">${esc(heading)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h2>`;
+
+  // What's in the proposal, resolved; blocks whose room or flowmap is gone are left out.
+  const blocks = doc.blocks.filter((b) =>
+    b.kind === "sketch" ? !!input.rooms[b.roomId] : b.kind === "flowmap" || b.kind === "bom" ? !!input.flowmaps[b.optionId] : true,
+  );
+  const boms = new Map<string, Bom>();
+  const bomOf = (optionId: string) => {
+    let b = boms.get(optionId);
+    if (!b) boms.set(optionId, (b = generateBom(input.flowmaps[optionId]!.design, lookup, input.pricing)));
+    return b;
+  };
+  // Every flowmap the proposal shows (drawing or BOM), once, in order: what the totals add up.
+  const shownFlowmaps = [...new Set(blocks.flatMap((b) => (b.kind === "flowmap" || b.kind === "bom" ? [b.optionId] : [])))];
+  const sum = sumBoms(shownFlowmaps.map(bomOf));
+  const grand = new Map<string, number>();
+  if (sum) grand.set(sum.total.currency, sum.total.amount);
+  else for (const id of shownFlowmaps) for (const l of bomOf(id).lines) if (l.total) grand.set(l.total.currency, (grand.get(l.total.currency) ?? 0) + l.total.amount);
+  const roomIds = new Set([
+    ...blocks.flatMap((b) => (b.kind === "sketch" ? [b.roomId] : [])),
+    ...shownFlowmaps.map((id) => input.flowmaps[id]!.roomId),
+  ]);
+  const firstSketch = blocks.flatMap((b) => (b.kind === "sketch" ? [input.rooms[b.roomId]!.survey] : [])).find((s) => !isBlankSketch(s));
+  const firstFlow = shownFlowmaps[0] ? input.flowmaps[shownFlowmaps[0]]!.design : undefined;
+  const roomName = (roomId: string) => input.rooms[roomId]?.name ?? "Room";
+  const taxRows = (b: { subtotal: Money | null; taxes: { name: string; percent: number; amount: Money }[] }, width: number) =>
+    b.subtotal && b.taxes.length
+      ? `<tr><td style="width:${width}%">Subtotal</td><td class="num">${esc(formatMoney(b.subtotal, locale))}</td></tr>${b.taxes
+          .map((t) => `<tr><td>${esc(taxLabel(t))}</td><td class="num">${esc(formatMoney(t.amount, locale))}</td></tr>`)
+          .join("")}`
+      : "";
+  const taxRowsH = (b: { subtotal: Money | null; taxes: unknown[] }) => (b.subtotal && b.taxes.length ? 7 * (1 + b.taxes.length) : 0);
+
+  const drafts: Draft[] = [];
+
+  // ── Cover ────────────────────────────────────────────────────────────────
+  const coverTitle = doc.cover.title.trim() || project.name || input.name || "Untitled project";
+  const coverSub = doc.cover.subtitle.trim() || `Proposal${project.client ? ` for ${project.client}` : ""}`;
+  const coverImg = doc.cover.imageKey ? images[doc.cover.imageKey] : undefined;
+  const full = !!coverImg && doc.cover.imageFit === "full";
+  const artTop = 26;
+  const artBottom = (portrait ? 0.31 : 0.37) * H;
+  const art = coverImg
+    ? `<img src="${esc(coverImg)}" alt="">`
+    : firstSketch
+      ? sketchSvg(firstSketch, { width: 1000, height: Math.round((1000 * (H - artTop - artBottom)) / (W - 14)), tone: "print" })
+      : firstFlow
+        ? flowSvg(firstFlow, lookup, { aspect: (W - 14) / (H - artTop - artBottom) })
+        : "";
+  const scope = `${roomIds.size} ${roomIds.size === 1 ? "room" : "rooms"}, ${shownFlowmaps.length} ${shownFlowmaps.length === 1 ? "flowmap" : "flowmaps"}`;
+  drafts.push({
+    blockId: null,
+    kind: "cover",
+    label: "Cover",
+    html: `${full ? `<div class="fig" style="inset:0">${art}</div><div class="shade"></div>` : ""}
+      <div class="hd"><span>${esc(brand)}</span><span></span><span>${esc(when.year)}</span></div>
+      <div class="cover-sub">${[[project.client, project.site].filter(Boolean).join(" · ") || project.name, "", "PROPOSAL", when.date]
+        .map((l) => (l ? `<div>${esc(l)}</div>` : `<div class="gap"></div>`))
+        .join("")}</div>
+      ${!full && art ? `<div class="fig" style="left:7mm;right:7mm;top:${artTop}mm;bottom:${mm(artBottom)}">${art}</div>` : ""}
+      <div class="cover-title">
+        <div class="code">${esc(coverSub)}</div>
+        <h1>${esc(coverTitle)}</h1>
+        <div class="cover-meta">
+          <div>Prepared by<span>${esc([input.preparedBy, company].filter(Boolean).join(", "))}</span></div>
+          <div>Date<span>${esc(when.date)}</span></div>
+          <div>Scope<span>${esc(scope)}</span></div>
+        </div>
+      </div>`,
+  });
+  // Cover pages get a class of their own.
+  const coverClass = full ? "cover-full" : "";
+
+  // Table pages: heading and intro on the first page, the table running on.
+  const TABLE_ROW = 10;
+  const schedule = <T,>(o: {
+    blockId: string;
+    kind: ProposalPage["kind"];
+    section: string;
+    label: string;
+    toc: string;
+    heading: string;
+    sub?: string;
+    intro: string;
+    head: string;
+    rows: T[];
+    row: (r: T, n: number) => string;
+    height?: (r: T) => number;
+    empty: string;
+    after?: string;
+    afterH?: number;
+  }) => {
+    const FIRST_TOP = portrait ? 74 : 62;
+    const REST_TOP = 16;
+    const BOTTOM = 10;
+    const chunks = paginate(o.rows, o.height ?? (() => TABLE_ROW), H - FIRST_TOP - BOTTOM - 10 - (o.afterH ?? 0), H - REST_TOP - BOTTOM - 10 - (o.afterH ?? 0));
+    let n = 0;
+    chunks.forEach((chunk, ci) => {
+      const first = ci === 0;
+      const last = ci === chunks.length - 1;
+      const body = chunk.length ? chunk.map((r) => o.row(r, ++n)).join("") : `<tr><td colspan="12">${esc(o.empty)}</td></tr>`;
+      const head = portrait
+        ? `<div class="abs" style="left:7mm;right:7mm;top:16mm">${titleBlock(o.heading, o.sub)}</div>
+           <div class="abs" style="left:7mm;right:7mm;top:${FIRST_TOP - 20}mm"><p>${esc(o.intro)}</p></div>`
+        : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${titleBlock(o.heading, o.sub)}</div>
+           <div class="abs" style="left:50%;right:7mm;top:16mm"><p>${esc(o.intro)}</p></div>`;
+      drafts.push({
+        blockId: o.blockId,
+        kind: o.kind,
+        label: chunks.length > 1 ? `${o.label} (${ci + 1}/${chunks.length})` : o.label,
+        section: o.section,
+        toc: first ? { title: o.toc } : undefined,
+        html: `${first ? head : ""}<div class="abs" style="left:7mm;right:7mm;top:${first ? FIRST_TOP : REST_TOP}mm"><table>${o.head}<tbody>${body}</tbody></table>${last ? (o.after ?? "") : ""}</div>`,
+      });
+    });
+  };
+
+  const LEGEND_MAX = portrait ? Math.max(8, Math.floor((H - 200) / 4) + 24) : Math.max(8, Math.floor((H - 120) / 5));
+  let contentsBlock: ProposalBlock | undefined;
+
+  for (const b of blocks) {
+    switch (b.kind) {
+      case "contents":
+        // Drawn last, once page numbers are known; only the first counts.
+        contentsBlock ??= b;
+        if (contentsBlock === b) drafts.push({ blockId: b.id, kind: "contents", label: "Contents", section: "Contents", html: "" });
+        break;
+
+      case "summary": {
+        const devices = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.objects.length, 0);
+        const runs = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.connections.length, 0);
+        const text =
+          project.description ||
+          `This proposal sets out the audio-visual design for ${project.name || "the project"}${project.site ? ` at ${project.site}` : ""}: the site sketch of each room, the signal flow showing how every device connects back to the equipment rack, and the bill of materials that prices it.`;
+        const fields: [string, string][] = [
+          ["Client", project.client ?? ""],
+          ["Site", project.site ?? ""],
+          ["Prepared by", [input.preparedBy, company].filter(Boolean).join(", ")],
+          ["Date", when.date],
+        ];
+        const fieldsHtml = fields.map(([k2, v]) => `<div><span>${esc(k2)}</span><span>${esc(v || "—")}</span></div>`).join("");
+        const stats = `<div class="stats"><div><b>${pad2(roomIds.size)}</b>Rooms</div><div><b>${pad2(shownFlowmaps.length)}</b>Flowmaps</div><div><b>${pad2(devices)}</b>Devices</div><div><b>${pad2(runs)}</b>Cable runs</div></div>`;
+        const total = `<div class="abs" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:${print.space[5]}mm"><span class="big" style="font-size:${print.type["lead"]}pt">Indicative total</span><span class="big mid-title">${esc(moneyList(grand, locale))}</span></div></div>`;
+        drafts.push({
+          blockId: b.id,
+          kind: "summary",
+          label: "Summary",
+          section: "Summary",
+          toc: { title: "Summary" },
+          html: portrait
+            ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">Summary</h2></div>
+               <div class="abs" style="left:7mm;right:7mm;top:${mm(30 + 14 * k)}"><p>${esc(text)}</p>
+                 <div class="fields" style="margin-top:${print.space[10]}mm">${fieldsHtml}</div>
+                 <div style="margin-top:${print.space[12]}mm">${stats}</div></div>${total}`
+            : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm"><h2 class="big">Summary</h2></div>
+               <div class="abs" style="left:50%;right:7mm;top:16mm"><p>${esc(text)}</p>
+                 <div class="fields" style="margin-top:${print.space[10]}mm">${fieldsHtml}</div></div>
+               <div class="abs" style="left:7mm;right:7mm;top:${mm(H * 0.57)}">${stats}</div>${total}`,
+        });
+        break;
+      }
+
+      case "text": {
+        const title = b.title.trim() || "Untitled";
+        const colW = portrait ? W - 14 : W / 2 - 7;
+        const FIRST_TOP = portrait ? 30 + 14 * k + 6 : 16;
+        const chunks = paginateRich(b.body, colW, H - FIRST_TOP - 14, H - 16 - 14);
+        chunks.forEach((nodes, ci) => {
+          const first = ci === 0;
+          const html = `<div class="rich">${richPageHtml(nodes, { images })}</div>`;
+          drafts.push({
+            blockId: b.id,
+            kind: "text",
+            label: chunks.length > 1 ? `${title} (${ci + 1}/${chunks.length})` : title,
+            section: title,
+            toc: first ? { title } : undefined,
+            html: portrait
+              ? `${first ? `<div class="abs" style="left:7mm;right:7mm;top:16mm">${titleBlock(title, undefined)}</div>` : ""}
+                 <div class="abs" style="left:7mm;right:7mm;top:${first ? mm(FIRST_TOP) : "16mm"}">${html}</div>`
+              : `${first ? `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${titleBlock(title, undefined)}</div>` : ""}
+                 <div class="abs" style="left:50%;right:7mm;top:16mm">${html}</div>`,
+          });
+        });
+        break;
+      }
+
+      case "sketch": {
+        const room = input.rooms[b.roomId]!;
+        const s = room.survey;
+        const roomTitle = `${room.name}${room.code ? ` · ${room.code}` : ""}`;
+        const objs = s.objects.filter((o) => o.placement.kind !== "rack");
+        const legend =
+          objs
+            .slice(0, LEGEND_MAX)
+            .map((o) => `<span class="ref">${esc(o.ref)}</span><span>${esc(clip(o.name, 30))}</span>`)
+            .join("") + (objs.length > LEGEND_MAX ? `<span></span><span>+${objs.length - LEGEND_MAX} more</span>` : "");
+        const kv = `<div class="kv"><span>Areas (${s.areas.length})</span><span>Objects (${objs.length})</span><span>${room.sketchRev ? `Sketch v${room.sketchRev}` : "Sketch"}</span><span>${esc(room.code || "")}</span></div>`;
+        const note = `<p>${esc(
+          room.description || "Sketch drawings show approximate positions for design intent only and are not to scale. Dimensions and site conditions are to be verified on site before installation.",
+        )}</p>`;
+        const planW = portrait ? W - 14 : W - SIDE - 27;
+        const planH = portrait ? H - 44 - 103 : H - 60;
+        const plan = isBlankSketch(s) ? `<p>No sketch drawn for this room yet.</p>` : sketchSvg(s, { width: Math.round(planW * 5), height: Math.round(planH * 5), tone: "print" });
+        drafts.push({
+          blockId: b.id,
+          kind: "sketch",
+          label: `Sketch · ${room.name}`,
+          section: `${room.name} · Sketch`,
+          toc: { title: `${room.name} · Sketch` },
+          html: portrait
+            ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">${esc(room.name)}<span>Sketch</span></h2></div>
+               <div class="fig" style="left:7mm;right:7mm;top:44mm;height:${mm(planH)}">${plan}</div>
+               <div class="abs side" style="left:7mm;right:7mm;top:${mm(H - 97)}"><div class="rule"></div>
+                 <div style="display:grid;grid-template-columns:1fr 2fr;column-gap:${print.space[10]}mm"><div><h3>${esc(roomTitle)}</h3>${kv}<div style="margin-top:${print.space[7]}mm">${note}</div></div>
+                 <div><h3>Legend</h3><div class="legend two">${legend || `<span></span><span>No objects</span>`}</div></div></div></div>`
+            : `<div class="abs side" style="left:7mm;width:${mm(SIDE)};top:16mm"><h2 class="big mid-title">${esc(room.name)}<span>Sketch</span></h2>
+                 <div class="rule" style="margin-top:${print.space[10]}mm"></div><h3>${esc(roomTitle)}</h3>${kv}
+                 <div class="rule" style="margin-top:${print.space[7]}mm"></div><h3>Legend</h3><div class="legend">${legend || `<span></span><span>No objects</span>`}</div></div>
+               <div class="abs" style="left:${mm(SIDE + 14)};top:16mm;bottom:0;border-left:${print.rule}pt solid ${palette.print.ink}"></div>
+               <div class="fig" style="left:${mm(SIDE + 20)};right:7mm;top:16mm;height:${mm(planH)}">${plan}</div>
+               <div class="abs" style="left:${mm(SIDE + 20)};right:7mm;top:${mm(H - 38)}"><div class="rule"></div><div style="padding-top:${print.space[6]}mm">${note}</div></div>`,
+        });
+        break;
+      }
+
+      case "flowmap": {
+        const f = input.flowmaps[b.optionId]!;
+        const d = f.design;
+        const room = roomName(f.roomId);
+        const racks = d.racks.map((r) => `${r.ref} ${r.name}`).join(", ") || "None";
+        const meta = `<div class="kv"><span>Devices (${d.objects.length})</span><span>Cable runs (${d.connections.length})</span><span>Racks (${d.racks.length})</span><span>${esc(
+          [f.status, f.version ? `v${f.version}` : ""].filter(Boolean).join(" · "),
+        )}</span></div>`;
+        drafts.push({
+          blockId: b.id,
+          kind: "flowmap",
+          label: `Flowmap · ${room} · ${f.name}`,
+          section: `${room} · Flowmap`,
+          toc: { title: `${room} · ${f.name}` },
+          html: portrait
+            ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">${esc(room)}<span>${esc(f.name)}</span></h2></div>
+               <div class="fig" style="left:7mm;right:7mm;top:48mm;bottom:40mm">${flowSvg(d, lookup, { aspect: (W - 14) / (H - 88) })}</div>
+               <div class="abs side" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:${print.space[10]}mm"><div><h3>Flowmap</h3>${meta}</div><div><h3>Racks</h3><p>${esc(racks)}</p></div></div></div>`
+            : `<div class="abs side" style="left:7mm;width:${mm(SIDE)};top:16mm"><h2 class="big mid-title">${esc(room)}<span>${esc(f.name)}</span></h2>
+                 <div class="rule" style="margin-top:${print.space[10]}mm"></div><h3>Flowmap</h3>${meta}
+                 <div class="rule" style="margin-top:${print.space[7]}mm"></div><h3>Racks</h3><p>${esc(racks)}</p>
+                 ${H >= 180 ? `<div class="rule" style="margin-top:${print.space[7]}mm"></div><h3>Reading the drawing</h3><p>Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.</p>` : ""}</div>
+               <div class="abs" style="left:${mm(SIDE + 14)};top:16mm;bottom:0;border-left:${print.rule}pt solid ${palette.print.ink}"></div>
+               <div class="fig" style="left:${mm(SIDE + 20)};right:7mm;top:16mm;bottom:8mm">${flowSvg(d, lookup, { aspect: (W - SIDE - 27) / (H - 24) })}</div>`,
+        });
+        break;
+      }
+
+      case "bom": {
+        const f = input.flowmaps[b.optionId]!;
+        const room = roomName(f.roomId);
+        const bom = bomOf(b.optionId);
+        const after = `<table><tbody>${taxRows(bom, 70)}<tr class="total"><td style="width:70%">Total, ${esc(f.name)}</td><td class="num">${
+          bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"
+        }</td></tr></tbody></table>${bom.gaps.length ? `<p class="gaps">Not priced yet: ${esc(clip(bom.gaps.map((g) => g.label).join(", "), 300))}</p>` : ""}`;
+        const narrow = portrait || W < 250;
+        schedule({
+          blockId: b.id,
+          kind: "bom",
+          section: `${room} · Bill of materials`,
+          label: `Bill of materials · ${room} · ${f.name}`,
+          toc: `${room} · ${f.name} · Bill of materials`,
+          heading: "Bill of materials",
+          sub: `${room} · ${f.name}`,
+          intro: `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room}, derived from the flowmap. Prices are indicative until quoted by the supplier${
+            bom.lines.some((l) => l.sourceUnitPrice) && input.pricing ? `; prices entered in other currencies are converted to ${input.pricing.currency}` : ""
+          }.`,
+          head: narrow
+            ? `<colgroup><col style="width:7%"><col style="width:27%"><col style="width:24%"><col style="width:8%"><col style="width:17%"><col style="width:17%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc. / location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`
+            : `<colgroup><col style="width:7%"><col style="width:23%"><col style="width:22%"><col style="width:18%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc.</th><th>Location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`,
+          rows: bom.lines,
+          row: (l, n) => {
+            const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : ""}`;
+            const item = esc(clip(productLabel(l), 44));
+            const money = `<td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td>`;
+            return narrow
+              ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(`${l.name} · ${l.location}`, 50))}</td><td class="num">${qty}</td>${money}</tr>`
+              : `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(l.name, 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${qty}</td>${money}</tr>`;
+          },
+          height: (l) => {
+            const scaleW = (W - 14) / (narrow ? 196 : 283);
+            const lines = (text: string, chars: number) => Math.max(1, Math.ceil(text.length / (chars * scaleW)));
+            const n = narrow
+              ? Math.max(lines(clip(`${l.name} · ${l.location}`, 50), 24), lines(clip(productLabel(l), 44), 28))
+              : Math.max(lines(clip(l.name, 44), 33), lines(clip(l.location, 30), 26), lines(clip(productLabel(l), 44), 35));
+            return 7 + (n - 1) * 3.8;
+          },
+          empty: "No line items yet.",
+          after,
+          afterH: (bom.gaps.length ? 24 : 14) + taxRowsH(bom),
+        });
+        break;
+      }
+
+      case "investment": {
+        const multi = [...roomIds].some((r) => shownFlowmaps.filter((id) => input.flowmaps[id]!.roomId === r).length > 1);
+        const taxed = !!input.pricing?.taxes.length;
+        schedule({
+          blockId: b.id,
+          kind: "investment",
+          section: "Investment",
+          label: "Investment",
+          toc: "Investment",
+          heading: "Investment",
+          intro: `Indicative totals for each flowmap in this proposal${
+            multi ? ". Where a room has more than one flowmap they are alternatives; the total adds up every flowmap shown" : ""
+          }. Prices exclude installation and programming${taxed ? "" : ", and taxes"} unless listed, and are valid until confirmed by quotation.`,
+          head: `<colgroup><col style="width:7%"><col style="width:${portrait ? 33 : 35}%"><col style="width:${portrait ? 26 : 28}%"><col style="width:${portrait ? 14 : 12}%"><col style="width:${
+            portrait ? 20 : 18
+          }%"></colgroup><thead><tr><th>No.</th><th>Room</th><th>Flowmap</th><th class="num">Lines</th><th class="num">Total</th></tr></thead>`,
+          rows: shownFlowmaps,
+          row: (id, n) => {
+            const f = input.flowmaps[id]!;
+            const bom = bomOf(id);
+            const room = input.rooms[f.roomId];
+            return `<tr><td>${pad2(n)}</td><td class="ink">${esc(clip(`${room?.name ?? "Room"}${room?.code ? ` · ${room.code}` : ""}`, 50))}</td><td>${esc(clip(f.name, 40))}</td><td class="num">${
+              bom.lines.length
+            }</td><td class="num ink">${bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`;
+          },
+          empty: "No flowmaps in this proposal.",
+          after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table>`,
+          afterH: 14 + (sum ? taxRowsH(sum) : 0),
+        });
+        break;
+      }
+
+      case "acceptance": {
+        const accept = `<div class="who"><div><div class="lbl">Accepted for ${esc(project.client || "the client")}</div><div class="name">&nbsp;</div><div class="lines"><span>Signature</span><span>Date</span></div></div>
+          <div><div class="lbl">Prepared by</div><div class="name">${esc(input.preparedBy || company)}</div><div class="lines"><span>Signature</span><span>Date</span></div></div></div>`;
+        const intro = `By signing below, ${project.client || "the client"} accepts the design, scope and indicative investment set out in this proposal, subject to final quotation.`;
+        drafts.push({
+          blockId: b.id,
+          kind: "acceptance",
+          label: "Acceptance",
+          section: "Acceptance",
+          toc: { title: "Acceptance" },
+          html: portrait
+            ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">Acceptance</h2></div>
+               <div class="abs" style="left:7mm;right:7mm;top:${mm(30 + 14 * k)}"><p>${esc(intro)}</p></div>
+               <div class="abs" style="left:7mm;right:7mm;bottom:${mm(H * 0.12)}">${accept}</div>`
+            : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm"><h2 class="big">Acceptance</h2></div>
+               <div class="abs" style="left:50%;right:7mm;top:16mm"><p>${esc(intro)}</p></div>
+               <div class="abs" style="left:7mm;right:7mm;bottom:${mm(H * 0.12)}">${accept}</div>`,
+        });
+        break;
+      }
+    }
+  }
+
+  // ── Booklet: blank pages ───────────────────────────────────────────────
+  const blank = (): Draft => ({ blockId: null, kind: "blank", label: "Blank page", html: "" });
+  const contentsIndex = drafts.findIndex((d) => d.kind === "contents");
+  // The contents can run to more than one page; settle its length first (rows are about 9mm).
+  const tocEntries = drafts.filter((d) => d.toc).length;
+  const tocPerPage = Math.max(4, Math.floor((H - 30) / 9));
+  const tocPages = contentsIndex >= 0 ? Math.max(1, Math.ceil(tocEntries / tocPerPage)) : 0;
+  if (contentsIndex >= 0) for (let i = 1; i < tocPages; i++) drafts.splice(contentsIndex + i, 0, { ...drafts[contentsIndex]!, label: `Contents (${i + 1})` });
+
+  let pages: Draft[] = drafts;
+  if (doc.booklet) {
+    pages = [];
+    drafts.forEach((d, i) => {
+      if (i === 1) pages.push(blank()); // inside front cover
+      const startsBlock = d.blockId && drafts[i - 1]?.blockId !== d.blockId;
+      if (i > 0 && doc.sectionsOnRight && startsBlock && pages.length % 2 === 1) pages.push(blank());
+      pages.push(d);
+    });
+    if (pages.length === 1) pages.push(blank());
+    while (pages.length % 4) pages.push(blank());
+  }
+
+  // ── Contents, now that page numbers are known ──────────────────────────
+  const entries = pages.flatMap((p, i) => (p.toc ? [{ ...p.toc, page: i + 1 }] : []));
+  const firstContents = pages.findIndex((p) => p.kind === "contents");
+  if (firstContents >= 0) {
+    const tocArt = firstSketch ? sketchSvg(firstSketch, { width: 520, height: portrait ? 420 : 560, tone: "print" }) : "";
+    let c = 0;
+    pages.forEach((p) => {
+      if (p.kind !== "contents") return;
+      const part = entries.slice(c * tocPerPage, (c + 1) * tocPerPage);
+      const firstPart = c === 0;
+      c++;
+      const list = `<div class="toc">${part.map((e) => `<div${e.sub ? ' class="sub"' : ""}><span>${esc(e.title)}</span><span>${pad2(e.page)}</span></div>`).join("")}</div>`;
+      p.toc = undefined;
+      p.html = portrait
+        ? `${firstPart ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">Contents</h2></div>` : ""}
+           <div class="abs" style="left:${firstPart ? "50%" : "7mm"};right:7mm;top:${firstPart ? mm(30 + 14 * k) : "16mm"}">${list}</div>
+           ${firstPart && tocArt && part.length * 9 < H * 0.45 ? `<div class="fig panel" style="left:0;right:0;bottom:0;height:${mm(H * 0.4)}">${tocArt}</div>` : ""}`
+        : `${firstPart && tocArt ? `<div class="fig panel" style="left:0;top:0;bottom:0;width:50%">${tocArt}</div>` : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${firstPart ? `<h2 class="big">Contents</h2>` : ""}</div>`}
+           <div class="abs" style="left:${firstPart && tocArt ? "75%" : "50%"};right:7mm;top:13mm">${list}</div>`;
+    });
+  }
+
+  // ── Assemble ───────────────────────────────────────────────────────────
+  const total = pages.length;
+  const out: ProposalPage[] = pages.map((p, i) => {
+    const header = p.section ? `<div class="hd"><span>${esc(brand)}</span><span class="mid">${esc(clip(p.section, 60))} - ${i + 1}</span><span>${esc(when.year)}</span></div>` : "";
+    const cls = p.kind === "cover" && coverClass ? ` ${coverClass}` : "";
+    return {
+      blockId: p.blockId,
+      kind: p.kind,
+      label: p.label,
+      html: `<section class="page${cls}" data-page="${i + 1}" data-pages="${total}"${p.blockId ? ` data-block="${esc(p.blockId)}"` : ""}>${header}${p.html}</section>`,
+    };
+  });
+  const fix = input.units === "points" ? toPoints : (s: string) => s;
+  const spreads = input.layout === "spreads";
+  const title = `${project.name || "Project"} - ${input.name || "Proposal"}`;
+  const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${FONT_FACE}${fix(
+    css(W, H, portrait, k, !!input.preview, spreads),
+  )}</style>`;
+  let body: string;
+  if (spreads) {
+    const blankPage = `<section class="page"></section>`;
+    body = bookletOrder(out.length)
+      .map(([l, r]) => `<div class="sheet">${out[l]?.html ?? blankPage}${out[r]?.html ?? blankPage}</div>`)
+      .join("\n");
+  } else body = out.map((p) => p.html).join("\n");
+  return {
+    html: `<!DOCTYPE html><html><head>${head}</head><body>${fix(body)}</body></html>`,
+    head,
+    pages: out.map((p) => ({ ...p, html: fix(p.html) })),
+    widthMm: W,
+    heightMm: H,
+  };
+}
+
+/** Number of pages a rich text body runs to, for the editor (same split as the PDF). */
+export function textPageCount(body: RichNode, doc: Pick<ProposalDoc, "paper" | "orientation">): number {
+  const { widthMm: W, heightMm: H } = paperMm(doc.paper, doc.orientation);
+  const k = displayScale(W, H);
+  const portrait = doc.orientation === "portrait";
+  const FIRST_TOP = portrait ? 30 + 14 * k + 6 : 16;
+  return paginateRich(body, portrait ? W - 14 : W / 2 - 7, H - FIRST_TOP - 14, H - 30).length;
+}
