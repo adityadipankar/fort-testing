@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, seed, type DbHandle } from "@signal/db";
+import { openDb, seed, setTrialEnd, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
 import { paddleFromEnv, verifySignature, type PaddleConfig } from "../src/paddle";
 
@@ -51,6 +51,9 @@ async function signUp(email: string, extra: Record<string, unknown> = {}) {
   return { status: res.status, ...((await res.json()) as { token: string; error?: string }) };
 }
 
+/** Ends a team's free trial, as if 14 days had passed. */
+const endTrial = (teamId: string) => setTrialEnd(h.db, teamId, new Date(Date.now() - 1000));
+
 const sign = (raw: string, ts = Math.floor(Date.now() / 1000)) => `ts=${ts};h1=${createHmac("sha256", SECRET).update(`${ts}:${raw}`).digest("hex")}`;
 let n = 0;
 const webhook = (type: string, data: Record<string, unknown>, occurredAt = new Date()) => {
@@ -81,9 +84,33 @@ describe("webhook signatures", () => {
 });
 
 describe("billing", () => {
+  it("gives a new team 14 days of Pro with no card, then Free", async () => {
+    const owner = (await signUp("trial@billing.test", { teamName: "Trial Co" })).token;
+    let b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({ plan: "free", effective: "pro", trialing: true, hasSubscription: false, limits: { editors: null, projects: null } });
+    const days = (new Date(b.trialEndsAt).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(13.9);
+    expect(days).toBeLessThanOrEqual(14);
+    // Pro during the trial: teammates and more than 3 projects.
+    expect((await req("POST", "/team/invites", owner, { role: "member" })).status).toBe(201);
+    for (let i = 0; i < 4; i++) expect((await req("POST", "/projects", owner, { name: `T${i}` })).status).toBe(201);
+    // Nothing to switch or seat-sync without a subscription, but checkout works.
+    expect((await req("POST", "/billing/change", owner, { plan: "team", interval: "year" })).status).toBe(400);
+    expect((await req("POST", "/billing/checkout", owner, { plan: "pro", interval: "year" })).status).toBe(200);
+
+    await endTrial(b.checkout.customData.team_id);
+    b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({ effective: "free", trialing: false, limits: { editors: 1, projects: 3 } });
+    // Everything made during the trial stays; only adding more is limited.
+    expect((await json("GET", "/projects", owner)).length).toBe(4);
+    expect((await req("POST", "/projects", owner, { name: "T5" })).status).toBe(402);
+  });
+
   it("limits the Free plan to 1 editor and 3 projects, then lifts both on Pro", async () => {
     const owner = (await signUp("owner@billing.test", { teamName: "Billing Co" })).token;
     let b = await json("GET", "/billing", owner);
+    await endTrial(b.checkout.customData.team_id);
+    b = await json("GET", "/billing", owner);
     expect(b).toMatchObject({ enabled: true, effective: "free", usage: { editors: 1, projects: 0 }, limits: { editors: 1, projects: 3 } });
     expect(b.checkout).toMatchObject({ environment: "sandbox", clientToken: "test_client", quantity: 1, customer: { email: "owner@billing.test" } });
 

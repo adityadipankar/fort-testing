@@ -11,6 +11,8 @@ import { toast } from "../ui/Toast";
 import { confirmDialog } from "../ui/Dialog";
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+/** Whole days left until `s`, at least 1 while it's still ahead. */
+const daysLeft = (s: string | null) => (s ? Math.max(1, Math.ceil((new Date(s).getTime() - Date.now()) / 86_400_000)) : 0);
 const usageLine = (used: number, max: number | null) => (max === null ? `${used}` : `${used} of ${max}`);
 
 /** Plan and billing: the team's plan, what it uses, and checkout through Paddle. */
@@ -40,7 +42,7 @@ export function BillingPage() {
     for (let i = 0; i < 15; i++) {
       await new Promise((r) => setTimeout(r, 2000));
       const b = await load();
-      if (b && b.effective !== "free") return toast(`You're on ${PLANS[b.effective].name}. Thanks for supporting RiggStudio.`);
+      if (b && b.effective !== "free" && !b.trialing) return toast(`You're on ${PLANS[b.effective].name}. Thanks for supporting RiggStudio.`);
     }
     toast("Payment received. Your plan will update in a minute or two.");
   }, [load]);
@@ -87,6 +89,7 @@ export function BillingPage() {
     });
 
   const current = info?.effective ?? "free";
+  const trialing = !!info?.trialing;
   return (
     <div className="page-narrow billing-page">
       <div className="row page-narrow-head">
@@ -112,7 +115,11 @@ export function BillingPage() {
             <div className="row">
               <h3 className="grow">
                 {PLANS[current].name} plan
-                {info.interval && current !== "free" && <span className="chip billing-chip">{info.interval === "year" ? "Yearly" : "Monthly"}</span>}
+                {trialing ? (
+                  <span className="chip billing-chip match">Free trial</span>
+                ) : (
+                  info.interval && current !== "free" && <span className="chip billing-chip">{info.interval === "year" ? "Yearly" : "Monthly"}</span>
+                )}
               </h3>
               {info.canManage && info.hasSubscription && (
                 <button className="btn" disabled={busy === "portal"} onClick={() => void portal()}>
@@ -129,7 +136,13 @@ export function BillingPage() {
                 <div className="faint text-caption">Active projects</div>
                 <div className="text-body">{usageLine(info.usage.projects, info.limits.projects)}</div>
               </div>
-              {current !== "free" && (
+              {trialing && (
+                <div>
+                  <div className="faint text-caption">Trial ends</div>
+                  <div className="text-body">{fmtDate(info.trialEndsAt)}</div>
+                </div>
+              )}
+              {current !== "free" && !trialing && (
                 <div>
                   <div className="faint text-caption">{info.cancelAt ? "Ends" : "Renews"}</div>
                   <div className="text-body">{fmtDate(info.cancelAt ?? info.currentPeriodEnd) || "—"}</div>
@@ -140,7 +153,13 @@ export function BillingPage() {
               <p className="billing-note warn">The last payment didn't go through. Paddle will try again; update the card in Manage billing to keep {PLANS[current].name}.</p>
             )}
             {info.cancelAt && <p className="billing-note">Your plan is cancelled and moves to Free on {fmtDate(info.cancelAt)}. Everything you made stays, and you can still open and export it.</p>}
-            {current !== "free" && <p className="billing-note">You pay for {info.seats} {info.seats === 1 ? "editor" : "editors"}. Adding or removing a teammate changes this automatically, prorated.</p>}
+            {trialing && (
+              <p className="billing-note">
+                {daysLeft(info.trialEndsAt)} {daysLeft(info.trialEndsAt) === 1 ? "day" : "days"} left of your free {PLANS[current].name} trial, no card needed. When it
+                ends your team moves to Free unless you upgrade: nothing is deleted or locked, you just can't add more than Free allows.
+              </p>
+            )}
+            {current !== "free" && !trialing && <p className="billing-note">You pay for {info.seats} {info.seats === 1 ? "editor" : "editors"}. Adding or removing a teammate changes this automatically, prorated.</p>}
           </div>
 
           {!info.enabled && <p className="billing-note mb-lg">Paid plans open soon. Everything is free during early access.</p>}
@@ -159,12 +178,13 @@ export function BillingPage() {
           <div className="plan-grid">
             {(["free", ...PAID_PLANS] as const).map((id) => {
               const p = PLANS[id];
-              const isCurrent = id === current && (id === "free" || info.interval === interval);
+              // During the trial no plan is paid for yet, so every paid plan offers Upgrade.
+              const isCurrent = !trialing && id === current && (id === "free" || info.interval === interval);
               return (
                 <div key={id} className={`plan-card${id === current ? " current" : ""}`}>
                   <div className="row">
                     <h3 className="grow text-h3">{p.name}</h3>
-                    {id === current && <span className="chip match">Current</span>}
+                    {id === current && <span className="chip match">{trialing ? "On trial" : "Current"}</span>}
                   </div>
                   <div className="plan-price">
                     <span className="text-h2">${p.price[interval]}</span>
@@ -189,7 +209,7 @@ export function BillingPage() {
                     info.canManage &&
                     info.checkout && (
                       <button className={`btn${isCurrent ? "" : " primary"}`} disabled={isCurrent || busy !== ""} onClick={() => void choose(id)}>
-                        {isCurrent ? "Your plan" : busy === id ? "Opening…" : current === "free" ? `Upgrade to ${p.name}` : `Switch to ${p.name}`}
+                        {isCurrent ? "Your plan" : busy === id ? "Opening…" : current === "free" || trialing ? `Upgrade to ${p.name}` : `Switch to ${p.name}`}
                       </button>
                     )
                   )}

@@ -156,6 +156,11 @@ export function TeamPage() {
                     <>
                       The Free plan has 1 editor. <a className="link-btn" {...linkProps("/billing")}>Upgrade</a> to add teammates; people you share a project with stay free.
                     </>
+                  ) : billing.trialing ? (
+                    <>
+                      Add as many teammates as you like during your free trial. After it, the Free plan has 1 editor unless you{" "}
+                      <a className="link-btn" {...linkProps("/billing")}>upgrade</a>.
+                    </>
                   ) : (
                     <>Each teammate adds an editor to your {PLANS[billing.effective].name} plan, prorated. People you share a project with are free.</>
                   )}

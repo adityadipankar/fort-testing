@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Db } from "./client";
+import { trialEnd } from "@signal/core";
 import type { EmailTokenKind, TeamSettings } from "./schema";
 import { emailTokens, invites, loginCodes, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
 
@@ -160,7 +161,7 @@ export async function signUp(db: Db, input: SignUpInput): Promise<SignedIn> {
     await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: user!.id, updatedAt: new Date() }).where(eq(invites.id, invite.id));
   } else {
     teamId = id("team");
-    await db.insert(teams).values({ id: teamId, name: input.teamName?.trim() || `${input.name.trim() || email}'s team` });
+    await db.insert(teams).values({ id: teamId, name: input.teamName?.trim() || `${input.name.trim() || email}'s team`, trialEndsAt: trialEnd() });
     await db.insert(teamMembers).values({ teamId, userId: user!.id, role: "owner" });
   }
   const s = await startSession(db, user!.id, teamId, input.userAgent);
@@ -247,7 +248,7 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
       .returning();
     if (!invite) {
       const teamId = id("team");
-      await db.insert(teams).values({ id: teamId, name: `${user!.name}'s team` });
+      await db.insert(teams).values({ id: teamId, name: `${user!.name}'s team`, trialEndsAt: trialEnd() });
       await db.insert(teamMembers).values({ teamId, userId: user!.id, role: "owner" });
       newTeam = true;
     }

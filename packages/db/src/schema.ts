@@ -92,6 +92,8 @@ export const teams = pgTable("teams", {
   /** End of the period paid for; when a cancellation is scheduled, the day it takes effect. */
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
   cancelAt: timestamp("cancel_at", { withTimezone: true }),
+  /** End of the team's free Pro trial (no card; see TRIAL_DAYS in core). Null = no trial. */
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
   /** occurred_at of the last Paddle event applied, so late, out-of-order events are ignored. */
   billingUpdatedAt: timestamp("billing_updated_at", { withTimezone: true }),
   ...timestamps,
