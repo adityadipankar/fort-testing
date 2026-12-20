@@ -816,8 +816,10 @@ function CoverSettings({
       setUploading(false);
     }
   };
-  const img = doc.cover.imageKey ? images[doc.cover.imageKey] : doc.cover.preset ? presetUrl(doc.cover.preset) : undefined;
+  const uploaded = doc.cover.imageKey ? images[doc.cover.imageKey] : undefined;
   const hasImage = !!(doc.cover.imageKey || doc.cover.preset);
+  // Opens on the tab the current picture came from.
+  const [tab, setTab] = useState<"upload" | "gallery">(!doc.cover.imageKey && doc.cover.preset ? "gallery" : "upload");
   return (
     <>
       <div className="section">
@@ -833,18 +835,60 @@ function CoverSettings({
       </div>
       <div className="section pp-stack">
         <h3>Cover image</h3>
-        {img ? <img className="pp-cover-img" src={img} alt="Cover" /> : <p className="faint pp-note pp-cover-note">Without an image, the cover shows the first sketch in the proposal.</p>}
-        {canEdit && (
-          <div className="row">
-            <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
-              <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : doc.cover.imageKey ? "Change image" : "Upload image"}
+        <div className="seg pp-cover-tabs" role="tablist" aria-label="Cover image source">
+          {(["upload", "gallery"] as const).map((t) => (
+            <button key={t} type="button" role="tab" id={`pp-cover-tab-${t}`} aria-selected={tab === t} aria-controls={`pp-cover-panel-${t}`} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+              {t === "upload" ? "Upload" : "From gallery"}
             </button>
-            {hasImage && (
-              <button className="btn ghost" onClick={() => set({ imageKey: null, preset: null })}>
-                Remove
-              </button>
+          ))}
+        </div>
+        {tab === "upload" ? (
+          <div className="pp-stack" role="tabpanel" id="pp-cover-panel-upload" aria-labelledby="pp-cover-tab-upload">
+            {uploaded ? <img className="pp-cover-img" src={uploaded} alt="Cover" /> : <p className="faint pp-note pp-cover-note">{doc.cover.preset ? "The cover uses a gallery picture. Upload one of your own to replace it." : "Without an image, the cover shows the first sketch in the proposal."}</p>}
+            {canEdit && (
+              <div className="row">
+                <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
+                  <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : doc.cover.imageKey ? "Change image" : "Upload image"}
+                </button>
+                {doc.cover.imageKey && (
+                  <button className="btn ghost" onClick={() => set({ imageKey: null, preset: null })}>
+                    Remove
+                  </button>
+                )}
+                <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void pickImage(e.target.files?.[0]), (e.target.value = ""))} />
+              </div>
             )}
-            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void pickImage(e.target.files?.[0]), (e.target.value = ""))} />
+          </div>
+        ) : (
+          <div className="pp-stack" role="tabpanel" id="pp-cover-panel-gallery" aria-labelledby="pp-cover-tab-gallery">
+            <p className="faint pp-note">Pick one to fill the cover. Your title sits on top.</p>
+            <div className="pp-presets" role="radiogroup" aria-label="Gallery cover pictures">
+              {COVER_PRESETS.map((p) => {
+                const on = !doc.cover.imageKey && doc.cover.preset === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className={on ? "pp-preset on" : "pp-preset"}
+                    title={p.covers}
+                    disabled={!canEdit}
+                    onClick={() => set({ preset: p.id, imageKey: null, imageFit: "full" })}
+                  >
+                    <img src={presetUrl(p.id)} alt="" loading="lazy" />
+                    <span>{p.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {canEdit && !doc.cover.imageKey && doc.cover.preset && (
+              <div className="row">
+                <button className="btn ghost" onClick={() => set({ preset: null })}>
+                  Remove
+                </button>
+              </div>
+            )}
           </div>
         )}
         {hasImage && (
@@ -858,30 +902,6 @@ function CoverSettings({
             </div>
           </Field>
         )}
-      </div>
-      <div className="section pp-stack">
-        <h3>Built-in pictures</h3>
-        <p className="faint pp-note">Pick one to fill the cover. Your title sits on top.</p>
-        <div className="pp-presets" role="radiogroup" aria-label="Built-in cover pictures">
-          {COVER_PRESETS.map((p) => {
-            const on = !doc.cover.imageKey && doc.cover.preset === p.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                className={on ? "pp-preset on" : "pp-preset"}
-                title={p.covers}
-                disabled={!canEdit}
-                onClick={() => set({ preset: p.id, imageKey: null, imageFit: "full" })}
-              >
-                <img src={presetUrl(p.id)} alt="" loading="lazy" />
-                <span>{p.label}</span>
-              </button>
-            );
-          })}
-        </div>
       </div>
     </>
   );
