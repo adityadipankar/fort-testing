@@ -50,6 +50,8 @@ import {
   pinCable,
   tidyCables,
 } from "@signal/core";
+import { getMapView, setMapView, useMapView } from "../editor/mapView";
+import { CABLE_MODES, nextCableMode } from "../editor/cableView";
 import { sketchUnit, UnitProvider } from "../survey/unit";
 import { sketchSvg } from "@signal/report";
 import { size as sizes } from "@signal/tokens";
@@ -724,6 +726,12 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         stop();
         controls.current?.zoomBy(1 / 1.2);
       }
+    } else if (e.shiftKey && !mod && !e.altKey && e.code === "KeyC") {
+      stop();
+      setMapView({ cables: nextCableMode(getMapView().cables) });
+    } else if (e.shiftKey && !mod && !e.altKey && e.code === "KeyL") {
+      stop();
+      setMapView({ cableIds: !getMapView().cableIds });
     } else if (e.shiftKey && !mod && !e.altKey && e.code === "KeyT") {
       stop();
       if (canEdit()) tidyNow();
@@ -1151,6 +1159,7 @@ function TopBar({
       .then(f)
       .catch((e: unknown) => (console.error(e), toast("Couldn't make that file. Try again, or pick another format.")));
   const projectId = ed.tree?.id ?? "";
+  const mapView = useMapView();
   const menu = (startRename: () => void): MenuItem[] => [
     ...(ed.viewOnly ? [] : [{ label: "Rename", onSelect: startRename }]),
     {
@@ -1159,6 +1168,10 @@ function TopBar({
         { label: "Flowmap", checked: view === "map", onSelect: () => navigate(`/options/${option.id}`) },
         { label: "Bill of materials", checked: view === "bom", onSelect: () => navigate(`/options/${option.id}/bom`) },
         { label: "Cables", checked: view === "cables", onSelect: () => navigate(`/options/${option.id}/cables`) },
+        "separator",
+        // A radio group: the menu goes two levels deep, so the three modes sit here in a row of their own.
+        ...CABLE_MODES.map((m) => ({ label: `Cables: ${m.label}`, hint: m.id === "show" ? "⇧C" : undefined, checked: mapView.cables === m.id, onSelect: () => setMapView({ cables: m.id }) })),
+        { label: "Cable IDs", hint: "⇧L", checked: mapView.cables !== "hide" && mapView.cableIds, disabled: mapView.cables === "hide", onSelect: () => setMapView({ cableIds: !mapView.cableIds }) },
       ],
     },
     { label: "Show Version History", onSelect: onHistory },

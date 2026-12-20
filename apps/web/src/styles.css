@@ -343,6 +343,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .cables path.wire.active { stroke-width: calc(2 * var(--size-map-stroke)); }
 .cables path.wire.sel { stroke-width: calc(2.5 * var(--size-map-stroke)); }
 .cables path.wire.dim, .cable-label-bg.dim { opacity: var(--opacity-disabled); }
+.canvas .dot.lit { box-shadow: 0 0 0 calc(3 * var(--size-map-stroke)) var(--border-focus); }
 .cables path.hit { stroke: transparent; stroke-width: calc(10 * var(--size-map-stroke)); }
 .cables g:hover path.wire { stroke-width: calc(2 * var(--size-map-stroke)); opacity: 1; }
 .cable-label { font-family: var(--font-mono); font-size: var(--text-mono-micro-size); font-weight: var(--weight-medium); letter-spacing: var(--tracking-micro); fill: var(--map-cable-label); pointer-events: none; }
