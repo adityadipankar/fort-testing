@@ -53,6 +53,7 @@ import {
   dropBox,
   setCanvasImages,
 } from "@signal/core";
+import { EditorLoading } from "../ui/EditorLoading";
 import { DROP_MAX_PX, DROP_STEP_PX, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
 import { getMapView, setMapView, useMapView } from "../editor/mapView";
 import { CABLE_MODES, nextCableMode } from "../editor/cableView";
@@ -471,7 +472,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       </div>
     );
   }
-  if (!design || !ed.option) return <div className="empty page">Loading flowmap…</div>;
+  if (!design || !ed.option) return <EditorLoading kind="flowmap" />;
 
   const pick = {
     product: (p: Product) => {

@@ -40,6 +40,7 @@ import {
   dropBox,
   setCanvasImages,
 } from "@signal/core";
+import { EditorLoading } from "../ui/EditorLoading";
 import { DROP_MAX_PX, DROP_STEP_PX, DropChoice, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
 import { sketchUnit, UnitProvider, useLengthUnit } from "../survey/unit";
 import { Field } from "../editor/PropertiesPanel";
@@ -428,7 +429,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
         {ed.loadError} <a {...linkProps("/projects")}>All projects</a>
       </div>
     );
-  if (!design || !ed.room) return <div className="empty page">Loading survey…</div>;
+  if (!design || !ed.room) return <EditorLoading kind="survey" />;
 
   const room = ed.room;
   const empty = !sketchHasContent(design) && tool !== "draw";
