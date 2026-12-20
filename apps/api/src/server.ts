@@ -3,6 +3,8 @@ import { openDb, seed } from "@signal/db";
 import { createApp } from "./app";
 import { LiveHub, attachLive } from "./live";
 import { WebhookSender } from "./webhooks";
+import { mailerFromEnv } from "./mail";
+import { startTrialReminders } from "./trial";
 
 // DATABASE_URL: postgres://… for Neon/Postgres/RDS, a folder path for on-disk PGlite,
 // unset uses ./.pglite on disk. The demo project is seeded unless SEED=false.
@@ -18,6 +20,9 @@ const live = new LiveHub();
 const allowPrivateWebhooks = process.env.WEBHOOK_ALLOW_PRIVATE === "1";
 const webhooks = new WebhookSender(db, { allowPrivate: allowPrivateWebhooks });
 webhooks.start();
+// "Your trial ends soon" emails to team owners and admins (see trial.ts).
+const mailer = mailerFromEnv();
+const stopReminders = mailer ? startTrialReminders(db, mailer, process.env.APP_URL ?? "https://app.rigg.design") : () => {};
 const server = serve({ fetch: createApp(db, { live, webhooks, allowPrivateWebhooks }).fetch, port });
 // Live editing rooms over WebSockets at /live (see live.ts).
 const wss = attachLive(server, live);
@@ -28,6 +33,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
     console.log(`${signal} received, shutting down`);
     webhooks.stop();
+    stopReminders();
     for (const ws of wss.clients) ws.close(1012, "Server restarting");
     server.close(() => void close().finally(() => process.exit(0)));
     setTimeout(() => process.exit(1), 10_000).unref();

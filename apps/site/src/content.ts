@@ -176,7 +176,11 @@ export const FAQ = [
   },
   {
     q: "How much does it cost?",
-    a: "There is a free plan for one editor and three projects. Pro is $29 and Team $49 per editor a month, billed yearly. Viewers, surveyors and clients are always free. Paid plans open soon; until then every feature is free.",
+    a: "There is a free plan for one editor and three projects. Pro is $29 and Team $49 per editor a month, billed yearly. Viewers, surveyors and clients are always free.",
+  },
+  {
+    q: "Is there a free trial?",
+    a: "Yes. Every new team gets Pro free for 14 days, with no card needed. When the trial ends your team moves to the Free plan unless you upgrade. Nothing is deleted or locked.",
   },
 ] as const;
 

@@ -351,8 +351,12 @@ export interface BillingInfo {
   /** False when the server has no Paddle setup: no limits, nothing to buy. */
   enabled: boolean;
   plan: PlanId;
-  /** What the team gets now (Free once a subscription is paused or canceled). */
+  /** What the team gets now (Free once a subscription is paused or canceled, Pro during the free trial). */
   effective: PlanId;
+  /** End of the team's free trial (no card), or null if it never had one. */
+  trialEndsAt: string | null;
+  /** True while the free trial, not a subscription, gives the team its plan. */
+  trialing: boolean;
   status: string | null;
   interval: BillingInterval | null;
   seats: number;
