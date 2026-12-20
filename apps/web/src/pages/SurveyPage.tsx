@@ -40,7 +40,7 @@ import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
 import { shareProject } from "../ui/ShareDialog";
 import { ExportMenu } from "../ui/ExportMenu";
 import { exportSketch, type DrawingFormat } from "../editor/exports";
-import { KindTile } from "../ui/KindTile";
+import { BrandMark } from "../ui/Brand";
 import { AccountMenu } from "../ui/AccountMenu";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Icon, type IconName } from "../ui/Icon";
@@ -491,22 +491,11 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
     });
   return (
     <header className="topbar">
-      <a className="icon-btn" title="Back to gallery" {...linkProps(`/projects/${room.projectId}`)}>
-        <Icon name="back" />
+      <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
+        <BrandMark size={28} neutral />
       </a>
       <nav className="crumbs">
-        {ed.tree && (
-          <>
-            <a {...linkProps(`/projects/${ed.tree.id}`)} className="ellipsis">
-              {ed.tree.name}
-            </a>
-            <span className="faint">/</span>
-          </>
-        )}
-        <span className="muted ellipsis">{room.name}</span>
-        <span className="faint">/</span>
-        <KindTile kind="survey" size="xs" />
-        <strong>Sketch</strong>
+        <strong className="ellipsis">{room.sketchName || "Sketch"}</strong>
         <span className={`status ${room.surveyStatus}`}>{STATUS_LABEL[room.surveyStatus]}</span>
       </nav>
       <div className="grow" />
