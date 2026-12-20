@@ -194,6 +194,7 @@ export function moveShape(d: RoomDesign, shapeId: string, dx: number, dy: number
   return {
     ...d,
     sketch: {
+      ...d.sketch,
       shapes: d.sketch.shapes.map((s) =>
         s.id === shapeId ? { ...s, points: s.points.map((p) => translatePoint(p, dx, dy)) } : s,
       ),

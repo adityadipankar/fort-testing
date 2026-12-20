@@ -148,3 +148,14 @@ describe("default names", () => {
     expect(copy.objects.at(-1)!.name).toBe("Ceiling Speaker 3");
   });
 });
+
+describe("mergeDesigns keeps the sketch's guides and unit", () => {
+  it("merges guides added on each side and keeps a unit set here", () => {
+    const base = emptyDesign();
+    const local: RoomDesign = { ...base, sketch: { ...base.sketch, unit: "m", guides: [{ id: "a", axis: "x", at: 100 }] } };
+    const remote: RoomDesign = { ...base, sketch: { ...base.sketch, guides: [{ id: "b", axis: "y", at: 200 }] } };
+    const m = mergeDesigns(base, local, remote);
+    expect(m.sketch.unit).toBe("m");
+    expect(m.sketch.guides?.map((g) => g.id).sort()).toEqual(["a", "b"]);
+  });
+});

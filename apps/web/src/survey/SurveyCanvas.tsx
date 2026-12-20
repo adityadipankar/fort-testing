@@ -193,6 +193,10 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [renaming, setRenaming] = useState<string | null>(null);
   /** A ruler guide being dragged out or moved. */
   const [liveGuide, setLiveGuide] = useState<SketchGuide | null>(null);
+  /** Where the pointer is while a guide is dragged, and whether dropping there deletes it (over its ruler). */
+  const [guideDrag, setGuideDrag] = useState<{ at: Point; deleting: boolean } | null>(null);
+  /** The guide under the pointer, for hover feedback. */
+  const [hoverGuide, setHoverGuide] = useState<SketchGuide | null>(null);
   /** Info markers whose note is open as a post-it beside them. */
   const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(new Set());
   const toggleNote = (id: string) =>
@@ -512,6 +516,10 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     const view = latest.current.vp;
     if (props.tool === "place" || props.tool === "scale") setHover(pt);
     if (!g.current) {
+      const gh = props.tool === "select" ? guideAt(pt) ?? null : null;
+      setHoverGuide((cur) => (cur?.id === gh?.id ? cur : gh));
+    }
+    if (!g.current) {
       const h = props.tool === "select" ? hitTest(pt) : null;
       const next = h && h.kind !== "background" ? h : null;
       setHoverItem((cur) => (cur?.kind === next?.kind && cur?.id === next?.id ? cur : next));
@@ -587,6 +595,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       case "drag-guide": {
         const w = onGrid(toWorld(pt, view), free);
         setLiveGuide({ id: cur.guide!.id, axis: cur.guide!.axis, at: cur.guide!.axis === "x" ? w.x : w.y });
+        setGuideDrag({ at: pt, deleting: cur.guide!.axis === "x" ? pt.x < RULER_PX : pt.y < RULER_PX });
         break;
       }
       case "drag-vertex": {
@@ -616,6 +625,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     if (cur.mode === "drag-guide") {
       const lg = latest.current.liveGuide;
       setLiveGuide(null);
+      setGuideDrag(null);
       if (!cur.moved || !lg) return;
       // Dropped back on its ruler: gone.
       const onRuler = lg.axis === "x" ? pt.x < RULER_PX : pt.y < RULER_PX;
@@ -683,6 +693,13 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const shownGuides = p.rulers
     ? [...(shown.sketch.guides ?? []).filter((gd) => gd.id !== liveGuide?.id), ...(liveGuide ? [liveGuide] : [])]
     : [];
+  const guideCls = (gd: SketchGuide) =>
+    gd.id === liveGuide?.id ? (guideDrag?.deleting ? " deleting" : " active") : gd.id === hoverGuide?.id
+        ? " active"
+        : // A dragged item lined up with this guide.
+          guides.some((l) => l.axis === gd.axis && Math.abs(l.at - gd.at) < 0.5)
+          ? " snapped"
+          : "";
   const selBox = p.rulers && selection && selection.kind !== "background" ? sketchItemBox(shown, selection) : null;
   const selFixture = selection?.kind === "fixture" ? shown.sketch.fixtures.find((f) => f.id === selection.id) : undefined;
   const doorGapLines = doorGaps(shown.sketch, DOOR_ON_EDGE_PX / vp.scale).map(([a, b]) => [toScreen(a, vp), toScreen(b, vp)] as const);
@@ -695,7 +712,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     <div
       ref={root}
       tabIndex={-1}
-      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}`}
+      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
       style={gridStyle}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -945,13 +962,19 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         {p.tool === "place" && hover && <circle cx={hover.x} cy={hover.y} r={Math.max(6, objectRadiusPx(vp.scale))} className="sk-ghost" />}
         {shownGuides.map((gd) =>
           gd.axis === "x" ? (
-            <line key={gd.id} x1={gd.at * vp.scale + vp.tx} x2={gd.at * vp.scale + vp.tx} y1={0} y2="100%" className="sk-ruler-guide x" />
+            <line key={gd.id} x1={gd.at * vp.scale + vp.tx} x2={gd.at * vp.scale + vp.tx} y1={0} y2="100%" className={`sk-ruler-guide x${guideCls(gd)}`} />
           ) : (
-            <line key={gd.id} y1={gd.at * vp.scale + vp.ty} y2={gd.at * vp.scale + vp.ty} x1={0} x2="100%" className="sk-ruler-guide y" />
+            <line key={gd.id} y1={gd.at * vp.scale + vp.ty} y2={gd.at * vp.scale + vp.ty} x1={0} x2="100%" className={`sk-ruler-guide y${guideCls(gd)}`} />
           ),
         )}
       </svg>
       {p.rulers && <Rulers v={vp} size={size} unit={unit} sel={selBox} />}
+      {guideDrag?.deleting && (
+        // Dropping a guide on its ruler deletes it.
+        <span className="sk-guide-delete" style={{ left: guideDrag.at.x + space[4], top: guideDrag.at.y + space[4] }}>
+          <Icon name="close" size="xs" />
+        </span>
+      )}
     </div>
   );
 }
@@ -1125,13 +1148,13 @@ function Rulers({ v, size, unit, sel }: { v: Viewport; size: { w: number; h: num
       )}
       {top.minor.map((mm) => {
         const x = mm * v.scale + v.tx;
-        return <line key={`tm${mm}`} x1={x} x2={x} y1={R - space[2]} y2={R} className="sk-ruler-tick" />;
+        return <line key={`tm${mm}`} x1={x} x2={x} y1={R - space[2]} y2={R} className="sk-ruler-tick minor" />;
       })}
       {top.major.map((mm) => {
         const x = mm * v.scale + v.tx;
         return (
           <g key={`tM${mm}`}>
-            <line x1={x} x2={x} y1={R - space[3]} y2={R} className="sk-ruler-tick" />
+            <line x1={x} x2={x} y1={R - space[2] - space[1]} y2={R} className="sk-ruler-tick" />
             <text x={x + space[1]} y={R - space[3]} className="sk-ruler-label">
               {label(mm)}
             </text>
@@ -1140,13 +1163,13 @@ function Rulers({ v, size, unit, sel }: { v: Viewport; size: { w: number; h: num
       })}
       {left.minor.map((mm) => {
         const y = mm * v.scale + v.ty;
-        return <line key={`lm${mm}`} y1={y} y2={y} x1={R - space[2]} x2={R} className="sk-ruler-tick" />;
+        return <line key={`lm${mm}`} y1={y} y2={y} x1={R - space[2]} x2={R} className="sk-ruler-tick minor" />;
       })}
       {left.major.map((mm) => {
         const y = mm * v.scale + v.ty;
         return (
           <g key={`lM${mm}`}>
-            <line y1={y} y2={y} x1={R - space[3]} x2={R} className="sk-ruler-tick" />
+            <line y1={y} y2={y} x1={R - space[2] - space[1]} x2={R} className="sk-ruler-tick" />
             <text x={R - space[3]} y={y + space[1]} transform={`rotate(-90 ${R - space[3]} ${y + space[1]})`} className="sk-ruler-label">
               {label(mm)}
             </text>

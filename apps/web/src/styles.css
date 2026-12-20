@@ -1263,9 +1263,16 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-rulers { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .sk-ruler { fill: var(--bg-surface); stroke: var(--border-default); stroke-width: 1; }
 .sk-ruler-sel { fill: var(--bg-selected); }
-.sk-ruler-tick { stroke: var(--text-tertiary); stroke-width: 1; }
+.sk-ruler-tick { stroke: var(--border-strong); stroke-width: 1; }
+.sk-ruler-tick.minor { stroke: var(--border-default); }
 .sk-ruler-label { fill: var(--text-secondary); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); }
 .sk-ruler-guide { stroke: var(--border-focus); stroke-width: 1; }
+.sk-ruler-guide.active, .sk-ruler-guide.snapped { stroke-width: 2; }
+.sk-ruler-guide.deleting { stroke: var(--text-error); stroke-dasharray: var(--space-2) var(--space-2); opacity: var(--opacity-muted); }
+.sketch-canvas.guide-x { cursor: col-resize; }
+.sketch-canvas.guide-y { cursor: row-resize; }
+.sketch-canvas.guide-deleting { cursor: not-allowed; }
+.sk-guide-delete { position: absolute; display: inline-flex; align-items: center; justify-content: center; width: var(--size-row-sm); height: var(--size-row-sm); border-radius: var(--radius-full); background: var(--bg-error-subtle); border: 1px solid var(--border-error); color: var(--text-error); pointer-events: none; }
 .sk-scale line { stroke: var(--border-selected); stroke-width: 2; stroke-dasharray: 6 4; }
 .sk-scale line.done { stroke-dasharray: none; }
 .sk-scale circle { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 2; }
