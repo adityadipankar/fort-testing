@@ -41,7 +41,8 @@ import {
   zoomAt,
 } from "@signal/core";
 import { space } from "@signal/tokens";
-import { AREA_DASH } from "../ui/areaStyle";
+import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
+import { clampObjectStroke } from "../ui/objectStroke";
 import { deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
@@ -115,8 +116,6 @@ const POSTIT_W = 200;
 
 /** Object symbols have a real size on the plan (a 520 mm circle or square). */
 const OBJECT_RADIUS_MM = SKETCH_OBJECT_RADIUS_MM;
-const OBJECT_STROKE_MIN = 1;
-const OBJECT_STROKE_MAX = 3;
 export function objectRadiusPx(scale: number): number {
   return Math.max(3, OBJECT_RADIUS_MM * scale);
 }
@@ -152,7 +151,7 @@ function areaTagLabel(a: Area): string {
 }
 /** The name tag above an area: a 16px icon and caption-size caps. */
 const TAG_H = space[6] + space[1];
-const areaTagWidth = (_d: RoomDesign, a: Area) => Math.round(areaTagLabel(a).length * 8.5) + space[6] + space[2];
+const areaTagWidth = (_d: RoomDesign, a: Area) => Math.round(areaTagLabel(a).length * 9) + space[6] + space[2];
 
 const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
@@ -823,9 +822,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       <svg width="100%" height="100%">
         <defs>
           {/* Areas: the flowmap's faint fill with a subtle diagonal hatch over it. */}
-          <pattern id="sk-hatch" width={space[3]} height={space[3]} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width={space[3]} height={space[3]} className="sk-hatch-fill" />
-            <line x1={0} y1={0} x2={0} y2={space[3]} className="sk-hatch" />
+          <pattern id="sk-hatch" width={AREA_HATCH.spacing} height={AREA_HATCH.spacing} patternUnits="userSpaceOnUse" patternTransform={`rotate(${AREA_HATCH.angleDeg})`}>
+            <rect width={AREA_HATCH.spacing} height={AREA_HATCH.spacing} className="sk-hatch-fill" />
+            <line x1={0} y1={0} x2={0} y2={AREA_HATCH.spacing} className="sk-hatch" style={{ strokeWidth: AREA_HATCH.stroke }} />
           </pattern>
         </defs>
         {bg && bgBox && (() => {
@@ -1004,7 +1003,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const r = objectRadiusPx(vp.scale);
           const k = r / 12;
           // The outline thins as the plan zooms out and thickens as it zooms in, within 1–3 px.
-          const sw = { strokeWidth: Math.min(OBJECT_STROKE_MAX, Math.max(OBJECT_STROKE_MIN, k * 2.5)) };
+          const sw = { strokeWidth: clampObjectStroke(k * 2.5) };
           return (
             <g key={o.id} className={`sk-object${sel ? " sel" : isHover("object", o.id) ? " hov" : ""}`}>
               {sel && <circle cx={c.x} cy={c.y} r={r + Math.max(4, 7 * k)} className="sk-ring" />}
@@ -1163,14 +1162,15 @@ function ShapeView({ shape, v, selected, hovered, area = true }: { shape: Shape;
   const isArea = area && (isClosedShape(shape) || shape.kind === "circle");
   const cls = `sk-shape${selected ? " sel" : hovered ? " hov" : ""}${isArea ? " closed" : ""}`;
   const dash = isArea ? AREA_DASH_ATTR : undefined;
+  const areaSw = isArea ? { strokeWidth: AREA_STROKE } : undefined;
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const sc = toScreen(c, v);
-    return <circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} className={cls} strokeDasharray={dash} />;
+    return <circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} className={cls} strokeDasharray={dash} style={areaSw} />;
   }
   const pts = shapeVertices(shape).map((p) => toScreen(p, v));
   const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ") + (isClosedShape(shape) ? " Z" : "");
-  return <path d={d} className={cls} strokeDasharray={dash} />;
+  return <path d={d} className={cls} strokeDasharray={dash} style={areaSw} />;
 }
 
 /** A selected (or resizing) door's or window's width, along its opening, like an edge's length. */
