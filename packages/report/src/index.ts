@@ -8,3 +8,5 @@ export * from "./dxf";
 export * from "./export";
 export * from "./vsdx";
 export * from "./formats";
+export * from "./richText";
+export * from "./proposalDoc";

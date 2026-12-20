@@ -1,4 +1,4 @@
-import { ApiError, type ItemKind, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
+import { ApiError, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
 import { formatMoney } from "@signal/core";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { api, newId } from "../api";
@@ -12,7 +12,8 @@ import { ContextMenu } from "../ui/ContextMenu";
 import { toast } from "../ui/Toast";
 import { EditableName } from "../ui/EditableName";
 import { shareProject } from "../ui/ShareDialog";
-import { generateProposal } from "../ui/ProposalDialog";
+import { newProposal } from "../proposal/newProposal";
+import { PAPER_SIZES, type PaperSize } from "@signal/core";
 import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon } from "../ui/Icon";
@@ -38,10 +39,15 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const [roomFilter, setRoomFilter] = useState<string | null>(null);
   const [sel, setSel] = useCardSelection<NonNullable<Sel>>();
   const [busy, setBusy] = useState(false);
+  const [proposals, setProposals] = useState<ProposalSummary[]>([]);
+  const [proposalMenu, setProposalMenu] = useState<{ at: { x: number; y: number }; p: ProposalSummary } | null>(null);
+  const [selProposal, setSelProposal] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setTree(await api.project(projectId));
+      const [t, props] = await Promise.all([api.project(projectId), api.proposals(projectId).catch(() => [] as ProposalSummary[])]);
+      setTree(t);
+      setProposals(props);
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError && e.status === 404 ? (e.message.includes("Recently Deleted") ? e.message : "This project doesn't exist.") : "Couldn't reach the server.");
@@ -321,9 +327,11 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           >
             <Icon name="coins" size="sm" /> {tree.resolvedPricing ? pricingText(tree.resolvedPricing) : "Currency and tax"}
           </button>
-          <button className="btn" onClick={() => generateProposal(tree.id)} title="A PDF of the project's sketches, flowmaps and bills of materials">
-            <Icon name="pdf" size="sm" /> Proposal
-          </button>
+          {canEdit && (
+            <button className="btn" onClick={() => void newProposal(tree.id)} title="A new proposal: a PDF document of the project's sketches, flowmaps and bills of materials, with your own pages">
+              <Icon name="proposal" size="sm" /> New Proposal
+            </button>
+          )}
           <button className="btn primary" onClick={() => shareProject({ projectId: tree.id })} title="Who has access to this project">
             <Icon name="share" size="sm" /> Share
           </button>
@@ -332,6 +340,31 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           </button>
         </div>
         {rooms.length === 0 && <div className="empty">No rooms yet. Add one with New Room or New Sketch, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
+        {!roomFilter && proposals.length > 0 && (
+          <section className="room" aria-label="Proposals">
+            <div className="room-head">
+              <strong className="room-name grow">Proposals</strong>
+            </div>
+            <div className="sheets">
+              {proposals.map((p) => (
+                <div key={p.id} className="project-card">
+                  <SelectCard
+                    selected={selProposal === p.id}
+                    onSelect={() => setSelProposal(p.id)}
+                    onOpen={() => navigate(`/proposals/${p.id}`)}
+                    onMenu={(e) => setProposalMenu({ at: { x: e.clientX, y: e.clientY }, p })}
+                    title={`${PAPER_SIZES[p.paper as PaperSize]?.label ?? p.paper} ${p.orientation} · ${p.blockCount} parts${p.createdByName ? ` · by ${p.createdByName}` : ""}`}
+                  >
+                    <div className="sheet proposal-sheet">
+                      <ProposalThumb name={p.name} project={tree.name} portrait={p.orientation === "portrait"} />
+                    </div>
+                    <CardFoot kind="proposal" name={p.name} sub={`${tree.name} · Edited ${ago(p.updatedAt)}`} />
+                  </SelectCard>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         {rooms.map((room) => (
           <section key={room.id} id={`room-${room.id}`} className="room">
             <div className="room-head" onContextMenu={(e) => (e.preventDefault(), canEdit && setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
@@ -384,6 +417,32 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         ))}
       </main>
 
+      {proposalMenu && (
+        <ContextMenu
+          at={proposalMenu.at}
+          label="Proposal"
+          onClose={() => setProposalMenu(null)}
+          items={[
+            { label: "Open", onSelect: () => navigate(`/proposals/${proposalMenu.p.id}`) },
+            {
+              label: "Duplicate",
+              disabled: !canEdit,
+              onSelect: () => void api.duplicateProposal(proposalMenu.p.id).then(() => load(), () => toast("Couldn't duplicate the proposal.")),
+            },
+            "separator",
+            {
+              label: "Delete proposal",
+              danger: true,
+              disabled: !canEdit,
+              onSelect: async () => {
+                const p = proposalMenu.p;
+                if (!(await confirmDialog({ title: `Delete ${p.name}?`, body: "The sketches, flowmaps and BOMs it shows stay in the project.", action: "Delete proposal", danger: true }))) return;
+                await api.deleteProposal(p.id).then(() => load(), () => toast("Couldn't delete the proposal."));
+              },
+            },
+          ]}
+        />
+      )}
       {pickRoom && (
         <Popover anchor={pickRoom} onClose={() => setPickRoom(null)} width="sm">
           <div className="popover-head">
@@ -526,3 +585,13 @@ function templateDetail(t: RoomTemplate): string {
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** A proposal card's picture: a small printed cover with its name. */
+function ProposalThumb({ name, project, portrait }: { name: string; project: string; portrait: boolean }) {
+  return (
+    <div className={`proposal-thumb${portrait ? " portrait" : ""}`} aria-hidden="true">
+      <span className="proposal-thumb-eyebrow ellipsis">{project}</span>
+      <span className="proposal-thumb-title">{name}</span>
+    </div>
+  );
+}

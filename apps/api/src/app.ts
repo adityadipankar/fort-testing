@@ -29,6 +29,9 @@ import {
   TaxRate,
   ProjectPricing,
   designImageKeys,
+  ProposalDoc,
+  defaultProposalDoc,
+  proposalImageKeys,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -121,6 +124,12 @@ import {
   saveLibraryItem,
   deleteLibraryItem,
   listRoomTemplates,
+  listProposals,
+  getProposal,
+  createProposal,
+  updateProposal,
+  deleteProposal,
+  projectOfProposal,
   saveRoomAsTemplate,
   createRoomFromTemplate,
   renameRoomTemplate,
@@ -873,12 +882,15 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const ownProject = guard("Project", async (id) => id);
   const ownRoom = guard("Room", (id) => projectOfRoom(db, id));
   const ownOption = guard("Option", (id) => projectOfOption(db, id));
+  const ownProposal = guard("Proposal", (id) => projectOfProposal(db, id));
   app.use("/projects/:id/*", ownProject);
   app.use("/projects/:id", ownProject);
   app.use("/rooms/:id/*", ownRoom);
   app.use("/rooms/:id", ownRoom);
   app.use("/options/:id/*", ownOption);
   app.use("/options/:id", ownOption);
+  app.use("/proposals/:id/*", ownProposal);
+  app.use("/proposals/:id", ownProposal);
   /** The projects this person can open, in any team. */
   const allowedIds = async (c: Context<Env>, edit = false) =>
     new Set([...(await accessibleProjects(db, viewer(c))).values()].filter((a) => !edit || a.role === "edit").map((a) => a.projectId));
@@ -1191,6 +1203,88 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.delete("/library/:id", async (c) => {
     await deleteLibraryItem(db, c.var.session.team.id, c.req.param("id"));
     return c.json({ ok: true });
+  });
+
+  // Proposals: project-level documents (core ProposalDoc) drawn as a PDF in the
+  // browser. Images (cover, text pages) live in the media store under
+  // proposals/<project>/; the proposal carries their keys and gets signed links.
+  const proposalPrefix = (projectId: string) => `proposals/${projectId}/`;
+  /**
+   * Keep only images that belong to this project's proposals, or that the
+   * proposal already had (a copied project's proposals keep the pictures of
+   * the project they were copied from).
+   */
+  const cleanProposalDoc = (projectId: string, doc: ProposalDoc, held: ProposalDoc | null = null): ProposalDoc => {
+    const had = new Set(held ? proposalImageKeys(held) : []);
+    const ok = (k: unknown) => typeof k === "string" && !k.includes("..") && (k.startsWith(proposalPrefix(projectId)) || had.has(k));
+    const strip = (n: import("@signal/core").RichNode): import("@signal/core").RichNode | null =>
+      n.type === "image" && !ok(n.attrs?.key) ? null : { ...n, content: n.content?.map(strip).filter((x): x is import("@signal/core").RichNode => !!x) };
+    return {
+      ...doc,
+      cover: { ...doc.cover, imageKey: ok(doc.cover.imageKey) ? doc.cover.imageKey : null },
+      blocks: doc.blocks.map((b) => (b.kind === "text" ? { ...b, body: strip(b.body) ?? { type: "doc", content: [] } } : b)),
+    };
+  };
+  const proposalOut = async (c: Context<Env>, p: Awaited<ReturnType<typeof getProposal>>) => {
+    const images: Record<string, string> = {};
+    if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
+    return { ...p, images, access: accessOf(c) };
+  };
+  const ProposalInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: ProposalDoc.optional() });
+  app.get("/projects/:id/proposals", async (c) => c.json(await listProposals(db, c.req.param("id"))));
+  app.post("/projects/:id/proposals", async (c) => {
+    const projectId = c.req.param("id");
+    const input = await body(c, ProposalInput);
+    let doc = input.doc;
+    if (!doc) {
+      const tree = await getProjectTree(db, projectId, productLookup(await listProducts(db)));
+      doc = defaultProposalDoc(
+        {
+          rooms: tree.rooms.map((r) => ({
+            id: r.id,
+            hasSketch: r.areaCount > 0 || r.objectCount > 0,
+            flowmaps: r.options.map((o) => ({ id: o.id, approved: o.status === "approved", updatedAt: new Date(o.updatedAt).toISOString() })),
+          })),
+        },
+        newId,
+      );
+    }
+    const existing = await listProposals(db, projectId);
+    const name = input.name ?? (existing.length ? `Proposal ${existing.length + 1}` : "Proposal");
+    const p = await createProposal(db, { id: newId("pr"), projectId, name, doc: cleanProposalDoc(projectId, doc), userId: c.var.session.user.id });
+    return c.json(await proposalOut(c, p), 201);
+  });
+  app.get("/proposals/:id", async (c) => c.json(await proposalOut(c, await getProposal(db, c.req.param("id")))));
+  app.patch("/proposals/:id", async (c) => {
+    const input = await body(c, ProposalInput);
+    const projectId = c.var.access.projectId;
+    const held = input.doc ? (await getProposal(db, c.req.param("id"))).doc : null;
+    const p = await updateProposal(db, c.req.param("id"), { name: input.name, doc: input.doc && cleanProposalDoc(projectId, input.doc, held) });
+    return c.json(await proposalOut(c, p));
+  });
+  app.post("/proposals/:id/duplicate", async (c) => {
+    const src = await getProposal(db, c.req.param("id"));
+    const p = await createProposal(db, { id: newId("pr"), projectId: src.projectId, name: `${src.name} copy`, doc: src.doc, userId: c.var.session.user.id });
+    return c.json(await proposalOut(c, p), 201);
+  });
+  app.delete("/proposals/:id", async (c) => {
+    // Images stay in storage: a copy of the proposal may still use them.
+    await deleteProposal(db, c.var.access.projectId, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.post("/proposals/:id/images/upload", async (c) => {
+    if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
+    const key = `${proposalPrefix(c.var.access.projectId)}${randomUUID()}.${IMAGE_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_CANVAS_IMAGE_BYTES, ...(await media.uploadForm(key, contentType, MAX_CANVAS_IMAGE_BYTES)) });
+  });
+  app.get("/proposals/:id/image", async (c) => {
+    const key = c.req.query("key") ?? "";
+    const held = proposalImageKeys((await getProposal(db, c.req.param("id"))).doc);
+    if (key.includes("..") || !(key.startsWith(proposalPrefix(c.var.access.projectId)) || held.includes(key))) throw new NotFoundError("No such picture");
+    if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+    if (!(await media.exists(key))) throw new NotFoundError("No such picture");
+    return c.json({ url: await media.readUrl(key) });
   });
 
   // Room templates: a room's sketch and flowmaps saved by the team, to start

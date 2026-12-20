@@ -284,6 +284,26 @@ export interface RoomTemplate {
   updatedAt: string;
 }
 
+/** A saved proposal as the gallery lists it. */
+export interface ProposalSummary {
+  id: string;
+  projectId: string;
+  name: string;
+  paper: string;
+  orientation: string;
+  blockCount: number;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A proposal to edit: its document, signed links for its images, and the viewer's access. */
+export interface Proposal extends ProposalSummary {
+  doc: import("@signal/core").ProposalDoc;
+  images: Record<string, string>;
+  access?: { role: ProjectRole; canShare: boolean };
+}
+
 export type TeamRole = "owner" | "admin" | "member";
 
 export interface Session {
