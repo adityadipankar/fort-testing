@@ -1568,3 +1568,19 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .area-peek-head svg { color: var(--icon-default); }
 .area-peek .site-drawing svg { display: block; width: 100%; height: auto; }
 /* The Area | Object switch in the sketch's right panel: the same space below it as below the section title. */
+
+/* Pictures dropped on the sketch or the flowmap (ui/canvasImages.tsx): under areas and devices. */
+.canvas-images { pointer-events: none; }
+.canvas-images.interactive .canvas-image-hit, .canvas-image-handle { pointer-events: all; }
+.canvas-image-frame { pointer-events: none; }
+.canvas-image-sheet { fill: var(--bg-surface-subtle); stroke: var(--border-default); stroke-width: var(--size-map-stroke); }
+.canvas-image-hit { fill: transparent; cursor: var(--cursor-arrow); }
+.canvas-image:hover .canvas-image-sheet { stroke: var(--border-focus); }
+.canvas-image-frame { fill: none; stroke: var(--border-focus); stroke-width: calc(1.5 * var(--size-map-stroke)); }
+.canvas-image-handle { fill: var(--bg-surface-raised); stroke: var(--border-focus); stroke-width: var(--size-map-stroke); }
+.canvas-image-handle.nwse { cursor: nwse-resize; }
+.canvas-image-handle.nesw { cursor: nesw-resize; }
+.map-images { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.drop-choice { position: absolute; z-index: var(--layer-float); display: flex; flex-direction: column; gap: var(--gap-xs); padding: var(--inset-sm); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); }
+.drop-choice-title { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
+.drop-choice-actions { display: flex; gap: var(--gap-xs); }

@@ -49,7 +49,11 @@ import {
   type ArrangeOp,
   pinCable,
   tidyCables,
+  canvasImages,
+  dropBox,
+  setCanvasImages,
 } from "@signal/core";
+import { DROP_MAX_PX, DROP_STEP_PX, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
 import { getMapView, setMapView, useMapView } from "../editor/mapView";
 import { CABLE_MODES, nextCableMode } from "../editor/cableView";
 import { sketchUnit, UnitProvider } from "../survey/unit";
@@ -195,6 +199,30 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   }, []);
   const controls = useRef<CanvasControls | null>(null);
   const { design, apply, lookup, catalog, readOnly, flash } = ed;
+
+  // Pictures dropped or pasted on the map.
+  const [imageSel, setImageSel] = useState<string | null>(null);
+  const designRef = useRef(design);
+  designRef.current = design;
+  const mapImages = design?.mapImages ?? [];
+  const imageLinks = useImageUrls("options", optionId, mapImages.map((i) => i.key));
+  const dropImages = async (files: File[], at: Point, mapPerScreenPx: number) => {
+    if (!files.length) return flash("Drop a PNG, JPG or WebP picture.");
+    for (const [i, file] of files.entries()) {
+      try {
+        const up = await uploadCanvasImage("options", optionId, file);
+        const d = designRef.current;
+        if (!d) return;
+        const step = i * DROP_STEP_PX * mapPerScreenPx;
+        const image = { id: newId("im"), ...up, ...dropBox({ x: at.x + step, y: at.y + step }, { w: up.widthPx, h: up.heightPx }, mapPerScreenPx, DROP_MAX_PX) };
+        apply(setCanvasImages(d, "map", [...canvasImages(d, "map"), image]));
+        setSelection(null);
+        setImageSel(image.id);
+      } catch (e) {
+        flash(e instanceof Error ? e.message : "Couldn't add that picture.");
+      }
+    }
+  };
 
   // A selection can point at something an undo just removed; treat it as none.
   const liveSelection: Selection =
@@ -837,6 +865,21 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               </div>
             )}
             <Canvas
+              images={(origin, zoom, controls) => (
+                <ImageLayer
+                  controlsIn={controls}
+                  images={mapImages}
+                  frame={{ tx: origin.x, ty: origin.y, scale: 1 }}
+                  zoom={zoom}
+                  urls={imageLinks.urls}
+                  interactive={!readOnly && tool === "select" && !spacePan}
+                  selectedId={imageSel}
+                  onSelect={(id) => (setImageSel(id), id && setSelection(null))}
+                  onChange={(images) => apply(setCanvasImages(design, "map", images))}
+                  onUrlError={imageLinks.refresh}
+                />
+              )}
+              onDropImages={readOnly ? undefined : (files, at, per) => void dropImages(files, at, per)}
               areaSketch={areaSketch}
               peers={ed.peers}
               onPointer={sharePointer}

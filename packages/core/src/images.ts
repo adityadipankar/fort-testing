@@ -34,7 +34,7 @@ export function dropBox(at: Point, px: { w: number; h: number }, unitsPerScreenP
 /**
  * A box resized by dragging one corner by `d` (canvas units); the opposite
  * corner stays put. Unless `free`, the box keeps its proportions, following
- * whichever side the drag stretched more. No side goes below `min`.
+ * whichever side the drag changed more. No side goes below `min`.
  */
 export function resizeBox(b: ImageBox, corner: ImageCorner, d: Point, free: boolean, min: number): ImageBox {
   const west = corner === "nw" || corner === "sw";
@@ -42,7 +42,9 @@ export function resizeBox(b: ImageBox, corner: ImageCorner, d: Point, free: bool
   let w = Math.max(min, b.w + (west ? -d.x : d.x));
   let h = Math.max(min, b.h + (north ? -d.y : d.y));
   if (!free) {
-    const s = Math.max(w / b.w, h / b.h, min / Math.min(b.w, b.h));
+    const sw = w / b.w;
+    const sh = h / b.h;
+    const s = Math.max(Math.abs(sw - 1) >= Math.abs(sh - 1) ? sw : sh, min / Math.min(b.w, b.h));
     w = b.w * s;
     h = b.h * s;
   }

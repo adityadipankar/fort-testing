@@ -38,6 +38,7 @@ describe("canvas images", () => {
     expect(resizeBox(b, "se", { x: 100, y: 0 }, false, 10)).toEqual({ x: 0, y: 0, w: 500, h: 250 });
     expect(resizeBox(b, "nw", { x: -100, y: 0 }, false, 10)).toEqual({ x: -100, y: -50, w: 500, h: 250 });
     expect(resizeBox(b, "ne", { x: 50, y: 30 }, true, 10)).toEqual({ x: 0, y: 30, w: 450, h: 170 });
+    expect(resizeBox(b, "nw", { x: 120, y: 20 }, false, 10)).toEqual({ x: 120, y: 60, w: 280, h: 140 });
     const tiny = resizeBox(b, "se", { x: -1000, y: -1000 }, false, 10);
     expect(tiny.h).toBe(10);
     expect(tiny.w).toBe(20);
