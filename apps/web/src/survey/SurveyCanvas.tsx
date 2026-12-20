@@ -36,6 +36,7 @@ import {
   type Viewport,
   zoomAt,
 } from "@signal/core";
+import { space } from "@signal/tokens";
 import { parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
@@ -558,12 +559,6 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       }}
     >
       <svg width="100%" height="100%">
-        <defs>
-          <pattern id="sk-hatch" width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1={0} y1={0} x2={0} y2={7} className="sk-hatch" />
-          </pattern>
-        </defs>
-
         {bg && bgBox && (() => {
           const tl = toScreen({ x: bgBox.minX, y: bgBox.minY }, vp);
           const w = (bgBox.maxX - bgBox.minX) * vp.scale;
@@ -783,17 +778,22 @@ function Chip({ at, text, live }: { at: Point; text: string; live?: boolean }) {
   );
 }
 
-/** A drawn outline. Areas are hatched; a plain object (a table, a pillar) is just its outline. */
+/** The dashes of an area's outline: the same as the flowmap's area cards (see Canvas AreaOutline). */
+const AREA_DASH = `${space[2]} ${space[1] + 1}`;
+
+/** A drawn outline. Areas look like the flowmap's areas (dashed outline, faint fill); a plain object (a table, a pillar) is just its outline. */
 function ShapeView({ shape, v, selected, hovered, area = true }: { shape: Shape; v: Viewport; selected: boolean; hovered?: boolean; area?: boolean }) {
-  const cls = `sk-shape${selected ? " sel" : hovered ? " hov" : ""}${area && (isClosedShape(shape) || shape.kind === "circle") ? " closed" : ""}`;
+  const isArea = area && (isClosedShape(shape) || shape.kind === "circle");
+  const cls = `sk-shape${selected ? " sel" : hovered ? " hov" : ""}${isArea ? " closed" : ""}`;
+  const dash = isArea ? AREA_DASH : undefined;
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const sc = toScreen(c, v);
-    return <circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} className={cls} />;
+    return <circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} className={cls} strokeDasharray={dash} />;
   }
   const pts = shapeVertices(shape).map((p) => toScreen(p, v));
   const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ") + (isClosedShape(shape) ? " Z" : "");
-  return <path d={d} className={cls} />;
+  return <path d={d} className={cls} strokeDasharray={dash} />;
 }
 
 function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {

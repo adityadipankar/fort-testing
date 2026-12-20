@@ -1105,9 +1105,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sketch-canvas.tool-draw.draw-polygon:not(.panning) { cursor: var(--cursor-pen); }
 .sketch-canvas svg { display: block; }
 .sketch-canvas text { font-family: var(--font-sans); }
-.sk-hatch { stroke: var(--line-subtle); stroke-width: 1; }
 .sk-shape { fill: none; stroke: var(--text-primary); stroke-width: 1; }
-.sk-shape.closed { fill: url(#sk-hatch); }
+/* An area: the flowmap area's dashed outline and faint fill (10% of the outline colour), in light and dark. */
+.sk-shape.closed { fill: var(--border-strong); fill-opacity: var(--opacity-faint); stroke: var(--border-strong); }
 .sk-shape.sel { stroke-width: 2; }
 .sk-area-tag.faded { opacity: var(--opacity-disabled); }
 .sk-tag-bg { fill: var(--bg-inverse); }
@@ -1130,6 +1130,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-ring { fill: none; stroke: var(--border-selected); stroke-width: 1.5; }
 /* Hover, as in Figma: the item under the pointer is outlined in the focus blue (not the selected one). */
 .sk-shape.hov { stroke: var(--border-focus); stroke-width: 1.5; }
+.sk-shape.closed.sel, .sk-shape.closed.hov { stroke: var(--border-focus); stroke-width: 1; }
 .sk-object.hov .body, .sk-object.hov .tick { stroke: var(--border-focus); }
 .sk-fixture.hov .door, .sk-fixture.hov .window { stroke: var(--border-focus); stroke-width: 2; }
 .sk-info.hov circle { stroke: var(--border-focus); stroke-width: 2; }
