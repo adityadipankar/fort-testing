@@ -40,7 +40,7 @@ never write the number in a component.
 | Elevation | control · 1 · 2 · hero (light and dark), map card · chip · inset · card-sel | `elevation`, `mapShadow`, `--elevation-*`, `--shadow-map-*` |
 | Rings | focus 4 · halo 4 (box-shadow width; the colour is a token) | `ring`, `--ring-*` |
 | Motion | instant 50 · fast 75 · normal 150 · slow 300 · spin 700ms · linger 4s; easing standard · out · in; shift menu 3 · dialog 5 | `motion`, `easing`, `shift` |
-| Opacity | faint 0.1 (area fills) · disabled 0.4 · muted 0.6 · soft 0.8 (and 0/1) | `opacity`, `--opacity-*` |
+| Opacity | wash 0.05 (coverage edge) · faint 0.1 (area fills) · tint 0.25 (coverage centre) · disabled 0.4 · muted 0.6 · soft 0.8 (and 0/1) | `opacity`, `--opacity-*` |
 | Layers | raised 1 · above 2 · lifted 5 · dragging 6 · follow 20 · cursor 30 · popover-scrim 40 · popover 41 · modal 50 · toast 60 · float 70 · ghost 80 | `layer`, `--layer-*` |
 | Breakpoints | phone 599 · narrow 640 · tablet 720 · laptop 960 (max-width) | `breakpoint` (media queries write the number) |
 | Overlays, backdrop | scrim, hover, sheet; glass blur | `overlay`, `backdrop` |
