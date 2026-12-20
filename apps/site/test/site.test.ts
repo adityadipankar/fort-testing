@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderPages } from "../build";
-import { MAC_DOWNLOAD_PATH, PAGES } from "../src/pages";
+import { MAC_DOWNLOAD_PATH, MAC_DOWNLOAD_START, PAGES } from "../src/pages";
 
 const dir = mkdtempSync(join(tmpdir(), "rigg-site-"));
 renderPages(dir, { base: "", appUrl: "https://app.rigg.design", origin: "https://rigg.design", indexable: true });
@@ -30,7 +30,7 @@ describe("website", () => {
         // Paddle, our reseller: the legal pages link to its buyer terms and order help.
         if (/^https:\/\/(www\.paddle\.com|paddle\.net)(\/|$)/.test(href!)) continue;
         // The legal text is shared with the web app, so it links to the site by full address.
-        const path = href!.replace(/^https:\/\/rigg\.design(?=\/)/, "").replace(/#.*$/, "") || p.path;
+        const path = href!.replace(/^https:\/\/rigg\.design(?=\/)/, "").replace(/[?#].*$/, "") || p.path;
         expect(paths.has(path), `${p.path} links to ${href}`).toBe(true);
       }
     }
@@ -39,6 +39,8 @@ describe("website", () => {
   it("offers the Mac app on the download page", () => {
     expect(html("download")).toContain(`href="https://rigg.design${MAC_DOWNLOAD_PATH}"`);
     expect(html("index")).toContain('href="/download"');
+    expect(html("index")).toContain(`href="${MAC_DOWNLOAD_START}"`);
+    expect(html("download")).toContain('id="next-steps"');
   });
 
   it("keeps the pages Google and Google Play link to", () => {

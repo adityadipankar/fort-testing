@@ -26,3 +26,18 @@ mac:
 dmg:
   title: RiggStudio
   artifactName: RiggStudio-${version}-mac.${ext}
+  # The installer window: the app on the left, an Applications shortcut on the
+  # right, and an arrow between them (build/background.png and @2x, rendered
+  # from build/dmg-background.svg by scripts/dmg-background.mjs).
+  background: build/background.png
+  iconSize: 96
+  window:
+    width: 540
+    height: 380
+  contents:
+    - x: 140
+      y: 180
+    - x: 400
+      y: 180
+      type: link
+      path: /Applications

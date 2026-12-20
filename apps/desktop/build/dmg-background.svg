@@ -1,0 +1,16 @@
+<!-- The installer window's background (540 x 380 pt). Colours from packages/tokens:
+     neutral.50 page, neutral.250 dots, neutral.900 / neutral.600 text, primary.800 arrow.
+     Re-render the PNGs with: node scripts/dmg-background.mjs (needs Playwright). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="380" viewBox="0 0 540 380">
+  <defs>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1" fill="#d1d9d6"/>
+    </pattern>
+  </defs>
+  <rect width="540" height="380" fill="#f9fbfa"/>
+  <rect width="540" height="380" fill="url(#dots)"/>
+  <text x="270" y="72" text-anchor="middle" font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="600" fill="#212c28">Drag RiggStudio into Applications</text>
+  <path d="M 206 180 C 240 150, 300 150, 334 180" fill="none" stroke="#0a7f58" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 9"/>
+  <path d="M 328 165 L 335 181 L 318 178" fill="none" stroke="#0a7f58" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="270" y="338" text-anchor="middle" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#5d6f69">Then open RiggStudio from Applications or Launchpad.</text>
+</svg>

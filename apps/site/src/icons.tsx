@@ -1,5 +1,6 @@
 import {
   ArrowRightIcon,
+  ArrowUpRightIcon,
   CameraIcon,
   ChatCircleIcon,
   CheckIcon,
@@ -57,4 +58,5 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 }
 
 export const Arrow = () => <ArrowRightIcon size={16} weight="bold" aria-hidden="true" />;
+export const ArrowUpRight = () => <ArrowUpRightIcon size={32} weight="bold" aria-hidden="true" />;
 export const Tick = () => <CheckIcon size={16} weight="bold" aria-hidden="true" />;

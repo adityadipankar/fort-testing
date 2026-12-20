@@ -2,7 +2,7 @@ import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
 import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, SITE_UPDATED, STEPS } from "./content";
-import { Arrow, Icon, Tick } from "./icons";
+import { Arrow, ArrowUpRight, Icon, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
@@ -37,7 +37,7 @@ export type Page = {
   description: string;
   render: (c: SiteConfig) => ReactNode;
   /** A bundled script to inline at the end of the page (see build.tsx). */
-  script?: "tools";
+  script?: "tools" | "download";
   /** Structured data for this page (the site-wide Organization and WebSite are added to every page). */
   jsonLd?: (c: SiteConfig) => object[];
   /** When the page's content last changed (YYYY-MM-DD), for sitemap.xml. Defaults to SITE_UPDATED. */
@@ -282,6 +282,9 @@ function Home(c: SiteConfig) {
           <div className="ctas">
             <a className="btn btn-primary" href={app(c, "/?signup")}>
               Get started free <Arrow />
+            </a>
+            <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
+              Download for Mac
             </a>
             <a className="btn btn-quiet" href={href(c, "/features")}>
               See all features
@@ -611,6 +614,8 @@ function Contact(c: SiteConfig) {
 
 /** Where the Mac app downloads from: rigg.design/download/mac redirects to the newest release (scripts/vercel-build.mjs). */
 export const MAC_DOWNLOAD_PATH = "/download/mac";
+/** The download page that starts the download itself and shows what to do next (src/download-client.ts). */
+export const MAC_DOWNLOAD_START = "/download?start";
 /**
  * False while the Mac app isn't notarized by Apple: macOS then blocks the
  * first open, so the page shows how to allow it. Set true once releases are
@@ -619,9 +624,10 @@ export const MAC_DOWNLOAD_PATH = "/download/mac";
 const MAC_APP_NOTARIZED = true;
 
 function Download(c: SiteConfig) {
+  const file = `${c.origin}${MAC_DOWNLOAD_PATH}`;
   return (
     <>
-      <section className="page-hero wrap">
+      <section className="page-hero wrap download-start">
         <p className="eyebrow">Download</p>
         <h1>RiggStudio for Mac</h1>
         <p className="lede">
@@ -629,7 +635,7 @@ function Download(c: SiteConfig) {
           browser, so it is always up to date.
         </p>
         <div className="ctas">
-          <a className="btn btn-primary" href={`${c.origin}${MAC_DOWNLOAD_PATH}`}>
+          <a className="btn btn-primary" href={file} data-mac-download>
             Download for Mac <Arrow />
           </a>
           <a className="btn btn-quiet" href={app(c, "/")}>
@@ -638,7 +644,40 @@ function Download(c: SiteConfig) {
         </div>
         <p className="download-note">For macOS 12 Monterey or later, on Apple silicon and Intel Macs.</p>
       </section>
-      <section className="section wrap prose">
+      {/* Shown by src/download-client.ts once the download starts. */}
+      <section className="page-hero wrap download-next" id="next-steps" hidden>
+        <p className="eyebrow">Downloading</p>
+        <h2 className="page-title">Almost there</h2>
+        <p className="lede">RiggStudio is on its way to your Downloads. Three steps and you're in.</p>
+        <ol className="steps install-steps">
+          <li className="step">
+            <span className="step-n">1</span>
+            <h3>Open the download</h3>
+            <p>Click the downloads button at the top right of your browser, then click RiggStudio.</p>
+          </li>
+          <li className="step">
+            <span className="step-n">2</span>
+            <h3>Drag it into Applications</h3>
+            <p>In the window that opens, drag the RiggStudio icon onto the Applications folder.</p>
+          </li>
+          <li className="step">
+            <span className="step-n">3</span>
+            <h3>Open RiggStudio</h3>
+            <p>Find it in Applications or Launchpad, open it and log in to your team.</p>
+          </li>
+        </ol>
+        <p className="download-note">
+          Download didn't start?{" "}
+          <a href={file} data-mac-download>
+            Try again
+          </a>
+        </p>
+      </section>
+      <div className="download-pointer" aria-hidden="true" hidden>
+        <ArrowUpRight />
+        <span className="download-pointer-label">Your download is here</span>
+      </div>
+      <section className="section wrap prose download-more">
         <h2>Install</h2>
         <ol>
           <li>Open the downloaded RiggStudio file.</li>
@@ -721,6 +760,7 @@ export const PAGES: Page[] = [
     crumb: "Download",
     description: "RiggStudio for Mac: the AV design app in its own window, for Apple silicon and Intel Macs on macOS 12 or later.",
     render: Download,
+    script: "download",
   },
   ...SOLUTION_PAGES,
   ...TOOL_PAGES,
