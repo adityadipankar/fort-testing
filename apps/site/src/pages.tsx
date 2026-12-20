@@ -306,7 +306,7 @@ export function StoreBadges() {
           <>
             {a.store === "App Store" ? <Apple /> : <GooglePlay />}
             <span>
-              <small>{a.live ? `Rigg Survey on ${a.store === "App Store" ? "the" : ""}` : "Coming soon to"}</small>
+              <small>{a.live ? (a.store === "App Store" ? "Download on the" : "Get it on") : "Coming soon to"}</small>
               {a.store}
             </span>
           </>

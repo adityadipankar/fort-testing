@@ -160,13 +160,13 @@ export const FAQ = [
 ] as const;
 
 /**
- * Rigg Survey in the phone stores. Both were sent for review on 2026-12-20:
- * set `live` once a listing is public (and the App Store link once Apple gives
- * the app its id); until then the site shows the badge as "Coming soon".
+ * Rigg Survey in the phone stores. Google Play is live (checked 2026-12-20);
+ * the App Store is in review: set its link and `live` once Apple publishes it.
+ * Until then the site shows that badge as "Coming soon".
  */
 export const MOBILE_APPS = [
   { store: "App Store", platform: "iPhone", url: "", live: false },
-  { store: "Google Play", platform: "Android", url: "https://play.google.com/store/apps/details?id=design.rigg.survey", live: false },
+  { store: "Google Play", platform: "Android", url: "https://play.google.com/store/apps/details?id=design.rigg.survey", live: true },
 ] as const;
 
 /**
