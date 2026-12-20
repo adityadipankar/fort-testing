@@ -76,7 +76,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { icon: "camera", title: "Photos, audio and video", text: "Attach site photos, voice notes and clips to any object, so engineering sees what you saw." },
       { icon: "wifiSlash", title: "Works offline", text: "Basements and new builds rarely have signal. Everything saves on the phone and syncs when you're back online." },
       { icon: "filePdf", title: "Survey report PDF", text: "Turn a survey into a clean PDF report with the room plan, the object list and your photos." },
-      { icon: "stack", title: "Survey versions", text: "Each submitted survey becomes a version, and every flowmap remembers which version it was drawn from." },
+      { icon: "stack", title: "Survey versions", text: "Each time a flowmap is made from a survey, that sketch is kept as a version, and the flowmap remembers which one it was drawn from." },
     ],
   },
   {

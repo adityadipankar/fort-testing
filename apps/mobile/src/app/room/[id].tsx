@@ -194,7 +194,6 @@ export default function RoomScreen() {
     );
   }
 
-  const submitted = (local.pendingStatus ?? local.meta.surveyStatus) === "submitted";
 
   const onShapeDrawn = (shape: Shape) => {
     if (shape.kind === "line") {
@@ -499,31 +498,8 @@ export default function RoomScreen() {
       <MenuSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
-        status={[syncStatus, ...(submitted ? [{ label: "Submitted for review", tone: colors.brand }] : [])]}
+        status={[syncStatus]}
         items={[
-          ...(submitted
-            ? []
-            : [
-                {
-                  label: "Submit survey for review",
-                  icon: "send" as const,
-                  kind: "primary" as const,
-                  onPress: () => {
-                    setSheet(null);
-                    Alert.alert("Submit survey?", "Engineering will review it and start the signal flow map. You can still make changes afterwards.", [
-                      { text: "Cancel", style: "cancel" },
-                      {
-                        text: "Submit",
-                        onPress: () => {
-                          store.submitSurvey(id);
-                          void store.sync();
-                          showToast("Survey submitted");
-                        },
-                      },
-                    ]);
-                  },
-                },
-              ]),
           {
             label: "Share survey PDF",
             icon: "pdf" as const,

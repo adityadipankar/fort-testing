@@ -15,7 +15,8 @@ const ENDPOINTS: [string, string][] = [
 ];
 
 const EVENTS: [string, string][] = [
-  ["sketch.submitted", "A surveyor submitted a room's sketch (a new sketch version)."],
+  ["sketch.version_created", "A new version of a room's sketch was kept: a flowmap was made from it, or a flowmap was marked reviewed against it."],
+  ["sketch.submitted", "Deprecated name for sketch.version_created, still sent to endpoints that ask for it."],
   ["sketch.changed", "A sketch was saved. Saves within 30 seconds send one event."],
   ["flowmap.submitted", "A flowmap moved to BOM review."],
   ["flowmap.approved", "A flowmap was approved, by the team or by the client through an approval link."],
@@ -88,7 +89,7 @@ export function DevelopersContent() {
     <>
       <p>
         Connect RiggStudio to your ERP, CRM, accounting or project tools. The API reads your team&apos;s projects, sketches, flowmaps and bills of
-        materials. Webhooks tell your systems the moment a sketch is submitted or a flowmap is approved.
+        materials. Webhooks tell your systems the moment a new sketch version is kept or a flowmap is approved.
       </p>
 
       <h2>API keys</h2>

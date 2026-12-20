@@ -664,7 +664,7 @@ export const PAGES: Page[] = [
     file: "developers",
     title: "API and webhooks | RiggStudio",
     crumb: "API and webhooks",
-    description: "Read RiggStudio projects, sketches, flowmaps and BOMs with a team API key, and get signed webhooks when sketches are submitted and flowmaps approved.",
+    description: "Read RiggStudio projects, sketches, flowmaps and BOMs with a team API key, and get signed webhooks when sketch versions are kept and flowmaps approved.",
     render: () => (
       <section className="section wrap prose legal-doc">
         <h1>API and webhooks</h1>

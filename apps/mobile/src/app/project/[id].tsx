@@ -97,7 +97,6 @@ export default function ProjectScreen() {
           const r = item.room;
           const local = rooms[r.id];
           const survey = local?.survey;
-          const submitted = (local?.pendingStatus ?? r.surveyStatus) === "submitted";
           const isStarred = (kind: "survey" | "option", fid: string) => starred.some((f) => f.kind === kind && f.id === fid);
           const sketchStarred = isStarred("survey", r.id);
           const sketchPlan = survey && (survey.areas.length || survey.objects.length) ? sketchSvg(survey, SKETCH_THUMB) : "";
@@ -113,7 +112,7 @@ export default function ProjectScreen() {
                 <FileCard
                   kind="sketch"
                   name={r.sketchName || "Sketch"}
-                  sub={[submitted ? "Submitted" : "Edited", ago(local?.meta.updatedAt ?? r.updatedAt)].join(" · ")}
+                  sub={["Edited", ago(local?.meta.updatedAt ?? r.updatedAt)].join(" · ")}
                   plan={sketchPlan}
                   empty="No sketch yet"
                   width={cardW}
