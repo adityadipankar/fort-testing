@@ -348,7 +348,7 @@ const cursorArrowhead = (fill: string, outline: string) =>
 export const cursor = { arrow: "default", select: cursorArrowhead(palette.neutral[950], palette.neutral[0]) } as const;
 
 /** Opacity steps (code only): disabled controls, dimmed items, quiet artwork. */
-export const opacity = { wash: 0.05, faint: 0.1, tint: 0.25, disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
+export const opacity = { wash: 0.05, faint: 0.1, tint: 0.32, disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
 
 /**
  * Stacking order (code only). Inside a component, raised/above/lifted order
