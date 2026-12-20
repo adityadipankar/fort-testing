@@ -12,9 +12,12 @@ import { BrandMark } from "./Brand";
 import { Icon } from "./Icon";
 
 /** The logo tile beside the wordmark, and the wordmark sized to half the tile's height. */
-const LOGO = size["m-cta"];
+const LOGO = size["m-logo"];
+/** The corner of the logo tile: radius.lg at button size, kept in proportion. */
+const LOGO_CORNER = (radius.lg * LOGO) / size["m-cta"];
+
 const [, , WORD_VW, WORD_VH] = SURVEY_WORDMARK.viewBox.split(" ").map(Number) as [number, number, number, number];
-const WORD_H = LOGO * 0.5;
+const WORD_H = size["m-cta"] * 0.5;
 const WORD_W = (WORD_H * WORD_VW) / WORD_VH;
 import { useTheme } from "../lib/ThemeContext";
 import { SURVEY_WORDMARK, wordmarkCapOffset } from "./wordmark";
@@ -149,7 +152,7 @@ export function LoginScreen() {
         <View style={st.panel}>
           {/* Development builds only: hold the logo to point the app at another server. Release builds always use RiggStudio. */}
           <Pressable style={st.lockup} accessible accessibilityLabel="Rigg Survey" onLongPress={__DEV__ ? () => setShowServer((v) => !v) : undefined} delayLongPress={600}>
-            <BrandMark size={LOGO} corner={radius.lg} />
+            <BrandMark size={LOGO} corner={LOGO_CORNER} padding={space[4]} />
             <Svg width={WORD_W} height={WORD_H} viewBox={SURVEY_WORDMARK.viewBox} style={st.word}>
               {SURVEY_WORDMARK.paths.map((d) => (
                 <Path key={d} d={d} fill={colors.text} />
