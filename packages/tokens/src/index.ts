@@ -335,6 +335,18 @@ export type SizeToken = keyof typeof size;
  */
 export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960 } as const;
 
+/**
+ * Pointer cursors (code only). `select` is the canvas arrow: an arrowhead
+ * without a tail, dark fill with a light outline so it reads on light and
+ * dark canvases, hotspot at the tip. `arrow` is the normal system arrow that
+ * every other control uses; a canvas swaps it for `select` (see web styles).
+ */
+const cursorArrowhead = (fill: string, outline: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M3 3 L20 10 L12.5 12.5 L10 20 Z' fill='${fill}' stroke='${outline}' stroke-width='1.5' stroke-linejoin='round'/></svg>`,
+  )}") 3 3, default`;
+export const cursor = { arrow: "default", select: cursorArrowhead(palette.neutral[950], palette.neutral[0]) } as const;
+
 /** Opacity steps (code only): disabled controls, dimmed items, quiet artwork. */
 export const opacity = { faint: 0.1, disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
 
@@ -537,6 +549,7 @@ export function tokensCss(): string {
     ...Object.entries(motion).map(([k, v]) => [`motion-${k}`, v] as [string, string]),
     ...Object.entries(shift).map(([k, v]) => [`shift-${k}`, px(v)] as [string, string]),
     ...Object.entries(opacity).map(([k, v]) => [`opacity-${k}`, String(v)] as [string, string]),
+    ...Object.entries(cursor).map(([k, v]) => [`cursor-${k}`, v] as [string, string]),
     ...Object.entries(layer).map(([k, v]) => [`layer-${k}`, String(v)] as [string, string]),
     ...Object.entries(ring).map(([k, v]) => [`ring-${k}`, px(v)] as [string, string]),
     ...Object.entries(measure).map(([k, v]) => [`measure-${k}`, v] as [string, string]),
