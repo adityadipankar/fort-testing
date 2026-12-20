@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, MOBILE_APPS, SITE_NAME, SITE_UPDATED, STEPS } from "./content";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, GooglePlay, Icon, StatusIcons, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
@@ -79,6 +79,25 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
           <span>RiggStudio</span>
         </a>
         <nav className="site-nav" aria-label="Main">
+          {/* Products: opens on hover or focus, no script needed. */}
+          <div className="nav-products">
+            <a href={href(c, `/products/${PRODUCTS[0]!.slug}`)} aria-current={current.startsWith("/products/") ? "page" : undefined} aria-haspopup="true">
+              Products <span className="nav-caret" aria-hidden="true" />
+            </a>
+            <div className="nav-panel">
+              {PRODUCTS.map((p) => (
+                <a key={p.slug} href={href(c, `/products/${p.slug}`)} aria-current={current === `/products/${p.slug}` ? "page" : undefined}>
+                  <span className="feature-icon">
+                    <Icon name={p.icon} />
+                  </span>
+                  <span>
+                    <b>{p.name}</b>
+                    <small>{p.line}</small>
+                  </span>
+                </a>
+              ))}
+            </div>
+          </div>
           {NAV.map((n) => (
             <a key={n.path} href={href(c, n.path)} aria-current={current === n.path ? "page" : undefined}>
               {n.label}
@@ -99,6 +118,11 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
               <span />
             </summary>
             <nav aria-label="Main">
+              {PRODUCTS.map((p) => (
+                <a key={p.slug} href={href(c, `/products/${p.slug}`)}>
+                  {p.name}
+                </a>
+              ))}
               {NAV.map((n) => (
                 <a key={n.path} href={href(c, n.path)} aria-current={current === n.path ? "page" : undefined}>
                   {n.label}
@@ -128,7 +152,11 @@ function Footer({ c }: { c: SiteConfig }) {
         <div>
           <h2>Product</h2>
           <a href={href(c, "/features")}>Features</a>
-          <a href={href(c, "/features#survey")}>Rigg Survey</a>
+          {PRODUCTS.map((p) => (
+            <a key={p.slug} href={href(c, `/products/${p.slug}`)}>
+              {p.name}
+            </a>
+          ))}
           <a href={href(c, "/pricing")}>Pricing</a>
           <a href={href(c, "/download")}>Mac app</a>
           <a href={href(c, "/developers")}>API and webhooks</a>
@@ -334,36 +362,120 @@ function Screen({ name, alt, w, h, eager = false, phone = false }: { name: strin
   );
 }
 
+/** The picture a product page puts on its canvas. */
+function ProductScene({ p }: { p: Product }) {
+  if (p.slug === "rigg-survey")
+    return (
+      <div className="phones">
+        <IPhone name="phone-object-details" w={540} h={1168} alt="Rigg Survey: the details of a PTZ camera on the north wall, with its type, mount, height, notes and photos" />
+        <IPhone name="phone-survey" w={540} h={1168} alt="Rigg Survey: a conference room sketched as north wall, floor and ceiling areas with AV objects in each" />
+        <IPhone name="phone-add-objects" w={540} h={1168} alt="Rigg Survey: the objects palette for placing AV devices on a wall, floor or ceiling" />
+      </div>
+    );
+  if (p.slug === "rigg-proposals")
+    return (
+      <div className="sheets">
+        {(
+          [
+            ["cover", "The proposal cover: the project name, client and the room sketches"],
+            ["summary", "The proposal summary: rooms, flowmaps, devices, cable runs and the indicative total"],
+            ["bom", "The bill of materials page of a proposal, with line items, quantities and prices"],
+          ] as const
+        ).map(([n, alt], i) => (
+          <Frame key={n} name={`Proposal / page ${[1, 3, 6][i]}`} className={`sheet sheet-${i + 1}`}>
+            <img src={`${ASSETS}/sheet-proposal-${n}.webp`} alt={alt} width={1120} height={792} loading="eager" decoding="async" />
+          </Frame>
+        ))}
+      </div>
+    );
+  const shot = p.slug === "rigg-flowmap" ? { name: "flowmapzoom", w: 811, h: 750, frame: "Flowmap / Rack and table box" } : { name: "bom", w: 1120, h: 780, frame: "BOM / Boardroom, Option A" };
+  return (
+    <Frame name={shot.frame} className="product-frame">
+      <Screen name={shot.name} w={shot.w} h={shot.h} eager alt={`${p.name}: ${p.title}`} />
+    </Frame>
+  );
+}
+
+function ProductPage(p: Product) {
+  return (c: SiteConfig) => {
+    const group = p.group ? FEATURE_GROUPS.find((g) => g.id === p.group) : undefined;
+    const features = p.features ?? group?.features ?? [];
+    const i = PRODUCTS.indexOf(p);
+    return (
+      <>
+        <section className="hero product-hero">
+          <div className="wrap hero-grid">
+            <div className="hero-copy">
+              <p className="eyebrow">
+                {p.name} · {p.kind}
+              </p>
+              <h1>{p.title}</h1>
+              <p className="lede">{p.intro}</p>
+              {p.slug === "rigg-survey" ? (
+                <StoreBadges />
+              ) : (
+                <div className="ctas">
+                  <a className="btn btn-primary" href={app(c, "/?signup")}>
+                    Get started free <Arrow />
+                  </a>
+                  <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
+                    <Apple /> Download for Mac
+                  </a>
+                </div>
+              )}
+              <p className="hero-note">
+                <Tick /> Try Pro free for 14 days, no card needed.
+              </p>
+            </div>
+            <div className="hero-scene">
+              <ProductScene p={p} />
+            </div>
+          </div>
+        </section>
+        <section className="section wrap" aria-labelledby="what">
+          <p className="eyebrow">What's in {p.name}</p>
+          <h2 id="what" className="section-title">
+            {group?.intro ?? "Everything you need to win and hand over the job"}
+          </h2>
+          <ul className="feature-grid">
+            {features.map((f) => (
+              <li key={f.title} className="feature">
+                <span className="feature-icon">
+                  <Icon name={f.icon} />
+                </span>
+                <h3>{f.title}</h3>
+                <p>{f.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="section wrap" aria-labelledby="flow">
+          <p className="eyebrow">Part of one project</p>
+          <h2 id="flow" className="section-title">
+            {i === 0 ? "Where the project starts" : i === PRODUCTS.length - 1 ? "Where the project lands" : "Picks up where the last step stopped"}
+          </h2>
+          <ol className="steps products">
+            {PRODUCTS.map((q, n) => (
+              <li key={q.slug} className={`step${q === p ? " is-current" : ""}`}>
+                <span className="step-n">{String(n + 1).padStart(2, "0")}</span>
+                <span className="product-kind">{q.kind}</span>
+                <h3>
+                  <a href={href(c, `/products/${q.slug}`)} aria-current={q === p ? "page" : undefined}>
+                    {q.name}
+                  </a>
+                </h3>
+                <p>{q.line}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <CtaBand c={c} />
+      </>
+    );
+  };
+}
+
 function Home(c: SiteConfig) {
-  const showcase: { group: string; shot: string; frame: string; w: number; h: number; alt: string; bullets: string[] }[] = [
-    {
-      group: "survey",
-      shot: "survey",
-      frame: "Sketch / Boardroom 4.02",
-      w: 1120,
-      h: 780,
-      alt: "A site survey sketch of a conference room with wall, floor and ceiling areas and AV objects placed in each",
-      bullets: ["Draw the room with measurements", "Place wall, floor and ceiling objects", "Photos, voice notes and video on any object", "Works offline, syncs later"],
-    },
-    {
-      group: "flowmap",
-      shot: "flowmapzoom",
-      frame: "Flowmap / Rack and table box",
-      w: 811,
-      h: 750,
-      alt: "A signal flowmap with device cards, ports, labelled cables and an equipment rack",
-      bullets: ["Real products with real ports", "Labelled cables, drawn by dragging", "Racks laid out unit by unit", "Checks for anything still missing"],
-    },
-    {
-      group: "bom",
-      shot: "bom",
-      frame: "BOM / Boardroom v3",
-      w: 1120,
-      h: 780,
-      alt: "A bill of materials grouped by area, with brands, models, quantities, prices and a grand total",
-      bullets: ["Built from the flowmap, never retyped", "Grouped by area or by product", "Unpriced items flagged up front", "Export to CSV"],
-    },
-  ];
   return (
     <>
       <section className="hero">
@@ -423,51 +535,51 @@ function Home(c: SiteConfig) {
         </div>
       </section>
 
-      <section className="section wrap" aria-labelledby="how">
-        <p className="eyebrow">How it works</p>
-        <h2 id="how" className="section-title">
-          One project, four steps, no retyping
+      <section className="section wrap" aria-labelledby="products">
+        <p className="eyebrow">Four products, one project</p>
+        <h2 id="products" className="section-title">
+          From the first site walk to the client's signature
         </h2>
-        <ol className="steps">
-          {STEPS.map((s) => (
-            <li key={s.n} className="step">
-              <span className="step-n">{s.n}</span>
-              <h3>{s.title}</h3>
-              <p>{s.text}</p>
+        <p className="body-lg measure">
+          Rigg follows an AV project the way your team runs it. Each step picks up where the last one stopped, so nothing is drawn twice or retyped.
+        </p>
+        <ol className="steps products">
+          {PRODUCTS.map((p, i) => (
+            <li key={p.slug} className="step">
+              <span className="step-n">{String(i + 1).padStart(2, "0")}</span>
+              <span className="product-kind">{p.kind}</span>
+              <h3>
+                <a href={href(c, `/products/${p.slug}`)}>{p.name}</a>
+              </h3>
+              <p>{p.line}</p>
+              <span className="text-link">
+                Explore <Arrow />
+              </span>
             </li>
           ))}
         </ol>
       </section>
 
-      {showcase.map((s, i) => {
-        const g = FEATURE_GROUPS.find((x) => x.id === s.group)!;
-        return (
-          <section key={s.group} className={`section showcase wrap${i % 2 ? " flip" : ""}`} aria-labelledby={`sc-${s.group}`}>
-            <div className="showcase-copy">
-              <p className="eyebrow">{g.eyebrow}</p>
-              <h2 id={`sc-${s.group}`} className="section-title">
-                {g.title}
-              </h2>
-              <p className="body-lg">{g.intro}</p>
-              <ul className="ticks">
-                {s.bullets.map((b) => (
-                  <li key={b}>
-                    <Tick />
-                    {b}
-                  </li>
-                ))}
-              </ul>
-              {s.group === "survey" && <StoreBadges />}
-              <a className="text-link" href={href(c, `/features#${g.id}`)}>
-                More about {g.eyebrow === "Bill of materials" ? "the BOM" : g.eyebrow} <Arrow />
-              </a>
-            </div>
-            <Frame name={s.frame} className="showcase-frame">
-              <Screen name={s.shot} alt={s.alt} w={s.w} h={s.h} />
-            </Frame>
-          </section>
-        );
-      })}
+      <section className="section wrap" aria-labelledby="why">
+        <p className="eyebrow">Why Rigg</p>
+        <h2 id="why" className="section-title">
+          Design AV like it's 2026
+        </h2>
+        <p className="body-lg measure">
+          Most AV projects still live in a site walk on paper, a drawing in CAD or Visio, a spreadsheet for the BOM and a Word file for the proposal. Rigg makes them one thing.
+        </p>
+        <ul className="why">
+          {WHY.map((w) => (
+            <li key={w.title}>
+              <span className="feature-icon">
+                <Icon name={w.icon} />
+              </span>
+              <h3>{w.title}</h3>
+              <p>{w.text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="section wrap" aria-labelledby="all">
         <p className="eyebrow">Everything in RiggStudio</p>
@@ -848,6 +960,15 @@ function Legal(title: string, body: ReactNode) {
 /** "19 December 2026" -> "2026-12-19". */
 const LEGAL_UPDATED_ISO = new Date(`${LEGAL_UPDATED} UTC`).toISOString().slice(0, 10);
 
+const PRODUCT_PAGES: Page[] = PRODUCTS.map((p) => ({
+  path: `/products/${p.slug}`,
+  file: `products-${p.slug}`,
+  title: `${p.name}: ${p.title} | RiggStudio`,
+  crumb: p.name,
+  description: `${p.name} (${p.kind}). ${p.intro}`.slice(0, 300),
+  render: ProductPage(p),
+}));
+
 export const PAGES: Page[] = [
   { path: "/", file: "index", title: `${SITE_NAME}: AV design software, from site survey to BOM`, description: DESCRIPTION, render: Home, jsonLd: homeJsonLd, script: "home" },
   {
@@ -892,6 +1013,7 @@ export const PAGES: Page[] = [
     render: Download,
     script: "download",
   },
+  ...PRODUCT_PAGES,
   ...SOLUTION_PAGES,
   ...TOOL_PAGES,
   {

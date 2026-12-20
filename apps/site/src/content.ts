@@ -168,3 +168,87 @@ export const MOBILE_APPS = [
   { store: "App Store", platform: "iPhone", url: "", live: false },
   { store: "Google Play", platform: "Android", url: "https://play.google.com/store/apps/details?id=design.rigg.survey", live: false },
 ] as const;
+
+/**
+ * The four Rigg products, in the order a project uses them. Each has its own
+ * page under /products and a place in the Products menu; the homepage pitches
+ * them together.
+ */
+export type Product = {
+  slug: string;
+  name: string;
+  /** Where it runs. */
+  kind: string;
+  /** One line for menus and cards. */
+  line: string;
+  title: string;
+  intro: string;
+  /** The FEATURE_GROUPS entry with its features, or its own list. */
+  group?: string;
+  features?: Feature[];
+  icon: IconName;
+};
+
+export const PRODUCTS: Product[] = [
+  {
+    slug: "rigg-survey",
+    name: "Rigg Survey",
+    kind: "iPhone and Android app",
+    line: "Survey the room on your phone, even with no signal.",
+    title: "Site surveys that start on site",
+    intro:
+      "Rigg Survey is the phone app for the person walking the room. Sketch the space with measurements, drop in what goes on each wall, floor and ceiling, add photos and voice notes, and send it to engineering when you're done.",
+    group: "survey",
+    icon: "phone",
+  },
+  {
+    slug: "rigg-flowmap",
+    name: "Rigg Flowmap",
+    kind: "Web and Mac",
+    line: "Map every device, port and cable back to the rack.",
+    title: "Every port, every cable, on one map",
+    intro:
+      "The flowmap editor is where the engineering happens. Every device from the survey becomes a card with real ports, cables run between them and back to the rack, and checks tell you what's still missing.",
+    group: "flowmap",
+    icon: "flow",
+  },
+  {
+    slug: "rigg-bom",
+    name: "Rigg BOM",
+    kind: "Web and Mac",
+    line: "A priced bill of materials, built from the drawing.",
+    title: "A BOM that is always up to date",
+    intro:
+      "There is no separate spreadsheet to keep in step. The bill of materials is the flowmap, counted and priced: products, cables and rack hardware, by area or by product, in your currency and with your taxes.",
+    group: "bom",
+    icon: "list",
+  },
+  {
+    slug: "rigg-proposals",
+    name: "Rigg Proposals",
+    kind: "Web and Mac",
+    line: "One PDF for the client, and sign-off by link.",
+    title: "Proposals your client can approve",
+    intro:
+      "Turn a project into one clean proposal: the room sketch, the signal flow drawing and the priced BOM, with Standard and Premium side by side. Then send the client a link to review and approve, no account needed.",
+    icon: "filePdf",
+    features: [
+      { icon: "filePdf", title: "One proposal PDF", text: "The sketch, the flowmap drawing and the BOM for every room, in portrait or landscape, ready to send." },
+      { icon: "stack", title: "Options side by side", text: "Standard and Premium flowmaps for the same room go in as alternatives, each with its own total." },
+      { icon: "tag", title: "Your currency and taxes", text: "Quote in your team's currency with your exchange rates and tax lines, per project." },
+      { icon: "checks", title: "Client approval by link", text: "Clients review and approve a flowmap version from a link, with no account. The approved version is frozen and logged." },
+      { icon: "export", title: "Drawings for every tool", text: "Export flowmaps and sketches as PNG, SVG, a PDF sheet, DXF or Visio, and the BOM as CSV or Excel." },
+      { icon: "list", title: "Cable schedule and labels", text: "Every cable gets an ID, a schedule you can export, and printable label sheets for the install." },
+    ],
+  },
+];
+
+/** Why teams pick Rigg: the homepage's pitch. */
+export const WHY = [
+  { icon: "stack" as IconName, title: "One model, not four files", text: "The survey, the drawing, the BOM and the proposal are the same project. Change a device once and every one of them follows." },
+  { icon: "plug" as IconName, title: "Built for AV, down to the port", text: "Real products with real ports, cable types, racks by the unit, and checks for signal, power and anything left unconnected." },
+  { icon: "wifiSlash" as IconName, title: "From the site to the office", text: "Survey on your phone with no signal, then design on a canvas in the browser or on your Mac. It all syncs." },
+  { icon: "checks" as IconName, title: "Sign-off without the email chain", text: "Send the client a link. They review the drawing, comment and approve, and the approved version is frozen." },
+  { icon: "cursor" as IconName, title: "Work on it together, live", text: "Engineers, surveyors and sales on the same drawing, with live cursors, comments on the canvas and shared libraries." },
+  { icon: "export" as IconName, title: "Fits the tools you already use", text: "PDF, DXF, Visio, CSV and Excel out, a read API and webhooks for your other systems." },
+];
