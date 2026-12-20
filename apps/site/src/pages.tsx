@@ -480,6 +480,80 @@ function ProductPage(p: Product) {
   };
 }
 
+/** The visual each step of the homepage tour shows on the right. */
+function TourVisual({ p }: { p: Product }) {
+  if (p.slug === "rigg-survey")
+    return (
+      <div className="tour-phones">
+        <IPhone name="phone-sketch" alt="Rigg Survey: a room sketched on the phone with AV objects in it" />
+        <IPhone name="phone-object" alt="Rigg Survey: the details of one AV object placed in a room sketch" />
+      </div>
+    );
+  if (p.slug === "rigg-proposals")
+    return (
+      <div className="tour-sheets">
+        {(
+          [
+            ["cover", "The proposal cover: the project name, client and the room sketches"],
+            ["summary", "The proposal summary: rooms, flowmaps, devices, cable runs and the indicative total"],
+            ["bom", "The bill of materials page of a proposal, with line items, quantities and prices"],
+          ] as const
+        ).map(([n, alt]) => (
+          <img key={n} src={`${ASSETS}/sheet-proposal-${n}.webp`} alt={alt} width={1120} height={792} loading="lazy" decoding="async" />
+        ))}
+      </div>
+    );
+  const shot = p.slug === "rigg-flowmap" ? { name: "flowmapzoom", w: 811, h: 750, frame: "Flowmap / Rack and table box" } : { name: "bom", w: 1120, h: 780, frame: "BOM / Boardroom, Option A" };
+  return (
+    <Frame name={shot.frame} className="tour-frame">
+      <Screen name={shot.name} w={shot.w} h={shot.h} alt={`${p.name}: ${p.title}`} />
+    </Frame>
+  );
+}
+
+/**
+ * The four products as steps: tabs on the left (on top on phones), the
+ * picked step's visual on the right. home-client.ts switches tabs on click
+ * and moves on by itself when a step's timer line fills, round and round.
+ */
+function ProductTour({ c }: { c: SiteConfig }) {
+  return (
+    <div className="tour" data-tour>
+      <div className="tour-tabs" role="tablist" aria-label="The four Rigg products" aria-orientation="vertical">
+        {PRODUCTS.map((p, i) => (
+          <button
+            key={p.slug}
+            type="button"
+            role="tab"
+            id={`tour-tab-${i}`}
+            className={i === 0 ? "tour-tab is-on" : "tour-tab"}
+            aria-selected={i === 0}
+            aria-controls={`tour-panel-${i}`}
+            tabIndex={i === 0 ? 0 : -1}
+          >
+            <span className="tour-step">Step {i + 1}</span>
+            <span className="tour-name">{p.name}</span>
+            <span className="tour-line">{p.line}</span>
+            <span className="tour-timer" aria-hidden="true">
+              <i />
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="tour-panels">
+        {PRODUCTS.map((p, i) => (
+          <div key={p.slug} role="tabpanel" id={`tour-panel-${i}`} aria-labelledby={`tour-tab-${i}`} className="tour-panel" hidden={i !== 0}>
+            <TourVisual p={p} />
+            <a className="text-link tour-more" href={href(c, `/products/${p.slug}`)}>
+              Explore {p.name} <Arrow />
+            </a>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Figma-style comment pins on the hero screens: a pin, and a bubble whose sharp corner sits on it. */
 function HeroNotes({ on }: { on: "flowmap" | "phone" }) {
   return (
@@ -564,21 +638,7 @@ function Home(c: SiteConfig) {
         <p className="body-lg measure">
           Rigg follows an AV project the way your team runs it. Each step picks up where the last one stopped, so nothing is drawn twice or retyped.
         </p>
-        <ol className="steps products">
-          {PRODUCTS.map((p, i) => (
-            <li key={p.slug} className="step">
-              <span className="step-n">{String(i + 1).padStart(2, "0")}</span>
-              <span className="product-kind">{p.kind}</span>
-              <h3>
-                <a href={href(c, `/products/${p.slug}`)}>{p.name}</a>
-              </h3>
-              <p>{p.line}</p>
-              <span className="text-link">
-                Explore <Arrow />
-              </span>
-            </li>
-          ))}
-        </ol>
+        <ProductTour c={c} />
       </section>
 
       <section className="section wrap" aria-labelledby="why">

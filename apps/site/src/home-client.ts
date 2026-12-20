@@ -149,3 +149,62 @@ function snapHero() {
   addEventListener("load", fit);
 }
 snapHero();
+
+/**
+ * The product tour: clicking a tab shows its step, and every STEP_MS the tour
+ * moves on to the next step by itself, round and round, whether or not anyone
+ * clicks. A script timer sets the pace (not the CSS fill), so hovering, focus
+ * or reduced motion can't hold it up; the timer line beside the picked tab
+ * only shows the same countdown. A click starts a fresh 4 seconds on the
+ * picked step. While the browser tab is in the background the tour waits.
+ */
+const STEP_MS = m.linger;
+const tour = document.querySelector<HTMLElement>("[data-tour]");
+if (tour) {
+  const tabs = Array.from(tour.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const panels = tabs.map((t) => document.getElementById(t.getAttribute("aria-controls") ?? ""));
+  const row = tour.querySelector<HTMLElement>(".tour-tabs");
+  const phone = matchMedia("(max-width: 720px)");
+  let on = 0;
+  let timer = 0;
+  const schedule = () => {
+    clearTimeout(timer);
+    if (!document.hidden) timer = window.setTimeout(() => show(on + 1), STEP_MS);
+  };
+  const show = (i: number, focus = false) => {
+    on = (i + tabs.length) % tabs.length;
+    tabs.forEach((t, n) => {
+      const picked = n === on;
+      t.classList.toggle("is-on", picked);
+      t.setAttribute("aria-selected", String(picked));
+      t.tabIndex = picked ? 0 : -1;
+      const p = panels[n];
+      if (p) p.hidden = !picked;
+    });
+    const t = tabs[on]!;
+    // Restart the timer line's fill, so it starts with the step.
+    const fill = t.querySelector<HTMLElement>(".tour-timer i");
+    if (fill) {
+      fill.style.animation = "none";
+      void fill.offsetWidth;
+      fill.style.animation = "";
+    }
+    if (focus) t.focus();
+    // On phones the tabs scroll sideways: bring the picked one into view without moving the page.
+    if (row && phone.matches) row.scrollTo({ left: t.offsetLeft - row.offsetLeft, behavior: "smooth" });
+    schedule();
+  };
+  tabs.forEach((t, n) => t.addEventListener("click", () => show(n)));
+  tour.addEventListener("keydown", (e) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (step && tabs.includes(document.activeElement as HTMLButtonElement)) {
+      e.preventDefault();
+      show(on + step, true);
+    }
+  });
+  document.addEventListener("visibilitychange", () => (document.hidden ? clearTimeout(timer) : show(on)));
+  const orient = () => row?.setAttribute("aria-orientation", phone.matches ? "horizontal" : "vertical");
+  orient();
+  phone.addEventListener("change", orient);
+  schedule();
+}
