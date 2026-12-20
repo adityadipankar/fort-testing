@@ -34,13 +34,17 @@ body {
   margin: 0;
   overflow-x: clip;
   background-color: var(--bg-canvas);
-  /* The canvas: dots on a pitch of one grid step, joined by very faint guide lines that content aligns to. */
+  /*
+   * The canvas: dots on a pitch of one grid step, and only the guide lines that
+   * have objects on them, drawn very faint. So far one: the left edge of the
+   * content, which the logo, the hero and all the text below hang from.
+   */
   background-image:
-    radial-gradient(circle at center, var(--map-grid) 0 1.5px, transparent 2px),
-    linear-gradient(90deg, transparent calc(50% - 1px), var(--site-guide) 0 50%, transparent 0),
-    linear-gradient(0deg, transparent calc(50% - 1px), var(--site-guide) 0 50%, transparent 0);
-  background-size: var(--grid-1) var(--grid-1);
-  background-position: 50% calc(-1 * var(--grid-half));
+    linear-gradient(90deg, transparent calc(var(--bleed) - 0.5px), var(--site-guide) 0 calc(var(--bleed) + 0.5px), transparent 0),
+    radial-gradient(circle at center, var(--map-grid) 0 1.5px, transparent 2px);
+  background-size: 100% 100%, var(--grid-1) var(--grid-1);
+  background-repeat: no-repeat, repeat;
+  background-position: 0 0, 50% calc(-1 * var(--grid-half));
   font-family: var(--font-sans);
   font-size: var(--text-body-size);
   line-height: var(--text-body-line);
