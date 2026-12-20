@@ -64,7 +64,7 @@ type Placing =
 
 const DRAW: { kind: ShapeKind; icon: IconName; label: string }[] = [
   { kind: "rectangle", icon: "rect", label: "Rectangle" },
-  { kind: "polygon", icon: "polygon", label: "Polygon" },
+  { kind: "polygon", icon: "pen", label: "Pen (polygon)" },
   { kind: "line", icon: "line", label: "Line" },
   { kind: "circle", icon: "circle", label: "Circle" },
 ];
@@ -665,7 +665,7 @@ function SurveyToolbar({
         <Icon name="door" size="lg" />
       </button>
       <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" onClick={() => onPick({ kind: "fixture", fixture: "window", label: "window" })}>
-        <WindowIcon />
+        <Icon name="window" size="lg" />
       </button>
       <span className="sep" />
       <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" onClick={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })}>
@@ -705,12 +705,3 @@ function ScaleBar({ scale }: { scale: number }) {
   );
 }
 
-/** A window on the plan, drawn like the sketch draws one (a narrow box in the wall line). */
-function WindowIcon() {
-  return (
-    <svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden>
-      <rect x={3} y={9} width={18} height={6} rx={1} />
-      <path d="M3 12h18" />
-    </svg>
-  );
-}

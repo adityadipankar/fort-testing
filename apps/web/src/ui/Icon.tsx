@@ -1,3 +1,4 @@
+import { forwardRef, type ComponentProps, type ReactElement } from "react";
 import {
   Question,
   Keyboard,
@@ -80,7 +81,10 @@ import {
   TreeStructure,
   Warning,
   X,
+  PenNib,
   type Icon as PhosphorIcon,
+  IconBase,
+  type IconWeight,
   MagicWand,
 } from "@phosphor-icons/react";
 import { size } from "@signal/tokens";
@@ -90,6 +94,33 @@ import { size } from "@signal/tokens";
  * symbols for what is mounted on a wall, ceiling or floor) are the design's own
  * and live in TechIcon.
  */
+
+/**
+ * A window, drawn on Phosphor's 256 grid to sit beside its Door: a framed
+ * four-pane casement on the same sill line, at the same stroke weights.
+ */
+const windowShape = (w: number) => (
+  <g fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round">
+    <rect x={56} y={32} width={144} height={176} rx={8} />
+    <path d="M128 32v176M56 120h144M24 224h208" />
+  </g>
+);
+const WindowGlyph = forwardRef<SVGSVGElement, ComponentProps<PhosphorIcon>>((props, ref) => (
+  <IconBase
+    ref={ref}
+    {...props}
+    weights={new Map<IconWeight, ReactElement>([
+      ["thin", windowShape(8)],
+      ["light", windowShape(12)],
+      ["regular", windowShape(16)],
+      ["bold", windowShape(24)],
+      ["fill", windowShape(16)],
+      ["duotone", windowShape(16)],
+    ])}
+  />
+)) as PhosphorIcon;
+WindowGlyph.displayName = "Window";
+
 const ICONS = {
   /** A flowmap: a source branching out to devices. */
   flow: TreeStructure,
@@ -140,9 +171,12 @@ const ICONS = {
   join: ArrowsMerge,
   rect: Rectangle,
   polygon: Polygon,
+  /** The pen (polygon) drawing tool, like its cursor. */
+  pen: PenNib,
   line: LineSegment,
   circle: Circle,
   door: Door,
+  window: WindowGlyph,
   text: TextT,
   info: Info,
   lock: LockSimple,
