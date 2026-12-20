@@ -830,7 +830,7 @@ function CoverSettings({
           <input id="pp-cover-sub" className="input" value={doc.cover.subtitle} placeholder="Proposal for the client" disabled={!canEdit} onChange={(e) => set({ subtitle: e.target.value })} />
         </div>
       </div>
-      <div className="section">
+      <div className="section pp-stack">
         <h3>Cover image</h3>
         {img ? <img className="pp-cover-img" src={img} alt="Cover" /> : <p className="faint pp-note">Without an image, the cover shows the first sketch in the proposal.</p>}
         {canEdit && (
@@ -858,7 +858,7 @@ function CoverSettings({
           </Field>
         )}
       </div>
-      <div className="section">
+      <div className="section pp-stack">
         <h3>Built-in pictures</h3>
         <p className="faint pp-note">Pick one to fill the cover. Your title sits on top.</p>
         <div className="pp-presets" role="radiogroup" aria-label="Built-in cover pictures">
