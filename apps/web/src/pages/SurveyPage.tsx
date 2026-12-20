@@ -31,6 +31,9 @@ import {
   type Viewport,
   scaleBarIn,
   SCALE_BAR_STEPS_MM,
+  fixtureOnEdge,
+  gridStepMm,
+  snapToGrid,
 } from "@signal/core";
 import { sketchUnit, UnitProvider, useLengthUnit } from "../survey/unit";
 import { Field } from "../editor/PropertiesPanel";
@@ -57,6 +60,9 @@ import { AccountMenu } from "../ui/AccountMenu";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Icon, type IconName } from "../ui/Icon";
 import { TechIcon, type TechContext, type TechMark } from "../ui/TechIcon";
+
+/** A door or window dropped this near (screen px) a wall lands on it. */
+const FIXTURE_SNAP_PX = 24;
 
 /** What a click on the plan adds: the Rigg Survey app's "Add" sheet, as toolbar buttons. */
 type Placing =
@@ -111,6 +117,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   const [spacePan, setSpacePan] = useState(false);
   const [showCoverage, setShowCoverage] = useState(true);
   const [view, setView] = useSketchView();
+
   const [scalePoints, setScalePoints] = useState<Point[]>([]);
   const [importing, setImporting] = useState(false);
   const planInput = useRef<HTMLInputElement>(null);
@@ -229,7 +236,10 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       select({ kind: "object", id: r.object.id });
     } else if (placing.kind === "fixture") {
       const fid = newId("fx");
-      ed.apply(addFixture(design, { id: fid, kind: placing.fixture, position: w, rotationDeg: 0, widthMm: placing.fixture === "door" ? 900 : 1200 }));
+      const widthMm = placing.fixture === "door" ? 900 : 1200;
+      // Onto the wall under the pointer, running along it.
+      const at = fixtureOnEdge(design, placing.fixture, w, widthMm, FIXTURE_SNAP_PX / (viewport?.scale ?? 0.1));
+      ed.apply(addFixture(design, { id: fid, kind: placing.fixture, ...at, widthMm }));
       select({ kind: "fixture", id: fid });
     } else {
       setSelection(null);
@@ -237,6 +247,40 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     }
     setPlacing(null);
     setTool("select");
+  };
+
+  const onPlaceRef = useRef(onPlace);
+  onPlaceRef.current = onPlace;
+  const viewRef = useRef({ viewport, view });
+  viewRef.current = { viewport, view };
+  /** Set while a toolbar item is being dragged onto the canvas, so the click that ends it doesn't pick it again. */
+  const dragged = useRef(false);
+  /** Drag an object, door, window or note from the toolbar and drop it on the canvas. */
+  const dragPick = (e: React.PointerEvent, pl: Placing) => {
+    if (e.button !== 0) return;
+    const start = { x: e.clientX, y: e.clientY };
+    let dragging = false;
+    const move = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) {
+        dragging = dragged.current = true;
+        pick(pl);
+      }
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (!dragging) return;
+      setTimeout(() => (dragged.current = false), 0);
+      const el = document.querySelector<HTMLElement>(".sketch-canvas");
+      const r = el?.getBoundingClientRect();
+      const { viewport: v, view: vw } = viewRef.current;
+      const over = document.elementFromPoint(ev.clientX, ev.clientY);
+      if (!r || !v || !el?.contains(over)) return chooseTool("select");
+      const w = { x: (ev.clientX - r.left - v.tx) / v.scale, y: (ev.clientY - r.top - v.ty) / v.scale };
+      onPlaceRef.current(vw.snapGrid && !(ev.metaKey || ev.ctrlKey) ? snapToGrid(w, gridStepMm(v.scale)) : w);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   };
 
   const pick = (p: Placing) => {
@@ -437,7 +481,8 @@ export function SurveyPage({ roomId }: { roomId: string }) {
               setPlacing(null);
               select(null);
             }}
-            onPick={pick}
+            onPick={(pl) => (dragged.current ? undefined : pick(pl))}
+            onDragPick={dragPick}
             onFit={fit}
             hasPlan={!!design.sketch.background}
             importing={importing}
@@ -647,6 +692,7 @@ function SurveyToolbar({
   onTool,
   onDraw,
   onPick,
+  onDragPick,
   onFit,
   hasPlan,
   importing,
@@ -663,6 +709,7 @@ function SurveyToolbar({
   onTool: (t: SurveyTool) => void;
   onDraw: (k: ShapeKind) => void;
   onPick: (p: Placing) => void;
+  onDragPick: (e: React.PointerEvent, p: Placing) => void;
   onFit: () => void;
   hasPlan: boolean;
   importing: boolean;
@@ -671,6 +718,8 @@ function SurveyToolbar({
   onScale: () => void;
   onCoverage: () => void;
 }) {
+  // Click to pick (then click the canvas), or drag straight onto the canvas.
+  const pickProps = (pl: Placing) => ({ onClick: () => onPick(pl), onPointerDown: (e: React.PointerEvent) => onDragPick(e, pl) });
   const placingType = placing?.kind === "object" ? placing.objectType : placing?.kind === "fixture" ? placing.fixture : placing?.kind === "annotation" ? placing.annotation : null;
   return (
     <div className="toolbar maptools">
@@ -693,23 +742,23 @@ function SurveyToolbar({
           className={`icon-btn ${placingType === o.objectType ? "on" : ""}`}
           title={o.tip}
           disabled={noAreas}
-          onClick={() => onPick({ kind: "object", objectType: o.objectType, label: o.label })}
+          {...pickProps({ kind: "object", objectType: o.objectType, label: o.label })}
         >
           <TechIcon context={o.context} mark={o.mark} size="lg" />
         </button>
       ))}
       <span className="sep" />
-      <button className={`icon-btn ${placingType === "door" ? "on" : ""}`} title="Door" onClick={() => onPick({ kind: "fixture", fixture: "door", label: "door" })}>
+      <button className={`icon-btn ${placingType === "door" ? "on" : ""}`} title="Door" {...pickProps({ kind: "fixture", fixture: "door", label: "door" })}>
         <Icon name="door" size="lg" />
       </button>
-      <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" onClick={() => onPick({ kind: "fixture", fixture: "window", label: "window" })}>
+      <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" {...pickProps({ kind: "fixture", fixture: "window", label: "window" })}>
         <Icon name="window" size="lg" />
       </button>
       <span className="sep" />
-      <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" onClick={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })}>
+      <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" {...pickProps({ kind: "annotation", annotation: "text", label: "text note" })}>
         <Icon name="text" size="lg" />
       </button>
-      <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" onClick={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })}>
+      <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" {...pickProps({ kind: "annotation", annotation: "info", label: "info marker" })}>
         <Icon name="info" size="lg" />
       </button>
       <button className="icon-btn" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>

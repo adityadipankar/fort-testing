@@ -1138,6 +1138,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-object.hov .body, .sk-object.hov .tick { stroke: var(--border-focus); }
 .sk-fixture.hov .door, .sk-fixture.hov .window, .sk-fixture.hov .door-swing { stroke: var(--border-focus); }
 .sk-info.hov circle { stroke: var(--border-focus); stroke-width: 2; }
+/* An area's name, being renamed in place on the sketch. */
+.sk-tag-input { width: 100%; height: 100%; box-sizing: border-box; padding: 0 var(--inset-xs); border: 1px solid var(--border-focus); border-radius: var(--radius-xs); background: var(--bg-surface); color: var(--text-primary); font-size: var(--text-caption-size); font-weight: var(--weight-bold); outline: none; }
 /* An info marker's note, open as a post-it beside it. */
 .sk-postit { position: relative; width: max-content; max-width: 100%; min-width: var(--size-row-lg); padding: var(--inset-sm) var(--inset-lg) var(--inset-sm) var(--inset-sm); background: var(--bg-warning-subtle); border: 1px solid var(--border-warning); border-radius: var(--radius-sm); box-shadow: var(--shadow-map-card); color: var(--text-primary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); cursor: default; }
 .sk-postit p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

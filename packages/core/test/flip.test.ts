@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepNewerSketchFields, emptyDesign, flipFixture, flipShape, resizeFixture, setFixtureWidth, type RoomDesign } from "../src";
+import { fixtureOnEdge, keepNewerSketchFields, emptyDesign, flipFixture, flipShape, resizeFixture, setFixtureWidth, type RoomDesign } from "../src";
 
 function design(): RoomDesign {
   const d = emptyDesign();
@@ -80,5 +80,13 @@ describe("an older build saving", () => {
     const saved = flipFixture(design(), "door", "x");
     const out = keepNewerSketchFields(saved, design());
     expect(out.sketch.fixtures[0]!.flipX).toBe(true);
+  });
+});
+
+describe("placing a door or window", () => {
+  it("lands on the nearest wall, centred on the drop and along it", () => {
+    expect(fixtureOnEdge(design(), "door", { x: 4050, y: 1000 }, 900, 100)).toEqual({ position: { x: 4000, y: 550 }, rotationDeg: 90 });
+    expect(fixtureOnEdge(design(), "window", { x: 2000, y: 1960 }, 1200, 100)).toMatchObject({ position: { x: 2000, y: 2000 } });
+    expect(fixtureOnEdge(design(), "window", { x: 9000, y: 9000 }, 1200, 100)).toEqual({ position: { x: 9000, y: 9000 }, rotationDeg: 0 });
   });
 });

@@ -664,3 +664,27 @@ export function setFixtureWidth(d: RoomDesign, id: string, mm: number): RoomDesi
   const widthMm = Math.max(MIN_FIXTURE_WIDTH_MM, Math.round(mm));
   return { ...d, sketch: { ...d.sketch, fixtures: d.sketch.fixtures.map((x) => (x.id === id ? { ...x, widthMm } : x)) } };
 }
+
+/**
+ * Where a new door or window dropped at `p` goes: onto the nearest wall (an
+ * outline's edge) within `tolMm`, centred on the drop point and turned to run
+ * along it; otherwise just at `p`, square to the plan.
+ */
+export function fixtureOnEdge(d: RoomDesign, kind: Fixture["kind"], p: Point, widthMm: number, tolMm: number): { position: Point; rotationDeg: number } {
+  let best: { dist: number; a: Point; b: Point } | null = null;
+  for (const s of d.sketch.shapes) {
+    if (s.kind === "circle") continue;
+    for (const [a, b] of shapeEdges(s)) {
+      const dist = distanceToSegment(p, a, b);
+      if (dist <= tolMm && (!best || dist < best.dist)) best = { dist, a, b };
+    }
+  }
+  if (!best) return { position: kind === "door" ? { x: p.x - widthMm / 2, y: p.y } : p, rotationDeg: 0 };
+  const { a, b } = best;
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const t = Math.max(0, Math.min(len, (p.x - a.x) * u.x + (p.y - a.y) * u.y));
+  const on = { x: a.x + u.x * t, y: a.y + u.y * t };
+  const rotationDeg = Math.round(normaliseDeg((Math.atan2(u.y, u.x) * 180) / Math.PI) * 1000) / 1000;
+  return { position: kind === "door" ? { x: on.x - (u.x * widthMm) / 2, y: on.y - (u.y * widthMm) / 2 } : on, rotationDeg };
+}

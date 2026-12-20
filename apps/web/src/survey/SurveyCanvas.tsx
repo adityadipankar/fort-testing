@@ -1,6 +1,8 @@
 import {
   angleAt,
   areaKindLabel,
+  type Area,
+  updateArea,
   backgroundBounds,
   coverageGeometry,
   coverageOf,
@@ -131,6 +133,12 @@ function guideTargets(d: RoomDesign, shown: boolean | undefined): SnapBox[] {
   return (d.sketch.guides ?? []).map((gd) => (gd.axis === "x" ? { x: gd.at, y: 1e9, w: 0, h: 0 } : { x: 1e9, y: gd.at, w: 0, h: 0 }));
 }
 
+function areaTagLabel(a: Area): string {
+  const kind = areaKindLabel(a.kind);
+  return (a.name.trim().toLowerCase() === kind.toLowerCase() || !a.name.trim() ? kind : a.name).toUpperCase();
+}
+const areaTagWidth = (_d: RoomDesign, a: Area) => areaTagLabel(a).length * 7 + 27;
+
 const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 function chipPos(a: Point, b: Point, v: Viewport): Point {
@@ -181,6 +189,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [typed, setTyped] = useState<Typed | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  /** The area whose name is being edited on the canvas. */
+  const [renaming, setRenaming] = useState<string | null>(null);
   /** A ruler guide being dragged out or moved. */
   const [liveGuide, setLiveGuide] = useState<SketchGuide | null>(null);
   /** Info markers whose note is open as a post-it beside them. */
@@ -402,6 +412,18 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
 
   /** A plan point on the grid, when snapping to it (⌘/Ctrl places freely). */
   const onGrid = (w: Point, free = false): Point => (latest.current.p.snapGrid && !free ? snapToGrid(w, gridStepMm(latest.current.vp.scale)) : w);
+
+  /** The area whose name tag is under a screen point. */
+  const areaTagAt = (pt: Point): string | undefined => {
+    const { shown: d, vp: v } = latest.current;
+    return d.areas.find((a) => {
+      const s = d.sketch.shapes.find((x) => x.id === a.shapeId);
+      if (!s) return false;
+      const b = shapeBounds(s);
+      const pos = toScreen({ x: b.minX, y: b.minY }, v);
+      return pt.x >= pos.x - 1 && pt.x <= pos.x + areaTagWidth(d, a) && pt.y >= pos.y - 19 && pt.y <= pos.y - 1;
+    })?.id;
+  };
 
   /** The ruler guide under a screen point. */
   const guideAt = (pt: Point): SketchGuide | undefined => {
@@ -683,7 +705,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       onDoubleClick={(e) => {
         // Double-click a corner handle of a rectangle area: snap that corner to the objects inside.
         if (latest.current.p.tool !== "select") return;
-        const vx = vertexAt(local(e));
+        const at = local(e);
+        // Double-click an area's name to rename it in place.
+        const tag = areaTagAt(at);
+        if (tag) return setRenaming(tag);
+        const vx = vertexAt(at);
         if (!vx) return;
         const d = latest.current.p.design;
         const next = fitAreaCorner(d, vx.shapeId, vx.index);
@@ -763,9 +789,33 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           if (!s) return null;
           const b = shapeBounds(s);
           const pos = toScreen({ x: b.minX, y: b.minY }, vp);
-          const kind = areaKindLabel(a.kind);
-          const label = (a.name.trim().toLowerCase() === kind.toLowerCase() || !a.name.trim() ? kind : a.name).toUpperCase();
-          const w = label.length * 7 + 27;
+          const label = areaTagLabel(a);
+          const w = areaTagWidth(shown, a);
+          if (renaming === a.id)
+            return (
+              <foreignObject key={a.id} x={pos.x - 1} y={pos.y - 22} width={Math.max(w, POSTIT_W)} height={22}>
+                <input
+                  className="sk-tag-input"
+                  defaultValue={a.name}
+                  autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key === "Escape") {
+                      e.currentTarget.dataset.cancel = "1";
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const name = e.currentTarget.value.trim();
+                    setRenaming(null);
+                    if (!e.currentTarget.dataset.cancel && name && name !== a.name) p.onChange(updateArea(p.design, a.id, { name }));
+                  }}
+                />
+              </foreignObject>
+            );
           return (
             <g key={a.id} className={`sk-area-tag${s.id === selShape?.id ? " sel" : isHover("shape", s.id) ? " hov" : ""}`}>
               <rect x={pos.x - 1} y={pos.y - 19} width={w} height={18} className="sk-tag-hit" />
