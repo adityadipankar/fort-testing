@@ -63,6 +63,8 @@ execSync(`npx tsx build.tsx --vercel ../../${out}/static`, {
 /** @type {{ path: string; file: string }[]} */
 const sitePages = JSON.parse(readFileSync(`${out}/site-pages.json`, "utf8"));
 rmSync(`${out}/site-pages.json`);
+// The desktop-release workflow keeps the newest Mac build on the "desktop-latest" release under a fixed name.
+const MAC_DOWNLOAD_URL = "https://github.com/adityadipankar/fort-testing/releases/download/desktop-latest/RiggStudio-mac.dmg";
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const onMarketing = [{ type: "host", value: marketingHost }];
 const siteRoutes = [
@@ -82,6 +84,8 @@ const siteRoutes = [
   // The marketing host: the website's pages and files...
   ...sitePages.map((p) => ({ src: p.path === "/" ? "^/$" : `^${escapeRe(p.path)}/?$`, has: onMarketing, dest: `/_site/${p.file}.html` })),
   { src: "^/(robots\\.txt|sitemap\\.xml|llms\\.txt)$", has: onMarketing, dest: "/_site/$1" },
+  // The Mac app's download button: the newest RiggStudio for Mac release (.github/workflows/desktop-release.yml).
+  { src: "^/download/mac/?$", has: onMarketing, status: 302, headers: { Location: MAC_DOWNLOAD_URL, "Cache-Control": "no-store" } },
   // Paddle checkout runs here, on the domain Paddle approved: the web app's /checkout and /pay pages.
   { src: "^/(checkout|pay)/?$", has: onMarketing, dest: "/index.html" },
   // ...and everything else on it belongs to the web app, which moved to its own host.

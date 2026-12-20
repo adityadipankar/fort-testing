@@ -63,6 +63,7 @@ const NAV = [
   { path: "/tools", label: "Free tools" },
   { path: "/about", label: "About" },
   { path: "/contact", label: "Contact" },
+  { path: "/download", label: "Download" },
 ];
 
 export const href = (c: SiteConfig, path: string) => (path === "/" ? `${c.base}/` : `${c.base}${path}`);
@@ -127,6 +128,7 @@ function Footer({ c }: { c: SiteConfig }) {
           <a href={href(c, "/features")}>Features</a>
           <a href={href(c, "/features#survey")}>Rigg Survey</a>
           <a href={href(c, "/pricing")}>Pricing</a>
+          <a href={href(c, "/download")}>Mac app</a>
           <a href={href(c, "/developers")}>API and webhooks</a>
           {SOLUTIONS.map((x) => (
             <a key={x.path} href={href(c, x.path)}>
@@ -607,6 +609,61 @@ function Contact(c: SiteConfig) {
   );
 }
 
+/** Where the Mac app downloads from: rigg.design/download/mac redirects to the newest release (scripts/vercel-build.mjs). */
+export const MAC_DOWNLOAD_PATH = "/download/mac";
+/**
+ * False while the Mac app isn't notarized by Apple: macOS then blocks the
+ * first open, so the page shows how to allow it. Set true once releases are
+ * signed with a Developer ID (apps/desktop/README.md).
+ */
+const MAC_APP_NOTARIZED = true;
+
+function Download(c: SiteConfig) {
+  return (
+    <>
+      <section className="page-hero wrap">
+        <p className="eyebrow">Download</p>
+        <h1>RiggStudio for Mac</h1>
+        <p className="lede">
+          All of RiggStudio in its own window, with a Dock icon, a proper menu bar and the shortcuts you expect. It runs the same RiggStudio as your
+          browser, so it is always up to date.
+        </p>
+        <div className="ctas">
+          <a className="btn btn-primary" href={`${c.origin}${MAC_DOWNLOAD_PATH}`}>
+            Download for Mac <Arrow />
+          </a>
+          <a className="btn btn-quiet" href={app(c, "/")}>
+            Open in the browser
+          </a>
+        </div>
+        <p className="download-note">For macOS 12 Monterey or later, on Apple silicon and Intel Macs.</p>
+      </section>
+      <section className="section wrap prose">
+        <h2>Install</h2>
+        <ol>
+          <li>Open the downloaded RiggStudio file.</li>
+          <li>Drag RiggStudio into your Applications folder.</li>
+          <li>Open RiggStudio from Applications or Launchpad and log in to your team.</li>
+        </ol>
+        {!MAC_APP_NOTARIZED && (
+          <>
+            <h2>If macOS says it can't check the app</h2>
+            <p>
+              This early version isn't notarized by Apple yet, so macOS asks before the first open. Open System Settings, go to Privacy &amp; Security,
+              scroll down and click Open Anyway next to RiggStudio. You only need to do this once.
+            </p>
+          </>
+        )}
+        <h2>Survey on site</h2>
+        <p>
+          The Rigg Survey app runs on your phone or tablet. Sketch the room there, then design the flowmap and BOM in RiggStudio. See{" "}
+          <a href={href(c, "/features#survey")}>Rigg Survey</a>.
+        </p>
+      </section>
+    </>
+  );
+}
+
 function Legal(title: string, body: ReactNode) {
   return (
     <section className="section wrap prose legal-doc">
@@ -656,6 +713,14 @@ export const PAGES: Page[] = [
     crumb: "Contact",
     description: `Book a demo, get help or talk partnerships. Email ${CONTACT}.`,
     render: Contact,
+  },
+  {
+    path: "/download",
+    file: "download",
+    title: "Download RiggStudio for Mac",
+    crumb: "Download",
+    description: "RiggStudio for Mac: the AV design app in its own window, for Apple silicon and Intel Macs on macOS 12 or later.",
+    render: Download,
   },
   ...SOLUTION_PAGES,
   ...TOOL_PAGES,

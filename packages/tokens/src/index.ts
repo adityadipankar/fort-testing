@@ -325,6 +325,8 @@ export const size = {
   "m-cta": 52,
   "m-palette-btn": 70,
   "m-tile": 72,
+  /** The Rigg mark on the Mac app's loading screen, as big as Rigg Survey's splash (code only). */
+  "splash-mark": 144,
   "m-pill-max": 230,
   /** The size a sketch's plan preview is drawn at, then scaled into a file card's 3:2 sheet. */
   "m-thumb-w": 360,

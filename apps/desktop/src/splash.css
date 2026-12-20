@@ -1,0 +1,35 @@
+/* The Mac app's loading screen: the R drawn from a dot grid on the brand green, like Rigg Survey's splash. Tokens only. */
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  position: relative;
+  background: var(--logo-tile);
+  color: var(--logo-lines);
+  cursor: default;
+  user-select: none;
+  transition: opacity var(--motion-slow) var(--ease-standard);
+}
+body.out { opacity: 0; }
+#stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mark { position: absolute; width: var(--size-splash-mark); height: var(--size-splash-mark); }
+.mark path { fill-opacity: 0; }
+.wordmark { position: absolute; left: 50%; height: auto; opacity: 0; transform: translateX(-50%); }
+.loader {
+  position: absolute;
+  left: 50%;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  margin-left: calc(var(--size-icon-md) / -2);
+  box-sizing: border-box;
+  border-radius: var(--radius-full);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  opacity: 0;
+  transition: opacity var(--motion-normal) var(--ease-standard);
+  animation: spin var(--motion-spin) linear infinite;
+}
+body.slow .loader { opacity: 1; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  body, .loader { transition: none; }
+  .loader { animation: none; border-right-color: currentColor; }
+}
