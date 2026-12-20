@@ -30,7 +30,7 @@ never write the number in a component.
 | Colour primitives | primary, neutral, success, warning, error, info, violet: 50…950 | `palette` (never used directly in components) |
 | Semantic colour | `bg-*`, `text-*`, `border-*`, `line-*`, `icon-*`, `map-*`, `presence-*`, light and dark | `colors(theme)`, `--{name}` |
 | Space | 0 · 2 · 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 64 · 80 | `space`, `--space-0`…`--space-12` |
-| Dot grid | pitch 36 (a third of the R at splash size) · half 18 · 1 36 · 2 72 · 3 108 · 4 144 · 5 180 · 6 216 · 8 288 · 12 432 | `grid`, `--grid-*` (splash, Mac loading screen, website) |
+| Dot grid | pitch 36 (a third of the R at splash size) · half 18 · 1 36 · 2 72 · 3 108 · 4 144 · 5 180 · 6 216 · 7 252 · 8 288 · 12 432 | `grid`, `--grid-*` (splash, Mac loading screen, website) |
 | Spacing roles | inset xs 4 · sm 8 · md 12 · lg 16 · xl 24 · 2xl 40; gap xs 4 · sm 8 · md 12 · lg 16 · xl 24 · modal-row 16; indent 24 | `inset`, `gap`, `indent` |
 | Radius | none 0 · xs 2 · sm 4 · md 8 · lg 12 · xl 16 · 2xl 24 · full | `radius`, `--radius-*` |
 | Type (Geist) | display-xl 56/60 · display-lg 44/48 · display 40/44 · h1 32/38 · h2 28/34 · h3 24/30 · h4 20/26 · lede 20/30 · body-lg 18/28 · body 16/24 · body-sm 14/20 · caption 12/16 · label 10/14 | `textStyle`, `--text-{style}-size` / `-line` |

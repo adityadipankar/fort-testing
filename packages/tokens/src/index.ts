@@ -353,6 +353,7 @@ export const grid = {
   4: PITCH * 4,
   5: PITCH * 5,
   6: PITCH * 6,
+  7: PITCH * 7,
   8: PITCH * 8,
   12: PITCH * 12,
 } as const;
