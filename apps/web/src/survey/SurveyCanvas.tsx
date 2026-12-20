@@ -36,7 +36,7 @@ import {
   type Viewport,
   zoomAt,
 } from "@signal/core";
-import { space } from "@signal/tokens";
+import { AREA_DASH } from "../ui/areaStyle";
 import { parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
@@ -779,13 +779,13 @@ function Chip({ at, text, live }: { at: Point; text: string; live?: boolean }) {
 }
 
 /** The dashes of an area's outline: the same as the flowmap's area cards (see Canvas AreaOutline). */
-const AREA_DASH = `${space[2]} ${space[1] + 1}`;
+const AREA_DASH_ATTR = AREA_DASH.join(" ");
 
 /** A drawn outline. Areas look like the flowmap's areas (dashed outline, faint fill); a plain object (a table, a pillar) is just its outline. */
 function ShapeView({ shape, v, selected, hovered, area = true }: { shape: Shape; v: Viewport; selected: boolean; hovered?: boolean; area?: boolean }) {
   const isArea = area && (isClosedShape(shape) || shape.kind === "circle");
   const cls = `sk-shape${selected ? " sel" : hovered ? " hov" : ""}${isArea ? " closed" : ""}`;
-  const dash = isArea ? AREA_DASH : undefined;
+  const dash = isArea ? AREA_DASH_ATTR : undefined;
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const sc = toScreen(c, v);
