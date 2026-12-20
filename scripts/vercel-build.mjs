@@ -70,7 +70,7 @@ const onMarketing = [{ type: "host", value: marketingHost }];
 const siteRoutes = [
   // The app host, for visitors who aren't signed in (no session cookie): the website's pages instead of
   // a bare login screen, so payment-provider reviewers and crawlers see what the product is. "Log in" on
-  // them goes to /login; "?signup" and "?invite" links still open the app.
+  // them goes to /login; "?signup" and "?invite" links and the Mac app still open the app.
   ...sitePages.map((p) => ({
     src: p.path === "/" ? "^/$" : `^${escapeRe(p.path)}/?$`,
     has: [{ type: "host", value: appHost }],
@@ -78,6 +78,8 @@ const siteRoutes = [
       { type: "cookie", key: "signal_session" },
       { type: "query", key: "signup" },
       { type: "query", key: "invite" },
+      // The Mac app (apps/desktop adds this to its user agent) goes straight to the sign-in form.
+      { type: "header", key: "user-agent", value: ".*RiggStudioDesktop.*" },
     ],
     dest: `/_site/${p.file}.html`,
   })),
