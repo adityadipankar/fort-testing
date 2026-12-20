@@ -70,7 +70,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveOnboarding: (answers: OnboardingAnswers & { skipped?: boolean }) =>
       call<{ session: Session; next: string }>("POST", "/me/onboarding", answers),
     providers: () =>
-      call<{ google: boolean; passwordReset?: boolean; uploads?: boolean }>("GET", "/auth/providers").catch(() => ({ google: false, passwordReset: false, uploads: false })),
+      call<{ google: boolean; apple?: boolean; passwordReset?: boolean; uploads?: boolean }>("GET", "/auth/providers").catch(() => ({ google: false, apple: false, passwordReset: false, uploads: false })),
     /** Email a password reset link (answers the same whether or not the account exists). */
     forgotPassword: (email: string) => call<{ ok: true }>("POST", "/auth/password/forgot", { email }),
     /** Who a reset link is for; 404 when it has expired. */
@@ -94,6 +94,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** Mobile: swap the one-time code from a Google sign-in for a session token. */
     googleExchange: (code: string, verifier: string) =>
       call<{ session: Session; token?: string }>("POST", "/auth/google/exchange", { code, verifier }),
+    /** iOS: sign in with the identity token from Sign in with Apple, the raw nonce hashed into it, and the name Apple gives only the first time. */
+    appleSignIn: (p: { identityToken: string; nonce: string; name?: string; inviteCode?: string }) =>
+      call<{ session: Session; token?: string }>("POST", "/auth/apple", p),
     logOut: () => call<{ ok: true }>("POST", "/auth/logout", {}),
     me: () => call<Session>("GET", "/auth/me"),
     switchTeam: (teamId: string) => call<Session>("POST", "/auth/team", { teamId }),

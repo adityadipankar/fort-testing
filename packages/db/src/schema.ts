@@ -59,10 +59,12 @@ export const users = pgTable(
     /** Stored lower-case; unique. */
     email: text("email").notNull(),
     name: text("name").notNull().default(""),
-    /** scrypt hash: `scrypt$N$r$p$salt$hash` (base64); "" when the account has no password (Google only). */
+    /** scrypt hash: `scrypt$N$r$p$salt$hash` (base64); "" when the account has no password (Google or Apple only). */
     passwordHash: text("password_hash").notNull(),
     /** Google account id (OpenID `sub`) once the user has signed in with Google. */
     googleId: text("google_id"),
+    /** Apple account id (the identity token's `sub`) once the user has signed in with Apple. */
+    appleId: text("apple_id"),
     /** When the user proved they own the email (link in an email, or Google). Null until then. */
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     /** Answers to the questions asked once after sign-up (team size, organisation, what to explore first). */
@@ -71,7 +73,7 @@ export const users = pgTable(
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_google_id_idx").on(t.googleId)],
+  (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_google_id_idx").on(t.googleId), uniqueIndex("users_apple_id_idx").on(t.appleId)],
 );
 
 /** A company or group whose members share projects. */
