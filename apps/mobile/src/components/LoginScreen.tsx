@@ -15,7 +15,7 @@ const [, , WORD_VW, WORD_VH] = SURVEY_WORDMARK.viewBox.split(" ").map(Number) as
 const WORD_H = LOGO * 0.5;
 const WORD_W = (WORD_H * WORD_VW) / WORD_VH;
 import { useTheme } from "../lib/ThemeContext";
-import { SURVEY_WORDMARK } from "./wordmark";
+import { SURVEY_WORDMARK, wordmarkCapOffset } from "./wordmark";
 
 type Mode = "login" | "signup" | "join";
 
@@ -130,7 +130,7 @@ export function LoginScreen() {
           {/* Development builds only: hold the logo to point the app at another server. Release builds always use RiggStudio. */}
           <Pressable style={st.lockup} accessible accessibilityLabel="Rigg Survey" onLongPress={__DEV__ ? () => setShowServer((v) => !v) : undefined} delayLongPress={600}>
             <BrandMark size={LOGO} corner={radius.lg} />
-            <Svg width={WORD_W} height={WORD_H} viewBox={SURVEY_WORDMARK.viewBox}>
+            <Svg width={WORD_W} height={WORD_H} viewBox={SURVEY_WORDMARK.viewBox} style={st.word}>
               {SURVEY_WORDMARK.paths.map((d) => (
                 <Path key={d} d={d} fill={colors.text} />
               ))}
@@ -314,6 +314,8 @@ export function inviteCode(text: string) {
 const st = themed(() => StyleSheet.create({
   panel: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: space[10] },
   lockup: { flexDirection: "row", alignItems: "center", gap: space[5] },
+  // centre the capitals, not the box (which includes the descenders), on the mark
+  word: { transform: [{ translateY: wordmarkCapOffset(WORD_H) }] },
   title: { fontSize: type.title1, lineHeight: line.title1, fontWeight: weight.semibold, color: colors.text, letterSpacing: tracking.tighter, marginTop: space[7] },
   sub: { color: colors.textMuted, fontSize: type.subhead, lineHeight: line.subhead, marginTop: space[3] },
   label: { fontSize: type.callout, lineHeight: line.callout, fontWeight: weight.medium, color: colors.text, marginBottom: space[4] },
