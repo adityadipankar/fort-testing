@@ -8,7 +8,7 @@ export interface SketchView {
 }
 
 const KEY = "rigg.sketch.view";
-const DEFAULTS: SketchView = { snapGrid: false, snapObjects: true, rulers: false };
+const DEFAULTS: SketchView = { snapGrid: false, snapObjects: true, rulers: true };
 
 function read(): SketchView {
   try {
