@@ -2,7 +2,7 @@ import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
 import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, MOBILE_APPS, SITE_NAME, SITE_UPDATED, STEPS } from "./content";
-import { Apple, Arrow, ArrowUpRight, GooglePlay, Icon, Tick } from "./icons";
+import { Apple, Arrow, ArrowUpRight, GooglePlay, Icon, StatusIcons, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
@@ -297,6 +297,25 @@ export function StoreBadges() {
   );
 }
 
+/** A phone screen in an iPhone: rounded body, Dynamic Island, status bar and home indicator. */
+function IPhone({ name, alt, w, h }: { name: string; alt: string; w: number; h: number }) {
+  return (
+    <div className="iphone">
+      <div className="iphone-screen">
+        <img src={`${ASSETS}/shot-${name}.webp`} alt={alt} width={w} height={h} loading="eager" decoding="async" />
+        <span className="iphone-status" aria-hidden="true">
+          <b>9:41</b>
+          <span className="iphone-island" />
+          <span className="iphone-icons">
+            <StatusIcons />
+          </span>
+        </span>
+        <span className="iphone-home" aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
 /** A screenshot without window chrome: it sits on the canvas as a frame. */
 function Screen({ name, alt, w, h, eager = false, phone = false }: { name: string; alt: string; w: number; h: number; eager?: boolean; phone?: boolean }) {
   return (
@@ -395,9 +414,9 @@ function Home(c: SiteConfig) {
             <Frame name="Flowmap / Northlight AV, Boardroom" className="hero-flowmap">
               <Screen name="flowmap" w={1440} h={900} eager alt="The RiggStudio flowmap editor: layers on the left, device cards connected by cables in the middle, checks and comments on the right" />
             </Frame>
-            <Frame name="Rigg Survey" size="390 × 693" selected className="hero-phone">
-              <Screen name="phone-survey" phone w={540} h={960} alt="Rigg Survey on a phone: a conference room sketched as north wall, floor and ceiling areas with AV objects in each" />
-            </Frame>
+            <div className="hero-phone">
+              <IPhone name="phone-survey" w={540} h={1168} alt="Rigg Survey on an iPhone: a conference room sketched as north wall, floor and ceiling areas with AV objects in each" />
+            </div>
           </div>
         </div>
       </section>

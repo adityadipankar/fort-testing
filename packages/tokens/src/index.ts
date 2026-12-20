@@ -64,6 +64,8 @@ const semanticRefs = {
   "logo-tile": ["primary.800", "primary.800"], // the Rigg mark: the brand green of the primary action (code only)
   "logo-lines": ["logo.white", "logo.white"],
   "device-bezel": ["neutral.900", "neutral.950"], // the phone frame around Rigg Survey screens on the website (code only)
+  "device-edge": ["neutral.400", "neutral.650"], // its metal edge and buttons (code only)
+  "device-ink": ["neutral.950", "neutral.950"], // status bar and Dynamic Island over the (always light) phone screenshot (code only)
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
   "bg-info": ["info.600", "info.400"],

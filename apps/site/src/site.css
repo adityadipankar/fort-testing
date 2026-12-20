@@ -149,7 +149,7 @@ a.store:hover { opacity: var(--opacity-soft); }
 /* The scene: the flowmap frame runs off the right edge of the page; the phone sits over its corner. */
 .hero-scene { position: relative; margin-right: calc(-1 * var(--bleed)); margin-top: var(--grid-4); }
 .hero-flowmap .screen { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.frame.hero-phone { position: absolute; left: calc(-1 * var(--grid-1)); top: var(--grid-8); width: var(--grid-5); z-index: var(--layer-above); }
+.hero-phone { position: absolute; left: calc(-1 * var(--grid-1)); top: var(--grid-5); width: var(--grid-6); z-index: var(--layer-above); }
 
 /* ---------------------------------------------------------------- frames on the canvas */
 .frame { position: relative; }
@@ -166,6 +166,18 @@ a.store:hover { opacity: var(--opacity-soft); }
 .frame-sel i:nth-child(4) { right: calc(var(--space-3) / -2); bottom: calc(var(--space-3) / -2); }
 .frame-sel b { position: absolute; top: calc(100% + var(--space-3)); left: 50%; transform: translateX(-50%); padding: 0 var(--space-2); border-radius: var(--radius-xs); background: var(--border-selected); color: var(--text-on-primary); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); font-weight: var(--weight-medium); white-space: nowrap; }
 .frame.is-selected .frame-name { color: var(--text-selected); }
+/* An iPhone, drawn: titanium edge, black bezel, the screen with its status bar, Dynamic Island and home indicator. */
+.iphone { position: relative; padding: var(--space-2); border-radius: calc(var(--radius-2xl) + var(--space-2) + var(--space-1)); background: var(--device-bezel); box-shadow: var(--elevation-hero), 0 0 0 1.5px var(--device-edge), inset 0 0 0 1px var(--device-edge); }
+.iphone::before, .iphone::after { content: ""; position: absolute; width: 2px; border-radius: var(--radius-xs); background: var(--device-edge); }
+.iphone::before { left: -2px; top: 22%; height: 12%; }
+.iphone::after { right: -2px; top: 28%; height: 18%; }
+.iphone-screen { position: relative; overflow: hidden; border-radius: calc(var(--radius-2xl) + var(--space-1)); background: var(--bg-surface); }
+.iphone-screen img { display: block; width: 100%; }
+.iphone-status { position: absolute; inset: var(--space-2) var(--space-5) auto; display: flex; align-items: center; justify-content: space-between; color: var(--device-ink); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-semibold); }
+.iphone-status b { flex: 1; font-weight: inherit; padding-left: var(--space-2); }
+.iphone-island { width: 34%; aspect-ratio: 3.3; border-radius: var(--radius-full); background: var(--device-ink); }
+.iphone-icons { flex: 1; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-1); }
+.iphone-home { position: absolute; left: 50%; bottom: var(--space-2); width: 36%; height: 3px; border-radius: var(--radius-full); background: var(--device-ink); transform: translateX(-50%); }
 
 .page-hero { padding-top: var(--space-12); padding-bottom: var(--space-8); }
 .page-hero h1, .page-hero .page-title { font-size: var(--text-display-lg-size); line-height: var(--text-display-lg-line); letter-spacing: var(--tracking-tightest); max-width: var(--size-measure-lg); margin-bottom: var(--space-6); }
