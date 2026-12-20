@@ -1118,6 +1118,12 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-object .tick { stroke: var(--text-primary); stroke-width: 2; }
 .sk-object.sel .body { stroke: var(--border-selected); }
 .sk-ring { fill: none; stroke: var(--border-selected); stroke-width: 1.5; }
+/* Hover, as in Figma: the item under the pointer is outlined in the focus blue (not the selected one). */
+.sk-shape.hov { stroke: var(--border-focus); stroke-width: 1.5; }
+.sk-object.hov .body, .sk-object.hov .tick { stroke: var(--border-focus); }
+.sk-fixture.hov .door, .sk-fixture.hov .window { stroke: var(--border-focus); stroke-width: 2; }
+.sk-info.hov circle { stroke: var(--border-focus); stroke-width: 2; }
+.sk-note-hov { fill: none; stroke: var(--border-focus); stroke-width: 1.5; }
 .sk-prefix { fill: var(--text-primary); font-family: var(--font-mono); text-anchor: middle; }
 .sk-ref { fill: var(--text-link); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); text-anchor: middle; }
 .sk-lock circle { fill: var(--bg-surface); stroke: var(--text-secondary); stroke-width: 0.8; }

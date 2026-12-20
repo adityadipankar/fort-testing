@@ -118,6 +118,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [liveViewport, setLiveViewport] = useState<Viewport | null>(null);
   const [draft, setDraft] = useState<{ kind: ShapeKind; points: Point[]; cursor?: Point } | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
+  /** The topmost item under the pointer with the select tool, outlined like Figma's hover. */
+  const [hoverItem, setHoverItem] = useState<SurveySelection>(null);
   // Alignment guides while dragging (mm on the plan).
   const [guides, setGuides] = useState<SnapGuide[]>([]);
 
@@ -294,6 +296,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     const props = latest.current.p;
     const view = latest.current.vp;
     if (props.tool === "place" || props.tool === "scale") setHover(pt);
+    if (!g.current) {
+      const h = props.tool === "select" ? hitTest(pt) : null;
+      const next = h && h.kind !== "background" ? h : null;
+      setHoverItem((cur) => (cur?.kind === next?.kind && cur?.id === next?.id ? cur : next));
+    } else setHoverItem(null);
     if (props.tool === "draw" && props.drawTool === "polygon")
       setDraft((dr) => {
         const prev = dr?.points[dr.points.length - 1];
@@ -400,6 +407,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   };
 
   const selShape = selection?.kind === "shape" ? shown.sketch.shapes.find((s) => s.id === selection.id) : undefined;
+  const isHover = (kind: NonNullable<SurveySelection>["kind"], id: string) => hoverItem?.kind === kind && hoverItem.id === id;
   const panning = !!liveViewport;
   const bg = shown.sketch.background;
   const bgBox = bg ? backgroundBounds(bg) : null;
@@ -413,7 +421,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      onPointerLeave={() => setHover(null)}
+      onPointerLeave={() => (setHover(null), setHoverItem(null))}
       onDoubleClick={(e) => {
         // Double-click a corner handle of a rectangle area: snap that corner to the objects inside.
         if (latest.current.p.tool !== "select") return;
@@ -446,7 +454,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         })()}
 
         {shown.sketch.shapes.map((s) => (
-          <ShapeView key={s.id} shape={s} v={vp} selected={s.id === selShape?.id} />
+          <ShapeView key={s.id} shape={s} v={vp} selected={s.id === selShape?.id} hovered={isHover("shape", s.id) && s.id !== selShape?.id} />
         ))}
 
         {p.showCoverage &&
@@ -504,7 +512,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const w = Math.max(14, (f.widthMm ?? 900) * vp.scale);
           const sel = selection?.kind === "fixture" && selection.id === f.id;
           return (
-            <g key={f.id} transform={`rotate(${f.rotationDeg} ${c.x} ${c.y})`} className={`sk-fixture${sel ? " sel" : ""}`}>
+            <g key={f.id} transform={`rotate(${f.rotationDeg} ${c.x} ${c.y})`} className={`sk-fixture${sel ? " sel" : !sel && isHover("fixture", f.id) ? " hov" : ""}`}>
               {f.kind === "door" ? (
                 <path d={`M${c.x},${c.y} h${w} M${c.x},${c.y} m${w},0 a${w},${w} 0 0,1 ${-w},${w}`} className="door" />
               ) : (
@@ -518,7 +526,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const c = toScreen(a.position, vp);
           const sel = selection?.kind === "annotation" && selection.id === a.id;
           return a.kind === "info" ? (
-            <g key={a.id} className={`sk-info${sel ? " sel" : ""}`}>
+            <g key={a.id} className={`sk-info${sel ? " sel" : isHover("annotation", a.id) ? " hov" : ""}`}>
               <circle cx={c.x} cy={c.y} r={10} />
               <text x={c.x} y={c.y + 4}>
                 i
@@ -527,6 +535,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           ) : (
             <g key={a.id} className="sk-note">
               {sel && <rect x={c.x - 4} y={c.y - 14} width={a.text.length * 7 + 8} height={20} className="sk-note-sel" />}
+              {!sel && isHover("annotation", a.id) && <rect x={c.x - 4} y={c.y - 14} width={a.text.length * 7 + 8} height={20} className="sk-note-hov" />}
               <text x={c.x} y={c.y}>
                 {a.text}
               </text>
@@ -544,7 +553,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const r = objectRadiusPx(vp.scale);
           const k = r / 12;
           return (
-            <g key={o.id} className={`sk-object${sel ? " sel" : ""}`}>
+            <g key={o.id} className={`sk-object${sel ? " sel" : isHover("object", o.id) ? " hov" : ""}`}>
               {sel && <circle cx={c.x} cy={c.y} r={r + Math.max(4, 7 * k)} className="sk-ring" />}
               <g transform={o.rotationDeg ? `rotate(${o.rotationDeg} ${c.x} ${c.y})` : undefined}>
                 {o.mount === "floor" ? <rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} className="body" /> : <circle cx={c.x} cy={c.y} r={r} className="body" />}
@@ -619,8 +628,8 @@ function Chip({ at, text, live }: { at: Point; text: string; live?: boolean }) {
   );
 }
 
-function ShapeView({ shape, v, selected }: { shape: Shape; v: Viewport; selected: boolean }) {
-  const cls = `sk-shape${selected ? " sel" : ""}${isClosedShape(shape) || shape.kind === "circle" ? " closed" : ""}`;
+function ShapeView({ shape, v, selected, hovered }: { shape: Shape; v: Viewport; selected: boolean; hovered?: boolean }) {
+  const cls = `sk-shape${selected ? " sel" : hovered ? " hov" : ""}${isClosedShape(shape) || shape.kind === "circle" ? " closed" : ""}`;
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const sc = toScreen(c, v);
