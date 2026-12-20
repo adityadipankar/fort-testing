@@ -1,6 +1,6 @@
 import { designLookup, productLabel, roundedCablePath, routeCables, type CableRoute, type DeviceObject, type Point, type ProductLookup, type Rack, type RouteBox, type RoomDesign } from "@signal/core";
 import { fontFamily, palette, space } from "@signal/tokens";
-import { Dxf } from "./dxf";
+import { Dxf, type DrawingPen } from "./dxf";
 import { esc } from "./svg";
 
 /*
@@ -366,10 +366,14 @@ export function flowSvg(
  * can be switched on and off. Drawing units are the drawing's own (not to scale).
  */
 export function flowDxf(design: RoomDesign, fallback: ProductLookup, opts: { title?: string } = {}): string {
+  return drawFlow(new Dxf({ units: "none" }), design, fallback, opts).toString();
+}
+
+/** Draw the flowmap with a pen (DXF or Visio): one layer per kind of thing, in the map's own units. */
+export function drawFlow<P extends DrawingPen>(d: P, design: RoomDesign, fallback: ProductLookup, opts: { title?: string } = {}): P {
   const lookup = designLookup(design, fallback);
   const lay = layoutFlow(design, lookup);
-  const d = new Dxf({ units: "none" })
-    .layer("AREAS", 8, { dashed: true })
+  d.layer("AREAS", 8, { dashed: true })
     .layer("DEVICES", 7)
     .layer("PORTS", 5)
     .layer("RACKS", 7)
@@ -432,5 +436,5 @@ export function flowDxf(design: RoomDesign, fallback: ProductLookup, opts: { tit
     const label = [c.cable.tag, cableLabel(c, lookup)].filter(Boolean).join(" ");
     if (label && route.label) d.text("CABLE-LABELS", route.label.x, route.label.y - 2, label.toUpperCase(), 4, { align: "center" });
   });
-  return d.toString();
+  return d;
 }

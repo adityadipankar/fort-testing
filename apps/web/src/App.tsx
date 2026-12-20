@@ -19,6 +19,7 @@ import { ShareHost } from "./ui/ShareDialog";
 import { PricingHost } from "./ui/PricingDialog";
 import { MoveHost } from "./ui/MoveDialog";
 import { DialogHost } from "./ui/Dialog";
+import { ExportHost } from "./ui/ExportDialog";
 import { ProposalHost } from "./ui/ProposalDialog";
 import { ReviewPage } from "./pages/ReviewPage";
 import { ApprovalHost } from "./ui/ApprovalDialog";
@@ -77,6 +78,7 @@ export function App() {
       <Routes key={session.team.id} path={path} />
       <ShareHost />
       <ProposalHost />
+      <ExportHost />
       <PricingHost />
       <MoveHost />
       <DialogHost />

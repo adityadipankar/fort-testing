@@ -1,4 +1,5 @@
-import { CSV_MIME, DXF_MIME, SVG_MIME, XLSX_MIME, toCsv, toXlsx, type SheetTable } from "@signal/report";
+import { CSV_MIME, DXF_MIME, HTML_MIME, SVG_MIME, VSDX_MIME, XLSX_MIME, XML_MIME, toCsv, toXlsx, type SheetTable } from "@signal/report";
+import { palette } from "@signal/tokens";
 
 /** A file name safe on every OS: "CR-402 Option A Cables.csv". */
 export function fileName(parts: (string | undefined | null)[], ext: string): string {
@@ -61,15 +62,34 @@ export function downloadDxf(name: string, dxf: string) {
   downloadFile(name, dxf, DXF_MIME);
 }
 
-/** Longest side and most pixels a PNG export may have (Safari refuses bigger canvases). */
-const PNG_MAX_SIDE = 8000;
-const PNG_MAX_PIXELS = 16_000_000;
+/** Download a Visio drawing. */
+export function downloadVsdx(name: string, bytes: Uint8Array) {
+  downloadFile(name, bytes as Uint8Array<ArrayBuffer>, VSDX_MIME);
+}
+
+/** Download a web page (one self-contained HTML file). */
+export function downloadHtml(name: string, html: string) {
+  downloadFile(name, html, `${HTML_MIME};charset=utf-8`);
+}
+
+/** Download XML data. */
+export function downloadXml(name: string, xml: string) {
+  downloadFile(name, xml, `${XML_MIME};charset=utf-8`);
+}
+
+/** Longest side and most pixels an image export may have (Safari refuses bigger canvases). */
+const IMAGE_MAX_SIDE = 8000;
+const IMAGE_MAX_PIXELS = 16_000_000;
+
+export type ImageFormat = "png" | "jpeg";
+const IMAGE_MIME: Record<ImageFormat, string> = { png: "image/png", jpeg: "image/jpeg" };
 
 /**
- * Rasterise a stand-alone SVG drawing to PNG and download it: at three times
- * its size for crisp printing, less when that would be too big for a canvas.
+ * Rasterise a stand-alone SVG drawing to PNG or JPEG and download it: at three
+ * times its size by default for crisp printing, less when that would be too
+ * big for a canvas. JPEG has no transparency, so it always has the paper behind.
  */
-export async function downloadPng(name: string, svg: string, scale = 3) {
+export async function downloadImage(name: string, svg: string, format: ImageFormat = "png", scale = 3) {
   const url = URL.createObjectURL(new Blob([svg], { type: SVG_MIME }));
   try {
     const img = new Image();
@@ -78,13 +98,20 @@ export async function downloadPng(name: string, svg: string, scale = 3) {
     await img.decode();
     const w = img.naturalWidth || 1200;
     const h = img.naturalHeight || 800;
-    const k = Math.min(scale, PNG_MAX_SIDE / w, PNG_MAX_SIDE / h, Math.sqrt(PNG_MAX_PIXELS / (w * h)));
+    const k = Math.min(scale, IMAGE_MAX_SIDE / w, IMAGE_MAX_SIDE / h, Math.sqrt(IMAGE_MAX_PIXELS / (w * h)));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(w * k);
     canvas.height = Math.round(h * k);
-    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const png = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error("PNG encoding failed"))), "image/png"));
-    downloadFile(name, png, "image/png");
+    const g = canvas.getContext("2d")!;
+    if (format === "jpeg") {
+      g.fillStyle = palette.print.paper;
+      g.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob>((ok, fail) =>
+      canvas.toBlob((b) => (b ? ok(b) : fail(new Error("Image encoding failed"))), IMAGE_MIME[format], format === "jpeg" ? 0.92 : undefined),
+    );
+    downloadFile(name, blob, IMAGE_MIME[format]);
   } finally {
     URL.revokeObjectURL(url);
   }
