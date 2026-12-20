@@ -76,7 +76,9 @@ describe("proposals", () => {
     const doc = {
       ...prop.doc,
       blocks: [
-        ...prop.doc.blocks,
+        ...prop.doc.blocks.filter((b: { optionId?: string }) => !b.optionId),
+        { id: "f1", kind: "flowmap", optionId: kept.id },
+        { id: "b1", kind: "bom", optionId: kept.id },
         { id: "s1", kind: "sketch", roomId: room.id },
         { id: "f2", kind: "flowmap", optionId: binned.id },
         { id: "t1", kind: "text", title: "Scope", body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Lobby screens" }] }] } },
