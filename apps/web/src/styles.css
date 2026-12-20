@@ -479,6 +479,7 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 .toolbar .sep { flex: none; width: 1px; height: var(--size-icon-lg); background: var(--border-strong); opacity: var(--opacity-muted); margin: 0 var(--gap-md); }
 .toolbar .icon-btn { width: var(--size-dock-btn); height: var(--size-dock-btn); border-radius: var(--radius-md); }
 .toolbar .dock-cta { height: var(--size-dock-btn); padding: 0 var(--inset-lg); }
+.toolbar .icon-btn:hover:not(:disabled):not(.on), .toolbar .tool-caret .caret-btn:hover:not(:disabled) { background: var(--bg-toolbar-hover); }
 .zoom { font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); color: var(--text-secondary); width: var(--size-control-lg); text-align: center; }
 .tool-caret { display: inline-flex; align-items: center; }
 .tool-caret .caret-btn { display: inline-grid; place-items: center; width: var(--size-icon-sm); height: var(--size-dock-btn); border: 0; border-radius: var(--radius-sm); background: none; color: var(--icon-muted); cursor: var(--cursor-arrow); padding: 0; }

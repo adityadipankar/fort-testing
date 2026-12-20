@@ -54,6 +54,8 @@ const semanticRefs = {
   // Hover and the selected row in lists, trees and menus: a quiet grey, so
   // colour stays for the one primary action and the content (code only).
   "bg-hover": ["neutral.100", "neutral.850"],
+  /** Hover on the floating canvas toolbars (raised surface), a step darker than bg-hover so it reads. */
+  "bg-toolbar-hover": ["neutral.200", "neutral.900"],
   "bg-row-selected": ["neutral.150", "neutral.800"],
   "bg-pressed": ["neutral.200", "neutral.750"],
   "bg-rail": ["neutral.225", "neutral.825"],
