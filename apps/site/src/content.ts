@@ -164,10 +164,10 @@ export const FAQ = [
  * the App Store is in review: set its link and `live` once Apple publishes it.
  * Until then the site shows that badge as "Coming soon".
  */
-export const MOBILE_APPS = [
+export const MOBILE_APPS: { store: "App Store" | "Google Play"; platform: string; url: string; live: boolean }[] = [
   { store: "App Store", platform: "iPhone", url: "", live: false },
   { store: "Google Play", platform: "Android", url: "https://play.google.com/store/apps/details?id=design.rigg.survey", live: true },
-] as const;
+];
 
 /**
  * The four Rigg products, in the order a project uses them. Each has its own
