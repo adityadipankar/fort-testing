@@ -3,7 +3,7 @@
  * brand green, like Rigg Survey. main.ts fades the page out once the app has
  * drawn and the animation has had its time.
  */
-import { BEAT, DOT_R, EDGE, LOADER_AFTER_MS, MARK, motion, opacity, OUTLINE, OUTLINE_LEN, PITCH, TOTAL, UNIT, WORD_GAP, WORD_RISE, WORD_W, type Beat } from "./splash-timeline";
+import { BEAT, DOT_R, EDGE, LOADER_AFTER_MS, MARK, motion, opacity, OUTLINE, OUTLINE_LEN, PITCH, SPAN, TOTAL, UNIT, WORD_GAP, WORD_RISE, WORD_W, type Beat } from "./splash-timeline";
 
 const NS = "http://www.w3.org/2000/svg";
 const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) => {
@@ -57,13 +57,13 @@ function layout() {
     rows.push(row);
     grid.append(row);
   }
-  // The four guides: down the stem's two edges, then across the bar's two edges.
+  // The four guides: down the R's left and right edges, then across its top and bottom.
   guideGroup = el("g");
   guides = [
     { d: `M${ox} 0 V${height}`, len: height },
-    { d: `M${ox + PITCH} 0 V${height}`, len: height },
+    { d: `M${ox + SPAN * UNIT} 0 V${height}`, len: height },
     { d: `M0 ${oy} H${width}`, len: width },
-    { d: `M0 ${oy + PITCH} H${width}`, len: width },
+    { d: `M0 ${oy + SPAN * UNIT} H${width}`, len: width },
   ].map(({ d, len }) => {
     const path = el("path", { d, stroke: "currentColor", "stroke-width": 1, fill: "none", "stroke-dasharray": `${len} ${len}` });
     guideGroup.append(path);

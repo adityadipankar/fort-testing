@@ -26,13 +26,18 @@ export const HOLD = m.slow;
 /** A small spinner appears only if the app is still loading this long after. */
 export const LOADER_AFTER_MS = TOTAL + HOLD + 600;
 
-/** The mark's size, its 24-unit box, and the R's stem and bar in those units. */
+/** The mark's size, its 24-unit box, and where the R starts in those units. */
 export const MARK = 144;
 export const UNIT = MARK / 24;
 export const EDGE = 3;
-export const STEM = 9.44141 - EDGE;
-/** Grid pitch: one R-stem, with a dot on the R's outer corner. */
-export const PITCH = STEM * UNIT;
+/** The R's full height (and the bar's full length), in the mark's units: 3 to 21. */
+export const SPAN = 21 - EDGE;
+/**
+ * Grid pitch: a third of the R's height, close to its stem width, with a dot on
+ * the R's top-left corner, so the R's top, bottom, left and right edges all run
+ * along lines of dots.
+ */
+export const PITCH = (SPAN / 3) * UNIT;
 const OUTER_R = 12.2842 - 3;
 const INNER_R = 12.2842 - 9.44141;
 export const OUTLINE = `M3 21 V12.2842 A${OUTER_R} ${OUTER_R} 0 0 1 12.2842 3 H21 V9.44141 H12.2842 A${INNER_R} ${INNER_R} 0 0 0 9.44141 12.2842 V21 Z`;
