@@ -370,19 +370,21 @@ function Home(c: SiteConfig) {
         <script dangerouslySetInnerHTML={{ __html: `matchMedia("(prefers-reduced-motion: reduce)").matches||document.currentScript.parentNode.classList.add("is-playing")` }} />
         {/* The splash, played once on the page's own dot grid: dots, guides, the R traced and filled, then the name. */}
         <svg className="hero-stage" aria-hidden="true" />
+        <div className="wrap">
+          <div className="hero-logo">
+            <svg className="hero-mark" viewBox="0 0 24 24" aria-hidden="true">
+              <path className="hero-mark-trace" d={R_OUTLINE} pathLength={1} />
+              <path className="hero-mark-fill" d={BRAND_PATH} />
+            </svg>
+            <svg className="hero-word" viewBox={STUDIO_WORDMARK.viewBox} role="img" aria-label="RiggStudio">
+              {STUDIO_WORDMARK.paths.map((d) => (
+                <path key={d} d={d} />
+              ))}
+            </svg>
+          </div>
+        </div>
         <div className="wrap hero-grid">
           <div className="hero-copy">
-            <div className="hero-logo">
-              <svg className="hero-mark" viewBox="0 0 24 24" aria-hidden="true">
-                <path className="hero-mark-trace" d={R_OUTLINE} pathLength={1} />
-                <path className="hero-mark-fill" d={BRAND_PATH} />
-              </svg>
-              <svg className="hero-word" viewBox={STUDIO_WORDMARK.viewBox} role="img" aria-label="RiggStudio">
-                {STUDIO_WORDMARK.paths.map((d) => (
-                  <path key={d} d={d} />
-                ))}
-              </svg>
-            </div>
             <p className="eyebrow">For AV integrators and design teams</p>
             <h1>
               From site survey to signed&#8209;off <span className="nowrap">bill of materials</span>
