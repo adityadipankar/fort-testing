@@ -312,11 +312,11 @@ export function inviteCode(text: string) {
 }
 
 const st = themed(() => StyleSheet.create({
-  panel: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: space[10] },
+  panel: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: space[8] },
   lockup: { flexDirection: "row", alignItems: "center", gap: space[5] },
   // centre the capitals, not the box (which includes the descenders), on the mark
   word: { transform: [{ translateY: wordmarkCapOffset(WORD_H) }] },
-  title: { fontSize: type.title1, lineHeight: line.title1, fontWeight: weight.semibold, color: colors.text, letterSpacing: tracking.tighter, marginTop: space[7] },
+  title: { fontSize: type.large, lineHeight: line.large, fontWeight: weight.light, color: colors.text, letterSpacing: tracking.tighter, marginTop: space[10] },
   sub: { color: colors.textMuted, fontSize: type.subhead, lineHeight: line.subhead, marginTop: space[3] },
   label: { fontSize: type.callout, lineHeight: line.callout, fontWeight: weight.medium, color: colors.text, marginBottom: space[4] },
   optional: { fontWeight: weight.regular, color: colors.textFaint },
