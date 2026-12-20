@@ -36,6 +36,7 @@ import {
   type Viewport,
   zoomAt,
 } from "@signal/core";
+import { space } from "@signal/tokens";
 import { AREA_DASH } from "../ui/areaStyle";
 import { parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -559,6 +560,13 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       }}
     >
       <svg width="100%" height="100%">
+        <defs>
+          {/* Areas: the flowmap's faint fill with a subtle diagonal hatch over it. */}
+          <pattern id="sk-hatch" width={space[3]} height={space[3]} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width={space[3]} height={space[3]} className="sk-hatch-fill" />
+            <line x1={0} y1={0} x2={0} y2={space[3]} className="sk-hatch" />
+          </pattern>
+        </defs>
         {bg && bgBox && (() => {
           const tl = toScreen({ x: bgBox.minX, y: bgBox.minY }, vp);
           const w = (bgBox.maxX - bgBox.minX) * vp.scale;
@@ -617,12 +625,12 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const label = (a.name.trim().toLowerCase() === kind.toLowerCase() || !a.name.trim() ? kind : a.name).toUpperCase();
           const w = label.length * 7 + 27;
           return (
-            <g key={a.id} className={`sk-area-tag${s.id === selShape?.id ? " faded" : ""}`}>
-              <rect x={pos.x - 1} y={pos.y - 19} width={w} height={18} className="sk-tag-bg" />
-              <g transform={`translate(${pos.x + 4} ${pos.y - 16})`} className="sk-tag-icon">
+            <g key={a.id} className={`sk-area-tag${s.id === selShape?.id ? " sel" : isHover("shape", s.id) ? " hov" : ""}`}>
+              <rect x={pos.x - 1} y={pos.y - 19} width={w} height={18} className="sk-tag-hit" />
+              <g transform={`translate(${pos.x} ${pos.y - 16})`} className="sk-tag-icon">
                 <Icon name="area" size="xs" />
               </g>
-              <text x={pos.x + 20} y={pos.y - 6} className="sk-tag-text">
+              <text x={pos.x + 16} y={pos.y - 6} className="sk-tag-text">
                 {label}
               </text>
             </g>
