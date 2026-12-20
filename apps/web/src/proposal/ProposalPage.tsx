@@ -825,7 +825,7 @@ function CoverSettings({
       </div>
       <div className="section">
         <h3>Cover image</h3>
-        {img ? <img className="pp-cover-img" src={img} alt="Cover" /> : <p className="faint pp-note">Without an image, the cover shows the first sketch in the proposal.</p>}
+        {img ? <img className="pp-cover-img" src={img} alt="Cover" /> : <p className="faint pp-note pp-cover-note">Without an image, the cover shows the first sketch in the proposal.</p>}
         {canEdit && (
           <div className="row">
             <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
