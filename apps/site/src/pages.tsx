@@ -200,7 +200,7 @@ export function CtaBand({ c }: { c: SiteConfig }) {
     <section className="cta-band">
       <div className="wrap cta-band-inner">
         <h2>Bring your next AV project into RiggStudio</h2>
-        <p>Try Pro free for 14 days. Your first project is ready in a minute.</p>
+        <p>Try Pro free for 14 days, no card needed.</p>
         <div className="ctas">
           <a className="btn btn-primary" href={app(c, "/?signup")}>
             Get started free <Arrow />
@@ -407,7 +407,7 @@ function Home(c: SiteConfig) {
               <StoreBadges />
             </div>
             <p className="hero-note">
-              <Tick /> Try Pro free for 14 days. The Free plan for one editor stays free.
+              <Tick /> Try Pro free for 14 days, no card needed.
             </p>
           </div>
           <div className="hero-scene">
