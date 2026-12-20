@@ -272,7 +272,7 @@ a.store:hover { opacity: var(--opacity-soft); }
 .feature h3 { font-size: var(--text-body-size); line-height: var(--text-body-line); margin-bottom: var(--space-2); letter-spacing: var(--tracking-tight); }
 .feature p { color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 
-.all-features { margin-top: var(--grid-1); display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--grid-1); }
+.all-features { margin-top: var(--grid-1); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--grid-1); }
 .all-group h3 { font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); margin-bottom: var(--space-5); }
 .all-group h3 a { text-decoration: none; }
 .all-group h3 a:hover { color: var(--text-link); }
@@ -436,8 +436,9 @@ a.store:hover { opacity: var(--opacity-soft); }
 .products .step:hover { box-shadow: var(--elevation-2); }
 .products .step.is-current { box-shadow: inset 0 0 0 1.5px var(--border-selected); }
 .product-kind { display: block; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); margin-bottom: var(--space-2); }
-.why { list-style: none; margin: var(--grid-1) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--grid-1); }
-.why li { padding: var(--space-8); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); }
+.why { list-style: none; margin: var(--grid-1) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--grid-2) var(--grid-1); }
+/* Reasons sit straight on the canvas: a box around each would add nothing. */
+.why li { padding: 0; }
 .why h3 { font-size: var(--text-h4-size); line-height: var(--text-h4-line); margin-bottom: var(--space-3); }
 .why p { color: var(--text-secondary); }
 /* Product pages: phones in a row, proposal sheets fanned on the canvas. */

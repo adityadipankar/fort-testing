@@ -584,7 +584,7 @@ function Home(c: SiteConfig) {
       <section className="section wrap" aria-labelledby="why">
         <p className="eyebrow">Why Rigg</p>
         <h2 id="why" className="section-title">
-          Design AV like it's 2026
+          One project instead of four files
         </h2>
         <p className="body-lg measure">
           Most AV projects still live in a site walk on paper, a drawing in CAD or Visio, a spreadsheet for the BOM and a Word file for the proposal. Rigg makes them one thing.

@@ -7,7 +7,7 @@
 
 export const SITE_NAME = "RiggStudio";
 /** When the marketing pages last changed (YYYY-MM-DD): sitemap.xml's lastmod. Bump it when you change page copy. */
-export const SITE_UPDATED = "2026-12-19";
+export const SITE_UPDATED = "2026-12-20";
 export const TAGLINE = "From site survey to signed-off bill of materials";
 export const DESCRIPTION =
   "RiggStudio is the shared workspace for audio-visual projects. Survey a room on your phone with Rigg Survey, map every device, port and cable in a signal flowmap, and get a priced bill of materials from the same drawing.";
@@ -104,6 +104,23 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { icon: "stack", title: "By area or by product", text: "Group lines by wall, floor, ceiling and rack for installers, or by product for purchasing." },
       { icon: "checks", title: "Know what's unpriced", text: "Anything that can't be priced yet is listed at the top, so nothing slips into a quote by accident." },
       { icon: "export", title: "Export to CSV", text: "Take the BOM into your quoting or ERP system with one click." },
+      { icon: "export", title: "Drawings for every tool", text: "Export flowmaps and sketches as PNG, SVG, a PDF sheet, DXF or Visio, and the BOM as CSV or Excel." },
+      { icon: "list", title: "Cable schedule and labels", text: "Every cable gets an ID, a schedule you can export, and printable label sheets for the install." },
+    ],
+  },
+  {
+    id: "proposals",
+    eyebrow: "Proposals",
+    title: "Proposals your client can approve",
+    intro:
+      "A proposal is a file in the project, like a sketch or a flowmap. It puts the sketches, signal flow drawings and priced BOMs of your rooms together with your own pages, and it always shows the latest version of each.",
+    features: [
+      { icon: "filePdf", title: "Any paper size", text: "A5, A4, A3, US Letter, Legal or Tabloid, in portrait or landscape. The layout follows the page." },
+      { icon: "pencil", title: "Your own text pages", text: "Write the introduction, scope and terms with headings, lists, links and pictures. Long text runs on to the next page." },
+      { icon: "stack", title: "Cover and contents", text: "A cover with your title and a picture or the room sketch, and a contents page with the real page numbers." },
+      { icon: "list", title: "Pages in any order", text: "Drag pages to reorder them, and see the printed proposal change as you type." },
+      { icon: "export", title: "Print as a booklet", text: "Print two pages to a sheet in folding order, with sections starting on a right-hand page if you want." },
+      { icon: "checks", title: "Client approval by link", text: "Clients review and approve a flowmap version from a link, with no account. The approved version is frozen and logged." },
     ],
   },
   {
@@ -152,6 +169,10 @@ export const FAQ = [
   {
     q: "Can I export the bill of materials?",
     a: "Yes. Every BOM can be exported as a CSV file, grouped by area or by product.",
+  },
+  {
+    q: "Can I send the client a proposal from RiggStudio?",
+    a: "Yes. A proposal puts the sketches, signal flow drawings and BOMs of your rooms together with a cover, a contents page and your own text pages, on the paper size you choose. Print it as a PDF or a folded booklet, and send the client a link to approve.",
   },
   {
     q: "How much does it cost?",
@@ -227,19 +248,12 @@ export const PRODUCTS: Product[] = [
     slug: "rigg-proposals",
     name: "Rigg Proposals",
     kind: "Web and Mac",
-    line: "One PDF for the client, and sign-off by link.",
+    line: "A proposal for the client, with sign-off by link.",
     title: "Proposals your client can approve",
     intro:
-      "Turn a project into one clean proposal: the room sketch, the signal flow drawing and the priced BOM, with Standard and Premium side by side. Then send the client a link to review and approve, no account needed.",
+      "Put the whole project in one proposal: a cover and contents, your own text pages, and the sketch, signal flow drawing and priced BOM of each room, with Standard and Premium side by side. Choose the paper size, print it as a booklet if you like, and send the client a link to review and approve, with no account needed.",
+    group: "proposals",
     icon: "filePdf",
-    features: [
-      { icon: "filePdf", title: "One proposal PDF", text: "The sketch, the flowmap drawing and the BOM for every room, in portrait or landscape, ready to send." },
-      { icon: "stack", title: "Options side by side", text: "Standard and Premium flowmaps for the same room go in as alternatives, each with its own total." },
-      { icon: "tag", title: "Your currency and taxes", text: "Quote in your team's currency with your exchange rates and tax lines, per project." },
-      { icon: "checks", title: "Client approval by link", text: "Clients review and approve a flowmap version from a link, with no account. The approved version is frozen and logged." },
-      { icon: "export", title: "Drawings for every tool", text: "Export flowmaps and sketches as PNG, SVG, a PDF sheet, DXF or Visio, and the BOM as CSV or Excel." },
-      { icon: "list", title: "Cable schedule and labels", text: "Every cable gets an ID, a schedule you can export, and printable label sheets for the install." },
-    ],
   },
 ];
 
@@ -259,13 +273,13 @@ export const WHY = [
  * port label.
  */
 export const HERO_CHAIN = [
-  { line: "Walk the room.", port: "Rigg Survey · on site" },
-  { line: "Wire the system.", port: "Rigg Flowmap · in the studio" },
-  { line: "Win the job.", port: "Rigg BOM + Proposals · to the client" },
+  { line: "Survey the site.", port: "Rigg Survey · on site" },
+  { line: "Map the system.", port: "Rigg Flowmap · in the studio" },
+  { line: "Quote the job.", port: "Rigg BOM + Proposals · to the client" },
 ] as const;
 
 export const HERO_LEDE =
-  "Rigg is the design canvas for AV teams. One drawing carries the job from the site walk to the client's signature, so nothing is redrawn or retyped.";
+  "Rigg is a design tool for AV teams. The site survey, the signal flow drawing, the bill of materials and the proposal are one project, so nothing is drawn or typed twice.";
 
 /**
  * Canvas comments pinned on the hero screens, where the thing they talk about
@@ -273,7 +287,7 @@ export const HERO_LEDE =
  * bubble to the left of its pin.
  */
 export const HERO_NOTES = [
-  { on: "flowmap", x: 80, y: 34, flip: true, who: "Checks", text: "The wireless AP has no PoE port. Caught on the drawing, not up a ladder." },
-  { on: "flowmap", x: 46, y: 80, flip: false, who: "3 people here", text: "Engineer, sales and PM in one flowmap, live. No file called final-v7." },
-  { on: "phone", x: 74, y: 22, flip: false, who: "Site walk", text: "Sketched on site, already on the engineer's screen." },
+  { on: "flowmap", x: 80, y: 34, flip: true, who: "Checks", text: "The wireless access point needs PoE, and no switch port on this flowmap gives it power yet." },
+  { on: "flowmap", x: 46, y: 80, flip: false, who: "3 people here", text: "An engineer, a salesperson and the project manager are working in this flowmap now." },
+  { on: "phone", x: 74, y: 22, flip: false, who: "Site walk", text: "Sketched on site and already open on the engineer's screen." },
 ] as const;
