@@ -90,7 +90,8 @@ import { BrandMark } from "../ui/Brand";
 const ALIGN_KEYS: Record<string, ArrangeOp> = { KeyA: "left", KeyH: "hcenter", KeyD: "right", KeyW: "top", KeyV: "vcenter", KeyS: "bottom" };
 import { Popover, type Anchor } from "../ui/Popover";
 import { toast } from "../ui/Toast";
-import { exportBom, exportFlowmap, type DrawingFormat } from "../editor/exports";
+import { DRAWING_FORMATS, exportBom, exportFlowmap, type DrawingFormat, type DrawingOptions } from "../editor/exports";
+import { advancedExport } from "../ui/ExportDialog";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
@@ -1142,7 +1143,7 @@ function TopBar({
     revision: STATUS_LABEL[status],
     sheet: `SF-${String((roomSummary?.options.findIndex((o) => o.id === option.id) ?? 0) + 1).padStart(2, "0")}`,
   };
-  const drawing = (format: DrawingFormat) => () => exportFlowmap(format, ed.design!, ed.lookup, ctx);
+  const drawing = (format: DrawingFormat, opts?: DrawingOptions) => () => exportFlowmap(format, ed.design!, ed.lookup, { ...ctx, pricing: ed.pricing }, opts);
   const bom = (format: "csv" | "xlsx") => () => exportBom(format, ed.design!, ed.lookup, { ...ctx, grouping: bomGrouping(), pricing: ed.pricing });
   const star = useStar("option", option.id);
   const run = (f: () => void | Promise<void>) => () =>
@@ -1166,10 +1167,8 @@ function TopBar({
       label: "Export",
       disabled: !ed.design,
       items: [
-        { label: "Flowmap as PNG image", onSelect: run(drawing("png")) },
-        { label: "Flowmap as SVG", onSelect: run(drawing("svg")) },
-        { label: "Flowmap as PDF (A3 sheet)", onSelect: run(drawing("pdf")) },
-        { label: "Flowmap as DXF (CAD)", onSelect: run(drawing("dxf")) },
+        ...DRAWING_FORMATS.map((f) => ({ label: `Flowmap as ${f.label}`, onSelect: run(drawing(f.format)) })),
+        { label: "Advanced…", onSelect: () => advancedExport({ what: "Flowmap", run: (format, opts) => drawing(format, opts)() }) },
         "separator",
         { label: "BOM as CSV", onSelect: run(bom("csv")) },
         { label: "BOM as Excel", onSelect: run(bom("xlsx")) },

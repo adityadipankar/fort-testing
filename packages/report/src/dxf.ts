@@ -14,6 +14,21 @@
  */
 
 export type DxfAlign = "left" | "center" | "right";
+
+/**
+ * What a drawing is drawn with: the DXF writer here and the Visio writer
+ * (vsdx.ts) both take these calls, so flowmap and sketch exports are drawn
+ * once (drawFlow, drawSketch) and written to either format.
+ */
+export interface DrawingPen {
+  layer(name: string, color?: number, opts?: { dashed?: boolean }): this;
+  line(layer: string, x1: number, y1: number, x2: number, y2: number, opts?: { dashed?: boolean }): this;
+  polyline(layer: string, pts: { x: number; y: number }[], opts?: { closed?: boolean; dashed?: boolean }): this;
+  rect(layer: string, x: number, y: number, w: number, h: number, opts?: { dashed?: boolean }): this;
+  circle(layer: string, cx: number, cy: number, r: number): this;
+  arc(layer: string, cx: number, cy: number, r: number, startDeg: number, endDeg: number, opts?: { dashed?: boolean }): this;
+  text(layer: string, x: number, y: number, s: string, height: number, opts?: { align?: DxfAlign; rotationDeg?: number }): this;
+}
 interface Layer {
   name: string;
   /** AutoCAD colour index: 1 red, 2 yellow, 3 green, 4 cyan, 5 blue, 6 magenta, 7 black/white, 8 grey. */
@@ -44,7 +59,7 @@ export function dxfText(s: string): string {
 /** A layer name CAD accepts: letters, digits, - and _ only. */
 const layerName = (s: string) => s.toUpperCase().replace(/[^A-Z0-9_-]+/g, "_").slice(0, 31) || "0";
 
-export class Dxf {
+export class Dxf implements DrawingPen {
   private layers = new Map<string, Layer>();
   private out: string[] = [];
   private units: keyof typeof INSUNITS;

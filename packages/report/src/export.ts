@@ -1,6 +1,6 @@
 import { isClosedShape, shapeBounds, shapeVertices, type Point, type ProductLookup, type RoomDesign } from "@signal/core";
 import { palette, print } from "@signal/tokens";
-import { Dxf } from "./dxf";
+import { Dxf, type DrawingPen } from "./dxf";
 import { flowSvg } from "./flow";
 import { FONT_FACE, formatDate } from "./report";
 import { esc, sketchSvg } from "./svg";
@@ -19,9 +19,19 @@ export const SVG_MIME = "image/svg+xml";
  * font embedded (an SVG opened as an image can't load fonts from anywhere
  * else) and a fixed pixel size, so it opens the same everywhere.
  */
-export function standaloneSvg(svg: string, opts: { title?: string } = {}): string {
+export interface StandaloneOptions {
+  title?: string;
+  /** Leave the paper out, for a transparent PNG. Default: paper behind the drawing. */
+  transparent?: boolean;
+  /** Extra white space around the drawing, in drawing pixels. */
+  margin?: number;
+}
+
+export function standaloneSvg(svg: string, opts: StandaloneOptions = {}): string {
   const box = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
-  const [x, y, w, h] = box ? box.slice(1).map(Number) : [0, 0, Number(/width="([\d.]+)"/.exec(svg)?.[1] ?? 600), Number(/height="([\d.]+)"/.exec(svg)?.[1] ?? 400)];
+  const [x0, y0, w0, h0] = box ? box.slice(1).map(Number) : [0, 0, Number(/width="([\d.]+)"/.exec(svg)?.[1] ?? 600), Number(/height="([\d.]+)"/.exec(svg)?.[1] ?? 400)];
+  const m = Math.max(0, opts.margin ?? 0);
+  const [x, y, w, h] = [x0! - m, y0! - m, w0! + 2 * m, h0! + 2 * m];
   const open = /^<svg[^>]*>/.exec(svg)![0];
   const root = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w!)}" height="${Math.round(h!)}" viewBox="${x} ${y} ${w} ${h}">`;
   return (
@@ -29,7 +39,7 @@ export function standaloneSvg(svg: string, opts: { title?: string } = {}): strin
     root +
     (opts.title ? `<title>${esc(opts.title)}</title>` : "") +
     `<style>${FONT_FACE}</style>` +
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${P.paper}"/>` +
+    (opts.transparent ? "" : `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${P.paper}"/>`) +
     svg.slice(open.length)
   );
 }
@@ -56,7 +66,7 @@ function sketchExtent(design: RoomDesign): { minX: number; minY: number; maxX: n
 export const sketchIsBlank = (design: RoomDesign) => sketchExtent(design) === null;
 
 /** The site sketch as a drawing: sized to the room's shape, areas named, every object's reference shown. */
-export function sketchDrawingSvg(design: RoomDesign, opts: { title?: string; width?: number } = {}): string {
+export function sketchDrawingSvg(design: RoomDesign, opts: StandaloneOptions & { width?: number } = {}): string {
   const e = sketchExtent(design);
   const width = opts.width ?? 1200;
   const aspect = e ? Math.min(3, Math.max(0.6, (e.maxX - e.minX + 1) / (e.maxY - e.minY + 1))) : 1.6;
@@ -64,7 +74,7 @@ export function sketchDrawingSvg(design: RoomDesign, opts: { title?: string; wid
 }
 
 /** The flowmap as a drawing, wrapped to roughly a landscape sheet's proportions. */
-export function flowDrawingSvg(design: RoomDesign, lookup: ProductLookup, opts: { title?: string } = {}): string {
+export function flowDrawingSvg(design: RoomDesign, lookup: ProductLookup, opts: StandaloneOptions = {}): string {
   return standaloneSvg(flowSvg(design, lookup, { aspect: 1.6 }), opts);
 }
 
@@ -149,8 +159,12 @@ export function flowSheetSvg(design: RoomDesign, lookup: ProductLookup, paper: "
  * with their references, and notes, each on its own layer.
  */
 export function sketchDxf(design: RoomDesign): string {
-  const d = new Dxf({ units: "mm" })
-    .layer("SKETCH", 7)
+  return drawSketch(new Dxf({ units: "mm" }), design).toString();
+}
+
+/** Draw the site sketch with a pen (DXF or Visio), in real millimetres. */
+export function drawSketch<P extends DrawingPen>(d: P, design: RoomDesign): P {
+  d.layer("SKETCH", 7)
     .layer("AREA-NAMES", 8)
     .layer("DOORS", 4)
     .layer("WINDOWS", 4)
@@ -197,5 +211,5 @@ export function sketchDxf(design: RoomDesign): string {
     d.text("OBJECT-REFS", p.x, p.y + 600, o.name, 90, { align: "center" });
   }
   for (const n of design.sketch.annotations) d.text("NOTES", n.position.x, n.position.y, n.text, 150);
-  return d.toString();
+  return d;
 }

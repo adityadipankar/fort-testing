@@ -6,3 +6,5 @@ export * from "./sheet";
 export * from "./labels";
 export * from "./dxf";
 export * from "./export";
+export * from "./vsdx";
+export * from "./formats";

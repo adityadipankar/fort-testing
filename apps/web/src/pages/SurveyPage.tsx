@@ -56,7 +56,8 @@ import { FileName, fileActions, useStar } from "../ui/FileMenu";
 import type { MenuItem } from "../ui/ContextMenu";
 import { toast } from "../ui/Toast";
 import { HistoryPanel } from "../editor/HistoryPanel";
-import { exportSketch, type DrawingFormat } from "../editor/exports";
+import { DRAWING_FORMATS, exportSketch, type DrawingFormat, type DrawingOptions } from "../editor/exports";
+import { advancedExport } from "../ui/ExportDialog";
 import { BrandMark } from "../ui/Brand";
 import { AccountMenu } from "../ui/AccountMenu";
 import { SaveStatus } from "../ui/SaveStatus";
@@ -595,7 +596,7 @@ function SurveyTopBar({
   setView: (patch: Partial<SketchView>) => void;
 }) {
   const room = ed.room!;
-  const sketch = (format: DrawingFormat) => () =>
+  const sketch = (format: DrawingFormat, opts?: DrawingOptions) => () =>
     exportSketch(format, ed.design!, {
       roomId: room.id,
       project: ed.tree?.name,
@@ -603,7 +604,7 @@ function SurveyTopBar({
       name: room.sketchName || "Sketch",
       revision: room.sketchRev ? `v${room.sketchRev}` : "Draft",
       sheet: "SV-01",
-    });
+    }, opts);
   const star = useStar("survey", room.id);
   const run = (f: () => void | Promise<void>) => () =>
     void Promise.resolve()
@@ -646,10 +647,8 @@ function SurveyTopBar({
       items: [
         { label: "Survey report (PDF)", onSelect: run(onPdf) },
         "separator",
-        { label: "Sketch as PNG image", onSelect: run(sketch("png")) },
-        { label: "Sketch as SVG", onSelect: run(sketch("svg")) },
-        { label: "Sketch as PDF (A3 sheet)", onSelect: run(sketch("pdf")) },
-        { label: "Sketch as DXF (CAD, mm)", onSelect: run(sketch("dxf")) },
+        ...DRAWING_FORMATS.map((f) => ({ label: `Sketch as ${f.label}`, onSelect: run(sketch(f.format)) })),
+        { label: "Advanced…", onSelect: () => advancedExport({ what: "Sketch", run: (format, opts) => sketch(format, opts)() }) },
       ],
     },
     "separator",
