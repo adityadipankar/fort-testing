@@ -65,6 +65,14 @@ describe("renderProposal", () => {
     expect(() => ProposalDoc.parse({ ...base, cover: { ...base.cover, preset: "spaceship" } })).toThrow();
   });
 
+  it("keeps the cover title and the line above it in the case they were typed", () => {
+    const r = renderProposal(input({ cover: { ...base.cover, title: "Boardroom Refit, Phase 2", subtitle: "Proposal for Demo client" } }));
+    expect(r.pages[0]!.html).toContain("<h1>Boardroom Refit, Phase 2</h1>");
+    expect(r.pages[0]!.html).toContain('<div class="code">Proposal for Demo client</div>');
+    expect(r.head).not.toMatch(/\.cover-title h1 \{[^}]*uppercase/);
+    expect(r.head).not.toMatch(/\.cover-title \.code \{[^}]*uppercase/);
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));

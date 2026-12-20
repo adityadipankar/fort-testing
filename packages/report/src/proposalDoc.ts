@@ -149,8 +149,9 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; z-index: 2; }
 .cover-sub .gap { height: 3mm; }
 .cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; z-index: 2; }
-.cover-title .code { font-size: ${t(print.type["subtitle"])}; letter-spacing: ${print.tracking.code}; margin-bottom: ${print.space[3]}mm; text-transform: uppercase; }
-.cover-title h1 { font-size: ${t(portrait ? print.type["cover-sm"] : print.type.cover)}; line-height: ${print.line["cover"]}; font-weight: ${fontWeight.regular}; text-transform: uppercase; margin: 0; letter-spacing: ${print.tracking.cover}; overflow-wrap: anywhere; }
+/* The title and the line above it keep the case they were typed in. */
+.cover-title .code { font-size: ${t(print.type["subtitle"])}; margin-bottom: ${print.space[3]}mm; }
+.cover-title h1 { font-size: ${t(portrait ? print.type["cover-sm"] : print.type.cover)}; line-height: ${print.line["cover"]}; font-weight: ${fontWeight.regular}; margin: 0; letter-spacing: ${print.tracking.cover}; overflow-wrap: anywhere; }
 .cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: ${print.space[8]}mm; margin-top: ${print.space[9]}mm; }
 .cover-meta div { font-size: ${print.type["caption"]}pt; padding-top: ${print.space[2]}mm; border-top: ${print.rule}pt solid currentColor; }
 .cover-meta span { display: block; opacity: .8; margin-top: ${print.space[1]}mm; }

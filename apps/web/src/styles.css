@@ -1661,5 +1661,5 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .proposal-thumb { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--gap-xs); height: 80%; aspect-ratio: 1.414 / 1; padding: var(--inset-sm); background: var(--bg-sketch-paper); color: var(--bg-stage-proposal); box-shadow: var(--elevation-1); border-radius: var(--radius-xs); overflow: hidden; }
 .proposal-thumb.portrait { aspect-ratio: 1 / 1.414; }
 .proposal-thumb-eyebrow { font-size: var(--text-mono-micro-size); line-height: var(--text-mono-micro-line); text-transform: uppercase; letter-spacing: var(--tracking-chip); opacity: var(--opacity-disabled); }
-.proposal-thumb-title { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-regular); text-transform: uppercase; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.proposal-thumb-title { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-regular); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .tile.kind-proposal { background: var(--bg-stage-proposal); }
