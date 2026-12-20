@@ -1,5 +1,5 @@
 import { ApiError, mergeDesigns, type ProjectTree, type Room } from "@signal/client";
-import { RoomDesign, commit, historyOf, redo as redoStep, undo as undoStep, type History, type SurveyStatus } from "@signal/core";
+import { RoomDesign, commit, historyOf, redo as redoStep, undo as undoStep, type History } from "@signal/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { SaveState } from "../editor/useEditor";
@@ -134,20 +134,23 @@ export function useSurvey(roomId: string) {
     [schedule, viewOnly],
   );
 
-  const setStatus = useCallback(
-    async (to: SurveyStatus) => {
-      await save();
+  const rename = useCallback(
+    async (sketchName: string) => {
+      const before = room?.sketchName ?? "";
+      if (!sketchName.trim() || sketchName === before) return;
+      setRoom((r) => (r ? { ...r, sketchName } : r));
       try {
-        const r = await api.setSurveyStatus(roomId, to);
-        setRoom((cur) => (cur ? { ...r, survey: cur.survey } : cur));
+        await api.renameSketch(roomId, sketchName);
       } catch {
-        flash("Couldn't change the survey status");
+        setRoom((r) => (r ? { ...r, sketchName: before } : r));
+        flash("Couldn't rename the sketch");
       }
     },
-    [roomId, save, flash],
+    [room?.sketchName, roomId, flash],
   );
 
   return {
+    rename,
     room,
     tree,
     viewOnly,
@@ -161,7 +164,6 @@ export function useSurvey(roomId: string) {
     apply,
     undo: useCallback(() => step(undoStep), [step]),
     redo: useCallback(() => step(redoStep), [step]),
-    setStatus,
   };
 }
 

@@ -91,7 +91,8 @@ describe("room templates", () => {
     expect(got.survey.comments).toEqual([]);
     const option = await json("GET", `/options/${tree.rooms[0].options[0].id}`, owner);
     expect(option.design.objects[0].ref).toBe("SP-01");
-    expect(option.basedOnRev).toBeNull();
+    // Flowmaps from a template are based on the new room's sketch as it starts (v1).
+    expect(option.basedOnRev).toBe(1);
 
     // Without a name, the room takes the template's.
     const plain = await json("POST", `/projects/${p2.id}/rooms/from-template`, owner, { templateId: t.id });

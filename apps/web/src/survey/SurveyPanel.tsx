@@ -8,9 +8,9 @@ import {
   deleteFixture,
   deleteObject,
   deleteShape,
+  shapeToObject,
   duplicateObject,
   edgeLength,
-  formatMetres,
   getObjectType,
   isDefaultName,
   rotateFixture,
@@ -33,6 +33,8 @@ import {
   type RoomDesign,
   type Shape,
 } from "@signal/core";
+import { lengthFieldValue, parseLength } from "@signal/core";
+import { useLengthUnit } from "./unit";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { newId } from "../api";
 import { Field, TextField } from "../editor/PropertiesPanel";
@@ -124,6 +126,7 @@ export function SurveyPanel(p: SurveyPanelProps) {
 }
 
 function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
+  const unit = useLengthUnit();
   const { object: o, design, apply } = p;
   const set = (patch: Partial<DeviceObject>) => apply(updateObject(design, o.id, patch));
   const type = getObjectType(o.objectType);
@@ -190,14 +193,14 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
             }}
           />
         </Field>
-        <Field label="Height AFF (m)">
+        <Field label={`Height AFF (${unit})`}>
           <TextField
-            value={o.heightAffMm ? (o.heightAffMm / 1000).toFixed(2) : ""}
-            placeholder="e.g. 1.20"
+            value={o.heightAffMm ? lengthFieldValue(o.heightAffMm, unit) : ""}
+            placeholder={`e.g. ${lengthFieldValue(1200, unit)}`}
             mono
             onCommit={(v) => {
-              const m = parseFloat(v.replace(",", "."));
-              set({ heightAffMm: Number.isFinite(m) && m > 0 ? Math.round(m * 1000) : undefined });
+              const m = parseLength(v, unit);
+              set({ heightAffMm: m !== null && m > 0 ? Math.round(m) : undefined });
             }}
           />
         </Field>
@@ -261,11 +264,12 @@ function EdgeField({ shape, index, apply, design, focus }: { shape: Shape; index
     }
   }, [focus]);
   const [draft, setDraft] = useState<string | null>(null);
-  const value = len.measured ? (len.mm / 1000).toFixed(2) : "";
+  const unit = useLengthUnit();
+  const value = len.measured ? lengthFieldValue(len.mm, unit) : "";
   const commit = () => {
     if (draft !== null && draft !== value) {
-      const m = parseFloat(draft.replace(",", "."));
-      apply(setEdgeLength(design, shape.id, index, Number.isFinite(m) && m > 0 ? Math.round(m * 1000) : null));
+      const m = parseLength(draft, unit);
+      apply(setEdgeLength(design, shape.id, index, m !== null && m > 0 ? Math.round(m) : null));
     }
     setDraft(null);
   };
@@ -277,7 +281,7 @@ function EdgeField({ shape, index, apply, design, focus }: { shape: Shape; index
           ref={ref}
           className="input mono"
           value={draft ?? value}
-          placeholder={`${formatMetres(len.mm)}~`}
+          placeholder={`${lengthFieldValue(len.mm, unit)}~`}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {
@@ -285,7 +289,7 @@ function EdgeField({ shape, index, apply, design, focus }: { shape: Shape; index
             if (e.key === "Escape") setDraft(null);
           }}
         />
-        <span className="faint text-caption">m</span>
+        <span className="faint text-caption">{unit}</span>
       </div>
     </div>
   );
@@ -305,18 +309,36 @@ function Measurements({ shape, design, apply, focusEdge }: { shape: Shape; desig
   );
 }
 
+/** Whether a drawn outline is an area (named, holds devices, starts a flowmap area) or just an object such as a table or a pillar. */
+function AreaOrObject(p: SurveyPanelProps & { shape: Shape; area: Area | undefined }) {
+  const { shape, area, design, apply } = p;
+  const inside = area ? design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id).length : 0;
+  return (
+    <div className="seg area-role" role="radiogroup" aria-label="Area or object">
+      <button role="radio" aria-checked={!!area} className={area ? "on" : ""} onClick={() => !area && p.makeArea(shape.id)} title="An area: it has a name, holds devices and becomes an area on the flowmap">
+        Area
+      </button>
+      <button
+        role="radio"
+        aria-checked={!area}
+        className={area ? "" : "on"}
+        onClick={() => area && apply(shapeToObject(design, shape.id))}
+        title={inside ? `Just a shape on the plan. The ${inside} device${inside === 1 ? "" : "s"} in it move to the area underneath.` : "Just a shape on the plan, such as a table or a pillar"}
+      >
+        Object
+      </button>
+    </div>
+  );
+}
+
 function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined }) {
   const { shape, area, design, apply } = p;
   if (!area)
     return (
       <aside className="panel right">
         <div className="section">
-          <h3>{shape.kind === "line" ? "Line" : "Outline"}</h3>
-          {shape.kind !== "line" && (
-            <button className="btn" onClick={() => p.makeArea(shape.id)}>
-              <Icon name="plus" /> Make area
-            </button>
-          )}
+          <h3>{shape.kind === "line" ? "Line" : "Object"}</h3>
+          {shape.kind !== "line" && <AreaOrObject {...p} shape={shape} area={area} />}
         </div>
         <Measurements shape={shape} design={design} apply={apply} focusEdge={p.focusEdge} />
         <div className="section col gap-sm">
@@ -343,6 +365,7 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
     <aside className="panel right">
       <div className="section">
         <h3>Area</h3>
+        <AreaOrObject {...p} shape={shape} area={area} />
         <Field label="Name">
           <TextField value={area.name} onCommit={(v) => v.trim() && set({ name: v.trim() })} />
         </Field>

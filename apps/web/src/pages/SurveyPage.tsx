@@ -1,5 +1,7 @@
 import {
   addAnnotation,
+  LENGTH_UNITS,
+  type LengthUnit,
   addAreaForShape,
   addFixture,
   addShape,
@@ -25,7 +27,13 @@ import {
   type Shape,
   type ShapeKind,
   type Viewport,
+  scaleBarIn,
+  SCALE_BAR_STEPS_MM,
 } from "@signal/core";
+import { sketchUnit, UnitProvider, useLengthUnit } from "../survey/unit";
+import { Field } from "../editor/PropertiesPanel";
+import { Select } from "../ui/Select";
+import { space } from "@signal/tokens";
 import { surveyReportHtml } from "@signal/report";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, newId } from "../api";
@@ -36,9 +44,12 @@ import { PlanSection, ScalePane } from "../survey/PlanControls";
 import { PLAN_ACCEPT, isPdf, pdfPageCount, planImage, rememberPlan, uploadPlan, usePlanUrl } from "../survey/floorPlan";
 import { useSurvey, type SurveyEditor } from "../survey/useSurvey";
 import { shareProject } from "../ui/ShareDialog";
-import { ExportMenu } from "../ui/ExportMenu";
+import { FileName, fileActions, useStar } from "../ui/FileMenu";
+import type { MenuItem } from "../ui/ContextMenu";
+import { toast } from "../ui/Toast";
+import { HistoryPanel } from "../editor/HistoryPanel";
 import { exportSketch, type DrawingFormat } from "../editor/exports";
-import { KindTile } from "../ui/KindTile";
+import { BrandMark } from "../ui/Brand";
 import { AccountMenu } from "../ui/AccountMenu";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Icon, type IconName } from "../ui/Icon";
@@ -50,11 +61,10 @@ type Placing =
   | { kind: "fixture"; fixture: "door" | "window"; label: string }
   | { kind: "annotation"; annotation: "text" | "info"; label: string };
 
-const STATUS_LABEL = { surveying: "Surveying", submitted: "Submitted" } as const;
 
 const DRAW: { kind: ShapeKind; icon: IconName; label: string }[] = [
   { kind: "rectangle", icon: "rect", label: "Rectangle" },
-  { kind: "polygon", icon: "polygon", label: "Polygon" },
+  { kind: "polygon", icon: "pen", label: "Pen (polygon)" },
   { kind: "line", icon: "line", label: "Line" },
   { kind: "circle", icon: "circle", label: "Circle" },
 ];
@@ -86,6 +96,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   // Feeds Recent on the dashboard.
   useEffect(() => void api.opened("survey", roomId).catch(() => {}), [roomId]);
   const design = ed.design;
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [tool, setTool] = useState<SurveyTool>("select");
@@ -301,7 +312,6 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   if (!design || !ed.room) return <div className="empty page">Loading survey…</div>;
 
   const room = ed.room;
-  const submitted = room.surveyStatus === "submitted";
   const empty = !sketchHasContent(design) && tool !== "draw";
   const hint =
     tool === "scale"
@@ -326,7 +336,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
         description: room.description,
         surveyedBy: room.surveyedBy,
         assignedTo: room.assignedTo,
-        date: room.surveySubmittedAt ?? new Date().toISOString(),
+        date: new Date().toISOString(),
       },
       survey: design,
       lookup: productLookup(products),
@@ -340,7 +350,8 @@ export function SurveyPage({ roomId }: { roomId: string }) {
 
   return (
     <div className="shell">
-      <SurveyTopBar editor={ed} submitted={submitted} onPdf={() => void openPdf()} />
+      <SurveyTopBar editor={ed} onPdf={() => void openPdf()} onHistory={() => setHistoryOpen(true)} />
+      <UnitProvider value={sketchUnit(design)}>
       <div className="workspace no-left">
         <div className="stage">
           <SurveyCanvas
@@ -396,6 +407,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
               </button>
             </div>
           )}
+          {viewport && <ScaleBar scale={viewport.scale} />}
           <SurveyToolbar
             tool={tool}
             drawTool={drawTool}
@@ -439,11 +451,13 @@ export function SurveyPage({ roomId }: { roomId: string }) {
           overview={
             <>
               <PlanSection design={design} apply={ed.apply} busy={importing} viewOnly={ed.viewOnly} onImport={() => planInput.current?.click()} onScale={startScale} />
-              <Overview editor={ed} design={design} />
+              <Overview editor={ed} design={design} apply={ed.apply} />
             </>
           }
           override={
-            tool === "scale" && design.sketch.background ? (
+            historyOpen ? (
+              <HistoryPanel kind="survey" id={room.id} onClose={() => setHistoryOpen(false)} embedded />
+            ) : tool === "scale" && design.sketch.background ? (
               <ScalePane
                 key={scalePoints.length === 2 ? `${scalePoints[0]!.x},${scalePoints[1]!.x}` : "pick"}
                 design={design}
@@ -462,6 +476,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
           }
         />
       </div>
+      </UnitProvider>
       {ed.message && <div className="toast">{ed.message}</div>}
     </div>
   );
@@ -475,7 +490,7 @@ function exists(d: RoomDesign, s: NonNullable<SurveySelection>): boolean {
   return d.sketch.annotations.some((x) => x.id === s.id);
 }
 
-function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; submitted: boolean; onPdf: () => void }) {
+function SurveyTopBar({ editor: ed, onPdf, onHistory }: { editor: SurveyEditor; onPdf: () => void; onHistory: () => void }) {
   const room = ed.room!;
   const sketch = (format: DrawingFormat) => () =>
     exportSketch(format, ed.design!, {
@@ -483,28 +498,40 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
       project: ed.tree?.name,
       room: { name: room.name, code: room.code },
       name: room.sketchName || "Sketch",
-      revision: room.sketchRev ? `v${room.sketchRev} · ${STATUS_LABEL[room.surveyStatus]}` : STATUS_LABEL[room.surveyStatus],
+      revision: room.sketchRev ? `v${room.sketchRev}` : "Draft",
       sheet: "SV-01",
     });
+  const star = useStar("survey", room.id);
+  const run = (f: () => void | Promise<void>) => () =>
+    void Promise.resolve()
+      .then(f)
+      .catch((e: unknown) => (console.error(e), toast("Couldn't make that file. Try again, or pick another format.")));
+  const menu = (startRename: () => void): MenuItem[] => [
+    ...(ed.viewOnly ? [] : [{ label: "Rename", onSelect: startRename }]),
+    { label: "Show Version History", onSelect: onHistory },
+    "separator",
+    {
+      label: "Export",
+      disabled: !ed.design,
+      items: [
+        { label: "Survey report (PDF)", onSelect: run(onPdf) },
+        "separator",
+        { label: "Sketch as PNG image", onSelect: run(sketch("png")) },
+        { label: "Sketch as SVG", onSelect: run(sketch("svg")) },
+        { label: "Sketch as PDF (A3 sheet)", onSelect: run(sketch("pdf")) },
+        { label: "Sketch as DXF (CAD, mm)", onSelect: run(sketch("dxf")) },
+      ],
+    },
+    "separator",
+    ...fileActions({ kind: "survey", id: room.id, name: room.sketchName || room.name, roomId: room.id, projectId: room.projectId, canEdit: !ed.viewOnly, star }),
+  ];
   return (
     <header className="topbar">
-      <a className="icon-btn" title="Back to gallery" {...linkProps(`/projects/${room.projectId}`)}>
-        <Icon name="back" />
+      <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
+        <BrandMark size={28} neutral />
       </a>
       <nav className="crumbs">
-        {ed.tree && (
-          <>
-            <a {...linkProps(`/projects/${ed.tree.id}`)} className="ellipsis">
-              {ed.tree.name}
-            </a>
-            <span className="faint">/</span>
-          </>
-        )}
-        <span className="muted ellipsis">{room.name}</span>
-        <span className="faint">/</span>
-        <KindTile kind="survey" size="xs" />
-        <strong>Sketch</strong>
-        <span className={`status ${room.surveyStatus}`}>{STATUS_LABEL[room.surveyStatus]}</span>
+        <FileName name={room.sketchName || "Sketch"} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Sketch" />
       </nav>
       <div className="grow" />
       {ed.viewOnly ? (
@@ -518,38 +545,33 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
       <button className="btn" onClick={() => shareProject({ projectId: room.projectId, item: "This sketch", path: `/rooms/${room.id}/survey` })} title="Who has access to this project">
         <Icon name="share" size="sm" /> Share
       </button>
-      <ExportMenu
-        items={[
-          { label: "Survey report (PDF)", run: onPdf },
-          "separator",
-          { label: "Sketch as PNG image", run: sketch("png") },
-          { label: "Sketch as SVG", run: sketch("svg") },
-          { label: "Sketch as PDF (A3 sheet)", run: sketch("pdf") },
-          { label: "Sketch as DXF (CAD, mm)", run: sketch("dxf") },
-        ]}
-      />
-      {!submitted && !ed.viewOnly && (
-        <button
-          className="btn primary"
-          onClick={() => {
-            if (window.confirm("Submit survey? Engineering will review it and start the signal flow map. You can still make changes afterwards.")) void ed.setStatus("submitted");
-          }}
-        >
-          <Icon name="send" /> Submit survey
-        </button>
-      )}
     </header>
   );
 }
 
-function Overview({ editor: ed, design }: { editor: SurveyEditor; design: RoomDesign }) {
+function Overview({ editor: ed, design, apply }: { editor: SurveyEditor; design: RoomDesign; apply: (d: RoomDesign) => void }) {
   const room = ed.room!;
+  const unit = sketchUnit(design);
   return (
     <div className="section">
       <h3>Survey</h3>
-      <div className="kv">
-        <span>Status</span>
-        <span>{STATUS_LABEL[room.surveyStatus]}</span>
+      <Field label="Units">
+        <Select
+          value={unit}
+          disabled={ed.viewOnly}
+          onChange={(e) => apply({ ...design, sketch: { ...design.sketch, unit: e.target.value as LengthUnit } })}
+          title="How lengths read and how a plain number typed into a length is taken. Lengths are kept exactly whichever you pick."
+        >
+          {LENGTH_UNITS.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <div className="kv" title="A version is kept each time a flowmap is started from this sketch.">
+        <span>Latest version</span>
+        <span>{room.sketchRev ? `v${room.sketchRev}` : "None yet"}</span>
       </div>
       <div className="kv">
         <span>Surveyed by</span>
@@ -643,15 +665,15 @@ function SurveyToolbar({
         <Icon name="door" size="lg" />
       </button>
       <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" onClick={() => onPick({ kind: "fixture", fixture: "window", label: "window" })}>
-        <WindowIcon />
+        <Icon name="window" size="lg" />
       </button>
+      <span className="sep" />
       <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" onClick={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })}>
         <Icon name="text" size="lg" />
       </button>
       <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" onClick={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })}>
         <Icon name="info" size="lg" />
       </button>
-      <span className="sep" />
       <button className="icon-btn" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>
         <Icon name="plan" size="lg" />
       </button>
@@ -662,12 +684,6 @@ function SurveyToolbar({
         <Icon name="coverage" size="lg" />
       </button>
       <span className="sep" />
-      <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo} onClick={ed.undo}>
-        <Icon name="undo" size="lg" />
-      </button>
-      <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo} onClick={ed.redo}>
-        <Icon name="redo" size="lg" />
-      </button>
       <button className="icon-btn" title="Fit (⇧1)" onClick={onFit}>
         <Icon name="fit" size="lg" />
       </button>
@@ -675,12 +691,17 @@ function SurveyToolbar({
   );
 }
 
-/** A window on the plan, drawn like the sketch draws one (a narrow box in the wall line). */
-function WindowIcon() {
+/** The longest the scale bar may be on screen, in px (as in the Rigg Survey app). */
+const SCALE_MAX_PX = space[9] * 2;
+
+/** A map-style scale bar, bottom left: the longest round length that fits, and what it measures. */
+function ScaleBar({ scale }: { scale: number }) {
+  const { length, label } = scaleBarIn(scale, SCALE_MAX_PX, useLengthUnit(), SCALE_BAR_STEPS_MM);
   return (
-    <svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden>
-      <rect x={3} y={9} width={18} height={6} rx={1} />
-      <path d="M3 12h18" />
-    </svg>
+    <div className="sketch-scale" aria-label={`Scale: bar is ${label}`}>
+      <span className="sketch-scale-label">{label}</span>
+      <span className="sketch-scale-bar" style={{ width: Math.max(space[3], length) }} />
+    </div>
   );
 }
+

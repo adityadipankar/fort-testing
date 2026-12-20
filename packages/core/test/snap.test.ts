@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapBox } from "../src/snap";
+import { snapBox, snapPolygonPoint } from "../src/snap";
 
 describe("snapBox", () => {
   const other = { x: 100, y: 100, w: 200, h: 100 };
@@ -57,5 +57,30 @@ describe("liveGroups", () => {
   it("drops groups with fewer than two members left", () => {
     const g = liveGroups([{ id: "g1", ids: ["a", "b", "x"] }, { id: "g2", ids: ["a", "x"] }], (id) => id !== "x");
     expect([...g]).toEqual([["g1", ["a", "b"]]]);
+  });
+});
+
+describe("snapPolygonPoint", () => {
+  // Three corners of a room drawn clockwise: (0,0) → (1000,0) → (1000,800).
+  const pts = [
+    { x: 0, y: 0 },
+    { x: 1000, y: 0 },
+    { x: 1000, y: 800 },
+  ];
+  it("lines the last corner up under the first point, squared to the previous wall", () => {
+    const r = snapPolygonPoint(pts, { x: 30, y: 812 }, 50);
+    expect(r.point).toEqual({ x: 0, y: 800 });
+    expect(r.closes).toBe(false);
+    expect(r.guides).toEqual([{ axis: "x", at: 0, from: 0, to: 800 }]);
+  });
+  it("lands on the first point to close the shape", () => {
+    expect(snapPolygonPoint(pts, { x: 20, y: -10 }, 50)).toMatchObject({ point: { x: 0, y: 0 }, closes: true });
+  });
+  it("lines up with the first point even off the square", () => {
+    const r = snapPolygonPoint(pts, { x: 25, y: 400 }, 50);
+    expect(r.point.x).toBe(0);
+  });
+  it("does nothing with ⌘/Ctrl held", () => {
+    expect(snapPolygonPoint(pts, { x: 30, y: 812 }, 50, true)).toEqual({ point: { x: 30, y: 812 }, guides: [], closes: false });
   });
 });

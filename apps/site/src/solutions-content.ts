@@ -103,7 +103,7 @@ export const SOLUTIONS: Solution[] = [
     h1: "The AV site survey app for the person walking the room",
     lede: "Rigg Survey runs on iPhone and Android. Sketch the space, mark what it needs, and send it straight to the engineers designing it.",
     quick:
-      "Rigg Survey is a site survey app for audio-visual teams. On site, you sketch the room with measurements, place devices on the walls, floor and ceiling, and attach photos, voice notes and video to each one. It works with no signal and syncs later. When you submit, the survey opens in RiggStudio, where engineers turn it into a signal flowmap and a bill of materials without retyping anything.",
+      "Rigg Survey is a site survey app for audio-visual teams. On site, you sketch the room with measurements, place devices on the walls, floor and ceiling, and attach photos, voice notes and video to each one. It works with no signal and syncs later. It syncs to RiggStudio as you go, where engineers turn it into a signal flowmap and a bill of materials without retyping anything.",
     shot: {
       name: "survey",
       alt: "A site survey sketch of a conference room with wall, floor and ceiling areas and AV objects placed in each",
@@ -127,7 +127,7 @@ export const SOLUTIONS: Solution[] = [
         text: "Paper surveys get retyped, and retyping loses things. In Rigg Survey each object you place becomes a device on the engineer's flowmap and a line on the BOM, so nothing is copied by hand. You can also turn any survey into a clean PDF report for the client.",
         bullets: [
           "Works offline in basements and new builds, syncs when you're back online",
-          "Each submitted survey is a version, so later changes never overwrite what you saw",
+          "Each flowmap keeps the sketch version it was made from, so later changes never overwrite what you saw",
           "Import a floor plan, set its scale, and check speaker and camera coverage",
           "Save a room as a template and start the next similar room from it",
         ],

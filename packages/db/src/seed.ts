@@ -1,7 +1,7 @@
 import { builtInCatalog, embedProducts, productLookup, sampleDesign, surveyOnly } from "@signal/core";
 import { eq } from "drizzle-orm";
 import type { Db } from "./client";
-import { createOption, createProject, createRoom, setSurveyStatus, upsertProducts } from "./repo";
+import { createOption, createProject, createRoom, upsertProducts } from "./repo";
 import { projects } from "./schema";
 
 export const DEMO_PROJECT_ID = "prj_frankfurt_hq";
@@ -41,9 +41,7 @@ export async function seedSampleProject(db: Db, opts: { teamId: string | null; s
     const survey = r.id === "rm_cr402" ? surveyOnly(sampleDesign()) : undefined;
     await createRoom(db, { ...r, id: idOf(r.id), projectId, surveyedBy: "Site survey team", survey });
   }
-  // Submitting freezes the sketch as v1; both flowmaps below are based on it.
-  await setSurveyStatus(db, idOf("rm_cr402"), "submitted");
-
+  // Starting the first flowmap keeps the sketch as v1; both flowmaps below are based on it.
   // Option A is the fully mapped sample; Option B starts fresh from the survey.
   // The sample's products travel with it, like any design's (there is no catalog to look them up in).
   const mapped = embedProducts(sampleDesign(), productLookup(builtInCatalog()));

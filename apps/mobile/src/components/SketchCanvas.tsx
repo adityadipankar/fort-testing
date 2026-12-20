@@ -579,7 +579,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
         </Defs>
 
         {shown.sketch.shapes.map((s) => (
-          <ShapeView key={s.id} shape={s} v={vp} selected={s.id === selShape?.id} />
+          <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} />
         ))}
         {shown.areas.map((a) => {
           const s = shown.sketch.shapes.find((x) => x.id === a.shapeId);
@@ -794,16 +794,18 @@ function ChipSvg({ at, text, live }: { at: Point; text: string; live?: boolean }
   );
 }
 
-function ShapeView({ shape, v, selected }: { shape: Shape; v: Viewport; selected: boolean }) {
+/** A drawn outline. Areas are hatched; a plain object (a table, a pillar) is just its outline. */
+function ShapeView({ shape, v, selected, area = true }: { shape: Shape; v: Viewport; selected: boolean; area?: boolean }) {
   const stroke = colors.ink;
+  const fill = area ? "url(#hatch)" : "none";
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const sc = toScreen(c, v);
-    return <Circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} fill="url(#hatch)" stroke={stroke} strokeWidth={selected ? 2.5 : 1.5} />;
+    return <Circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} fill={fill} stroke={stroke} strokeWidth={selected ? 2.5 : 1.5} />;
   }
   const pts = shapeVertices(shape).map((p) => toScreen(p, v));
   const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ") + (isClosedShape(shape) ? " Z" : "");
-  return <Path d={d} fill={isClosedShape(shape) ? "url(#hatch)" : "none"} stroke={stroke} strokeWidth={selected ? 2.5 : 1.5} />;
+  return <Path d={d} fill={isClosedShape(shape) ? fill : "none"} stroke={stroke} strokeWidth={selected ? 2.5 : 1.5} />;
 }
 
 function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {

@@ -306,6 +306,21 @@ export function useEditor(optionId: string) {
     [option, optionId, save, flash],
   );
 
+  const rename = useCallback(
+    async (name: string) => {
+      const before = option?.name ?? "";
+      if (!name.trim() || name === before) return;
+      setOption((o) => (o ? { ...o, name } : o));
+      try {
+        await api.renameOption(optionId, name);
+      } catch {
+        setOption((o) => (o ? { ...o, name: before } : o));
+        flash("Couldn't rename the flowmap");
+      }
+    },
+    [option?.name, optionId, flash],
+  );
+
   const design = history?.present ?? null;
   const designProducts = design?.products;
   // Products in the design first, then the retired catalog for older designs.
@@ -371,6 +386,7 @@ export function useEditor(optionId: string) {
     undo,
     redo,
     setStatus,
+    rename,
     reload: load,
     /** Teammates with this map open (live rooms only). */
     peers,

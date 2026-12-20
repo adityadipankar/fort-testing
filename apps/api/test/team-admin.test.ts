@@ -129,7 +129,7 @@ describe("audit log", () => {
       expect.arrayContaining([
         "project.created",
         "sketch.created",
-        "sketch.submitted",
+        "sketch.version_created",
         "flowmap.created",
         "project.shared",
         "flowmap.status_changed",

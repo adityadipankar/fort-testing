@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LengthUnit } from "./units";
 
 /**
  * Domain model shared by the survey app, the signal mapping web app and the API.
@@ -225,6 +226,8 @@ export const Sketch = z.object({
    * keepNewerSketchFields).
    */
   background: SketchBackground.nullable().optional(),
+  /** The unit lengths read in on this sketch (stored lengths stay in mm). Absent: the viewer's local default. */
+  unit: LengthUnit.optional(),
 });
 export type Sketch = z.infer<typeof Sketch>;
 

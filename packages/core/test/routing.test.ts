@@ -26,6 +26,33 @@ describe("routeCables", () => {
     expect(r!.points.at(-1)).toEqual({ x: 300, y: 50 });
   });
 
+  it("leads cables out through a rack's side and never runs them over the rack or its devices", () => {
+    // A rack at x 500..700 with three devices stacked in it; ports on both sides of each device.
+    const rack: RouteBox = { id: "rk", x: 500, y: 0, w: 200, h: 300, soft: true };
+    const devs: RouteBox[] = [0, 1, 2].map((i) => ({ id: `d${i}`, x: 530, y: 20 + i * 90, w: 160, h: 60 }));
+    const area: RouteBox = { id: "area", x: 0, y: 100, w: 120, h: 120 };
+    const cables = [
+      // From a card on the left into the middle device's left (IN) side.
+      { id: "in", a: { x: 120, y: 160, side: "r" as const, owner: "area" }, b: { x: 530, y: 140, side: "l" as const, within: ["rk"], owner: "d1" } },
+      // Out of the bottom device's right (OUT) side, back to the card on the left.
+      { id: "out", a: { x: 690, y: 230, side: "r" as const, within: ["rk"], owner: "d2" }, b: { x: 0, y: 190, side: "l" as const, owner: "area" } },
+      // Between two devices of the same rack.
+      { id: "loop", a: { x: 690, y: 50, side: "r" as const, within: ["rk"], owner: "d0" }, b: { x: 530, y: 230, side: "l" as const, within: ["rk"], owner: "d2" } },
+    ];
+    const rs = routeCables(cables, [rack, ...devs, area], opts);
+    for (const r of rs) {
+      expect(orthogonal(r.points)).toBe(true);
+      // Leave out the straight leads from each port to the rack's edge: everything else stays off the rack.
+      const pts = r.points.slice(1, -1);
+      expect(crosses(pts, { ...rack, w: rack.w - 1, x: rack.x + 0.5 })).toBe(false);
+      for (const d of devs) expect(crosses(pts, d)).toBe(false);
+    }
+    // The lead goes level straight out of the rack's side.
+    const out = rs.find((r) => r.id === "out")!;
+    expect(out.points[1]!.y).toBe(230);
+    expect(out.points[1]!.x).toBeGreaterThan(700);
+  });
+
   it("runs straight across when nothing is in the way", () => {
     const [r] = routeCables([{ id: "c", a: { x: 100, y: 50, side: "r" }, b: { x: 300, y: 50, side: "l" } }], [a, b], opts);
     expect(r!.points).toEqual([

@@ -217,8 +217,12 @@ export interface OptionSite {
   latestRev: number;
   base: SketchRevision | null;
   latest: SketchRevision | null;
-  /** The sketch as it is now, for a flowmap from a sketch that was never submitted. */
+  /** The sketch as it is now, for a flowmap made before sketch versions were kept. */
   draft: RoomDesign | null;
+  /** Whether the sketch has changed since the version this flowmap is based on. */
+  changed: boolean;
+  /** The sketch as it is now, when it has changed. */
+  current: RoomDesign | null;
 }
 
 export interface Room extends RoomMeta {

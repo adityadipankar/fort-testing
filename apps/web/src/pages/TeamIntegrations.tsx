@@ -9,7 +9,8 @@ import { toast } from "../ui/Toast";
 export const DEVELOPER_DOCS_URL = "https://rigg.design/developers";
 
 const EVENT_LABEL: Record<string, string> = {
-  "sketch.submitted": "Sketch submitted",
+  "sketch.version_created": "New sketch version",
+  "sketch.submitted": "Sketch submitted (old name of New sketch version)",
   "sketch.changed": "Sketch changed",
   "flowmap.submitted": "Flowmap sent for BOM review",
   "flowmap.approved": "Flowmap approved",
@@ -186,7 +187,7 @@ function EventPicks({ events, value, onChange }: { events: string[]; value: stri
       <label className="check-label">
         <input type="checkbox" checked={all} onChange={(e) => onChange(e.target.checked ? ["*"] : [])} /> All events
       </label>
-      {events.map((ev) => (
+      {events.filter((ev) => ev !== "sketch.submitted" || value.includes(ev)).map((ev) => (
         <label key={ev} className="check-label">
           <input
             type="checkbox"
@@ -204,7 +205,7 @@ function EventPicks({ events, value, onChange }: { events: string[]; value: stri
 function Webhooks() {
   const [data, setData] = useState<{ webhooks: WebhookInfo[]; events: string[] } | null>(null);
   const [url, setUrl] = useState("");
-  const [events, setEvents] = useState<string[]>(["flowmap.approved", "sketch.submitted"]);
+  const [events, setEvents] = useState<string[]>(["flowmap.approved", "sketch.version_created"]);
   const [secret, setSecret] = useState<{ id: string; value: string } | null>(null);
   const [showing, setShowing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -224,7 +225,7 @@ function Webhooks() {
     <div className="card-block">
       <h3>Webhooks</h3>
       <p className="muted text-caption">
-        Rigg POSTs a signed JSON event to your URL when a sketch is submitted or a flowmap is approved or changed. Failed sends are retried for about a
+        Rigg POSTs a signed JSON event to your URL when a new sketch version is kept or a flowmap is approved or changed. Failed sends are retried for about a
         day and a half.
       </p>
       <form

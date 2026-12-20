@@ -193,6 +193,21 @@ export async function duplicateRoom(db: Db, roomId: string, newId: (prefix: stri
   return row!;
 }
 
+/**
+ * Move a room, with its sketch, versions and flowmaps, to another project of
+ * the same team. Returns the room as it is after the move.
+ */
+export async function moveRoom(db: Db, roomId: string, projectId: string): Promise<RoomRow> {
+  const [r] = await db.select().from(rooms).where(eq(rooms.id, roomId));
+  if (!r) throw new NotFoundError(`Room ${roomId} not found`);
+  if (r.projectId === projectId) return r;
+  const [from] = await db.select({ teamId: projects.teamId }).from(projects).where(eq(projects.id, r.projectId));
+  const [to] = await db.select({ teamId: projects.teamId, deletedAt: projects.deletedAt }).from(projects).where(eq(projects.id, projectId));
+  if (!to || to.deletedAt || to.teamId !== from?.teamId) throw new NotFoundError(`Project ${projectId} not found`);
+  const [row] = await db.update(rooms).set({ projectId, updatedAt: new Date() }).where(eq(rooms.id, roomId)).returning();
+  return row!;
+}
+
 /** A copy of a whole project: its rooms, sketches and flowmaps (not what is in its Trash). */
 export async function duplicateProject(db: Db, id: string, newId: (prefix: string) => string, teamId?: string, ownerId?: string): Promise<ProjectRow> {
   const [p] = await db.select().from(projects).where(eq(projects.id, id));

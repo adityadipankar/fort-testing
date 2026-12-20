@@ -33,6 +33,8 @@ import {
   designLoads,
   tidyCables,
 } from "@signal/core";
+import { formatLength } from "@signal/core";
+import { useLengthUnit } from "../survey/unit";
 import { useMemo, useState, type ReactNode } from "react";
 import { ThreadView, initials, timeAgo, useThreads, type CommentActions } from "./Comments";
 import { Icon } from "../ui/Icon";
@@ -223,6 +225,7 @@ export function PropertiesPanel(p: Props) {
 }
 
 function ObjectProps(p: Props & { object: DeviceObject }) {
+  const unit = useLengthUnit();
   const { object: o, design, apply, readOnly, lookup } = p;
   const product = o.productId ? lookup(o.productId) : undefined;
   const set = (patch: Partial<DeviceObject>) => apply(updateObject(design, o.id, patch));
@@ -334,7 +337,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
         )}
         {o.heightAffMm !== undefined && (
           <Field label="Height AFF">
-            <span className="mono">{(o.heightAffMm / 1000).toFixed(2)} m</span>
+            <span className="mono">{formatLength(o.heightAffMm, unit)}</span>
           </Field>
         )}
         {o.notes && (

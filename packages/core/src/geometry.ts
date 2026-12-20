@@ -101,6 +101,19 @@ export function edgeLength(s: Shape, index: number): { mm: number; measured: boo
   return { mm: e ? distance(e[0], e[1]) : 0, measured: false };
 }
 
+/** Round lengths a map-style scale bar can show, in mm: 10 cm up to 100 m. */
+export const SCALE_BAR_STEPS_MM = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000] as const;
+
+/**
+ * A map-style scale bar: the longest round length whose bar fits in
+ * `maxLength` screen units at `scale` (screen units per mm), and its label.
+ * Shared by the Rigg Survey app and the web sketch so both read the same.
+ */
+export function scaleBar(scale: number, maxLength: number): { mm: number; length: number; label: string } {
+  const mm = [...SCALE_BAR_STEPS_MM].reverse().find((l) => l * scale <= maxLength) ?? SCALE_BAR_STEPS_MM[0];
+  return { mm, length: mm * scale, label: mm >= 1000 ? `${mm / 1000} m` : `${mm / 10} cm` };
+}
+
 /** "3.60" metres, the way measurement chips read. */
 export function formatMetres(mm: number): string {
   return (mm / 1000).toFixed(2);

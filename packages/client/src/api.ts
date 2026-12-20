@@ -173,7 +173,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** The sketch versions behind a flowmap: the one it is based on and the latest. */
     optionSite: (id: string) => call<OptionSite>("GET", `/options/${encodeURIComponent(id)}/site`),
     /** The engineer has looked at a newer sketch version: count the flowmap as based on it. */
-    markReviewed: (id: string, rev: number) => call<Option>("POST", `/options/${encodeURIComponent(id)}/reviewed`, { rev }),
+    /** Base the flowmap on a sketch version; without one, on the sketch as it is now (kept as a new version if it changed). */
+    markReviewed: (id: string, rev?: number) => call<Option>("POST", `/options/${encodeURIComponent(id)}/reviewed`, rev === undefined ? {} : { rev }),
     // Projects
     /** The retired built-in catalog: only to resolve products that older designs point at. */
     products: () => call<Product[]>("GET", "/catalog/products"),
@@ -220,6 +221,11 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** A short-lived link to the floor plan the saved sketch shows. */
     planUrl: (roomId: string) => call<{ url: string }>("GET", `/rooms/${encodeURIComponent(roomId)}/plan`),
     renameRoom: (id: string, name: string) => call<Room>("PATCH", `/rooms/${id}`, { name }),
+    /** Move a room, with its sketch and flowmaps, to another project of the team. */
+    /** What happened to a flowmap and the sketch it was made from, newest first. */
+    optionHistory: (id: string) => call<{ events: AuditEvent[] }>("GET", `/options/${encodeURIComponent(id)}/history`),
+    sketchHistory: (id: string) => call<{ events: AuditEvent[] }>("GET", `/rooms/${encodeURIComponent(id)}/history`),
+    moveRoom: (id: string, projectId: string) => call<Room>("POST", `/rooms/${encodeURIComponent(id)}/move`, { projectId }),
     renameSketch: (id: string, sketchName: string) => call<Room>("PATCH", `/rooms/${id}`, { sketchName }),
     saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>
       call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey }),

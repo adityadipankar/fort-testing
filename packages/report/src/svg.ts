@@ -40,17 +40,18 @@ function unionBounds(list: Bounds[]): Bounds | null {
   return boundsOf(list.flatMap((b) => [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.maxY }]));
 }
 
-function shapePath(s: Shape, map: (p: Point) => Point, t: Tone, hatch: string): string {
+/** A drawn outline. Areas are hatched over the floor tint; a plain object (a table, a pillar) is just its outline. */
+function shapePath(s: Shape, map: (p: Point) => Point, t: Tone, hatch: string, area = true): string {
   if (s.kind === "circle") {
     const [c, e] = s.points as [Point, Point];
     const cc = map(c);
     const r = Math.hypot(map(e).x - cc.x, map(e).y - cc.y);
-    const under = t.floor === "none" ? "" : `<circle cx="${cc.x}" cy="${cc.y}" r="${r}" fill="${t.floor}"/>`;
-    return `${under}<circle class="sv-shape" cx="${cc.x}" cy="${cc.y}" r="${r}" fill="url(#${hatch})" stroke="${t.ink}" stroke-width="${t.line}"/>`;
+    const under = !area || t.floor === "none" ? "" : `<circle cx="${cc.x}" cy="${cc.y}" r="${r}" fill="${t.floor}"/>`;
+    return `${under}<circle class="sv-shape" cx="${cc.x}" cy="${cc.y}" r="${r}" fill="${area ? `url(#${hatch})` : "none"}" stroke="${t.ink}" stroke-width="${t.line}"/>`;
   }
   const pts = shapeVertices(s).map(map);
-  const closed = isClosedShape(s);
-  const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") + (closed ? " Z" : "");
+  const closed = isClosedShape(s) && area;
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") + (isClosedShape(s) ? " Z" : "");
   const under = closed && t.floor !== "none" ? `<path d="${d}" fill="${t.floor}"/>` : "";
   return `${under}<path class="sv-shape" d="${d}" fill="${closed ? `url(#${hatch})` : "none"}" stroke="${t.ink}" stroke-width="${t.line}"/>`;
 }
@@ -108,7 +109,7 @@ export function sketchSvg(
   parts.push(
     `<defs><pattern id="${hatch}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sv-hatch" x1="0" y1="0" x2="0" y2="6" stroke="${t.hatch}" stroke-width="1"/></pattern></defs>`,
   );
-  for (const s of shapes) parts.push(shapePath(s, map, t, hatch));
+  for (const s of shapes) parts.push(shapePath(s, map, t, hatch, design.areas.some((a) => a.shapeId === s.id)));
   for (const f of design.sketch.fixtures.filter((f) => inArea(f.position))) {
     const p = map(f.position);
     parts.push(

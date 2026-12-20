@@ -14,7 +14,7 @@
 
 export const palette = {
   primary: { 50: "#f4fbf9", 100: "#e7f9f3", 150: "#d8f6ec", 200: "#c9f3e5", 250: "#b3eeda", 300: "#9be9cf", 350: "#85e1c2", 400: "#6ed8b5", 450: "#53d7a9", 500: "#29d69c", 550: "#21ca91", 600: "#18bf87", 650: "#13af7b", 700: "#0da06f", 750: "#0c8f63", 800: "#0a7f58", 850: "#0a6e4c", 900: "#095d41", 950: "#063727" },
-  neutral: { 0: "#ffffff", 50: "#f9fbfa", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 900: "#212c28", 925: "#1a2320", 950: "#111815" },
+  neutral: { 0: "#ffffff", 50: "#f9fbfa", 75: "#f4f7f6", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 875: "#28332f", 900: "#212c28", 925: "#1a2320", 950: "#111815" },
   success: { 50: "#f4fbf6", 100: "#e7f9ed", 150: "#d8f6e2", 200: "#c9f3d8", 250: "#b3eec8", 300: "#9be9b7", 350: "#85e1a6", 400: "#6ed895", 450: "#53d77f", 500: "#29d668", 550: "#21ca5e", 600: "#18bf55", 650: "#13af4c", 700: "#0da043", 750: "#0c8f3c", 800: "#0a7f35", 850: "#0a6e2e", 900: "#095d28", 950: "#063718" },
   warning: { 50: "#fbf8f4", 100: "#f9f2e7", 150: "#f6ebd8", 200: "#f3e4c9", 250: "#eed8b2", 300: "#e9cc9b", 350: "#e1be85", 400: "#d8b16e", 450: "#d7a450", 500: "#d69729", 550: "#ca8c21", 600: "#bf8118", 650: "#af7513", 700: "#a06a0d", 750: "#8f5f0c", 800: "#7f540a", 850: "#6e490a", 900: "#5d3e09", 950: "#372506" },
   error: { 50: "#fbf4f4", 100: "#f9e7e7", 150: "#f6d8d8", 200: "#f3c9c9", 250: "#efb2b2", 300: "#e99b9b", 350: "#e18584", 400: "#d86e6e", 450: "#d8514e", 500: "#d62929", 550: "#ca2121", 600: "#bf1818", 650: "#af1313", 700: "#a00d0d", 750: "#8f0c0c", 800: "#7f0a0a", 850: "#6e0a0a", 900: "#5d0909", 950: "#370606" },
@@ -54,6 +54,8 @@ const semanticRefs = {
   // Hover and the selected row in lists, trees and menus: a quiet grey, so
   // colour stays for the one primary action and the content (code only).
   "bg-hover": ["neutral.100", "neutral.850"],
+  /** Hover on the floating canvas toolbars (raised surface), a step darker than bg-hover so it reads. */
+  "bg-toolbar-hover": ["neutral.200", "neutral.900"],
   "bg-row-selected": ["neutral.150", "neutral.800"],
   "bg-pressed": ["neutral.200", "neutral.750"],
   "bg-rail": ["neutral.225", "neutral.825"],
@@ -150,18 +152,18 @@ const semanticRefs = {
   "map-rack-bg": ["neutral.50", "neutral.900"],
   // Dark mirrors light's depth: slots sit recessed below the rack panel, device cards raised above them.
   "map-rack-body": ["neutral.200", "neutral.950"],
-  "map-rack-rail": ["neutral.225", "neutral.950"],
+  "map-rack-rail": ["neutral.225", "neutral.925"],
   "map-rack-line": ["neutral.250", "neutral.900"],
   "map-rack-fill": ["neutral.200", "neutral.750"],
   "map-rack-card": ["neutral.0", "neutral.800"],
   "map-rack-card-border": ["neutral.200", "neutral.750"],
-  "map-rack-ports": ["neutral.100", "neutral.850"],
+  "map-rack-ports": ["neutral.200", "neutral.900"],
   "map-rack-free": ["info.600", "info.400"],
   "map-port-made": ["success.600", "success.400"],
   "map-port-open": ["neutral.300", "neutral.650"],
   // Object card (Figma "Object Card", 7858:16022), pinned like the rack.
   "map-card-bg": ["neutral.50", "neutral.900"],
-  "map-card-band": ["neutral.100", "neutral.850"],
+  "map-card-band": ["neutral.75", "neutral.875"],
   "map-card-divider": ["neutral.100", "neutral.800"],
   "map-card-border": ["neutral.400", "neutral.600"],
   "map-port-soft": ["neutral.200", "neutral.700"],
@@ -264,6 +266,8 @@ export const size = {
   "share-modal-w": 540,
   // Signal flow map (unscaled px)
   "map-card-w": 280,
+  /** One screen px on the flowmap: the editor sets it to 1/zoom so strokes keep their width at any zoom. */
+  "map-stroke": 1,
   "map-symbol": 28,
   // Layers tree row (Figma "Layer Row", Size=Default)
   "map-row": 29,
@@ -335,8 +339,25 @@ export type SizeToken = keyof typeof size;
  */
 export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960 } as const;
 
+/**
+ * Pointer cursors (code only). `select` is the canvas arrow: an arrowhead
+ * without a tail, dark fill with a light outline so it reads on light and
+ * dark canvases, hotspot at the tip. `arrow` is the normal system arrow that
+ * every other control uses; a canvas swaps it for `select` (see web styles).
+ */
+const cursorArrowhead = (fill: string, outline: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M3 3 L20 10 L12.5 12.5 L10 20 Z' fill='${fill}' stroke='${outline}' stroke-width='1.5' stroke-linejoin='round'/></svg>`,
+  )}") 3 3, default`;
+/** The pen nib of vector tools (Figma's pen): same dark fill and light outline, hotspot at the nib's tip, bottom left. */
+const cursorPen = (fill: string, outline: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g transform='translate(3 21) rotate(45)' stroke='${outline}' stroke-width='1.5' stroke-linejoin='round'><path d='M0 0 L-5 -12 L-3 -16 L3 -16 L5 -12 Z' fill='${fill}'/><path d='M-4 -16 h8 v-3 h-8 Z' fill='${fill}'/><path d='M0 -1 V-8' stroke-width='1' fill='none'/><circle cx='0' cy='-9.5' r='1.5' fill='${outline}' stroke='none'/></g></svg>`,
+  )}") 3 21, crosshair`;
+export const cursor = { arrow: "default", select: cursorArrowhead(palette.neutral[950], palette.neutral[0]), pen: cursorPen(palette.neutral[950], palette.neutral[0]) } as const;
+
 /** Opacity steps (code only): disabled controls, dimmed items, quiet artwork. */
-export const opacity = { faint: 0.1, disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
+export const opacity = { wash: 0.05, faint: 0.1, tint: 0.32, disabled: 0.4, muted: 0.6, soft: 0.8 } as const;
 
 /**
  * Stacking order (code only). Inside a component, raised/above/lifted order
@@ -537,6 +558,7 @@ export function tokensCss(): string {
     ...Object.entries(motion).map(([k, v]) => [`motion-${k}`, v] as [string, string]),
     ...Object.entries(shift).map(([k, v]) => [`shift-${k}`, px(v)] as [string, string]),
     ...Object.entries(opacity).map(([k, v]) => [`opacity-${k}`, String(v)] as [string, string]),
+    ...Object.entries(cursor).map(([k, v]) => [`cursor-${k}`, v] as [string, string]),
     ...Object.entries(layer).map(([k, v]) => [`layer-${k}`, String(v)] as [string, string]),
     ...Object.entries(ring).map(([k, v]) => [`ring-${k}`, px(v)] as [string, string]),
     ...Object.entries(measure).map(([k, v]) => [`measure-${k}`, v] as [string, string]),

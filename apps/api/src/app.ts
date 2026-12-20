@@ -139,6 +139,7 @@ import {
   renameOption,
   duplicateProject,
   duplicateRoom,
+  moveRoom,
   duplicateOption,
   setStarred,
   PlanLimitError,
@@ -200,6 +201,7 @@ const RoomInput = z.object({
   assignedTo: z.string().optional(),
 });
 const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
+const MoveInput = z.object({ projectId: z.string().min(1).max(100) });
 const FromTemplateInput = z.object({ templateId: z.string().min(1).max(100), name: z.string().trim().max(200).optional() });
 /** A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…). */
 const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional() });
@@ -212,7 +214,7 @@ const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
 /** liveId: the saver's live connection, so its own save isn't echoed back to it. */
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional() });
 const OptionStatusInput = z.object({ status: OptionStatus });
-const ReviewedInput = z.object({ rev: z.number().int().positive() });
+const ReviewedInput = z.object({ rev: z.number().int().positive().optional() });
 const ApprovalLinkInput = z.object({
   clientName: z.string().trim().max(100).optional(),
   clientEmail: z.union([z.string().trim().toLowerCase().email().max(254), z.literal("")]).optional(),
@@ -293,8 +295,9 @@ const TeamSettingsInput = z.object({
 export const SESSION_COOKIE = "signal_session";
 
 /** Which webhook event, if any, an audit log line sends. */
-const WEBHOOK_FOR_AUDIT: Partial<Record<AuditAction, (d: Record<string, unknown>) => WebhookEvent>> = {
-  "sketch.submitted": () => "sketch.submitted",
+const WEBHOOK_FOR_AUDIT: Partial<Record<AuditAction, (d: Record<string, unknown>) => WebhookEvent | WebhookEvent[]>> = {
+  // sketch.submitted is the deprecated name, still sent to endpoints that ask for it.
+  "sketch.version_created": () => ["sketch.version_created", "sketch.submitted"],
   "flowmap.approved": () => "flowmap.approved",
   "flowmap.client_approved": () => "flowmap.approved",
   "flowmap.client_changes_requested": () => "flowmap.changes_requested",
@@ -462,7 +465,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         console.error("audit", e);
       }
       const event = WEBHOOK_FOR_AUDIT[action]?.(details ?? {});
-      if (event && kind !== "project") await emit(kind, id, event, u, details);
+      if (event && kind !== "project") for (const e of [event].flat()) await emit(kind, id, e, u, details);
     },
     /** Something done to the team itself. */
     team: async (teamId: string, u: Who, action: AuditAction, target: { kind: AuditTargetKind; id?: string; name?: string }, details?: Record<string, unknown>) => {
@@ -1327,6 +1330,17 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await audit.item(c.var.session.user, "sketch", copy.id, "sketch.created", { copyOf: c.req.param("id") });
     return c.json(copy, 201);
   });
+  // Move a room (its sketch and flowmaps) to another project of the team you can edit.
+  app.post("/rooms/:id/move", async (c) => {
+    const { projectId } = await body(c, MoveInput);
+    const to = await projectAccess(db, viewer(c), projectId);
+    if (!to) throw new NotFoundError("Project not found");
+    if (to.role !== "edit") throw new ForbiddenError("You can view that project but not edit it, so nothing can be moved into it.");
+    const before = await getRoom(db, c.req.param("id"));
+    const row = await moveRoom(db, before.id, projectId);
+    if (before.projectId !== projectId) await audit.item(c.var.session.user, "sketch", row.id, "sketch.moved", { from: before.projectId, to: projectId });
+    return c.json(row);
+  });
   app.post("/options/:id/duplicate", async (c) => {
     const copy = await duplicateOption(db, c.req.param("id"), newId("opt"));
     await audit.item(c.var.session.user, "flowmap", copy.id, "flowmap.created", { copyOf: c.req.param("id") });
@@ -1498,16 +1512,21 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.post("/rooms/:id/survey/status", async (c) => {
     const { status } = await body(c, SurveyStatusInput);
-    const row = await setSurveyStatus(db, c.req.param("id"), status, c.var.session.user.name);
-    await audit.item(c.var.session.user, "sketch", row.id, status === "submitted" ? "sketch.submitted" : "sketch.reopened", status === "submitted" ? { version: row.sketchRev } : undefined);
+    // Kept for Rigg Survey builds that still submit: a submit keeps the sketch as a version.
+    const { versionCreated, ...row } = await setSurveyStatus(db, c.req.param("id"), status, c.var.session.user.name);
+    if (versionCreated) await audit.item(c.var.session.user, "sketch", row.id, "sketch.version_created", { version: row.sketchRev });
     return c.json(row);
   });
 
   // Options: signal flow maps derived from the survey
   app.post("/rooms/:id/options", async (c) => {
     const input = await body(c, OptionInput);
-    const row = await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId: c.req.param("id") });
-    await audit.item(c.var.session.user, "flowmap", row.id, "flowmap.created");
+    // The sketch as it is now is kept as a version, and the flowmap records it.
+    const { user } = c.var.session;
+    const { versionCreated, ...row } = await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId: c.req.param("id") }, user.name);
+    const room = await getRoom(db, row.roomId);
+    if (versionCreated) await audit.item(user, "sketch", room.id, "sketch.version_created", { version: row.basedOnRev });
+    await audit.item(user, "flowmap", row.id, "flowmap.created", { sketch: room.sketchName || "Sketch", version: row.basedOnRev });
     return c.json(row, 201);
   });
 
@@ -1556,12 +1575,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status });
     return c.json(saved);
   });
-  // The site behind a flowmap: the sketch version it is based on and the latest.
+  // The site behind a flowmap: the sketch version it was made from, and the
+  // sketch as it is now when it has changed since.
   app.get("/options/:id/site", async (c) => {
     const option = await getOption(db, c.req.param("id"));
     const room = await getRoom(db, option.roomId);
     const base = option.basedOnRev ? await getSketchRevision(db, room.id, option.basedOnRev) : null;
     const latest = room.sketchRev ? await getSketchRevision(db, room.id, room.sketchRev) : null;
+    const changed = base ? !sameJson(base.survey, room.survey) : false;
     return c.json({
       roomId: room.id,
       roomName: room.name,
@@ -1571,11 +1592,16 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       base,
       latest,
       draft: base ? null : room.survey,
+      changed,
+      current: changed ? room.survey : null,
     });
   });
   app.post("/options/:id/reviewed", async (c) => {
     const { rev } = await body(c, ReviewedInput);
-    return c.json(await markOptionReviewed(db, c.req.param("id"), rev));
+    const { user } = c.var.session;
+    const { versionCreated, ...row } = await markOptionReviewed(db, c.req.param("id"), rev, user.name);
+    if (versionCreated) await audit.item(user, "sketch", row.roomId, "sketch.version_created", { version: row.basedOnRev });
+    return c.json(row);
   });
   // Live editing: a one-use ticket to join this map's room over a WebSocket.
   // url null = connect to /api/live on the page's own host (local development).
@@ -1587,6 +1613,22 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
 
   // Client approval links (see the public /review routes above). Viewers can't make or withdraw them.
+  // A flowmap's history, for anyone who can open it: what happened to it and to the sketch it was made from.
+  app.get("/options/:id/history", async (c) => {
+    const o = await getOption(db, c.req.param("id"));
+    const t = await auditTarget(db, "flowmap", o.id);
+    if (!t) return c.json({ events: [] });
+    const { events } = await listAudit(db, t.teamId, { targetIds: [o.id, o.roomId], limit: 200 });
+    // A flowmap's history shows its own sketch's versions, not other flowmaps made from it.
+    return c.json({ events: events.filter((e) => e.target.id === o.id || e.action.startsWith("sketch.")) });
+  });
+  app.get("/rooms/:id/history", async (c) => {
+    const r = await getRoom(db, c.req.param("id"));
+    const t = await auditTarget(db, "sketch", r.id);
+    if (!t) return c.json({ events: [] });
+    const { events } = await listAudit(db, t.teamId, { targetIds: [r.id], limit: 200 });
+    return c.json({ events });
+  });
   app.get("/options/:id/approval-links", async (c) => {
     const links = await listApprovalLinks(db, c.req.param("id"));
     // The token is what lets someone decide: only people who can edit get it.

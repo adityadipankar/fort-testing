@@ -41,7 +41,7 @@ describe("db", () => {
     const cr = tree.rooms.find((r) => r.id === "rm_cr402")!;
     expect(cr).not.toHaveProperty("survey");
     expect(cr.areaCount).toBe(4);
-    expect(cr.surveyStatus).toBe("submitted");
+    expect(cr.sketchRev).toBe(1); // kept as v1 when its first flowmap was started
     expect(cr.options.map((o) => o.name)).toEqual(["Option A · Standard", "Option B · Premium"]);
     expect(cr.options[0]).not.toHaveProperty("design");
     expect(cr.options[0]!.grandTotal!.amount).toBeGreaterThan(0);

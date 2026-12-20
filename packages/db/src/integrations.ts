@@ -84,6 +84,8 @@ export async function teamOfApiKey(db: Db, key: string): Promise<{ teamId: strin
 
 /** Every event a webhook can ask for. "ping" is only sent by "Send test event". */
 export const WEBHOOK_EVENTS = [
+  "sketch.version_created",
+  /** Deprecated: sent alongside sketch.version_created for endpoints that still ask for it. */
   "sketch.submitted",
   "sketch.changed",
   "flowmap.submitted",
