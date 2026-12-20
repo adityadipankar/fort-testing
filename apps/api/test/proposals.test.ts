@@ -85,7 +85,7 @@ describe("proposals", () => {
         { id: "t1", kind: "text", title: "Scope", body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Lobby screens" }] }] } },
       ],
     };
-    await json("PATCH", `/proposals/${prop.id}`, me, { name: "For the board", doc });
+    await json("PATCH", `/proposals/${prop.id}`, me, { name: "For the board", doc: { ...doc, cover: { ...doc.cover, preset: "town-hall", imageFit: "full" } } });
     expect((await req("POST", `/options/${binned.id}/trash`, me)).status).toBe(200);
 
     const copy = await json("POST", `/projects/${p.id}/duplicate`, me);
@@ -103,6 +103,7 @@ describe("proposals", () => {
     expect(blocks.find((b) => b.kind === "sketch")?.roomId).toBe(newRoom.id);
     expect(blocks.find((b) => b.kind === "text")?.title).toBe("Scope");
     expect(blocks.filter((b) => b.kind === "blank")).toHaveLength(1);
+    expect(copied.doc.cover).toMatchObject({ preset: "town-hall", imageFit: "full" });
     // The original is untouched.
     expect((await json("GET", `/proposals/${prop.id}`, me)).doc.blocks).toHaveLength(doc.blocks.length);
   });

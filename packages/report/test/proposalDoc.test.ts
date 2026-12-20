@@ -53,6 +53,18 @@ describe("renderProposal", () => {
     expect(r.pages.length % 4).toBe(0);
   });
 
+  it("fills the cover with a built-in picture, text on top, and rejects unknown pictures", () => {
+    const cover = { ...base.cover, preset: "auditorium" as const, imageFit: "full" as const };
+    const r = renderProposal({ ...input({ cover }), images: { "preset:auditorium": "https://app.test/proposal-covers/auditorium.webp" } });
+    const page = r.pages[0]!.html;
+    expect(page).toContain('class="page cover-full"');
+    expect(page).toContain('<div class="fig" style="inset:0"><img src="https://app.test/proposal-covers/auditorium.webp"');
+    expect(page).toContain('class="shade"');
+    expect(page).toContain("<h1>");
+    expect(r.html).toContain("margin: 0;");
+    expect(() => ProposalDoc.parse({ ...base, cover: { ...base.cover, preset: "spaceship" } })).toThrow();
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));

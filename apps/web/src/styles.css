@@ -1613,6 +1613,14 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pp-inspector { display: flex; flex-direction: column; }
 .pp-note { margin-top: var(--gap-sm); }
 .pp-note:first-child { margin-top: 0; }
+/* Built-in cover pictures: a grid of small pictures with their names; the picked one gets the selection ring. */
+.pp-presets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-md) var(--gap-sm); }
+.pp-preset { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap-xs); padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-caption-size); line-height: var(--text-caption-line); text-align: left; cursor: pointer; }
+.pp-preset img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
+.pp-preset:hover { color: var(--text-primary); }
+.pp-preset.on { color: var(--text-selected); }
+.pp-preset.on img { box-shadow: 0 0 0 2px var(--border-selected); }
+.pp-preset:disabled { cursor: default; }
 .pp-cover-img { display: block; width: 100%; max-height: calc(var(--space-12) * 3); object-fit: cover; border-radius: var(--radius-md); margin-bottom: var(--gap-md); }
 .pp-inspector .section .check-label { display: flex; margin-bottom: var(--gap-sm); }
 .pp-text-section { display: flex; flex-direction: column; gap: var(--gap-md); flex: 1; min-height: 0; }

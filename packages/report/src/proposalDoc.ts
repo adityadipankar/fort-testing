@@ -1,4 +1,5 @@
 import {
+  coverImageKey,
   formatMoney,
   generateBom,
   paperMm,
@@ -283,7 +284,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   // ── Cover ────────────────────────────────────────────────────────────────
   const coverTitle = doc.cover.title.trim() || project.name || input.name || "Untitled project";
   const coverSub = doc.cover.subtitle.trim() || `Proposal${project.client ? ` for ${project.client}` : ""}`;
-  const coverImg = doc.cover.imageKey ? images[doc.cover.imageKey] : undefined;
+  const coverKey = coverImageKey(doc.cover);
+  const coverImg = coverKey ? images[coverKey] : undefined;
   const full = !!coverImg && doc.cover.imageFit === "full";
   const artTop = 26;
   const artBottom = (portrait ? 0.31 : 0.37) * H;
