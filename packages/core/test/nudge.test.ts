@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyDesign, nudgeItem, type RoomDesign } from "../src";
+import { emptyDesign, nudgeItem, scaleShape, type RoomDesign } from "../src";
 
 function design(): RoomDesign {
   const d = emptyDesign();
@@ -39,5 +39,29 @@ describe("arrow-key nudges", () => {
   });
   it("moves a note", () => {
     expect(nudgeItem(design(), { kind: "annotation", id: "n" }, 1, 1).sketch.annotations[0]!.position).toEqual({ x: 11, y: 11 });
+  });
+});
+
+describe("moving an area", () => {
+  it("takes the doors and windows on its walls with it", () => {
+    const d = design();
+    const n = nudgeItem({ ...d, sketch: { ...d.sketch, fixtures: [...d.sketch.fixtures, { id: "far", kind: "door", position: { x: 9000, y: 0 }, rotationDeg: 0 }] } }, { kind: "shape", id: "r" }, 0, 10);
+    expect(n.sketch.fixtures.map((f) => f.position)).toEqual([{ x: 1000, y: 10 }, { x: 9000, y: 0 }]);
+    expect(n.sketch.annotations[0]!.position).toEqual({ x: 10, y: 20 });
+    expect(pos(n, "placed")).toEqual({ x: 500, y: 510 });
+  });
+});
+
+describe("scaling an area", () => {
+  it("stretches it about the opposite edge and keeps what is on and in it in place", () => {
+    const n = scaleShape(design(), "r", { x: 0, y: 0 }, 2, 1);
+    expect(n.sketch.shapes[0]!.points).toEqual([{ x: 0, y: 0 }, { x: 8000, y: 2000 }]);
+    expect(n.sketch.fixtures[0]!.position).toEqual({ x: 2000, y: 0 });
+    expect(pos(n, "placed")).toEqual({ x: 1000, y: 500 });
+    expect(n.sketch.guides).toHaveLength(1);
+  });
+  it("flips past the origin without breaking a rectangle", () => {
+    const n = scaleShape(design(), "r", { x: 4000, y: 0 }, -1, 1);
+    expect(n.sketch.shapes[0]!.points).toEqual([{ x: 4000, y: 0 }, { x: 8000, y: 2000 }]);
   });
 });

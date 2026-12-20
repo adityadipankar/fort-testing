@@ -190,7 +190,8 @@ export function moveShape(d: RoomDesign, shapeId: string, dx: number, dy: number
   const shape = d.sketch.shapes.find((s) => s.id === shapeId);
   if (!shape) return d;
   const area = areaForShape(d, shapeId);
-  const inside = (p: Point) => pointInShape(p, shape);
+  // Doors and windows on its walls, and notes on or in it, go with it.
+  const inside = attachedToShape(shape);
   return {
     ...d,
     sketch: {
@@ -569,6 +570,12 @@ export function nextSketchName(projectName: string, taken: string[]): string {
 /** How near an outline a door, window or note may sit (outside it) and still flip with it, in mm. */
 const FLIP_EDGE_TOL_MM = 150;
 
+/** Whether a point (a door's hinge, a window's middle, a note) belongs with a shape: inside it or on one of its walls. */
+export function attachedToShape(shape: Shape): (p: Point) => boolean {
+  const edges = shape.kind === "circle" ? [] : shapeEdges(shape);
+  return (p) => pointInShape(p, shape) || edges.some(([a, b]) => distanceToSegment(p, a, b) <= FLIP_EDGE_TOL_MM);
+}
+
 /** Which way to flip: "x" mirrors left–right (Flip horizontal), "y" top–bottom (Flip vertical). */
 export type FlipAxis = "x" | "y";
 
@@ -598,8 +605,7 @@ export function flipShape(d: RoomDesign, shapeId: string, axis: FlipAxis): RoomD
   if (!shape) return d;
   const c = shapePivot(shape);
   const area = areaForShape(d, shapeId);
-  const edges = shape.kind === "circle" ? [] : shapeEdges(shape);
-  const near = (p: Point) => pointInShape(p, shape) || edges.some(([a, b]) => distanceToSegment(p, a, b) <= FLIP_EDGE_TOL_MM);
+  const near = attachedToShape(shape);
   const m = (p: Point) => mirrorPoint(p, c, axis);
   let flipped: Shape;
   if (shape.kind === "rectangle") {
@@ -723,4 +729,40 @@ export function nudgeItem(d: RoomDesign, item: { kind: "object" | "shape" | "fix
   }
   const a = d.sketch.annotations.find((x) => x.id === item.id);
   return a ? updateAnnotation(d, a.id, { position: { x: a.position.x + dx, y: a.position.y + dy } }) : d;
+}
+
+/**
+ * Stretch a shape by (sx, sy) about `origin` (the opposite edge or corner of
+ * its box), Figma's scale handles. Doors and windows on its walls, notes and
+ * the objects in its area keep their place in it. A circle stays a circle.
+ * Measured lengths no longer hold, so they are cleared.
+ */
+export function scaleShape(d: RoomDesign, shapeId: string, origin: Point, sx: number, sy: number): RoomDesign {
+  const shape = d.sketch.shapes.find((s) => s.id === shapeId);
+  if (!shape || (sx === 1 && sy === 1)) return d;
+  const area = areaForShape(d, shapeId);
+  const near = attachedToShape(shape);
+  const sc = (p: Point): Point => ({ x: origin.x + (p.x - origin.x) * sx, y: origin.y + (p.y - origin.y) * sy });
+  let points: Point[];
+  if (shape.kind === "circle") {
+    const [c, e] = shape.points as [Point, Point];
+    const k = Math.abs(Math.abs(sx) - 1) >= Math.abs(Math.abs(sy) - 1) ? Math.abs(sx) : Math.abs(sy);
+    const nc = sc(c);
+    points = [nc, { x: nc.x + (e.x - c.x) * k, y: nc.y + (e.y - c.y) * k }];
+  } else if (shape.kind === "rectangle") points = normaliseRect(sc(shape.points[0]!), sc(shape.points[1]!));
+  else points = shape.points.map(sc);
+  return {
+    ...d,
+    sketch: {
+      ...d.sketch,
+      shapes: d.sketch.shapes.map((s) => (s.id === shapeId ? { ...s, points, edgeLengthsMm: {} } : s)),
+      fixtures: d.sketch.fixtures.map((f) => (near(f.position) ? { ...f, position: sc(f.position) } : f)),
+      annotations: d.sketch.annotations.map((a) => (near(a.position) ? { ...a, position: sc(a.position) } : a)),
+    },
+    objects: d.objects.map((o) =>
+      o.placement.kind === "area" && o.placement.areaId === area?.id && o.placement.position
+        ? { ...o, placement: { ...o.placement, position: sc(o.placement.position) } }
+        : o,
+    ),
+  };
 }

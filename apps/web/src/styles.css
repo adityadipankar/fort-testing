@@ -1165,6 +1165,13 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 :is(.thumb-plan, .site-drawing) .sv-label { fill: var(--text-primary); }
 .sk-handles circle { fill: var(--bg-action-primary); stroke: var(--text-on-primary); stroke-width: 1.5; cursor: move; }
 .sk-handles.fixture-ends circle { cursor: ew-resize; }
+.sk-dim-input { text-align: center; }
+.sk-scale-box { fill: none; stroke: var(--border-selected); stroke-width: 1; pointer-events: none; }
+.sk-scale-corner { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 1.5; }
+.sketch-canvas.scale-ew { cursor: ew-resize; }
+.sketch-canvas.scale-ns { cursor: ns-resize; }
+.sketch-canvas.scale-nwse { cursor: nwse-resize; }
+.sketch-canvas.scale-nesw { cursor: nesw-resize; }
 .sk-chip rect { fill: var(--bg-surface-subtle); stroke: var(--border-default); stroke-width: 1; }
 .sk-chip text { fill: var(--text-primary); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); text-anchor: middle; }
 .sk-measure .sk-chip { cursor: var(--cursor-arrow); }

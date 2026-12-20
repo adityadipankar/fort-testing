@@ -15,6 +15,7 @@ import {
   moveFixture,
   moveObject,
   moveShape,
+  scaleShape,
   nearShapeOutline,
   normaliseRect,
   objectPosition,
@@ -41,7 +42,7 @@ import {
 } from "@signal/core";
 import { space } from "@signal/tokens";
 import { AREA_DASH } from "../ui/areaStyle";
-import { deleteGuide, doorGaps, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
+import { deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { useChipLength, useLengthUnit } from "./unit";
@@ -105,6 +106,10 @@ const JAMB_PX = 4;
 const RULER_PX = space[6];
 /** How near (screen px) a ruler guide can be grabbed. */
 const GUIDE_HIT_PX = 4;
+/** How near a selected shape's box an edge or corner scale handle catches, in screen px. */
+const SCALE_HIT_PX = 5;
+/** How wide a dimension label's field is while typing in it, in screen px. */
+const DIM_INPUT_W = space[12];
 /** How wide an info marker's post-it note is, in screen px. */
 const POSTIT_W = 200;
 
@@ -116,7 +121,9 @@ export function objectRadiusPx(scale: number): number {
   return Math.max(3, OBJECT_RADIUS_MM * scale);
 }
 
-type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "drag-fixture-end" | "drag-guide" | "draw";
+type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "drag-fixture-end" | "drag-scale" | "drag-guide" | "draw";
+/** A scale handle of the selected shape's box: which side it pulls (-1 left/top, 1 right/bottom, 0 that axis stays). */
+type ScaleHandle = { shapeId: string; hx: -1 | 0 | 1; hy: -1 | 0 | 1 };
 interface Gesture {
   mode: Mode;
   start: Point;
@@ -126,6 +133,7 @@ interface Gesture {
   item?: SurveySelection;
   vertex?: { shapeId: string; index: number };
   fixtureEnd?: { id: string; end: 0 | 1 };
+  scale?: ScaleHandle;
   guide?: { id: string; axis: "x" | "y"; isNew: boolean };
 }
 
@@ -204,6 +212,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [guideDrag, setGuideDrag] = useState<{ at: Point; deleting: boolean } | null>(null);
   /** The guide under the pointer, for hover feedback. */
   const [hoverGuide, setHoverGuide] = useState<SketchGuide | null>(null);
+  /** A dimension being typed in place: an edge's measured length or a door's or window's width. */
+  const [editingDim, setEditingDim] = useState<{ kind: "edge"; shapeId: string; index: number } | { kind: "fixture"; id: string } | null>(null);
+  const [hoverScale, setHoverScale] = useState<"ew" | "ns" | "nwse" | "nesw" | null>(null);
   /** Info markers whose note is open as a post-it beside them. */
   const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(new Set());
   const toggleNote = (id: string) =>
@@ -404,6 +415,27 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     return { shapeId: s.id, index: s.kind === "circle" ? 1 : i };
   };
 
+  /**
+   * A scale handle of the selected shape, as in Figma: a corner of its box
+   * stretches both ways, an edge of the box one way.
+   */
+  const scaleHandleAt = (pt: Point): ScaleHandle | undefined => {
+    const s = selectedShape();
+    if (!s) return;
+    const v = latest.current.vp;
+    const b = shapeBounds(s);
+    const lo = toScreen({ x: b.minX, y: b.minY }, v);
+    const hi = toScreen({ x: b.maxX, y: b.maxY }, v);
+    const nearX = (x: number) => Math.abs(pt.x - x) <= SCALE_HIT_PX;
+    const nearY = (y: number) => Math.abs(pt.y - y) <= SCALE_HIT_PX;
+    const inX = pt.x > lo.x - SCALE_HIT_PX && pt.x < hi.x + SCALE_HIT_PX;
+    const inY = pt.y > lo.y - SCALE_HIT_PX && pt.y < hi.y + SCALE_HIT_PX;
+    const hx = nearX(lo.x) ? -1 : nearX(hi.x) ? 1 : 0;
+    const hy = nearY(lo.y) ? -1 : nearY(hi.y) ? 1 : 0;
+    if ((hx && !inY) || (hy && !inX) || (!hx && !hy)) return;
+    return { shapeId: s.id, hx, hy };
+  };
+
   /** An end handle of the selected door or window, to resize it. */
   const fixtureEndAt = (pt: Point): { id: string; end: 0 | 1 } | undefined => {
     const sel = latest.current.p.selection;
@@ -481,7 +513,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       const vx = vertexAt(pt);
       const fe = vx ? undefined : fixtureEndAt(pt);
       const chip = vx || fe ? undefined : chipAt(pt);
-      if (fe) {
+      const sh = vx || fe || chip !== undefined ? undefined : scaleHandleAt(pt);
+      if (sh) {
+        base.mode = "drag-scale";
+        base.scale = sh;
+      } else if (fe) {
         base.mode = "drag-fixture-end";
         base.fixtureEnd = fe;
       } else if (vx) {
@@ -527,6 +563,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     if (!g.current) {
       const gh = props.tool === "select" ? guideAt(pt) ?? null : null;
       setHoverGuide((cur) => (cur?.id === gh?.id ? cur : gh));
+      const sh = props.tool === "select" && !gh && !vertexAt(pt) ? scaleHandleAt(pt) : undefined;
+      setHoverScale(!sh ? null : !sh.hx ? "ns" : !sh.hy ? "ew" : sh.hx === sh.hy ? "nwse" : "nesw");
     }
     if (!g.current) {
       const h = props.tool === "select" ? hitTest(pt) : null;
@@ -601,6 +639,35 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         } else setLive(moveShape(d, it.id, dx, dy));
         break;
       }
+      case "drag-scale": {
+        const h = cur.scale!;
+        const shape = d.sketch.shapes.find((x) => x.id === h.shapeId);
+        if (!shape) break;
+        const b = shapeBounds(shape);
+        const w = toWorld(pt, view);
+        const snap = free || !props.snapObjects ? null : snapBox({ x: w.x, y: w.y, w: 0, h: 0 }, [...sketchSnapTargets(d, { kind: "shape", id: h.shapeId }), ...guideTargets(d, props.rulers)], tol);
+        const lines = snap?.guides ?? [];
+        let at = snap ? { x: w.x + snap.dx, y: w.y + snap.dy } : w;
+        const gridded = onGrid(at, free);
+        at = { x: lines.some((l) => l.axis === "x") ? at.x : gridded.x, y: lines.some((l) => l.axis === "y") ? at.y : gridded.y };
+        setGuides(lines.filter((l) => (l.axis === "x" ? h.hx : h.hy)));
+        // Scale about the opposite side; a side keeps at least 10 mm.
+        const ox = h.hx === 1 ? b.minX : b.maxX;
+        const oy = h.hy === 1 ? b.minY : b.maxY;
+        const factor = (to: number, o: number, from: number) => {
+          const span = from - o;
+          const f = (to - o) / span;
+          return Math.abs(f * span) < 10 ? Math.sign(f || 1) * (10 / Math.abs(span)) : f;
+        };
+        let sx = h.hx ? factor(at.x, ox, h.hx === 1 ? b.maxX : b.minX) : 1;
+        let sy = h.hy ? factor(at.y, oy, h.hy === 1 ? b.maxY : b.minY) : 1;
+        if (e.shiftKey && h.hx && h.hy) {
+          const k = Math.max(Math.abs(sx), Math.abs(sy));
+          (sx = Math.sign(sx) * k), (sy = Math.sign(sy) * k);
+        }
+        setLive(scaleShape(d, h.shapeId, { x: ox, y: oy }, sx, sy));
+        break;
+      }
       case "drag-fixture-end":
         setLive(resizeFixture(d, cur.fixtureEnd!.id, cur.fixtureEnd!.end, onGrid(toWorld(pt, view), free)));
         break;
@@ -656,7 +723,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       }
       return;
     }
-    if (cur.mode === "drag-item" || cur.mode === "drag-vertex" || cur.mode === "drag-fixture-end") {
+    if (cur.mode === "drag-item" || cur.mode === "drag-vertex" || cur.mode === "drag-fixture-end" || cur.mode === "drag-scale") {
       if (cur.moved && liveDesign) props.onChange(liveDesign);
       else if (cur.mode === "drag-item") {
         props.onSelect(cur.item ?? null);
@@ -724,7 +791,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     <div
       ref={root}
       tabIndex={-1}
-      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
+      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${hoverScale ? ` scale-${hoverScale}` : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
       style={gridStyle}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -738,6 +805,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         // Double-click an area's name to rename it in place.
         const tag = areaTagAt(at);
         if (tag) return setRenaming(tag);
+        // Double-click a length or width label to type it there.
+        const chip = chipAt(at);
+        const sel = latest.current.p.selection;
+        if (chip !== undefined && sel?.kind === "shape") return setEditingDim({ kind: "edge", shapeId: sel.id, index: chip });
+        if (sel?.kind === "fixture") {
+          const f = latest.current.shown.sketch.fixtures.find((x) => x.id === sel.id);
+          if (f && distance(fixtureWidthChipPos(f, latest.current.vp), at) <= 14) return setEditingDim({ kind: "fixture", id: f.id });
+        }
         const vx = vertexAt(at);
         if (!vx) return;
         const d = latest.current.p.design;
@@ -978,6 +1053,29 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           </g>
         )}
         {selShape && <Measurements shape={selShape} v={vp} />}
+        {editingDim &&
+          (() => {
+            const done = (text: string | null) => {
+              const ed = editingDim;
+              setEditingDim(null);
+              if (text === null) return;
+              const mm = text.trim() ? parseLength(text, unit) : null;
+              if (ed.kind === "edge") {
+                // Same as the panel's side fields: a typed length is the measured one; cleared, it goes back to the drawing.
+                if (mm === null && text.trim()) return;
+                p.onChange(setEdgeLength(p.design, ed.shapeId, ed.index, mm !== null && mm > 0 ? Math.round(mm) : null));
+              } else if (mm !== null && mm > 0) p.onChange(setFixtureWidth(p.design, ed.id, mm));
+            };
+            if (editingDim.kind === "edge") {
+              const s = shown.sketch.shapes.find((x) => x.id === editingDim.shapeId);
+              const e = s && s.kind !== "circle" ? shapeEdges(s)[editingDim.index] : undefined;
+              if (!s || !e) return null;
+              const len = edgeLength(s, editingDim.index);
+              return <DimInput at={chipPos(e[0], e[1], vp)} value={lengthFieldValue(len.mm, unit)} onDone={done} />;
+            }
+            const f = shown.sketch.fixtures.find((x) => x.id === editingDim.id);
+            return f ? <DimInput at={fixtureWidthChipPos(f, vp)} value={lengthFieldValue(f.widthMm ?? 900, unit)} onDone={done} /> : null;
+          })()}
         {draft && <DraftView draft={applyTyped(draft, typed, unit)} v={vp} />}
         {draft && typed && <TypedBox draft={applyTyped(draft, typed, unit)} typed={typed} v={vp} />}
         {p.tool === "scale" && <ScalePick points={p.scalePoints ?? []} hover={hover ? toWorld(hover, vp) : null} v={vp} />}
@@ -1078,16 +1176,51 @@ function ShapeView({ shape, v, selected, hovered, area = true }: { shape: Shape;
 /** A selected (or resizing) door's or window's width, along its opening, like an edge's length. */
 function FixtureWidth({ fixture, v }: { fixture: Fixture; v: Viewport }) {
   const fmt = useChipLength();
+  return <Chip at={fixtureWidthChipPos(fixture, v)} text={fmt(fixture.widthMm ?? 900)} />;
+}
+
+/** Where a door's or window's width label sits: beside its opening, on the side away from a door's swing. */
+function fixtureWidthChipPos(fixture: Fixture, v: Viewport): Point {
   const [a, b] = fixtureOpening(fixture);
-  // On the side away from a door's swing.
-  const at = fixture.kind === "door" && !fixture.flipY ? chipPos(b, a, v) : chipPos(a, b, v);
-  return <Chip at={at} text={fmt(fixture.widthMm ?? 900)} />;
+  return fixture.kind === "door" && !fixture.flipY ? chipPos(b, a, v) : chipPos(a, b, v);
+}
+
+/** A dimension label turned into a field (double-click): Enter applies, Esc cancels. */
+function DimInput({ at, value, onDone }: { at: Point; value: string; onDone: (text: string | null) => void }) {
+  return (
+    <foreignObject x={at.x - DIM_INPUT_W / 2} y={at.y - 11} width={DIM_INPUT_W} height={22}>
+      <input
+        className="sk-tag-input sk-dim-input"
+        defaultValue={value}
+        autoFocus
+        onFocus={(e) => e.currentTarget.select()}
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            e.currentTarget.dataset.cancel = "1";
+            e.currentTarget.blur();
+          }
+        }}
+        onBlur={(e) => onDone(e.currentTarget.dataset.cancel ? null : e.currentTarget.value)}
+      />
+    </foreignObject>
+  );
 }
 
 function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {
   const pts = shape.kind === "circle" ? [shape.points[1]!] : shapeVertices(shape);
+  const b = shapeBounds(shape);
+  const lo = toScreen({ x: b.minX, y: b.minY }, v);
+  const hi = toScreen({ x: b.maxX, y: b.maxY }, v);
+  // A rectangle's corners are its own handles; any other shape gets its box's corners to scale by.
+  const box = shape.kind !== "rectangle";
+  const corners = [lo, { x: hi.x, y: lo.y }, hi, { x: lo.x, y: hi.y }];
   return (
     <g className="sk-handles">
+      {box && <rect x={lo.x} y={lo.y} width={hi.x - lo.x} height={hi.y - lo.y} className="sk-scale-box" />}
+      {box && corners.map((c, i) => <rect key={`c${i}`} x={c.x - 4} y={c.y - 4} width={8} height={8} className="sk-scale-corner" />)}
       {pts.map((p, i) => {
         const s = toScreen(p, v);
         return <circle key={i} cx={s.x} cy={s.y} r={5} />;
