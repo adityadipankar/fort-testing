@@ -41,7 +41,7 @@ body {
    */
   background-image:
     linear-gradient(90deg, transparent calc(var(--bleed) - 0.5px), var(--site-guide) 0 calc(var(--bleed) + 0.5px), transparent 0),
-    radial-gradient(circle at center, var(--map-grid) 0 1.5px, transparent 2px);
+    radial-gradient(circle at center, var(--site-dot) 0 1.5px, transparent 2px);
   background-size: 100% 100%, var(--grid-1) var(--grid-1);
   background-repeat: no-repeat, repeat;
   background-position: 0 0, 50% calc(-1 * var(--grid-half));
