@@ -50,6 +50,8 @@ import {
   pinCable,
   tidyCables,
 } from "@signal/core";
+import { sketchSvg } from "@signal/report";
+import { size as sizes } from "@signal/tokens";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
@@ -140,6 +142,16 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const [siteInfo, setSiteInfo] = useState<OptionSite | null>(null);
   useEffect(() => void api.optionSite(optionId).then(setSiteInfo, () => {}), [optionId]);
   const siteOutdated = !!siteInfo && !!siteInfo.base && siteInfo.changed;
+  // Each area's drawing from the sketch this flowmap was made from (shown when its name is hovered).
+  const areaSketch = useMemo(() => {
+    const survey = siteInfo?.base?.survey ?? siteInfo?.draft ?? null;
+    const cache = new Map<string, string | null>();
+    return (areaId: string) => {
+      if (!survey?.areas.some((a) => a.id === areaId)) return null;
+      if (!cache.has(areaId)) cache.set(areaId, sketchSvg(survey, { areaId, width: AREA_PEEK_W, height: AREA_PEEK_H }));
+      return cache.get(areaId)!;
+    };
+  }, [siteInfo]);
   // Checks: rule-based problems, lit up on the map.
   const checksOpen = rightTab === "checks";
   const [checkHover, setCheckHover] = useState<Issue | null>(null);
@@ -815,6 +827,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               </div>
             )}
             <Canvas
+              areaSketch={areaSketch}
               peers={ed.peers}
               onPointer={sharePointer}
               onView={shareView}
@@ -1833,3 +1846,8 @@ export function GroupRows({ location, lines }: { location: string; lines: Return
     </>
   );
 }
+
+/** The drawing size of an area's sketch preview (its card is --size-popover-md wide). */
+// Drawn smaller than the card and scaled up, so the objects' symbols read clearly.
+const AREA_PEEK_W = Math.round(sizes["popover-md"] * 0.7);
+const AREA_PEEK_H = Math.round(AREA_PEEK_W * 0.6);

@@ -1509,3 +1509,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .site-tab .site-body { padding-top: var(--inset-lg); overflow: auto; }
 /* Menus and dropdowns read at the same size as the side panels' rows (.tree-row). */
 .account-item, .popover-item, .account-menu, .ctx-menu { font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); }
+/* An area's drawing from the sketch, shown above its name on the flowmap. */
+.area-peek { position: fixed; z-index: var(--layer-float); width: var(--size-popover-md); margin-top: var(--gap-sm); padding: var(--inset-sm); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); pointer-events: none; animation: fade-in var(--motion-normal) var(--ease-standard); }
+.area-peek.above { margin-top: 0; transform: translateY(calc(-100% - var(--gap-sm))); }
+.area-peek-head { display: flex; align-items: center; gap: var(--gap-xs); margin-bottom: var(--gap-sm); font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-medium); color: var(--text-secondary); }
+.area-peek-head svg { color: var(--icon-default); }
+.area-peek .site-drawing svg { display: block; width: 100%; height: auto; }

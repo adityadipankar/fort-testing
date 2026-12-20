@@ -38,6 +38,7 @@ import {
   type RouteBox,
 } from "@signal/core";
 import { gap, inset, palette, radius, size as sizes, space, textStyle } from "@signal/tokens";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { EditableName } from "../ui/EditableName";
 import { Icon } from "../ui/Icon";
@@ -74,6 +75,8 @@ export interface CanvasActions {
 
 interface Props extends CanvasActions {
   design: RoomDesign;
+  /** The sketch drawing (an SVG string) of an area as it was surveyed, shown when its name is hovered; null when the sketch has no such area. */
+  areaSketch?: (areaId: string) => string | null;
   /** Id of the area, rack or object hovered in the layers panel: outlined on the canvas too. */
   hoverId?: string | null;
   lookup: (id: string) => Product | undefined;
@@ -1123,6 +1126,23 @@ export function Canvas(p: Props) {
   const labelStyle = (areaW: number) =>
     snapshot ? undefined : { transform: `scale(${1 / view.z})`, ...strokeAt(1), maxWidth: Math.max(0, areaW * view.z) };
 
+  // Hovering an area's name shows its drawing from the sketch, after a short pause like other tooltips.
+  const [peek, setPeek] = useState<{ name: string; svg: string; x: number; y: number; above: boolean } | null>(null);
+  const peekTimer = useRef<number>(0);
+  const peekArea = (id: string | null, name = "", el?: HTMLElement) => {
+    window.clearTimeout(peekTimer.current);
+    if (!id || !el) return setPeek(null);
+    const svg = p.areaSketch?.(id);
+    if (!svg) return;
+    peekTimer.current = window.setTimeout(() => {
+      const r = el.getBoundingClientRect();
+      // Above the name, or below it when there's no room above.
+      const above = r.top > sizes["popover-md"];
+      setPeek({ name, svg, x: r.left, y: above ? r.top : r.bottom, above });
+    }, TIP_DELAY_MS);
+  };
+  useEffect(() => () => window.clearTimeout(peekTimer.current), []);
+
   // Teammates' selections: a ring in their colour on the item (data-peer = colour index).
   const peerSel = (p.peers ?? [])
     .filter((q) => q.selection)
@@ -1199,7 +1219,7 @@ export function Canvas(p: Props) {
               onClick={(e) => (e.stopPropagation(), pick({ kind: "area", id: a.id }))}
             >
               <AreaOutline w={w} h={h} zoom={view.z} />
-              <span className="area-label" data-route-box={`label:${a.id}`} data-route-fixed="1" style={labelStyle(w)} title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
+              <span className="area-label" onMouseEnter={(e) => peekArea(a.id, a.label, e.currentTarget)} onMouseLeave={() => peekArea(null)} onMouseDown={() => peekArea(null)} data-route-box={`label:${a.id}`} data-route-fixed="1" style={labelStyle(w)} title={readOnly || p.areaSketch?.(a.id) ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
                 <Icon name="area" size="xs" />
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
               </span>
@@ -1356,6 +1376,17 @@ export function Canvas(p: Props) {
           </span>
         </div>
       )}
+      {peek &&
+        createPortal(
+          <div className={`area-peek${peek.above ? " above" : ""}`} style={{ left: peek.x, top: peek.y }} role="tooltip">
+            <div className="area-peek-head">
+              <Icon name="area" size="xs" />
+              {peek.name} · from the sketch
+            </div>
+            <div className="site-drawing" dangerouslySetInnerHTML={{ __html: peek.svg }} />
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -2101,6 +2132,9 @@ function strokeAt(zoom: number): CSSProperties {
   const px = Math.max(1, Math.round(dpr / zoom)) / dpr;
   return { ["--size-map-stroke" as string]: `${px}px` } as CSSProperties;
 }
+
+/** How long the pointer rests on an area's name before its sketch shows. */
+const TIP_DELAY_MS = 500;
 
 /** Screen px of an area's dashed outline: the same thickness and dashes at any zoom. */
 const AREA_STROKE = 1;
