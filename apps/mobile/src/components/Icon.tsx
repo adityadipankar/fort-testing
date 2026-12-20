@@ -43,6 +43,7 @@ const PATHS: Record<string, string> = {
   pdf: "M6 3h9l4 4v14H6zM14 3v5h5",
   fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   lock: "M6 11h12v9H6zM9 11V8a3 3 0 016 0v3",
+  scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 7.5l4 2.25v4.5L12 16.5l-4-2.25v-4.5zM12 12l4-2.25M12 12v4.5M12 12L8 9.75",
   unlock: "M6 11h12v9H6zM9 11V8a3 3 0 015.8-1",
 };
 

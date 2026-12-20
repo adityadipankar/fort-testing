@@ -29,3 +29,4 @@ export * from "./snap";
 export * from "./routing";
 export * from "./images";
 export * from "./proposal";
+export * from "./roomScan";
