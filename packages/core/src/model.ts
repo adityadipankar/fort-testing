@@ -181,6 +181,10 @@ export const Fixture = z.object({
   position: Point,
   rotationDeg: z.number().default(0),
   widthMm: z.number().positive().optional(),
+  /** Mirrored along its width: a door hinges at the other end. Absent = not flipped. */
+  flipX: z.boolean().optional(),
+  /** Mirrored across its width: a door swings to the other side. Absent = not flipped. */
+  flipY: z.boolean().optional(),
 });
 export type Fixture = z.infer<typeof Fixture>;
 

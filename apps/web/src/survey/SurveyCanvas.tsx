@@ -38,7 +38,7 @@ import {
 } from "@signal/core";
 import { space } from "@signal/tokens";
 import { AREA_DASH } from "../ui/areaStyle";
-import { doorGaps, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
+import { doorGaps, fixtureOpening, fixtureTransform, resizeFixture, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { useChipLength, useLengthUnit } from "./unit";
@@ -88,6 +88,10 @@ const SNAP_PX = 6;
 const HIT = 14;
 /** How near a wall a door must sit, in screen px, for the wall to break under it. */
 const DOOR_ON_EDGE_PX = 8;
+/** How thick a door leaf is drawn, in screen px (a window is drawn 8 px deep). */
+const DOOR_LEAF_PX = 4;
+/** How wide an info marker's post-it note is, in screen px. */
+const POSTIT_W = 200;
 
 /** Object symbols have a real size on the plan (a 640 mm circle or square), as on mobile. */
 const OBJECT_RADIUS_MM = SKETCH_OBJECT_RADIUS_MM;
@@ -95,7 +99,7 @@ export function objectRadiusPx(scale: number): number {
   return Math.max(3, OBJECT_RADIUS_MM * scale);
 }
 
-type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "draw";
+type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "drag-fixture-end" | "draw";
 interface Gesture {
   mode: Mode;
   start: Point;
@@ -104,6 +108,7 @@ interface Gesture {
   startViewport: Viewport;
   item?: SurveySelection;
   vertex?: { shapeId: string; index: number };
+  fixtureEnd?: { id: string; end: 0 | 1 };
 }
 
 const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -155,6 +160,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [liveViewport, setLiveViewport] = useState<Viewport | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [typed, setTyped] = useState<Typed | null>(null);
+  /** Info markers whose note is open as a post-it beside them. */
+  const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(new Set());
+  const toggleNote = (id: string) =>
+    setOpenNotes((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const unit = useLengthUnit();
   if (!draft && typed) setTyped(null);
   const [hover, setHover] = useState<Point | null>(null);
@@ -301,7 +314,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       if (objectPosition(o) && near(objectPosition(o)!, objectHit)) return { kind: "object", id: o.id };
     // The whole door (leaf and swing) or window is clickable, not just its anchor point.
     for (const f of d.sketch.fixtures)
-      if (near(f.position) || pointOnFixture(pt, toScreen(f.position, view), f.rotationDeg, f.kind, Math.max(14, (f.widthMm ?? 900) * view.scale), 6))
+      if (near(f.position) || pointOnFixture(pt, toScreen(f.position, view), f.rotationDeg, f.kind, Math.max(14, (f.widthMm ?? 900) * view.scale), 6, f))
         return { kind: "fixture", id: f.id };
     for (const a of d.sketch.annotations) {
       if (near(a.position)) return { kind: "annotation", id: a.id };
@@ -343,6 +356,16 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     return { shapeId: s.id, index: s.kind === "circle" ? 1 : i };
   };
 
+  /** An end handle of the selected door or window, to resize it. */
+  const fixtureEndAt = (pt: Point): { id: string; end: 0 | 1 } | undefined => {
+    const sel = latest.current.p.selection;
+    if (sel?.kind !== "fixture") return;
+    const f = latest.current.shown.sketch.fixtures.find((x) => x.id === sel.id);
+    if (!f) return;
+    const end = fixtureOpening(f).findIndex((w) => distance(toScreen(w, latest.current.vp), pt) <= 9);
+    return end < 0 ? undefined : { id: f.id, end: end as 0 | 1 };
+  };
+
   const chipAt = (pt: Point): number | undefined => {
     const s = selectedShape();
     if (!s || s.kind === "circle") return;
@@ -375,8 +398,12 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     if (e.button === 1 || props.tool === "hand") base.mode = "pan";
     else if (props.tool === "select") {
       const vx = vertexAt(pt);
-      const chip = vx ? undefined : chipAt(pt);
-      if (vx) {
+      const fe = vx ? undefined : fixtureEndAt(pt);
+      const chip = vx || fe ? undefined : chipAt(pt);
+      if (fe) {
+        base.mode = "drag-fixture-end";
+        base.fixtureEnd = fe;
+      } else if (vx) {
         base.mode = "drag-vertex";
         base.vertex = vx;
       } else if (chip !== undefined) {
@@ -471,6 +498,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         } else setLive(moveShape(d, it.id, dx, dy));
         break;
       }
+      case "drag-fixture-end":
+        setLive(resizeFixture(d, cur.fixtureEnd!.id, cur.fixtureEnd!.end, toWorld(pt, view)));
+        break;
       case "drag-vertex": {
         const w = toWorld(pt, view);
         const snap = free ? null : snapBox({ x: w.x, y: w.y, w: 0, h: 0 }, sketchSnapTargets(d, null, cur.vertex), tol);
@@ -500,9 +530,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       }
       return;
     }
-    if (cur.mode === "drag-item" || cur.mode === "drag-vertex") {
+    if (cur.mode === "drag-item" || cur.mode === "drag-vertex" || cur.mode === "drag-fixture-end") {
       if (cur.moved && liveDesign) props.onChange(liveDesign);
-      else if (cur.mode === "drag-item") props.onSelect(cur.item ?? null);
+      else if (cur.mode === "drag-item") {
+        props.onSelect(cur.item ?? null);
+        // Clicking an info marker opens its note as a post-it beside it; clicking it again closes it.
+        const it = cur.item;
+        if (it?.kind === "annotation" && latest.current.shown.sketch.annotations.find((a) => a.id === it.id)?.kind === "info") toggleNote(it.id);
+      }
       setLive(null);
       return;
     }
@@ -536,6 +571,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   };
 
   const selShape = selection?.kind === "shape" ? shown.sketch.shapes.find((s) => s.id === selection.id) : undefined;
+  const selFixture = selection?.kind === "fixture" ? shown.sketch.fixtures.find((f) => f.id === selection.id) : undefined;
   const doorGapLines = doorGaps(shown.sketch, DOOR_ON_EDGE_PX / vp.scale).map(([a, b]) => [toScreen(a, vp), toScreen(b, vp)] as const);
   const isHover = (kind: NonNullable<SurveySelection>["kind"], id: string) => hoverItem?.kind === kind && hoverItem.id === id;
   const panning = !!liveViewport;
@@ -656,9 +692,17 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const w = Math.max(14, (f.widthMm ?? 900) * vp.scale);
           const sel = selection?.kind === "fixture" && selection.id === f.id;
           return (
-            <g key={f.id} transform={`rotate(${f.rotationDeg} ${c.x} ${c.y})`} className={`sk-fixture${sel ? " sel" : !sel && isHover("fixture", f.id) ? " hov" : ""}`}>
+            <g
+              key={f.id}
+              transform={fixtureTransform(f, c, w)}
+              className={`sk-fixture${sel ? " sel" : isHover("fixture", f.id) ? " hov" : ""}`}
+            >
               {f.kind === "door" ? (
-                <path d={`M${c.x},${c.y} h${w} M${c.x},${c.y} m${w},0 a${w},${w} 0 0,1 ${-w},${w}`} className="door" />
+                <>
+                  {/* The leaf, drawn open (as solid as a window), and the swing its edge sweeps (light). */}
+                  <path d={`M${c.x + w},${c.y} a${w},${w} 0 0,1 ${-w},${w}`} className="door-swing" />
+                  <rect x={c.x - DOOR_LEAF_PX} y={c.y} width={DOOR_LEAF_PX} height={w} className="door" />
+                </>
               ) : (
                 <rect x={c.x - w / 2} y={c.y - 4} width={w} height={8} rx={2} className="window" />
               )}
@@ -675,6 +719,16 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
               <text x={c.x} y={c.y + 4}>
                 i
               </text>
+              {openNotes.has(a.id) && (
+                <foreignObject x={c.x + 16} y={c.y - 12} width={POSTIT_W} height={1} overflow="visible">
+                  <div className="sk-postit" onPointerDown={(e) => e.stopPropagation()}>
+                    <button className="sk-postit-close" aria-label="Close note" onClick={() => toggleNote(a.id)}>
+                      <Icon name="close" />
+                    </button>
+                    {a.text.trim() ? <p>{a.text}</p> : <p className="empty">No note yet. Write one in the panel.</p>}
+                  </div>
+                </foreignObject>
+              )}
             </g>
           ) : (
             <g key={a.id} className="sk-note">
@@ -734,6 +788,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="sk-guide" />;
         })}
         {selShape && <SelectionHandles shape={selShape} v={vp} />}
+        {selFixture && (
+          <g className="sk-handles fixture-ends">
+            {fixtureOpening(selFixture).map((w, i) => {
+              const at = toScreen(w, vp);
+              return <circle key={i} cx={at.x} cy={at.y} r={5} />;
+            })}
+          </g>
+        )}
         {selShape && <Measurements shape={selShape} v={vp} />}
         {draft && <DraftView draft={applyTyped(draft, typed, unit)} v={vp} />}
         {draft && typed && <TypedBox draft={applyTyped(draft, typed, unit)} typed={typed} v={vp} />}

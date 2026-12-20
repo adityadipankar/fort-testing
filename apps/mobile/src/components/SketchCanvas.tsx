@@ -1,4 +1,4 @@
-import { angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
+import { fixtureTransform, angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
@@ -173,7 +173,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
       if (objectPosition(o) && near(objectPosition(o)!, objectHit)) return { kind: "object", id: o.id };
     // The whole door (leaf and swing) or window is clickable, not just its anchor point.
     for (const f of d.sketch.fixtures)
-      if (near(f.position) || pointOnFixture(pt, toScreen(f.position, view), f.rotationDeg, f.kind, Math.max(14, (f.widthMm ?? 900) * view.scale), 14))
+      if (near(f.position) || pointOnFixture(pt, toScreen(f.position, view), f.rotationDeg, f.kind, Math.max(14, (f.widthMm ?? 900) * view.scale), 14, f))
         return { kind: "fixture", id: f.id };
     for (const a of d.sketch.annotations) if (near(a.position)) return { kind: "annotation", id: a.id };
     const w = toWorld(pt, view);
@@ -605,9 +605,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const w = Math.max(14, (f.widthMm ?? 900) * vp.scale);
           const sel = selection?.kind === "fixture" && selection.id === f.id;
           return (
-            <G key={f.id} transform={`rotate(${f.rotationDeg} ${c.x} ${c.y})`}>
+            <G key={f.id} transform={fixtureTransform(f, c, w)}>
               {f.kind === "door" ? (
-                <Path d={`M${c.x},${c.y} h${w} M${c.x},${c.y} m${w},0 a${w},${w} 0 0,1 ${-w},${w}`} stroke={sel ? colors.brand : colors.text} strokeWidth={1.2} strokeDasharray="3 2" fill="none" />
+                <>
+                  <Path d={`M${c.x + w},${c.y} a${w},${w} 0 0,1 ${-w},${w}`} stroke={sel ? colors.brand : colors.text} strokeWidth={1} strokeDasharray="3 2" opacity={0.6} fill="none" />
+                  <Rect x={c.x - 4} y={c.y} width={4} height={w} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={2} />
+                </>
               ) : (
                 <Rect x={c.x - w / 2} y={c.y - 4} width={w} height={8} rx={2} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={1.2} />
               )}

@@ -1,5 +1,7 @@
 import {
   addAnnotation,
+  flipFixture,
+  flipShape,
   LENGTH_UNITS,
   type LengthUnit,
   addAreaForShape,
@@ -287,6 +289,14 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     }
     if (e.key === " " && !e.repeat) return (e.preventDefault(), setSpacePan(true));
     const k = e.key.toLowerCase();
+    // Shift+H / Shift+V flip the selected outline, door or window (as in Figma).
+    if (e.shiftKey && (k === "h" || k === "v")) {
+      const s = liveSelection;
+      const axis = k === "h" ? "x" : "y";
+      if (s?.kind === "shape") return void ed.apply(flipShape(design, s.id, axis));
+      if (s?.kind === "fixture") return void ed.apply(flipFixture(design, s.id, axis));
+      return;
+    }
     if (k === "v") chooseTool("select");
     else if (k === "c") setShowCoverage((x) => !x);
     else if (k === "h") chooseTool("hand");

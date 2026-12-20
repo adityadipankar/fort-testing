@@ -8,6 +8,7 @@ import {
   type Point,
   type RoomDesign,
   type Shape,
+  fixtureTransform,
 } from "@signal/core";
 import { colors, fontFamily, palette } from "@signal/tokens";
 
@@ -114,8 +115,8 @@ export function sketchSvg(
     const p = map(f.position);
     parts.push(
       f.kind === "door"
-        ? `<path class="sv-door" d="M${p.x},${p.y} h12 a12,12 0 0,1 -12,12" fill="none" stroke="${t.marker}" stroke-dasharray="2 2" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`
-        : `<rect class="sv-window" x="${p.x - 9}" y="${p.y - 3}" width="18" height="6" fill="${t.paper}" stroke="${t.marker}" transform="rotate(${f.rotationDeg} ${p.x} ${p.y})"/>`,
+        ? `<g class="sv-door" fill="none" stroke="${t.marker}" transform="${fixtureTransform(f, p, 12)}"><path d="M${p.x + 12},${p.y} a12,12 0 0,1 -12,12" stroke-dasharray="2 2" stroke-width=".6"/><rect x="${p.x - 2}" y="${p.y}" width="2" height="12" fill="${t.paper}" stroke-width="1"/></g>`
+        : `<rect class="sv-window" x="${p.x - 9}" y="${p.y - 3}" width="18" height="6" fill="${t.paper}" stroke="${t.marker}" transform="${fixtureTransform(f, p, 18)}"/>`,
     );
   }
   for (const o of objects) {

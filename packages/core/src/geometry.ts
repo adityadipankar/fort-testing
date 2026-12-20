@@ -200,12 +200,23 @@ export function normaliseRect(a: Point, b: Point): [Point, Point] {
  * plus the quarter circle it swings through; a window is an 8 px tall bar
  * centred on its position. Rotation is clockwise in degrees, as SVG rotates.
  */
-export function pointOnFixture(pt: Point, center: Point, rotationDeg: number, kind: "door" | "window", width: number, tol: number): boolean {
+export function pointOnFixture(
+  pt: Point,
+  center: Point,
+  rotationDeg: number,
+  kind: "door" | "window",
+  width: number,
+  tol: number,
+  flip: { flipX?: boolean; flipY?: boolean } = {},
+): boolean {
   const a = (-rotationDeg * Math.PI) / 180;
   const dx = pt.x - center.x;
   const dy = pt.y - center.y;
-  const x = dx * Math.cos(a) - dy * Math.sin(a);
-  const y = dx * Math.sin(a) + dy * Math.cos(a);
+  let x = dx * Math.cos(a) - dy * Math.sin(a);
+  let y = dx * Math.sin(a) + dy * Math.cos(a);
+  // A flipped door is mirrored about the middle of its opening (a window is symmetric).
+  if (kind === "door" && flip.flipX) x = width - x;
+  if (flip.flipY) y = -y;
   if (kind === "window") return Math.abs(x) <= width / 2 + tol && Math.abs(y) <= 4 + tol;
   const onLeaf = x >= -tol && x <= width + tol && Math.abs(y) <= tol;
   const inSwing = x >= -tol && y >= -tol && Math.hypot(x, y) <= width + tol;
@@ -213,10 +224,19 @@ export function pointOnFixture(pt: Point, center: Point, rotationDeg: number, ki
 }
 
 /** Where a door's opening runs on the plan: from its hinge, along its rotation, its width (900 mm unless set). */
-export function doorOpening(f: Fixture): [Point, Point] {
+/** The two ends of a door's or window's opening along its wall: a door from its hinge, a window about its middle. */
+export function fixtureOpening(f: Pick<Fixture, "kind" | "position" | "rotationDeg" | "widthMm">): [Point, Point] {
   const w = f.widthMm ?? 900;
   const r = (f.rotationDeg * Math.PI) / 180;
-  return [f.position, { x: f.position.x + Math.cos(r) * w, y: f.position.y + Math.sin(r) * w }];
+  const d = { x: Math.cos(r), y: Math.sin(r) };
+  const p = f.position;
+  return f.kind === "door"
+    ? [p, { x: p.x + d.x * w, y: p.y + d.y * w }]
+    : [{ x: p.x - (d.x * w) / 2, y: p.y - (d.y * w) / 2 }, { x: p.x + (d.x * w) / 2, y: p.y + (d.y * w) / 2 }];
+}
+
+export function doorOpening(f: Fixture): [Point, Point] {
+  return fixtureOpening(f);
 }
 
 /**
@@ -230,4 +250,16 @@ export function doorGaps(sketch: Sketch, tolMm: number): [Point, Point][] {
     .filter((f) => f.kind === "door")
     .map(doorOpening)
     .filter(([a, b]) => edges.some(([p, q]) => distanceToSegment(a, p, q) <= tolMm && distanceToSegment(b, p, q) <= tolMm));
+}
+
+/**
+ * The SVG transform for a door or window drawn at `c` (screen) with its width
+ * `w` along +x: rotated about its hinge (a window's middle), then any flip
+ * mirrors it about the middle of its opening.
+ */
+export function fixtureTransform(f: Pick<Fixture, "kind" | "rotationDeg" | "flipX" | "flipY">, c: Point, w: number): string {
+  const rot = `rotate(${f.rotationDeg} ${c.x} ${c.y})`;
+  if (!f.flipX && !f.flipY) return rot;
+  const mx = c.x + (f.kind === "door" ? w / 2 : 0);
+  return `${rot} translate(${mx} ${c.y}) scale(${f.flipX ? -1 : 1} ${f.flipY ? -1 : 1}) translate(${-mx} ${-c.y})`;
 }

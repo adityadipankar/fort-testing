@@ -14,6 +14,10 @@ import {
   getObjectType,
   isDefaultName,
   rotateFixture,
+  flipFixture,
+  setFixtureWidth,
+  flipShape,
+  type FlipAxis,
   rotateObject,
   rotateShape,
   ROTATION_STEP_DEG,
@@ -353,6 +357,7 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
             <Icon name="rotate" /> 90°
           </button>
         </div>
+        <FlipButtons onFlip={(axis) => apply(flipShape(design, shape.id, axis))} />
         <button className="btn danger ghost" onClick={() => (apply(deleteShape(design, shape.id)), p.select(null))}>
             <Icon name="trash" /> Delete
           </button>
@@ -407,6 +412,7 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
             <Icon name="rotate" /> 90°
           </button>
         </div>
+        <FlipButtons onFlip={(axis) => apply(flipShape(design, shape.id, axis))} />
         <button
           className="btn danger ghost"
           onClick={() => {
@@ -424,10 +430,22 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
 
 function FixturePane(p: SurveyPanelProps & { fixture: Fixture }) {
   const { fixture: f, design, apply } = p;
+  const unit = useLengthUnit();
   return (
     <aside className="panel right">
       <div className="section">
         <h3>{f.kind === "door" ? "Door" : "Window"}</h3>
+        <Field label={`Width (${unit})`}>
+          <TextField
+            key={`w-${f.id}-${f.widthMm ?? 900}`}
+            value={lengthFieldValue(f.widthMm ?? 900, unit)}
+            mono
+            onCommit={(v) => {
+              const m = parseLength(v, unit);
+              if (m !== null && m > 0) apply(setFixtureWidth(design, f.id, m));
+            }}
+          />
+        </Field>
         <div className="kv">
           <span>Rotation</span>
           <span>{f.rotationDeg}°</span>
@@ -438,6 +456,7 @@ function FixturePane(p: SurveyPanelProps & { fixture: Fixture }) {
           <button className="btn" onClick={() => apply(rotateFixture(design, f.id))}>
             <Icon name="rotate" /> Rotate
           </button>
+          <FlipButtons onFlip={(axis) => apply(flipFixture(design, f.id, axis))} />
           <button className="btn danger ghost" onClick={() => (apply(deleteFixture(design, f.id)), p.select(null))}>
             <Icon name="trash" /> Delete
           </button>
@@ -498,5 +517,19 @@ function NewNote(p: SurveyPanelProps & { kind: "text" | "info" }) {
         </div>
       </div>
     </aside>
+  );
+}
+
+/** Flip horizontal / vertical (also Shift+H / Shift+V on the canvas). */
+function FlipButtons({ onFlip }: { onFlip: (axis: FlipAxis) => void }) {
+  return (
+    <div className="row gap-sm">
+      <button className="btn" onClick={() => onFlip("x")} title="Flip horizontal (Shift+H)">
+        <Icon name="flipH" /> Flip horizontal
+      </button>
+      <button className="btn" onClick={() => onFlip("y")} title="Flip vertical (Shift+V)">
+        <Icon name="flipV" /> Flip vertical
+      </button>
+    </div>
   );
 }
