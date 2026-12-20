@@ -11,6 +11,7 @@ import { toast } from "../ui/Toast";
 import { RemoveMemberDialog, TeamActivity, TeamProjects } from "./TeamAdmin";
 import { TeamIntegrations } from "./TeamIntegrations";
 import { PricingBlock } from "./TeamPricing";
+import { confirmDialog } from "../ui/Dialog";
 
 const ROLE_LABEL: Record<TeamRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
 const ROLE_HELP: Record<TeamRole, string> = {
@@ -250,9 +251,9 @@ export function TeamPage() {
                   {(me || (isAdmin && (m.role !== "owner" || isOwner))) && (
                     <button
                       className="btn ghost small danger"
-                      onClick={() => {
+                      onClick={async () => {
                         if (!me) return setRemoving(m);
-                        if (!window.confirm(`Leave ${info.team.name}? Projects you own here go to one of its owners.`)) return;
+                        if (!(await confirmDialog({ title: `Leave ${info.team.name}?`, body: "Projects you own here go to one of its owners.", action: "Leave team", danger: true }))) return;
                         run(async () => {
                           await api.removeMember(m.id);
                           if (me) setSession(await api.me().catch(() => null));

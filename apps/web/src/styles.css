@@ -96,6 +96,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .btn.ghost:hover:not(:disabled) { background: var(--bg-hover); }
 .btn.ghost:active:not(:disabled) { background: var(--bg-pressed); }
 .btn.danger { color: var(--text-error); }
+.btn.danger-solid { background: var(--bg-error-subtle); color: var(--text-error); box-shadow: inset 0 0 0 1px var(--border-error); }
+.dialog-modal { width: min(var(--size-modal-w), 92vw); }
+.dialog-body { margin: 0; white-space: pre-wrap; }
 .btn.small { height: var(--size-control-sm); padding: 0 var(--inset-sm); gap: var(--gap-xs); }
 .btn:disabled { opacity: var(--opacity-disabled); cursor: var(--cursor-arrow); }
 .btn-row { display: flex; gap: var(--gap-sm); }
@@ -269,11 +272,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .area-outline { position: absolute; inset: 0; overflow: visible; pointer-events: none; color: var(--border-strong); transition: color var(--motion-fast); }
 .area-outline rect { fill: none; stroke: currentColor; }
 .area::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--border-strong); opacity: var(--opacity-faint); pointer-events: none; }
-.area-label { position: absolute; bottom: 100%; left: 0; transform-origin: 0 100%; display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-row-sm); padding: 0 var(--inset-sm) 0 var(--inset-xs); border-radius: var(--radius-none); background: var(--bg-inverse); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-semibold); text-transform: uppercase; color: var(--text-inverse); white-space: nowrap; cursor: var(--cursor-arrow); }
-.area-label svg { flex: none; color: var(--text-inverse); }
+.area-label { position: absolute; bottom: 100%; left: 0; transform-origin: 0 100%; display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-row-sm); padding: 0 var(--inset-sm) 0 0; border-radius: var(--radius-none); background: none; font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-semibold); text-transform: uppercase; color: var(--bg-inverse); white-space: nowrap; cursor: var(--cursor-arrow); }
+.area-label svg { flex: none; color: inherit; }
 .area-label .map-name { overflow: hidden; text-overflow: ellipsis; }
-.area-label:hover { background: var(--bg-inverse); }
-.area.sel .area-label { background: var(--border-focus); color: var(--text-on-primary); }
+.area-label:hover { background: none; }
+.area.sel .area-label, .area.hover .area-label, .area-label:hover { color: var(--border-focus); }
 .map-name { min-width: 0; }
 .map-name-input { min-width: 0; max-width: 100%; height: var(--size-row-sm); margin: 0; padding: 0 var(--inset-xs); font: inherit; color: var(--text-primary); background: var(--bg-surface-raised); border: var(--size-map-stroke) solid var(--border-focus); border-radius: var(--radius-sm); outline: none; box-shadow: 0 0 0 calc(2 * var(--size-map-stroke)) var(--bg-info-subtle); cursor: text; }
 .area-empty { position: absolute; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); }
@@ -286,7 +289,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .canvas.tool-select:not(.dragging):not(.wiring) .card:hover,
 .canvas.tool-select:not(.dragging):not(.wiring) .rack:hover:not(:has(.rack-dev:hover)),
 .canvas.tool-select:not(.dragging):not(.wiring) .rack-dev:hover { border-color: var(--border-focus); }
-.area.hover .area-label { background: var(--border-focus); color: var(--text-on-primary); }
 .area .resize-handle { position: absolute; right: -1px; bottom: -1px; width: var(--inset-md); height: var(--inset-md); cursor: nwse-resize; border-right: calc(2 * var(--size-map-stroke)) solid var(--border-focus); border-bottom: calc(2 * var(--size-map-stroke)) solid var(--border-focus); border-bottom-right-radius: var(--radius-md); opacity: 0; transition: opacity var(--motion-fast); }
 .area:hover .resize-handle, .area.sel .resize-handle { opacity: 1; }
 /* Object card: Figma "Object Card" (7858:16022), Stage=Product / Spec, State=Default / Selected. */
@@ -1105,34 +1107,50 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sketch-canvas.tool-draw.draw-polygon:not(.panning) { cursor: var(--cursor-pen); }
 .sketch-canvas svg { display: block; }
 .sketch-canvas text { font-family: var(--font-sans); }
-.sk-hatch { stroke: var(--line-subtle); stroke-width: 1; }
 .sk-shape { fill: none; stroke: var(--text-primary); stroke-width: 1; }
-.sk-shape.closed { fill: url(#sk-hatch); }
+/* An area: the flowmap area's dashed outline and faint fill (10% of the outline colour), with a subtle, thicker hatch over it; light and dark. */
+.sk-shape.closed { fill: url(#sk-hatch); stroke: var(--border-strong); }
+.sk-hatch-fill { fill: var(--border-strong); fill-opacity: var(--opacity-faint); }
+.sk-hatch { stroke: var(--border-strong); stroke-opacity: var(--opacity-faint); stroke-width: var(--space-1); }
 .sk-shape.sel { stroke-width: 2; }
-.sk-area-tag.faded { opacity: var(--opacity-disabled); }
-.sk-tag-bg { fill: var(--bg-inverse); }
+/* Area names: just the icon and text, in the inverse colour (light on dark, dark on light), blue when selected or hovered. */
+.sk-tag-hit { fill: transparent; cursor: pointer; }
 .sk-tag-box { fill: none; stroke: var(--text-inverse); stroke-width: 1; }
-.sk-tag-icon { color: var(--text-inverse); }
-.sk-tag-text { fill: var(--text-inverse); font-size: var(--text-label-size); font-weight: var(--weight-semibold); }
-.sk-fixture .door { fill: none; stroke: var(--text-primary); stroke-width: 1.2; stroke-dasharray: 3 2; }
-.sk-fixture .window { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 1.2; }
-.sk-fixture.sel .door, .sk-fixture.sel .window { stroke: var(--border-selected); stroke-width: 2; }
+.sk-tag-icon { color: var(--bg-inverse); }
+.sk-area-tag.sel .sk-tag-icon, .sk-area-tag.hov .sk-tag-icon { color: var(--border-focus); }
+.sk-area-tag.sel .sk-tag-text, .sk-area-tag.hov .sk-tag-text { fill: var(--border-focus); }
+.sk-tag-text { fill: var(--bg-inverse); font-size: var(--text-caption-size); font-weight: var(--weight-semibold); }
+.sk-fixture .door { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 2; }
+.sk-fixture .door-swing { fill: none; stroke: var(--text-primary); stroke-width: 1; }
+.sk-fixture .jamb { fill: none; stroke: var(--text-primary); stroke-width: 2; }
+.sk-fixture .window { fill: none; stroke: var(--text-primary); stroke-width: 1; }
+.sk-fixture .window-hit { fill: transparent; stroke: none; }
+.sk-fixture.sel .door, .sk-fixture.sel .window, .sk-fixture.sel .door-swing, .sk-fixture.sel .jamb { stroke: var(--border-selected); }
 .sk-info circle { fill: var(--bg-surface); stroke: var(--text-secondary); stroke-width: 1.2; }
 .sk-info text { fill: var(--text-secondary); font-size: var(--text-caption-size); font-weight: var(--weight-bold); text-anchor: middle; }
 .sk-info.sel circle { stroke: var(--border-selected); stroke-width: 2; }
 .sk-note text { fill: var(--text-primary); font-size: var(--text-caption-size); }
 .sk-note-sel { fill: none; stroke: var(--border-selected); stroke-dasharray: 3 2; }
-.sk-object .body { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 2; filter: drop-shadow(0 var(--space-1) var(--space-2) color-mix(in srgb, var(--text-primary) 4%, transparent)); }
+.sk-object .body { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 3; filter: drop-shadow(0 var(--space-1) var(--space-2) color-mix(in srgb, var(--text-primary) 4%, transparent)); }
 .sk-object .facing { fill: var(--text-primary); }
 .sk-object.sel .facing { fill: var(--border-selected); }
-.sk-object .tick { stroke: var(--text-primary); stroke-width: 2; }
+.sk-object .tick { stroke: var(--text-primary); stroke-width: 3; }
 .sk-object.sel .body { stroke: var(--border-selected); }
 .sk-ring { fill: none; stroke: var(--border-selected); stroke-width: 1.5; }
 /* Hover, as in Figma: the item under the pointer is outlined in the focus blue (not the selected one). */
 .sk-shape.hov { stroke: var(--border-focus); stroke-width: 1.5; }
+.sk-shape.closed.sel, .sk-shape.closed.hov { stroke: var(--border-focus); stroke-width: 1; }
 .sk-object.hov .body, .sk-object.hov .tick { stroke: var(--border-focus); }
-.sk-fixture.hov .door, .sk-fixture.hov .window { stroke: var(--border-focus); stroke-width: 2; }
+.sk-fixture.hov .door, .sk-fixture.hov .window, .sk-fixture.hov .door-swing, .sk-fixture.hov .jamb { stroke: var(--border-focus); }
 .sk-info.hov circle { stroke: var(--border-focus); stroke-width: 2; }
+/* An area's name, being renamed in place on the sketch. */
+.sk-tag-input { width: 100%; height: 100%; box-sizing: border-box; padding: 0 var(--inset-xs); border: 1px solid var(--border-focus); border-radius: var(--radius-xs); background: var(--bg-surface); color: var(--text-primary); font-size: var(--text-caption-size); font-weight: var(--weight-bold); outline: none; }
+/* An info marker's note, open as a post-it beside it. */
+.sk-postit { position: relative; width: max-content; max-width: 100%; min-width: var(--size-row-lg); padding: var(--inset-sm) var(--inset-lg) var(--inset-sm) var(--inset-sm); background: var(--bg-warning-subtle); border: 1px solid var(--border-warning); border-radius: var(--radius-sm); box-shadow: var(--shadow-map-card); color: var(--text-primary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); cursor: default; }
+.sk-postit p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sk-postit p.empty { color: var(--text-secondary); }
+.sk-postit-close { position: absolute; top: var(--inset-xs); right: var(--inset-xs); display: inline-flex; padding: 0; border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
+.sk-postit-close:hover { color: var(--text-primary); }
 .sk-note-hov { fill: none; stroke: var(--border-focus); stroke-width: 1.5; }
 .sk-prefix { fill: var(--text-primary); font-family: var(--font-mono); text-anchor: middle; }
 .sk-ref { fill: var(--text-link); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); text-anchor: middle; }
@@ -1146,6 +1164,14 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 :is(.thumb-plan, .site-drawing) .sv-object { fill: var(--bg-surface-subtle); stroke: var(--text-primary); }
 :is(.thumb-plan, .site-drawing) .sv-label { fill: var(--text-primary); }
 .sk-handles circle { fill: var(--bg-action-primary); stroke: var(--text-on-primary); stroke-width: 1.5; cursor: move; }
+.sk-handles.fixture-ends circle { cursor: ew-resize; }
+.sk-dim-input { text-align: center; }
+.sk-scale-box { fill: none; stroke: var(--border-selected); stroke-width: 1; pointer-events: none; }
+.sk-scale-corner { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 1.5; }
+.sketch-canvas.scale-ew { cursor: ew-resize; }
+.sketch-canvas.scale-ns { cursor: ns-resize; }
+.sketch-canvas.scale-nwse { cursor: nwse-resize; }
+.sketch-canvas.scale-nesw { cursor: nesw-resize; }
 .sk-chip rect { fill: var(--bg-surface-subtle); stroke: var(--border-default); stroke-width: 1; }
 .sk-chip text { fill: var(--text-primary); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); text-anchor: middle; }
 .sk-measure .sk-chip { cursor: var(--cursor-arrow); }
@@ -1245,6 +1271,20 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-coverage.sel .sk-cov-stop.from { stop-opacity: var(--opacity-disabled); }
 .sk-coverage.sel .sk-cov-stop.to { stop-opacity: var(--opacity-faint); }
 .sk-guide { stroke: var(--border-focus); stroke-width: 1; opacity: var(--opacity-muted); pointer-events: none; }
+/* Rulers along the sketch's top and left (as in Figma), and the guides dragged out of them. */
+.sk-rulers { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.sk-ruler { fill: var(--bg-surface); stroke: var(--border-default); stroke-width: 1; }
+.sk-ruler-sel { fill: var(--bg-selected); }
+.sk-ruler-tick { stroke: var(--border-strong); stroke-width: 1; }
+.sk-ruler-tick.minor { stroke: var(--border-default); }
+.sk-ruler-label { fill: var(--text-secondary); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); }
+.sk-ruler-guide { stroke: var(--border-focus); stroke-width: 1; }
+.sk-ruler-guide.active, .sk-ruler-guide.snapped { stroke-width: 2; }
+.sk-ruler-guide.deleting { stroke: var(--text-error); stroke-dasharray: var(--space-2) var(--space-2); opacity: var(--opacity-muted); }
+.sketch-canvas.guide-x { cursor: col-resize; }
+.sketch-canvas.guide-y { cursor: row-resize; }
+.sketch-canvas.guide-deleting { cursor: not-allowed; }
+.sk-guide-delete { position: absolute; display: inline-flex; align-items: center; justify-content: center; width: var(--size-row-sm); height: var(--size-row-sm); border-radius: var(--radius-full); background: var(--bg-error-subtle); border: 1px solid var(--border-error); color: var(--text-error); pointer-events: none; }
 .sk-scale line { stroke: var(--border-selected); stroke-width: 2; stroke-dasharray: 6 4; }
 .sk-scale line.done { stroke-dasharray: none; }
 .sk-scale circle { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 2; }

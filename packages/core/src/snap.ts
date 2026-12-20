@@ -89,7 +89,7 @@ function guidesFor(box: SnapBox, others: SnapBox[], axis: "x" | "y"): SnapGuide[
 export type SketchSnapItem = { kind: "object" | "shape" | "fixture" | "annotation" | "background"; id: string };
 
 /** Object symbols are drawn 640 mm across on the plan (web and mobile). */
-export const SKETCH_OBJECT_RADIUS_MM = 320;
+export const SKETCH_OBJECT_RADIUS_MM = 260;
 
 const fromBounds = (b: Bounds): SnapBox => ({ x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY });
 const atPoint = (p: Point, r = 0): SnapBox => ({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r });

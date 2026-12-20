@@ -4,6 +4,7 @@ import { api, ApiError } from "../api";
 import { timeAgo } from "../editor/Comments";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
+import { confirmDialog } from "../ui/Dialog";
 
 /** The public docs for the API and webhooks, on the marketing site. */
 export const DEVELOPER_DOCS_URL = "https://rigg.design/developers";
@@ -98,7 +99,7 @@ function ApiKeys() {
               <button
                 className="btn ghost small danger"
                 onClick={async () => {
-                  if (!confirmRevoke(k.name)) return;
+                  if (!(await confirmRevoke(k.name))) return;
                   try {
                     await api.revokeApiKey(k.id);
                     toast(`Revoked "${k.name}".`);
@@ -118,7 +119,7 @@ function ApiKeys() {
   );
 }
 
-const confirmRevoke = (name: string) => window.confirm(`Revoke "${name}"? Anything using it stops working straight away.`);
+const confirmRevoke = (name: string) => confirmDialog({ title: `Revoke "${name}"?`, body: "Anything using it stops working straight away.", action: "Revoke", danger: true });
 
 function stateChip(d: { state: string; status: number | null } | null) {
   if (!d) return <span className="chip">No deliveries yet</span>;
@@ -273,8 +274,8 @@ function Webhooks() {
             </button>
             <button
               className="btn ghost small"
-              onClick={() =>
-                window.confirm("Make a new signing secret? The old one stops working straight away.") &&
+              onClick={async () =>
+                (await confirmDialog({ title: "Make a new signing secret?", body: "The old one stops working straight away.", action: "Make new secret" })) &&
                 act(async () => setSecret({ id: w.id, value: (await api.rotateWebhookSecret(w.id)).secret }))
               }
             >
@@ -282,7 +283,7 @@ function Webhooks() {
             </button>
             <button
               className="btn ghost small danger"
-              onClick={() => window.confirm(`Delete the webhook to ${w.url}?`) && act(() => api.deleteWebhook(w.id))}
+              onClick={async () => (await confirmDialog({ title: "Delete this webhook?", body: w.url, action: "Delete webhook", danger: true })) && act(() => api.deleteWebhook(w.id))}
             >
               Delete
             </button>

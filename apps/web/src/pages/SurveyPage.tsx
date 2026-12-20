@@ -1,5 +1,7 @@
 import {
   addAnnotation,
+  flipFixture,
+  flipShape,
   LENGTH_UNITS,
   type LengthUnit,
   addAreaForShape,
@@ -29,6 +31,11 @@ import {
   type Viewport,
   scaleBarIn,
   SCALE_BAR_STEPS_MM,
+  fixtureOnEdge,
+  gridStepMm,
+  nudgeItem,
+  unitSuffix,
+  snapToGrid,
 } from "@signal/core";
 import { sketchUnit, UnitProvider, useLengthUnit } from "../survey/unit";
 import { Field } from "../editor/PropertiesPanel";
@@ -38,6 +45,7 @@ import { surveyReportHtml } from "@signal/report";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, newId } from "../api";
 import { linkProps, useLocation } from "../router";
+import { useSketchView, type SketchView } from "../survey/viewPrefs";
 import { SurveyCanvas, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
 import { SurveyPanel } from "../survey/SurveyPanel";
 import { PlanSection, ScalePane } from "../survey/PlanControls";
@@ -54,6 +62,14 @@ import { AccountMenu } from "../ui/AccountMenu";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Icon, type IconName } from "../ui/Icon";
 import { TechIcon, type TechContext, type TechMark } from "../ui/TechIcon";
+import { confirmDialog, confirmDeleteArea, formDialog, promptDialog } from "../ui/Dialog";
+
+/** Millimetres in one of each length unit (feet and inches nudge by inches). */
+const UNIT_MM: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, "ft-in": 25.4 };
+const NUDGE_BURST_MS = 800;
+
+/** A door or window dropped this near (screen px) a wall lands on it. */
+const FIXTURE_SNAP_PX = 24;
 
 /** What a click on the plan adds: the Rigg Survey app's "Add" sheet, as toolbar buttons. */
 type Placing =
@@ -107,6 +123,8 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   const [focusEdge, setFocusEdge] = useState<{ shapeId: string; index: number; n: number } | null>(null);
   const [spacePan, setSpacePan] = useState(false);
   const [showCoverage, setShowCoverage] = useState(true);
+  const [view, setView] = useSketchView();
+
   const [scalePoints, setScalePoints] = useState<Point[]>([]);
   const [importing, setImporting] = useState(false);
   const planInput = useRef<HTMLInputElement>(null);
@@ -164,7 +182,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       if (isPdf(file)) {
         const pages = await pdfPageCount(file);
         if (pages > 1) {
-          const answer = window.prompt(`This PDF has ${pages} pages. Which page is the floor plan?`, "1");
+          const answer = await promptDialog({ title: "Which page is the floor plan?", body: `This PDF has ${pages} pages.`, label: "Page number", value: "1", action: "Import page" });
           if (answer === null) return;
           page = Math.min(pages, Math.max(1, parseInt(answer, 10) || 1));
         }
@@ -225,7 +243,10 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       select({ kind: "object", id: r.object.id });
     } else if (placing.kind === "fixture") {
       const fid = newId("fx");
-      ed.apply(addFixture(design, { id: fid, kind: placing.fixture, position: w, rotationDeg: 0, widthMm: placing.fixture === "door" ? 900 : 1200 }));
+      const widthMm = placing.fixture === "door" ? 900 : 1200;
+      // Onto the wall under the pointer, running along it.
+      const at = fixtureOnEdge(design, placing.fixture, w, widthMm, FIXTURE_SNAP_PX / (viewport?.scale ?? 0.1));
+      ed.apply(addFixture(design, { id: fid, kind: placing.fixture, ...at, widthMm }));
       select({ kind: "fixture", id: fid });
     } else {
       setSelection(null);
@@ -233,6 +254,40 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     }
     setPlacing(null);
     setTool("select");
+  };
+
+  const onPlaceRef = useRef(onPlace);
+  onPlaceRef.current = onPlace;
+  const viewRef = useRef({ viewport, view });
+  viewRef.current = { viewport, view };
+  /** Set while a toolbar item is being dragged onto the canvas, so the click that ends it doesn't pick it again. */
+  const dragged = useRef(false);
+  /** Drag an object, door, window or note from the toolbar and drop it on the canvas. */
+  const dragPick = (e: React.PointerEvent, pl: Placing) => {
+    if (e.button !== 0) return;
+    const start = { x: e.clientX, y: e.clientY };
+    let dragging = false;
+    const move = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) {
+        dragging = dragged.current = true;
+        pick(pl);
+      }
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (!dragging) return;
+      setTimeout(() => (dragged.current = false), 0);
+      const el = document.querySelector<HTMLElement>(".sketch-canvas");
+      const r = el?.getBoundingClientRect();
+      const { viewport: v, view: vw } = viewRef.current;
+      const over = document.elementFromPoint(ev.clientX, ev.clientY);
+      if (!r || !v || !el?.contains(over)) return chooseTool("select");
+      const w = { x: (ev.clientX - r.left - v.tx) / v.scale, y: (ev.clientY - r.top - v.ty) / v.scale };
+      onPlaceRef.current(vw.snapGrid && !(ev.metaKey || ev.ctrlKey) ? snapToGrid(w, gridStepMm(v.scale)) : w);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   };
 
   const pick = (p: Placing) => {
@@ -243,6 +298,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   };
 
   // Keyboard: the flowmap's shortcuts where the survey has the same thing.
+  const lastNudge = useRef(0);
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
@@ -266,20 +322,42 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       else select(null);
       return;
     }
+    const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+    if (arrow && liveSelection && liveSelection.kind !== "background") {
+      e.preventDefault();
+      const vw = viewRef.current.view;
+      const step = (e.shiftKey ? vw.nudgeBig : vw.nudgeSmall) * UNIT_MM[sketchUnit(design)];
+      const next = nudgeItem(design, liveSelection as Parameters<typeof nudgeItem>[1], arrow[0] * step, arrow[1] * step);
+      if (next === design) return;
+      const now = Date.now();
+      ed.apply(next, now - lastNudge.current < NUDGE_BURST_MS);
+      lastNudge.current = now;
+      return;
+    }
     if (e.key === "Delete" || e.key === "Backspace") {
       const s = liveSelection;
       if (!s) return;
       e.preventDefault();
       if (s.kind === "background") {
-        if (!window.confirm("Remove the floor plan? What you drew on it stays.")) return;
-        ed.apply(removeBackground(design));
+        void confirmDialog({ title: "Remove the floor plan?", body: "What you drew on it stays.", action: "Remove plan", danger: true }).then(
+          (ok) => ok && designNow.current && ed.apply(removeBackground(designNow.current)),
+        );
+        select(null);
+        return;
       } else if (s.kind === "object") ed.apply(deleteObject(design, s.id));
       else if (s.kind === "fixture") ed.apply(deleteFixture(design, s.id));
       else if (s.kind === "annotation") ed.apply(deleteAnnotation(design, s.id));
       else {
         const area = areaForShape(design, s.id);
         const n = area ? design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id).length : 0;
-        if (n && !window.confirm(`Delete ${area!.name}? This also deletes the ${n} object${n === 1 ? "" : "s"} in it.`)) return;
+        if (n) {
+          void confirmDeleteArea(area!.name, n).then((ok) => {
+            if (!ok || !designNow.current) return;
+            ed.apply(deleteShape(designNow.current, s.id));
+            select(null);
+          });
+          return;
+        }
         ed.apply(deleteShape(design, s.id));
       }
       select(null);
@@ -287,6 +365,15 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     }
     if (e.key === " " && !e.repeat) return (e.preventDefault(), setSpacePan(true));
     const k = e.key.toLowerCase();
+    // Shift+H / Shift+V flip the selected outline, door or window (as in Figma).
+    if (e.shiftKey && k === "r") return void setView({ rulers: !view.rulers });
+    if (e.shiftKey && (k === "h" || k === "v")) {
+      const s = liveSelection;
+      const axis = k === "h" ? "x" : "y";
+      if (s?.kind === "shape") return void ed.apply(flipShape(design, s.id, axis));
+      if (s?.kind === "fixture") return void ed.apply(flipFixture(design, s.id, axis));
+      return;
+    }
     if (k === "v") chooseTool("select");
     else if (k === "c") setShowCoverage((x) => !x);
     else if (k === "h") chooseTool("hand");
@@ -350,7 +437,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
 
   return (
     <div className="shell">
-      <SurveyTopBar editor={ed} onPdf={() => void openPdf()} onHistory={() => setHistoryOpen(true)} />
+      <SurveyTopBar editor={ed} onPdf={() => void openPdf()} onHistory={() => setHistoryOpen(true)} view={view} setView={setView} />
       <UnitProvider value={sketchUnit(design)}>
       <div className="workspace no-left">
         <div className="stage">
@@ -373,6 +460,9 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             onPlanError={plan.refresh}
             showCoverage={showCoverage}
             scalePoints={scalePoints}
+            snapGrid={view.snapGrid}
+            snapObjects={view.snapObjects}
+            rulers={view.rulers}
           />
           <input
             ref={planInput}
@@ -421,7 +511,8 @@ export function SurveyPage({ roomId }: { roomId: string }) {
               setPlacing(null);
               select(null);
             }}
-            onPick={pick}
+            onPick={(pl) => (dragged.current ? undefined : pick(pl))}
+            onDragPick={dragPick}
             onFit={fit}
             hasPlan={!!design.sketch.background}
             importing={importing}
@@ -490,7 +581,19 @@ function exists(d: RoomDesign, s: NonNullable<SurveySelection>): boolean {
   return d.sketch.annotations.some((x) => x.id === s.id);
 }
 
-function SurveyTopBar({ editor: ed, onPdf, onHistory }: { editor: SurveyEditor; onPdf: () => void; onHistory: () => void }) {
+function SurveyTopBar({
+  editor: ed,
+  onPdf,
+  onHistory,
+  view,
+  setView,
+}: {
+  editor: SurveyEditor;
+  onPdf: () => void;
+  onHistory: () => void;
+  view: SketchView;
+  setView: (patch: Partial<SketchView>) => void;
+}) {
   const room = ed.room!;
   const sketch = (format: DrawingFormat) => () =>
     exportSketch(format, ed.design!, {
@@ -506,9 +609,36 @@ function SurveyTopBar({ editor: ed, onPdf, onHistory }: { editor: SurveyEditor; 
     void Promise.resolve()
       .then(f)
       .catch((e: unknown) => (console.error(e), toast("Couldn't make that file. Try again, or pick another format.")));
+  /** Figma's Nudge amount: the arrow keys' small and big steps, in the sketch's unit. */
+  const editNudge = async () => {
+    const u = unitSuffix(sketchUnit(ed.design));
+    const got = await formDialog({
+      title: "Nudge amount",
+      body: "Arrow keys move the selection by the small amount; Shift with an arrow key by the big amount.",
+      fields: [
+        { label: `Small nudge (${u})`, value: String(view.nudgeSmall) },
+        { label: `Big nudge (${u})`, value: String(view.nudgeBig) },
+      ],
+    });
+    const [a, b] = (got ?? []).map(Number);
+    if (got && a! > 0 && b! > 0) setView({ nudgeSmall: a!, nudgeBig: b! });
+    else if (got) toast("Enter two amounts above zero.");
+  };
   const menu = (startRename: () => void): MenuItem[] => [
     ...(ed.viewOnly ? [] : [{ label: "Rename", onSelect: startRename }]),
     { label: "Show Version History", onSelect: onHistory },
+    "separator",
+    {
+      label: "View",
+      items: [
+        { label: "Rulers", hint: "⇧R", checked: view.rulers, onSelect: () => setView({ rulers: !view.rulers }) },
+        "separator",
+        { label: "Snap to grid", checked: view.snapGrid, onSelect: () => setView({ snapGrid: !view.snapGrid }) },
+        { label: "Snap to objects", checked: view.snapObjects, onSelect: () => setView({ snapObjects: !view.snapObjects }) },
+        "separator",
+        { label: "Nudge amount…", onSelect: () => void editNudge() },
+      ],
+    },
     "separator",
     {
       label: "Export",
@@ -609,6 +739,7 @@ function SurveyToolbar({
   onTool,
   onDraw,
   onPick,
+  onDragPick,
   onFit,
   hasPlan,
   importing,
@@ -625,6 +756,7 @@ function SurveyToolbar({
   onTool: (t: SurveyTool) => void;
   onDraw: (k: ShapeKind) => void;
   onPick: (p: Placing) => void;
+  onDragPick: (e: React.PointerEvent, p: Placing) => void;
   onFit: () => void;
   hasPlan: boolean;
   importing: boolean;
@@ -633,6 +765,8 @@ function SurveyToolbar({
   onScale: () => void;
   onCoverage: () => void;
 }) {
+  // Click to pick (then click the canvas), or drag straight onto the canvas.
+  const pickProps = (pl: Placing) => ({ onClick: () => onPick(pl), onPointerDown: (e: React.PointerEvent) => onDragPick(e, pl) });
   const placingType = placing?.kind === "object" ? placing.objectType : placing?.kind === "fixture" ? placing.fixture : placing?.kind === "annotation" ? placing.annotation : null;
   return (
     <div className="toolbar maptools">
@@ -655,23 +789,23 @@ function SurveyToolbar({
           className={`icon-btn ${placingType === o.objectType ? "on" : ""}`}
           title={o.tip}
           disabled={noAreas}
-          onClick={() => onPick({ kind: "object", objectType: o.objectType, label: o.label })}
+          {...pickProps({ kind: "object", objectType: o.objectType, label: o.label })}
         >
           <TechIcon context={o.context} mark={o.mark} size="lg" />
         </button>
       ))}
       <span className="sep" />
-      <button className={`icon-btn ${placingType === "door" ? "on" : ""}`} title="Door" onClick={() => onPick({ kind: "fixture", fixture: "door", label: "door" })}>
+      <button className={`icon-btn ${placingType === "door" ? "on" : ""}`} title="Door" {...pickProps({ kind: "fixture", fixture: "door", label: "door" })}>
         <Icon name="door" size="lg" />
       </button>
-      <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" onClick={() => onPick({ kind: "fixture", fixture: "window", label: "window" })}>
+      <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" {...pickProps({ kind: "fixture", fixture: "window", label: "window" })}>
         <Icon name="window" size="lg" />
       </button>
       <span className="sep" />
-      <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" onClick={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })}>
+      <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" {...pickProps({ kind: "annotation", annotation: "text", label: "text note" })}>
         <Icon name="text" size="lg" />
       </button>
-      <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" onClick={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })}>
+      <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" {...pickProps({ kind: "annotation", annotation: "info", label: "info marker" })}>
         <Icon name="info" size="lg" />
       </button>
       <button className="icon-btn" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>

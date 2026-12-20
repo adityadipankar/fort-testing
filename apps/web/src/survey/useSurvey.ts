@@ -111,10 +111,11 @@ export function useSurvey(roomId: string) {
   /** Shared with this person to view: nothing they do changes the sketch. */
   const viewOnly = room?.access?.role === "view";
   const apply = useCallback(
-    (next: RoomDesign) => {
+    /** `merge`: replace the last step instead of adding one (a burst of arrow-key nudges undoes as one). */
+    (next: RoomDesign, merge = false) => {
       if (viewOnly) return flash("You can view this sketch but not edit it.");
       latest.current = next;
-      setHistory((h) => (h ? commit(h, next) : h));
+      setHistory((h) => (!h ? h : merge && h.past.length ? { ...h, present: next, future: [] } : commit(h, next)));
       schedule();
     },
     [schedule, viewOnly, flash],

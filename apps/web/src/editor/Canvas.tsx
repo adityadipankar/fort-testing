@@ -37,6 +37,7 @@ import {
   type Connection,
   type RouteBox,
 } from "@signal/core";
+import { AREA_DASH } from "../ui/areaStyle";
 import { gap, inset, palette, radius, size as sizes, space, textStyle } from "@signal/tokens";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
@@ -2138,7 +2139,6 @@ const TIP_DELAY_MS = 500;
 
 /** Screen px of an area's dashed outline: the same thickness and dashes at any zoom. */
 const AREA_STROKE = 1;
-const AREA_DASH = [space[2], space[1] + 1] as const;
 
 /** An area's dashed outline, drawn so it looks the same on screen however far the map is zoomed. */
 function AreaOutline({ w, h, zoom }: { w: number; h: number; zoom: number }) {

@@ -82,6 +82,8 @@ import {
   Warning,
   X,
   PenNib,
+  FlipHorizontal,
+  FlipVertical,
   type Icon as PhosphorIcon,
   IconBase,
   type IconWeight,
@@ -173,6 +175,8 @@ const ICONS = {
   polygon: Polygon,
   /** The pen (polygon) drawing tool, like its cursor. */
   pen: PenNib,
+  flipH: FlipHorizontal,
+  flipV: FlipVertical,
   line: LineSegment,
   circle: Circle,
   door: Door,

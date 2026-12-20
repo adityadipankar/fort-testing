@@ -1,4 +1,4 @@
-import { normaliseRect, pointInShape, shapeBounds, shapeVertices, translatePoint } from "./geometry";
+import { distanceToSegment, fixtureOpening, normaliseRect, pointInShape, shapeBounds, shapeEdges, shapeVertices, translatePoint } from "./geometry";
 import type { Annotation, Area, AreaKind, DeviceObject, Fixture, MediaRef, Point, RoomDesign, Shape, SketchBackground } from "./model";
 import { coverageOf } from "./coverage";
 import { getObjectType } from "./objectTypes";
@@ -190,10 +190,12 @@ export function moveShape(d: RoomDesign, shapeId: string, dx: number, dy: number
   const shape = d.sketch.shapes.find((s) => s.id === shapeId);
   if (!shape) return d;
   const area = areaForShape(d, shapeId);
-  const inside = (p: Point) => pointInShape(p, shape);
+  // Doors and windows on its walls, and notes on or in it, go with it.
+  const inside = attachedToShape(shape);
   return {
     ...d,
     sketch: {
+      ...d.sketch,
       shapes: d.sketch.shapes.map((s) =>
         s.id === shapeId ? { ...s, points: s.points.map((p) => translatePoint(p, dx, dy)) } : s,
       ),
@@ -529,6 +531,20 @@ export function keepNewerSketchFields(saved: RoomDesign, incoming: RoomDesign): 
     out = { ...out, sketch: { ...out.sketch, background: saved.sketch.background } };
   // An older build doesn't know the sketch's unit either.
   if (incoming.sketch.unit === undefined && saved.sketch.unit) out = { ...out, sketch: { ...out.sketch, unit: saved.sketch.unit } };
+  if (incoming.sketch.guides === undefined && saved.sketch.guides) out = { ...out, sketch: { ...out.sketch, guides: saved.sketch.guides } };
+  // Nor a door's or window's flips (a newer build always writes them once set, false included).
+  const flips = new Map(saved.sketch.fixtures.filter((f) => f.flipX !== undefined || f.flipY !== undefined).map((f) => [f.id, f]));
+  if (flips.size && out.sketch.fixtures.some((f) => f.flipX === undefined && f.flipY === undefined && flips.has(f.id)))
+    out = {
+      ...out,
+      sketch: {
+        ...out.sketch,
+        fixtures: out.sketch.fixtures.map((f) => {
+          const s = f.flipX === undefined && f.flipY === undefined ? flips.get(f.id) : undefined;
+          return s ? { ...f, flipX: s.flipX, flipY: s.flipY } : f;
+        }),
+      },
+    };
   const kept = new Map(saved.objects.filter((o) => o.coverage).map((o) => [o.id, o.coverage!]));
   if (kept.size && out.objects.some((o) => o.coverage === undefined && kept.has(o.id)))
     out = { ...out, objects: out.objects.map((o) => (o.coverage === undefined && kept.has(o.id) ? { ...o, coverage: kept.get(o.id) } : o)) };
@@ -549,4 +565,204 @@ export function nextSketchName(projectName: string, taken: string[]): string {
     const name = `${initials} Sketch ${String(n).padStart(2, "0")}`;
     if (!used.has(name.toLowerCase())) return name;
   }
+}
+
+/** How near an outline a door, window or note may sit (outside it) and still flip with it, in mm. */
+const FLIP_EDGE_TOL_MM = 150;
+
+/** Whether a point (a door's hinge, a window's middle, a note) belongs with a shape: inside it or on one of its walls. */
+export function attachedToShape(shape: Shape): (p: Point) => boolean {
+  const edges = shape.kind === "circle" ? [] : shapeEdges(shape);
+  return (p) => pointInShape(p, shape) || edges.some(([a, b]) => distanceToSegment(p, a, b) <= FLIP_EDGE_TOL_MM);
+}
+
+/** Which way to flip: "x" mirrors left–right (Flip horizontal), "y" top–bottom (Flip vertical). */
+export type FlipAxis = "x" | "y";
+
+/** Flip a door or window in place: horizontally it hinges at its other end, vertically it swings to the other side. */
+export function flipFixture(d: RoomDesign, id: string, axis: FlipAxis): RoomDesign {
+  return {
+    ...d,
+    sketch: {
+      ...d.sketch,
+      fixtures: d.sketch.fixtures.map((f) => (f.id !== id ? f : axis === "x" ? { ...f, flipX: !f.flipX } : { ...f, flipY: !f.flipY })),
+    },
+  };
+}
+
+const mirrorPoint = (p: Point, c: Point, axis: FlipAxis): Point => (axis === "x" ? { x: 2 * c.x - p.x, y: p.y } : { x: p.x, y: 2 * c.y - p.y });
+/** A heading in degrees clockwise from up, mirrored. */
+const mirrorHeading = (deg: number, axis: FlipAxis) => normaliseDeg(axis === "x" ? -deg : 180 - deg);
+
+/**
+ * Mirror a drawn shape about its middle, horizontally or vertically. What is
+ * in it (or on its edges) is mirrored with it: its objects (their facing and
+ * coverage too), doors and windows (which then swing the mirrored way) and
+ * notes. A rectangle stays a rectangle, keeping each side's measured length.
+ */
+export function flipShape(d: RoomDesign, shapeId: string, axis: FlipAxis): RoomDesign {
+  const shape = d.sketch.shapes.find((s) => s.id === shapeId);
+  if (!shape) return d;
+  const c = shapePivot(shape);
+  const area = areaForShape(d, shapeId);
+  const near = attachedToShape(shape);
+  const m = (p: Point) => mirrorPoint(p, c, axis);
+  let flipped: Shape;
+  if (shape.kind === "rectangle") {
+    const [a, b] = shape.points as [Point, Point];
+    // Sides are top, right, bottom, left: a left–right flip swaps right and left, a top–bottom one top and bottom.
+    const swap: Record<number, number> = axis === "x" ? { 1: 3, 3: 1 } : { 0: 2, 2: 0 };
+    const lengths = Object.fromEntries(Object.entries(shape.edgeLengthsMm).map(([k, v]) => [String(swap[Number(k)] ?? k), v]));
+    flipped = { ...shape, points: normaliseRect(m(a), m(b)), edgeLengthsMm: lengths };
+  } else flipped = { ...shape, points: shape.points.map(m) };
+  const flipFix = (f: Fixture): Fixture => {
+    const r = (f.rotationDeg * Math.PI) / 180;
+    // A fixture's rotation turns its width off +x (clockwise); mirror its hinge and direction, and it swings the other way.
+    const dir = axis === "x" ? { x: -Math.cos(r), y: Math.sin(r) } : { x: Math.cos(r), y: -Math.sin(r) };
+    const deg = normaliseDeg((Math.atan2(dir.y, dir.x) * 180) / Math.PI);
+    return { ...f, position: m(f.position), rotationDeg: Math.round(deg * 1000) / 1000, flipY: !f.flipY };
+  };
+  return {
+    ...d,
+    sketch: {
+      ...d.sketch,
+      shapes: d.sketch.shapes.map((s) => (s.id === shapeId ? flipped : s)),
+      fixtures: d.sketch.fixtures.map((f) => (near(f.position) ? flipFix(f) : f)),
+      annotations: d.sketch.annotations.map((a) => (near(a.position) ? { ...a, position: m(a.position) } : a)),
+    },
+    objects: d.objects.map((o) => {
+      if (!(o.placement.kind === "area" && o.placement.areaId === area?.id && o.placement.position)) return o;
+      const next: DeviceObject = { ...o, placement: { ...o.placement, position: m(o.placement.position) } };
+      if (o.rotationDeg !== undefined) next.rotationDeg = mirrorHeading(o.rotationDeg, axis);
+      if (o.coverage?.directionDeg !== undefined) next.coverage = { ...o.coverage, directionDeg: mirrorHeading(o.coverage.directionDeg, axis) };
+      return next;
+    }),
+  };
+}
+
+/** The narrowest a door or window can be made, in mm. */
+export const MIN_FIXTURE_WIDTH_MM = 300;
+
+function withOpening(f: Fixture, a: Point, b: Point): Fixture {
+  const widthMm = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+  return { ...f, widthMm, position: f.kind === "door" ? a : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+}
+
+/**
+ * Drag one end of a door's or window's opening (0 = start, 1 = end) towards
+ * `to`: the other end stays put and it stays on its line, so it stays on its wall.
+ * Widths go in 10 mm steps.
+ */
+export function resizeFixture(d: RoomDesign, id: string, end: 0 | 1, to: Point): RoomDesign {
+  const f = d.sketch.fixtures.find((x) => x.id === id);
+  if (!f) return d;
+  const [a, b] = fixtureOpening(f);
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const fixed = end === 1 ? a : b;
+  const along = ((to.x - fixed.x) * u.x + (to.y - fixed.y) * u.y) * (end === 1 ? 1 : -1);
+  const w = Math.max(MIN_FIXTURE_WIDTH_MM, Math.round(along / 10) * 10);
+  const next = end === 1 ? withOpening(f, a, { x: a.x + u.x * w, y: a.y + u.y * w }) : withOpening(f, { x: b.x - u.x * w, y: b.y - u.y * w }, b);
+  return { ...d, sketch: { ...d.sketch, fixtures: d.sketch.fixtures.map((x) => (x.id === id ? next : x)) } };
+}
+
+/** Set a door's or window's width: a door keeps its hinge, a window its middle. */
+export function setFixtureWidth(d: RoomDesign, id: string, mm: number): RoomDesign {
+  const widthMm = Math.max(MIN_FIXTURE_WIDTH_MM, Math.round(mm));
+  return { ...d, sketch: { ...d.sketch, fixtures: d.sketch.fixtures.map((x) => (x.id === id ? { ...x, widthMm } : x)) } };
+}
+
+/**
+ * Where a new door or window dropped at `p` goes: onto the nearest wall (an
+ * outline's edge) within `tolMm`, centred on the drop point and turned to run
+ * along it; otherwise just at `p`, square to the plan.
+ */
+export function fixtureOnEdge(d: RoomDesign, kind: Fixture["kind"], p: Point, widthMm: number, tolMm: number): { position: Point; rotationDeg: number } {
+  let best: { dist: number; a: Point; b: Point } | null = null;
+  for (const s of d.sketch.shapes) {
+    if (s.kind === "circle") continue;
+    for (const [a, b] of shapeEdges(s)) {
+      const dist = distanceToSegment(p, a, b);
+      if (dist <= tolMm && (!best || dist < best.dist)) best = { dist, a, b };
+    }
+  }
+  if (!best) return { position: kind === "door" ? { x: p.x - widthMm / 2, y: p.y } : p, rotationDeg: 0 };
+  const { a, b } = best;
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const t = Math.max(0, Math.min(len, (p.x - a.x) * u.x + (p.y - a.y) * u.y));
+  const on = { x: a.x + u.x * t, y: a.y + u.y * t };
+  const rotationDeg = Math.round(normaliseDeg((Math.atan2(u.y, u.x) * 180) / Math.PI) * 1000) / 1000;
+  return { position: kind === "door" ? { x: on.x - (u.x * widthMm) / 2, y: on.y - (u.y * widthMm) / 2 } : on, rotationDeg };
+}
+
+/**
+ * Where an object that was never placed on the plan (added from a list, or on
+ * mobile) starts when it is first moved: the middle of its area.
+ */
+export function defaultObjectPosition(d: RoomDesign, o: DeviceObject): Point | undefined {
+  if (o.placement.kind !== "area") return undefined;
+  const areaId = o.placement.areaId;
+  const shape = d.sketch.shapes.find((s) => s.id === d.areas.find((a) => a.id === areaId)?.shapeId);
+  return shape ? shapePivot(shape) : undefined;
+}
+
+/**
+ * Move one selected item by (dx, dy) mm, for the arrow keys. An area takes
+ * what is in it; a door or window slides along its wall (the part of the move
+ * along its opening), so a nudge across the wall does nothing.
+ */
+export function nudgeItem(d: RoomDesign, item: { kind: "object" | "shape" | "fixture" | "annotation"; id: string }, dx: number, dy: number): RoomDesign {
+  if (item.kind === "shape") return moveShape(d, item.id, dx, dy);
+  if (item.kind === "object") {
+    const o = d.objects.find((x) => x.id === item.id);
+    const p = o && (objectPosition(o) ?? defaultObjectPosition(d, o));
+    return p ? moveObject(d, item.id, { x: p.x + dx, y: p.y + dy }) : d;
+  }
+  if (item.kind === "fixture") {
+    const f = d.sketch.fixtures.find((x) => x.id === item.id);
+    if (!f) return d;
+    const r = (f.rotationDeg * Math.PI) / 180;
+    const along = dx * Math.cos(r) + dy * Math.sin(r);
+    if (Math.abs(along) < 1e-6) return d;
+    return moveFixture(d, f.id, { x: f.position.x + along * Math.cos(r), y: f.position.y + along * Math.sin(r) });
+  }
+  const a = d.sketch.annotations.find((x) => x.id === item.id);
+  return a ? updateAnnotation(d, a.id, { position: { x: a.position.x + dx, y: a.position.y + dy } }) : d;
+}
+
+/**
+ * Stretch a shape by (sx, sy) about `origin` (the opposite edge or corner of
+ * its box), Figma's scale handles. Doors and windows on its walls, notes and
+ * the objects in its area keep their place in it. A circle stays a circle.
+ * Measured lengths no longer hold, so they are cleared.
+ */
+export function scaleShape(d: RoomDesign, shapeId: string, origin: Point, sx: number, sy: number): RoomDesign {
+  const shape = d.sketch.shapes.find((s) => s.id === shapeId);
+  if (!shape || (sx === 1 && sy === 1)) return d;
+  const area = areaForShape(d, shapeId);
+  const near = attachedToShape(shape);
+  const sc = (p: Point): Point => ({ x: origin.x + (p.x - origin.x) * sx, y: origin.y + (p.y - origin.y) * sy });
+  let points: Point[];
+  if (shape.kind === "circle") {
+    const [c, e] = shape.points as [Point, Point];
+    const k = Math.abs(Math.abs(sx) - 1) >= Math.abs(Math.abs(sy) - 1) ? Math.abs(sx) : Math.abs(sy);
+    const nc = sc(c);
+    points = [nc, { x: nc.x + (e.x - c.x) * k, y: nc.y + (e.y - c.y) * k }];
+  } else if (shape.kind === "rectangle") points = normaliseRect(sc(shape.points[0]!), sc(shape.points[1]!));
+  else points = shape.points.map(sc);
+  return {
+    ...d,
+    sketch: {
+      ...d.sketch,
+      shapes: d.sketch.shapes.map((s) => (s.id === shapeId ? { ...s, points, edgeLengthsMm: {} } : s)),
+      fixtures: d.sketch.fixtures.map((f) => (near(f.position) ? { ...f, position: sc(f.position) } : f)),
+      annotations: d.sketch.annotations.map((a) => (near(a.position) ? { ...a, position: sc(a.position) } : a)),
+    },
+    objects: d.objects.map((o) =>
+      o.placement.kind === "area" && o.placement.areaId === area?.id && o.placement.position
+        ? { ...o, placement: { ...o.placement, position: sc(o.placement.position) } }
+        : o,
+    ),
+  };
 }
