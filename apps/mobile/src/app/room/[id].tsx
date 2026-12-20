@@ -10,6 +10,7 @@ import {
   type Shape,
   type ShapeKind,
   type Viewport,
+  scaleBar,
 } from "@signal/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -573,19 +574,16 @@ const st = themed(() => StyleSheet.create({
   actionDivider: { width: StyleSheet.hairlineWidth, height: space[7], backgroundColor: colors.border, marginHorizontal: space[1] },
 }));
 
-/** Round lengths the scale bar can show, in mm: 10 cm up to 100 m. */
-const SCALE_STEPS_MM = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
 /** The longest the bar may be on screen, in points. */
 const SCALE_MAX_PT = space[9] * 2;
 
 /** A map-style scale bar: the longest round length that fits, and what it measures. */
 function ScaleBar({ scale, bottom }: { scale: number; bottom: number }) {
-  const mm = [...SCALE_STEPS_MM].reverse().find((l) => l * scale <= SCALE_MAX_PT) ?? SCALE_STEPS_MM[0]!;
-  const label = mm >= 1000 ? `${mm / 1000} m` : `${mm / 10} cm`;
+  const { length, label } = scaleBar(scale, SCALE_MAX_PT);
   return (
     <View style={[st.scale, { bottom }]} pointerEvents="none" accessibilityLabel={`Scale: bar is ${label}`}>
       <Text style={st.scaleText}>{label}</Text>
-      <View style={[st.scaleBar, { width: Math.max(space[3], mm * scale) }]} />
+      <View style={[st.scaleBar, { width: Math.max(space[3], length) }]} />
     </View>
   );
 }

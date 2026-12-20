@@ -1143,6 +1143,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-angle { fill: var(--text-primary); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); }
 .sk-ghost { fill: var(--bg-selected); stroke: var(--border-selected); stroke-width: 1; stroke-dasharray: 3 2; pointer-events: none; }
 .sk-pending { fill: var(--bg-selected); stroke: var(--border-selected); stroke-width: 1.5; }
+/* Map-style scale bar, bottom left of the sketch (as in the Rigg Survey app). */
+.sketch-scale { position: absolute; left: var(--inset-lg); bottom: var(--inset-lg); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-xs); pointer-events: none; }
+.sketch-scale-label { font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); color: var(--text-primary); }
+.sketch-scale-bar { display: block; height: var(--space-3); border: 1.5px solid var(--text-primary); border-top: 0; }
 .sketch-empty { position: absolute; top: 36%; left: 50%; transform: translate(-50%, -50%); width: var(--size-popover-w); display: flex; flex-direction: column; align-items: center; gap: var(--gap-sm); text-align: center; pointer-events: none; }
 .sketch-empty-icon { display: grid; place-items: center; width: var(--space-12); height: var(--space-12); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); color: var(--icon-muted); margin-bottom: var(--gap-sm); }
 .chip.floating.sketch-hint { gap: var(--gap-md); font-family: var(--font-sans); }

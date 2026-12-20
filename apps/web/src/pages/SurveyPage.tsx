@@ -25,7 +25,9 @@ import {
   type Shape,
   type ShapeKind,
   type Viewport,
+  scaleBar,
 } from "@signal/core";
+import { space } from "@signal/tokens";
 import { surveyReportHtml } from "@signal/report";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, newId } from "../api";
@@ -396,6 +398,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
               </button>
             </div>
           )}
+          {viewport && <ScaleBar scale={viewport.scale} />}
           <SurveyToolbar
             tool={tool}
             drawTool={drawTool}
@@ -665,6 +668,20 @@ function SurveyToolbar({
       <button className="icon-btn" title="Fit (⇧1)" onClick={onFit}>
         <Icon name="fit" size="lg" />
       </button>
+    </div>
+  );
+}
+
+/** The longest the scale bar may be on screen, in px (as in the Rigg Survey app). */
+const SCALE_MAX_PX = space[9] * 2;
+
+/** A map-style scale bar, bottom left: the longest round length that fits, and what it measures. */
+function ScaleBar({ scale }: { scale: number }) {
+  const { length, label } = scaleBar(scale, SCALE_MAX_PX);
+  return (
+    <div className="sketch-scale" aria-label={`Scale: bar is ${label}`}>
+      <span className="sketch-scale-label">{label}</span>
+      <span className="sketch-scale-bar" style={{ width: Math.max(space[3], length) }} />
     </div>
   );
 }
