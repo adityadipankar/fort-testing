@@ -152,7 +152,7 @@ const semanticRefs = {
   "map-rack-bg": ["neutral.50", "neutral.900"],
   // Dark mirrors light's depth: slots sit recessed below the rack panel, device cards raised above them.
   "map-rack-body": ["neutral.200", "neutral.950"],
-  "map-rack-rail": ["neutral.225", "neutral.950"],
+  "map-rack-rail": ["neutral.225", "neutral.925"],
   "map-rack-line": ["neutral.250", "neutral.900"],
   "map-rack-fill": ["neutral.200", "neutral.750"],
   "map-rack-card": ["neutral.0", "neutral.800"],
@@ -266,6 +266,8 @@ export const size = {
   "share-modal-w": 540,
   // Signal flow map (unscaled px)
   "map-card-w": 280,
+  /** One screen px on the flowmap: the editor sets it to 1/zoom so strokes keep their width at any zoom. */
+  "map-stroke": 1,
   "map-symbol": 28,
   // Layers tree row (Figma "Layer Row", Size=Default)
   "map-row": 29,

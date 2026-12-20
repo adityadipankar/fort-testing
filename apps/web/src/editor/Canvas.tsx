@@ -38,7 +38,7 @@ import {
   type RouteBox,
 } from "@signal/core";
 import { gap, inset, palette, radius, size as sizes, space, textStyle } from "@signal/tokens";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { EditableName } from "../ui/EditableName";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
@@ -152,7 +152,9 @@ const PAD: number = inset.lg;
 const GAP: number = gap.lg;
 /** First card sits 24px down: the area label straddles the top edge above it. */
 const HEAD: number = space[7];
-const AREA_MIN_W = CARD_W + 2 * PAD;
+/** Cards sit as far in from an area's sides as the first one sits below its top. */
+const PAD_X: number = HEAD;
+const AREA_MIN_W = CARD_W + 2 * PAD_X;
 const RACK_W = sizes["map-rack-w"];
 /** Racks can be widened up to twice their standard width. */
 const RACK_MAX_W = 2 * RACK_W;
@@ -585,7 +587,7 @@ export function Canvas(p: Props) {
     if (layout.frames.some((f) => f.id === id) || layout.racks.some((f) => f.id === id)) return [id, { ...L[id], ...store(abs) }];
     const areaId = areaOfCard(id);
     const f = areaId ? layout.frames.find((x) => x.id === areaId) : undefined;
-    if (f) return [id, round({ x: Math.max(PAD, abs.x - f.x), y: Math.max(HEAD, abs.y - f.y) })];
+    if (f) return [id, round({ x: Math.max(PAD_X, abs.x - f.x), y: Math.max(HEAD, abs.y - f.y) })];
     if (layout.free[id]) return [id, store(abs)];
     return null;
   }
@@ -862,7 +864,7 @@ export function Canvas(p: Props) {
       // a column never overlap and stay one gap apart.
       const placed = a.objects
         .filter((o) => L[o.id])
-        .map((o) => ({ o, x: Math.max(PAD, L[o.id]!.x), y: Math.max(HEAD, L[o.id]!.y) }))
+        .map((o) => ({ o, x: Math.max(PAD_X, L[o.id]!.x), y: Math.max(HEAD, L[o.id]!.y) }))
         .sort((p, q) => p.y - q.y);
       for (const p of placed) {
         for (const above of placed) {
@@ -873,11 +875,11 @@ export function Canvas(p: Props) {
         }
         cards[p.o.id] = { x: p.x, y: p.y };
         bottom = Math.max(bottom, p.y + (heights[p.o.id] ?? 120));
-        right = Math.max(right, p.x + CARD_W + PAD);
+        right = Math.max(right, p.x + CARD_W + PAD_X);
       }
       for (const o of a.objects) if (!L[o.id]) auto.push(o);
       for (const o of auto) {
-        cards[o.id] = { x: PAD, y: bottom + GAP };
+        cards[o.id] = { x: PAD_X, y: bottom + GAP };
         bottom += GAP + (heights[o.id] ?? 120);
       }
       const minH = Math.max(bottom, HEAD + (a.objects.length ? 0 : gap.xl)) + GAP + PAD;
@@ -991,7 +993,7 @@ export function Canvas(p: Props) {
     }
     const card = layout.cards[o.id];
     const free = layout.free[o.id];
-    if (card) p.onLayout({ ...autoPins(), [o.id]: round({ x: Math.max(PAD, card.x + dx), y: Math.max(HEAD, card.y + dy) }) });
+    if (card) p.onLayout({ ...autoPins(), [o.id]: round({ x: Math.max(PAD_X, card.x + dx), y: Math.max(HEAD, card.y + dy) }) });
     else if (free) p.onLayout({ ...autoPins(), [o.id]: store({ x: free.x + dx, y: free.y + dy }) });
   }
 
@@ -1022,7 +1024,7 @@ export function Canvas(p: Props) {
     }
     if (!dropArea) return;
     const { target, abs, homeId } = dropArea;
-    const pos = target ? round({ x: Math.max(PAD, abs.x - target.x), y: Math.max(HEAD, abs.y - target.y) }) : store(abs);
+    const pos = target ? round({ x: Math.max(PAD_X, abs.x - target.x), y: Math.max(HEAD, abs.y - target.y) }) : store(abs);
     const targetId = target?.id ?? null;
     p.onLayout({ ...pins, [d.id]: pos }, targetId !== homeId ? { objectId: d.id, areaId: targetId } : undefined);
   }
@@ -1099,7 +1101,7 @@ export function Canvas(p: Props) {
     const r = v.getBoundingClientRect();
     return { x: r.left + x + pt.x * view.z + 24, y: r.top + y + pt.y * view.z - 32 };
   }
-  const pinScale = { transform: `scale(${1 / view.z}) translateY(-100%)` };
+  const pinScale = { transform: `scale(${1 / view.z}) translateY(-100%)`, ...strokeAt(1) };
 
   const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
   const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
@@ -1119,7 +1121,7 @@ export function Canvas(p: Props) {
   // name truncates, so a zoomed-out map doesn't stack labels on each other.
   // Thumbnails (snapshot) scale with the drawing.
   const labelStyle = (areaW: number) =>
-    snapshot ? undefined : { transform: `scale(${1 / view.z}) translateY(-50%)`, maxWidth: Math.max(0, (areaW - 2 * inset.md) * view.z) };
+    snapshot ? undefined : { transform: `scale(${1 / view.z})`, ...strokeAt(1), maxWidth: Math.max(0, areaW * view.z) };
 
   // Teammates' selections: a ring in their colour on the item (data-peer = colour index).
   const peerSel = (p.peers ?? [])
@@ -1179,7 +1181,7 @@ export function Canvas(p: Props) {
         }
       }}
     >
-      <div ref={content} className="canvas-content" style={{ width: layout.w, height: layout.h, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
+      <div ref={content} className="canvas-content" style={{ width: layout.w, height: layout.h, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, ...strokeAt(view.z) }}>
         {areas.map((a) => {
           const f = layout.frames.find((x) => x.id === a.id)!;
           const pos = shift("area", a.id, f);
@@ -1196,11 +1198,12 @@ export function Canvas(p: Props) {
               style={{ left: pos.x, top: pos.y, width: w, height: h }}
               onClick={(e) => (e.stopPropagation(), pick({ kind: "area", id: a.id }))}
             >
+              <AreaOutline w={w} h={h} zoom={view.z} />
               <span className="area-label" data-route-box={`label:${a.id}`} data-route-fixed="1" style={labelStyle(w)} title={readOnly ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
                 <Icon name="area" size="xs" />
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
               </span>
-              {a.objects.length === 0 && <div className="area-empty" style={{ left: PAD, top: HEAD }}>No objects here yet.</div>}
+              {a.objects.length === 0 && <div className="area-empty" style={{ left: PAD_X, top: HEAD }}>No objects here yet.</div>}
               {!readOnly && (
                 <span
                   className="resize-handle"
@@ -2084,4 +2087,31 @@ function DraftCable({ from, to, free, size }: { from: PortPoint; to?: PortPoint;
 
 export function portConnections(design: RoomDesign, object: DeviceObject) {
   return object.ports.map((port) => ({ port, connections: connectionsAt(design, { objectId: object.id, portId: port.id }) }));
+}
+
+/**
+ * Strokes on the flowmap stay the same width on screen at any zoom: the
+ * content is scaled by `zoom`, so one screen px is 1/zoom map px. Things drawn
+ * at screen size (counter-scaled labels and pins) get 1 again.
+ */
+function strokeAt(zoom: number): CSSProperties {
+  // Browsers snap borders down to whole device pixels before the zoom scales
+  // them, so round to the nearest device pixel (never below one) instead.
+  const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  const px = Math.max(1, Math.round(dpr / zoom)) / dpr;
+  return { ["--size-map-stroke" as string]: `${px}px` } as CSSProperties;
+}
+
+/** Screen px of an area's dashed outline: the same thickness and dashes at any zoom. */
+const AREA_STROKE = 1;
+const AREA_DASH = [space[2], space[1] + 1] as const;
+
+/** An area's dashed outline, drawn so it looks the same on screen however far the map is zoomed. */
+function AreaOutline({ w, h, zoom }: { w: number; h: number; zoom: number }) {
+  const sw = AREA_STROKE / zoom;
+  return (
+    <svg className="area-outline" width={w} height={h} aria-hidden>
+      <rect x={sw / 2} y={sw / 2} width={Math.max(0, w - sw)} height={Math.max(0, h - sw)} rx={Math.max(0, radius.lg - sw / 2)} strokeWidth={sw} strokeDasharray={`${AREA_DASH[0] / zoom} ${AREA_DASH[1] / zoom}`} />
+    </svg>
+  );
 }

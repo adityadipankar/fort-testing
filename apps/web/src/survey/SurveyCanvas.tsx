@@ -38,6 +38,7 @@ import {
   zoomAt,
 } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Icon } from "../ui/Icon";
 
 /**
  * The survey sketch canvas for the desktop: the same plan as the Rigg Survey
@@ -495,12 +496,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const pos = toScreen({ x: b.minX, y: b.minY }, vp);
           const kind = areaKindLabel(a.kind);
           const label = (a.name.trim().toLowerCase() === kind.toLowerCase() || !a.name.trim() ? kind : a.name).toUpperCase();
-          const w = label.length * 7 + 24;
+          const w = label.length * 7 + 27;
           return (
             <g key={a.id} className={`sk-area-tag${s.id === selShape?.id ? " faded" : ""}`}>
               <rect x={pos.x - 1} y={pos.y - 19} width={w} height={18} className="sk-tag-bg" />
-              <rect x={pos.x + 5} y={pos.y - 13.5} width={7} height={7} className="sk-tag-box" />
-              <text x={pos.x + 17} y={pos.y - 6} className="sk-tag-text">
+              <g transform={`translate(${pos.x + 4} ${pos.y - 16})`} className="sk-tag-icon">
+                <Icon name="area" size="xs" />
+              </g>
+              <text x={pos.x + 20} y={pos.y - 6} className="sk-tag-text">
                 {label}
               </text>
             </g>
