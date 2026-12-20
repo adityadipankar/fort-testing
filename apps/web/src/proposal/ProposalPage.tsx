@@ -279,8 +279,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     { label: "Flowmap", items: flowmapItems("flowmap"), disabled: !flowmapItems("flowmap").length },
     { label: "Bill of materials", items: flowmapItems("bom"), disabled: !flowmapItems("bom").length },
     "separator",
-    { label: "Contents", onSelect: () => insert({ id: newBlockId(), kind: "contents" }), disabled: has("contents") },
-    { label: "Summary", onSelect: () => insert({ id: newBlockId(), kind: "summary" }) },
+    { label: "Contents and summary", onSelect: () => insert({ id: newBlockId(), kind: "contents" }), disabled: has("contents") },
     { label: "Investment", onSelect: () => insert({ id: newBlockId(), kind: "investment" }) },
     { label: "Acceptance", onSelect: () => insert({ id: newBlockId(), kind: "acceptance" }) },
   ];
@@ -929,7 +928,7 @@ function BlockSettings({
   setImages: (f: (m: Record<string, string>) => Record<string, string>) => void;
 }) {
   const about: Partial<Record<ProposalBlock["kind"], string>> = {
-    contents: "Lists every part with its page number. It updates as pages move.",
+    contents: "The rooms, flowmaps, devices and cable runs in the proposal, then every part with its page number. It updates as pages move.",
     summary: "The project's description, client and site, counts, and the indicative total of every BOM in the proposal.",
     investment: "The total of each flowmap's BOM in the proposal, and the overall total with taxes.",
     acceptance: "Signature and date lines for the client and for your team.",

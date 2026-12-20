@@ -42,7 +42,7 @@ describe("proposals", () => {
     expect(prop.name).toBe("Proposal");
     expect(prop.madeWith).toBe(true); // a new team is on the free plan
     const kinds = prop.doc.blocks.map((b: { kind: string }) => b.kind);
-    expect(kinds).toEqual(["contents", "summary", "flowmap", "bom", "investment", "acceptance"]);
+    expect(kinds).toEqual(["contents", "flowmap", "bom", "investment", "acceptance"]);
 
     const doc = {
       ...prop.doc,

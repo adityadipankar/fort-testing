@@ -122,12 +122,15 @@ export const ProposalDoc = z.object({
   sectionsOnRight: z.boolean().default(false),
   cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null }),
   blocks: z.array(ProposalBlock).max(500).default([]),
-});
+})
+  // The contents page carries the summary figures, so a proposal with contents drops
+  // its separate summary page (older proposals had both).
+  .transform((d) => (d.blocks.some((b) => b.kind === "contents") ? { ...d, blocks: d.blocks.filter((b) => b.kind !== "summary") } : d));
 export type ProposalDoc = z.infer<typeof ProposalDoc>;
 
 /** What kind of block a section in the contents is named after. */
 export const PROPOSAL_BLOCK_LABEL: Record<ProposalBlockKind, string> = {
-  contents: "Contents",
+  contents: "Contents and summary",
   summary: "Summary",
   text: "Text page",
   sketch: "Sketch",
@@ -144,14 +147,13 @@ export interface ProposalSource {
 }
 
 /**
- * A new proposal's starting document: cover, contents, summary, then for each
+ * A new proposal's starting document: cover, contents and summary, then for each
  * room its sketch and its default flowmap (the approved one, else the latest
  * edited) with its BOM, then the investment and acceptance pages.
  */
 export function defaultProposalDoc(source: ProposalSource, newId: (prefix: string) => string): ProposalDoc {
   const blocks: ProposalBlock[] = [
     { id: newId("pb"), kind: "contents" },
-    { id: newId("pb"), kind: "summary" },
   ];
   for (const r of source.rooms) {
     if (r.hasSketch) blocks.push({ id: newId("pb"), kind: "sketch", roomId: r.id });

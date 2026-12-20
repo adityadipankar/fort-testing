@@ -170,6 +170,7 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .fields div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[4]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
 .fields div span:last-child { color: ${palette.print.grey}; text-align: right; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: ${print.type["emphasis"]}pt; }
+.toc-stats { margin-bottom: ${print.space[10]}mm; }
 .stats b { font-weight: ${fontWeight.regular}; font-size: ${t(print.type["title"])}; display: block; margin-bottom: ${print.space[1]}mm; }
 
 /* Drawing pages */
@@ -370,18 +371,23 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
 
   const LEGEND_MAX = portrait ? Math.max(8, Math.floor((H - 200) / 4) + 24) : Math.max(8, Math.floor((H - 120) / 5));
   let contentsBlock: ProposalBlock | undefined;
+  const statsHtml = (cls = "stats") => {
+    const devices = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.objects.length, 0);
+    const runs = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.connections.length, 0);
+    return `<div class="${cls}"><div><b>${pad2(roomIds.size)}</b>Rooms</div><div><b>${pad2(shownFlowmaps.length)}</b>Flowmaps</div><div><b>${pad2(devices)}</b>Devices</div><div><b>${pad2(runs)}</b>Cable runs</div></div>`;
+  };
 
   for (const b of blocks) {
     switch (b.kind) {
       case "contents":
         // Drawn last, once page numbers are known; only the first counts.
         contentsBlock ??= b;
-        if (contentsBlock === b) drafts.push({ blockId: b.id, kind: "contents", label: "Contents", section: "Contents", html: "" });
+        if (contentsBlock === b) drafts.push({ blockId: b.id, kind: "contents", label: "Contents and summary", section: "Contents and summary", html: "" });
         break;
 
       case "summary": {
-        const devices = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.objects.length, 0);
-        const runs = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.connections.length, 0);
+        // The contents page carries the summary figures; an older proposal with both shows them once.
+        if (blocks.some((x) => x.kind === "contents")) break;
         const text =
           project.description ||
           `This proposal sets out the audio-visual design for ${project.name || "the project"}${project.site ? ` at ${project.site}` : ""}: the site sketch of each room, the signal flow showing how every device connects back to the equipment rack, and the bill of materials that prices it.`;
@@ -392,7 +398,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           ["Date", when.date],
         ];
         const fieldsHtml = fields.map(([k2, v]) => `<div><span>${esc(k2)}</span><span>${esc(v || "—")}</span></div>`).join("");
-        const stats = `<div class="stats"><div><b>${pad2(roomIds.size)}</b>Rooms</div><div><b>${pad2(shownFlowmaps.length)}</b>Flowmaps</div><div><b>${pad2(devices)}</b>Devices</div><div><b>${pad2(runs)}</b>Cable runs</div></div>`;
+        const stats = statsHtml();
         const total = `<div class="abs" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:${print.space[5]}mm"><span class="big" style="font-size:${print.type["lead"]}pt">Indicative total</span><span class="big mid-title">${esc(moneyList(grand, locale))}</span></div></div>`;
         drafts.push({
           blockId: b.id,
@@ -616,8 +622,11 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   // The contents can run to more than one page; settle its length first (rows are about 9mm).
   const tocEntries = drafts.filter((d) => d.toc).length;
   const tocPerPage = Math.max(4, Math.floor((H - 30) / 9));
-  const tocPages = contentsIndex >= 0 ? Math.max(1, Math.ceil(tocEntries / tocPerPage)) : 0;
-  if (contentsIndex >= 0) for (let i = 1; i < tocPages; i++) drafts.splice(contentsIndex + i, 0, { ...drafts[contentsIndex]!, label: `Contents (${i + 1})` });
+  // The first page puts the summary figures above the list, which takes about four rows.
+  const STATS_ROWS = 4;
+  const tocFirst = Math.max(2, tocPerPage - STATS_ROWS);
+  const tocPages = contentsIndex >= 0 ? 1 + Math.max(0, Math.ceil((tocEntries - tocFirst) / tocPerPage)) : 0;
+  if (contentsIndex >= 0) for (let i = 1; i < tocPages; i++) drafts.splice(contentsIndex + i, 0, { ...drafts[contentsIndex]!, label: `Contents and summary (${i + 1})` });
 
   let pages: Draft[] = drafts;
   if (doc.booklet) {
@@ -640,17 +649,21 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     let c = 0;
     pages.forEach((p) => {
       if (p.kind !== "contents") return;
-      const part = entries.slice(c * tocPerPage, (c + 1) * tocPerPage);
       const firstPart = c === 0;
+      const from = firstPart ? 0 : tocFirst + (c - 1) * tocPerPage;
+      const part = entries.slice(from, firstPart ? tocFirst : from + tocPerPage);
       c++;
       const list = `<div class="toc">${part.map((e) => `<div${e.sub ? ' class="sub"' : ""}><span>${esc(e.title)}</span><span>${pad2(e.page)}</span></div>`).join("")}</div>`;
+      // The first page opens with the summary figures, then the list.
+      const body = firstPart ? `${statsHtml("stats toc-stats")}${list}` : list;
       p.toc = undefined;
-      // The contents page carries no picture: the title, and the list on the right half of the page.
+      // The contents page carries no picture: the title, and the figures and list on the right half of the page.
+      const heading = `<h2 class="big">Contents and summary</h2>`;
       p.html = portrait
-        ? `${firstPart ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">Contents</h2></div>` : ""}
-           <div class="abs" style="left:${firstPart ? "50%" : "7mm"};right:7mm;top:${firstPart ? mm(30 + 14 * k) : "16mm"}">${list}</div>`
-        : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${firstPart ? `<h2 class="big">Contents</h2>` : ""}</div>
-           <div class="abs" style="left:50%;right:7mm;top:13mm">${list}</div>`;
+        ? `${firstPart ? `<div class="abs" style="left:7mm;right:7mm;top:16mm">${heading}</div>` : ""}
+           <div class="abs" style="left:${firstPart ? "50%" : "7mm"};right:7mm;top:${firstPart ? mm(30 + 14 * k) : "16mm"}">${body}</div>`
+        : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${firstPart ? heading : ""}</div>
+           <div class="abs" style="left:50%;right:7mm;top:${firstPart ? "16mm" : "13mm"}">${body}</div>`;
     });
   }
 

@@ -24,24 +24,26 @@ const input = (doc: Partial<ProposalDoc> = {}): ProposalDocInput => ({
 describe("renderProposal", () => {
   it("draws the default proposal with numbered contents", () => {
     const r = renderProposal(input());
-    expect([...new Set(r.pages.map((p) => p.kind))]).toEqual(["cover", "contents", "summary", "sketch", "flowmap", "bom", "investment", "acceptance"]);
+    expect([...new Set(r.pages.map((p) => p.kind))]).toEqual(["cover", "contents", "sketch", "flowmap", "bom", "investment", "acceptance"]);
     expect(r.html).toContain("@page { size: 297mm 210mm");
     const contents = r.pages[1]!.html;
-    expect(contents).toContain("<span>Summary</span><span>03</span>");
+    expect(contents).toContain("<span>Conference Room · Sketch</span><span>03</span>");
+    expect(contents).toContain('<div class="stats toc-stats"><div><b>01</b>Rooms</div><div><b>01</b>Flowmaps</div>');
+    expect(contents).not.toContain("<span>Summary</span>");
     expect(contents).toContain(`<span>Acceptance</span><span>${String(r.pages.length).padStart(2, "0")}</span>`);
   });
 
   it("draws a blank page someone added as an empty page with no header and no contents line", () => {
     const blocks = [...base.blocks];
-    blocks.splice(2, 0, { id: "blank1", kind: "blank" });
+    blocks.splice(1, 0, { id: "blank1", kind: "blank" });
     const r = renderProposal(input({ blocks }));
     const page = r.pages.find((p) => p.blockId === "blank1")!;
     expect(page.kind).toBe("blank");
     expect(page.html).not.toContain('class="hd"');
     expect(page.html).toContain('data-block="blank1"');
     expect(r.pages[1]!.html).not.toContain("Blank");
-    // It counts as a page: the sketch after it moves from page 4 to page 5.
-    expect(r.pages[1]!.html).toContain("<span>Conference Room · Sketch</span><span>05</span>");
+    // It counts as a page: the sketch after it moves from page 3 to page 4.
+    expect(r.pages[1]!.html).toContain("<span>Conference Room · Sketch</span><span>04</span>");
   });
 
   it("never moves a blank page someone added to a right-hand page in a booklet", () => {
@@ -91,9 +93,16 @@ describe("renderProposal", () => {
       const contents = renderProposal(input({ orientation })).pages.find((p) => p.kind === "contents")!.html;
       expect(contents).not.toContain("<svg");
       expect(contents).not.toContain("<img");
-      expect(contents).toContain('<h2 class="big">Contents</h2>');
-      expect(contents).toMatch(/left:50%;right:7mm;top:[^"]*"><div class="toc">/);
+      expect(contents).toContain('<h2 class="big">Contents and summary</h2>');
+      expect(contents).toMatch(/left:50%;right:7mm;top:[^"]*"><div class="stats toc-stats">.*<\/div><div class="toc">/s);
     }
+  });
+
+  it("drops the separate summary page from a proposal that has contents", () => {
+    const old = ProposalDoc.parse({ ...base, blocks: [{ id: "c", kind: "contents" }, { id: "s", kind: "summary" }, { id: "i", kind: "investment" }] });
+    expect(old.blocks.map((b) => b.kind)).toEqual(["contents", "investment"]);
+    const alone = ProposalDoc.parse({ ...base, blocks: [{ id: "s", kind: "summary" }] });
+    expect(alone.blocks.map((b) => b.kind)).toEqual(["summary"]);
   });
 
   it("uses any paper size", () => {
