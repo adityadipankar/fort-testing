@@ -117,6 +117,8 @@ interface Props extends CanvasActions {
 }
 
 /** Where a pin sits: map layout coordinates, or relative to an area so it moves with it. */
+/** How far outside a device card a comment dropped on it lands, in map px. */
+const PIN_CLEAR = space[5];
 export type PinTarget = { kind: "canvas"; pinned: true; position: Point; areaId?: string };
 
 export interface PinProps {
@@ -717,7 +719,9 @@ export function Canvas(p: Props) {
     // Comment tool: a click (not a drag) anywhere on the map starts a comment there.
     if (d.mode === "pan" && !d.moved && p.tool === "comment" && p.pins && viewport.current) {
       const pt = toContent(e.clientX, e.clientY, viewport.current.getBoundingClientRect());
-      p.pins.place(pinTargetAt(pt), { x: e.clientX + 12, y: e.clientY - 12 });
+      // The note opens beside where the pin lands (off a device card if it was clicked on one).
+      const dx = (outsideCards(pt).x - pt.x) * view.z;
+      p.pins.place(pinTargetAt(pt), { x: e.clientX + dx + 12, y: e.clientY - 12 });
       return;
     }
     if (d.mode === "item" && d.moved && dragging) {
@@ -1059,12 +1063,31 @@ export function Canvas(p: Props) {
     const f = t.areaId ? layout.frames.find((x) => x.id === t.areaId) : undefined;
     if (f) {
       const pos = shift("area", f.id, f);
-      return { x: pos.x + t.position.x, y: pos.y + t.position.y };
+      return outsideCards({ x: pos.x + t.position.x, y: pos.y + t.position.y });
     }
-    return { x: t.position.x + layout.origin.x, y: t.position.y + layout.origin.y };
+    // Older pins left on a device card show just beside it.
+    return outsideCards({ x: t.position.x + layout.origin.x, y: t.position.y + layout.origin.y });
+  }
+  /**
+   * Comments go on the map, never inside a device: a spot on a card moves to
+   * just past its nearer side edge.
+   */
+  function outsideCards(pt: Point): Point {
+    const v = viewport.current;
+    if (!v) return pt;
+    const vr = v.getBoundingClientRect();
+    for (const el of content.current?.querySelectorAll<HTMLElement>("[data-card]") ?? []) {
+      const r = el.getBoundingClientRect();
+      const a = toContent(r.left, r.top, vr);
+      const b = toContent(r.right, r.bottom, vr);
+      if (pt.x < a.x || pt.x > b.x || pt.y < a.y || pt.y > b.y) continue;
+      return { x: pt.x - a.x < b.x - pt.x ? a.x - PIN_CLEAR : b.x + PIN_CLEAR, y: pt.y };
+    }
+    return pt;
   }
   /** A spot on the map (as drawn) -> a pin target; inside an area (the smallest, if they overlap), relative to it. */
-  function pinTargetAt(pt: Point): PinTarget {
+  function pinTargetAt(at: Point): PinTarget {
+    const pt = outsideCards(at);
     const f = layout.frames
       .filter((x) => pt.x >= x.x && pt.x <= x.x + x.w && pt.y >= x.y && pt.y <= x.y + x.h)
       .sort((a, b) => a.w * a.h - b.w * b.h)[0];
@@ -1117,7 +1140,7 @@ export function Canvas(p: Props) {
     else p.select(s);
   };
   const actions: CanvasActions = { ...p, select: pick };
-  const cardProps = { loads, design, lookup, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
+  const cardProps = { zoom: view.z, loads, design, lookup, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -1393,6 +1416,8 @@ export function Canvas(p: Props) {
 }
 
 interface CardProps {
+  /** The map's zoom, for strokes that stay within a screen-px range. */
+  zoom: number;
   design: RoomDesign;
   hoverId: string | null;
   lookup: (id: string) => Product | undefined;
@@ -1552,7 +1577,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
       }}
     >
       <div className="card-head">
-        <TypeSymbol object={object} />
+        <TypeSymbol object={object} zoom={c.zoom} />
         <EditableName value={object.name} readOnly={c.readOnly} className="name ellipsis" onRename={(name) => c.actions.rename("object", object.id, name)} />
         {comments > 0 && (
           <span className="chip warn" title={`${comments} open comment${comments > 1 ? "s" : ""}`}>
