@@ -301,6 +301,8 @@ export interface ProposalSummary {
 export interface Proposal extends ProposalSummary {
   doc: import("@signal/core").ProposalDoc;
   images: Record<string, string>;
+  /** The project's team is on the free plan: pages carry a "Made with RiggStudio" footer. Older servers leave it out. */
+  madeWith?: boolean;
   access?: { role: ProjectRole; canShare: boolean };
 }
 

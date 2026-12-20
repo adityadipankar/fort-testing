@@ -71,6 +71,19 @@ describe("renderProposal", () => {
     expect(r.pages[0]!.html).toContain('<div class="code">Proposal for Demo client</div>');
     expect(r.head).not.toMatch(/\.cover-title h1 \{[^}]*uppercase/);
     expect(r.head).not.toMatch(/\.cover-title \.code \{[^}]*uppercase/);
+    expect(r.head).not.toMatch(/\.big \{[^}]*uppercase/);
+    expect(r.head).not.toMatch(/\.rich h[234] \{[^}]*uppercase/);
+  });
+
+  it("puts a linked Made with RiggStudio footer on inside pages only for the free plan", () => {
+    const blocks = [...base.blocks];
+    blocks.splice(2, 0, { id: "blank1", kind: "blank" });
+    const free = renderProposal({ ...input({ blocks }), madeWith: true });
+    const footer = '<a class="made" href="https://rigg.design">Made with RiggStudio</a>';
+    expect(free.pages[0]!.html).not.toContain(footer); // cover
+    expect(free.pages.find((p) => p.kind === "blank")!.html).not.toContain(footer);
+    for (const p of free.pages.filter((p) => p.kind !== "cover" && p.kind !== "blank")) expect(p.html).toContain(footer);
+    expect(renderProposal(input({ blocks })).html).not.toContain("Made with RiggStudio");
   });
 
   it("uses any paper size", () => {

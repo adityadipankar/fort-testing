@@ -177,9 +177,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       lookup,
       pricing: tree.resolvedPricing,
       images: { ...PRESET_IMAGES, ...images },
+      madeWith: proposal?.madeWith ?? false,
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, lookup, images, name, session]);
+  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith]);
   const render = drawn?.render;
 
   // ── Downloads ───────────────────────────────────────────────────────────

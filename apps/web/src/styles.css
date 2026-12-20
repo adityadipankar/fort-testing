@@ -1645,7 +1645,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .rich-body { flex: 1; overflow: auto; min-height: calc(var(--space-12) * 4); }
 .rich-editor { min-height: 100%; padding: 0; outline: none; font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); color: var(--text-primary); user-select: text; -webkit-user-select: text; cursor: text; }
 .rich-editor > * + * { margin-top: var(--gap-sm); }
-.rich-editor h1 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-regular); text-transform: uppercase; }
+.rich-editor h1 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-regular); }
 .rich-editor h2 { font-size: var(--text-h4-size); line-height: var(--text-h4-line); font-weight: var(--weight-regular); }
 .rich-editor h3 { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-semibold); }
 .rich-editor ul, .rich-editor ol { padding-left: var(--inset-xl); }

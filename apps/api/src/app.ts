@@ -188,6 +188,7 @@ import {
   type WebhookEvent,
   type Db,
   demoSignIn,
+  getTeamBilling,
 } from "@signal/db";
 import { webhookUrlProblem } from "./webhooks";
 
@@ -1255,7 +1256,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const proposalOut = async (c: Context<Env>, p: Awaited<ReturnType<typeof getProposal>>) => {
     const images: Record<string, string> = {};
     if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
-    return { ...p, images, access: accessOf(c) };
+    // Proposals of teams on the free plan carry a "Made with RiggStudio" footer. The project's team
+    // decides, not the viewer's; with no billing record (sample project) it counts as free.
+    const owner = await teamOfProject(db, p.projectId);
+    const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
+    return { ...p, images, madeWith, access: accessOf(c) };
   };
   const ProposalInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: ProposalDoc.optional() });
   app.get("/projects/:id/proposals", async (c) => c.json(await listProposals(db, c.req.param("id"))));

@@ -14,7 +14,7 @@ import {
   type RichNode,
   type RoomDesign,
 } from "@signal/core";
-import { fontWeight, palette, print } from "@signal/tokens";
+import { fontWeight, opacity, palette, print } from "@signal/tokens";
 import { flowSvg } from "./flow";
 import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
 import { paginateRich, richPageHtml } from "./richText";
@@ -58,6 +58,8 @@ export interface ProposalDocInput {
   pricing?: Pricing;
   /** Signed links for uploaded images (cover, text pages), by storage key. */
   images?: Record<string, string>;
+  /** Free plan: a quiet "Made with RiggStudio" line, linked to the website, at the foot of every inside page. */
+  madeWith?: boolean;
   date?: string;
   locale?: string;
   units?: "css" | "points";
@@ -133,8 +135,9 @@ ${preview ? `body { padding: ${print.space[10]}mm 0; } .page { margin: 0 auto ${
 ${spreads ? "" : ".page:last-child { page-break-after: auto; break-after: auto; }"}
 .hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: ${portrait ? "1fr 1fr auto" : `calc(50% - 7mm) 1fr auto`}; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; z-index: 2; }
 .hd .mid { text-transform: uppercase; }
+.made { position: absolute; left: 7mm; bottom: 4mm; font-size: ${print.type["caption"]}pt; color: inherit; opacity: ${opacity.muted}; text-decoration: none; z-index: 2; }
 p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; color: ${palette.print.grey}; margin: 0; }
-.big { font-size: ${t(portrait ? print.type["display-sm"] : print.type.display)}; line-height: 1; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.display}; margin: 0; }
+.big { font-size: ${t(portrait ? print.type["display-sm"] : print.type.display)}; line-height: 1; font-weight: ${fontWeight.regular}; letter-spacing: ${print.tracking.display}; margin: 0; }
 .big span { display: block; color: ${palette.print.grey}; }
 .big .sub { font-size: ${t(portrait ? print.type["subtitle-lg"] : print.type.subtitle)}; line-height: ${print.line["snug"]}; margin-top: ${print.space[3]}mm; }
 .mid-title { font-size: ${t(print.type.title)}; line-height: ${print.line.title}; }
@@ -149,7 +152,7 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; z-index: 2; }
 .cover-sub .gap { height: 3mm; }
 .cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; z-index: 2; }
-/* The title and the line above it keep the case they were typed in. */
+/* Titles keep the case they were typed in: the cover title and the line above it, page titles and text page headings. */
 .cover-title .code { font-size: ${t(print.type["subtitle"])}; margin-bottom: ${print.space[3]}mm; }
 .cover-title h1 { font-size: ${t(portrait ? print.type["cover-sm"] : print.type.cover)}; line-height: ${print.line["cover"]}; font-weight: ${fontWeight.regular}; margin: 0; letter-spacing: ${print.tracking.cover}; overflow-wrap: anywhere; }
 .cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: ${print.space[8]}mm; margin-top: ${print.space[9]}mm; }
@@ -189,9 +192,9 @@ tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bot
 /* Text pages */
 .rich { color: ${palette.print.ink}; }
 .rich p { font-size: ${print.type["body"]}pt; line-height: ${print.line["loose"]}; color: ${palette.print.ink}; margin: 0 0 ${print.space[3]}mm; }
-.rich h2 { font-size: ${t(print.type["title"])}; line-height: ${print.line.title}; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.display}; margin: ${print.space[7]}mm 0 ${print.space[5]}mm; }
+.rich h2 { font-size: ${t(print.type["title"])}; line-height: ${print.line.title}; font-weight: ${fontWeight.regular}; letter-spacing: ${print.tracking.display}; margin: ${print.space[7]}mm 0 ${print.space[5]}mm; }
 .rich h3 { font-size: ${print.type["lead"]}pt; line-height: ${print.line.snug}; font-weight: ${fontWeight.regular}; margin: ${print.space[7]}mm 0 ${print.space[3]}mm; }
-.rich h4 { font-size: ${print.type["body"]}pt; font-weight: ${fontWeight.medium}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; margin: ${print.space[6]}mm 0 ${print.space[3]}mm; }
+.rich h4 { font-size: ${print.type["body"]}pt; font-weight: ${fontWeight.medium}; margin: ${print.space[6]}mm 0 ${print.space[3]}mm; }
 .rich > :first-child { margin-top: 0; }
 .rich ul, .rich ol { margin: 0 0 ${print.space[3]}mm; padding-left: ${print.space[8]}mm; font-size: ${print.type["body"]}pt; line-height: ${print.line["loose"]}; }
 .rich li p { margin: 0; }
@@ -656,12 +659,14 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const total = pages.length;
   const out: ProposalPage[] = pages.map((p, i) => {
     const header = p.section ? `<div class="hd"><span>${esc(brand)}</span><span class="mid">${esc(clip(p.section, 60))} - ${i + 1}</span><span>${esc(when.year)}</span></div>` : "";
+    // Free plan: the footer on every page that has content (not the cover, not blank pages).
+    const made = input.madeWith && p.kind !== "cover" && p.kind !== "blank" ? `<a class="made" href="${MADE_WITH_URL}">Made with RiggStudio</a>` : "";
     const cls = p.kind === "cover" && coverClass ? ` ${coverClass}` : "";
     return {
       blockId: p.blockId,
       kind: p.kind,
       label: p.label,
-      html: `<section class="page${cls}" data-page="${i + 1}" data-pages="${total}"${p.blockId ? ` data-block="${esc(p.blockId)}"` : ""}>${header}${p.html}</section>`,
+      html: `<section class="page${cls}" data-page="${i + 1}" data-pages="${total}"${p.blockId ? ` data-block="${esc(p.blockId)}"` : ""}>${header}${p.html}${made}</section>`,
     };
   });
   const fix = input.units === "points" ? toPoints : (s: string) => s;
@@ -685,6 +690,9 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     heightMm: H,
   };
 }
+
+/** Where the free plan's "Made with RiggStudio" footer links: the public website. */
+export const MADE_WITH_URL = "https://rigg.design";
 
 /** Number of pages a rich text body runs to, for the editor (same split as the PDF). */
 export function textPageCount(body: RichNode, doc: Pick<ProposalDoc, "paper" | "orientation">): number {
