@@ -410,7 +410,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const statsHtml = (cls = "stats") => {
     const devices = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.objects.length, 0);
     const runs = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.connections.length, 0);
-    return `<div class="${cls}"><div><b>${pad2(roomIds.size)}</b>Rooms</div><div><b>${pad2(shownFlowmaps.length)}</b>Flowmaps</div><div><b>${pad2(devices)}</b>Devices</div><div><b>${pad2(runs)}</b>Cable runs</div></div>`;
+    const fig = (n: number, one: string, many: string) => `<div><b>${n}</b>${n === 1 ? one : many}</div>`;
+    return `<div class="${cls}">${fig(roomIds.size, "Room", "Rooms")}${fig(shownFlowmaps.length, "Flowmap", "Flowmaps")}${fig(devices, "Device", "Devices")}${fig(runs, "Cable run", "Cable runs")}</div>`;
   };
 
   for (const b of blocks) {
@@ -418,7 +419,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       case "contents":
         // Drawn last, once page numbers are known; only the first counts.
         contentsBlock ??= b;
-        if (contentsBlock === b) drafts.push({ blockId: b.id, kind: "contents", label: "Contents & summary", section: "Contents & summary", html: "" });
+        if (contentsBlock === b) drafts.push({ blockId: b.id, kind: "contents", label: "Contents & Summary", section: "Contents & Summary", html: "" });
         break;
 
       case "summary": {
@@ -653,7 +654,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const LIST_TOP = 30 + 14 * k;
   const tocFirst = Math.max(2, Math.floor((H - LIST_TOP - 22 - 14) / 9));
   const tocPages = contentsIndex >= 0 ? 1 + Math.max(0, Math.ceil((tocEntries - tocFirst) / tocPerPage)) : 0;
-  if (contentsIndex >= 0) for (let i = 1; i < tocPages; i++) drafts.splice(contentsIndex + i, 0, { ...drafts[contentsIndex]!, label: `Contents & summary (${i + 1})` });
+  if (contentsIndex >= 0) for (let i = 1; i < tocPages; i++) drafts.splice(contentsIndex + i, 0, { ...drafts[contentsIndex]!, label: `Contents & Summary (${i + 1})` });
 
   let pages: Draft[] = drafts;
   if (doc.booklet) {
@@ -685,7 +686,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       const body = firstPart ? `${statsHtml("stats toc-stats")}${list}` : list;
       p.toc = undefined;
       // The contents page carries no picture: the title, and the figures and list on the right half of the page.
-      const heading = `<h2 class="big">Contents &amp; summary</h2>`;
+      const heading = `<h2 class="big">Contents &amp; Summary</h2>`;
       p.html = portrait
         ? `${firstPart ? `<div class="abs" style="left:7mm;right:7mm;top:16mm">${heading}</div>` : ""}
            <div class="abs" style="left:${firstPart ? "50%" : "7mm"};right:7mm;top:${firstPart ? mm(LIST_TOP) : "16mm"}">${body}</div>`

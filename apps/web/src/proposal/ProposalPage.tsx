@@ -279,7 +279,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     { label: "Flowmap", items: flowmapItems("flowmap"), disabled: !flowmapItems("flowmap").length },
     { label: "Bill of materials", items: flowmapItems("bom"), disabled: !flowmapItems("bom").length },
     "separator",
-    { label: "Contents & summary", onSelect: () => insert({ id: newBlockId(), kind: "contents" }), disabled: has("contents") },
+    { label: "Contents & Summary", onSelect: () => insert({ id: newBlockId(), kind: "contents" }), disabled: has("contents") },
     { label: "Investment", onSelect: () => insert({ id: newBlockId(), kind: "investment" }) },
     { label: "Acceptance", onSelect: () => insert({ id: newBlockId(), kind: "acceptance" }) },
   ];

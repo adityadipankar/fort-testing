@@ -28,7 +28,7 @@ describe("renderProposal", () => {
     expect(r.html).toContain("@page { size: 297mm 210mm");
     const contents = r.pages[1]!.html;
     expect(contents).toContain("<span>Conference Room · Sketch</span><span>03</span>");
-    expect(contents).toContain('<div class="stats toc-stats"><div><b>01</b>Rooms</div><div><b>01</b>Flowmaps</div>');
+    expect(contents).toContain('<div class="stats toc-stats"><div><b>1</b>Room</div><div><b>1</b>Flowmap</div>');
     expect(contents).not.toContain("<span>Summary</span>");
     expect(contents).toContain(`<span>Acceptance</span><span>${String(r.pages.length).padStart(2, "0")}</span>`);
   });
@@ -93,7 +93,7 @@ describe("renderProposal", () => {
       const contents = renderProposal(input({ orientation })).pages.find((p) => p.kind === "contents")!.html;
       expect(contents).not.toContain("<svg");
       expect(contents).not.toContain("<img");
-      expect(contents).toContain('<h2 class="big">Contents &amp; summary</h2>');
+      expect(contents).toContain('<h2 class="big">Contents &amp; Summary</h2>');
       expect(contents).toMatch(/left:50%;right:7mm;top:[^"]*"><div class="stats toc-stats">.*<\/div><div class="toc">/s);
     }
   });
