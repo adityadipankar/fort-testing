@@ -334,7 +334,7 @@ export function Canvas(p: Props) {
         const name = el.querySelector<HTMLElement>(".map-name");
         const cut = !!name && name.scrollWidth > name.clientWidth; // truncated when zoomed far out
         const w = Math.min(cut ? Infinity : el.offsetWidth, Math.max(0, room - 2 * el.offsetLeft));
-        box = { id: el.dataset.routeBox!, x: q(px + el.offsetLeft), y: q(py + el.offsetTop - el.offsetHeight / 2), w: q(w), h: q(el.offsetHeight) };
+        box = { id: el.dataset.routeBox!, x: q(px + el.offsetLeft), y: q(py + el.offsetTop), w: q(w), h: q(el.offsetHeight) };
       } else {
         const r = el.getBoundingClientRect();
         box = { id: el.dataset.routeBox!, x: q((r.left - base.left) / z), y: q((r.top - base.top) / z), w: q(r.width / z), h: q(r.height / z) };
