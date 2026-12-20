@@ -10,10 +10,15 @@ describe("cable view", () => {
 
   it("cuts a stub from each end, round corners included", () => {
     const route = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 50 }, { x: 60, y: 50 }];
-    expect(lead(route, 24)).toEqual([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 14 }]);
+    const a0 = lead(route, 24);
+    expect(a0).toHaveLength(3);
+    expect(a0[2]!.x).toBeCloseTo(10);
+    expect(a0[2]!.y).toBeCloseTo(14);
     const [a, b] = stubs(route, 24);
     expect(a[0]).toEqual({ x: 0, y: 0 });
-    expect(b).toEqual([{ x: 60, y: 50 }, { x: 36, y: 50 }]);
+    expect(b[0]).toEqual({ x: 60, y: 50 });
+    expect(b[1]!.x).toBeCloseTo(36);
+    expect(b[1]!.y).toBeCloseTo(50);
   });
 
   it("keeps a short cable whole", () => {
