@@ -65,8 +65,8 @@ import { Icon, type IconName } from "../ui/Icon";
 import { TechIcon, type TechContext, type TechMark } from "../ui/TechIcon";
 import { confirmDialog, confirmDeleteArea, formDialog, promptDialog } from "../ui/Dialog";
 
-/** Millimetres in one of each length unit (feet and inches nudge by inches). */
-const UNIT_MM: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, "ft-in": 25.4 };
+/** Millimetres in one of each length unit (feet and inches nudge by inches, decimal feet by tenths). */
+const UNIT_MM: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, "ft-in": 25.4, ft: 30.48, pt: 25.4 / 72 };
 const NUDGE_BURST_MS = 800;
 
 /** A door or window dropped this near (screen px) a wall lands on it. */
