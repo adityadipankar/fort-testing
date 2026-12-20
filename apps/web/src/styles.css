@@ -1209,10 +1209,14 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-plan-sheet { fill: var(--bg-surface); stroke: var(--border-default); stroke-width: 1; }
 .sk-plan-frame { fill: none; stroke: var(--border-selected); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .sketch-canvas.plan-unlocked.tool-select .sk-plan { cursor: move; }
-.sk-coverage { stroke-width: 1; fill-opacity: 0.12; stroke-opacity: 0.7; pointer-events: none; }
-.sk-coverage.speaker { fill: var(--info-500); stroke: var(--info-500); }
-.sk-coverage.camera { fill: var(--warning-500); stroke: var(--warning-500); }
-.sk-coverage.sel { fill-opacity: 0.24; stroke-opacity: 1; stroke-width: 1.5; }
+/* Coverage has no outline: a radial gradient from the device that fades a little towards the edge (still visible there). */
+.sk-coverage { stroke: none; pointer-events: none; }
+.sk-coverage.speaker .sk-cov-stop { stop-color: var(--info-500); }
+.sk-coverage.camera .sk-cov-stop { stop-color: var(--warning-500); }
+.sk-cov-stop.from { stop-opacity: var(--opacity-disabled); }
+.sk-cov-stop.to { stop-opacity: var(--opacity-faint); }
+.sk-coverage.sel .sk-cov-stop.from { stop-opacity: var(--opacity-muted); }
+.sk-coverage.sel .sk-cov-stop.to { stop-opacity: var(--opacity-faint); }
 .sk-guide { stroke: var(--border-focus); stroke-width: 1; opacity: var(--opacity-muted); pointer-events: none; }
 .sk-scale line { stroke: var(--border-selected); stroke-width: 2; stroke-dasharray: 6 4; }
 .sk-scale line.done { stroke-dasharray: none; }

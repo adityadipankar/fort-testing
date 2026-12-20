@@ -455,11 +455,30 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
             if (!g) return null;
             const cls = `sk-coverage ${coverageOf(o)!.kind}${selection?.kind === "object" && selection.id === o.id ? " sel" : ""}`;
             const c = toScreen(g.center, vp);
-            if (g.shape === "circle") return <circle key={`cov-${o.id}`} cx={c.x} cy={c.y} r={g.radiusMm * vp.scale} className={cls} />;
+            const r = (g.shape === "circle" ? g.radiusMm : g.rangeMm) * vp.scale;
+            // No outline: the coverage fades from the device out to its edge.
+            const fill = `url(#cov-grad-${o.id})`;
+            const grad = (
+              <radialGradient id={`cov-grad-${o.id}`} gradientUnits="userSpaceOnUse" cx={c.x} cy={c.y} r={r}>
+                <stop offset="0" className="sk-cov-stop from" />
+                <stop offset="1" className="sk-cov-stop to" />
+              </radialGradient>
+            );
+            if (g.shape === "circle")
+              return (
+                <g key={`cov-${o.id}`} className={cls}>
+                  {grad}
+                  <circle cx={c.x} cy={c.y} r={r} fill={fill} />
+                </g>
+              );
             const a = toScreen(g.from, vp);
             const b = toScreen(g.to, vp);
-            const r = g.rangeMm * vp.scale;
-            return <path key={`cov-${o.id}`} d={`M${c.x},${c.y} L${a.x},${a.y} A${r},${r} 0 ${g.angleDeg > 180 ? 1 : 0} 1 ${b.x},${b.y} Z`} className={cls} />;
+            return (
+              <g key={`cov-${o.id}`} className={cls}>
+                {grad}
+                <path d={`M${c.x},${c.y} L${a.x},${a.y} A${r},${r} 0 ${g.angleDeg > 180 ? 1 : 0} 1 ${b.x},${b.y} Z`} fill={fill} />
+              </g>
+            );
           })}
         {shown.areas.map((a) => {
           const s = shown.sketch.shapes.find((x) => x.id === a.shapeId);
