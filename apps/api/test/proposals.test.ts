@@ -65,4 +65,43 @@ describe("proposals", () => {
     expect((await req("DELETE", `/proposals/${copy.id}`, me)).status).toBe(200);
     expect((await json("GET", `/projects/${p.id}/proposals`, me))).toHaveLength(1);
   });
+
+  it("come along when the project is copied, showing the copied rooms and flowmaps", async () => {
+    const me = await signUp("prop-copy@studio.test");
+    const p = await json("POST", "/projects", me, { name: "Atrium" });
+    const room = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Lobby" });
+    const kept = await json("POST", `/rooms/${room.id}/options`, me, { name: "Option A" });
+    const binned = await json("POST", `/rooms/${room.id}/options`, me, { name: "Option B" });
+    const prop = await json("POST", `/projects/${p.id}/proposals`, me, {});
+    const doc = {
+      ...prop.doc,
+      blocks: [
+        ...prop.doc.blocks.filter((b: { optionId?: string }) => !b.optionId),
+        { id: "f1", kind: "flowmap", optionId: kept.id },
+        { id: "b1", kind: "bom", optionId: kept.id },
+        { id: "s1", kind: "sketch", roomId: room.id },
+        { id: "f2", kind: "flowmap", optionId: binned.id },
+        { id: "t1", kind: "text", title: "Scope", body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Lobby screens" }] }] } },
+      ],
+    };
+    await json("PATCH", `/proposals/${prop.id}`, me, { name: "For the board", doc });
+    expect((await req("POST", `/options/${binned.id}/trash`, me)).status).toBe(200);
+
+    const copy = await json("POST", `/projects/${p.id}/duplicate`, me);
+    const [listed] = await json("GET", `/projects/${copy.id}/proposals`, me);
+    expect(listed.name).toBe("For the board");
+    const copied = await json("GET", `/proposals/${listed.id}`, me);
+    const tree = await json("GET", `/projects/${copy.id}`, me);
+    const newRoom = tree.rooms[0];
+    const newOption = newRoom.options[0];
+    expect(newRoom.id).not.toBe(room.id);
+    expect(newOption.id).not.toBe(kept.id);
+    const blocks = copied.doc.blocks as { kind: string; roomId?: string; optionId?: string; title?: string }[];
+    // The trashed flowmap wasn't copied, so its part is left out; the rest point at the copies.
+    expect(blocks.filter((b) => b.optionId).map((b) => b.optionId)).toEqual([newOption.id, newOption.id]);
+    expect(blocks.find((b) => b.kind === "sketch")?.roomId).toBe(newRoom.id);
+    expect(blocks.find((b) => b.kind === "text")?.title).toBe("Scope");
+    // The original is untouched.
+    expect((await json("GET", `/proposals/${prop.id}`, me)).doc.blocks).toHaveLength(doc.blocks.length);
+  });
 });
