@@ -1112,10 +1112,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-info.sel circle { stroke: var(--border-selected); stroke-width: 2; }
 .sk-note text { fill: var(--text-primary); font-size: var(--text-caption-size); }
 .sk-note-sel { fill: none; stroke: var(--border-selected); stroke-dasharray: 3 2; }
-.sk-object .body { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 1; filter: drop-shadow(0 var(--space-1) var(--space-2) color-mix(in srgb, var(--text-primary) 4%, transparent)); }
+.sk-object .body { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 1.5; filter: drop-shadow(0 var(--space-1) var(--space-2) color-mix(in srgb, var(--text-primary) 4%, transparent)); }
 .sk-object .facing { fill: var(--text-primary); }
 .sk-object.sel .facing { fill: var(--border-selected); }
-.sk-object .tick { stroke: var(--text-primary); stroke-width: 1; }
+.sk-object .tick { stroke: var(--text-primary); stroke-width: 1.5; }
 .sk-object.sel .body { stroke: var(--border-selected); }
 .sk-ring { fill: none; stroke: var(--border-selected); stroke-width: 1.5; }
 .sk-prefix { fill: var(--text-primary); font-family: var(--font-mono); text-anchor: middle; }
