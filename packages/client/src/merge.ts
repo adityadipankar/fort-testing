@@ -47,6 +47,10 @@ export function mergeRecord<T>(base: Record<string, T> = {}, local: Record<strin
   return Object.fromEntries(mergeById(ids(base), ids(local), ids(remote)).map((x) => [x.id, x.v]));
 }
 
+/** An optional list (absent on designs from before it existed): merged by id, still absent when no side has it. */
+const optionalById = <T extends WithId>(base?: T[], local?: T[], remote?: T[]): T[] | undefined =>
+  base || local || remote ? mergeById(base ?? [], local ?? [], remote ?? []) : undefined;
+
 export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDesign): RoomDesign {
   return RoomDesign.parse({
     schemaVersion: local.schemaVersion,
@@ -61,6 +65,7 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
         local.sketch.guides || remote.sketch.guides || base.sketch.guides
           ? mergeById(base.sketch.guides ?? [], local.sketch.guides ?? [], remote.sketch.guides ?? [])
           : undefined,
+      images: optionalById(base.sketch.images, local.sketch.images, remote.sketch.images),
     },
     areas: mergeById(base.areas, local.areas, remote.areas),
     objects: mergeById(base.objects, local.objects, remote.objects),
@@ -70,5 +75,6 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
     layout: mergeRecord(base.layout, local.layout, remote.layout),
     groups: mergeById(base.groups ?? [], local.groups ?? [], remote.groups ?? []),
     products: mergeRecord(base.products, local.products, remote.products),
+    mapImages: optionalById(base.mapImages, local.mapImages, remote.mapImages),
   });
 }

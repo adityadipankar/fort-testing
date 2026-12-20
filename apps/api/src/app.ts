@@ -28,10 +28,11 @@ import {
   DEFAULT_CURRENCY,
   TaxRate,
   ProjectPricing,
+  designImageKeys,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
-import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
+import { IMAGE_TYPES, MAX_CANVAS_IMAGE_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
@@ -1510,6 +1511,24 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
     return c.json({ url: await media.readUrl(key) });
   });
+  // Pictures dropped on a sketch or a flowmap: uploaded like a plan, under
+  // images/<project>/, and read back only while the saved design names them.
+  const imageUpload = async (c: Context<Env>) => {
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
+    const key = `images/${c.var.access.projectId}/${randomUUID()}.${IMAGE_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_CANVAS_IMAGE_BYTES, ...(await media.uploadForm(key, contentType, MAX_CANVAS_IMAGE_BYTES)) });
+  };
+  const imageLink = async (c: Context<Env>, design: RoomDesign) => {
+    const key = c.req.query("key") ?? "";
+    if (!key.startsWith("images/") || key.includes("..") || !designImageKeys(design).has(key)) throw new NotFoundError("No such picture");
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    return c.json({ url: await media.readUrl(key) });
+  };
+  app.post("/rooms/:id/images/upload", imageUpload);
+  app.post("/options/:id/images/upload", imageUpload);
+  app.get("/rooms/:id/image", async (c) => imageLink(c, (await getRoom(db, c.req.param("id"))).survey));
+  app.get("/options/:id/image", async (c) => imageLink(c, (await getOption(db, c.req.param("id"))).design));
   app.post("/rooms/:id/survey/status", async (c) => {
     const { status } = await body(c, SurveyStatusInput);
     // Kept for Rigg Survey builds that still submit: a submit keeps the sketch as a version.

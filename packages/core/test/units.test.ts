@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultLengthUnit, formatLength, parseLength } from "../src";
+import { LENGTH_UNITS, defaultLengthUnit, formatLength, parseLength } from "../src";
 
 describe("lengths in a chosen unit", () => {
   it("formats millimetres in each unit", () => {
@@ -29,5 +29,28 @@ describe("lengths in a chosen unit", () => {
     expect(defaultLengthUnit("en-US")).toBe("ft-in");
     expect(defaultLengthUnit("en-GB")).toBe("mm");
     expect(defaultLengthUnit("de")).toBe("mm");
+  });
+});
+
+describe("points and decimal feet", () => {
+  it("formats them", () => {
+    expect(formatLength(3810, "ft")).toBe("12.5 ft");
+    expect(formatLength(304.8, "ft", { suffix: false })).toBe("1");
+    expect(formatLength(25.4, "pt")).toBe("72 pt");
+    expect(formatLength(12.7 / 2, "pt")).toBe("18 pt");
+  });
+
+  it("reads them, a bare number in the sketch's unit", () => {
+    expect(parseLength("12.5 ft", "mm")).toBeCloseTo(3810);
+    expect(parseLength("12.5'", "mm")).toBeCloseTo(3810);
+    expect(parseLength("12.5", "ft")).toBeCloseTo(3810);
+    expect(parseLength("72pt", "mm")).toBeCloseTo(25.4);
+    expect(parseLength("36 pt", "m")).toBeCloseTo(12.7);
+    expect(parseLength("72", "pt")).toBeCloseTo(25.4);
+    expect(parseLength("2 m", "pt")).toBe(2000);
+  });
+
+  it("lists both in the unit picker", () => {
+    expect(LENGTH_UNITS.map((u) => u.id)).toEqual(["mm", "cm", "m", "ft-in", "ft", "in", "pt"]);
   });
 });
