@@ -1613,6 +1613,24 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pp-inspector { display: flex; flex-direction: column; }
 .pp-note { margin-top: var(--gap-sm); }
 .pp-note:first-child { margin-top: 0; }
+/*
+ * Cover panel sections: one rhythm for every row. The heading keeps its usual
+ * space below it, and each row after that (picture, buttons, Layout, the
+ * picture grid) sits the same field gap below the one before, like the fields
+ * in the other panels.
+ */
+.pp-stack { display: flex; flex-direction: column; align-items: stretch; }
+.pp-stack > * { margin-top: 0; margin-bottom: 0; }
+.pp-stack > * + * { margin-top: var(--gap-sm); }
+.pp-stack > h3 + * { margin-top: var(--gap-md); }
+/* Built-in cover pictures: a grid of small pictures with their names; the picked one gets the selection ring. */
+.pp-presets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-md) var(--gap-sm); }
+.pp-preset { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap-xs); padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-caption-size); line-height: var(--text-caption-line); text-align: left; cursor: pointer; }
+.pp-preset img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
+.pp-preset:hover { color: var(--text-primary); }
+.pp-preset.on { color: var(--text-selected); }
+.pp-preset.on img { box-shadow: 0 0 0 2px var(--border-selected); }
+.pp-preset:disabled { cursor: default; }
 .pp-cover-img { display: block; width: 100%; max-height: calc(var(--space-12) * 3); object-fit: cover; border-radius: var(--radius-md); margin-bottom: var(--gap-md); }
 .pp-cover-note { margin-bottom: var(--gap-md); }
 .pp-inspector .section .check-label { display: flex; margin-bottom: var(--gap-sm); }
@@ -1628,7 +1646,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .rich-body { flex: 1; overflow: auto; min-height: calc(var(--space-12) * 4); }
 .rich-editor { min-height: 100%; padding: 0; outline: none; font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); color: var(--text-primary); user-select: text; -webkit-user-select: text; cursor: text; }
 .rich-editor > * + * { margin-top: var(--gap-sm); }
-.rich-editor h1 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-regular); text-transform: uppercase; }
+.rich-editor h1 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-regular); }
 .rich-editor h2 { font-size: var(--text-h4-size); line-height: var(--text-h4-line); font-weight: var(--weight-regular); }
 .rich-editor h3 { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-semibold); }
 .rich-editor ul, .rich-editor ol { padding-left: var(--inset-xl); }
@@ -1644,5 +1662,5 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .proposal-thumb { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--gap-xs); height: 80%; aspect-ratio: 1.414 / 1; padding: var(--inset-sm); background: var(--bg-sketch-paper); color: var(--bg-stage-proposal); box-shadow: var(--elevation-1); border-radius: var(--radius-xs); overflow: hidden; }
 .proposal-thumb.portrait { aspect-ratio: 1 / 1.414; }
 .proposal-thumb-eyebrow { font-size: var(--text-mono-micro-size); line-height: var(--text-mono-micro-line); text-transform: uppercase; letter-spacing: var(--tracking-chip); opacity: var(--opacity-disabled); }
-.proposal-thumb-title { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-regular); text-transform: uppercase; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.proposal-thumb-title { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-regular); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .tile.kind-proposal { background: var(--bg-stage-proposal); }

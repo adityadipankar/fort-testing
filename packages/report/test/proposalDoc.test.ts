@@ -31,6 +31,71 @@ describe("renderProposal", () => {
     expect(contents).toContain(`<span>Acceptance</span><span>${String(r.pages.length).padStart(2, "0")}</span>`);
   });
 
+  it("draws a blank page someone added as an empty page with no header and no contents line", () => {
+    const blocks = [...base.blocks];
+    blocks.splice(2, 0, { id: "blank1", kind: "blank" });
+    const r = renderProposal(input({ blocks }));
+    const page = r.pages.find((p) => p.blockId === "blank1")!;
+    expect(page.kind).toBe("blank");
+    expect(page.html).not.toContain('class="hd"');
+    expect(page.html).toContain('data-block="blank1"');
+    expect(r.pages[1]!.html).not.toContain("Blank");
+    // It counts as a page: the sketch after it moves from page 4 to page 5.
+    expect(r.pages[1]!.html).toContain("<span>Conference Room · Sketch</span><span>05</span>");
+  });
+
+  it("never moves a blank page someone added to a right-hand page in a booklet", () => {
+    const blocks = [...base.blocks];
+    blocks.splice(2, 0, { id: "blank1", kind: "blank" });
+    const r = renderProposal(input({ blocks, booklet: true, sectionsOnRight: true }));
+    const at = r.pages.findIndex((p) => p.blockId === "blank1");
+    expect(r.pages[at - 1]!.kind).not.toBe("blank");
+    expect(r.pages.length % 4).toBe(0);
+  });
+
+  it("fills the cover with a built-in picture, text on top, and rejects unknown pictures", () => {
+    const cover = { ...base.cover, preset: "auditorium" as const, imageFit: "full" as const };
+    const r = renderProposal({ ...input({ cover }), images: { "preset:auditorium": "https://app.test/proposal-covers/auditorium.webp" } });
+    const page = r.pages[0]!.html;
+    expect(page).toContain('class="page cover-full"');
+    expect(page).toContain('<div class="fig" style="inset:0"><img src="https://app.test/proposal-covers/auditorium.webp"');
+    expect(page).toContain('class="shade"');
+    expect(page).toContain("<h1>");
+    expect(r.html).toContain("margin: 0;");
+    expect(() => ProposalDoc.parse({ ...base, cover: { ...base.cover, preset: "spaceship" } })).toThrow();
+  });
+
+  it("keeps the cover title and the line above it in the case they were typed", () => {
+    const r = renderProposal(input({ cover: { ...base.cover, title: "Boardroom Refit, Phase 2", subtitle: "Proposal for Demo client" } }));
+    expect(r.pages[0]!.html).toContain("<h1>Boardroom Refit, Phase 2</h1>");
+    expect(r.pages[0]!.html).toContain('<div class="code">Proposal for Demo client</div>');
+    expect(r.head).not.toMatch(/\.cover-title h1 \{[^}]*uppercase/);
+    expect(r.head).not.toMatch(/\.cover-title \.code \{[^}]*uppercase/);
+    expect(r.head).not.toMatch(/\.big \{[^}]*uppercase/);
+    expect(r.head).not.toMatch(/\.rich h[234] \{[^}]*uppercase/);
+  });
+
+  it("puts a linked Made with RiggStudio footer on inside pages only for the free plan", () => {
+    const blocks = [...base.blocks];
+    blocks.splice(2, 0, { id: "blank1", kind: "blank" });
+    const free = renderProposal({ ...input({ blocks }), madeWith: true });
+    const footer = '<a class="made" href="https://rigg.design">Made with RiggStudio</a>';
+    expect(free.pages[0]!.html).not.toContain(footer); // cover
+    expect(free.pages.find((p) => p.kind === "blank")!.html).not.toContain(footer);
+    for (const p of free.pages.filter((p) => p.kind !== "cover" && p.kind !== "blank")) expect(p.html).toContain(footer);
+    expect(renderProposal(input({ blocks })).html).not.toContain("Made with RiggStudio");
+  });
+
+  it("draws the contents page with no picture and the list across half the page", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const contents = renderProposal(input({ orientation })).pages.find((p) => p.kind === "contents")!.html;
+      expect(contents).not.toContain("<svg");
+      expect(contents).not.toContain("<img");
+      expect(contents).toContain('<h2 class="big">Contents</h2>');
+      expect(contents).toMatch(/left:50%;right:7mm;top:[^"]*"><div class="toc">/);
+    }
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));

@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Option, Proposal, ProjectTree, Room } from "@signal/client";
 import {
+  COVER_PRESETS,
   PAPER_SIZES,
   PAPER_SIZE_IDS,
   PROPOSAL_BLOCK_LABEL,
@@ -9,6 +10,7 @@ import {
   type PaperSize,
   type Product,
   type ProposalBlock,
+  type CoverPresetId,
   type ProposalDoc,
   type RichNode,
 } from "@signal/core";
@@ -38,6 +40,9 @@ const PX_PER_MM = 96 / 25.4;
 const THUMB_W = 132;
 let seq = 0;
 const newBlockId = () => `pb_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/** Where a built-in cover picture is served (apps/web/public/proposal-covers). Absolute, so printing frames load it too. */
+const presetUrl = (id: CoverPresetId) => new URL(`/proposal-covers/${id}.webp`, window.location.origin).href;
+const PRESET_IMAGES: Record<string, string> = Object.fromEntries(COVER_PRESETS.map((p) => [`preset:${p.id}`, presetUrl(p.id)]));
 const EMPTY_TEXT: RichNode = { type: "doc", content: [{ type: "paragraph" }] };
 
 /** What's picked in the page list: the cover, a block, or nothing (document settings). */
@@ -171,10 +176,11 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       flowmaps,
       lookup,
       pricing: tree.resolvedPricing,
-      images,
+      images: { ...PRESET_IMAGES, ...images },
+      madeWith: proposal?.madeWith ?? false,
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, lookup, images, name, session]);
+  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith]);
   const render = drawn?.render;
 
   // ── Downloads ───────────────────────────────────────────────────────────
@@ -267,6 +273,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const has = (kind: ProposalBlock["kind"]) => !!doc?.blocks.some((b) => b.kind === kind);
   const addItems: MenuItem[] = [
     { label: "Text page", onSelect: () => insert({ id: newBlockId(), kind: "text", title: "New page", body: EMPTY_TEXT }) },
+    { label: "Blank page", onSelect: () => insert({ id: newBlockId(), kind: "blank" }) },
     "separator",
     { label: "Sketch", items: (tree?.rooms ?? []).map((r) => ({ label: r.name, onSelect: () => insert({ id: newBlockId(), kind: "sketch", roomId: r.id }) })), disabled: !tree?.rooms.length },
     { label: "Flowmap", items: flowmapItems("flowmap"), disabled: !flowmapItems("flowmap").length },
@@ -802,14 +809,15 @@ function CoverSettings({
     if (!f) return;
     setUploading(true);
     try {
-      set({ imageKey: await uploadProposalImage(proposalId, f, setImages) });
+      set({ imageKey: await uploadProposalImage(proposalId, f, setImages), preset: null });
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't upload the picture.");
     } finally {
       setUploading(false);
     }
   };
-  const img = doc.cover.imageKey ? images[doc.cover.imageKey] : undefined;
+  const img = doc.cover.imageKey ? images[doc.cover.imageKey] : doc.cover.preset ? presetUrl(doc.cover.preset) : undefined;
+  const hasImage = !!(doc.cover.imageKey || doc.cover.preset);
   return (
     <>
       <div className="section">
@@ -823,23 +831,23 @@ function CoverSettings({
           <input id="pp-cover-sub" className="input" value={doc.cover.subtitle} placeholder="Proposal for the client" disabled={!canEdit} onChange={(e) => set({ subtitle: e.target.value })} />
         </div>
       </div>
-      <div className="section">
+      <div className="section pp-stack">
         <h3>Cover image</h3>
         {img ? <img className="pp-cover-img" src={img} alt="Cover" /> : <p className="faint pp-note pp-cover-note">Without an image, the cover shows the first sketch in the proposal.</p>}
         {canEdit && (
           <div className="row">
             <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
-              <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : img ? "Change image" : "Choose image"}
+              <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : doc.cover.imageKey ? "Change image" : "Upload image"}
             </button>
-            {doc.cover.imageKey && (
-              <button className="btn ghost" onClick={() => set({ imageKey: null })}>
+            {hasImage && (
+              <button className="btn ghost" onClick={() => set({ imageKey: null, preset: null })}>
                 Remove
               </button>
             )}
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void pickImage(e.target.files?.[0]), (e.target.value = ""))} />
           </div>
         )}
-        {doc.cover.imageKey && (
+        {hasImage && (
           <Field label="Layout">
             <div className="seg" role="radiogroup" aria-label="Cover layout">
               {(["framed", "full"] as const).map((f) => (
@@ -850,6 +858,30 @@ function CoverSettings({
             </div>
           </Field>
         )}
+      </div>
+      <div className="section pp-stack">
+        <h3>Built-in pictures</h3>
+        <p className="faint pp-note">Pick one to fill the cover. Your title sits on top.</p>
+        <div className="pp-presets" role="radiogroup" aria-label="Built-in cover pictures">
+          {COVER_PRESETS.map((p) => {
+            const on = !doc.cover.imageKey && doc.cover.preset === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={on ? "pp-preset on" : "pp-preset"}
+                title={p.covers}
+                disabled={!canEdit}
+                onClick={() => set({ preset: p.id, imageKey: null, imageFit: "full" })}
+              >
+                <img src={presetUrl(p.id)} alt="" loading="lazy" />
+                <span>{p.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </>
   );
@@ -881,6 +913,7 @@ function BlockSettings({
     summary: "The project's description, client and site, counts, and the indicative total of every BOM in the proposal.",
     investment: "The total of each flowmap's BOM in the proposal, and the overall total with taxes.",
     acceptance: "Signature and date lines for the client and for your team.",
+    blank: "An empty page with no header and no line in the contents, for notes by hand or to start the next part on a fresh page.",
   };
   return (
     <>
