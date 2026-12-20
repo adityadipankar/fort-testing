@@ -93,7 +93,7 @@ describe("renderProposal", () => {
       const contents = renderProposal(input({ orientation })).pages.find((p) => p.kind === "contents")!.html;
       expect(contents).not.toContain("<svg");
       expect(contents).not.toContain("<img");
-      expect(contents).toContain('<h2 class="big">Contents and summary</h2>');
+      expect(contents).toContain('<h2 class="big">Contents &amp; summary</h2>');
       expect(contents).toMatch(/left:50%;right:7mm;top:[^"]*"><div class="stats toc-stats">.*<\/div><div class="toc">/s);
     }
   });

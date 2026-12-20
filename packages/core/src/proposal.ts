@@ -130,7 +130,7 @@ export type ProposalDoc = z.infer<typeof ProposalDoc>;
 
 /** What kind of block a section in the contents is named after. */
 export const PROPOSAL_BLOCK_LABEL: Record<ProposalBlockKind, string> = {
-  contents: "Contents and summary",
+  contents: "Contents & summary",
   summary: "Summary",
   text: "Text page",
   sketch: "Sketch",
