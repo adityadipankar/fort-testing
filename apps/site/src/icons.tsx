@@ -1,4 +1,6 @@
 import {
+  AppleLogoIcon,
+  GooglePlayLogoIcon,
   ArrowRightIcon,
   ArrowUpRightIcon,
   CameraIcon,
@@ -59,4 +61,6 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 
 export const Arrow = () => <ArrowRightIcon size={16} weight="bold" aria-hidden="true" />;
 export const ArrowUpRight = () => <ArrowUpRightIcon size={32} weight="bold" aria-hidden="true" />;
+export const Apple = () => <AppleLogoIcon size={16} weight="fill" aria-hidden="true" />;
+export const GooglePlay = () => <GooglePlayLogoIcon size={16} weight="fill" aria-hidden="true" />;
 export const Tick = () => <CheckIcon size={16} weight="bold" aria-hidden="true" />;

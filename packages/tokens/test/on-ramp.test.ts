@@ -27,8 +27,12 @@ function expectClean(problems: string[]) {
 }
 
 const tokenVars = new Set([...tokensCss().matchAll(/--([\w-]+):/g)].map((m) => m[1]));
-const unknownVars = (f: string) =>
-  [...read(f).matchAll(/var\(--([\w-]+)/g)].map((m) => m[1]!).filter((v) => !tokenVars.has(v)).map((v) => `${rel(f)} --${v} is not a token`);
+/** Layout variables a stylesheet derives from tokens itself (e.g. the site's wrap width) count as known; lintCss checks their values. */
+const localVars = (f: string) => new Set([...read(f).matchAll(/(?:^|[;{\s])--([\w-]+)\s*:/g)].map((m) => m[1]!));
+const unknownVars = (f: string) => {
+  const local = localVars(f);
+  return [...read(f).matchAll(/var\(--([\w-]+)/g)].map((m) => m[1]!).filter((v) => !tokenVars.has(v) && !local.has(v)).map((v) => `${rel(f)} --${v} is not a token`);
+};
 
 describe.each([
   ["web app", "apps/web/src/styles.css"],

@@ -25,6 +25,7 @@ describe("website", () => {
     for (const p of PAGES) {
       for (const [, href] of html(p.file).matchAll(/<a[^>]* href="([^"]+)"/g)) {
         if (href!.startsWith("mailto:") || href!.startsWith("https://app.rigg.design")) continue;
+        if (href!.startsWith("https://play.google.com/store/apps/details?id=design.rigg.survey")) continue;
         // The Mac app download redirects to the newest release (scripts/vercel-build.mjs).
         if (href === `https://rigg.design${MAC_DOWNLOAD_PATH}`) continue;
         // Paddle, our reseller: the legal pages link to its buyer terms and order help.
