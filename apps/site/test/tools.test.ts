@@ -74,7 +74,8 @@ describe("calculator pages", () => {
     }
   });
   it("leave the script off pages that don't need it", () => {
-    expect(html("index").match(/<script>/g)?.length).toBe(1);
+    // The homepage has its own: the theme, the hero's "is playing" flag and the splash animation, but not the calculators.
+    expect(html("index").match(/<script>/g)?.length).toBe(3);
     expect(html("tools").match(/<script>/g)?.length).toBe(1);
   });
 });

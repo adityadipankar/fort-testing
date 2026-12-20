@@ -532,6 +532,9 @@ export function keepNewerSketchFields(saved: RoomDesign, incoming: RoomDesign): 
   // An older build doesn't know the sketch's unit either.
   if (incoming.sketch.unit === undefined && saved.sketch.unit) out = { ...out, sketch: { ...out.sketch, unit: saved.sketch.unit } };
   if (incoming.sketch.guides === undefined && saved.sketch.guides) out = { ...out, sketch: { ...out.sketch, guides: saved.sketch.guides } };
+  // Nor pictures placed on the sketch or the flowmap.
+  if (incoming.sketch.images === undefined && saved.sketch.images) out = { ...out, sketch: { ...out.sketch, images: saved.sketch.images } };
+  if (incoming.mapImages === undefined && saved.mapImages) out = { ...out, mapImages: saved.mapImages };
   // Nor a door's or window's flips (a newer build always writes them once set, false included).
   const flips = new Map(saved.sketch.fixtures.filter((f) => f.flipX !== undefined || f.flipY !== undefined).map((f) => [f.id, f]));
   if (flips.size && out.sketch.fixtures.some((f) => f.flipX === undefined && f.flipY === undefined && flips.has(f.id)))

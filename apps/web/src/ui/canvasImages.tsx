@@ -1,0 +1,284 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { isCanvasImageType, resizeBox, type CanvasImage, type ImageBox, type ImageCorner, type Point } from "@signal/core";
+import { space } from "@signal/tokens";
+import { api } from "../api";
+
+/**
+ * Pictures dropped or pasted on the sketch or the flowmap. The file goes
+ * straight to private storage with a signed form (like a floor plan), the
+ * design keeps its key and box, and the canvas shows it through a short-lived
+ * signed link (or the copy in memory, in the tab that uploaded it).
+ */
+
+export type ImageHost = "rooms" | "options";
+
+/** The picture files in a drop or a paste. */
+export function imageFiles(data: DataTransfer | null): File[] {
+  return [...(data?.files ?? [])].filter((f) => isCanvasImageType(f.type));
+}
+
+/** Whether a drag carries files (its types say so before the drop). */
+export const dragHasFiles = (data: DataTransfer | null) => !!data && [...data.types].includes("Files");
+
+function naturalSize(blob: Blob): Promise<{ w: number; h: number }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => (URL.revokeObjectURL(url), resolve({ w: img.naturalWidth, h: img.naturalHeight }));
+    img.onerror = () => (URL.revokeObjectURL(url), reject(new Error("That picture couldn't be opened.")));
+    img.src = url;
+  });
+}
+
+/** Pictures uploaded in this tab, shown from memory until the design is saved and a signed link exists. */
+const local = new Map<string, string>();
+
+/** Upload one picture; returns what the design keeps. */
+export async function uploadCanvasImage(on: ImageHost, id: string, file: File): Promise<{ key: string; name: string; widthPx: number; heightPx: number }> {
+  if (!isCanvasImageType(file.type)) throw new Error("Drop a PNG, JPG or WebP picture.");
+  const { w, h } = await naturalSize(file);
+  const form = await api.imageUpload(on, id, file.type);
+  if (file.size > form.maxBytes) throw new Error(`Pictures can be up to ${Math.round(form.maxBytes / 1024 / 1024)} MB. Try a smaller one.`);
+  const data = new FormData();
+  for (const [k, v] of Object.entries(form.fields)) data.append(k, v);
+  data.append("file", file);
+  const res = await fetch(form.url, { method: "POST", body: data });
+  if (!res.ok) throw new Error("The upload failed. Try again.");
+  local.set(form.key, URL.createObjectURL(file));
+  return { key: form.key, name: file.name.slice(0, 200), widthPx: w, heightPx: h };
+}
+
+/** Links for a canvas's pictures: from memory, else signed (asked again when one fails to load). */
+export function useImageUrls(on: ImageHost, id: string, keys: string[]) {
+  const [urls, setUrls] = useState<Record<string, string | null>>({});
+  const asked = useRef(new Set<string>());
+  const want = keys.join("|");
+  useEffect(() => {
+    let live = true;
+    for (const key of keys) {
+      const mine = local.get(key);
+      if (mine) {
+        if (urls[key] !== mine) setUrls((u) => ({ ...u, [key]: mine }));
+        continue;
+      }
+      if (asked.current.has(key)) continue;
+      asked.current.add(key);
+      // The saved design may not name the picture yet (autosave is a moment behind): try again shortly.
+      const ask = (tries: number) =>
+        api.imageUrl(on, id, key).then(
+          (r) => live && setUrls((u) => ({ ...u, [key]: r.url })),
+          () => (live && tries > 0 ? setTimeout(() => ask(tries - 1), 1500) : live && setUrls((u) => ({ ...u, [key]: null }))),
+        );
+      void ask(3);
+    }
+    return () => {
+      live = false;
+    };
+  }, [on, id, want]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refresh = (key: string) => {
+    if (local.has(key)) return;
+    asked.current.delete(key);
+    setUrls((u) => {
+      const { [key]: _gone, ...rest } = u;
+      return rest;
+    });
+  };
+  return { urls, refresh };
+}
+
+/** Screen px of a picture's corner handles, and the smallest side it can be resized to. */
+const HANDLE_PX = space[4];
+const MIN_SIDE_PX = space[8];
+const CORNERS: ImageCorner[] = ["nw", "ne", "sw", "se"];
+
+interface Drag {
+  id: string;
+  mode: "move" | ImageCorner;
+  start: Point;
+  base: ImageBox;
+  box: ImageBox;
+  moved: boolean;
+}
+
+/**
+ * The pictures of one canvas, as SVG: `frame` takes canvas units to this
+ * layer's coordinates (the sketch's screen px, or the flowmap's map px), and
+ * `zoom` takes those to screen px. Drawn first, so areas and devices sit on
+ * top. A picture is picked by clicking it (with the select tool), moved by
+ * dragging, resized from its corners (proportions kept; Shift for free) and
+ * deleted with Delete or Backspace; each change is one undo step.
+ */
+export function ImageLayer(p: {
+  images: CanvasImage[];
+  frame: { tx: number; ty: number; scale: number };
+  zoom: number;
+  urls: Record<string, string | null>;
+  interactive: boolean;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onChange: (images: CanvasImage[]) => void;
+  onUrlError: (key: string) => void;
+  /** Where to draw the selected picture's frame and handles: a layer above everything else, so they can always be grabbed. */
+  controlsIn?: Element | null;
+}) {
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const live = useRef(p);
+  live.current = p;
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+
+  useEffect(() => {
+    if (!drag) return;
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current!;
+      const k = 1 / (live.current.frame.scale * live.current.zoom);
+      const delta = { x: (e.clientX - d.start.x) * k, y: (e.clientY - d.start.y) * k };
+      const box =
+        d.mode === "move" ? { ...d.base, x: d.base.x + delta.x, y: d.base.y + delta.y } : resizeBox(d.base, d.mode, delta, e.shiftKey, MIN_SIDE_PX * k);
+      setDrag({ ...d, box, moved: d.moved || Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) > 2 });
+    };
+    const up = () => {
+      const d = dragRef.current;
+      setDrag(null);
+      if (d?.moved) live.current.onChange(live.current.images.map((im) => (im.id === d.id ? { ...im, ...d.box } : im)));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+  }, [drag !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A selected picture: Delete removes it, Escape or a click anywhere else lets go of it.
+  useEffect(() => {
+    if (!p.selectedId) return;
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (e.key === "Escape") return live.current.onSelect(null);
+      if (e.key !== "Delete" && e.key !== "Backspace") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const id = live.current.selectedId;
+      live.current.onSelect(null);
+      live.current.onChange(live.current.images.filter((im) => im.id !== id));
+    };
+    const down = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.(`[data-canvas-image="${CSS.escape(live.current.selectedId ?? "")}"]`)) live.current.onSelect(null);
+    };
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("pointerdown", down, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("pointerdown", down, true);
+    };
+  }, [p.selectedId]);
+
+  const start = (im: CanvasImage, mode: Drag["mode"]) => (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    p.onSelect(im.id);
+    const base = { x: im.x, y: im.y, w: im.w, h: im.h };
+    setDrag({ id: im.id, mode, start: { x: e.clientX, y: e.clientY }, base, box: base, moved: false });
+  };
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const controls = (node: ReactNode) => (p.controlsIn ? createPortal(<g data-canvas-image={p.selectedId ?? ""}>{node}</g>, p.controlsIn) : node);
+  const to = (x: number, y: number) => ({ x: x * p.frame.scale + p.frame.tx, y: y * p.frame.scale + p.frame.ty });
+
+  return (
+    <g className={`canvas-images${p.interactive ? " interactive" : ""}`}>
+      {p.images.map((im) => {
+        const b = drag?.id === im.id ? drag.box : im;
+        const tl = to(b.x, b.y);
+        const w = b.w * p.frame.scale;
+        const h = b.h * p.frame.scale;
+        const url = p.urls[im.key];
+        const sel = p.selectedId === im.id;
+        const hs = HANDLE_PX / p.zoom;
+        return (
+          <g key={im.id} data-canvas-image={im.id} className={`canvas-image${sel ? " sel" : ""}`}>
+            <rect x={tl.x} y={tl.y} width={w} height={h} className="canvas-image-sheet" vectorEffect="non-scaling-stroke" />
+            {url && <image href={url} x={tl.x} y={tl.y} width={w} height={h} preserveAspectRatio="none" onError={() => p.onUrlError(im.key)} />}
+            {p.interactive && (
+              <rect
+                x={tl.x}
+                y={tl.y}
+                width={w}
+                height={h}
+                className="canvas-image-hit"
+                onPointerDown={start(im, "move")}
+                onMouseDown={stop}
+                onClick={stop}
+              >
+                <title>{im.name || "Picture"}</title>
+              </rect>
+            )}
+            {sel && controls(
+              <g>
+                <rect x={tl.x} y={tl.y} width={w} height={h} className="canvas-image-frame" vectorEffect="non-scaling-stroke" />
+                {p.interactive &&
+              CORNERS.map((c) => {
+                const cx = c.endsWith("w") ? tl.x : tl.x + w;
+                const cy = c.startsWith("n") ? tl.y : tl.y + h;
+                return (
+                  <rect
+                    key={c}
+                    x={cx - hs / 2}
+                    y={cy - hs / 2}
+                    width={hs}
+                    height={hs}
+                    className={`canvas-image-handle ${c === "nw" || c === "se" ? "nwse" : "nesw"}`}
+                    vectorEffect="non-scaling-stroke"
+                    onPointerDown={start(im, c)}
+                    onMouseDown={stop}
+                    onClick={stop}
+                  />
+                );
+              })}
+              </g>,
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** A dropped picture shows at its own size on screen, its longest side at most this; several dropped at once step down and right. */
+export const DROP_MAX_PX = space[12] * 6;
+export const DROP_STEP_PX = space[7];
+
+/**
+ * After a drop on a sketch with no floor plan: is the picture the plan, or a
+ * picture on it? Small, beside the drop; Escape or a click elsewhere cancels.
+ */
+export function DropChoice({ at, onPlan, onImage, onCancel }: { at: Point; onPlan: () => void; onImage: () => void; onCancel: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    const down = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onCancel();
+    window.addEventListener("keydown", key);
+    window.addEventListener("pointerdown", down, true);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("pointerdown", down, true);
+    };
+  }, [onCancel]);
+  return (
+    <div ref={ref} className="drop-choice" role="dialog" aria-label="Use the picture as" style={{ left: at.x + space[3], top: at.y + space[3] }}>
+      <span className="drop-choice-title">This sketch has no floor plan yet.</span>
+      <div className="drop-choice-actions">
+        <button className="btn primary small" onClick={onPlan}>
+          Use as floor plan
+        </button>
+        <button className="btn small" onClick={onImage}>
+          Place as image
+        </button>
+      </div>
+    </div>
+  );
+}

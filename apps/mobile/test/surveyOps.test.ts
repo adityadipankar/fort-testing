@@ -159,3 +159,19 @@ describe("mergeDesigns keeps the sketch's guides and unit", () => {
     expect(m.sketch.guides?.map((g) => g.id).sort()).toEqual(["a", "b"]);
   });
 });
+
+describe("mergeDesigns with pictures", () => {
+  const pic = (id: string, x = 0) => ({ id, key: `images/p/${id}.png`, name: "", widthPx: 10, heightPx: 10, x, y: 0, w: 10, h: 10 });
+  it("merges canvas pictures by id, and leaves them absent when no side has any", () => {
+    const base = emptyDesign();
+    expect(mergeDesigns(base, base, base).mapImages).toBeUndefined();
+    const local: RoomDesign = { ...base, mapImages: [pic("a", 5)], sketch: { ...base.sketch, images: [pic("s")] } };
+    const remote: RoomDesign = { ...base, mapImages: [pic("b")] };
+    const m = mergeDesigns(base, local, remote);
+    expect(m.mapImages?.map((i) => i.id)).toEqual(["a", "b"]);
+    expect(m.sketch.images?.map((i) => i.id)).toEqual(["s"]);
+    // Undo of a delete: the picture comes back.
+    const withA: RoomDesign = { ...base, mapImages: [pic("a")] };
+    expect(mergeDesigns(base, withA, base).mapImages?.map((i) => i.id)).toEqual(["a"]);
+  });
+});

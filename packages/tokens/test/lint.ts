@@ -60,7 +60,6 @@ export function lintCss(file: string, source: string): string[] {
   for (const m of css.matchAll(/([a-z-]+)\s*:\s*([^;{}]+?)\s*(?:!important\s*)?(?=;|\})/g)) {
     const prop = m[1]!;
     const value = m[2]!.trim();
-    if (prop.startsWith("--")) continue;
     const rest = value.replace(/var\(--[\w-]+(,[^)]*)?\)/g, "");
     const why = cssProblem(prop, value, rest);
     if (why) out.push(`${rel(file)}:${lineOf(css, m.index!)} ${prop}: ${value} (${why})`);
@@ -70,12 +69,18 @@ export function lintCss(file: string, source: string): string[] {
 
 function cssProblem(prop: string, value: string, rest: string): string | null {
   if (RAW_COLOUR.test(rest)) return "raw colour";
+  // A stylesheet's own custom properties: only colours and lengths are checked (their uses are checked where they land).
+  if (prop.startsWith("--")) return lengthProblem(rest);
   if (prop === "font-weight") return /^var\(--weight-|^inherit$/.test(value) ? null : "weight not from --weight-*";
   if (prop === "font-family") return /^var\(--font-|^inherit$/.test(value) ? null : "family not from --font-*";
   if (prop === "opacity") return /^(0|1|var\(--opacity-[\w-]+\))$/.test(value) ? null : "opacity not from --opacity-*";
   if (prop === "z-index") return /^(0|auto|var\(--layer-[\w-]+\))$/.test(value) ? null : "z-index not from --layer-*";
   if (prop === "line-height" && /^\d/.test(rest.trim()) && !/^(1|0)$/.test(rest.trim())) return "line height not from a text style";
   if (/^(transition|animation)/.test(prop) && /(^|[\s,(])(?!0m?s\b)\d*\.?\d+m?s\b/.test(rest)) return "duration not from --motion-*";
+  return lengthProblem(rest);
+}
+
+function lengthProblem(rest: string): string | null {
   for (const n of rest.matchAll(/(-?\d*\.?\d+)(px|em|rem|ch)\b/g)) {
     if (n[2] === "px" && Math.abs(Number(n[1])) <= HAIRLINE_MAX) continue;
     return `${n[1]}${n[2]} is off the ramps`;

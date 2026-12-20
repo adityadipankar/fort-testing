@@ -1,13 +1,14 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
-import { PAID_PLANS, PLANS } from "@signal/core";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, SITE_NAME, SITE_UPDATED, STEPS } from "./content";
-import { Arrow, Icon, Tick } from "./icons";
+import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_CHAIN, HERO_LEDE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { Apple, Arrow, ArrowUpRight, GooglePlay, Icon, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
 import { SOLUTION_PAGES } from "./solutions";
 import { SOLUTIONS } from "./solutions-content";
+import { STUDIO_WORDMARK } from "./wordmark";
 
 /** How one build of the site links: where it lives and where the app is. */
 export type SiteConfig = {
@@ -25,7 +26,7 @@ export type SiteConfig = {
 
 /** Static files (CSS, fonts, pictures) are served from here on every host. */
 export const ASSETS = "/site-assets";
-const BRAND_PATH =
+export const BRAND_PATH =
   "M21 4.13672H12.2842C7.78453 4.13672 4.13672 7.78456 4.13672 12.2842V21H3V12.2842C3 7.15671 7.15667 3 12.2842 3H21V4.13672ZM21 6.97949H12.2842C9.35426 6.97949 6.97866 9.35432 6.97852 12.2842V21H5.46289V12.2842C5.46303 8.51718 8.51712 5.46387 12.2842 5.46387H21V6.97949ZM21 8.11523H12.2842C9.98208 8.11529 8.11621 9.98208 8.11621 12.2842V21H7.3584V12.2842C7.3584 9.56352 9.56351 7.35748 12.2842 7.35742H21V8.11523ZM21 9.44141H12.2842C10.7147 9.44143 9.44263 10.7138 9.44238 12.2832V20.999H8.30566V12.2832C8.30591 10.0859 10.0869 8.30471 12.2842 8.30469H21V9.44141ZM21 5.08301H12.2842C8.30774 5.08301 5.08398 8.3068 5.08398 12.2832V20.998H4.32617V12.2832C4.32617 7.88823 7.88917 4.3252 12.2842 4.3252H21V5.08301Z";
 
 export type Page = {
@@ -37,7 +38,7 @@ export type Page = {
   description: string;
   render: (c: SiteConfig) => ReactNode;
   /** A bundled script to inline at the end of the page (see build.tsx). */
-  script?: "tools";
+  script?: "tools" | "download" | "home";
   /** Structured data for this page (the site-wide Organization and WebSite are added to every page). */
   jsonLd?: (c: SiteConfig) => object[];
   /** When the page's content last changed (YYYY-MM-DD), for sitemap.xml. Defaults to SITE_UPDATED. */
@@ -48,7 +49,7 @@ export type Page = {
 
 // ------------------------------------------------------------------ pieces
 
-function BrandMark({ size = 28 }: { size?: number }) {
+function BrandMark({ size = 36 }: { size?: number }) {
   return (
     <svg className="brand-mark" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <rect className="brand-mark-tile" width="24" height="24" rx="5" />
@@ -78,6 +79,25 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
           <span>RiggStudio</span>
         </a>
         <nav className="site-nav" aria-label="Main">
+          {/* Products: opens on hover or focus, no script needed. */}
+          <div className="nav-products">
+            <a href={href(c, `/products/${PRODUCTS[0]!.slug}`)} aria-current={current.startsWith("/products/") ? "page" : undefined} aria-haspopup="true">
+              Products <span className="nav-caret" aria-hidden="true" />
+            </a>
+            <div className="nav-panel">
+              {PRODUCTS.map((p) => (
+                <a key={p.slug} href={href(c, `/products/${p.slug}`)} aria-current={current === `/products/${p.slug}` ? "page" : undefined}>
+                  <span className="feature-icon">
+                    <Icon name={p.icon} />
+                  </span>
+                  <span>
+                    <b>{p.name}</b>
+                    <small>{p.line}</small>
+                  </span>
+                </a>
+              ))}
+            </div>
+          </div>
           {NAV.map((n) => (
             <a key={n.path} href={href(c, n.path)} aria-current={current === n.path ? "page" : undefined}>
               {n.label}
@@ -98,6 +118,11 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
               <span />
             </summary>
             <nav aria-label="Main">
+              {PRODUCTS.map((p) => (
+                <a key={p.slug} href={href(c, `/products/${p.slug}`)}>
+                  {p.name}
+                </a>
+              ))}
               {NAV.map((n) => (
                 <a key={n.path} href={href(c, n.path)} aria-current={current === n.path ? "page" : undefined}>
                   {n.label}
@@ -122,11 +147,16 @@ function Footer({ c }: { c: SiteConfig }) {
             <span>RiggStudio</span>
           </a>
           <p>Site survey, signal flow and BOM for AV teams.</p>
+          <StoreBadges />
         </div>
         <div>
           <h2>Product</h2>
           <a href={href(c, "/features")}>Features</a>
-          <a href={href(c, "/features#survey")}>Rigg Survey</a>
+          {PRODUCTS.map((p) => (
+            <a key={p.slug} href={href(c, `/products/${p.slug}`)}>
+              {p.name}
+            </a>
+          ))}
           <a href={href(c, "/pricing")}>Pricing</a>
           <a href={href(c, "/download")}>Mac app</a>
           <a href={href(c, "/developers")}>API and webhooks</a>
@@ -198,7 +228,7 @@ export function CtaBand({ c }: { c: SiteConfig }) {
     <section className="cta-band">
       <div className="wrap cta-band-inner">
         <h2>Bring your next AV project into RiggStudio</h2>
-        <p>Free while in early access. Your first project is ready in a minute.</p>
+        <p>Try Pro free for 14 days, no card needed.</p>
         <div className="ctas">
           <a className="btn btn-primary" href={app(c, "/?signup")}>
             Get started free <Arrow />
@@ -240,101 +270,337 @@ export function PageHero({ eyebrow, title, intro }: { eyebrow: string; title: st
 
 // ------------------------------------------------------------------ pages
 
+/** The R's silhouette in the mark's 24-unit box, traced before the mark fills (as on the splash). */
+const R_OUTLINE = "M3 21 V12.2842 A9.2842 9.2842 0 0 1 12.2842 3 H21 V9.44141 H12.2842 A2.84279 2.84279 0 0 0 9.44141 12.2842 V21 Z";
+
+/**
+ * Something placed on the canvas, like a frame in Figma: its name above it and,
+ * when `selected`, a selection outline with handles and its size below.
+ */
+function Frame({ name, size, selected = false, className = "", children }: { name: string; size?: string; selected?: boolean; className?: string; children: ReactNode }) {
+  return (
+    <div className={`frame${selected ? " is-selected" : ""}${className ? ` ${className}` : ""}`}>
+      <span className="frame-name" aria-hidden="true">
+        {name}
+      </span>
+      {children}
+      {selected && (
+        <span className="frame-sel" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+          {size && <b>{size}</b>}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Rigg Survey's store badges; a store that isn't live yet shows "Coming soon" instead of a link. */
+export function StoreBadges() {
+  return (
+    <div className="stores">
+      {MOBILE_APPS.map((a) => {
+        const inner = (
+          <>
+            {a.store === "App Store" ? <Apple /> : <GooglePlay />}
+            <span>
+              <small>{a.live ? (a.store === "App Store" ? "Download on the" : "Get it on") : "Coming soon to"}</small>
+              {a.store}
+            </span>
+          </>
+        );
+        return a.live && a.url ? (
+          <a key={a.store} className="store" href={a.url} rel="noopener">
+            {inner}
+          </a>
+        ) : (
+          <span key={a.store} className="store is-soon" title={`Rigg Survey for ${a.platform} is in review`}>
+            {inner}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * An iPhone 17 Pro Max, from the device frame in the iPhone 17 community
+ * file Aditya picked in Figma (public/iphone-17-frame.webp, Cosmic Orange).
+ * The frame is 1470 × 3000 with a transparent 1320 × 2868 screen at 75, 66;
+ * the screenshot sits under it, so the frame's own bezel rounds its corners
+ * and the frame's Dynamic Island covers the screenshot's.
+ */
+const FRAME = { w: 1470, h: 3000, x: 75, y: 66, sw: 1320, sh: 2868, r: 160 } as const;
+function IPhone({ name, alt }: { name: string; alt: string }) {
+  const id = `scr-${name}`;
+  return (
+    // ramp-exempt: device geometry in the frame's own pixels (an SVG viewport)
+    <svg className="iphone" viewBox={`0 0 ${FRAME.w} ${FRAME.h}`} role="img" aria-label={alt}>
+      <defs>
+        <clipPath id={id}>
+          <rect x={FRAME.x} y={FRAME.y} width={FRAME.sw} height={FRAME.sh} rx={FRAME.r} />
+        </clipPath>
+      </defs>
+      <image href={`${ASSETS}/shot-${name}.webp`} x={FRAME.x} y={FRAME.y} width={FRAME.sw} height={FRAME.sh} preserveAspectRatio="xMidYMin slice" clipPath={`url(#${id})`} />
+      <image href={`${ASSETS}/iphone-17-frame.webp`} width={FRAME.w} height={FRAME.h} />
+    </svg>
+  );
+}
+
+/** A screenshot without window chrome: it sits on the canvas as a frame. */
+function Screen({ name, alt, w, h, eager = false, phone = false }: { name: string; alt: string; w: number; h: number; eager?: boolean; phone?: boolean }) {
+  return (
+    <picture className={phone ? "screen screen-phone" : "screen"}>
+      {!phone && <source media="(prefers-color-scheme: dark)" srcSet={`${ASSETS}/shot-${name}-dark.webp`} />}
+      <img
+        src={`${ASSETS}/shot-${name}${phone ? "" : "-light"}.webp`}
+        alt={alt}
+        width={w}
+        height={h}
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+        {...(eager ? { fetchPriority: "high" as const } : {})}
+      />
+    </picture>
+  );
+}
+
+/** The picture a product page puts on its canvas. */
+function ProductScene({ p }: { p: Product }) {
+  if (p.slug === "rigg-survey")
+    return (
+      <div className="phones">
+        <IPhone name="phone-object" alt="Rigg Survey: the details of one AV object placed in a room sketch" />
+        <IPhone name="phone-sketch" alt="Rigg Survey: a room sketched on the phone with AV objects in it" />
+        <IPhone name="phone-objects" alt="Rigg Survey: the objects palette for placing AV devices in a room" />
+      </div>
+    );
+  if (p.slug === "rigg-proposals")
+    return (
+      <div className="sheets">
+        {(
+          [
+            ["cover", "The proposal cover: the project name, client and the room sketches"],
+            ["summary", "The proposal summary: rooms, flowmaps, devices, cable runs and the indicative total"],
+            ["bom", "The bill of materials page of a proposal, with line items, quantities and prices"],
+          ] as const
+        ).map(([n, alt], i) => (
+          <Frame key={n} name={`Proposal / page ${[1, 3, 6][i]}`} className={`sheet sheet-${i + 1}`}>
+            <img src={`${ASSETS}/sheet-proposal-${n}.webp`} alt={alt} width={1120} height={792} loading="eager" decoding="async" />
+          </Frame>
+        ))}
+      </div>
+    );
+  const shot = p.slug === "rigg-flowmap" ? { name: "flowmapzoom", w: 811, h: 750, frame: "Flowmap / Rack and table box" } : { name: "bom", w: 1120, h: 780, frame: "BOM / Boardroom, Option A" };
+  return (
+    <Frame name={shot.frame} className="product-frame">
+      <Screen name={shot.name} w={shot.w} h={shot.h} eager alt={`${p.name}: ${p.title}`} />
+    </Frame>
+  );
+}
+
+function ProductPage(p: Product) {
+  return (c: SiteConfig) => {
+    const group = p.group ? FEATURE_GROUPS.find((g) => g.id === p.group) : undefined;
+    const features = p.features ?? group?.features ?? [];
+    const i = PRODUCTS.indexOf(p);
+    return (
+      <>
+        <section className="hero product-hero">
+          <div className="wrap hero-grid">
+            <div className="hero-copy">
+              <p className="eyebrow">
+                {p.name} · {p.kind}
+              </p>
+              <h1>{p.title}</h1>
+              <p className="lede">{p.intro}</p>
+              {p.slug === "rigg-survey" ? (
+                <StoreBadges />
+              ) : (
+                <div className="ctas">
+                  <a className="btn btn-primary" href={app(c, "/?signup")}>
+                    Get started free <Arrow />
+                  </a>
+                  <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
+                    <Apple /> Download for Mac
+                  </a>
+                </div>
+              )}
+              <p className="hero-note">
+                <Tick /> Try Pro free for 14 days, no card needed.
+              </p>
+            </div>
+            <div className="hero-scene">
+              <ProductScene p={p} />
+            </div>
+          </div>
+        </section>
+        <section className="section wrap" aria-labelledby="what">
+          <p className="eyebrow">What's in {p.name}</p>
+          <h2 id="what" className="section-title">
+            {group?.intro ?? "Everything you need to win and hand over the job"}
+          </h2>
+          <ul className="feature-grid">
+            {features.map((f) => (
+              <li key={f.title} className="feature">
+                <span className="feature-icon">
+                  <Icon name={f.icon} />
+                </span>
+                <h3>{f.title}</h3>
+                <p>{f.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="section wrap" aria-labelledby="flow">
+          <p className="eyebrow">Part of one project</p>
+          <h2 id="flow" className="section-title">
+            {i === 0 ? "Where the project starts" : i === PRODUCTS.length - 1 ? "Where the project lands" : "Picks up where the last step stopped"}
+          </h2>
+          <ol className="steps products">
+            {PRODUCTS.map((q, n) => (
+              <li key={q.slug} className={`step${q === p ? " is-current" : ""}`}>
+                <span className="step-n">{String(n + 1).padStart(2, "0")}</span>
+                <span className="product-kind">{q.kind}</span>
+                <h3>
+                  <a href={href(c, `/products/${q.slug}`)} aria-current={q === p ? "page" : undefined}>
+                    {q.name}
+                  </a>
+                </h3>
+                <p>{q.line}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <CtaBand c={c} />
+      </>
+    );
+  };
+}
+
+/** Figma-style comment pins on the hero screens: a pin, and a bubble whose sharp corner sits on it. */
+function HeroNotes({ on }: { on: "flowmap" | "phone" }) {
+  return (
+    <>
+      {HERO_NOTES.filter((n) => n.on === on).map((n, i) => (
+        <figure key={n.who} className={n.flip ? "note is-flipped" : "note"} style={{ left: `${n.x}%`, top: `${n.y}%`, ["--i" as string]: i }}>
+          <figcaption>{n.who}</figcaption>
+          <p>{n.text}</p>
+        </figure>
+      ))}
+    </>
+  );
+}
+
 function Home(c: SiteConfig) {
-  const showcase: { group: string; shot: string; w: number; h: number; alt: string; bullets: string[] }[] = [
-    {
-      group: "survey",
-      shot: "survey",
-      w: 1120,
-      h: 780,
-      alt: "A site survey sketch of a conference room with wall, floor and ceiling areas and AV objects placed in each",
-      bullets: ["Draw the room with measurements", "Place wall, floor and ceiling objects", "Photos, voice notes and video on any object", "Works offline, syncs later"],
-    },
-    {
-      group: "flowmap",
-      shot: "flowmapzoom",
-      w: 811,
-      h: 750,
-      alt: "A signal flowmap with device cards, ports, labelled cables and an equipment rack",
-      bullets: ["Real products with real ports", "Labelled cables, drawn by dragging", "Racks laid out unit by unit", "Checks for anything still missing"],
-    },
-    {
-      group: "bom",
-      shot: "bom",
-      w: 1120,
-      h: 780,
-      alt: "A bill of materials grouped by area, with brands, models, quantities, prices and a grand total",
-      bullets: ["Built from the flowmap, never retyped", "Grouped by area or by product", "Unpriced items flagged up front", "Export to CSV"],
-    },
-  ];
   return (
     <>
       <section className="hero">
-        <div className="wrap hero-copy">
-          <p className="eyebrow">For AV integrators and design teams</p>
-          <h1>
-            From site survey to signed&#8209;off <span className="nowrap">bill of materials</span>
-          </h1>
-          <p className="lede">
-            RiggStudio is one shared workspace for audio-visual projects. Survey the room on your phone, map every signal path in the browser,
-            and get a priced BOM from the same drawing.
-          </p>
-          <div className="ctas">
-            <a className="btn btn-primary" href={app(c, "/?signup")}>
-              Get started free <Arrow />
-            </a>
-            <a className="btn btn-quiet" href={href(c, "/features")}>
-              See all features
-            </a>
+        <script dangerouslySetInnerHTML={{ __html: `matchMedia("(prefers-reduced-motion: reduce)").matches||document.currentScript.parentNode.classList.add("is-playing")` }} />
+        {/* The splash, played once on the page's own dot grid: dots, guides, the R traced and filled, then the name. */}
+        <svg className="hero-stage" aria-hidden="true" />
+        <div className="wrap">
+          <div className="hero-logo">
+            <svg className="hero-mark" viewBox="0 0 24 24" aria-hidden="true">
+              <path className="hero-mark-trace" d={R_OUTLINE} pathLength={1} />
+              <path className="hero-mark-fill" d={BRAND_PATH} />
+            </svg>
+            <svg className="hero-word" viewBox={STUDIO_WORDMARK.viewBox} role="img" aria-label="RiggStudio">
+              {STUDIO_WORDMARK.paths.map((d) => (
+                <path key={d} d={d} />
+              ))}
+            </svg>
           </div>
         </div>
-        <div className="wrap hero-shot">
-          <Shot name="flowmap" alt="The RiggStudio flowmap editor: layers on the left, device cards connected by cables in the middle, checks and comments on the right" wide eager />
+        <div className="wrap hero-grid">
+          <div className="hero-copy">
+            <h1 className="chain">
+              {HERO_CHAIN.map((n) => (
+                <span key={n.line} className="chain-node">
+                  <span className="chain-port" aria-hidden="true">
+                    {n.port}
+                  </span>
+                  <span className="chain-line">{n.line}</span>
+                </span>
+              ))}
+            </h1>
+            <p className="lede">{HERO_LEDE}</p>
+            <div className="ctas">
+              <a className="btn btn-primary" href={app(c, "/?signup")}>
+                Get started free <Arrow />
+              </a>
+              <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
+                <Apple /> Download for Mac
+              </a>
+            </div>
+            <div className="hero-apps">
+              <span>Rigg Survey for phones</span>
+              <StoreBadges />
+            </div>
+            <p className="hero-note">
+              <Tick /> Try Pro free for 14 days, no card needed.
+            </p>
+          </div>
+          <div className="hero-scene">
+            <Frame name="Flowmap / Northlight AV, Boardroom" className="hero-flowmap">
+              <Screen name="flowmap" w={1440} h={900} eager alt="The RiggStudio flowmap editor: layers on the left, device cards connected by cables in the middle, checks and comments on the right" />
+              <HeroNotes on="flowmap" />
+            </Frame>
+            <div className="hero-phone">
+              <IPhone name="phone-sketch" alt="Rigg Survey on an iPhone: a room sketched with AV objects in it" />
+              <HeroNotes on="phone" />
+            </div>
+          </div>
         </div>
       </section>
 
-      <section className="section wrap" aria-labelledby="how">
-        <p className="eyebrow">How it works</p>
-        <h2 id="how" className="section-title">
-          One project, four steps, no retyping
+      <section className="section wrap" aria-labelledby="products">
+        <p className="eyebrow">Four products, one project</p>
+        <h2 id="products" className="section-title">
+          From the first site walk to the client's signature
         </h2>
-        <ol className="steps">
-          {STEPS.map((s) => (
-            <li key={s.n} className="step">
-              <span className="step-n">{s.n}</span>
-              <h3>{s.title}</h3>
-              <p>{s.text}</p>
+        <p className="body-lg measure">
+          Rigg follows an AV project the way your team runs it. Each step picks up where the last one stopped, so nothing is drawn twice or retyped.
+        </p>
+        <ol className="steps products">
+          {PRODUCTS.map((p, i) => (
+            <li key={p.slug} className="step">
+              <span className="step-n">{String(i + 1).padStart(2, "0")}</span>
+              <span className="product-kind">{p.kind}</span>
+              <h3>
+                <a href={href(c, `/products/${p.slug}`)}>{p.name}</a>
+              </h3>
+              <p>{p.line}</p>
+              <span className="text-link">
+                Explore <Arrow />
+              </span>
             </li>
           ))}
         </ol>
       </section>
 
-      {showcase.map((s, i) => {
-        const g = FEATURE_GROUPS.find((x) => x.id === s.group)!;
-        return (
-          <section key={s.group} className={`section showcase wrap${i % 2 ? " flip" : ""}`} aria-labelledby={`sc-${s.group}`}>
-            <div className="showcase-copy">
-              <p className="eyebrow">{g.eyebrow}</p>
-              <h2 id={`sc-${s.group}`} className="section-title">
-                {g.title}
-              </h2>
-              <p className="body-lg">{g.intro}</p>
-              <ul className="ticks">
-                {s.bullets.map((b) => (
-                  <li key={b}>
-                    <Tick />
-                    {b}
-                  </li>
-                ))}
-              </ul>
-              <a className="text-link" href={href(c, `/features#${g.id}`)}>
-                More about {g.eyebrow === "Bill of materials" ? "the BOM" : g.eyebrow} <Arrow />
-              </a>
-            </div>
-            <Shot name={s.shot} alt={s.alt} w={s.w} h={s.h} />
-          </section>
-        );
-      })}
+      <section className="section wrap" aria-labelledby="why">
+        <p className="eyebrow">Why Rigg</p>
+        <h2 id="why" className="section-title">
+          One project instead of four files
+        </h2>
+        <p className="body-lg measure">
+          Most AV projects still live in a site walk on paper, a drawing in CAD or Visio, a spreadsheet for the BOM and a Word file for the proposal. Rigg makes them one thing.
+        </p>
+        <ul className="why">
+          {WHY.map((w) => (
+            <li key={w.title}>
+              <span className="feature-icon">
+                <Icon name={w.icon} />
+              </span>
+              <h3>{w.title}</h3>
+              <p>{w.text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="section wrap" aria-labelledby="all">
         <p className="eyebrow">Everything in RiggStudio</p>
@@ -418,7 +684,7 @@ function Pricing(c: SiteConfig) {
       <PageHero
         eyebrow="Pricing"
         title="Pay for the people who design. Everyone else is free."
-        intro="Only editors need a paid seat. Surveyors, viewers and clients you share projects with never do. Paid plans open soon; until then every feature is free."
+        intro="Try Pro free for 14 days, no card needed. After that, only editors need a paid seat: surveyors, viewers and clients you share projects with never do."
       />
       <section className="section wrap pricing pricing-4">
         <div className="plan">
@@ -456,7 +722,7 @@ function Pricing(c: SiteConfig) {
               ))}
             </ul>
             <a className={`btn btn-block ${p.id === "pro" ? "btn-primary" : "btn-quiet"}`} href={app(c, "/?signup")} data-track={`plan-${p.id}`}>
-              Start with {p.name} <Arrow />
+              {p.id === TRIAL_PLAN ? `Start ${TRIAL_DAYS}-day free trial` : `Start with ${p.name}`} <Arrow />
             </a>
           </div>
         ))}
@@ -493,6 +759,13 @@ function Pricing(c: SiteConfig) {
       </p>
       <section className="section wrap">
         <dl className="faq">
+          <div>
+            <dt>How does the free trial work?</dt>
+            <dd>
+              Every new team gets Pro free for {TRIAL_DAYS} days, with no card needed. Upgrade any time from Plan and billing; if you don't, your team moves
+              to the Free plan when the trial ends. Nothing is deleted or locked.
+            </dd>
+          </div>
           <div>
             <dt>What happens if I stop paying?</dt>
             <dd>Your team moves to the Free plan. Nothing is deleted or locked: you can still open, share and export every project. You just can't add more than the Free plan allows.</dd>
@@ -611,6 +884,8 @@ function Contact(c: SiteConfig) {
 
 /** Where the Mac app downloads from: rigg.design/download/mac redirects to the newest release (scripts/vercel-build.mjs). */
 export const MAC_DOWNLOAD_PATH = "/download/mac";
+/** The download page that starts the download itself and shows what to do next (src/download-client.ts). */
+export const MAC_DOWNLOAD_START = "/download?start";
 /**
  * False while the Mac app isn't notarized by Apple: macOS then blocks the
  * first open, so the page shows how to allow it. Set true once releases are
@@ -619,9 +894,10 @@ export const MAC_DOWNLOAD_PATH = "/download/mac";
 const MAC_APP_NOTARIZED = true;
 
 function Download(c: SiteConfig) {
+  const file = `${c.origin}${MAC_DOWNLOAD_PATH}`;
   return (
     <>
-      <section className="page-hero wrap">
+      <section className="page-hero wrap download-start">
         <p className="eyebrow">Download</p>
         <h1>RiggStudio for Mac</h1>
         <p className="lede">
@@ -629,8 +905,8 @@ function Download(c: SiteConfig) {
           browser, so it is always up to date.
         </p>
         <div className="ctas">
-          <a className="btn btn-primary" href={`${c.origin}${MAC_DOWNLOAD_PATH}`}>
-            Download for Mac <Arrow />
+          <a className="btn btn-primary" href={file} data-mac-download>
+            <Apple /> Download for Mac <Arrow />
           </a>
           <a className="btn btn-quiet" href={app(c, "/")}>
             Open in the browser
@@ -638,7 +914,40 @@ function Download(c: SiteConfig) {
         </div>
         <p className="download-note">For macOS 12 Monterey or later, on Apple silicon and Intel Macs.</p>
       </section>
-      <section className="section wrap prose">
+      {/* Shown by src/download-client.ts once the download starts. */}
+      <section className="page-hero wrap download-next" id="next-steps" hidden>
+        <p className="eyebrow">Downloading</p>
+        <h2 className="page-title">Almost there</h2>
+        <p className="lede">RiggStudio is on its way to your Downloads. Three steps and you're in.</p>
+        <ol className="steps install-steps">
+          <li className="step">
+            <span className="step-n">1</span>
+            <h3>Open the download</h3>
+            <p>Click the downloads button at the top right of your browser, then click RiggStudio.</p>
+          </li>
+          <li className="step">
+            <span className="step-n">2</span>
+            <h3>Drag it into Applications</h3>
+            <p>In the window that opens, drag the RiggStudio icon onto the Applications folder.</p>
+          </li>
+          <li className="step">
+            <span className="step-n">3</span>
+            <h3>Open RiggStudio</h3>
+            <p>Find it in Applications or Launchpad, open it and log in to your team.</p>
+          </li>
+        </ol>
+        <p className="download-note">
+          Download didn't start?{" "}
+          <a href={file} data-mac-download>
+            Try again
+          </a>
+        </p>
+      </section>
+      <div className="download-pointer" aria-hidden="true" hidden>
+        <ArrowUpRight />
+        <span className="download-pointer-label">Your download is here</span>
+      </div>
+      <section className="section wrap prose download-more">
         <h2>Install</h2>
         <ol>
           <li>Open the downloaded RiggStudio file.</li>
@@ -679,8 +988,17 @@ function Legal(title: string, body: ReactNode) {
 /** "19 December 2026" -> "2026-12-19". */
 const LEGAL_UPDATED_ISO = new Date(`${LEGAL_UPDATED} UTC`).toISOString().slice(0, 10);
 
+const PRODUCT_PAGES: Page[] = PRODUCTS.map((p) => ({
+  path: `/products/${p.slug}`,
+  file: `products-${p.slug}`,
+  title: `${p.name}: ${p.title} | RiggStudio`,
+  crumb: p.name,
+  description: `${p.name} (${p.kind}). ${p.intro}`.slice(0, 300),
+  render: ProductPage(p),
+}));
+
 export const PAGES: Page[] = [
-  { path: "/", file: "index", title: `${SITE_NAME}: AV design software, from site survey to BOM`, description: DESCRIPTION, render: Home, jsonLd: homeJsonLd },
+  { path: "/", file: "index", title: `${SITE_NAME}: AV design software, from site survey to BOM`, description: DESCRIPTION, render: Home, jsonLd: homeJsonLd, script: "home" },
   {
     path: "/features",
     file: "features",
@@ -695,7 +1013,7 @@ export const PAGES: Page[] = [
     file: "pricing",
     title: "Pricing: free plan, Pro and Team per editor | RiggStudio",
     crumb: "Pricing",
-    description: "RiggStudio pricing: Free for 1 editor, Pro from $29 and Team from $49 per editor a month. Viewers, surveyors and clients are always free.",
+    description: "RiggStudio pricing: Free for 1 editor, Pro from $29 and Team from $49 per editor a month, with a 14-day free Pro trial and no card needed. Viewers, surveyors and clients are always free.",
     render: Pricing,
   },
   {
@@ -721,7 +1039,9 @@ export const PAGES: Page[] = [
     crumb: "Download",
     description: "RiggStudio for Mac: the AV design app in its own window, for Apple silicon and Intel Macs on macOS 12 or later.",
     render: Download,
+    script: "download",
   },
+  ...PRODUCT_PAGES,
   ...SOLUTION_PAGES,
   ...TOOL_PAGES,
   {

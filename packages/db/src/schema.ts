@@ -20,6 +20,7 @@ import type {
   RoomDesign,
   TeamPricing,
   RoomTemplateContent,
+  ProposalDoc,
   SurveyStatus,
 } from "@signal/core";
 
@@ -94,6 +95,10 @@ export const teams = pgTable("teams", {
   /** End of the period paid for; when a cancellation is scheduled, the day it takes effect. */
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
   cancelAt: timestamp("cancel_at", { withTimezone: true }),
+  /** End of the team's free Pro trial (no card; see TRIAL_DAYS in core). Null = no trial. */
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  /** When the "trial ends soon" email went out (null = not yet). */
+  trialReminderSentAt: timestamp("trial_reminder_sent_at", { withTimezone: true }),
   /** occurred_at of the last Paddle event applied, so late, out-of-order events are ignored. */
   billingUpdatedAt: timestamp("billing_updated_at", { withTimezone: true }),
   ...timestamps,
@@ -508,6 +513,28 @@ export const roomTemplates = pgTable(
     ...timestamps,
   },
   (t) => [index("room_templates_team_idx").on(t.teamId)],
+);
+
+// ------------------------------------------------------------- proposals
+
+/**
+ * Proposals: a project-level document drawn as a PDF, collecting sketches,
+ * flowmaps and BOMs from any of the project's rooms with the team's own text
+ * pages, a cover and contents (core ProposalDoc). What they show stays live.
+ */
+export const proposals = pgTable(
+  "proposals",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    doc: jsonb("doc").$type<ProposalDoc>().notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("proposals_project_idx").on(t.projectId)],
 );
 
 // ------------------------------------------------------------- audit log

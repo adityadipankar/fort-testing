@@ -6,7 +6,7 @@ import { ApiError, api } from "../api";
 import { Canvas, type CanvasControls } from "../editor/Canvas";
 import { BrandMark } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
-import { printHtml } from "../ui/ProposalDialog";
+import { printHtml } from "../ui/printFrame";
 import { BomSums, GroupRows, STATUS_LABEL } from "./OptionPage";
 
 const noop = () => {};

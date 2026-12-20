@@ -39,6 +39,7 @@ import {
 } from "@signal/core";
 import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
 import { useMapView } from "./mapView";
+import { dragHasFiles, imageFiles } from "../ui/canvasImages";
 import { revealed, stubs, type CableMode } from "./cableView";
 import { gap, inset, palette, radius, size as sizes, space, textStyle } from "@signal/tokens";
 import { createPortal } from "react-dom";
@@ -104,6 +105,10 @@ interface Props extends CanvasActions {
   onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }) => void;
   /** A still picture of the whole map (gallery thumbnails): always fitted to the frame, no interaction. */
   snapshot?: boolean;
+  /** Pictures on the map, drawn under everything; `origin` is where stored map positions start, `zoom` the map's zoom. */
+  images?: (origin: Point, zoom: number, controls: Element | null) => ReactNode;
+  /** Picture files dropped on the map, at a stored map position, with the screen-to-map scale. */
+  onDropImages?: (files: File[], at: Point, mapPerScreenPx: number) => void;
   /** Teammates on this map: their cursors and selections are drawn on top. */
   peers?: Peer[];
   /** My pointer in map coordinates (null when it leaves the map), for teammates' screens. */
@@ -1158,6 +1163,30 @@ export function Canvas(p: Props) {
     }
     return lit;
   }, [cableMode, hoverPorts, hoverCable, design.connections]);
+  const [imageTop, setImageTop] = useState<SVGGElement | null>(null);
+  // A picture pasted (⌘V) while the map is open lands in the middle of the view.
+  const dropRef = useRef(p.onDropImages);
+  dropRef.current = readOnly || p.snapshot ? undefined : p.onDropImages;
+  const placeAtCentre = useRef<() => { at: Point; per: number } | null>(() => null);
+  placeAtCentre.current = () => {
+    const v = viewport.current;
+    if (!v) return null;
+    const r = v.getBoundingClientRect();
+    return { at: store(toContent(r.left + r.width / 2, r.top + r.height / 2, r)), per: 1 / view.z };
+  };
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const files = imageFiles(e.clipboardData);
+      const target = e.target as HTMLElement | null;
+      if (!files.length || !dropRef.current || target?.closest?.("input, textarea, [contenteditable=true]")) return;
+      const c = placeAtCentre.current();
+      if (!c) return;
+      e.preventDefault();
+      dropRef.current(files, c.at, c.per);
+    };
+    window.addEventListener("paste", paste);
+    return () => window.removeEventListener("paste", paste);
+  }, []);
   const trackPort = (e: RMouseEvent) => {
     if (cableMode !== "hint") return;
     const t = e.target as Element;
@@ -1221,6 +1250,18 @@ export function Canvas(p: Props) {
       ref={viewport}
       onMouseMove={onPointerMove}
       onMouseOver={trackPort}
+      onDragOver={(e) => {
+        if (!p.onDropImages || readOnly || !dragHasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDrop={(e) => {
+        if (!p.onDropImages || readOnly || !viewport.current) return;
+        const files = imageFiles(e.dataTransfer);
+        if (!dragHasFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        p.onDropImages(files, store(toContent(e.clientX, e.clientY, viewport.current.getBoundingClientRect())), 1 / view.z);
+      }}
       onMouseLeave={() => (pointer?.(null), setHoverPorts([]))}
       style={p.tool === "comment" ? { cursor: COMMENT_CURSOR } : undefined}
       className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${p.checks.focus ? " checking" : ""}${wire ? " wiring" : ""}${wire?.hover ? " wire-over" : ""}${snapshot ? " snapshot" : ""}`}
@@ -1252,6 +1293,11 @@ export function Canvas(p: Props) {
       }}
     >
       <div ref={content} className="canvas-content" style={{ width: layout.w, height: layout.h, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, ...strokeAt(view.z) }}>
+        {p.images && !snapshot && (
+          <svg className="map-images" width={layout.w} height={layout.h}>
+            {p.images(layout.origin, view.z, imageTop)}
+          </svg>
+        )}
         {areas.map((a) => {
           const f = layout.frames.find((x) => x.id === a.id)!;
           const pos = shift("area", a.id, f);
@@ -1344,6 +1390,12 @@ export function Canvas(p: Props) {
           onSelect={p.select}
           onPin={readOnly || p.snapshot ? undefined : p.pinCable}
         />}
+        {/* A selected picture's frame and corner handles, above areas and cards so they can always be grabbed. */}
+        {p.images && !snapshot && (
+          <svg className="map-images" width={layout.w} height={layout.h}>
+            <g ref={setImageTop} />
+          </svg>
+        )}
         {wire && points[key(wire.from)] && (
           <DraftCable from={points[key(wire.from)]!} to={wire.hover ? points[wire.hover] : undefined} free={toContent(wire.client.x, wire.client.y, wire.rect)} size={size} />
         )}

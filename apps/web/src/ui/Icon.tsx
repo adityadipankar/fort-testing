@@ -1,5 +1,19 @@
 import { forwardRef, type ComponentProps, type ReactElement } from "react";
 import {
+  TextB,
+  TextItalic,
+  TextUnderline,
+  TextStrikethrough,
+  ListNumbers,
+  Quotes,
+  Minus,
+  TextAlignLeft,
+  TextAlignCenter,
+  TextAlignRight,
+  TextAlignJustify,
+  DotsSixVertical,
+  FileText,
+  BookOpen,
   Question,
   Keyboard,
   ChatTeardropText,
@@ -220,6 +234,24 @@ const ICONS = {
   ungroup: SelectionSlash,
   /** Tidy cables: let every cable route itself again. */
   tidy: MagicWand,
+  // Rich text (proposal text pages).
+  bold: TextB,
+  italic: TextItalic,
+  underline: TextUnderline,
+  strike: TextStrikethrough,
+  listNumbers: ListNumbers,
+  quote: Quotes,
+  divider: Minus,
+  textLeft: TextAlignLeft,
+  textCenter: TextAlignCenter,
+  textRight: TextAlignRight,
+  textJustify: TextAlignJustify,
+  /** A drag handle. */
+  grip: DotsSixVertical,
+  /** A proposal: a document of pages. */
+  proposal: FileText,
+  /** Booklet printing. */
+  booklet: BookOpen,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;

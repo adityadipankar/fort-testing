@@ -31,13 +31,13 @@ export function siteCss(): string {
   return tokensCss() + readFileSync(join(here, "src/site.css"), "utf8");
 }
 
-/** The calculators' browser script (src/tools/client.ts), bundled and minified to inline in their pages. */
+/** Page scripts (calculators, download page) and analytics, bundled and minified to inline in their pages. */
 export function siteScripts(): Record<string, string> {
   const bundle = (entry: string) =>
     buildSync({ entryPoints: [join(here, entry)], bundle: true, minify: true, format: "iife", target: "es2019", write: false, logLevel: "silent" })
       // Safe to inline: nothing in the bundle may close the <script> element early.
       .outputFiles[0]!.text.replace(/<\/(script)/gi, "<\\/$1");
-  return { tools: bundle("src/tools/client.ts"), analytics: bundle("src/analytics-client.ts") };
+  return { tools: bundle("src/tools/client.ts"), download: bundle("src/download-client.ts"), home: bundle("src/home-client.ts"), analytics: bundle("src/analytics-client.ts") };
 }
 
 /** GA / Clarity ids for the production site, from the build's environment (see scripts/vercel-build.mjs). */

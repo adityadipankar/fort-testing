@@ -85,8 +85,35 @@ export const yearlySaving = (plan: PaidPlanId) =>
  */
 export const ACTIVE_SUBSCRIPTION = new Set(["active", "trialing", "past_due"]);
 
-/** The plan a team actually gets, given what it pays for and its subscription state. */
-export function effectivePlan(plan: string | null | undefined, status: string | null | undefined): PlanId {
+/**
+ * Every new team gets Pro free for this many days, with no card. When the
+ * trial ends without a subscription the team is on Free (nothing is locked).
+ */
+export const TRIAL_DAYS = 14;
+export const TRIAL_PLAN: PaidPlanId = "pro";
+
+/** Owners and admins get an email this many days before the trial ends. */
+export const TRIAL_REMINDER_DAYS = 3;
+
+/** When a trial that starts at `from` ends. */
+export const trialEnd = (from: Date = new Date()) => new Date(from.getTime() + TRIAL_DAYS * 86_400_000);
+
+/** True while a team's free trial is still running. */
+export const onTrial = (trialEndsAt: Date | string | null | undefined, now: Date = new Date()) =>
+  !!trialEndsAt && new Date(trialEndsAt).getTime() > now.getTime();
+
+/**
+ * The plan a team actually gets, given what it pays for and its subscription
+ * state. A paid subscription wins; otherwise a running trial gives TRIAL_PLAN.
+ * Leave trialEndsAt out to ask what the team pays for (e.g. revenue figures).
+ */
+export function effectivePlan(
+  plan: string | null | undefined,
+  status: string | null | undefined,
+  trialEndsAt?: Date | string | null,
+  now: Date = new Date(),
+): PlanId {
   if ((plan === "pro" || plan === "team") && status && ACTIVE_SUBSCRIPTION.has(status)) return plan;
+  if (onTrial(trialEndsAt, now)) return TRIAL_PLAN;
   return "free";
 }

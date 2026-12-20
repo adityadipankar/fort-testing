@@ -27,3 +27,5 @@ export * from "./pricing";
 export * from "./roomTemplate";
 export * from "./snap";
 export * from "./routing";
+export * from "./images";
+export * from "./proposal";

@@ -1,16 +1,20 @@
 import { createHash } from "node:crypto";
-import { and, count, eq, gt, isNull } from "drizzle-orm";
-import { effectivePlan, PLANS, type BillingInterval, type PlanId } from "@signal/core";
+import { and, count, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { ACTIVE_SUBSCRIPTION, effectivePlan, onTrial, PLANS, TRIAL_REMINDER_DAYS, type BillingInterval, type PlanId } from "@signal/core";
 import type { Db } from "./client";
-import { billingEvents, invites, projects, teamMembers, teams } from "./schema";
+import { billingEvents, invites, projects, teamMembers, teams, users } from "./schema";
 
 /** A team's subscription as stored, and what it gets. */
 export interface TeamBilling {
   teamId: string;
   /** What the team pays for. */
   plan: PlanId;
-  /** What it gets now: "free" once a subscription is paused or canceled. */
+  /** What it gets now: "free" once a subscription is paused or canceled (and no trial runs). */
   effective: PlanId;
+  /** End of the free trial (no card), or null. */
+  trialEndsAt: Date | null;
+  /** True while the trial, not a subscription, gives the team its plan. */
+  trialing: boolean;
   status: string | null;
   interval: BillingInterval | null;
   seats: number;
@@ -37,7 +41,9 @@ export async function getTeamBilling(db: Db, teamId: string): Promise<TeamBillin
   return {
     teamId,
     plan: asPlan(t.plan),
-    effective: effectivePlan(t.plan, t.billingStatus),
+    effective: effectivePlan(t.plan, t.billingStatus, t.trialEndsAt),
+    trialEndsAt: t.trialEndsAt,
+    trialing: effectivePlan(t.plan, t.billingStatus) === "free" && onTrial(t.trialEndsAt),
     status: t.billingStatus,
     interval: t.billingInterval === "month" || t.billingInterval === "year" ? t.billingInterval : null,
     seats: t.seats,
@@ -142,4 +148,61 @@ export async function applySubscription(db: Db, teamId: string, u: SubscriptionU
 /** Records the seat count right after the app changed it in Paddle (the webhook confirms it later). */
 export async function setSeats(db: Db, teamId: string, seats: number): Promise<void> {
   await db.update(teams).set({ seats, updatedAt: new Date() }).where(eq(teams.id, teamId));
+}
+
+/** Sets when a team's free trial ends (null = no trial). Used by tests and support. */
+export async function setTrialEnd(db: Db, teamId: string, trialEndsAt: Date | null): Promise<void> {
+  await db.update(teams).set({ trialEndsAt, updatedAt: new Date() }).where(eq(teams.id, teamId));
+}
+
+/** A team whose trial ends soon, and the owners and admins to tell. */
+export interface TrialReminder {
+  teamId: string;
+  teamName: string;
+  trialEndsAt: Date;
+  to: { email: string; name: string }[];
+}
+
+/**
+ * Claims the teams whose free trial ends within TRIAL_REMINDER_DAYS, that
+ * haven't subscribed and haven't been reminded: marks them reminded (so
+ * another server or pass skips them) and returns who to email.
+ */
+export async function claimTrialReminders(db: Db, now: Date = new Date(), limit = 50): Promise<TrialReminder[]> {
+  const soon = new Date(now.getTime() + TRIAL_REMINDER_DAYS * 86_400_000);
+  const due = await db
+    .select({ id: teams.id })
+    .from(teams)
+    .where(
+      and(
+        gt(teams.trialEndsAt, now),
+        lte(teams.trialEndsAt, soon),
+        isNull(teams.trialReminderSentAt),
+        or(isNull(teams.billingStatus), sql`${teams.billingStatus} not in ${[...ACTIVE_SUBSCRIPTION]}`),
+      ),
+    )
+    .limit(limit);
+  if (!due.length) return [];
+  const claimed = await db
+    .update(teams)
+    .set({ trialReminderSentAt: now })
+    .where(and(inArray(teams.id, due.map((d) => d.id)), isNull(teams.trialReminderSentAt)))
+    .returning({ id: teams.id, name: teams.name, trialEndsAt: teams.trialEndsAt });
+  if (!claimed.length) return [];
+  const people = await db
+    .select({ teamId: teamMembers.teamId, email: users.email, name: users.name })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(and(inArray(teamMembers.teamId, claimed.map((t) => t.id)), inArray(teamMembers.role, ["owner", "admin"])));
+  return claimed.map((t) => ({
+    teamId: t.id,
+    teamName: t.name,
+    trialEndsAt: t.trialEndsAt!,
+    to: people.filter((p) => p.teamId === t.id).map(({ email, name }) => ({ email, name })),
+  }));
+}
+
+/** Lets a team be reminded again (after the email couldn't be sent). */
+export async function unclaimTrialReminder(db: Db, teamId: string): Promise<void> {
+  await db.update(teams).set({ trialReminderSentAt: null }).where(eq(teams.id, teamId));
 }

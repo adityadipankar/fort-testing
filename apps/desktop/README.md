@@ -50,3 +50,7 @@ Program, then add these repository secrets:
 | `APPLE_TEAM_ID` | the 10-character team id |
 
 Then set `MAC_APP_NOTARIZED = true` and bump the version.
+
+## Installer window
+
+The dmg opens a window with RiggStudio on the left, an Applications shortcut on the right and an arrow between them (`dmg` in `electron-builder.yml`). Its background is `build/dmg-background.svg`; after changing it, re-render `build/background.png` and `background@2x.png` with `node scripts/dmg-background.mjs` (needs Playwright).

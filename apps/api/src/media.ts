@@ -8,6 +8,8 @@ export type ImageType = keyof typeof IMAGE_TYPES;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** Floor plans under a sketch: a PDF page rendered large, or a big scan. */
 export const MAX_PLAN_BYTES = 15 * 1024 * 1024;
+/** Pictures dropped or pasted on a sketch or flowmap. */
+export const MAX_CANVAS_IMAGE_BYTES = 15 * 1024 * 1024;
 
 /**
  * Private file storage. Browsers upload straight to it with a short-lived signed

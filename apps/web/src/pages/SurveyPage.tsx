@@ -36,7 +36,12 @@ import {
   nudgeItem,
   unitSuffix,
   snapToGrid,
+  canvasImages,
+  dropBox,
+  setCanvasImages,
 } from "@signal/core";
+import { EditorLoading } from "../ui/EditorLoading";
+import { DROP_MAX_PX, DROP_STEP_PX, DropChoice, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
 import { sketchUnit, UnitProvider, useLengthUnit } from "../survey/unit";
 import { Field } from "../editor/PropertiesPanel";
 import { Select } from "../ui/Select";
@@ -65,8 +70,8 @@ import { Icon, type IconName } from "../ui/Icon";
 import { TechIcon, type TechContext, type TechMark } from "../ui/TechIcon";
 import { confirmDialog, confirmDeleteArea, formDialog, promptDialog } from "../ui/Dialog";
 
-/** Millimetres in one of each length unit (feet and inches nudge by inches). */
-const UNIT_MM: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, "ft-in": 25.4 };
+/** Millimetres in one of each length unit (feet and inches nudge by inches, decimal feet by tenths). */
+const UNIT_MM: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, "ft-in": 25.4, ft: 30.48, pt: 25.4 / 72 };
 const NUDGE_BURST_MS = 800;
 
 /** A door or window dropped this near (screen px) a wall lands on it. */
@@ -133,6 +138,33 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   // The sketch as it is now, for work that finishes after an await (an upload).
   const designNow = useRef(design);
   designNow.current = design;
+
+  // Pictures dropped or pasted on the sketch. With no floor plan yet, a drop first asks whether it is the plan.
+  const [imageSel, setImageSel] = useState<string | null>(null);
+  const [dropAsk, setDropAsk] = useState<{ files: File[]; at: Point; mmPerPx: number; screen: Point } | null>(null);
+  const sketchImages = design?.sketch.images ?? [];
+  const imageLinks = useImageUrls("rooms", roomId, sketchImages.map((i) => i.key));
+  const placeImages = async (files: File[], at: Point, mmPerPx: number) => {
+    for (const [i, file] of files.entries()) {
+      try {
+        const up = await uploadCanvasImage("rooms", roomId, file);
+        const d = designNow.current;
+        if (!d) return;
+        const step = i * DROP_STEP_PX * mmPerPx;
+        const image = { id: newId("im"), ...up, ...dropBox({ x: at.x + step, y: at.y + step }, { w: up.widthPx, h: up.heightPx }, mmPerPx, DROP_MAX_PX) };
+        ed.apply(setCanvasImages(d, "sketch", [...canvasImages(d, "sketch"), image]));
+        setSelection(null);
+        setImageSel(image.id);
+      } catch (e) {
+        ed.flash(e instanceof Error ? e.message : "Couldn't add that picture.");
+      }
+    }
+  };
+  const onDropImages = (files: File[], at: Point, mmPerPx: number, screen: Point) => {
+    if (!files.length) return ed.flash("Drop a PNG, JPG or WebP picture.");
+    if (!designNow.current?.sketch.background) return setDropAsk({ files, at, mmPerPx, screen });
+    void placeImages(files, at, mmPerPx);
+  };
 
   // Fit the plan to the stage once both are known (leaving room for the toolbar).
   const fit = useCallback(() => {
@@ -397,7 +429,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
         {ed.loadError} <a {...linkProps("/projects")}>All projects</a>
       </div>
     );
-  if (!design || !ed.room) return <div className="empty page">Loading survey…</div>;
+  if (!design || !ed.room) return <EditorLoading kind="survey" />;
 
   const room = ed.room;
   const empty = !sketchHasContent(design) && tool !== "draw";
@@ -443,6 +475,21 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       <div className="workspace no-left">
         <div className="stage">
           <SurveyCanvas
+            images={(frame, controls) => (
+              <ImageLayer
+                controlsIn={controls}
+                images={sketchImages}
+                frame={frame}
+                zoom={1}
+                urls={imageLinks.urls}
+                interactive={!ed.viewOnly && tool === "select" && !spacePan}
+                selectedId={imageSel}
+                onSelect={(id) => (setImageSel(id), id && select(null))}
+                onChange={(images) => ed.apply(setCanvasImages(design, "sketch", images))}
+                onUrlError={imageLinks.refresh}
+              />
+            )}
+            onDropImages={ed.viewOnly ? undefined : onDropImages}
             design={design}
             viewport={viewport ?? fitViewport(null, 0, 0)}
             onViewport={setViewport}
@@ -465,6 +512,20 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             snapObjects={view.snapObjects}
             rulers={view.rulers}
           />
+          {dropAsk && (
+            <DropChoice
+              at={dropAsk.screen}
+              onPlan={() => {
+                const [first, ...rest] = dropAsk.files;
+                setDropAsk(null);
+                void importPlan(first!).then(() => {
+                  if (rest.length) void placeImages(rest, dropAsk.at, dropAsk.mmPerPx);
+                });
+              }}
+              onImage={() => (setDropAsk(null), void placeImages(dropAsk.files, dropAsk.at, dropAsk.mmPerPx))}
+              onCancel={() => setDropAsk(null)}
+            />
+          )}
           <input
             ref={planInput}
             type="file"
