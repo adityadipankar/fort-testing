@@ -31,7 +31,11 @@ export function App() {
   const { path, query } = useLocation();
   const session = useSession();
   useEffect(() => {
-    api.me().then(setSession, () => setSession(null));
+    // Preview builds (VITE_PREVIEW_DEMO, set by scripts/vercel-build.mjs only for Vercel previews)
+    // open straight into the demo account instead of the sign-in page.
+    api.me().then(setSession, () =>
+      import.meta.env.VITE_PREVIEW_DEMO === "1" ? api.demoLogin().then((r) => setSession(r.session), () => setSession(null)) : setSession(null),
+    );
   }, []);
   // Analytics: who is signed in, and one page view per screen.
   useEffect(() => {
