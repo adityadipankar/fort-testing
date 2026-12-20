@@ -179,11 +179,6 @@ a.store:hover { opacity: var(--opacity-soft); }
 .frame.is-selected .frame-name { color: var(--text-selected); }
 /* The iPhone (drawn in pages.tsx to the phone's real proportions). */
 .iphone { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 var(--space-6) var(--space-9) var(--overlay-scrim)); }
-.iphone-edge { fill: var(--device-edge); }
-.iphone-bezel { fill: var(--device-ink); }
-.iphone-ink { fill: var(--device-ink); }
-.iphone-ink-line { stroke: var(--device-ink); stroke-width: 1.5; opacity: var(--opacity-disabled); }
-.iphone-time { font-family: var(--font-sans); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); }
 
 .page-hero { padding-top: var(--space-12); padding-bottom: var(--space-8); }
 .page-hero h1, .page-hero .page-title { font-size: var(--text-display-lg-size); line-height: var(--text-display-lg-line); letter-spacing: var(--tracking-tightest); max-width: var(--size-measure-lg); margin-bottom: var(--space-6); }

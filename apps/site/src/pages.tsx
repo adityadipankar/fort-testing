@@ -326,56 +326,25 @@ export function StoreBadges() {
 }
 
 /**
- * An iPhone 16 Pro, drawn to its real proportions in points: a 402 × 874
- * screen with 62pt corners, a 7pt black border and a 3pt titanium band, the
- * Dynamic Island (126 × 37pt, 11pt from the top), and the Action button,
- * volume, side button and Camera Control where they sit on the phone.
- * `status` draws a status bar for screenshots that have none of their own.
+ * An iPhone 17 Pro Max, from the device frame in the iPhone 17 community
+ * file Aditya picked in Figma (public/iphone-17-frame.webp, Cosmic Orange).
+ * The frame is 1470 × 3000 with a transparent 1320 × 2868 screen at 75, 66;
+ * the screenshot sits under it, so the frame's own bezel rounds its corners
+ * and the frame's Dynamic Island covers the screenshot's.
  */
-const PHONE = { w: 402, h: 874, r: 62, border: 7, band: 3 } as const;
-function IPhone({ name, alt, w, h, status = false }: { name: string; alt: string; w: number; h: number; status?: boolean }) {
-  const e = PHONE.border + PHONE.band;
-  const W = PHONE.w + e * 2;
-  const H = PHONE.h + e * 2;
+const FRAME = { w: 1470, h: 3000, x: 75, y: 66, sw: 1320, sh: 2868, r: 160 } as const;
+function IPhone({ name, alt }: { name: string; alt: string }) {
   const id = `scr-${name}`;
-  // Buttons: [side, top, length] in points from the top of the body.
-  const buttons: [number, number, number][] = [
-    [-1, 168, 34],
-    [-1, 232, 62],
-    [-1, 312, 62],
-    [1, 256, 100],
-    [1, 520, 64],
-  ];
   return (
-    // ramp-exempt: device geometry in the phone's own points (an SVG viewport)
-    <svg className="iphone" viewBox={`-3 0 ${W + 6} ${H}`} role="img" aria-label={alt}>
+    // ramp-exempt: device geometry in the frame's own pixels (an SVG viewport)
+    <svg className="iphone" viewBox={`0 0 ${FRAME.w} ${FRAME.h}`} role="img" aria-label={alt}>
       <defs>
         <clipPath id={id}>
-          <rect x={e} y={e} width={PHONE.w} height={PHONE.h} rx={PHONE.r} />
+          <rect x={FRAME.x} y={FRAME.y} width={FRAME.sw} height={FRAME.sh} rx={FRAME.r} />
         </clipPath>
       </defs>
-      {buttons.map(([side, top, len]) => (
-        <rect key={top} className="iphone-edge" x={side < 0 ? -3 : W - 1} y={top} width={4} height={len} rx={2} />
-      ))}
-      <rect className="iphone-edge" width={W} height={H} rx={PHONE.r + e} />
-      <rect className="iphone-bezel" x={PHONE.band} y={PHONE.band} width={W - PHONE.band * 2} height={H - PHONE.band * 2} rx={PHONE.r + PHONE.border} />
-      <image href={`${ASSETS}/shot-${name}.webp`} x={e} y={e} width={PHONE.w} height={(PHONE.w * h) / w} preserveAspectRatio="xMidYMin slice" clipPath={`url(#${id})`} />
-      {status && (
-        <g className="iphone-ink" transform={`translate(${e} ${e})`}>
-          <text x={52} y={38} fontSize={17} className="iphone-time">
-            9:41
-          </text>
-          <rect x={300} y={27} width={4} height={6} rx={1} />
-          <rect x={306} y={24} width={4} height={9} rx={1} />
-          <rect x={312} y={21} width={4} height={12} rx={1} />
-          <rect x={318} y={18} width={4} height={15} rx={1} />
-          <rect x={337} y={19} width={27} height={13} rx={4} fill="none" className="iphone-ink-line" />
-          <rect x={339} y={21} width={23} height={9} rx={2.5} />
-          <rect x={365} y={23.5} width={2} height={4} rx={1} />
-        </g>
-      )}
-      <rect className="iphone-ink" x={e + (PHONE.w - 126) / 2} y={e + 11} width={126} height={37} rx={18.5} />
-      <rect className="iphone-ink" x={e + (PHONE.w - 140) / 2} y={e + PHONE.h - 13} width={140} height={5} rx={2.5} />
+      <image href={`${ASSETS}/shot-${name}.webp`} x={FRAME.x} y={FRAME.y} width={FRAME.sw} height={FRAME.sh} preserveAspectRatio="xMidYMin slice" clipPath={`url(#${id})`} />
+      <image href={`${ASSETS}/iphone-17-frame.webp`} width={FRAME.w} height={FRAME.h} />
     </svg>
   );
 }
@@ -403,9 +372,9 @@ function ProductScene({ p }: { p: Product }) {
   if (p.slug === "rigg-survey")
     return (
       <div className="phones">
-        <IPhone name="phone-object-details" status w={540} h={1168} alt="Rigg Survey: the details of a PTZ camera on the north wall, with its type, mount, height, notes and photos" />
-        <IPhone name="phone-survey" status w={540} h={1168} alt="Rigg Survey: a conference room sketched as north wall, floor and ceiling areas with AV objects in each" />
-        <IPhone name="phone-add-objects" status w={540} h={1168} alt="Rigg Survey: the objects palette for placing AV devices on a wall, floor or ceiling" />
+        <IPhone name="phone-object" alt="Rigg Survey: the details of one AV object placed in a room sketch" />
+        <IPhone name="phone-sketch" alt="Rigg Survey: a room sketched on the phone with AV objects in it" />
+        <IPhone name="phone-objects" alt="Rigg Survey: the objects palette for placing AV devices in a room" />
       </div>
     );
   if (p.slug === "rigg-proposals")
@@ -565,7 +534,7 @@ function Home(c: SiteConfig) {
               <Screen name="flowmap" w={1440} h={900} eager alt="The RiggStudio flowmap editor: layers on the left, device cards connected by cables in the middle, checks and comments on the right" />
             </Frame>
             <div className="hero-phone">
-              <IPhone name="phone-survey" status w={540} h={1168} alt="Rigg Survey on an iPhone: a conference room sketched as north wall, floor and ceiling areas with AV objects in each" />
+              <IPhone name="phone-sketch" alt="Rigg Survey on an iPhone: a room sketched with AV objects in it" />
             </div>
           </div>
         </div>
