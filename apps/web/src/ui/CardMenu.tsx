@@ -4,7 +4,7 @@ import { api } from "../api";
 import { navigate } from "../router";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { shareProject } from "./ShareDialog";
-import { generateProposal } from "./ProposalDialog";
+import { newProposal } from "../proposal/newProposal";
 import { editProjectPricing } from "./PricingDialog";
 import { toast } from "./Toast";
 
@@ -63,7 +63,7 @@ export function useCardMenu(onChanged: () => void): { open: (e: MouseEvent | { c
     ];
     if (t.kind === "project")
       items.push(
-        { label: "Generate Proposal…", onSelect: () => generateProposal(t.projectId) },
+        { label: "New Proposal", onSelect: () => void newProposal(t.projectId) },
         { label: "Currency and Tax…", onSelect: () => editProjectPricing(t.projectId, t.canEdit !== false, onChanged) },
       );
     if (t.canEdit === false) {

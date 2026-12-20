@@ -141,6 +141,13 @@
       "when": 1797671865649,
       "tag": "0019_invited_skip_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797755179899,
+      "tag": "0022_proposals",
+      "breakpoints": true
     }
   ]
 }

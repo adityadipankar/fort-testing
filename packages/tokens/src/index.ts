@@ -85,6 +85,7 @@ const semanticRefs = {
   "bg-stage-flowmap": ["info.600", "info.600"],
   "bg-stage-billing": ["primary.800", "primary.800"],
   "bg-stage-project": ["warning.600", "warning.600"],
+  "bg-stage-proposal": ["info.900", "info.900"], // proposal file tile: the navy ink of the printed proposal
   // Text
   "text-primary": ["neutral.900", "neutral.50"],
   "text-secondary": ["neutral.600", "neutral.300"],
