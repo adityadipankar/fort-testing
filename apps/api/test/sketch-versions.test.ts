@@ -31,75 +31,64 @@ async function signUp(email: string) {
 const area = (id: string, name: string) => ({ id, name, kind: "wall" });
 
 describe("sketch versions", () => {
-  it("freezes a version on submit; flowmaps record theirs and never change", async () => {
+  it("keeps a version when a flowmap is started; flowmaps record theirs and never change", async () => {
     const t = await signUp("versions@acme.test");
     const p = await json("POST", "/projects", t, { name: "Studio West" });
     let room = await json("POST", `/projects/${p.id}/rooms`, t, { name: "Boardroom" });
     expect(room.sketchRev).toBe(0);
 
-    // A flowmap from a sketch that was never submitted is based on no version.
-    const early = await json("POST", `/rooms/${room.id}/options`, t, { name: "Early" });
-    expect(early.basedOnRev).toBeNull();
-
-    // Draw, submit: v1.
+    // Starting a flowmap keeps the sketch as it is as v1, and the flowmap records it.
     room = await json("PUT", `/rooms/${room.id}/survey`, t, { baseVersion: room.surveyVersion, survey: { areas: [area("a1", "North wall")] } });
-    room = await json("POST", `/rooms/${room.id}/survey/status`, t, { status: "submitted" });
-    expect(room.sketchRev).toBe(1);
     const a = await json("POST", `/rooms/${room.id}/options`, t, { name: "Option A" });
     expect(a.basedOnRev).toBe(1);
     expect(a.design.areas.map((x: { name: string }) => x.name)).toEqual(["North wall"]);
 
-    // Reopen, edit the draft: new flowmaps still start from v1, not the draft.
-    room = await json("POST", `/rooms/${room.id}/survey/status`, t, { status: "surveying" });
+    // Another flowmap from the unchanged sketch makes no new version.
+    const b = await json("POST", `/rooms/${room.id}/options`, t, { name: "Option B" });
+    expect(b.basedOnRev).toBe(1);
+    expect((await json("GET", `/rooms/${room.id}`, t)).sketchRev).toBe(1);
+
+    // Editing the sketch: Option A's site says it changed and shows the sketch as it is now.
     room = await json("PUT", `/rooms/${room.id}/survey`, t, {
-      baseVersion: room.surveyVersion,
+      baseVersion: (await json("GET", `/rooms/${room.id}`, t)).surveyVersion,
       survey: { areas: [area("a1", "North wall"), area("a2", "Ceiling")] },
     });
-    const b = await json("POST", `/rooms/${room.id}/options`, t, { name: "Option B" });
-    expect(b).toMatchObject({ basedOnRev: 1 });
-    expect(b.design.areas).toHaveLength(1);
-
-    // Submit again: v2. Option A is untouched and its site shows both versions.
-    room = await json("POST", `/rooms/${room.id}/survey/status`, t, { status: "submitted" });
-    expect(room.sketchRev).toBe(2);
-    const site = await json("GET", `/options/${a.id}/site`, t);
-    expect(site).toMatchObject({ basedOnRev: 1, latestRev: 2, draft: null, sketchName: room.sketchName });
+    expect(room.sketchRev).toBe(1);
+    let site = await json("GET", `/options/${a.id}/site`, t);
+    expect(site).toMatchObject({ basedOnRev: 1, latestRev: 1, changed: true, draft: null, sketchName: room.sketchName });
     expect(site.base.survey.areas).toHaveLength(1);
-    expect(site.latest.survey.areas).toHaveLength(2);
+    expect(site.current.areas).toHaveLength(2);
     expect((await json("GET", `/options/${a.id}`, t)).design.areas).toHaveLength(1);
 
-    // Editing a submitted sketch puts it back to draft; submitting again makes v3.
-    room = await json("PUT", `/rooms/${room.id}/survey`, t, {
-      baseVersion: room.surveyVersion,
-      survey: { areas: [area("a1", "North wall"), area("a2", "Ceiling"), area("a3", "Floor")] },
-    });
-    expect(room).toMatchObject({ surveyStatus: "surveying", sketchRev: 2 });
-    room = await json("POST", `/rooms/${room.id}/survey/status`, t, { status: "submitted" });
-    expect(room.sketchRev).toBe(3);
-    // Saving it unchanged keeps it submitted.
-    room = await json("PUT", `/rooms/${room.id}/survey`, t, { baseVersion: room.surveyVersion, survey: (await json("GET", `/rooms/${room.id}`, t)).survey });
-    expect(room.surveyStatus).toBe("submitted");
+    // A new flowmap from the edited sketch keeps it as v2.
+    const c = await json("POST", `/rooms/${room.id}/options`, t, { name: "Option C" });
+    expect(c.basedOnRev).toBe(2);
+    expect(c.design.areas).toHaveLength(2);
 
-    // Reopening and resubmitting without a change makes no new version.
-    await json("POST", `/rooms/${room.id}/survey/status`, t, { status: "surveying" });
-    room = await json("POST", `/rooms/${room.id}/survey/status`, t, { status: "submitted" });
-    expect(room.sketchRev).toBe(3);
-
-    // Marking it reviewed moves the flowmap to v3 without touching its design.
-    const reviewed = await json("POST", `/options/${a.id}/reviewed`, t, { rev: 3 });
-    expect(reviewed).toMatchObject({ basedOnRev: 3 });
+    // Marking A reviewed moves it to the sketch as it is now (v2) without touching its design.
+    const reviewed = await json("POST", `/options/${a.id}/reviewed`, t, {});
+    expect(reviewed).toMatchObject({ basedOnRev: 2 });
     expect(reviewed.design.areas).toHaveLength(1);
+    site = await json("GET", `/options/${a.id}/site`, t);
+    expect(site).toMatchObject({ basedOnRev: 2, changed: false, current: null });
+    // A named version still works; an unknown one is refused.
+    expect((await json("POST", `/options/${a.id}/reviewed`, t, { rev: 1 })).basedOnRev).toBe(1);
     expect((await req("POST", `/options/${a.id}/reviewed`, t, { rev: 9 })).status).toBe(404);
 
-    // The early flowmap shows the draft-era sketch as missing and the latest version.
-    expect(await json("GET", `/options/${early.id}/site`, t)).toMatchObject({ basedOnRev: null, latestRev: 3, base: null });
+    // Older Rigg Survey builds still submit: that keeps the sketch as a version too.
+    room = await json("PUT", `/rooms/${room.id}/survey`, t, {
+      baseVersion: (await json("GET", `/rooms/${room.id}`, t)).surveyVersion,
+      survey: { areas: [area("a1", "North wall"), area("a2", "Ceiling"), area("a3", "Floor")] },
+    });
+    room = await json("POST", `/rooms/${room.id}/survey/status`, t, { status: "submitted" });
+    expect(room.sketchRev).toBe(3);
 
     // Copies keep the versions.
     const copy = await json("POST", `/rooms/${room.id}/duplicate`, t);
     expect(copy.sketchRev).toBe(3);
     const tree = await json("GET", `/projects/${p.id}`, t);
-    const copied = tree.rooms.find((r: { id: string }) => r.id === copy.id).options.find((o: { name: string }) => o.name === "Option A");
-    expect((await json("GET", `/options/${copied.id}/site`, t)).base.rev).toBe(3);
+    const copied = tree.rooms.find((r: { id: string }) => r.id === copy.id).options.find((o: { name: string }) => o.name === "Option C");
+    expect((await json("GET", `/options/${copied.id}/site`, t)).base.rev).toBe(2);
   });
 
   it("keeps other teams out of a flowmap's site", async () => {

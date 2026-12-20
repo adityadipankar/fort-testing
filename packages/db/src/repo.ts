@@ -256,8 +256,8 @@ export function sameJson(a: unknown, b: unknown): boolean {
 
 /**
  * Save the room's survey (whole document, optimistic lock on `surveyVersion`).
- * Changing a submitted sketch puts it back to draft: the submitted versions
- * stay as they were, and submitting again makes the next version.
+ * Versions already kept stay as they were. (For older Rigg Survey builds that
+ * still submit, changing a "submitted" sketch puts its status back.)
  */
 export async function saveSurvey(db: Db, id: string, baseVersion: number, survey: RoomDesign): Promise<RoomRow> {
   const current = await getRoom(db, id);
@@ -275,29 +275,37 @@ export async function saveSurvey(db: Db, id: string, baseVersion: number, survey
 }
 
 /**
- * Submit or reopen a room's sketch. Submitting freezes the sketch as the next
- * version (v1, v2…) unless it is unchanged since the last one; reopening lets
- * the surveyor edit a draft while the submitted versions stay as they were.
+ * Keep the sketch as it is now as the next version (v1, v2…), unless it is
+ * unchanged since the last one. There is no submitting: versions are made
+ * when a flowmap is started from the sketch (or reviewed against it), so a
+ * flowmap always points at the exact sketch it was drawn from.
  */
-export async function setSurveyStatus(db: Db, id: string, to: SurveyStatus, by = ""): Promise<RoomRow> {
+export async function snapshotSketch(db: Db, id: string, by = ""): Promise<{ room: RoomRow; rev: number; created: boolean }> {
+  const current = await getRoom(db, id);
+  const last = current.sketchRev ? await getSketchRevision(db, id, current.sketchRev) : null;
+  if (last && sameJson(last.survey, current.survey)) return { room: current, rev: last.rev, created: false };
+  const rev = current.sketchRev + 1;
+  await db.insert(sketchRevisions).values({ roomId: id, rev, survey: current.survey, submittedBy: by || current.surveyedBy });
+  const [row] = await db.update(rooms).set({ sketchRev: rev }).where(eq(rooms.id, id)).returning();
+  return { room: row!, rev, created: true };
+}
+
+/**
+ * Older Rigg Survey builds still "submit" a sketch. Submitting is gone: the
+ * status is kept for them, and a submit keeps the sketch as a version.
+ */
+export async function setSurveyStatus(db: Db, id: string, to: SurveyStatus, by = ""): Promise<RoomRow & { versionCreated?: boolean }> {
   const current = await getRoom(db, id);
   if (current.surveyStatus === to) return current;
   if (!canTransition(SURVEY_TRANSITIONS, current.surveyStatus, to))
     throw new InvalidTransitionError(`Cannot move survey from ${current.surveyStatus} to ${to}`);
-  let sketchRev = current.sketchRev;
-  if (to === "submitted") {
-    const last = sketchRev ? await getSketchRevision(db, id, sketchRev) : null;
-    if (!last || !sameJson(last.survey, current.survey)) {
-      sketchRev += 1;
-      await db.insert(sketchRevisions).values({ roomId: id, rev: sketchRev, survey: current.survey, submittedBy: by || current.surveyedBy });
-    }
-  }
+  const snap = to === "submitted" ? await snapshotSketch(db, id, by) : null;
   const [row] = await db
     .update(rooms)
-    .set({ surveyStatus: to, surveySubmittedAt: to === "submitted" ? new Date() : null, sketchRev, updatedAt: new Date() })
+    .set({ surveyStatus: to, surveySubmittedAt: to === "submitted" ? new Date() : null, updatedAt: new Date() })
     .where(eq(rooms.id, id))
     .returning();
-  return row!;
+  return { ...row!, versionCreated: !!snap?.created };
 }
 
 export type SketchRevisionRow = typeof sketchRevisions.$inferSelect;
@@ -314,30 +322,39 @@ export async function getSketchRevision(db: Db, roomId: string, rev: number): Pr
 // ---------------------------------------------------------------- options
 
 /**
- * Create an option. Its design starts as a copy of the room's latest submitted
- * sketch (or of the draft, if it was never submitted) unless one is given, and
- * it records that sketch version.
+ * Create an option from the room's sketch as it is now. That sketch is kept
+ * as a version first (unless it is unchanged since the last one), so the
+ * flowmap records exactly which sketch version it was made from.
  */
 export async function createOption(
   db: Db,
   input: { id: string; roomId: string; name: string; design?: RoomDesign; status?: OptionStatus },
-): Promise<RoomOptionRow> {
-  const room = await getRoom(db, input.roomId);
-  const base = room.sketchRev ? await getSketchRevision(db, room.id, room.sketchRev) : null;
-  const design = RoomDesign.parse(input.design ?? deriveOptionDesign(base?.survey ?? room.survey));
+  by = "",
+): Promise<RoomOptionRow & { versionCreated: boolean }> {
+  const snap = await snapshotSketch(db, input.roomId, by);
+  const design = RoomDesign.parse(input.design ?? deriveOptionDesign(snap.room.survey));
   const [row] = await db
     .insert(roomOptions)
-    .values({ ...input, design, basedOnRev: base ? base.rev : null })
+    .values({ ...input, design, basedOnRev: snap.rev })
     .returning();
-  return row!;
+  return { ...row!, versionCreated: snap.created };
 }
 
-/** The engineer has reviewed a newer sketch version: the flowmap now counts as based on it. Its design is unchanged. */
-export async function markOptionReviewed(db: Db, id: string, rev: number): Promise<RoomOptionRow> {
+/**
+ * The engineer has reviewed the sketch: the flowmap now counts as based on
+ * that version (by default the sketch as it is now, kept as a version). Its
+ * design is unchanged.
+ */
+export async function markOptionReviewed(db: Db, id: string, rev?: number, by = ""): Promise<RoomOptionRow & { versionCreated: boolean }> {
   const option = await getOption(db, id);
-  if (!(await getSketchRevision(db, option.roomId, rev))) throw new NotFoundError(`Sketch v${rev} not found`);
+  let created = false;
+  if (rev === undefined) {
+    const snap = await snapshotSketch(db, option.roomId, by);
+    rev = snap.rev;
+    created = snap.created;
+  } else if (!(await getSketchRevision(db, option.roomId, rev))) throw new NotFoundError(`Sketch v${rev} not found`);
   const [row] = await db.update(roomOptions).set({ basedOnRev: rev }).where(eq(roomOptions.id, id)).returning();
-  return row!;
+  return { ...row!, versionCreated: created };
 }
 
 export async function getOption(db: Db, id: string): Promise<RoomOptionRow> {

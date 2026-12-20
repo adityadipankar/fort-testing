@@ -151,7 +151,7 @@ describe("webhooks", () => {
     expect(webhookUrlProblem("https://hooks.example.com/rigg", false)).toBeNull();
   });
 
-  it("sends signed events for submitted, approved and changed, folds saves, and retries failures", async () => {
+  it("sends signed events for new sketch versions, approved and changed, folds saves, and retries failures", async () => {
     const s = await studio("hooks");
     expect((await req("POST", "/team/webhooks", s.member, { url: "https://x.test/h", events: ["*"] })).status).toBe(403);
     expect((await req("POST", "/team/webhooks", s.owner, { url: "ftp://x.test/h", events: ["*"] })).status).toBe(400);
@@ -159,6 +159,7 @@ describe("webhooks", () => {
     const { webhook, secret } = await json("POST", "/team/webhooks", s.owner, {
       url: "https://receiver.test/rigg",
       description: "ERP",
+      // sketch.submitted is the deprecated name for sketch.version_created; it still arrives.
       events: ["sketch.submitted", "flowmap.submitted", "flowmap.approved", "flowmap.changed"],
     });
     expect(secret).toMatch(/^whsec_/);
@@ -166,15 +167,17 @@ describe("webhooks", () => {
     expect(JSON.stringify(await json("GET", "/team/webhooks", s.owner))).not.toContain(secret);
     expect((await json("GET", "/team/audit", s.owner)).events.some((e: { action: string }) => e.action === "team.webhook_created")).toBe(true);
 
-    // Submitting the sketch goes out straight away.
+    // A new sketch version (here: a flowmap started from the edited sketch) goes out straight away.
     received.length = 0;
-    await json("POST", `/rooms/${s.roomId}/survey/status`, s.owner, { status: "submitted" });
+    const before = await json("GET", `/rooms/${s.roomId}`, s.owner);
+    await json("PUT", `/rooms/${s.roomId}/survey`, s.owner, { baseVersion: before.surveyVersion, survey: { areas: [{ id: "a1", name: "North wall", kind: "wall" }] } });
+    await json("POST", `/rooms/${s.roomId}/options`, s.owner, { name: "Option B" });
     await sender.kick();
     expect(received).toHaveLength(1);
     const sent = received[0]!;
     expect(sent.headers["Rigg-Event"]).toBe("sketch.submitted");
     const body = JSON.parse(sent.body);
-    expect(body).toMatchObject({ type: "sketch.submitted", data: { project: { id: s.projectId, name: "Hotel" }, room: { id: s.roomId, status: "submitted", sketchRev: 1 }, actor: { email: "hooks-owner@studio.test" } } });
+    expect(body).toMatchObject({ type: "sketch.submitted", data: { project: { id: s.projectId, name: "Hotel" }, room: { id: s.roomId, sketchRev: 2 }, version: 2, actor: { email: "hooks-owner@studio.test" } } });
     // The signature checks out with the secret.
     const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sent.headers["Rigg-Signature"]!)!;
     expect(v1).toBe(createHmac("sha256", secret).update(`${t}.${sent.body}`).digest("hex"));
@@ -224,9 +227,11 @@ describe("webhooks", () => {
     received.length = 0;
     const ping = await json("POST", `/team/webhooks/${webhook.id}/test`, s.owner);
     expect(ping).toMatchObject({ event: "ping", state: "succeeded" });
-    await json("POST", `/rooms/${s.roomId}/survey/status`, s.owner, { status: "surveying" }); // reopened: no event
+    await json("POST", `/rooms/${s.roomId}/survey/status`, s.owner, { status: "submitted" }); // an old app's submit of an unchanged sketch: no new version, no event
     await json("PATCH", `/team/webhooks/${webhook.id}`, s.owner, { active: false });
-    await json("POST", `/rooms/${s.roomId}/survey/status`, s.owner, { status: "submitted" });
+    const now = await json("GET", `/rooms/${s.roomId}`, s.owner);
+    await json("PUT", `/rooms/${s.roomId}/survey`, s.owner, { baseVersion: now.surveyVersion, survey: { areas: [{ id: "a2", name: "Floor", kind: "floor" }] } });
+    await json("POST", `/rooms/${s.roomId}/options`, s.owner, { name: "Option C" });
     await flush();
     expect(received.map((r) => JSON.parse(r.body).type)).toEqual(["ping"]);
     const actions = (await json("GET", "/team/audit", s.owner)).events.map((e: { action: string }) => e.action);
