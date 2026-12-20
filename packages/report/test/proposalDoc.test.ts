@@ -86,6 +86,16 @@ describe("renderProposal", () => {
     expect(renderProposal(input({ blocks })).html).not.toContain("Made with RiggStudio");
   });
 
+  it("draws the contents page with no picture and the list across half the page", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const contents = renderProposal(input({ orientation })).pages.find((p) => p.kind === "contents")!.html;
+      expect(contents).not.toContain("<svg");
+      expect(contents).not.toContain("<img");
+      expect(contents).toContain('<h2 class="big">Contents</h2>');
+      expect(contents).toMatch(/left:50%;right:7mm;top:[^"]*"><div class="toc">/);
+    }
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));

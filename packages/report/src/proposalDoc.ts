@@ -637,7 +637,6 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const entries = pages.flatMap((p, i) => (p.toc ? [{ ...p.toc, page: i + 1 }] : []));
   const firstContents = pages.findIndex((p) => p.kind === "contents");
   if (firstContents >= 0) {
-    const tocArt = firstSketch ? sketchSvg(firstSketch, { width: 520, height: portrait ? 420 : 560, tone: "print" }) : "";
     let c = 0;
     pages.forEach((p) => {
       if (p.kind !== "contents") return;
@@ -646,12 +645,12 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       c++;
       const list = `<div class="toc">${part.map((e) => `<div${e.sub ? ' class="sub"' : ""}><span>${esc(e.title)}</span><span>${pad2(e.page)}</span></div>`).join("")}</div>`;
       p.toc = undefined;
+      // The contents page carries no picture: the title, and the list on the right half of the page.
       p.html = portrait
         ? `${firstPart ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">Contents</h2></div>` : ""}
-           <div class="abs" style="left:${firstPart ? "50%" : "7mm"};right:7mm;top:${firstPart ? mm(30 + 14 * k) : "16mm"}">${list}</div>
-           ${firstPart && tocArt && part.length * 9 < H * 0.45 ? `<div class="fig panel" style="left:0;right:0;bottom:0;height:${mm(H * 0.4)}">${tocArt}</div>` : ""}`
-        : `${firstPart && tocArt ? `<div class="fig panel" style="left:0;top:0;bottom:0;width:50%">${tocArt}</div>` : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${firstPart ? `<h2 class="big">Contents</h2>` : ""}</div>`}
-           <div class="abs" style="left:${firstPart && tocArt ? "75%" : "50%"};right:7mm;top:13mm">${list}</div>`;
+           <div class="abs" style="left:${firstPart ? "50%" : "7mm"};right:7mm;top:${firstPart ? mm(30 + 14 * k) : "16mm"}">${list}</div>`
+        : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${firstPart ? `<h2 class="big">Contents</h2>` : ""}</div>
+           <div class="abs" style="left:50%;right:7mm;top:13mm">${list}</div>`;
     });
   }
 
