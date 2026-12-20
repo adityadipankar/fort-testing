@@ -52,7 +52,6 @@ type Placing =
   | { kind: "fixture"; fixture: "door" | "window"; label: string }
   | { kind: "annotation"; annotation: "text" | "info"; label: string };
 
-const STATUS_LABEL = { surveying: "Surveying", submitted: "Submitted" } as const;
 
 const DRAW: { kind: ShapeKind; icon: IconName; label: string }[] = [
   { kind: "rectangle", icon: "rect", label: "Rectangle" },
@@ -303,7 +302,6 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   if (!design || !ed.room) return <div className="empty page">Loading survey…</div>;
 
   const room = ed.room;
-  const submitted = room.surveyStatus === "submitted";
   const empty = !sketchHasContent(design) && tool !== "draw";
   const hint =
     tool === "scale"
@@ -328,7 +326,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
         description: room.description,
         surveyedBy: room.surveyedBy,
         assignedTo: room.assignedTo,
-        date: room.surveySubmittedAt ?? new Date().toISOString(),
+        date: new Date().toISOString(),
       },
       survey: design,
       lookup: productLookup(products),
@@ -342,7 +340,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
 
   return (
     <div className="shell">
-      <SurveyTopBar editor={ed} submitted={submitted} onPdf={() => void openPdf()} />
+      <SurveyTopBar editor={ed} onPdf={() => void openPdf()} />
       <div className="workspace no-left">
         <div className="stage">
           <SurveyCanvas
@@ -478,7 +476,7 @@ function exists(d: RoomDesign, s: NonNullable<SurveySelection>): boolean {
   return d.sketch.annotations.some((x) => x.id === s.id);
 }
 
-function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; submitted: boolean; onPdf: () => void }) {
+function SurveyTopBar({ editor: ed, onPdf }: { editor: SurveyEditor; onPdf: () => void }) {
   const room = ed.room!;
   const sketch = (format: DrawingFormat) => () =>
     exportSketch(format, ed.design!, {
@@ -486,7 +484,7 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
       project: ed.tree?.name,
       room: { name: room.name, code: room.code },
       name: room.sketchName || "Sketch",
-      revision: room.sketchRev ? `v${room.sketchRev} · ${STATUS_LABEL[room.surveyStatus]}` : STATUS_LABEL[room.surveyStatus],
+      revision: room.sketchRev ? `v${room.sketchRev}` : "Draft",
       sheet: "SV-01",
     });
   return (
@@ -519,16 +517,6 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
           { label: "Sketch as DXF (CAD, mm)", run: sketch("dxf") },
         ]}
       />
-      {!submitted && !ed.viewOnly && (
-        <button
-          className="btn primary"
-          onClick={() => {
-            if (window.confirm("Submit survey? Engineering will review it and start the signal flow map. You can still make changes afterwards.")) void ed.setStatus("submitted");
-          }}
-        >
-          <Icon name="send" /> Submit survey
-        </button>
-      )}
     </header>
   );
 }
@@ -538,9 +526,9 @@ function Overview({ editor: ed, design }: { editor: SurveyEditor; design: RoomDe
   return (
     <div className="section">
       <h3>Survey</h3>
-      <div className="kv">
-        <span>Status</span>
-        <span>{STATUS_LABEL[room.surveyStatus]}</span>
+      <div className="kv" title="A version is kept each time a flowmap is started from this sketch.">
+        <span>Latest version</span>
+        <span>{room.sketchRev ? `v${room.sketchRev}` : "None yet"}</span>
       </div>
       <div className="kv">
         <span>Surveyed by</span>
