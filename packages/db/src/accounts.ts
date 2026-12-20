@@ -178,6 +178,7 @@ export async function logIn(db: Db, emailRaw: string, password: string, userAgen
   if (!user.passwordHash) {
     // Google-only account: say so rather than "wrong password".
     if (user.googleId) throw new AuthError("This account signs in with Google. Use Continue with Google.");
+    if (user.appleId) throw new AuthError("This account signs in with Apple. Use Sign in with Apple.");
     throw new AuthError("Wrong email or password.");
   }
   if (!(await verifyPassword(password, user.passwordHash))) throw new AuthError("Wrong email or password.");
@@ -219,18 +220,43 @@ export interface GoogleAccount {
  * An invite code also adds an existing account to that team.
  */
 export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?: string): Promise<GoogleAccount> {
-  const email = normalizeEmail(profile.email);
+  return providerAccount(db, "google", profile, inviteCode);
+}
+
+export interface AppleProfile {
+  sub: string;
+  /** Verified by Apple. Only some sign-ins carry it; may be a private relay address. */
+  email?: string;
+  /** Apple sends the name to the app only on the first sign-in. */
+  name: string;
+}
+
+/**
+ * Find or create the account for a Sign in with Apple, by the same rules as
+ * Google. Apple may hide the email behind a private relay address (it then
+ * matches no existing account, so a new one is made) and gives it only on
+ * some sign-ins; a known Apple id needs no email.
+ */
+export async function appleAccount(db: Db, profile: AppleProfile, inviteCode?: string): Promise<GoogleAccount> {
+  return providerAccount(db, "apple", profile, inviteCode);
+}
+
+async function providerAccount(db: Db, provider: "google" | "apple", profile: { sub: string; email?: string; name: string }, inviteCode?: string): Promise<GoogleAccount> {
+  const idColumn = provider === "google" ? users.googleId : users.appleId;
+  const idField = provider === "google" ? { googleId: profile.sub } : { appleId: profile.sub };
   const invite = inviteCode ? await findInvite(db, inviteCode) : null;
   if (inviteCode && !invite) throw new AuthError("This invite link is invalid or has expired.");
 
-  let [user] = await db.select().from(users).where(eq(users.googleId, profile.sub));
+  let [user] = await db.select().from(users).where(eq(idColumn, profile.sub));
   let linked = false;
+  const email = profile.email ? normalizeEmail(profile.email) : "";
+  if (!user && !email) throw new AuthError("Apple didn't share an email address. Sign in again and choose to share or hide your email.");
   if (!user) {
     const [byEmail] = await db.select().from(users).where(eq(users.email, email));
     if (byEmail) {
       [user] = await db
         .update(users)
-        .set({ googleId: profile.sub, passwordHash: "", name: byEmail.name || profile.name, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(), updatedAt: new Date() })
+        .set({ ...idField, passwordHash: "", name: byEmail.name || profile.name, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(), updatedAt: new Date() })
         .where(eq(users.id, byEmail.id))
         .returning();
       await db.delete(sessions).where(eq(sessions.userId, byEmail.id));
@@ -243,7 +269,7 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
   if (!user) {
     [user] = await db
       .insert(users)
-      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub, emailVerifiedAt: new Date(), onboardedAt: invite || (await invitedByEmail(db, email)) ? new Date() : null })
+      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", ...idField, emailVerifiedAt: new Date(), onboardedAt: invite || (await invitedByEmail(db, email)) ? new Date() : null })
       .returning();
     if (!invite) {
       const teamId = id("team");

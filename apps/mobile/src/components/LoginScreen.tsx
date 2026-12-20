@@ -4,6 +4,8 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { checkPassword, PASSWORD_MAX, PASSWORD_MIN, type PasswordCheck } from "@signal/core";
 import { pendingWebGoogleResult, startGoogleSignIn, type GoogleResult } from "../lib/googleSignIn";
+import * as AppleAuthentication from "expo-apple-authentication";
+import { appleSignInAvailable, startAppleSignIn } from "../lib/appleSignIn";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import { colors, line, opacity, radius, size, space, themed, tracking, type, weight } from "../theme";
 import { BrandMark } from "./Brand";
@@ -27,7 +29,7 @@ const COPY: Record<Mode, { title: string; sub: string; cta: string }> = {
 
 /** Log in, create a team, or join one with an invite code. */
 export function LoginScreen() {
-  useTheme(); // re-render with the new colours when the scheme changes
+  const { scheme } = useTheme(); // re-render with the new colours when the scheme changes
   const insets = useSafeAreaInsets();
   const store = useStoreApi();
   const apiUrl = useStore((s) => s.settings.apiUrl);
@@ -45,6 +47,7 @@ export function LoginScreen() {
   const [pendingGoogle] = useState<GoogleResult>(() => pendingWebGoogleResult());
   const [error, setError] = useState(pendingGoogle && "error" in pendingGoogle ? pendingGoogle.error : "");
   const [google, setGoogle] = useState(false);
+  const [apple, setApple] = useState(false);
   const [canReset, setCanReset] = useState(false);
   const [notice, setNotice] = useState("");
 
@@ -56,6 +59,8 @@ export function LoginScreen() {
       .then((p) => {
         if (!live) return;
         setGoogle(p.google);
+        if (p.apple) void appleSignInAvailable().then((ok) => live && setApple(ok));
+        else setApple(false);
         setCanReset(!!p.passwordReset);
       });
     return () => {
@@ -76,6 +81,21 @@ export function LoginScreen() {
       const res = await startGoogleSignIn(store.api(), mode === "join" && invite.trim() ? inviteCode(invite) : undefined);
       if (res && "error" in res) setError(res.error);
       else if (res) await store.logInWithGoogle(res.code, res.verifier);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const continueWithApple = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      if (server.trim() && server.trim() !== apiUrl) await store.updateSettings({ apiUrl: server.trim() });
+      const res = await startAppleSignIn();
+      if (res && "error" in res) setError(res.error);
+      else if (res) await store.logInWithApple({ ...res, ...(mode === "join" && invite.trim() ? { inviteCode: inviteCode(invite) } : {}) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -140,23 +160,35 @@ export function LoginScreen() {
           {copy.sub ? <Text style={st.sub}>{copy.sub}</Text> : null}
           <View style={{ height: space[6] }} />
 
+          {apple ? (
+            // Apple's own button, as its guidelines ask: black on light, white on dark.
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={mode === "login" ? AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN : AppleAuthentication.AppleAuthenticationButtonType.SIGN_UP}
+              buttonStyle={scheme === "dark" ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+              cornerRadius={radius.lg}
+              style={[st.apple, busy && { opacity: opacity.disabled }]}
+              onPress={() => (busy ? undefined : void continueWithApple())}
+            />
+          ) : null}
           {google ? (
             <>
               <Pressable
                 onPress={() => void continueWithGoogle()}
                 disabled={busy}
                 accessibilityRole="button"
-                style={({ pressed }) => [st.google, pressed && { backgroundColor: colors.fieldFill }]}
+                style={({ pressed }) => [st.google, apple && st.afterApple, pressed && { backgroundColor: colors.fieldFill }]}
               >
                 <GoogleG />
                 <Text style={st.googleText}>Continue with Google</Text>
               </Pressable>
-              <View style={st.orRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                <View style={st.orLine} />
-                <Text style={st.orText}>or</Text>
-                <View style={st.orLine} />
-              </View>
             </>
+          ) : null}
+          {google || apple ? (
+            <View style={st.orRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <View style={st.orLine} />
+              <Text style={st.orText}>or</Text>
+              <View style={st.orLine} />
+            </View>
           ) : null}
           {mode !== "login" && <Field label="Full name" value={name} onChangeText={setName} autoCapitalize="words" textContentType="name" autoComplete="name" placeholder="Enter your name" />}
           {mode === "join" && (
@@ -334,6 +366,8 @@ const st = themed(() => StyleSheet.create({
   switchText: { color: colors.text, fontSize: type.subhead, fontWeight: weight.medium },
   link: { color: colors.text, fontSize: type.subhead, textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: colors.textFaint },
   google: { marginTop: space[8], height: size["m-cta"], borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
+  apple: { marginTop: space[8], height: size["m-cta"], width: "100%" },
+  afterApple: { marginTop: space[4] },
   googleText: { color: colors.text, fontSize: type.body, fontWeight: weight.medium },
   orRow: { flexDirection: "row", alignItems: "center", gap: space[4], marginTop: space[6], marginBottom: space[2] },
   orLine: { flex: 1, height: 1, backgroundColor: colors.border },

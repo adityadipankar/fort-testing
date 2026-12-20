@@ -141,6 +141,13 @@
       "when": 1797671865649,
       "tag": "0019_invited_skip_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797753050415,
+      "tag": "0020_apple_sign_in",
+      "breakpoints": true
     }
   ]
 }
