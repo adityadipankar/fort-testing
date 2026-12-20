@@ -311,7 +311,7 @@ function AreaOrObject(p: SurveyPanelProps & { shape: Shape; area: Area | undefin
   const { shape, area, design, apply } = p;
   const inside = area ? design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id).length : 0;
   return (
-    <div className="seg" role="radiogroup" aria-label="Area or object">
+    <div className="seg area-role" role="radiogroup" aria-label="Area or object">
       <button role="radio" aria-checked={!!area} className={area ? "on" : ""} onClick={() => !area && p.makeArea(shape.id)} title="An area: it has a name, holds devices and becomes an area on the flowmap">
         Area
       </button>
