@@ -479,7 +479,6 @@ a.store:hover { opacity: var(--opacity-soft); }
 .tour-tab.is-on .tour-timer { background: var(--line-very-subtle); }
 .tour-timer i { position: absolute; inset: 0; background: var(--logo-tile); transform: scale(1, 0); transform-origin: top; }
 .tour-tab.is-on .tour-timer i { animation: tour-fill-y var(--motion-linger) linear forwards; }
-.tour.is-paused .tour-timer i { animation-play-state: paused; }
 @keyframes tour-fill-y { from { transform: scale(1, 0); } to { transform: scale(1, 1); } }
 @keyframes tour-fill-x { from { transform: scale(0, 1); } to { transform: scale(1, 1); } }
 @keyframes tour-in { from { opacity: 0; } }

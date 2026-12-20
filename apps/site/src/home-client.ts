@@ -151,11 +151,14 @@ function snapHero() {
 snapHero();
 
 /**
- * The product tour: clicking a tab shows its step; the picked tab's timer line
- * fills, and when it is full the tour moves to the next step, round and round.
- * Hovering or focusing the tour holds the timer. With reduced motion the timer
- * doesn't run (no animation), so the tour only changes on a click.
+ * The product tour: clicking a tab shows its step, and every STEP_MS the tour
+ * moves on to the next step by itself, round and round, whether or not anyone
+ * clicks. A script timer sets the pace (not the CSS fill), so hovering, focus
+ * or reduced motion can't hold it up; the timer line beside the picked tab
+ * only shows the same countdown. A click starts a fresh 4 seconds on the
+ * picked step. While the browser tab is in the background the tour waits.
  */
+const STEP_MS = m.linger;
 const tour = document.querySelector<HTMLElement>("[data-tour]");
 if (tour) {
   const tabs = Array.from(tour.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -163,6 +166,11 @@ if (tour) {
   const row = tour.querySelector<HTMLElement>(".tour-tabs");
   const phone = matchMedia("(max-width: 720px)");
   let on = 0;
+  let timer = 0;
+  const schedule = () => {
+    clearTimeout(timer);
+    if (!document.hidden) timer = window.setTimeout(() => show(on + 1), STEP_MS);
+  };
   const show = (i: number, focus = false) => {
     on = (i + tabs.length) % tabs.length;
     tabs.forEach((t, n) => {
@@ -174,16 +182,19 @@ if (tour) {
       if (p) p.hidden = !picked;
     });
     const t = tabs[on]!;
+    // Restart the timer line's fill, so it starts with the step.
+    const fill = t.querySelector<HTMLElement>(".tour-timer i");
+    if (fill) {
+      fill.style.animation = "none";
+      void fill.offsetWidth;
+      fill.style.animation = "";
+    }
     if (focus) t.focus();
     // On phones the tabs scroll sideways: bring the picked one into view without moving the page.
     if (row && phone.matches) row.scrollTo({ left: t.offsetLeft - row.offsetLeft, behavior: "smooth" });
+    schedule();
   };
-  tabs.forEach((t, n) => {
-    t.addEventListener("click", () => show(n));
-    t.querySelector(".tour-timer i")?.addEventListener("animationend", () => {
-      if (n === on) show(on + 1);
-    });
-  });
+  tabs.forEach((t, n) => t.addEventListener("click", () => show(n)));
   tour.addEventListener("keydown", (e) => {
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (step && tabs.includes(document.activeElement as HTMLButtonElement)) {
@@ -191,12 +202,9 @@ if (tour) {
       show(on + step, true);
     }
   });
-  const hold = (v: boolean) => tour.classList.toggle("is-paused", v);
-  tour.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && hold(true));
-  tour.addEventListener("pointerleave", () => hold(false));
-  tour.addEventListener("focusin", () => hold(true));
-  tour.addEventListener("focusout", (e) => !tour.contains(e.relatedTarget as Node) && hold(false));
+  document.addEventListener("visibilitychange", () => (document.hidden ? clearTimeout(timer) : show(on)));
   const orient = () => row?.setAttribute("aria-orientation", phone.matches ? "horizontal" : "vertical");
   orient();
   phone.addEventListener("change", orient);
+  schedule();
 }
