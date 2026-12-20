@@ -266,13 +266,14 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .canvas.dragging, .canvas.dragging * { cursor: move !important; user-select: none; }
 .canvas-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; -webkit-user-select: none; }
 /* Area: Figma "Area" (7859:714) with its "Area Label" chip (8106:5158, Signal Flow) straddling the top edge. */
-.area { position: absolute; border: 0; border-radius: var(--radius-lg); transition: border-color var(--motion-fast); }
+.area { position: absolute; border: 0; border-radius: var(--radius-none); transition: border-color var(--motion-fast); }
 /* A faint fill (10% of the outline colour) so areas read as spaces; works in light and dark. */
 /* The dashed outline is an SVG drawn at 1 screen px whatever the zoom (see AreaOutline). */
 .area-outline { position: absolute; inset: 0; overflow: visible; pointer-events: none; color: var(--border-strong); transition: color var(--motion-fast); }
 .area-outline rect { fill: none; stroke: currentColor; }
+.area-outline rect.area-hatch-fill { stroke: none; }
 .area::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--border-strong); opacity: var(--opacity-faint); pointer-events: none; }
-.area-label { position: absolute; bottom: 100%; left: 0; transform-origin: 0 100%; display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-row-sm); padding: 0 var(--inset-sm) 0 0; border-radius: var(--radius-none); background: none; font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-semibold); text-transform: uppercase; color: var(--bg-inverse); white-space: nowrap; cursor: var(--cursor-arrow); }
+.area-label { position: absolute; bottom: 100%; left: 0; transform-origin: 0 100%; display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-row-sm); padding: 0 var(--inset-sm) 0 0; border-radius: var(--radius-none); background: none; font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-semibold); text-transform: uppercase; color: var(--bg-inverse); white-space: nowrap; cursor: var(--cursor-arrow); }
 .area-label svg { flex: none; color: inherit; }
 .area-label .map-name { overflow: hidden; text-overflow: ellipsis; }
 .area-label:hover { background: none; }
@@ -1110,8 +1111,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-shape { fill: none; stroke: var(--text-primary); stroke-width: 1; }
 /* An area: the flowmap area's dashed outline and faint fill (10% of the outline colour), with a subtle, thicker hatch over it; light and dark. */
 .sk-shape.closed { fill: url(#sk-hatch); stroke: var(--border-strong); }
+/* Areas, shared by the sketch and the flowmap (sizes in ui/areaStyle.ts). */
+.sk-hatch, .area-hatch { stroke: var(--border-strong); stroke-opacity: var(--opacity-faint); }
 .sk-hatch-fill { fill: var(--border-strong); fill-opacity: var(--opacity-faint); }
-.sk-hatch { stroke: var(--border-strong); stroke-opacity: var(--opacity-faint); stroke-width: var(--space-1); }
 .sk-shape.sel { stroke-width: 2; }
 /* Area names: just the icon and text, in the inverse colour (light on dark, dark on light), blue when selected or hovered. */
 .sk-tag-hit { fill: transparent; cursor: pointer; }
@@ -1119,7 +1121,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-tag-icon { color: var(--bg-inverse); }
 .sk-area-tag.sel .sk-tag-icon, .sk-area-tag.hov .sk-tag-icon { color: var(--border-focus); }
 .sk-area-tag.sel .sk-tag-text, .sk-area-tag.hov .sk-tag-text { fill: var(--border-focus); }
-.sk-tag-text { fill: var(--bg-inverse); font-size: var(--text-caption-size); font-weight: var(--weight-semibold); }
+.sk-tag-text { fill: var(--bg-inverse); font-size: var(--text-caption-size); letter-spacing: var(--tracking-wide); font-weight: var(--weight-semibold); }
 .sk-fixture .door { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 2; }
 .sk-fixture .door-swing { fill: none; stroke: var(--text-primary); stroke-width: 1; }
 .sk-fixture .jamb { fill: none; stroke: var(--text-primary); stroke-width: 2; }

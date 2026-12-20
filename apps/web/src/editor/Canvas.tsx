@@ -37,10 +37,10 @@ import {
   type Connection,
   type RouteBox,
 } from "@signal/core";
-import { AREA_DASH } from "../ui/areaStyle";
+import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
 import { gap, inset, palette, radius, size as sizes, space, textStyle } from "@signal/tokens";
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { EditableName } from "../ui/EditableName";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
@@ -1221,7 +1221,7 @@ export function Canvas(p: Props) {
             >
               <AreaOutline w={w} h={h} zoom={view.z} />
               <span className="area-label" onMouseEnter={(e) => peekArea(a.id, a.label, e.currentTarget)} onMouseLeave={() => peekArea(null)} onMouseDown={() => peekArea(null)} data-route-box={`label:${a.id}`} data-route-fixed="1" style={labelStyle(w)} title={readOnly || p.areaSketch?.(a.id) ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
-                <Icon name="area" size="xs" />
+                <Icon name="area" size="sm" />
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
               </span>
               {a.objects.length === 0 && <div className="area-empty" style={{ left: PAD_X, top: HEAD }}>No objects here yet.</div>}
@@ -2137,15 +2137,22 @@ function strokeAt(zoom: number): CSSProperties {
 /** How long the pointer rests on an area's name before its sketch shows. */
 const TIP_DELAY_MS = 500;
 
-/** Screen px of an area's dashed outline: the same thickness and dashes at any zoom. */
-const AREA_STROKE = 1;
 
 /** An area's dashed outline, drawn so it looks the same on screen however far the map is zoomed. */
 function AreaOutline({ w, h, zoom }: { w: number; h: number; zoom: number }) {
   const sw = AREA_STROKE / zoom;
+  // The sketch's diagonal hatch over the faint fill, the same size on screen at any zoom.
+  const hatch = `area-hatch-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const gap = AREA_HATCH.spacing / zoom;
   return (
     <svg className="area-outline" width={w} height={h} aria-hidden>
-      <rect x={sw / 2} y={sw / 2} width={Math.max(0, w - sw)} height={Math.max(0, h - sw)} rx={Math.max(0, radius.lg - sw / 2)} strokeWidth={sw} strokeDasharray={`${AREA_DASH[0] / zoom} ${AREA_DASH[1] / zoom}`} />
+      <defs>
+        <pattern id={hatch} width={gap} height={gap} patternUnits="userSpaceOnUse" patternTransform={`rotate(${AREA_HATCH.angleDeg})`}>
+          <line x1={0} y1={0} x2={0} y2={gap} className="area-hatch" strokeWidth={AREA_HATCH.stroke / zoom} />
+        </pattern>
+      </defs>
+      <rect width={w} height={h} style={{ fill: `url(#${hatch})` }} className="area-hatch-fill" />
+      <rect x={sw / 2} y={sw / 2} width={Math.max(0, w - sw)} height={Math.max(0, h - sw)} strokeWidth={sw} strokeDasharray={`${AREA_DASH[0] / zoom} ${AREA_DASH[1] / zoom}`} />
     </svg>
   );
 }
