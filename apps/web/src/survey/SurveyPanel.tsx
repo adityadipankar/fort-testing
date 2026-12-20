@@ -318,21 +318,25 @@ function Measurements({ shape, design, apply, focusEdge }: { shape: Shape; desig
 function AreaOrObject(p: SurveyPanelProps & { shape: Shape; area: Area | undefined }) {
   const { shape, area, design, apply } = p;
   const inside = area ? design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id).length : 0;
+  const hint = area
+    ? "An area: it has a name, holds devices and becomes an area on the flowmap"
+    : inside
+      ? `Just a shape on the plan. The ${inside} device${inside === 1 ? "" : "s"} in it move to the area underneath.`
+      : "Just a shape on the plan, such as a table or a pillar";
   return (
-    <div className="seg area-role" role="radiogroup" aria-label="Area or object">
-      <button role="radio" aria-checked={!!area} className={area ? "on" : ""} onClick={() => !area && p.makeArea(shape.id)} title="An area: it has a name, holds devices and becomes an area on the flowmap">
-        Area
-      </button>
-      <button
-        role="radio"
-        aria-checked={!area}
-        className={area ? "" : "on"}
-        onClick={() => area && apply(shapeToObject(design, shape.id))}
-        title={inside ? `Just a shape on the plan. The ${inside} device${inside === 1 ? "" : "s"} in it move to the area underneath.` : "Just a shape on the plan, such as a table or a pillar"}
+    <Field label="Type">
+      <Select
+        value={area ? "area" : "object"}
+        title={hint}
+        onChange={(e) => {
+          if (e.target.value === "area" && !area) p.makeArea(shape.id);
+          else if (e.target.value === "object" && area) apply(shapeToObject(design, shape.id));
+        }}
       >
-        Object
-      </button>
-    </div>
+        <option value="area">Area</option>
+        <option value="object">Object</option>
+      </Select>
+    </Field>
   );
 }
 

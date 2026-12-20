@@ -1565,5 +1565,3 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .area-peek-head svg { color: var(--icon-default); }
 .area-peek .site-drawing svg { display: block; width: 100%; height: auto; }
 /* The Area | Object switch in the sketch's right panel: the same space below it as below the section title. */
-.section > .area-role { margin-bottom: var(--gap-md); }
-.section > .area-role:last-child { margin-bottom: 0; }
