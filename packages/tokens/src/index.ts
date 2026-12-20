@@ -63,6 +63,7 @@ const semanticRefs = {
   "bg-auth": ["neutral.0", "neutral.900"], // login and sign-up page (code only)
   "logo-tile": ["primary.800", "primary.800"], // the Rigg mark: the brand green of the primary action (code only)
   "logo-lines": ["logo.white", "logo.white"],
+  "device-bezel": ["neutral.900", "neutral.950"], // the phone frame around Rigg Survey screens on the website (code only)
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
   "bg-info": ["info.600", "info.400"],

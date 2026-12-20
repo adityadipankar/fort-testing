@@ -39,7 +39,7 @@ const stage = document.querySelector<SVGSVGElement>(".hero-stage");
 const mark = document.querySelector<SVGSVGElement>(".hero-mark");
 const trace = document.querySelector<SVGPathElement>(".hero-mark-trace");
 const fill = document.querySelector<SVGPathElement>(".hero-mark-fill");
-const word = document.querySelector<HTMLElement>(".hero-word");
+const word = document.querySelector<SVGSVGElement>(".hero-word");
 
 if (hero && stage && mark && trace && fill && word) {
   const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {

@@ -8,6 +8,7 @@ import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyCont
 import { DevelopersContent } from "./developers";
 import { SOLUTION_PAGES } from "./solutions";
 import { SOLUTIONS } from "./solutions-content";
+import { STUDIO_WORDMARK } from "./wordmark";
 
 /** How one build of the site links: where it lives and where the app is. */
 export type SiteConfig = {
@@ -328,7 +329,11 @@ function Home(c: SiteConfig) {
                 <path className="hero-mark-trace" d={R_OUTLINE} pathLength={1} />
                 <path className="hero-mark-fill" d={BRAND_PATH} />
               </svg>
-              <span className="hero-word">RiggStudio</span>
+              <svg className="hero-word" viewBox={STUDIO_WORDMARK.viewBox} role="img" aria-label="RiggStudio">
+                {STUDIO_WORDMARK.paths.map((d) => (
+                  <path key={d} d={d} />
+                ))}
+              </svg>
             </div>
             <p className="eyebrow">For AV integrators and design teams</p>
             <h1>
