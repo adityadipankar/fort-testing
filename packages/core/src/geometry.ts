@@ -1,4 +1,4 @@
-import type { Point, Shape } from "./model";
+import type { Fixture, Point, Shape, Sketch } from "./model";
 
 /**
  * Sketch geometry. World coordinates are millimetres; the canvas maps them
@@ -210,4 +210,24 @@ export function pointOnFixture(pt: Point, center: Point, rotationDeg: number, ki
   const onLeaf = x >= -tol && x <= width + tol && Math.abs(y) <= tol;
   const inSwing = x >= -tol && y >= -tol && Math.hypot(x, y) <= width + tol;
   return onLeaf || inSwing;
+}
+
+/** Where a door's opening runs on the plan: from its hinge, along its rotation, its width (900 mm unless set). */
+export function doorOpening(f: Fixture): [Point, Point] {
+  const w = f.widthMm ?? 900;
+  const r = (f.rotationDeg * Math.PI) / 180;
+  return [f.position, { x: f.position.x + Math.cos(r) * w, y: f.position.y + Math.sin(r) * w }];
+}
+
+/**
+ * The openings of doors that sit on a drawn edge: a plan drawing breaks the
+ * wall line there. A door counts when both ends of its opening are within
+ * `tolMm` of the same edge.
+ */
+export function doorGaps(sketch: Sketch, tolMm: number): [Point, Point][] {
+  const edges = sketch.shapes.flatMap((s) => (s.kind === "circle" ? [] : shapeEdges(s)));
+  return sketch.fixtures
+    .filter((f) => f.kind === "door")
+    .map(doorOpening)
+    .filter(([a, b]) => edges.some(([p, q]) => distanceToSegment(a, p, q) <= tolMm && distanceToSegment(b, p, q) <= tolMm));
 }

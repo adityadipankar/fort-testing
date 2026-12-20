@@ -38,7 +38,7 @@ import {
 } from "@signal/core";
 import { space } from "@signal/tokens";
 import { AREA_DASH } from "../ui/areaStyle";
-import { parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
+import { doorGaps, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { useChipLength, useLengthUnit } from "./unit";
@@ -86,6 +86,8 @@ const CLICK_SLOP = 4;
 /** Dragged things snap into line when an edge or centre comes within this many screen px. */
 const SNAP_PX = 6;
 const HIT = 14;
+/** How near a wall a door must sit, in screen px, for the wall to break under it. */
+const DOOR_ON_EDGE_PX = 8;
 
 /** Object symbols have a real size on the plan (a 640 mm circle or square), as on mobile. */
 const OBJECT_RADIUS_MM = SKETCH_OBJECT_RADIUS_MM;
@@ -534,6 +536,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   };
 
   const selShape = selection?.kind === "shape" ? shown.sketch.shapes.find((s) => s.id === selection.id) : undefined;
+  const doorGapLines = doorGaps(shown.sketch, DOOR_ON_EDGE_PX / vp.scale).map(([a, b]) => [toScreen(a, vp), toScreen(b, vp)] as const);
   const isHover = (kind: NonNullable<SurveySelection>["kind"], id: string) => hoverItem?.kind === kind && hoverItem.id === id;
   const panning = !!liveViewport;
   const bg = shown.sketch.background;
@@ -581,9 +584,20 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           );
         })()}
 
-        {shown.sketch.shapes.map((s) => (
-          <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} hovered={isHover("shape", s.id) && s.id !== selShape?.id} />
-        ))}
+        {/* A door on a wall breaks the wall line under its opening, as on a plan drawing. */}
+        {doorGapLines.length > 0 && (
+          <mask id="sk-door-gaps" maskUnits="userSpaceOnUse" x={-1e5} y={-1e5} width={2e5} height={2e5}>
+            <rect x={-1e5} y={-1e5} width={2e5} height={2e5} fill="white" />
+            {doorGapLines.map(([a, b], i) => (
+              <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="black" strokeWidth={space[3]} strokeLinecap="butt" />
+            ))}
+          </mask>
+        )}
+        <g mask={doorGapLines.length ? "url(#sk-door-gaps)" : undefined}>
+          {shown.sketch.shapes.map((s) => (
+            <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} hovered={isHover("shape", s.id) && s.id !== selShape?.id} />
+          ))}
+        </g>
 
         {p.showCoverage &&
           shown.objects.map((o) => {
