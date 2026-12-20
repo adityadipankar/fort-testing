@@ -1209,9 +1209,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // browser. Images (cover, text pages) live in the media store under
   // proposals/<project>/; the proposal carries their keys and gets signed links.
   const proposalPrefix = (projectId: string) => `proposals/${projectId}/`;
-  /** Keep only images that belong to this project's proposals. */
-  const cleanProposalDoc = (projectId: string, doc: ProposalDoc): ProposalDoc => {
-    const ok = (k: unknown) => typeof k === "string" && k.startsWith(proposalPrefix(projectId)) && !k.includes("..");
+  /**
+   * Keep only images that belong to this project's proposals, or that the
+   * proposal already had (a copied project's proposals keep the pictures of
+   * the project they were copied from).
+   */
+  const cleanProposalDoc = (projectId: string, doc: ProposalDoc, held: ProposalDoc | null = null): ProposalDoc => {
+    const had = new Set(held ? proposalImageKeys(held) : []);
+    const ok = (k: unknown) => typeof k === "string" && !k.includes("..") && (k.startsWith(proposalPrefix(projectId)) || had.has(k));
     const strip = (n: import("@signal/core").RichNode): import("@signal/core").RichNode | null =>
       n.type === "image" && !ok(n.attrs?.key) ? null : { ...n, content: n.content?.map(strip).filter((x): x is import("@signal/core").RichNode => !!x) };
     return {
@@ -1253,7 +1258,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.patch("/proposals/:id", async (c) => {
     const input = await body(c, ProposalInput);
     const projectId = c.var.access.projectId;
-    const p = await updateProposal(db, c.req.param("id"), { name: input.name, doc: input.doc && cleanProposalDoc(projectId, input.doc) });
+    const held = input.doc ? (await getProposal(db, c.req.param("id"))).doc : null;
+    const p = await updateProposal(db, c.req.param("id"), { name: input.name, doc: input.doc && cleanProposalDoc(projectId, input.doc, held) });
     return c.json(await proposalOut(c, p));
   });
   app.post("/proposals/:id/duplicate", async (c) => {
@@ -1274,7 +1280,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.get("/proposals/:id/image", async (c) => {
     const key = c.req.query("key") ?? "";
-    if (!key.startsWith(proposalPrefix(c.var.access.projectId)) || key.includes("..")) throw new NotFoundError("No such picture");
+    const held = proposalImageKeys((await getProposal(db, c.req.param("id"))).doc);
+    if (key.includes("..") || !(key.startsWith(proposalPrefix(c.var.access.projectId)) || held.includes(key))) throw new NotFoundError("No such picture");
     if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
     if (!(await media.exists(key))) throw new NotFoundError("No such picture");
     return c.json({ url: await media.readUrl(key) });

@@ -158,3 +158,22 @@ export function proposalImageKeys(doc: ProposalDoc): string[] {
   for (const b of doc.blocks) if (b.kind === "text") walk(b.body);
   return [...keys];
 }
+
+/**
+ * A proposal for a copy of its project: rooms and flowmaps point at their
+ * copies, and parts whose room or flowmap wasn't copied (it was in the Trash)
+ * are left out. Text, cover and image keys stay as they are.
+ */
+export function remapProposalDoc(doc: ProposalDoc, roomIds: ReadonlyMap<string, string>, optionIds: ReadonlyMap<string, string>): ProposalDoc {
+  const blocks: ProposalBlock[] = [];
+  for (const b of doc.blocks) {
+    if (b.kind === "sketch") {
+      const roomId = roomIds.get(b.roomId);
+      if (roomId) blocks.push({ ...b, roomId });
+    } else if (b.kind === "flowmap" || b.kind === "bom") {
+      const optionId = optionIds.get(b.optionId);
+      if (optionId) blocks.push({ ...b, optionId });
+    } else blocks.push(b);
+  }
+  return { ...doc, blocks };
+}

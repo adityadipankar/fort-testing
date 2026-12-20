@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Db } from "./client";
-import type { ProjectPricing } from "@signal/core";
+import { type ProjectPricing, ProposalDoc, remapProposalDoc } from "@signal/core";
 import { NotFoundError, nextSketchName, type ProjectRow, type RoomOptionRow, type RoomRow } from "./repo";
-import { projects, roomOptions, rooms, sketchRevisions, userItems } from "./schema";
+import { projects, proposals, roomOptions, rooms, sketchRevisions, userItems } from "./schema";
 
 /**
  * The Trash: projects, sketches (with their room) and flowmaps someone moved
@@ -208,7 +208,11 @@ export async function moveRoom(db: Db, roomId: string, projectId: string): Promi
   return row!;
 }
 
-/** A copy of a whole project: its rooms, sketches and flowmaps (not what is in its Trash). */
+/**
+ * A copy of a whole project: its rooms, sketches, flowmaps and proposals (not
+ * what is in its Trash). The copied proposals show the copied rooms and
+ * flowmaps, and keep their pictures. Who made them is the copier, when known.
+ */
 export async function duplicateProject(db: Db, id: string, newId: (prefix: string) => string, teamId?: string, ownerId?: string): Promise<ProjectRow> {
   const [p] = await db.select().from(projects).where(eq(projects.id, id));
   if (!p) throw new NotFoundError(`Project ${id} not found`);
@@ -224,8 +228,11 @@ export async function duplicateProject(db: Db, id: string, newId: (prefix: strin
     .from(rooms)
     .where(and(eq(rooms.projectId, id), isNull(rooms.deletedAt)))
     .orderBy(asc(rooms.createdAt));
+  const roomIds = new Map<string, string>();
+  const optionIds = new Map<string, string>();
   for (const r of rs) {
     const roomId = newId("rm");
+    roomIds.set(r.id, roomId);
     await db.insert(rooms).values({
       id: roomId,
       projectId: copyId,
@@ -247,7 +254,16 @@ export async function duplicateProject(db: Db, id: string, newId: (prefix: strin
       .from(roomOptions)
       .where(and(eq(roomOptions.roomId, r.id), isNull(roomOptions.deletedAt)))
       .orderBy(desc(roomOptions.createdAt));
-    for (const o of os) await db.insert(roomOptions).values({ id: newId("opt"), roomId, name: o.name, status: o.status, design: o.design, basedOnRev: o.basedOnRev });
+    for (const o of os) {
+      const optionId = newId("opt");
+      optionIds.set(o.id, optionId);
+      await db.insert(roomOptions).values({ id: optionId, roomId, name: o.name, status: o.status, design: o.design, basedOnRev: o.basedOnRev });
+    }
+  }
+  const ps = await db.select().from(proposals).where(eq(proposals.projectId, id)).orderBy(asc(proposals.createdAt));
+  for (const pr of ps) {
+    const doc = remapProposalDoc(ProposalDoc.parse(pr.doc), roomIds, optionIds);
+    await db.insert(proposals).values({ id: newId("pr"), projectId: copyId, name: pr.name, doc, createdBy: ownerId ?? pr.createdBy });
   }
   return row!;
 }
