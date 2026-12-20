@@ -645,13 +645,13 @@ function SurveyToolbar({
       <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" onClick={() => onPick({ kind: "fixture", fixture: "window", label: "window" })}>
         <WindowIcon />
       </button>
+      <span className="sep" />
       <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" onClick={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })}>
         <Icon name="text" size="lg" />
       </button>
       <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" onClick={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })}>
         <Icon name="info" size="lg" />
       </button>
-      <span className="sep" />
       <button className="icon-btn" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>
         <Icon name="plan" size="lg" />
       </button>
@@ -662,12 +662,6 @@ function SurveyToolbar({
         <Icon name="coverage" size="lg" />
       </button>
       <span className="sep" />
-      <button className="icon-btn" title="Undo (⌘Z)" disabled={!ed.canUndo} onClick={ed.undo}>
-        <Icon name="undo" size="lg" />
-      </button>
-      <button className="icon-btn" title="Redo (⇧⌘Z)" disabled={!ed.canRedo} onClick={ed.redo}>
-        <Icon name="redo" size="lg" />
-      </button>
       <button className="icon-btn" title="Fit (⇧1)" onClick={onFit}>
         <Icon name="fit" size="lg" />
       </button>
