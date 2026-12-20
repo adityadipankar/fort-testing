@@ -269,7 +269,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .area-outline { position: absolute; inset: 0; overflow: visible; pointer-events: none; color: var(--border-strong); transition: color var(--motion-fast); }
 .area-outline rect { fill: none; stroke: currentColor; }
 .area::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--border-strong); opacity: var(--opacity-faint); pointer-events: none; }
-.area-label { position: absolute; bottom: 100%; left: 0; transform-origin: 0 100%; display: inline-flex; align-items: center; gap: var(--gap-xs); padding: var(--space-1) var(--inset-sm) var(--space-1) var(--inset-xs); border-radius: var(--radius-none); background: var(--bg-inverse); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-semibold); text-transform: uppercase; color: var(--text-inverse); white-space: nowrap; cursor: var(--cursor-arrow); }
+.area-label { position: absolute; bottom: 100%; left: 0; transform-origin: 0 100%; display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-row-sm); padding: 0 var(--inset-sm) 0 var(--inset-xs); border-radius: var(--radius-none); background: var(--bg-inverse); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-semibold); text-transform: uppercase; color: var(--text-inverse); white-space: nowrap; cursor: var(--cursor-arrow); }
 .area-label svg { flex: none; color: var(--text-inverse); }
 .area-label .map-name { overflow: hidden; text-overflow: ellipsis; }
 .area-label:hover { background: var(--bg-inverse); }
