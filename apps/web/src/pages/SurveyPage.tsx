@@ -1,5 +1,7 @@
 import {
   addAnnotation,
+  LENGTH_UNITS,
+  type LengthUnit,
   addAreaForShape,
   addFixture,
   addShape,
@@ -25,8 +27,12 @@ import {
   type Shape,
   type ShapeKind,
   type Viewport,
-  scaleBar,
+  scaleBarIn,
+  SCALE_BAR_STEPS_MM,
 } from "@signal/core";
+import { sketchUnit, UnitProvider, useLengthUnit } from "../survey/unit";
+import { Field } from "../editor/PropertiesPanel";
+import { Select } from "../ui/Select";
 import { space } from "@signal/tokens";
 import { surveyReportHtml } from "@signal/report";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -345,6 +351,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   return (
     <div className="shell">
       <SurveyTopBar editor={ed} onPdf={() => void openPdf()} onHistory={() => setHistoryOpen(true)} />
+      <UnitProvider value={sketchUnit(design)}>
       <div className="workspace no-left">
         <div className="stage">
           <SurveyCanvas
@@ -444,7 +451,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
           overview={
             <>
               <PlanSection design={design} apply={ed.apply} busy={importing} viewOnly={ed.viewOnly} onImport={() => planInput.current?.click()} onScale={startScale} />
-              <Overview editor={ed} design={design} />
+              <Overview editor={ed} design={design} apply={ed.apply} />
             </>
           }
           override={
@@ -469,6 +476,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
           }
         />
       </div>
+      </UnitProvider>
       {ed.message && <div className="toast">{ed.message}</div>}
     </div>
   );
@@ -541,11 +549,26 @@ function SurveyTopBar({ editor: ed, onPdf, onHistory }: { editor: SurveyEditor; 
   );
 }
 
-function Overview({ editor: ed, design }: { editor: SurveyEditor; design: RoomDesign }) {
+function Overview({ editor: ed, design, apply }: { editor: SurveyEditor; design: RoomDesign; apply: (d: RoomDesign) => void }) {
   const room = ed.room!;
+  const unit = sketchUnit(design);
   return (
     <div className="section">
       <h3>Survey</h3>
+      <Field label="Units">
+        <Select
+          value={unit}
+          disabled={ed.viewOnly}
+          onChange={(e) => apply({ ...design, sketch: { ...design.sketch, unit: e.target.value as LengthUnit } })}
+          title="How lengths read and how a plain number typed into a length is taken. Lengths are kept exactly whichever you pick."
+        >
+          {LENGTH_UNITS.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
       <div className="kv" title="A version is kept each time a flowmap is started from this sketch.">
         <span>Latest version</span>
         <span>{room.sketchRev ? `v${room.sketchRev}` : "None yet"}</span>
@@ -673,7 +696,7 @@ const SCALE_MAX_PX = space[9] * 2;
 
 /** A map-style scale bar, bottom left: the longest round length that fits, and what it measures. */
 function ScaleBar({ scale }: { scale: number }) {
-  const { length, label } = scaleBar(scale, SCALE_MAX_PX);
+  const { length, label } = scaleBarIn(scale, SCALE_MAX_PX, useLengthUnit(), SCALE_BAR_STEPS_MM);
   return (
     <div className="sketch-scale" aria-label={`Scale: bar is ${label}`}>
       <span className="sketch-scale-label">{label}</span>

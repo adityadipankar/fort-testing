@@ -7,7 +7,6 @@ import {
   distance,
   edgeLength,
   fitAreaCorner,
-  formatMetres,
   getObjectType,
   isClosedShape,
   moveFixture,
@@ -39,6 +38,7 @@ import {
 } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
+import { useChipLength } from "./unit";
 
 /**
  * The survey sketch canvas for the desktop: the same plan as the Rigg Survey
@@ -658,22 +658,24 @@ function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {
 }
 
 function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
+  const fmt = useChipLength();
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const at = toScreen(e, v);
-    return <Chip at={{ x: at.x, y: at.y - 18 }} text={`⌀ ${formatMetres(distance(c, e) * 2)}`} />;
+    return <Chip at={{ x: at.x, y: at.y - 18 }} text={`⌀ ${fmt(distance(c, e) * 2)}`} />;
   }
   return (
     <g className="sk-measure">
       {shapeEdges(shape).map(([a, b], i) => {
         const len = edgeLength(shape, i);
-        return <Chip key={i} at={chipPos(a, b, v)} text={`${formatMetres(len.mm)}${len.measured ? "" : "~"}`} />;
+        return <Chip key={i} at={chipPos(a, b, v)} text={`${fmt(len.mm)}${len.measured ? "" : "~"}`} />;
       })}
     </g>
   );
 }
 
 function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cursor?: Point; closes?: boolean }; v: Viewport }) {
+  const fmt = useChipLength();
   const pts = draft.points;
   if (draft.kind === "polygon") {
     const all = draft.cursor && pts.length ? [...pts, draft.cursor] : pts;
@@ -686,7 +688,7 @@ function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cu
         {fixed.length > 1 && <path d={fixed.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ")} className="sk-draft-line" />}
         {draft.cursor && fixed.length > 0 && <line x1={fixed[fixed.length - 1]!.x} y1={fixed[fixed.length - 1]!.y} x2={s[s.length - 1]!.x} y2={s[s.length - 1]!.y} className="sk-draft-line dashed" />}
         {all.slice(1).map((p, i) => (
-          <Chip key={i} at={chipPos(all[i]!, p, v)} text={formatMetres(distance(all[i]!, p))} live={!!draft.cursor && i === all.length - 2} />
+          <Chip key={i} at={chipPos(all[i]!, p, v)} text={fmt(distance(all[i]!, p))} live={!!draft.cursor && i === all.length - 2} />
         ))}
         {fixed.map((p, i) => (
           <circle key={i} cx={p.x} cy={p.y} r={i === 0 && pts.length >= 3 ? 7 : 3.5} className={i === 0 && pts.length >= 3 ? `sk-draft-start${draft.closes ? " closing" : ""}` : "sk-draft-pt"} />
@@ -707,7 +709,7 @@ function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cu
     return (
       <g>
         <ShapeView shape={shape} v={v} selected={false} />
-        <Chip at={{ x: at.x, y: at.y + 16 }} text={`${formatMetres(br.x - tl.x)} × ${formatMetres(br.y - tl.y)}`} live />
+        <Chip at={{ x: at.x, y: at.y + 16 }} text={`${fmt(br.x - tl.x)} × ${fmt(br.y - tl.y)}`} live />
       </g>
     );
   }
@@ -715,7 +717,7 @@ function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cu
   return (
     <g>
       <ShapeView shape={shape} v={v} selected={false} />
-      <Chip at={{ x: sb.x, y: sb.y - 20 }} text={draft.kind === "circle" ? `⌀ ${formatMetres(distance(a, b) * 2)}` : formatMetres(distance(a, b))} live />
+      <Chip at={{ x: sb.x, y: sb.y - 20 }} text={draft.kind === "circle" ? `⌀ ${fmt(distance(a, b) * 2)}` : fmt(distance(a, b))} live />
     </g>
   );
 }

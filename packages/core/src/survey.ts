@@ -527,6 +527,8 @@ export function keepNewerSketchFields(saved: RoomDesign, incoming: RoomDesign): 
   let out = incoming;
   if (incoming.sketch.background === undefined && saved.sketch.background)
     out = { ...out, sketch: { ...out.sketch, background: saved.sketch.background } };
+  // An older build doesn't know the sketch's unit either.
+  if (incoming.sketch.unit === undefined && saved.sketch.unit) out = { ...out, sketch: { ...out.sketch, unit: saved.sketch.unit } };
   const kept = new Map(saved.objects.filter((o) => o.coverage).map((o) => [o.id, o.coverage!]));
   if (kept.size && out.objects.some((o) => o.coverage === undefined && kept.has(o.id)))
     out = { ...out, objects: out.objects.map((o) => (o.coverage === undefined && kept.has(o.id) ? { ...o, coverage: kept.get(o.id) } : o)) };

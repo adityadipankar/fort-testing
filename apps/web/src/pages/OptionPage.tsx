@@ -50,6 +50,7 @@ import {
   pinCable,
   tidyCables,
 } from "@signal/core";
+import { sketchUnit, UnitProvider } from "../survey/unit";
 import { sketchSvg } from "@signal/report";
 import { size as sizes } from "@signal/tokens";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -936,6 +937,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                   }}
                 />
               ) : (
+            <UnitProvider value={sketchUnit(siteInfo?.base?.survey ?? siteInfo?.draft)}>
             <PropertiesPanel
               design={design}
               catalog={catalog}
@@ -959,6 +961,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               setShowResolved={setShowResolved}
               multi={{ items: liveMulti, grouped: !!selectedGroup, arrange: arrangeSelected, group: groupSelected, ungroup: ungroupSelected, remove: removeSelected }}
             />
+            </UnitProvider>
               )}
             </div>
           )}

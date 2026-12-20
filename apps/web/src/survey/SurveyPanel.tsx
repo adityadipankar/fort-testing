@@ -11,7 +11,6 @@ import {
   shapeToObject,
   duplicateObject,
   edgeLength,
-  formatMetres,
   getObjectType,
   isDefaultName,
   rotateFixture,
@@ -34,6 +33,8 @@ import {
   type RoomDesign,
   type Shape,
 } from "@signal/core";
+import { lengthFieldValue, parseLength } from "@signal/core";
+import { useLengthUnit } from "./unit";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { newId } from "../api";
 import { Field, TextField } from "../editor/PropertiesPanel";
@@ -125,6 +126,7 @@ export function SurveyPanel(p: SurveyPanelProps) {
 }
 
 function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
+  const unit = useLengthUnit();
   const { object: o, design, apply } = p;
   const set = (patch: Partial<DeviceObject>) => apply(updateObject(design, o.id, patch));
   const type = getObjectType(o.objectType);
@@ -191,14 +193,14 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
             }}
           />
         </Field>
-        <Field label="Height AFF (m)">
+        <Field label={`Height AFF (${unit})`}>
           <TextField
-            value={o.heightAffMm ? (o.heightAffMm / 1000).toFixed(2) : ""}
-            placeholder="e.g. 1.20"
+            value={o.heightAffMm ? lengthFieldValue(o.heightAffMm, unit) : ""}
+            placeholder={`e.g. ${lengthFieldValue(1200, unit)}`}
             mono
             onCommit={(v) => {
-              const m = parseFloat(v.replace(",", "."));
-              set({ heightAffMm: Number.isFinite(m) && m > 0 ? Math.round(m * 1000) : undefined });
+              const m = parseLength(v, unit);
+              set({ heightAffMm: m !== null && m > 0 ? Math.round(m) : undefined });
             }}
           />
         </Field>
@@ -262,11 +264,12 @@ function EdgeField({ shape, index, apply, design, focus }: { shape: Shape; index
     }
   }, [focus]);
   const [draft, setDraft] = useState<string | null>(null);
-  const value = len.measured ? (len.mm / 1000).toFixed(2) : "";
+  const unit = useLengthUnit();
+  const value = len.measured ? lengthFieldValue(len.mm, unit) : "";
   const commit = () => {
     if (draft !== null && draft !== value) {
-      const m = parseFloat(draft.replace(",", "."));
-      apply(setEdgeLength(design, shape.id, index, Number.isFinite(m) && m > 0 ? Math.round(m * 1000) : null));
+      const m = parseLength(draft, unit);
+      apply(setEdgeLength(design, shape.id, index, m !== null && m > 0 ? Math.round(m) : null));
     }
     setDraft(null);
   };
@@ -278,7 +281,7 @@ function EdgeField({ shape, index, apply, design, focus }: { shape: Shape; index
           ref={ref}
           className="input mono"
           value={draft ?? value}
-          placeholder={`${formatMetres(len.mm)}~`}
+          placeholder={`${lengthFieldValue(len.mm, unit)}~`}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {
@@ -286,7 +289,7 @@ function EdgeField({ shape, index, apply, design, focus }: { shape: Shape; index
             if (e.key === "Escape") setDraft(null);
           }}
         />
-        <span className="faint text-caption">m</span>
+        <span className="faint text-caption">{unit}</span>
       </div>
     </div>
   );

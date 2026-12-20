@@ -2,7 +2,6 @@ import {
   ceilingSpeakerRadiusMm,
   coverageOf,
   distance,
-  formatMetres,
   removeBackground,
   sketchHasContent,
   updateBackground,
@@ -11,6 +10,8 @@ import {
   type Point,
   type RoomDesign,
 } from "@signal/core";
+import { formatLength, lengthFieldValue, parseLength } from "@signal/core";
+import { useLengthUnit } from "./unit";
 import { useState } from "react";
 import { Field, TextField } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
@@ -19,16 +20,6 @@ import { Icon } from "../ui/Icon";
  * Right-pane controls for the imported floor plan (import, scale, opacity,
  * lock) and for speaker and camera coverage.
  */
-
-/** "12.5", "12,5", "12.5 m", "1250 mm", "1250mm" → millimetres. */
-export function parseLengthMm(text: string): number | null {
-  const m = text.trim().replace(",", ".").match(/^(\d+(?:\.\d+)?)\s*(mm|cm|m)?$/i);
-  if (!m) return null;
-  const v = parseFloat(m[1]!);
-  const unit = (m[2] ?? "m").toLowerCase();
-  const mm = unit === "mm" ? v : unit === "cm" ? v * 10 : v * 1000;
-  return mm > 0 ? mm : null;
-}
 
 export function PlanSection({
   design,
@@ -46,6 +37,7 @@ export function PlanSection({
   onScale: () => void;
 }) {
   const bg = design.sketch.background;
+  const unit = useLengthUnit();
   if (!bg)
     return (
       <div className="section">
@@ -73,7 +65,7 @@ export function PlanSection({
       <div className="kv">
         <span>Size</span>
         <span className="text-mono-xs">
-          {formatMetres(widthMm)} × {formatMetres(heightMm)} m
+          {formatLength(widthMm, unit)} × {formatLength(heightMm, unit)}
         </span>
       </div>
       {!bg.scaled && (
@@ -134,7 +126,9 @@ export function ScalePane({
   const [text, setText] = useState("");
   const hasContent = sketchHasContent(design);
   const [withSketch, setWithSketch] = useState(hasContent);
-  const mm = parseLengthMm(text);
+  const unit = useLengthUnit();
+  const parsed = parseLength(text, unit);
+  const mm = parsed !== null && parsed > 0 ? parsed : null;
   const ready = points.length === 2 && mm !== null;
   const now = points.length === 2 ? distance(points[0]!, points[1]!) : null;
   return (
@@ -158,9 +152,13 @@ export function ScalePane({
             }}
           >
             <Field label="Distance">
-              <input className="input mono" autoFocus value={text} placeholder="e.g. 12.5 m" onChange={(e) => setText(e.target.value)} />
+              <input className="input mono" autoFocus value={text} placeholder={`e.g. ${formatLength(12500, unit)}`} onChange={(e) => setText(e.target.value)} />
             </Field>
-            {now !== null && <p className="hint">Measures {formatMetres(now)} m on the plan now. Metres by default; mm and cm work too.</p>}
+            {now !== null && (
+              <p className="hint">
+                Measures {formatLength(now, unit)} on the plan now. A plain number is in {unit}; m, cm, mm, ft and in work too.
+              </p>
+            )}
             {hasContent && (
               <label className="check-label plan-check">
                 <input type="checkbox" checked={withSketch} onChange={(e) => setWithSketch(e.target.checked)} /> Resize what&apos;s drawn on the plan with it
@@ -192,6 +190,7 @@ const deg = (v: number) => `${Math.round(v)}°`;
 
 /** Coverage of a speaker or camera: angle, reach and direction, drawn on the plan. */
 export function CoverageSection({ object: o, design, apply }: { object: DeviceObject; design: RoomDesign; apply: (d: RoomDesign) => void }) {
+  const unit = useLengthUnit();
   const c = coverageOf(o);
   if (!c) return null;
   const set = (patch: NonNullable<DeviceObject["coverage"]>) => apply(updateObject(design, o.id, { coverage: { ...o.coverage, ...patch } }));
@@ -221,18 +220,18 @@ export function CoverageSection({ object: o, design, apply }: { object: DeviceOb
       </Field>
       {c.shape === "circle" ? (
         <p className="hint">
-          Covers {formatMetres(ceilingSpeakerRadiusMm(c.angleDeg, o.heightAffMm) * 2)} m across at seated ear height (1.2 m), from{" "}
-          {o.heightAffMm ? `${formatMetres(o.heightAffMm)} m` : "a 2.7 m ceiling"}. Set Height AFF for the real ceiling.
+          Covers {formatLength(ceilingSpeakerRadiusMm(c.angleDeg, o.heightAffMm) * 2, unit)} across at seated ear height ({formatLength(1200, unit)}), from{" "}
+          {o.heightAffMm ? formatLength(o.heightAffMm, unit) : `a ${formatLength(2700, unit)} ceiling`}. Set Height AFF for the real ceiling.
         </p>
       ) : (
         <>
-          <Field label={c.kind === "camera" ? "Range (m)" : "Throw (m)"}>
+          <Field label={`${c.kind === "camera" ? "Range" : "Throw"} (${unit})`}>
             <TextField
-              value={(c.rangeMm / 1000).toFixed(1)}
+              value={lengthFieldValue(c.rangeMm, unit)}
               mono
               onCommit={(v) => {
-                const n = num(v);
-                if (n !== null && n > 0) set({ rangeMm: Math.round(n * 1000) });
+                const n = parseLength(v, unit);
+                if (n !== null && n > 0) set({ rangeMm: Math.round(n) });
               }}
             />
           </Field>
