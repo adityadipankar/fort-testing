@@ -1097,9 +1097,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sketch-canvas svg { display: block; }
 .sketch-canvas text { font-family: var(--font-sans); }
 .sk-hatch { stroke: var(--line-subtle); stroke-width: 1; }
-.sk-shape { fill: none; stroke: var(--text-primary); stroke-width: 1.5; }
+.sk-shape { fill: none; stroke: var(--text-primary); stroke-width: 1; }
 .sk-shape.closed { fill: url(#sk-hatch); }
-.sk-shape.sel { stroke-width: 2.5; }
+.sk-shape.sel { stroke-width: 2; }
 .sk-area-tag.faded { opacity: var(--opacity-disabled); }
 .sk-tag-bg { fill: var(--bg-inverse); }
 .sk-tag-box { fill: none; stroke: var(--text-inverse); stroke-width: 1; }
