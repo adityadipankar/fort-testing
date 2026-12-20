@@ -160,7 +160,7 @@ a.store:hover { opacity: var(--opacity-soft); }
 /* The scene: the flowmap frame runs off the right edge of the page; the phone sits over its corner. */
 .hero-scene { position: relative; margin-right: calc(-1 * var(--bleed)); }
 .hero-flowmap .screen { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.hero-phone { position: absolute; left: calc(-1 * var(--grid-2)); bottom: calc(-1 * var(--grid-3)); width: var(--grid-7); z-index: var(--layer-above); }
+.hero-phone { position: absolute; left: calc(-1 * var(--grid-1)); bottom: calc(-1 * var(--grid-3)); width: var(--grid-7); z-index: var(--layer-above); }
 
 /* ---------------------------------------------------------------- frames on the canvas */
 .frame { position: relative; }
