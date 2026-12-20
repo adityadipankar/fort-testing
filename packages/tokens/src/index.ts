@@ -335,6 +335,27 @@ export const size = {
 export type SizeToken = keyof typeof size;
 
 /**
+ * The dot grid (code only): Rigg Survey's splash, the Mac app's loading screen
+ * and the website all sit on it. One pitch is a third of the R's height at
+ * splash size (the R spans 18 of the mark's 24 units), so the R's edges run
+ * along lines of dots. Steps are whole pitches (plus a half), and the website
+ * lays out frames, gaps and sections on them.
+ */
+const PITCH = (size["splash-mark"] * 18) / 24 / 3;
+export const grid = {
+  half: PITCH / 2,
+  1: PITCH,
+  2: PITCH * 2,
+  3: PITCH * 3,
+  4: PITCH * 4,
+  5: PITCH * 5,
+  6: PITCH * 6,
+  8: PITCH * 8,
+  12: PITCH * 12,
+} as const;
+export type GridToken = keyof typeof grid;
+
+/**
  * Breakpoints, in px (code only): the widest viewport each layout applies to.
  * CSS can't read custom properties in media queries, so stylesheets write the
  * number and the guard checks it is one of these.
@@ -545,6 +566,7 @@ export function tokensCss(): string {
     ["indent", px(indent)],
     ...Object.entries(radius).map(([k, v]) => [`radius-${k}`, px(v)] as [string, string]),
     ...Object.entries(size).map(([k, v]) => [`size-${k}`, px(v)] as [string, string]),
+    ...Object.entries(grid).map(([k, v]) => [`grid-${k}`, px(v)] as [string, string]),
     ["font-sans", fontFamily.sans],
     ["font-mono", fontFamily.mono],
     ...Object.entries(fontWeight).map(([k, v]) => [`weight-${k}`, String(v)] as [string, string]),

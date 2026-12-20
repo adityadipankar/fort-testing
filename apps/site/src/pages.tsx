@@ -25,7 +25,7 @@ export type SiteConfig = {
 
 /** Static files (CSS, fonts, pictures) are served from here on every host. */
 export const ASSETS = "/site-assets";
-const BRAND_PATH =
+export const BRAND_PATH =
   "M21 4.13672H12.2842C7.78453 4.13672 4.13672 7.78456 4.13672 12.2842V21H3V12.2842C3 7.15671 7.15667 3 12.2842 3H21V4.13672ZM21 6.97949H12.2842C9.35426 6.97949 6.97866 9.35432 6.97852 12.2842V21H5.46289V12.2842C5.46303 8.51718 8.51712 5.46387 12.2842 5.46387H21V6.97949ZM21 8.11523H12.2842C9.98208 8.11529 8.11621 9.98208 8.11621 12.2842V21H7.3584V12.2842C7.3584 9.56352 9.56351 7.35748 12.2842 7.35742H21V8.11523ZM21 9.44141H12.2842C10.7147 9.44143 9.44263 10.7138 9.44238 12.2832V20.999H8.30566V12.2832C8.30591 10.0859 10.0869 8.30471 12.2842 8.30469H21V9.44141ZM21 5.08301H12.2842C8.30774 5.08301 5.08398 8.3068 5.08398 12.2832V20.998H4.32617V12.2832C4.32617 7.88823 7.88917 4.3252 12.2842 4.3252H21V5.08301Z";
 
 export type Page = {
@@ -37,7 +37,7 @@ export type Page = {
   description: string;
   render: (c: SiteConfig) => ReactNode;
   /** A bundled script to inline at the end of the page (see build.tsx). */
-  script?: "tools" | "download";
+  script?: "tools" | "download" | "home";
   /** Structured data for this page (the site-wide Organization and WebSite are added to every page). */
   jsonLd?: (c: SiteConfig) => object[];
   /** When the page's content last changed (YYYY-MM-DD), for sitemap.xml. Defaults to SITE_UPDATED. */
@@ -48,7 +48,7 @@ export type Page = {
 
 // ------------------------------------------------------------------ pieces
 
-function BrandMark({ size = 28 }: { size?: number }) {
+function BrandMark({ size = 36 }: { size?: number }) {
   return (
     <svg className="brand-mark" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <rect className="brand-mark-tile" width="24" height="24" rx="5" />
@@ -198,7 +198,7 @@ export function CtaBand({ c }: { c: SiteConfig }) {
     <section className="cta-band">
       <div className="wrap cta-band-inner">
         <h2>Bring your next AV project into RiggStudio</h2>
-        <p>Free while in early access. Your first project is ready in a minute.</p>
+        <p>Try Pro free for 14 days. Your first project is ready in a minute.</p>
         <div className="ctas">
           <a className="btn btn-primary" href={app(c, "/?signup")}>
             Get started free <Arrow />
@@ -240,11 +240,57 @@ export function PageHero({ eyebrow, title, intro }: { eyebrow: string; title: st
 
 // ------------------------------------------------------------------ pages
 
+/** The R's silhouette in the mark's 24-unit box, traced before the mark fills (as on the splash). */
+const R_OUTLINE = "M3 21 V12.2842 A9.2842 9.2842 0 0 1 12.2842 3 H21 V9.44141 H12.2842 A2.84279 2.84279 0 0 0 9.44141 12.2842 V21 Z";
+
+/**
+ * Something placed on the canvas, like a frame in Figma: its name above it and,
+ * when `selected`, a selection outline with handles and its size below.
+ */
+function Frame({ name, size, selected = false, className = "", children }: { name: string; size?: string; selected?: boolean; className?: string; children: ReactNode }) {
+  return (
+    <div className={`frame${selected ? " is-selected" : ""}${className ? ` ${className}` : ""}`}>
+      <span className="frame-name" aria-hidden="true">
+        {name}
+      </span>
+      {children}
+      {selected && (
+        <span className="frame-sel" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+          {size && <b>{size}</b>}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A screenshot without window chrome: it sits on the canvas as a frame. */
+function Screen({ name, alt, w, h, eager = false, phone = false }: { name: string; alt: string; w: number; h: number; eager?: boolean; phone?: boolean }) {
+  return (
+    <picture className={phone ? "screen screen-phone" : "screen"}>
+      {!phone && <source media="(prefers-color-scheme: dark)" srcSet={`${ASSETS}/shot-${name}-dark.webp`} />}
+      <img
+        src={`${ASSETS}/shot-${name}${phone ? "" : "-light"}.webp`}
+        alt={alt}
+        width={w}
+        height={h}
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+        {...(eager ? { fetchPriority: "high" as const } : {})}
+      />
+    </picture>
+  );
+}
+
 function Home(c: SiteConfig) {
-  const showcase: { group: string; shot: string; w: number; h: number; alt: string; bullets: string[] }[] = [
+  const showcase: { group: string; shot: string; frame: string; w: number; h: number; alt: string; bullets: string[] }[] = [
     {
       group: "survey",
       shot: "survey",
+      frame: "Sketch / Boardroom 4.02",
       w: 1120,
       h: 780,
       alt: "A site survey sketch of a conference room with wall, floor and ceiling areas and AV objects placed in each",
@@ -253,6 +299,7 @@ function Home(c: SiteConfig) {
     {
       group: "flowmap",
       shot: "flowmapzoom",
+      frame: "Flowmap / Rack and table box",
       w: 811,
       h: 750,
       alt: "A signal flowmap with device cards, ports, labelled cables and an equipment rack",
@@ -261,6 +308,7 @@ function Home(c: SiteConfig) {
     {
       group: "bom",
       shot: "bom",
+      frame: "BOM / Boardroom v3",
       w: 1120,
       h: 780,
       alt: "A bill of materials grouped by area, with brands, models, quantities, prices and a grand total",
@@ -270,29 +318,49 @@ function Home(c: SiteConfig) {
   return (
     <>
       <section className="hero">
-        <div className="wrap hero-copy">
-          <p className="eyebrow">For AV integrators and design teams</p>
-          <h1>
-            From site survey to signed&#8209;off <span className="nowrap">bill of materials</span>
-          </h1>
-          <p className="lede">
-            RiggStudio is one shared workspace for audio-visual projects. Survey the room on your phone, map every signal path in the browser,
-            and get a priced BOM from the same drawing.
-          </p>
-          <div className="ctas">
-            <a className="btn btn-primary" href={app(c, "/?signup")}>
-              Get started free <Arrow />
-            </a>
-            <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
-              Download for Mac
-            </a>
-            <a className="btn btn-quiet" href={href(c, "/features")}>
-              See all features
-            </a>
+        <script dangerouslySetInnerHTML={{ __html: `matchMedia("(prefers-reduced-motion: reduce)").matches||document.currentScript.parentNode.classList.add("is-playing")` }} />
+        {/* The splash, played once on the page's own dot grid: dots, guides, the R traced and filled, then the name. */}
+        <svg className="hero-stage" aria-hidden="true" />
+        <div className="wrap hero-grid">
+          <div className="hero-copy">
+            <div className="hero-logo">
+              <svg className="hero-mark" viewBox="0 0 24 24" aria-hidden="true">
+                <path className="hero-mark-trace" d={R_OUTLINE} pathLength={1} />
+                <path className="hero-mark-fill" d={BRAND_PATH} />
+              </svg>
+              <span className="hero-word">RiggStudio</span>
+            </div>
+            <p className="eyebrow">For AV integrators and design teams</p>
+            <h1>
+              From site survey to signed&#8209;off <span className="nowrap">bill of materials</span>
+            </h1>
+            <p className="lede">
+              RiggStudio is one shared workspace for audio-visual projects. Survey the room on your phone, map every signal path in the browser,
+              and get a priced BOM from the same drawing.
+            </p>
+            <div className="ctas">
+              <a className="btn btn-primary" href={app(c, "/?signup")}>
+                Get started free <Arrow />
+              </a>
+              <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
+                Download for Mac
+              </a>
+              <a className="btn btn-quiet" href={href(c, "/features")}>
+                See all features
+              </a>
+            </div>
+            <p className="hero-note">
+              <Tick /> Try Pro free for 14 days. The Free plan for one editor stays free.
+            </p>
           </div>
-        </div>
-        <div className="wrap hero-shot">
-          <Shot name="flowmap" alt="The RiggStudio flowmap editor: layers on the left, device cards connected by cables in the middle, checks and comments on the right" wide eager />
+          <div className="hero-scene">
+            <Frame name="Flowmap / Northlight AV, Boardroom" className="hero-flowmap">
+              <Screen name="flowmap" w={1440} h={900} eager alt="The RiggStudio flowmap editor: layers on the left, device cards connected by cables in the middle, checks and comments on the right" />
+            </Frame>
+            <Frame name="Rigg Survey" size="390 × 693" selected className="hero-phone">
+              <Screen name="phone-survey" phone w={540} h={960} alt="Rigg Survey on a phone: a conference room sketched as north wall, floor and ceiling areas with AV objects in each" />
+            </Frame>
+          </div>
         </div>
       </section>
 
@@ -334,7 +402,9 @@ function Home(c: SiteConfig) {
                 More about {g.eyebrow === "Bill of materials" ? "the BOM" : g.eyebrow} <Arrow />
               </a>
             </div>
-            <Shot name={s.shot} alt={s.alt} w={s.w} h={s.h} />
+            <Frame name={s.frame} className="showcase-frame">
+              <Screen name={s.shot} alt={s.alt} w={s.w} h={s.h} />
+            </Frame>
           </section>
         );
       })}
@@ -719,7 +789,7 @@ function Legal(title: string, body: ReactNode) {
 const LEGAL_UPDATED_ISO = new Date(`${LEGAL_UPDATED} UTC`).toISOString().slice(0, 10);
 
 export const PAGES: Page[] = [
-  { path: "/", file: "index", title: `${SITE_NAME}: AV design software, from site survey to BOM`, description: DESCRIPTION, render: Home, jsonLd: homeJsonLd },
+  { path: "/", file: "index", title: `${SITE_NAME}: AV design software, from site survey to BOM`, description: DESCRIPTION, render: Home, jsonLd: homeJsonLd, script: "home" },
   {
     path: "/features",
     file: "features",
