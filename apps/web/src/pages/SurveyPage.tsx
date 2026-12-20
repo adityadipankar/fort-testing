@@ -496,7 +496,6 @@ function SurveyTopBar({ editor: ed, submitted, onPdf }: { editor: SurveyEditor; 
       </a>
       <nav className="crumbs">
         <strong className="ellipsis">{room.sketchName || "Sketch"}</strong>
-        <span className={`status ${room.surveyStatus}`}>{STATUS_LABEL[room.surveyStatus]}</span>
       </nav>
       <div className="grow" />
       {ed.viewOnly ? (
