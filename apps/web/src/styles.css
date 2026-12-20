@@ -1156,6 +1156,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-draft-line.dashed { stroke-dasharray: 4 3; }
 .sk-draft-pt { fill: var(--text-primary); }
 .sk-draft-start { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 1.5; }
+/* The pointer is on the first corner: a click closes the outline. */
+.sk-draft-start.closing { fill: var(--bg-action-primary); stroke: var(--border-selected); }
 .sk-angle { fill: var(--text-primary); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); }
 .sk-ghost { fill: var(--bg-selected); stroke: var(--border-selected); stroke-width: 1; stroke-dasharray: 3 2; pointer-events: none; }
 .sk-pending { fill: var(--bg-selected); stroke: var(--border-selected); stroke-width: 1.5; }

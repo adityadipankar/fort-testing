@@ -6,7 +6,7 @@
  * Plain geometry with no units: the flowmap uses canvas px, the sketch uses
  * millimetres. Both the web editors and the mobile sketch canvas can use it.
  */
-import { shapeBounds, shapeVertices, type Bounds } from "./geometry";
+import { shapeBounds, shapeVertices, snapOrthogonal, type Bounds } from "./geometry";
 import type { Point, RoomDesign } from "./model";
 import { backgroundBounds } from "./survey";
 
@@ -216,4 +216,45 @@ export function liveGroups(groups: { id: string; ids: string[] }[] | undefined, 
     if (ids.length >= 2) out.set(g.id, ids);
   }
   return out;
+}
+
+/**
+ * Where the next point of a polygon being drawn lands. Close to the first
+ * point (with three or more placed) it lands right on it, to close the shape.
+ * Otherwise a wall within a few degrees of level or plumb is squared up, and the
+ * point lines up with any earlier point that is within `tol` across or down,
+ * the first point above all, so the last corner meets the first wall square.
+ * `guides` are the lines it lined up along. `free` (⌘/Ctrl held) turns it all off.
+ */
+export function snapPolygonPoint(
+  points: Point[],
+  at: Point,
+  tol: number,
+  free = false,
+  closeTol = tol,
+): { point: Point; guides: SnapGuide[]; closes: boolean } {
+  const first = points[0];
+  const prev = points[points.length - 1];
+  if (free || !first || !prev) return { point: at, guides: [], closes: false };
+  if (points.length >= 3 && Math.hypot(at.x - first.x, at.y - first.y) <= closeTol) return { point: { ...first }, guides: [], closes: true };
+  const sq = snapOrthogonal(prev, at);
+  const p = { ...sq.point };
+  // Level: y is fixed by the previous point, so only x may line up (and the reverse when plumb).
+  const level = sq.snapped && p.y === prev.y;
+  const plumb = sq.snapped && p.x === prev.x;
+  const earlier = points.slice(0, -1);
+  const best = (axis: "x" | "y") => {
+    const near = earlier.filter((q) => Math.abs(q[axis] - at[axis]) <= tol);
+    // The first point wins, then the nearest.
+    if (near.includes(first)) return first;
+    return near.sort((q, r) => Math.abs(q[axis] - at[axis]) - Math.abs(r[axis] - at[axis]))[0];
+  };
+  const guides: SnapGuide[] = [];
+  const gx = plumb ? undefined : best("x");
+  if (gx) p.x = gx.x;
+  const gy = level ? undefined : best("y");
+  if (gy) p.y = gy.y;
+  if (gx) guides.push({ axis: "x", at: gx.x, from: Math.min(gx.y, p.y), to: Math.max(gx.y, p.y) });
+  if (gy) guides.push({ axis: "y", at: gy.y, from: Math.min(gy.x, p.x), to: Math.max(gy.x, p.x) });
+  return { point: p, guides, closes: false };
 }

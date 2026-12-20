@@ -30,7 +30,7 @@ import {
   sketchSnapTargets,
   snapBox,
   type SnapGuide,
-  snapOrthogonal,
+  snapPolygonPoint,
   toScreen,
   toWorld,
   updateBackground,
@@ -117,7 +117,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const g = useRef<Gesture | null>(null);
   const [live, setLive] = useState<RoomDesign | null>(null);
   const [liveViewport, setLiveViewport] = useState<Viewport | null>(null);
-  const [draft, setDraft] = useState<{ kind: ShapeKind; points: Point[]; cursor?: Point } | null>(null);
+  const [draft, setDraft] = useState<{ kind: ShapeKind; points: Point[]; cursor?: Point; closes?: boolean } | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
   /** The topmost item under the pointer with the select tool, outlined like Figma's hover. */
   const [hoverItem, setHoverItem] = useState<SurveySelection>(null);
@@ -302,13 +302,15 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       const next = h && h.kind !== "background" ? h : null;
       setHoverItem((cur) => (cur?.kind === next?.kind && cur?.id === next?.id ? cur : next));
     } else setHoverItem(null);
-    if (props.tool === "draw" && props.drawTool === "polygon")
-      setDraft((dr) => {
-        const prev = dr?.points[dr.points.length - 1];
-        if (!prev) return dr;
-        const w = toWorld(pt, view);
-        return { ...dr!, cursor: snapOrthogonal(prev, w).point };
-      });
+    if (props.tool === "draw" && props.drawTool === "polygon") {
+      // The next corner squares up and lines up with earlier corners (the first above all); ⌘/Ctrl draws freely.
+      const dr = latest.current.draft;
+      if (dr?.points.length) {
+        const s = snapPolygonPoint(dr.points, toWorld(pt, view), SNAP_PX / view.scale, e.metaKey || e.ctrlKey, HIT / view.scale);
+        setDraft({ ...dr, cursor: s.point, closes: s.closes });
+        setGuides(s.guides);
+      }
+    }
     const cur = g.current;
     if (!cur) return;
     if (!cur.moved && distance(pt, cur.start) < CLICK_SLOP) return;
@@ -395,15 +397,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     if (props.tool === "draw" && props.drawTool === "polygon" && !cur.moved) {
       const d0 = dr ?? { kind: "polygon" as const, points: [] };
       const w = toWorld(pt, view);
-      const first = d0.points[0];
-      if (first && d0.points.length >= 3 && distance(toScreen(first, view), pt) <= HIT) {
+      const s = snapPolygonPoint(d0.points, w, SNAP_PX / view.scale, e.metaKey || e.ctrlKey, HIT / view.scale);
+      setGuides([]);
+      if (s.closes) {
         setDraft(null);
         props.onShapeDrawn({ id: props.newId(), kind: "polygon", points: d0.points, closed: true, edgeLengthsMm: {} });
         return;
       }
-      const prev = d0.points[d0.points.length - 1];
-      const next = prev ? snapOrthogonal(prev, w).point : w;
-      setDraft({ kind: "polygon", points: [...d0.points, next], cursor: next });
+      setDraft({ kind: "polygon", points: [...d0.points, s.point], cursor: s.point });
     }
   };
 
@@ -672,7 +673,7 @@ function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
   );
 }
 
-function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cursor?: Point }; v: Viewport }) {
+function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cursor?: Point; closes?: boolean }; v: Viewport }) {
   const pts = draft.points;
   if (draft.kind === "polygon") {
     const all = draft.cursor && pts.length ? [...pts, draft.cursor] : pts;
@@ -688,7 +689,7 @@ function DraftView({ draft, v }: { draft: { kind: ShapeKind; points: Point[]; cu
           <Chip key={i} at={chipPos(all[i]!, p, v)} text={formatMetres(distance(all[i]!, p))} live={!!draft.cursor && i === all.length - 2} />
         ))}
         {fixed.map((p, i) => (
-          <circle key={i} cx={p.x} cy={p.y} r={i === 0 && pts.length >= 3 ? 7 : 3.5} className={i === 0 && pts.length >= 3 ? "sk-draft-start" : "sk-draft-pt"} />
+          <circle key={i} cx={p.x} cy={p.y} r={i === 0 && pts.length >= 3 ? 7 : 3.5} className={i === 0 && pts.length >= 3 ? `sk-draft-start${draft.closes ? " closing" : ""}` : "sk-draft-pt"} />
         ))}
         {corner && angle !== null && (
           <text x={corner.x + 10} y={corner.y + 18} className="sk-angle">
