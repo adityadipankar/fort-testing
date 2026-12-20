@@ -74,6 +74,27 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
 export type ProposalBlock = z.infer<typeof ProposalBlock>;
 export type ProposalBlockKind = ProposalBlock["kind"];
 
+/**
+ * Built-in cover pictures, one per kind of room or system, served by the web
+ * app from /proposal-covers/<id>.webp. Picking one fills the cover page.
+ */
+export const COVER_PRESETS = [
+  { id: "meeting-room", label: "Meeting room", covers: "Huddle, meeting, Teams and Zoom rooms" },
+  { id: "auditorium", label: "Auditorium", covers: "Auditoriums and houses of worship" },
+  { id: "town-hall", label: "Town hall", covers: "Town halls and all-hands spaces" },
+  { id: "classroom", label: "Classroom", covers: "Classrooms and lecture rooms" },
+  { id: "video-wall", label: "Video wall", covers: "Video walls and lobbies" },
+  { id: "retail-sports-bar", label: "Retail and sports bar", covers: "Retail, sports bars and lounges" },
+  { id: "residential", label: "Residential", covers: "Homes" },
+  { id: "access-control", label: "Access control", covers: "Receptions and access control" },
+  { id: "camera-system", label: "Camera system", covers: "DVR and NVR systems" },
+  { id: "fire-system", label: "Fire system", covers: "Fire alarm and life safety" },
+  { id: "paging-sound-masking", label: "Paging and sound masking", covers: "Paging and sound masking" },
+  { id: "network-room", label: "Network room", covers: "Network and server rooms" },
+] as const;
+export type CoverPresetId = (typeof COVER_PRESETS)[number]["id"];
+const COVER_PRESET_IDS = COVER_PRESETS.map((p) => p.id) as [CoverPresetId, ...CoverPresetId[]];
+
 export const ProposalCover = z.object({
   /** Defaults to the project's name. */
   title: z.string().max(200).default(""),
@@ -83,6 +104,8 @@ export const ProposalCover = z.object({
   imageKey: z.string().max(300).nullable().default(null),
   /** "full" bleeds the image over the whole page with the title on it; "framed" keeps the paper colour around it. */
   imageFit: z.enum(["full", "framed"]).default("framed"),
+  /** A built-in cover picture (COVER_PRESETS), used when there is no uploaded image. */
+  preset: z.enum(COVER_PRESET_IDS).nullable().default(null),
 });
 export type ProposalCover = z.infer<typeof ProposalCover>;
 
@@ -97,7 +120,7 @@ export const ProposalDoc = z.object({
   booklet: z.boolean().default(false),
   /** In a booklet, start every section on a right-hand (odd) page. */
   sectionsOnRight: z.boolean().default(false),
-  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed" }),
+  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null }),
   blocks: z.array(ProposalBlock).max(500).default([]),
 });
 export type ProposalDoc = z.infer<typeof ProposalDoc>;
@@ -139,6 +162,14 @@ export function defaultProposalDoc(source: ProposalSource, newId: (prefix: strin
   }
   blocks.push({ id: newId("pb"), kind: "investment" }, { id: newId("pb"), kind: "acceptance" });
   return ProposalDoc.parse({ blocks });
+}
+
+/**
+ * The key the cover picture goes by in a renderer's images map: the uploaded
+ * image's storage key, else "preset:<id>" for a built-in picture.
+ */
+export function coverImageKey(cover: ProposalCover): string | null {
+  return cover.imageKey ?? (cover.preset ? `preset:${cover.preset}` : null);
 }
 
 /** Plain text of a rich text tree (for search, previews and empty checks). */

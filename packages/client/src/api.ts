@@ -65,6 +65,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     signUp: (input: { email: string; password: string; name: string; teamName?: string; inviteCode?: string }) =>
       call<{ session: Session; token?: string }>("POST", "/auth/signup", { ...input, ...client }),
     logIn: (email: string, password: string) => call<{ session: Session; token?: string }>("POST", "/auth/login", { email, password, ...client }),
+    /** Preview builds only: sign in as the demo account (404 everywhere else). */
+    demoLogin: () => call<{ session: Session }>("POST", "/auth/demo"),
     /** Which sign-in methods the server offers. */
     /** Answers to the questions after sign-up; `next` is the page to open. */
     saveOnboarding: (answers: OnboardingAnswers & { skipped?: boolean }) =>

@@ -31,6 +31,9 @@ const appVersion = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || `build-${D
 // Google Analytics 4 / Microsoft Clarity ids (packages/analytics): production deploys only, so previews
 // never send data. Set GA_MEASUREMENT_ID ("G-…") and CLARITY_PROJECT_ID in the Vercel project.
 const live = process.env.VERCEL_ENV === "production";
+// Preview builds without an API server of their own run the API on a throwaway in-memory
+// database; there the web app signs visitors in as the demo account (the API checks again).
+const previewDemo = process.env.VERCEL_ENV === "preview" && !apiOrigin && !process.env.DATABASE_URL && !process.env.POSTGRES_URL;
 const gaId = live ? process.env.GA_MEASUREMENT_ID?.trim() ?? "" : "";
 const clarityId = live ? process.env.CLARITY_PROJECT_ID?.trim() ?? "" : "";
 rmSync(out, { recursive: true, force: true });
@@ -40,7 +43,7 @@ execSync(`npx vite build --outDir ../../${out}/static --emptyOutDir`, {
   cwd: "apps/web",
   stdio: "inherit",
   // Live editing sockets go straight to the API server: the /api proxy can't carry a WebSocket.
-  env: { ...process.env, VITE_APP_VERSION: appVersion, VITE_API_URL: "/api", VITE_GA_ID: gaId, VITE_CLARITY_ID: clarityId, ...(apiOrigin ? { VITE_LIVE_URL: `${apiOrigin.replace(/^http/, "ws")}/live` } : {}) },
+  env: { ...process.env, VITE_APP_VERSION: appVersion, VITE_API_URL: "/api", VITE_GA_ID: gaId, VITE_CLARITY_ID: clarityId, VITE_PREVIEW_DEMO: previewDemo ? "1" : "", ...(apiOrigin ? { VITE_LIVE_URL: `${apiOrigin.replace(/^http/, "ws")}/live` } : {}) },
 });
 execSync(`npx expo export --platform web --output-dir ../../${out}/static/survey`, {
   cwd: "apps/mobile",

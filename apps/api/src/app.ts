@@ -187,6 +187,8 @@ import {
   apiGetFlowmap,
   type WebhookEvent,
   type Db,
+  demoSignIn,
+  getTeamBilling,
 } from "@signal/db";
 import { webhookUrlProblem } from "./webhooks";
 
@@ -343,7 +345,26 @@ async function body<T extends z.ZodType>(c: { req: { json: () => Promise<unknown
   return parsed.data;
 }
 
+/**
+ * Whether this server may sign visitors in as the demo account: only a Vercel
+ * preview build that runs on its own throwaway in-memory database. Production,
+ * development and any server with a real database answer false, whatever else
+ * is set.
+ */
+export function previewDemoLogin(env: Record<string, string | undefined>): boolean {
+  const db = env.DATABASE_URL ?? env.POSTGRES_URL ?? "memory://";
+  return env.VERCEL_ENV === "preview" && db === "memory://" && env.NODE_ENV !== "development";
+}
+
 export interface AppOptions {
+  /**
+   * Sign visitors in as the demo account with POST /auth/demo (preview builds
+   * only; see previewDemoLogin). Off unless set, and off whenever
+   * previewDemoLogin(process.env) is false, so production can never turn it on.
+   */
+  demoLogin?: boolean;
+  /** The environment the demo check reads (tests pass their own); defaults to process.env. */
+  env?: Record<string, string | undefined>;
   /**
    * Give each new team a copy of the sample project at sign-up (default false:
    * new teams start empty and can add the sample from the projects page).
@@ -623,7 +644,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   };
   type GoogleState = { state: string; nonce: string; verifier: string; invite?: string; ret?: string; challenge?: string };
 
-  app.get("/auth/providers", (c) => c.json({ google: !!google, passwordReset: !!mailer, uploads: !!media }));
+  // Preview builds: open the app as the demo account, without signing up. Both
+  // the option and the environment check must agree, so production never can.
+  const demoLogin = opts.demoLogin === true && previewDemoLogin(opts.env ?? process.env);
+  app.post("/auth/demo", async (c) => {
+    if (!demoLogin) throw new NotFoundError("Not found");
+    return signedIn(c, await demoSignIn(db, c.req.header("User-Agent")), false);
+  });
+  app.get("/auth/providers", (c) => c.json({ google: !!google, passwordReset: !!mailer, uploads: !!media, demo: demoLogin }));
 
   // Password reset by email. The answer is the same whether or not the email
   // has an account, so this can't be used to find out who has one.
@@ -1228,7 +1256,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const proposalOut = async (c: Context<Env>, p: Awaited<ReturnType<typeof getProposal>>) => {
     const images: Record<string, string> = {};
     if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
-    return { ...p, images, access: accessOf(c) };
+    // Proposals of teams on the free plan carry a "Made with RiggStudio" footer. The project's team
+    // decides, not the viewer's; with no billing record (sample project) it counts as free.
+    const owner = await teamOfProject(db, p.projectId);
+    const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
+    return { ...p, images, madeWith, access: accessOf(c) };
   };
   const ProposalInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: ProposalDoc.optional() });
   app.get("/projects/:id/proposals", async (c) => c.json(await listProposals(db, c.req.param("id"))));
