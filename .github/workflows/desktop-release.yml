@@ -55,6 +55,13 @@ jobs:
           CSC_FOR_PULL_REQUEST: "true"
         run: |
           if [ -n "$CSC_LINK" ]; then
+            # Pasted secrets can carry stray spaces or line breaks, which Apple rejects as invalid credentials.
+            trim() { printf %s "$1" | tr -d '[:space:]'; }
+            export APPLE_ID="$(trim "$APPLE_ID")" APPLE_TEAM_ID="$(trim "$APPLE_TEAM_ID")" APPLE_APP_SPECIFIC_PASSWORD="$(trim "$APPLE_APP_SPECIFIC_PASSWORD")"
+            # Shapes only, never values: Apple ID domain, team id length, password pattern (xxxx-xxxx-xxxx-xxxx).
+            echo "Apple ID domain: ${APPLE_ID#*@}; team id length: ${#APPLE_TEAM_ID}"
+            [[ "$APPLE_APP_SPECIFIC_PASSWORD" =~ ^[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}$ ]] && echo "App-specific password: expected shape" || echo "App-specific password: NOT the xxxx-xxxx-xxxx-xxxx shape (length ${#APPLE_APP_SPECIFIC_PASSWORD})"
+            xcrun notarytool history --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --output-format json >/dev/null && echo "Notary login: OK" || echo "Notary login: FAILED"
             npm run dist
             echo "SIGNED=true" >> "$GITHUB_ENV"
           else
