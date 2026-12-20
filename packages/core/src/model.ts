@@ -220,6 +220,10 @@ export const SketchBackground = z.object({
 });
 export type SketchBackground = z.infer<typeof SketchBackground>;
 
+/** A guide dragged out of a ruler: axis "x" is an up–down line at x = `at` mm, "y" a left–right one at y = `at`. */
+export const SketchGuide = z.object({ id: Id, axis: z.enum(["x", "y"]), at: z.number() });
+export type SketchGuide = z.infer<typeof SketchGuide>;
+
 export const Sketch = z.object({
   shapes: z.array(Shape).default([]),
   fixtures: z.array(Fixture).default([]),
@@ -232,6 +236,8 @@ export const Sketch = z.object({
   background: SketchBackground.nullable().optional(),
   /** The unit lengths read in on this sketch (stored lengths stay in mm). Absent: the viewer's local default. */
   unit: LengthUnit.optional(),
+  /** Ruler guides: lines across the sketch at a plan position. Absent: none (or an older build that doesn't know them). */
+  guides: z.array(SketchGuide).optional(),
 });
 export type Sketch = z.infer<typeof Sketch>;
 

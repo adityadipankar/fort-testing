@@ -40,6 +40,7 @@ import { surveyReportHtml } from "@signal/report";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, newId } from "../api";
 import { linkProps, useLocation } from "../router";
+import { useSketchView, type SketchView } from "../survey/viewPrefs";
 import { SurveyCanvas, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
 import { SurveyPanel } from "../survey/SurveyPanel";
 import { PlanSection, ScalePane } from "../survey/PlanControls";
@@ -109,6 +110,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   const [focusEdge, setFocusEdge] = useState<{ shapeId: string; index: number; n: number } | null>(null);
   const [spacePan, setSpacePan] = useState(false);
   const [showCoverage, setShowCoverage] = useState(true);
+  const [view, setView] = useSketchView();
   const [scalePoints, setScalePoints] = useState<Point[]>([]);
   const [importing, setImporting] = useState(false);
   const planInput = useRef<HTMLInputElement>(null);
@@ -290,6 +292,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     if (e.key === " " && !e.repeat) return (e.preventDefault(), setSpacePan(true));
     const k = e.key.toLowerCase();
     // Shift+H / Shift+V flip the selected outline, door or window (as in Figma).
+    if (e.shiftKey && k === "r") return void setView({ rulers: !view.rulers });
     if (e.shiftKey && (k === "h" || k === "v")) {
       const s = liveSelection;
       const axis = k === "h" ? "x" : "y";
@@ -360,7 +363,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
 
   return (
     <div className="shell">
-      <SurveyTopBar editor={ed} onPdf={() => void openPdf()} onHistory={() => setHistoryOpen(true)} />
+      <SurveyTopBar editor={ed} onPdf={() => void openPdf()} onHistory={() => setHistoryOpen(true)} view={view} setView={setView} />
       <UnitProvider value={sketchUnit(design)}>
       <div className="workspace no-left">
         <div className="stage">
@@ -383,6 +386,9 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             onPlanError={plan.refresh}
             showCoverage={showCoverage}
             scalePoints={scalePoints}
+            snapGrid={view.snapGrid}
+            snapObjects={view.snapObjects}
+            rulers={view.rulers}
           />
           <input
             ref={planInput}
@@ -500,7 +506,19 @@ function exists(d: RoomDesign, s: NonNullable<SurveySelection>): boolean {
   return d.sketch.annotations.some((x) => x.id === s.id);
 }
 
-function SurveyTopBar({ editor: ed, onPdf, onHistory }: { editor: SurveyEditor; onPdf: () => void; onHistory: () => void }) {
+function SurveyTopBar({
+  editor: ed,
+  onPdf,
+  onHistory,
+  view,
+  setView,
+}: {
+  editor: SurveyEditor;
+  onPdf: () => void;
+  onHistory: () => void;
+  view: SketchView;
+  setView: (patch: Partial<SketchView>) => void;
+}) {
   const room = ed.room!;
   const sketch = (format: DrawingFormat) => () =>
     exportSketch(format, ed.design!, {
@@ -519,6 +537,16 @@ function SurveyTopBar({ editor: ed, onPdf, onHistory }: { editor: SurveyEditor; 
   const menu = (startRename: () => void): MenuItem[] => [
     ...(ed.viewOnly ? [] : [{ label: "Rename", onSelect: startRename }]),
     { label: "Show Version History", onSelect: onHistory },
+    "separator",
+    {
+      label: "View",
+      items: [
+        { label: "Rulers", hint: "⇧R", checked: view.rulers, onSelect: () => setView({ rulers: !view.rulers }) },
+        "separator",
+        { label: "Snap to grid", checked: view.snapGrid, onSelect: () => setView({ snapGrid: !view.snapGrid }) },
+        { label: "Snap to objects", checked: view.snapObjects, onSelect: () => setView({ snapObjects: !view.snapObjects }) },
+      ],
+    },
     "separator",
     {
       label: "Export",

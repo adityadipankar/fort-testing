@@ -1257,6 +1257,13 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-coverage.sel .sk-cov-stop.from { stop-opacity: var(--opacity-disabled); }
 .sk-coverage.sel .sk-cov-stop.to { stop-opacity: var(--opacity-faint); }
 .sk-guide { stroke: var(--border-focus); stroke-width: 1; opacity: var(--opacity-muted); pointer-events: none; }
+/* Rulers along the sketch's top and left (as in Figma), and the guides dragged out of them. */
+.sk-rulers { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.sk-ruler { fill: var(--bg-surface); stroke: var(--border-default); stroke-width: 1; }
+.sk-ruler-sel { fill: var(--bg-selected); }
+.sk-ruler-tick { stroke: var(--text-tertiary); stroke-width: 1; }
+.sk-ruler-label { fill: var(--text-secondary); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); }
+.sk-ruler-guide { stroke: var(--border-focus); stroke-width: 1; }
 .sk-scale line { stroke: var(--border-selected); stroke-width: 2; stroke-dasharray: 6 4; }
 .sk-scale line.done { stroke-dasharray: none; }
 .sk-scale circle { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 2; }

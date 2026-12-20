@@ -38,7 +38,7 @@ import {
 } from "@signal/core";
 import { space } from "@signal/tokens";
 import { AREA_DASH } from "../ui/areaStyle";
-import { doorGaps, fixtureOpening, fixtureTransform, resizeFixture, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
+import { deleteGuide, doorGaps, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { useChipLength, useLengthUnit } from "./unit";
@@ -80,6 +80,12 @@ export interface SurveyCanvasProps {
   showCoverage?: boolean;
   /** Points picked so far with the scale tool. */
   scalePoints?: Point[];
+  /** Points and moves land on the grid. */
+  snapGrid?: boolean;
+  /** Moves line up with other items' edges and centres, and with ruler guides. */
+  snapObjects?: boolean;
+  /** Show rulers along the top and left, and the guides dragged out of them. */
+  rulers?: boolean;
 }
 
 const CLICK_SLOP = 4;
@@ -90,6 +96,10 @@ const HIT = 14;
 const DOOR_ON_EDGE_PX = 8;
 /** How thick a door leaf is drawn, in screen px (a window is drawn 8 px deep). */
 const DOOR_LEAF_PX = 4;
+/** How thick the rulers are, in screen px. */
+const RULER_PX = space[6];
+/** How near (screen px) a ruler guide can be grabbed. */
+const GUIDE_HIT_PX = 4;
 /** How wide an info marker's post-it note is, in screen px. */
 const POSTIT_W = 200;
 
@@ -99,7 +109,7 @@ export function objectRadiusPx(scale: number): number {
   return Math.max(3, OBJECT_RADIUS_MM * scale);
 }
 
-type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "drag-fixture-end" | "draw";
+type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "drag-fixture-end" | "drag-guide" | "draw";
 interface Gesture {
   mode: Mode;
   start: Point;
@@ -109,6 +119,16 @@ interface Gesture {
   item?: SurveySelection;
   vertex?: { shapeId: string; index: number };
   fixtureEnd?: { id: string; end: 0 | 1 };
+  guide?: { id: string; axis: "x" | "y"; isNew: boolean };
+}
+
+/**
+ * Ruler guides as snap targets: a zero-size box on the guide's line, far off
+ * along it so only that line can catch.
+ */
+function guideTargets(d: RoomDesign, shown: boolean | undefined): SnapBox[] {
+  if (!shown) return [];
+  return (d.sketch.guides ?? []).map((gd) => (gd.axis === "x" ? { x: gd.at, y: 1e9, w: 0, h: 0 } : { x: 1e9, y: gd.at, w: 0, h: 0 }));
 }
 
 const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -160,6 +180,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [liveViewport, setLiveViewport] = useState<Viewport | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [typed, setTyped] = useState<Typed | null>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  /** A ruler guide being dragged out or moved. */
+  const [liveGuide, setLiveGuide] = useState<SketchGuide | null>(null);
   /** Info markers whose note is open as a post-it beside them. */
   const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(new Set());
   const toggleNote = (id: string) =>
@@ -178,9 +201,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
 
   const shown = live ?? design;
   const vp = liveViewport ?? v;
-  const latest = useRef({ p, shown, vp, draft, live, liveViewport, typed, unit });
+  const latest = useRef({ p, shown, vp, draft, live, liveViewport, typed, unit, liveGuide });
   useLayoutEffect(() => {
-    latest.current = { p, shown, vp, draft, live, liveViewport, typed, unit };
+    latest.current = { p, shown, vp, draft, live, liveViewport, typed, unit, liveGuide };
   });
 
   // A polygon in progress or a half-drawn shape goes away when the tool changes.
@@ -280,7 +303,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => latest.current.p.onSize?.({ w: el.clientWidth, h: el.clientHeight }));
+    const ro = new ResizeObserver(() => {
+      const next = { w: el.clientWidth, h: el.clientHeight };
+      setSize(next);
+      latest.current.p.onSize?.(next);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -373,6 +400,16 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     return i >= 0 ? i : undefined;
   };
 
+  /** A plan point on the grid, when snapping to it (⌘/Ctrl places freely). */
+  const onGrid = (w: Point, free = false): Point => (latest.current.p.snapGrid && !free ? snapToGrid(w, gridStepMm(latest.current.vp.scale)) : w);
+
+  /** The ruler guide under a screen point. */
+  const guideAt = (pt: Point): SketchGuide | undefined => {
+    if (!latest.current.p.rulers) return;
+    const v = latest.current.vp;
+    return (latest.current.shown.sketch.guides ?? []).find((gd) => Math.abs(gd.axis === "x" ? gd.at * v.scale + v.tx - pt.x : gd.at * v.scale + v.ty - pt.y) <= GUIDE_HIT_PX);
+  };
+
   const applyVertex = (d: RoomDesign, vx: { shapeId: string; index: number }, w: Point): RoomDesign => ({
     ...d,
     sketch: {
@@ -395,7 +432,18 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     const pt = local(e);
     const props = latest.current.p;
     const base: Gesture = { mode: "pan", start: pt, last: pt, moved: false, startViewport: latest.current.vp };
-    if (e.button === 1 || props.tool === "hand") base.mode = "pan";
+    const inTop = !!props.rulers && pt.y < RULER_PX;
+    const inLeft = !!props.rulers && pt.x < RULER_PX;
+    const grabbed = e.button === 0 && props.tool === "select" ? guideAt(pt) : undefined;
+    if (e.button === 0 && (inTop || inLeft)) {
+      // Drag a guide out of a ruler: down from the top one, across from the left one.
+      if (inTop && inLeft) return;
+      base.mode = "drag-guide";
+      base.guide = { id: `gd_${Math.random().toString(36).slice(2, 10)}`, axis: inTop ? "y" : "x", isNew: true };
+    } else if (grabbed) {
+      base.mode = "drag-guide";
+      base.guide = { id: grabbed.id, axis: grabbed.axis, isNew: false };
+    } else if (e.button === 1 || props.tool === "hand") base.mode = "pan";
     else if (props.tool === "select") {
       const vx = vertexAt(pt);
       const fe = vx ? undefined : fixtureEndAt(pt);
@@ -421,14 +469,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       else if (armed?.armed) {
         // The second click of a click–click line, box or circle.
         base.mode = "none";
-        const eff = applyTyped({ ...armed, points: [armed.points[0]!, toWorld(pt, latest.current.vp)] }, latest.current.typed, latest.current.unit);
+        const eff = applyTyped({ ...armed, points: [armed.points[0]!, onGrid(toWorld(pt, latest.current.vp), e.metaKey || e.ctrlKey)] }, latest.current.typed, latest.current.unit);
         const [a, b] = eff.points as [Point, Point];
         setDraft(null);
         if (distance(toScreen(a, latest.current.vp), toScreen(b, latest.current.vp)) >= 12 || latest.current.typed)
           props.onShapeDrawn({ id: props.newId(), kind: armed.kind, points: armed.kind === "rectangle" ? normaliseRect(a, b) : [a, b], closed: false, edgeLengthsMm: {} });
       } else {
         base.mode = "draw";
-        const w = toWorld(pt, latest.current.vp);
+        const w = onGrid(toWorld(pt, latest.current.vp), e.metaKey || e.ctrlKey);
         setDraft({ kind: props.drawTool, points: [w, w] });
       }
     }
@@ -450,14 +498,15 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       // The next corner squares up and lines up with earlier corners (the first above all); ⌘/Ctrl draws freely.
       const dr = latest.current.draft;
       if (dr?.points.length) {
-        const s = snapPolygonPoint(dr.points, toWorld(pt, view), SNAP_PX / view.scale, e.metaKey || e.ctrlKey, HIT / view.scale);
-        setDraft({ ...dr, cursor: s.point, closes: s.closes });
+        const free = e.metaKey || e.ctrlKey;
+        const s = snapPolygonPoint(dr.points, toWorld(pt, view), SNAP_PX / view.scale, free || !props.snapObjects, HIT / view.scale);
+        setDraft({ ...dr, cursor: s.closes ? s.point : onGrid(s.point, free), closes: s.closes });
         setGuides(s.guides);
       }
     }
     if (!g.current && latest.current.draft?.armed) {
       const dr = latest.current.draft;
-      setDraft({ ...dr, points: [dr.points[0]!, toWorld(pt, view)] });
+      setDraft({ ...dr, points: [dr.points[0]!, onGrid(toWorld(pt, view), e.metaKey || e.ctrlKey)] });
     }
     const cur = g.current;
     if (!cur) return;
@@ -472,9 +521,21 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     const tol = SNAP_PX / view.scale;
     if (cur.mode === "drag-item" && cur.item && cur.item.kind !== "background") {
       const box = free ? null : sketchItemBox(d, cur.item);
-      const snap = box ? snapBox({ ...box, x: box.x + dx, y: box.y + dy }, sketchSnapTargets(d, cur.item), tol) : null;
-      if (snap) (dx += snap.dx), (dy += snap.dy);
-      setGuides(snap?.guides ?? []);
+      if (box) {
+        const moved = { ...box, x: box.x + dx, y: box.y + dy };
+        const snap = props.snapObjects ? snapBox(moved, [...sketchSnapTargets(d, cur.item), ...guideTargets(d, props.rulers)], tol) : null;
+        const lines = snap?.guides ?? [];
+        if (snap) (dx += snap.dx), (dy += snap.dy);
+        if (props.snapGrid) {
+          // A shape's corner lands on the grid; a point-like item (object, door, note) its middle.
+          const step = gridStepMm(view.scale);
+          const ax = cur.item.kind === "shape" ? box.x + dx : box.x + box.w / 2 + dx;
+          const ay = cur.item.kind === "shape" ? box.y + dy : box.y + box.h / 2 + dy;
+          if (!lines.some((l) => l.axis === "x")) dx += Math.round(ax / step) * step - ax;
+          if (!lines.some((l) => l.axis === "y")) dy += Math.round(ay / step) * step - ay;
+        }
+        setGuides(lines);
+      } else setGuides([]);
     }
     switch (cur.mode) {
       case "pan":
@@ -499,17 +560,26 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         break;
       }
       case "drag-fixture-end":
-        setLive(resizeFixture(d, cur.fixtureEnd!.id, cur.fixtureEnd!.end, toWorld(pt, view)));
+        setLive(resizeFixture(d, cur.fixtureEnd!.id, cur.fixtureEnd!.end, onGrid(toWorld(pt, view), free)));
         break;
+      case "drag-guide": {
+        const w = onGrid(toWorld(pt, view), free);
+        setLiveGuide({ id: cur.guide!.id, axis: cur.guide!.axis, at: cur.guide!.axis === "x" ? w.x : w.y });
+        break;
+      }
       case "drag-vertex": {
         const w = toWorld(pt, view);
-        const snap = free ? null : snapBox({ x: w.x, y: w.y, w: 0, h: 0 }, sketchSnapTargets(d, null, cur.vertex), tol);
-        setGuides(snap?.guides ?? []);
-        setLive(applyVertex(d, cur.vertex!, snap ? { x: w.x + snap.dx, y: w.y + snap.dy } : w));
+        const snap = free || !props.snapObjects ? null : snapBox({ x: w.x, y: w.y, w: 0, h: 0 }, [...sketchSnapTargets(d, null, cur.vertex), ...guideTargets(d, props.rulers)], tol);
+        const lines = snap?.guides ?? [];
+        let at = snap ? { x: w.x + snap.dx, y: w.y + snap.dy } : w;
+        const gridded = onGrid(at, free);
+        at = { x: lines.some((l) => l.axis === "x") ? at.x : gridded.x, y: lines.some((l) => l.axis === "y") ? at.y : gridded.y };
+        setGuides(lines);
+        setLive(applyVertex(d, cur.vertex!, at));
         break;
       }
       case "draw":
-        setDraft((dr) => (dr ? { ...dr, points: [dr.points[0]!, toWorld(pt, view)] } : dr));
+        setDraft((dr) => (dr ? { ...dr, points: [dr.points[0]!, onGrid(toWorld(pt, view), free)] } : dr));
         break;
     }
   };
@@ -521,11 +591,23 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     setGuides([]);
     const { p: props, vp: view, live: liveDesign, liveViewport: lv, draft: dr } = latest.current;
     const pt = cur.moved ? cur.last : local(e);
+    if (cur.mode === "drag-guide") {
+      const lg = latest.current.liveGuide;
+      setLiveGuide(null);
+      if (!cur.moved || !lg) return;
+      // Dropped back on its ruler: gone.
+      const onRuler = lg.axis === "x" ? pt.x < RULER_PX : pt.y < RULER_PX;
+      if (onRuler) {
+        if (!cur.guide!.isNew) props.onChange(deleteGuide(props.design, lg.id));
+      } else props.onChange(setGuide(props.design, lg));
+      return;
+    }
     if (cur.mode === "pan") {
       if (lv) props.onViewport(lv);
       setLiveViewport(null);
       if (!cur.moved) {
-        if (props.tool === "place" || props.tool === "scale") props.onPlace(toWorld(pt, view));
+        if (props.tool === "place") props.onPlace(onGrid(toWorld(pt, view), e.metaKey || e.ctrlKey));
+        else if (props.tool === "scale") props.onPlace(toWorld(pt, view));
         else if (props.tool === "select") props.onSelect(cur.item ?? null);
       }
       return;
@@ -559,7 +641,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     if (props.tool === "draw" && props.drawTool === "polygon" && !cur.moved) {
       const d0 = dr ?? { kind: "polygon" as const, points: [] };
       const w = toWorld(pt, view);
-      const s = snapPolygonPoint(d0.points, w, SNAP_PX / view.scale, e.metaKey || e.ctrlKey, HIT / view.scale);
+      const free = e.metaKey || e.ctrlKey;
+      const s0 = snapPolygonPoint(d0.points, w, SNAP_PX / view.scale, free || !props.snapObjects, HIT / view.scale);
+      const s = s0.closes ? s0 : { ...s0, point: onGrid(s0.point, free) };
       setGuides([]);
       if (s.closes) {
         setDraft(null);
@@ -571,6 +655,13 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   };
 
   const selShape = selection?.kind === "shape" ? shown.sketch.shapes.find((s) => s.id === selection.id) : undefined;
+  // The grid is in plan millimetres, so it pans and zooms with the drawing (and points can snap to it).
+  const gridPx = gridStepMm(vp.scale) * vp.scale;
+  const gridStyle = { backgroundSize: `${gridPx}px ${gridPx}px`, backgroundPosition: `${vp.tx}px ${vp.ty}px` };
+  const shownGuides = p.rulers
+    ? [...(shown.sketch.guides ?? []).filter((gd) => gd.id !== liveGuide?.id), ...(liveGuide ? [liveGuide] : [])]
+    : [];
+  const selBox = p.rulers && selection && selection.kind !== "background" ? sketchItemBox(shown, selection) : null;
   const selFixture = selection?.kind === "fixture" ? shown.sketch.fixtures.find((f) => f.id === selection.id) : undefined;
   const doorGapLines = doorGaps(shown.sketch, DOOR_ON_EDGE_PX / vp.scale).map(([a, b]) => [toScreen(a, vp), toScreen(b, vp)] as const);
   const isHover = (kind: NonNullable<SurveySelection>["kind"], id: string) => hoverItem?.kind === kind && hoverItem.id === id;
@@ -583,6 +674,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       ref={root}
       tabIndex={-1}
       className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}`}
+      style={gridStyle}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -801,7 +893,15 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         {draft && typed && <TypedBox draft={applyTyped(draft, typed, unit)} typed={typed} v={vp} />}
         {p.tool === "scale" && <ScalePick points={p.scalePoints ?? []} hover={hover ? toWorld(hover, vp) : null} v={vp} />}
         {p.tool === "place" && hover && <circle cx={hover.x} cy={hover.y} r={Math.max(6, objectRadiusPx(vp.scale))} className="sk-ghost" />}
+        {shownGuides.map((gd) =>
+          gd.axis === "x" ? (
+            <line key={gd.id} x1={gd.at * vp.scale + vp.tx} x2={gd.at * vp.scale + vp.tx} y1={0} y2="100%" className="sk-ruler-guide x" />
+          ) : (
+            <line key={gd.id} y1={gd.at * vp.scale + vp.ty} y2={gd.at * vp.scale + vp.ty} x1={0} x2="100%" className="sk-ruler-guide y" />
+          ),
+        )}
       </svg>
+      {p.rulers && <Rulers v={vp} size={size} unit={unit} sel={selBox} />}
     </div>
   );
 }
@@ -954,5 +1054,56 @@ function DraftView({ draft, v }: { draft: Draft; v: Viewport }) {
       <ShapeView shape={shape} v={v} selected={false} />
       <Chip at={{ x: sb.x, y: sb.y - 20 }} text={draft.kind === "circle" ? `⌀ ${fmt(distance(a, b) * 2)}` : fmt(distance(a, b))} live />
     </g>
+  );
+}
+
+/** Figma-style rulers along the canvas's top and left, in the sketch's unit; drag out of one for a guide. */
+function Rulers({ v, size, unit, sel }: { v: Viewport; size: { w: number; h: number }; unit: LengthUnit; sel: SnapBox | null }) {
+  const R = RULER_PX;
+  const top = rulerTicks((R - v.tx) / v.scale, (size.w - v.tx) / v.scale, v.scale);
+  const left = rulerTicks((R - v.ty) / v.scale, (size.h - v.ty) / v.scale, v.scale);
+  const label = (mm: number) => formatLength(mm, unit, { suffix: false });
+  return (
+    <svg className="sk-rulers" width={size.w} height={size.h}>
+      <rect x={0} y={0} width={size.w} height={R} className="sk-ruler" />
+      <rect x={0} y={0} width={R} height={size.h} className="sk-ruler" />
+      {sel && (
+        <>
+          <rect x={sel.x * v.scale + v.tx} y={0} width={Math.max(1, sel.w * v.scale)} height={R} className="sk-ruler-sel" />
+          <rect x={0} y={sel.y * v.scale + v.ty} width={R} height={Math.max(1, sel.h * v.scale)} className="sk-ruler-sel" />
+        </>
+      )}
+      {top.minor.map((mm) => {
+        const x = mm * v.scale + v.tx;
+        return <line key={`tm${mm}`} x1={x} x2={x} y1={R - space[2]} y2={R} className="sk-ruler-tick" />;
+      })}
+      {top.major.map((mm) => {
+        const x = mm * v.scale + v.tx;
+        return (
+          <g key={`tM${mm}`}>
+            <line x1={x} x2={x} y1={R - space[3]} y2={R} className="sk-ruler-tick" />
+            <text x={x + space[1]} y={R - space[3]} className="sk-ruler-label">
+              {label(mm)}
+            </text>
+          </g>
+        );
+      })}
+      {left.minor.map((mm) => {
+        const y = mm * v.scale + v.ty;
+        return <line key={`lm${mm}`} y1={y} y2={y} x1={R - space[2]} x2={R} className="sk-ruler-tick" />;
+      })}
+      {left.major.map((mm) => {
+        const y = mm * v.scale + v.ty;
+        return (
+          <g key={`lM${mm}`}>
+            <line y1={y} y2={y} x1={R - space[3]} x2={R} className="sk-ruler-tick" />
+            <text x={R - space[3]} y={y + space[1]} transform={`rotate(-90 ${R - space[3]} ${y + space[1]})`} className="sk-ruler-label">
+              {label(mm)}
+            </text>
+          </g>
+        );
+      })}
+      <rect x={0} y={0} width={R} height={R} className="sk-ruler corner" />
+    </svg>
   );
 }
