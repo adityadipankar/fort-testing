@@ -69,3 +69,18 @@ describe("pending list", () => {
     for (const f of Object.keys(pending)) expect(() => read(join(ROOT, f)), f).not.toThrow();
   });
 });
+
+/** The app shows its own dialogs (apps/web/src/ui/Dialog.tsx), never the browser's alert, confirm or prompt. */
+describe("no browser dialogs", () => {
+  it.each(["apps/web/src", "apps/site/src"])("%s", (dir) => {
+    const hits = filesIn(dir, (f) => /\.tsx?$/.test(f) && !/\.test\./.test(f))
+      .flatMap((f) =>
+        read(f)
+          .split("\n")
+          .map((line, i) => ({ line, i }))
+          .filter(({ line }) => !/^\s*(\*|\/\/)/.test(line) && /(^|[^.\w])(window\.)?(alert|confirm|prompt)\(/.test(line))
+          .map(({ i }) => `${rel(f)}:${i + 1}`),
+      );
+    expect(hits).toEqual([]);
+  });
+});

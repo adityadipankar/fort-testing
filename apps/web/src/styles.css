@@ -96,6 +96,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .btn.ghost:hover:not(:disabled) { background: var(--bg-hover); }
 .btn.ghost:active:not(:disabled) { background: var(--bg-pressed); }
 .btn.danger { color: var(--text-error); }
+.btn.danger-solid { background: var(--bg-error-subtle); color: var(--text-error); box-shadow: inset 0 0 0 1px var(--border-error); }
+.dialog-modal { width: min(var(--size-modal-w), 92vw); }
+.dialog-body { margin: 0; white-space: pre-wrap; }
 .btn.small { height: var(--size-control-sm); padding: 0 var(--inset-sm); gap: var(--gap-xs); }
 .btn:disabled { opacity: var(--opacity-disabled); cursor: var(--cursor-arrow); }
 .btn-row { display: flex; gap: var(--gap-sm); }
@@ -1111,12 +1114,12 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-hatch { stroke: var(--border-strong); stroke-opacity: var(--opacity-faint); stroke-width: var(--space-1); }
 .sk-shape.sel { stroke-width: 2; }
 /* Area names: just the icon and text, in the inverse colour (light on dark, dark on light), blue when selected or hovered. */
-.sk-tag-hit { fill: transparent; }
+.sk-tag-hit { fill: transparent; cursor: pointer; }
 .sk-tag-box { fill: none; stroke: var(--text-inverse); stroke-width: 1; }
 .sk-tag-icon { color: var(--bg-inverse); }
 .sk-area-tag.sel .sk-tag-icon, .sk-area-tag.hov .sk-tag-icon { color: var(--border-focus); }
 .sk-area-tag.sel .sk-tag-text, .sk-area-tag.hov .sk-tag-text { fill: var(--border-focus); }
-.sk-tag-text { fill: var(--bg-inverse); font-size: var(--text-label-size); font-weight: var(--weight-semibold); }
+.sk-tag-text { fill: var(--bg-inverse); font-size: var(--text-caption-size); font-weight: var(--weight-semibold); }
 .sk-fixture .door { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 2; }
 .sk-fixture .door-swing { fill: none; stroke: var(--text-primary); stroke-width: 1; stroke-dasharray: 3 2; opacity: var(--opacity-muted); }
 .sk-fixture .window { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 2; }
@@ -1126,10 +1129,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-info.sel circle { stroke: var(--border-selected); stroke-width: 2; }
 .sk-note text { fill: var(--text-primary); font-size: var(--text-caption-size); }
 .sk-note-sel { fill: none; stroke: var(--border-selected); stroke-dasharray: 3 2; }
-.sk-object .body { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 2; filter: drop-shadow(0 var(--space-1) var(--space-2) color-mix(in srgb, var(--text-primary) 4%, transparent)); }
+.sk-object .body { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 3; filter: drop-shadow(0 var(--space-1) var(--space-2) color-mix(in srgb, var(--text-primary) 4%, transparent)); }
 .sk-object .facing { fill: var(--text-primary); }
 .sk-object.sel .facing { fill: var(--border-selected); }
-.sk-object .tick { stroke: var(--text-primary); stroke-width: 2; }
+.sk-object .tick { stroke: var(--text-primary); stroke-width: 3; }
 .sk-object.sel .body { stroke: var(--border-selected); }
 .sk-ring { fill: none; stroke: var(--border-selected); stroke-width: 1.5; }
 /* Hover, as in Figma: the item under the pointer is outlined in the focus blue (not the selected one). */

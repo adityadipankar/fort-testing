@@ -2,6 +2,7 @@ import {
   angleAt,
   areaKindLabel,
   type Area,
+  type Fixture,
   updateArea,
   backgroundBounds,
   coverageGeometry,
@@ -105,7 +106,7 @@ const GUIDE_HIT_PX = 4;
 /** How wide an info marker's post-it note is, in screen px. */
 const POSTIT_W = 200;
 
-/** Object symbols have a real size on the plan (a 640 mm circle or square), as on mobile. */
+/** Object symbols have a real size on the plan (a 520 mm circle or square). */
 const OBJECT_RADIUS_MM = SKETCH_OBJECT_RADIUS_MM;
 export function objectRadiusPx(scale: number): number {
   return Math.max(3, OBJECT_RADIUS_MM * scale);
@@ -137,7 +138,9 @@ function areaTagLabel(a: Area): string {
   const kind = areaKindLabel(a.kind);
   return (a.name.trim().toLowerCase() === kind.toLowerCase() || !a.name.trim() ? kind : a.name).toUpperCase();
 }
-const areaTagWidth = (_d: RoomDesign, a: Area) => areaTagLabel(a).length * 7 + 27;
+/** The name tag above an area: a 16px icon and caption-size caps. */
+const TAG_H = space[6] + space[1];
+const areaTagWidth = (_d: RoomDesign, a: Area) => Math.round(areaTagLabel(a).length * 8.5) + space[6] + space[2];
 
 const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
@@ -425,7 +428,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       if (!s) return false;
       const b = shapeBounds(s);
       const pos = toScreen({ x: b.minX, y: b.minY }, v);
-      return pt.x >= pos.x - 1 && pt.x <= pos.x + areaTagWidth(d, a) && pt.y >= pos.y - 19 && pt.y <= pos.y - 1;
+      return pt.x >= pos.x - 1 && pt.x <= pos.x + areaTagWidth(d, a) && pt.y >= pos.y - TAG_H - 1 && pt.y <= pos.y - 1;
     })?.id;
   };
 
@@ -484,7 +487,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         base.mode = "none";
         props.onEdgeClick(props.selection!.id, chip);
       } else {
-        const hit = hitTest(pt);
+        const tag = areaTagAt(pt);
+        const tagShape = tag && latest.current.shown.areas.find((x) => x.id === tag)?.shapeId;
+        const hit: SurveySelection = tagShape ? { kind: "shape", id: tagShape } : hitTest(pt);
         const locked = hit?.kind === "object" && latest.current.shown.objects.find((o) => o.id === hit.id)?.locked;
         base.item = hit;
         base.mode = hit && !locked ? "drag-item" : "pan";
@@ -521,7 +526,10 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     }
     if (!g.current) {
       const h = props.tool === "select" ? hitTest(pt) : null;
-      const next = h && h.kind !== "background" ? h : null;
+      // An area's name tag hovers its area, like its outline.
+      const tag = props.tool === "select" ? areaTagAt(pt) : undefined;
+      const tagShape = tag && latest.current.shown.areas.find((a) => a.id === tag)?.shapeId;
+      const next: SurveySelection = tagShape ? { kind: "shape", id: tagShape } : h && h.kind !== "background" ? h : null;
       setHoverItem((cur) => (cur?.kind === next?.kind && cur?.id === next?.id ? cur : next));
     } else setHoverItem(null);
     if (props.tool === "draw" && props.drawTool === "polygon") {
@@ -810,7 +818,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const w = areaTagWidth(shown, a);
           if (renaming === a.id)
             return (
-              <foreignObject key={a.id} x={pos.x - 1} y={pos.y - 22} width={Math.max(w, POSTIT_W)} height={22}>
+              <foreignObject key={a.id} x={pos.x - 1} y={pos.y - TAG_H - 2} width={Math.max(w, POSTIT_W)} height={TAG_H + 2}>
                 <input
                   className="sk-tag-input"
                   defaultValue={a.name}
@@ -835,11 +843,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
             );
           return (
             <g key={a.id} className={`sk-area-tag${s.id === selShape?.id ? " sel" : isHover("shape", s.id) ? " hov" : ""}`}>
-              <rect x={pos.x - 1} y={pos.y - 19} width={w} height={18} className="sk-tag-hit" />
-              <g transform={`translate(${pos.x} ${pos.y - 16})`} className="sk-tag-icon">
-                <Icon name="area" size="xs" />
+              <rect x={pos.x - 1} y={pos.y - TAG_H - 1} width={w} height={TAG_H} className="sk-tag-hit" />
+              <g transform={`translate(${pos.x} ${pos.y - TAG_H + space[1] - 1})`} className="sk-tag-icon">
+                <Icon name="area" size="sm" />
               </g>
-              <text x={pos.x + 16} y={pos.y - 6} className="sk-tag-text">
+              <text x={pos.x + space[6]} y={pos.y - space[2] - 1} className="sk-tag-text">
                 {label}
               </text>
             </g>
@@ -947,6 +955,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="sk-guide" />;
         })}
         {selShape && <SelectionHandles shape={selShape} v={vp} />}
+        {selFixture && <FixtureWidth fixture={selFixture} v={vp} />}
         {selFixture && (
           <g className="sk-handles fixture-ends">
             {fixtureOpening(selFixture).map((w, i) => {
@@ -1051,6 +1060,15 @@ function ShapeView({ shape, v, selected, hovered, area = true }: { shape: Shape;
   const pts = shapeVertices(shape).map((p) => toScreen(p, v));
   const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ") + (isClosedShape(shape) ? " Z" : "");
   return <path d={d} className={cls} strokeDasharray={dash} />;
+}
+
+/** A selected (or resizing) door's or window's width, along its opening, like an edge's length. */
+function FixtureWidth({ fixture, v }: { fixture: Fixture; v: Viewport }) {
+  const fmt = useChipLength();
+  const [a, b] = fixtureOpening(fixture);
+  // On the side away from a door's swing.
+  const at = fixture.kind === "door" && !fixture.flipY ? chipPos(b, a, v) : chipPos(a, b, v);
+  return <Chip at={at} text={fmt(fixture.widthMm ?? 900)} />;
 }
 
 function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {

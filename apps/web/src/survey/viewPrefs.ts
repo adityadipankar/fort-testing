@@ -5,10 +5,13 @@ export interface SketchView {
   snapGrid: boolean;
   snapObjects: boolean;
   rulers: boolean;
+  /** Arrow keys move the selection this many of the sketch's units; Shift+arrow the big amount. */
+  nudgeSmall: number;
+  nudgeBig: number;
 }
 
 const KEY = "rigg.sketch.view.v2";
-const DEFAULTS: SketchView = { snapGrid: false, snapObjects: true, rulers: true };
+const DEFAULTS: SketchView = { snapGrid: false, snapObjects: true, rulers: true, nudgeSmall: 1, nudgeBig: 10 };
 
 function read(): SketchView {
   try {

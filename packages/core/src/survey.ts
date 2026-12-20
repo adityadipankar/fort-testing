@@ -689,3 +689,27 @@ export function fixtureOnEdge(d: RoomDesign, kind: Fixture["kind"], p: Point, wi
   const rotationDeg = Math.round(normaliseDeg((Math.atan2(u.y, u.x) * 180) / Math.PI) * 1000) / 1000;
   return { position: kind === "door" ? { x: on.x - (u.x * widthMm) / 2, y: on.y - (u.y * widthMm) / 2 } : on, rotationDeg };
 }
+
+/**
+ * Move one selected item by (dx, dy) mm, for the arrow keys. An area takes
+ * what is in it; a door or window slides along its wall (the part of the move
+ * along its opening), so a nudge across the wall does nothing.
+ */
+export function nudgeItem(d: RoomDesign, item: { kind: "object" | "shape" | "fixture" | "annotation"; id: string }, dx: number, dy: number): RoomDesign {
+  if (item.kind === "shape") return moveShape(d, item.id, dx, dy);
+  if (item.kind === "object") {
+    const o = d.objects.find((x) => x.id === item.id);
+    const p = o && objectPosition(o);
+    return p ? moveObject(d, item.id, { x: p.x + dx, y: p.y + dy }) : d;
+  }
+  if (item.kind === "fixture") {
+    const f = d.sketch.fixtures.find((x) => x.id === item.id);
+    if (!f) return d;
+    const r = (f.rotationDeg * Math.PI) / 180;
+    const along = dx * Math.cos(r) + dy * Math.sin(r);
+    if (Math.abs(along) < 1e-6) return d;
+    return moveFixture(d, f.id, { x: f.position.x + along * Math.cos(r), y: f.position.y + along * Math.sin(r) });
+  }
+  const a = d.sketch.annotations.find((x) => x.id === item.id);
+  return a ? updateAnnotation(d, a.id, { position: { x: a.position.x + dx, y: a.position.y + dy } }) : d;
+}

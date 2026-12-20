@@ -47,6 +47,7 @@ import { Select } from "../ui/Select";
 import { TechIcon, techContext } from "../ui/TechIcon";
 import { CoverageSection } from "./PlanControls";
 import type { SurveySelection } from "./SurveyCanvas";
+import { confirmDeleteArea } from "../ui/Dialog";
 
 /**
  * The right-hand pane of the desktop survey editor. What the Rigg Survey app
@@ -415,8 +416,8 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
         <FlipButtons onFlip={(axis) => apply(flipShape(design, shape.id, axis))} />
         <button
           className="btn danger ghost"
-          onClick={() => {
-            if (objects.length && !window.confirm(`Delete ${area.name}? This also deletes the ${objects.length} object${objects.length === 1 ? "" : "s"} in it.`)) return;
+          onClick={async () => {
+            if (objects.length && !(await confirmDeleteArea(area.name, objects.length))) return;
             apply(deleteShape(design, shape.id));
             p.select(null);
           }}

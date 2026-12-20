@@ -33,6 +33,8 @@ import {
   SCALE_BAR_STEPS_MM,
   fixtureOnEdge,
   gridStepMm,
+  nudgeItem,
+  unitSuffix,
   snapToGrid,
 } from "@signal/core";
 import { sketchUnit, UnitProvider, useLengthUnit } from "../survey/unit";
@@ -60,6 +62,11 @@ import { AccountMenu } from "../ui/AccountMenu";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Icon, type IconName } from "../ui/Icon";
 import { TechIcon, type TechContext, type TechMark } from "../ui/TechIcon";
+import { confirmDialog, confirmDeleteArea, formDialog, promptDialog } from "../ui/Dialog";
+
+/** Millimetres in one of each length unit (feet and inches nudge by inches). */
+const UNIT_MM: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, "ft-in": 25.4 };
+const NUDGE_BURST_MS = 800;
 
 /** A door or window dropped this near (screen px) a wall lands on it. */
 const FIXTURE_SNAP_PX = 24;
@@ -175,7 +182,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       if (isPdf(file)) {
         const pages = await pdfPageCount(file);
         if (pages > 1) {
-          const answer = window.prompt(`This PDF has ${pages} pages. Which page is the floor plan?`, "1");
+          const answer = await promptDialog({ title: "Which page is the floor plan?", body: `This PDF has ${pages} pages.`, label: "Page number", value: "1", action: "Import page" });
           if (answer === null) return;
           page = Math.min(pages, Math.max(1, parseInt(answer, 10) || 1));
         }
@@ -291,6 +298,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   };
 
   // Keyboard: the flowmap's shortcuts where the survey has the same thing.
+  const lastNudge = useRef(0);
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
@@ -314,20 +322,42 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       else select(null);
       return;
     }
+    const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+    if (arrow && liveSelection && liveSelection.kind !== "background") {
+      e.preventDefault();
+      const vw = viewRef.current.view;
+      const step = (e.shiftKey ? vw.nudgeBig : vw.nudgeSmall) * UNIT_MM[sketchUnit(design)];
+      const next = nudgeItem(design, liveSelection as Parameters<typeof nudgeItem>[1], arrow[0] * step, arrow[1] * step);
+      if (next === design) return;
+      const now = Date.now();
+      ed.apply(next, now - lastNudge.current < NUDGE_BURST_MS);
+      lastNudge.current = now;
+      return;
+    }
     if (e.key === "Delete" || e.key === "Backspace") {
       const s = liveSelection;
       if (!s) return;
       e.preventDefault();
       if (s.kind === "background") {
-        if (!window.confirm("Remove the floor plan? What you drew on it stays.")) return;
-        ed.apply(removeBackground(design));
+        void confirmDialog({ title: "Remove the floor plan?", body: "What you drew on it stays.", action: "Remove plan", danger: true }).then(
+          (ok) => ok && designNow.current && ed.apply(removeBackground(designNow.current)),
+        );
+        select(null);
+        return;
       } else if (s.kind === "object") ed.apply(deleteObject(design, s.id));
       else if (s.kind === "fixture") ed.apply(deleteFixture(design, s.id));
       else if (s.kind === "annotation") ed.apply(deleteAnnotation(design, s.id));
       else {
         const area = areaForShape(design, s.id);
         const n = area ? design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id).length : 0;
-        if (n && !window.confirm(`Delete ${area!.name}? This also deletes the ${n} object${n === 1 ? "" : "s"} in it.`)) return;
+        if (n) {
+          void confirmDeleteArea(area!.name, n).then((ok) => {
+            if (!ok || !designNow.current) return;
+            ed.apply(deleteShape(designNow.current, s.id));
+            select(null);
+          });
+          return;
+        }
         ed.apply(deleteShape(design, s.id));
       }
       select(null);
@@ -579,6 +609,21 @@ function SurveyTopBar({
     void Promise.resolve()
       .then(f)
       .catch((e: unknown) => (console.error(e), toast("Couldn't make that file. Try again, or pick another format.")));
+  /** Figma's Nudge amount: the arrow keys' small and big steps, in the sketch's unit. */
+  const editNudge = async () => {
+    const u = unitSuffix(sketchUnit(ed.design));
+    const got = await formDialog({
+      title: "Nudge amount",
+      body: "Arrow keys move the selection by the small amount; Shift with an arrow key by the big amount.",
+      fields: [
+        { label: `Small nudge (${u})`, value: String(view.nudgeSmall) },
+        { label: `Big nudge (${u})`, value: String(view.nudgeBig) },
+      ],
+    });
+    const [a, b] = (got ?? []).map(Number);
+    if (got && a! > 0 && b! > 0) setView({ nudgeSmall: a!, nudgeBig: b! });
+    else if (got) toast("Enter two amounts above zero.");
+  };
   const menu = (startRename: () => void): MenuItem[] => [
     ...(ed.viewOnly ? [] : [{ label: "Rename", onSelect: startRename }]),
     { label: "Show Version History", onSelect: onHistory },
@@ -590,6 +635,8 @@ function SurveyTopBar({
         "separator",
         { label: "Snap to grid", checked: view.snapGrid, onSelect: () => setView({ snapGrid: !view.snapGrid }) },
         { label: "Snap to objects", checked: view.snapObjects, onSelect: () => setView({ snapObjects: !view.snapObjects }) },
+        "separator",
+        { label: "Nudge amount…", onSelect: () => void editNudge() },
       ],
     },
     "separator",

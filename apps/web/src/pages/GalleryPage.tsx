@@ -22,6 +22,7 @@ import { Popover, type Anchor } from "../ui/Popover";
 import { ago } from "./HomePage";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
+import { confirmDialog, promptDialog } from "../ui/Dialog";
 
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -83,7 +84,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       await api.renameRoom(room.id, name);
     } catch {
       setName(room.name);
-      window.alert("Couldn't rename the room. Check the connection and try again.");
+      toast("Couldn't rename the room. Check the connection and try again.");
     }
   };
 
@@ -94,7 +95,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       await api.renameSketch(room.id, sketchName);
     } catch {
       set(room.sketchName);
-      window.alert("Couldn't rename the sketch. Check the connection and try again.");
+      toast("Couldn't rename the sketch. Check the connection and try again.");
     }
   };
 
@@ -106,7 +107,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       await api.renameOption(option.id, name);
     } catch {
       set(option.name);
-      window.alert("Couldn't rename the flowmap. Check the connection and try again.");
+      toast("Couldn't rename the flowmap. Check the connection and try again.");
     }
   };
 
@@ -154,7 +155,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
 
   // Room templates: save a room (sketch and flowmaps) for the team, start new rooms from one.
   const saveTemplate = async (room: RoomSummary) => {
-    const name = window.prompt("Name for the template. Your team can start new rooms from it in any project. Photos, floor plan and comments are left out.", room.name);
+    const name = await promptDialog({ title: "Save as template", body: "Your team can start new rooms from it in any project. Photos, floor plan and comments are left out.", label: "Template name", value: room.name, action: "Save template" });
     if (!name?.trim()) return;
     try {
       await api.saveRoomAsTemplate(room.id, name.trim());
@@ -175,7 +176,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   };
   const fromTemplate = async (t: RoomTemplate) => {
     setTemplates(null);
-    const name = window.prompt("Name for the new room", t.name);
+    const name = await promptDialog({ title: "New room from template", label: "Room name", value: t.name, action: "Add room" });
     if (!name?.trim()) return;
     setBusy(true);
     try {
@@ -185,7 +186,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       toast(`Added "${name.trim()}" from the template`);
       requestAnimationFrame(() => document.getElementById(`room-${r.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch {
-      window.alert("Couldn't add the room from the template. Check the connection and try again.");
+      toast("Couldn't add the room from the template. Check the connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -193,7 +194,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const session = getSession();
   const canDeleteTemplate = (t: RoomTemplate) => t.createdById === session?.user.id || (session?.role ?? "member") !== "member";
   const deleteTemplate = async (t: RoomTemplate) => {
-    if (!window.confirm(`Delete the template "${t.name}"? Rooms already made from it keep everything.`)) return;
+    if (!(await confirmDialog({ title: `Delete the template "${t.name}"?`, body: "Rooms already made from it keep everything.", action: "Delete template", danger: true }))) return;
     try {
       await api.deleteTemplate(t.id);
       setTemplates((cur) => cur && { ...cur, list: cur.list?.filter((x) => x.id !== t.id) ?? null });
@@ -214,14 +215,14 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   };
 
   const newFlowmap = async (room: RoomSummary) => {
-    const name = window.prompt("Name for the new flowmap option", `Option ${String.fromCharCode(65 + room.options.length)}`);
+    const name = await promptDialog({ title: "New flowmap", label: "Option name", value: `Option ${String.fromCharCode(65 + room.options.length)}`, action: "Create flowmap" });
     if (!name?.trim()) return;
     setBusy(true);
     try {
       const o = await api.createOption(room.id, { id: newId("op"), name: name.trim() });
       navigate(`/options/${o.id}`);
     } catch {
-      window.alert("Couldn't create the flowmap. Check the connection and try again.");
+      toast("Couldn't create the flowmap. Check the connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -229,7 +230,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
 
   /** New Room adds the room here (rename it with a double-click); New Sketch also opens its sketch to draw. */
   const newRoom = async (openSketch: boolean) => {
-    const name = window.prompt("Name for the new room", `Room ${(tree?.rooms.length ?? 0) + 1}`);
+    const name = await promptDialog({ title: openSketch ? "New sketch" : "New room", label: "Room name", value: `Room ${(tree?.rooms.length ?? 0) + 1}`, action: openSketch ? "Create and open" : "Add room" });
     if (!name?.trim()) return;
     setBusy(true);
     try {
@@ -239,7 +240,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       await load();
       requestAnimationFrame(() => document.getElementById(`room-${r.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch {
-      window.alert("Couldn't create the room. Check the connection and try again.");
+      toast("Couldn't create the room. Check the connection and try again.");
     } finally {
       setBusy(false);
     }

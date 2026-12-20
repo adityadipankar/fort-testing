@@ -8,6 +8,7 @@ import { linkProps } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
+import { confirmDialog } from "../ui/Dialog";
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 const usageLine = (used: number, max: number | null) => (max === null ? `${used}` : `${used} of ${max}`);
@@ -68,7 +69,7 @@ export function BillingPage() {
     run(plan, async () => {
       if (!info?.checkout) return;
       if (info.hasSubscription) {
-        if (!window.confirm(`Switch to ${PLANS[plan].name}, billed ${interval === "year" ? "yearly" : "monthly"}? The difference is prorated.`)) return;
+        if (!(await confirmDialog({ title: `Switch to ${PLANS[plan].name}?`, body: `Billed ${interval === "year" ? "yearly" : "monthly"}. The difference is prorated.`, action: "Switch plan" }))) return;
         await api.changePlan(plan, interval);
         await load();
         toast(`Switched to ${PLANS[plan].name}.`);

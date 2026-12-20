@@ -15,6 +15,7 @@ import { useLengthUnit } from "./unit";
 import { useState } from "react";
 import { Field, TextField } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
+import { confirmDialog } from "../ui/Dialog";
 
 /**
  * Right-pane controls for the imported floor plan (import, scale, opacity,
@@ -98,8 +99,8 @@ export function PlanSection({
             </button>
             <button
               className="btn danger ghost"
-              onClick={() => {
-                if (window.confirm("Remove the floor plan? What you drew on it stays.")) apply(removeBackground(design));
+              onClick={async () => {
+                if (await confirmDialog({ title: "Remove the floor plan?", body: "What you drew on it stays.", action: "Remove plan", danger: true })) apply(removeBackground(design));
               }}
             >
               <Icon name="trash" /> Remove plan
