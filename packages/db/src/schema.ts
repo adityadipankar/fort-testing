@@ -1,6 +1,7 @@
 import type { NotificationPrefs, NotificationReason, RoomType } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -24,6 +25,13 @@ import type {
   ProposalDoc,
   BomSheetDoc,
   SurveyStatus,
+  BillingSchedule,
+  BillTo,
+  CompanyDetails,
+  InvoiceLine,
+  InvoiceSettings,
+  InvoiceState,
+  PaymentMethod,
 } from "@signal/core";
 
 const timestamps = {
@@ -92,6 +100,8 @@ export const teams = pgTable("teams", {
   settings: jsonb("settings").$type<TeamSettings>().notNull().default({}),
   /** The team's logo in media storage (teams/<id>/logo-…); shown on its proposals. Null for none. */
   logoKey: text("logo_key"),
+  /** The number the team's next sent invoice gets; taken and bumped in one statement so there are no gaps or repeats. */
+  invoiceNextNumber: integer("invoice_next_number").notNull().default(1),
   // Billing (Paddle). A team with no subscription is on the Free plan.
   /** What the team pays for: "free" | "pro" | "team". See effectivePlan in core for what it gets. */
   plan: text("plan").notNull().default("free"),
@@ -126,6 +136,10 @@ export const billingEvents = pgTable("billing_events", {
 export interface TeamSettings extends TeamPricing {
   /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
   cableIdPattern?: string;
+  /** Legal name, address, contacts and tax number: printed beside the logo on proposals and invoices. */
+  company?: CompanyDetails;
+  /** Invoice numbering, terms, payment instructions, accounting export codes. */
+  invoicing?: InvoiceSettings;
 }
 
 export const teamMembers = pgTable(
@@ -784,4 +798,96 @@ export const notifications = pgTable(
     ...timestamps,
   },
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
+);
+
+// --------------------------------------------------------------- invoices
+
+/**
+ * How an accepted proposal is billed: the stages (deposit, progress, final…)
+ * its accepted total is split into. One per proposal; made when the team
+ * first sets up billing.
+ */
+export const billingSchedules = pgTable("billing_schedules", {
+  proposalId: text("proposal_id")
+    .primaryKey()
+    .references(() => proposals.id, { onDelete: "cascade" }),
+  schedule: jsonb("schedule").$type<BillingSchedule>().notNull(),
+  ...timestamps,
+});
+
+/** What an invoice bills: a stage of an accepted proposal, an accepted change order, or anything (manual). */
+export type InvoiceKind = "stage" | "change_order" | "manual";
+
+/**
+ * An invoice. Amounts are frozen when it's raised (minor units, in
+ * `currency`). It gets its number, and its client link works, when sent;
+ * after that it's locked and can only be voided. Part-paid, paid and overdue
+ * follow from its payments and due date (core invoiceStatus).
+ */
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    proposalId: text("proposal_id").references(() => proposals.id, { onDelete: "set null" }),
+    /** The acceptance (or change order re-acceptance) it bills; no foreign key so it outlives a deleted record. */
+    acceptanceId: text("acceptance_id"),
+    /** The billing stage it bills (schedule stage id), for stage invoices. */
+    stageId: text("stage_id"),
+    kind: text("kind").$type<InvoiceKind>().notNull().default("manual"),
+    state: text("state").$type<InvoiceState>().notNull().default("draft"),
+    number: text("number"),
+    issueDate: text("issue_date"),
+    dueDate: text("due_date"),
+    terms: text("terms").notNull().default("net30"),
+    currency: text("currency").notNull(),
+    lines: jsonb("lines").$type<InvoiceLine[]>().notNull().default([]),
+    taxes: jsonb("taxes").$type<{ name: string; percent: number; amount?: number }[]>().notNull().default([]),
+    subtotal: bigint("subtotal", { mode: "number" }).notNull().default(0),
+    total: bigint("total", { mode: "number" }).notNull().default(0),
+    billTo: jsonb("bill_to").$type<BillTo>().notNull(),
+    /** Printed under "For", e.g. "Proposal Frankfurt HQ · Deposit (50%)". */
+    reference: text("reference").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    /** The client link's secret; set when sent. */
+    token: text("token"),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    /** Last export to QuickBooks or Xero (file), so it isn't brought in twice. */
+    exportedAt: timestamp("exported_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index("invoices_team_idx").on(t.teamId),
+    index("invoices_project_idx").on(t.projectId),
+    index("invoices_proposal_idx").on(t.proposalId),
+    uniqueIndex("invoices_team_number_idx").on(t.teamId, t.number),
+    uniqueIndex("invoices_token_idx").on(t.token),
+  ],
+);
+
+/** A payment the team recorded against an invoice by hand (Rigg takes no payments). */
+export const invoicePayments = pgTable(
+  "invoice_payments",
+  {
+    id: text("id").primaryKey(),
+    invoiceId: text("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    date: text("date").notNull(),
+    method: text("method").$type<PaymentMethod>().notNull().default("bank"),
+    reference: text("reference").notNull().default(""),
+    note: text("note").notNull().default(""),
+    recordedBy: text("recorded_by").references(() => users.id, { onDelete: "set null" }),
+    recordedByName: text("recorded_by_name").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("invoice_payments_invoice_idx").on(t.invoiceId)],
 );

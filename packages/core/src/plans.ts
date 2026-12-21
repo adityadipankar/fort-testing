@@ -52,6 +52,7 @@ export const PLANS: Record<PlanId, PlanInfo> = {
       "Up to 10 editors",
       "Live co-editing and comments",
       "Proposals and branded PDFs",
+      "Invoices, with QuickBooks and Xero export",
       "Team library of your own products",
       "Email support",
     ],
@@ -125,6 +126,9 @@ export function effectivePlan(
  * have an editor seat.
  */
 export type SeatType = "editor" | "viewer";
+
+/** Invoicing (billing schedules, invoices, payments, accounting export) is on Pro and Team. */
+export const planHasInvoicing = (plan: PlanId): boolean => plan !== "free";
 
 /** How many editor seats a plan allows; null = no limit. */
 export const editorSeatLimit = (plan: PlanId): number | null => PLANS[plan].maxEditors;
