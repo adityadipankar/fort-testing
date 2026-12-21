@@ -40,7 +40,7 @@ describe("proposals", () => {
     expect(created.status).toBe(201);
     const prop = await created.json();
     expect(prop.name).toBe("Proposal");
-    expect(prop.madeWith).toBe(true); // a new team is on the free plan
+    expect(prop.madeWith).toBe(false); // a new team starts on the Pro trial, so no "Made with" footer
     const kinds = prop.doc.blocks.map((b: { kind: string }) => b.kind);
     expect(kinds).toEqual(["contents", "flowmap", "bom", "investment", "acceptance"]);
 
