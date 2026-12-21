@@ -54,7 +54,10 @@ describe("the media sweep", () => {
     expect(r.refused).toBeUndefined();
     expect(removed.sort()).toEqual(["covers/gone/a.jpg", "survey-media/gone/r/b.jpg"]);
     // The first sweep keeps one backup copy of what it deleted, and only the first.
-    expect(r.backedUp).toBe(2);
+    // Recent unreferenced files are backed up too (they'd be deleted after the backup is done), but not deleted yet.
+    expect(r.backedUp).toBe(3);
+    expect(await store.exists(`${ORPHAN_BACKUP_PREFIX}images/just-uploaded/c.png`)).toBe(true);
+    expect(removed).not.toContain("images/just-uploaded/c.png");
     expect(await store.exists(`${ORPHAN_BACKUP_PREFIX}covers/gone/a.jpg`)).toBe(true);
     expect(await store.exists(`${ORPHAN_BACKUP_PREFIX}survey-media/gone/r/b.jpg`)).toBe(true);
     await store.put("covers/gone-later/d.jpg", new Uint8Array(), "image/jpeg");
