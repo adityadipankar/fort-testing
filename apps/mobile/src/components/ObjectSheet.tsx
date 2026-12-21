@@ -1,7 +1,7 @@
 import { OBJECT_TYPES, getObjectType, type DeviceObject, type MediaRef, type Mount, type RoomDesign } from "@signal/core";
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState } from "expo-audio";
-import { useState } from "react";
-import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDuration, keepRecording, pickMedia, useMediaSource } from "../lib/media";
 import { defaultObjectName, isDefaultName } from "../lib/surveyOps";
 import { colors, mono, radius, size, space, themed, type, weight } from "../theme";
@@ -39,6 +39,7 @@ export function ObjectSheet({
   const [draft, setDraft] = useState<DeviceObject | undefined>(object);
   const [height, setHeight] = useState("");
   const [source, setSource] = useState<"photo" | "video" | null>(null);
+  const pending = useRef<{ kind: "photo" | "video"; from: "camera" | "library" } | null>(null);
   // Reset the form each time the sheet opens (adjusting state during render).
   const [openedFor, setOpenedFor] = useState<DeviceObject | undefined | null>(null);
   if (visible && openedFor !== object) {
@@ -62,12 +63,24 @@ export function ObjectSheet({
   const audio = draft.media.filter((m) => m.kind === "audio");
   const videos = draft.media.filter((m) => m.kind === "video");
 
-  const capture = async (from: "camera" | "library") => {
-    const kind = source!;
-    setSource(null);
+  const capture = async (kind: "photo" | "video", from: "camera" | "library") => {
     const res = await pickMedia(kind, from, roomId);
     if ("error" in res) Alert.alert("Permission needed", res.error);
     else addMedia(res);
+  };
+  // iOS won't show the camera or photo picker while the "Add photo" sheet is
+  // still sliding away (the picker silently never opens), so on iOS the pick
+  // waits for the sheet to finish closing.
+  const choose = (from: "camera" | "library") => {
+    const kind = source!;
+    setSource(null);
+    if (Platform.OS === "ios") pending.current = { kind, from };
+    else void capture(kind, from);
+  };
+  const afterSourceSheet = () => {
+    const p = pending.current;
+    pending.current = null;
+    if (p) void capture(p.kind, p.from);
   };
 
   const toggleRecording = async () => {
@@ -185,10 +198,10 @@ export function ObjectSheet({
         ))
       )}
 
-      <Sheet visible={source !== null} title={source === "video" ? "Add video" : "Add photo"} onClose={() => setSource(null)} maxHeight="40%">
+      <Sheet visible={source !== null} title={source === "video" ? "Add video" : "Add photo"} onClose={() => setSource(null)} onDismiss={afterSourceSheet} maxHeight="40%">
         <View style={{ flexDirection: "row", gap: space[3], marginTop: space[3] }}>
-          <Button label="Camera" icon="camera" kind="secondary" onPress={() => capture("camera")} style={{ flex: 1 }} />
-          <Button label="Library" icon="copy" kind="secondary" onPress={() => capture("library")} style={{ flex: 1 }} />
+          <Button label="Camera" icon="camera" kind="secondary" onPress={() => choose("camera")} style={{ flex: 1 }} />
+          <Button label="Library" icon="copy" kind="secondary" onPress={() => choose("library")} style={{ flex: 1 }} />
         </View>
       </Sheet>
     </Sheet>

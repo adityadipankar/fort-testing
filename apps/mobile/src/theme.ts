@@ -38,6 +38,8 @@ const refs = {
   textFaint: ["neutral.400", "neutral.450"],
   /** The quietest marks: the icon and dashed outline of an empty canvas, a step under `textFaint`. */
   markFaint: ["neutral.300", "neutral.650"],
+  /** The dot grid behind the sketch canvas, as on the web (map-grid). */
+  mapGrid: ["neutral.250", "neutral.800"],
   brand: ["primary.800", "primary.700"], // selection, primary actions
   brandSoft: ["primary.100", "primary.950"],
   /** Text and icons on brand, danger, warning and dark fills. */
