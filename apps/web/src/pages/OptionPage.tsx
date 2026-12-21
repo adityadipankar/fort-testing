@@ -148,7 +148,12 @@ function readPanels(): Panels {
 export type EditorView = "map" | "bom" | "cables";
 
 export function OptionPage({ optionId, view, site = false }: { optionId: string; view: EditorView; site?: boolean }) {
-  const ed = useEditor(optionId);
+  const ed = useEditor(optionId, view === "bom" ? "bom" : "flowmap");
+  // A seat type that hides flowmaps (Finance) still opens the flowmap's BOM.
+  const hiddenRights = ed.option?.access?.rights;
+  useEffect(() => {
+    if (view !== "bom" && hiddenRights?.flowmap === "none" && hiddenRights.bom !== "none") navigate(`/options/${optionId}/bom`, { replace: true });
+  }, [view, hiddenRights, optionId]);
   // The right panel's tabs: Overview (or what is selected), Checks, and Sketch, the sketch this
   // flowmap was made from (also opened by /options/:id/sketch). Version history takes the panel over.
   const [rightTab, setRightTab] = useState<"main" | "checks" | "sketch" | "history">(site ? "sketch" : "main");

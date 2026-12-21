@@ -1,4 +1,5 @@
 import type { AuditCategory, AuditEvent, AuditFilter, TeamInfo, TeamProject } from "@signal/client";
+import { SEAT_TYPE_LABEL, type SeatKind } from "@signal/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { timeAgo } from "../editor/Comments";
@@ -287,8 +288,12 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "uploaded the font", target: t, rest: `${d.licence ? ` (licence: ${str(d.licence)})` : ""} and confirmed the team is licensed to use it` };
     case "team.font_removed":
       return { verb: "removed the font", target: t, rest: "" };
-    case "team.seat_changed":
+    case "team.seat_changed": {
+      const st = d.seatType as { from?: string; to?: string } | undefined;
+      const name = (x?: string) => SEAT_TYPE_LABEL[x as SeatKind] ?? x ?? "";
+      if (st?.to) return { verb: "changed the seat type of", target: t, rest: ` from ${name(st.from)} to ${name(st.to)}${d.from !== d.to ? (d.to === "editor" ? " (now a paid seat)" : " (now a free seat)") : ""}` };
       return { verb: d.to === "viewer" ? "moved" : "gave", target: t, rest: d.to === "viewer" ? " to a viewer seat" : " an editor seat" };
+    }
     case "team.seat_requested":
       return { verb: "asked for an editor seat", target: "", rest: "" };
     case "team.seat_request_declined":

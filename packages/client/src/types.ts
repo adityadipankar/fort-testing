@@ -1,5 +1,5 @@
 import type { NotificationPrefs, NotificationReason } from "@signal/core";
-import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, ProjectStage, RoomType, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
+import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, ProjectStage, RoomType, SeatKind, SeatRights, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
 /** Shapes of the API's JSON responses (dates arrive as ISO strings). */
 
@@ -29,6 +29,8 @@ export interface Access {
   role: ProjectRole;
   /** May change who has access (anyone who can edit). */
   canShare: boolean;
+  /** A team member's seat type rights, which `role` is already capped by for this file. Absent for owners, admins and people outside the team. */
+  rights?: SeatRights;
 }
 
 /** One person in a project's Share dialog. */
@@ -349,6 +351,8 @@ export interface Session {
   role: TeamRole;
   /** This person's seat in the current team. Older servers leave it out (= editor). */
   seat?: TeamSeat;
+  /** What they may do with each kind of file in this team (seat type). Older servers leave it out (= follow the seat). */
+  rights?: SeatRights;
   teams: { id: string; name: string; role: TeamRole }[];
   expiresAt: string;
   /** RiggStudio staff (the server's ADMIN_EMAILS): may open the admin dashboard. */
@@ -381,6 +385,9 @@ export interface TeamInfo {
     joinedAt: string;
     /** Last time they used RiggStudio (owners and admins only; null = not since signing out everywhere). */
     lastActiveAt?: string | null;
+    /** Their seat type's rights per kind of file (owners and admins: all edit). Older servers leave it out. */
+    rights?: SeatRights;
+    seatType?: SeatKind;
   }[];
   invites: Invite[];
   settings: TeamSettings;

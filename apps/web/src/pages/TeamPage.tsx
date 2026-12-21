@@ -1,6 +1,6 @@
 import type { BillingInfo, TeamInfo, TeamProject, TeamRole, TeamSeat } from "@signal/client";
-import { DEFAULT_CABLE_ID_PATTERN, PLANS, domainAllowed, formatCableId, isCableIdPattern } from "@signal/core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { DEFAULT_CABLE_ID_PATTERN, FILE_KINDS, FILE_RIGHT_LABEL, PLANS, SEAT_TYPES, SEAT_TYPE_LABEL, domainAllowed, formatCableId, isCableIdPattern, isPaidRights, seatTypeOf, type FileRight, type SeatKind, type SeatRights } from "@signal/core";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
 import { setSession, useSession } from "../session";
@@ -249,7 +249,7 @@ function InviteBlock({ info, billing, run }: { info: TeamInfo; billing: BillingI
   const isOwner = session.role === "owner";
   const [link, setLink] = useState<{ url: string; copied: boolean } | null>(null);
   const [inviteRole, setInviteRole] = useState<TeamRole>("member");
-  const [inviteSeat, setInviteSeat] = useState<TeamSeat>("editor");
+  const [inviteType, setInviteType] = useState<Exclude<SeatKind, "custom">>("design");
   const [inviteEmail, setInviteEmail] = useState("");
   const domains = info.settings.allowedDomains ?? [];
   return (
@@ -284,20 +284,29 @@ function InviteBlock({ info, billing, run }: { info: TeamInfo; billing: BillingI
         </select>
         <select
           className="input auto"
-          aria-label="Seat"
-          title={inviteRole === "member" ? SEAT_HELP[inviteSeat] : "Owners and admins always have an editor seat"}
+          aria-label="Seat type"
+          title={inviteRole === "member" ? SEAT_TYPES.find((t) => t.type === inviteType)!.help : "Owners and admins can always edit everything"}
           disabled={inviteRole !== "member"}
-          value={inviteRole === "member" ? inviteSeat : "editor"}
-          onChange={(e) => setInviteSeat(e.target.value as TeamSeat)}
+          value={inviteRole === "member" ? inviteType : "design"}
+          onChange={(e) => setInviteType(e.target.value as Exclude<SeatKind, "custom">)}
         >
-          <option value="editor">Editor seat</option>
-          <option value="viewer">Viewer seat (free)</option>
+          {SEAT_TYPES.map((t) => (
+            <option key={t.type} value={t.type}>
+              {t.label} seat{isPaidRights(t.rights) ? "" : " (free)"}
+            </option>
+          ))}
         </select>
         <button
           className="btn primary"
           onClick={() =>
             run(async () => {
-              const { code } = await api.createInvite({ role: inviteRole, seat: inviteRole === "member" ? inviteSeat : "editor", email: inviteEmail.trim() || undefined });
+              const rights = SEAT_TYPES.find((t) => t.type === inviteType)!.rights;
+              const { code } = await api.createInvite({
+                role: inviteRole,
+                seat: inviteRole === "member" && !isPaidRights(rights) ? "viewer" : "editor",
+                rights: inviteRole === "member" ? rights : undefined,
+                email: inviteEmail.trim() || undefined,
+              });
               setLink({ url: inviteUrl(code), copied: false });
               setInviteEmail("");
             })
@@ -365,8 +374,8 @@ function MembersList({ info, onRemove, run }: { info: TeamInfo; onRemove: (m: Me
               </div>
               <div className="faint ellipsis text-caption copyable">{m.email}</div>
             </div>
-            <span className={`chip${seatOf(m) === "editor" ? " match" : ""}`} title={m.role === "member" ? SEAT_HELP[seatOf(m)] : "Owners and admins always have an editor seat"}>
-              {SEAT_LABEL[seatOf(m)]}
+            <span className={`chip${seatOf(m) === "editor" ? " match" : ""}`} title={m.role === "member" ? rightsText(m) : "Owners and admins can always edit everything"}>
+              {m.seatType ? SEAT_TYPE_LABEL[m.seatType] : SEAT_LABEL[seatOf(m)]}
             </span>
             <span className="chip" title={ROLE_HELP[m.role]}>
               {ROLE_LABEL[m.role]}
@@ -408,6 +417,7 @@ function PeopleTable({ info, projects, onRemove, run }: { info: TeamInfo; projec
   const isOwner = session.role === "owner";
   const [q, setQ] = useState("");
   const [seat, setSeat] = useState<"" | TeamSeat>("");
+  const [customFor, setCustomFor] = useState<string | null>(null);
   const domains = info.settings.allowedDomains ?? [];
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -427,13 +437,15 @@ function PeopleTable({ info, projects, onRemove, run }: { info: TeamInfo; projec
         </select>
         <input className="input admin-search" type="search" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" />
       </div>
-      <p className="text-caption">The seat decides what someone can do: editors make and change designs; viewers open every team project and comment, for free. The role decides who manages the team.</p>
+      <p className="text-caption">
+        The seat type decides what someone can do with each kind of file: Design edits everything, Finance works on BOMs and proposals only, Survey edits sketches, Viewer opens and comments. Any right to edit is a paid seat. The role decides who manages the team; owners and admins can do everything.
+      </p>
       <div className="admin-table-wrap">
         <table className="admin-table">
           <thead>
             <tr>
               <th>Person</th>
-              <th>Seat</th>
+              <th>Seat type</th>
               <th>Role</th>
               <th className="num">Projects</th>
               <th>Last active</th>
@@ -446,7 +458,8 @@ function PeopleTable({ info, projects, onRemove, run }: { info: TeamInfo; projec
               const me = m.id === session.user.id;
               const outside = domains.length > 0 && !domainAllowed(domains, m.email);
               return (
-                <tr key={m.id}>
+                <Fragment key={m.id}>
+                <tr>
                   <td>
                     <div className="row team-person">
                       <Avatar id={m.id} name={m.name || m.email} avatar={m.avatar} />
@@ -467,13 +480,31 @@ function PeopleTable({ info, projects, onRemove, run }: { info: TeamInfo; projec
                   </td>
                   <td>
                     {m.role === "member" ? (
-                      <select className="input auto" aria-label={`Seat for ${m.name || m.email}`} value={seatOf(m)} title={SEAT_HELP[seatOf(m)]} onChange={(e) => run(() => api.setSeat(m.id, e.target.value as TeamSeat))}>
-                        <option value="editor">Editor</option>
-                        <option value="viewer">Viewer</option>
-                      </select>
+                      <div className="row seat-cell">
+                        <select
+                          className="input auto"
+                          aria-label={`Seat type for ${m.name || m.email}`}
+                          value={customFor === m.id ? "custom" : (m.seatType ?? (seatOf(m) === "viewer" ? "viewer" : "design"))}
+                          title={rightsText(m)}
+                          onChange={(e) => {
+                            const t = e.target.value as SeatKind;
+                            if (t === "custom") return setCustomFor(m.id);
+                            setCustomFor(null);
+                            run(() => api.setRights(m.id, SEAT_TYPES.find((x) => x.type === t)!.rights));
+                          }}
+                        >
+                          {SEAT_TYPES.map((t) => (
+                            <option key={t.type} value={t.type}>
+                              {t.label}
+                            </option>
+                          ))}
+                          <option value="custom">Custom…</option>
+                        </select>
+                        <span className="faint text-caption">{seatOf(m) === "editor" ? "Paid" : "Free"}</span>
+                      </div>
                     ) : (
-                      <span className="chip match" title="Owners and admins always have an editor seat">
-                        Editor
+                      <span className="chip match" title="Owners and admins can always edit everything">
+                        Everything
                       </span>
                     )}
                     {m.seatRequestedAt && seatOf(m) === "viewer" && (
@@ -514,6 +545,21 @@ function PeopleTable({ info, projects, onRemove, run }: { info: TeamInfo; projec
                     )}
                   </td>
                 </tr>
+                {customFor === m.id && (
+                  <tr className="rights-row">
+                    <td colSpan={7}>
+                      <RightsEditor
+                        initial={m.rights ?? SEAT_TYPES[0]!.rights}
+                        onCancel={() => setCustomFor(null)}
+                        onSave={(rights) => run(async () => {
+                          await api.setRights(m.id, rights);
+                          setCustomFor(null);
+                        })}
+                      />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               );
             })}
           </tbody>
@@ -732,6 +778,48 @@ function MySeatBlock({ requested, run }: { requested: boolean; run: (f: () => Pr
           Ask for an editor seat
         </button>
       )}
+    </div>
+  );
+}
+
+/** "Sketches: Hidden · Flowmaps: Hidden · BOMs: Can edit · Proposals: Can edit" */
+function rightsText(m: Member): string {
+  if (m.role !== "member") return "Owners and admins can always edit everything";
+  const r = m.rights;
+  if (!r) return SEAT_HELP[seatOf(m)];
+  return FILE_KINDS.map((k) => `${k.label}: ${FILE_RIGHT_LABEL[r[k.kind]].toLowerCase()}`).join(" · ");
+}
+
+/** Set a member's rights one kind of file at a time (a Custom seat type). */
+function RightsEditor({ initial, onSave, onCancel }: { initial: SeatRights; onSave: (r: SeatRights) => void; onCancel: () => void }) {
+  const [r, setR] = useState<SeatRights>(initial);
+  const type = seatTypeOf(r);
+  return (
+    <div className="rights-editor">
+      {FILE_KINDS.map((k) => (
+        <label key={k.kind} className="field rights-field">
+          <span className="text-caption">{k.label}</span>
+          <select className="input auto" value={r[k.kind]} onChange={(e) => setR({ ...r, [k.kind]: e.target.value as FileRight })}>
+            {(["edit", "view", "none"] as const).map((v) => (
+              <option key={v} value={v}>
+                {FILE_RIGHT_LABEL[v]}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <div className="row rights-actions">
+        <span className="faint text-caption grow">
+          {type !== "custom" ? `Same as ${SEAT_TYPE_LABEL[type]}. ` : ""}
+          {isPaidRights(r) ? "Paid editor seat." : "Free viewer seat."}
+        </span>
+        <button className="btn ghost small" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="btn primary small" onClick={() => onSave(r)}>
+          Save
+        </button>
+      </div>
     </div>
   );
 }

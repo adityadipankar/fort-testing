@@ -105,3 +105,52 @@ describe("team security", () => {
     expect((await json("PUT", `/projects/${p.id}/share`, owner, { generalAccess: "link", generalRole: "view" })).generalAccess).toBe("link");
   });
 });
+
+describe("seat types", () => {
+  const FINANCE = { sketch: "none", flowmap: "none", bom: "edit", proposal: "edit" };
+  it("lets a Finance seat work on BOMs and proposals but not see sketches or flowmaps", async () => {
+    const owner = (await signUp("owner@rights.test", { teamName: "Rights Co" })).token;
+    const p = await json("POST", "/projects", owner, { name: "Hall" });
+    const room = await json("POST", `/projects/${p.id}/rooms`, owner, { name: "Main hall" });
+    const map = await json("POST", `/rooms/${room.id}/options`, owner, { name: "Option A" });
+
+    // Invited straight onto a Finance seat: a paid editor seat.
+    const { code, invite } = await json("POST", "/team/invites", owner, { role: "member", rights: FINANCE });
+    expect(invite.seat).toBe("editor");
+    const fin = (await signUp("fin@rights.test", { inviteCode: code })).token;
+    const me = await json("GET", "/auth/me", fin);
+    expect(me.rights).toEqual(FINANCE);
+    const row = (await json("GET", "/team", owner)).members.find((m: { email: string }) => m.email === "fin@rights.test");
+    expect(row.seatType).toBe("finance");
+
+    // Sketches and flowmap-only routes are hidden; the project and its BOM aren't.
+    expect((await req("GET", `/projects/${p.id}`, fin)).status).toBe(200);
+    expect((await req("GET", `/rooms/${room.id}`, fin)).status).toBe(404);
+    expect((await req("PATCH", `/options/${map.id}`, fin, { name: "Mine" })).status).toBe(404);
+    expect((await req("GET", `/options/${map.id}/bom`, fin)).status).toBe(200);
+    const opt = await json("GET", `/options/${map.id}`, fin);
+    expect(opt.access.role).toBe("edit");
+    expect(opt.access.rights).toEqual(FINANCE);
+    // They may add BOM extras, but not change the drawing.
+    const extras = await req("PUT", `/options/${map.id}/design`, fin, { baseVersion: opt.version, design: { ...opt.design, bomExtras: [{ id: "x1", name: "Shipping", qty: 1 }] } });
+    expect(extras.status).toBe(200);
+    const saved = await extras.json();
+    const moved = await req("PUT", `/options/${map.id}/design`, fin, { baseVersion: saved.version, design: { ...saved.design, areas: [...saved.design.areas, { id: "ar_new", name: "North Wall", kind: "wall", notes: "" }] } });
+    expect(moved.status).toBe(403);
+    expect((await json("GET", `/projects/${p.id}/proposals`, fin))).toEqual([]);
+    expect((await req("POST", `/projects/${p.id}/proposals`, fin, { name: "Quote" })).status).toBeLessThan(300);
+    expect((await json("GET", "/me/files", fin)).recent.every((f: { kind: string }) => f.kind !== "survey" && f.kind !== "option")).toBe(true);
+
+    // An admin moves them to Viewer: free, view only.
+    const fid = row.id;
+    expect((await req("PUT", `/team/members/${fid}/rights`, owner, { rights: { sketch: "view", flowmap: "view", bom: "view", proposal: "view" } })).status).toBe(200);
+    const after = (await json("GET", "/team", owner)).members.find((m: { id: string }) => m.id === fid);
+    expect(after.seat).toBe("viewer");
+    expect(after.seatType).toBe("viewer");
+    expect((await req("GET", `/rooms/${room.id}`, fin)).status).toBe(200);
+    expect((await req("PATCH", `/rooms/${room.id}`, fin, { name: "X" })).status).toBe(403);
+    // Admins can't be given a seat type: they always edit everything.
+    const ownerId = (await json("GET", "/auth/me", owner)).user.id;
+    expect((await req("PUT", `/team/members/${ownerId}/rights`, owner, { rights: FINANCE })).status).toBe(403);
+  });
+});

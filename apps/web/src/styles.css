@@ -1558,6 +1558,12 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .active-person.idle { opacity: var(--opacity-disabled); }
 .domain-list { gap: var(--gap-sm); margin-bottom: var(--gap-md); }
 .domain-chip { display: inline-flex; align-items: center; gap: var(--gap-xs); padding-left: var(--inset-sm); }
+.seat-cell { gap: var(--gap-sm); flex-wrap: nowrap; }
+.admin-table tbody tr.rights-row:hover td { background: none; }
+.rights-row td { border-top: 0; padding-top: 0; }
+.rights-editor { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gap-md); padding: var(--inset-md); background: var(--bg-surface-subtle); border-radius: var(--radius-md); }
+.rights-field { display: flex; flex-direction: column; gap: var(--gap-xs); margin: 0; }
+.rights-actions { gap: var(--gap-sm); flex: 1 1 100%; }
 .team-admin .card-block + .card-block, .team-admin .admin-stats + .card-block { margin-top: var(--gap-lg); }
 .team-admin .card-block > .row + .text-caption, .team-admin .card-block > .text-caption + .row { margin-top: var(--gap-sm); }
 @media (max-width: 960px) {

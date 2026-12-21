@@ -190,6 +190,13 @@
       "when": 1797827648673,
       "tag": "0028_room_type",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797830483540,
+      "tag": "0029_seat_rights",
+      "breakpoints": true
     }
   ]
 }

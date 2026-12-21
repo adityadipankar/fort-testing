@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { rightsOf, type SeatRights } from "@signal/core";
 import type { Db } from "./client";
 import { ForbiddenError } from "./accounts";
 import { NotFoundError } from "./repo";
@@ -34,6 +35,11 @@ export interface ProjectAccess {
   canShare: boolean;
   /** Through which way they have access, the strongest one. */
   via: "admin" | "owner" | "invited" | "team" | "link";
+  /**
+   * For a member of the project's team (not an owner or admin): their seat
+   * type's rights per kind of file, which cap `role` (see capRight in core).
+   */
+  rights?: SeatRights;
 }
 
 const better = (a: ProjectRole | null, b: ProjectRole | null): ProjectRole | null => (a === "edit" || b === "edit" ? "edit" : (a ?? b));
@@ -56,10 +62,11 @@ async function accessFor(db: Db, viewer: Viewer, rows: ProjectRow[], visited: Se
   if (!rows.length) return out;
   const ids = rows.map((r) => r.id);
   const memberships = await db
-    .select({ teamId: teamMembers.teamId, role: teamMembers.role, seat: teamMembers.seat })
+    .select({ teamId: teamMembers.teamId, role: teamMembers.role, seat: teamMembers.seat, rights: teamMembers.rights })
     .from(teamMembers)
     .where(eq(teamMembers.userId, viewer.id));
   const myTeams = new Map(memberships.map((m) => [m.teamId, m.role as TeamRole] as const));
+  const myRights = new Map(memberships.filter((m) => m.role === "member").map((m) => [m.teamId, rightsOf(m.role, m.seat, m.rights)] as const));
   // A viewer seat in a team can open its projects but never edit them, whatever else would allow it.
   const viewerSeat = new Set(memberships.filter((m) => m.role === "member" && m.seat === "viewer").map((m) => m.teamId));
   const invited = viewer.emailVerified
@@ -95,6 +102,11 @@ async function accessFor(db: Db, viewer: Viewer, rows: ProjectRow[], visited: Se
     if (!role) continue;
     const via = inv === role ? "invited" : team === role ? "team" : "link";
     out.set(p.id, { projectId: p.id, teamId: p.teamId, role, canShare: role === "edit", via });
+  }
+  // A member's seat type caps what they may do with each kind of file in their team's projects.
+  for (const a of out.values()) {
+    const rights = myRights.get(a.teamId);
+    if (rights && Object.values(rights).some((r) => r !== "edit")) a.rights = rights;
   }
   return out;
 }
