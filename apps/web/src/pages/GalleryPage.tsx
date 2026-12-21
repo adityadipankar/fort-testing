@@ -138,6 +138,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   };
 
   // The room heading's own menu: a room (with its sketch and flowmaps) is copied or trashed as one.
+  const [projectMenu, setProjectMenu] = useState<{ x: number; y: number } | null>(null);
   const [roomMenu, setRoomMenu] = useState<{ at: { x: number; y: number }; room: RoomSummary } | null>(null);
   const closeRoomMenu = useCallback(() => setRoomMenu(null), []);
   const duplicateRoom = (room: RoomSummary) =>
@@ -278,6 +279,19 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           <div className="row gap-sm">
             <span className="w-semibold grow">{tree.name}</span>
             <StarButton {...star("project", tree.id)} />
+            <button
+              type="button"
+              className="icon-btn"
+              title="Project actions"
+              aria-label="Project actions"
+              aria-haspopup="menu"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setProjectMenu({ x: r.left, y: r.bottom + 4 });
+              }}
+            >
+              <Icon name="chevron" size="sm" />
+            </button>
           </div>
           <div className="muted text-caption">
             {[tree.client, tree.site].filter(Boolean).join(" · ")}
@@ -320,13 +334,6 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               <Icon name="eye" size="sm" /> View only
             </span>
           )}
-          <button
-            className="btn"
-            onClick={() => editProjectPricing(tree.id, tree.access?.role !== "view", () => void load())}
-            title="The currency this project's bills of materials are shown in, and the taxes added"
-          >
-            <Icon name="coins" size="sm" /> {tree.resolvedPricing ? pricingText(tree.resolvedPricing) : "Currency and tax"}
-          </button>
           {canEdit && (
             <button className="btn" onClick={() => void newProposal(tree.id)} title="A new proposal: a PDF document of the project's sketches, flowmaps and bills of materials, with your own pages">
               <Icon name="proposal" size="sm" /> New Proposal
@@ -488,6 +495,22 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         </Popover>
       )}
       {menu.element}
+      {projectMenu && (
+        <ContextMenu
+          at={projectMenu}
+          label="Project actions"
+          onClose={() => setProjectMenu(null)}
+          items={[
+            {
+              label: `Currency and Taxes${tree.resolvedPricing ? ` (${pricingText(tree.resolvedPricing)})` : ""}…`,
+              disabled: !canEdit,
+              onSelect: () => editProjectPricing(tree.id, canEdit, () => void load()),
+            },
+            ...(canEdit ? [{ label: "New Proposal…", onSelect: () => newProposal(tree.id) }] : []),
+            { label: "Share…", onSelect: () => shareProject({ projectId: tree.id }) },
+          ]}
+        />
+      )}
       {roomMenu && (
         <ContextMenu
           at={roomMenu.at}
