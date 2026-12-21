@@ -476,10 +476,11 @@ export default function RoomScreen() {
 
       {(hint || toast) && (
         <Animated.View
-          style={[st.hint, { bottom: floor + size["m-cta"] + space[5], transform: [{ translateX: nudge }] }]}
+          // Just above the toolbar, from the scale bar's left edge to the toolbar's right edge (Aditya, 2026-12-21).
+          style={[st.hint, { bottom: popAnchor.bottom, left: space[6] + insets.left, right: space[5] + insets.right, transform: [{ translateX: nudge }] }]}
           pointerEvents={toast ? "none" : "box-none"}
         >
-          <Text style={st.hintText}>{toast ?? hint}</Text>
+          <Text style={[st.hintText, { flex: 1 }]}>{toast ?? hint}</Text>
           {!toast && (tool === "place" || tool === "draw") && (
             <Pressable onPress={() => (setTool("select"), setPlacing(null))} accessibilityLabel="Cancel" style={{ paddingLeft: space[4] }}>
               <Text style={[st.hintText, { color: colors.onDarkAccent }]}>Cancel</Text>
@@ -695,7 +696,7 @@ const st = themed(() => StyleSheet.create({
   coachRing: { position: "absolute", top: -space[1], bottom: -space[1], left: -space[1], right: -space[1], borderRadius: radius.xl + space[1], borderWidth: space[1] / 2, borderColor: colors.brand },
   /** The long-press name, a dark pill above the button like the "Tap to place" hint. */
   paletteTip: { position: "absolute", bottom: size["m-cta"] + space[5], alignSelf: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
-  hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
+  hint: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
   hintText: { color: colors.onBrand, fontSize: type.caption, fontFamily: mono },
   actions: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[2], ...shadow },
   action: { flexDirection: "row", alignItems: "center", gap: space[3], minWidth: space[10], height: space[10], paddingHorizontal: space[4], justifyContent: "center" },
