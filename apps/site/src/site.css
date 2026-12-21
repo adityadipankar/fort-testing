@@ -78,8 +78,8 @@ p { margin: 0; }
 .site-nav { display: flex; gap: var(--space-2); flex: 1; }
 .site-nav a, .link-quiet {
   padding: var(--space-3) var(--space-4); border-radius: var(--radius-md);
-  font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line);
-  color: var(--text-secondary); text-decoration: none;
+  font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-medium);
+  color: var(--text-primary); text-decoration: none;
   transition: background var(--motion-instant) var(--ease-standard), color var(--motion-instant) var(--ease-standard);
 }
 .site-nav a:hover, .link-quiet:hover { color: var(--text-primary); background: var(--bg-hover); }
@@ -87,14 +87,17 @@ p { margin: 0; }
 /* The Products menu: a panel of the four products under the nav item. */
 .nav-products { position: relative; }
 .nav-products > a { display: inline-flex; align-items: center; gap: var(--space-2); }
-.nav-caret { width: var(--size-tick); height: var(--size-tick); border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-1px) rotate(45deg); }
+.nav-caret { flex: none; color: var(--icon-default); transition: transform var(--motion-normal) var(--ease-standard); }
+.nav-products:hover .nav-caret, .nav-products:focus-within .nav-caret { transform: rotate(180deg); color: var(--text-primary); }
 .nav-panel { position: absolute; left: calc(-1 * var(--space-3)); top: 100%; display: none; grid-template-columns: 1fr 1fr; gap: var(--space-1); width: calc(var(--size-popover-w) * 2); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); z-index: var(--layer-float); }
 .nav-products:hover .nav-panel, .nav-products:focus-within .nav-panel { display: grid; animation: menu-in var(--motion-fast) var(--ease-out); }
 .site-nav .nav-panel a { display: flex; align-items: flex-start; gap: var(--space-4); padding: var(--space-4); color: var(--text-primary); }
 .nav-panel .feature-icon { flex: none; margin: 0; width: var(--size-control-md); height: var(--size-control-md); }
 .nav-panel b { display: block; font-weight: var(--weight-semibold); }
 .nav-panel small { display: block; color: var(--text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
-.site-head-ctas { display: flex; align-items: center; gap: var(--space-2); }
+.site-head-ctas { display: flex; align-items: center; gap: var(--space-3); }
+/* Header buttons: pills, a size down from the hero's. */
+.site-head-ctas .btn-head { height: var(--size-control-lg); padding: 0 var(--space-6); border-radius: var(--radius-full); font-size: var(--text-body-size); }
 .site-menu { display: none; position: relative; }
 .site-menu summary { list-style: none; display: grid; place-content: center; gap: var(--gap-xs); width: var(--size-site-menu-btn); height: var(--size-site-menu-btn); border-radius: var(--radius-md); cursor: pointer; }
 .site-menu summary::-webkit-details-marker { display: none; }

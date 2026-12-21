@@ -1,6 +1,7 @@
 import {
   AppleLogoIcon,
   GooglePlayLogoIcon,
+  CaretDownIcon,
   GlobeIcon,
   ArrowRightIcon,
   ArrowUpRightIcon,
@@ -75,4 +76,5 @@ export function PlatformIcons({ platforms }: { platforms: readonly Platform[] })
     </span>
   );
 }
+export const Caret = () => <CaretDownIcon size={14} weight="bold" aria-hidden="true" className="nav-caret" />;
 export const Tick = () => <CheckIcon size={16} weight="bold" aria-hidden="true" />;
