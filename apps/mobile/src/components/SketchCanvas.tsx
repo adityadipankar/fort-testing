@@ -1,9 +1,10 @@
-import { clampObjectStroke, fixtureTransform, angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
+import { clampObjectStroke, doorGaps, fixtureTransform, angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
-import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Defs, G, Line, Mask, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
 import { fitAreaCorner, formatRotation, formatTurn, moveFixture, moveObject, moveShape, rotateShape, setObjectRotation, shapePivot, snapRotation } from "../lib/surveyOps";
-import { colors, mono, opacity, space } from "../theme";
+import { colors, mono, opacity, sans, space, tracking, type, weight } from "../theme";
+import { PHOSPHOR } from "./phosphor";
 
 export type Selection = { kind: "object" | "shape" | "fixture" | "annotation"; id: string } | null;
 export type Tool = "select" | "draw" | "place";
@@ -124,8 +125,17 @@ function tick(strong: boolean) {
   }
 }
 
+/** Areas, the same as the web sketch and flowmap (web ui/areaStyle.ts): dash, hatch and outline width in screen px. */
+const AREA_DASH = [space[2], space[1] * 1.25];
+const AREA_HATCH = { spacing: space[3], stroke: space[1] * 1.5, angleDeg: 45 } as const;
+const AREA_STROKE = 1;
+/** The area icon beside an area's name. */
+const AREA_TAG_ICON = space[5];
+/** How far from a wall a door or window still breaks it, in screen px (as on the web). */
+const DOOR_ON_EDGE_PX = space[3];
+
 /** The selected object's dashed outline: the same 4 / 2.5 dash as an area's outline. */
-const SELECTION_DASH = [4, 2.5];
+const SELECTION_DASH = AREA_DASH;
 
 /** The radius of a selected object's dashed ring: clear of the symbol by a few points (Aditya, 2026-12-21). */
 function selectionRing(r: number): number {
@@ -610,14 +620,26 @@ export function SketchCanvas(p: SketchCanvasProps) {
       : {};
 
   const selShape = selection?.kind === "shape" ? shown.sketch.shapes.find((s) => s.id === selection.id) : undefined;
+  const doorGapLines = doorGaps(shown.sketch, DOOR_ON_EDGE_PX / vp.scale).map(([a, b]) => [toScreen(a, vp), toScreen(b, vp)] as const);
 
   return (
     <View ref={viewRef} style={StyleSheet.absoluteFill} onLayout={onLayout} {...responder.panHandlers} {...webProps}>
       <Svg width={box?.w ?? "100%"} height={box?.h ?? "100%"}>
         <Defs>
-          <Pattern id="hatch" width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <Line x1={0} y1={0} x2={0} y2={7} stroke={colors.hatch} strokeWidth={1} />
+          {/* An area's faint fill and 45° hatch, the same as the web sketch and flowmap (web ui/areaStyle.ts). */}
+          <Pattern id="hatch" width={AREA_HATCH.spacing} height={AREA_HATCH.spacing} patternUnits="userSpaceOnUse" patternTransform={`rotate(${AREA_HATCH.angleDeg})`}>
+            <Rect width={AREA_HATCH.spacing} height={AREA_HATCH.spacing} fill={colors.borderStrong} fillOpacity={opacity.faint} />
+            <Line x1={0} y1={0} x2={0} y2={AREA_HATCH.spacing} stroke={colors.borderStrong} strokeOpacity={opacity.faint} strokeWidth={AREA_HATCH.stroke} />
           </Pattern>
+          {/* Walls break under doors and windows, as on an architect's plan. */}
+          {doorGapLines.length > 0 && (
+            <Mask id="doorGaps" maskUnits="userSpaceOnUse" x={-1e5} y={-1e5} width={2e5} height={2e5}>
+              <Rect x={-1e5} y={-1e5} width={2e5} height={2e5} fill="white" />
+              {doorGapLines.map(([a, b], i) => (
+                <Line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="black" strokeWidth={space[3]} strokeLinecap="butt" />
+              ))}
+            </Mask>
+          )}
           {/* The dot grid behind the plan, the same as the web canvases: fixed to the screen. */}
           <Pattern id="dots" width={space[5]} height={space[5]} patternUnits="userSpaceOnUse">
             <Circle cx={space[5] / 2} cy={space[5] / 2} r={1} fill={colors.mapGrid} />
@@ -625,9 +647,11 @@ export function SketchCanvas(p: SketchCanvasProps) {
         </Defs>
         <Rect x={0} y={0} width={box?.w ?? "100%"} height={box?.h ?? "100%"} fill="url(#dots)" />
 
-        {shown.sketch.shapes.map((s) => (
-          <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} />
-        ))}
+        <G mask={doorGapLines.length ? "url(#doorGaps)" : undefined}>
+          {shown.sketch.shapes.map((s) => (
+            <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} />
+          ))}
+        </G>
         {shown.areas.map((a) => {
           const s = shown.sketch.shapes.find((x) => x.id === a.shapeId);
           if (!s) return null;
@@ -635,12 +659,13 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const pos = toScreen({ x: b.minX, y: b.minY }, vp);
           const kind = areaKindLabel(a.kind);
           const label = (a.name.trim().toLowerCase() === kind.toLowerCase() || !a.name.trim() ? kind : a.name).toUpperCase();
-          const w = label.length * 7 + 24;
+          // As on the web: the area icon and its name in caption caps, no fill; green when selected.
+          const tone = s.id === selShape?.id ? colors.brand : colors.text;
+          const icon = AREA_TAG_ICON / 256;
           return (
-            <G key={a.id} opacity={s.id === selShape?.id ? 0.45 : 1}>
-              <Rect x={pos.x - 1} y={pos.y - 19} width={w} height={18} fill={colors.ink} />
-              <Rect x={pos.x + 5} y={pos.y - 13.5} width={7} height={7} fill="none" stroke={colors.onInk} strokeWidth={1} />
-              <SvgText x={pos.x + 17} y={pos.y - 6} fontSize={10} fill={colors.onInk} fontWeight="600">
+            <G key={a.id}>
+              <Path d={PHOSPHOR.room} fill={tone} transform={`translate(${pos.x} ${pos.y - AREA_TAG_ICON - space[2]}) scale(${icon})`} />
+              <SvgText x={pos.x + AREA_TAG_ICON + space[2]} y={pos.y - space[2] - space[1]} fontSize={type.caption} fontFamily={sans} letterSpacing={tracking.wide} fontWeight={weight.semibold} fill={tone}>
                 {label}
               </SvgText>
             </G>
@@ -855,17 +880,27 @@ function ChipSvg({ at, text, live }: { at: Point; text: string; live?: boolean }
 }
 
 /** A drawn outline. Areas are hatched; a plain object (a table, a pillar) is just its outline. */
+/**
+ * A drawn outline, as on the web sketch: an area has a 1 px dashed outline, a faint fill and a hatch,
+ * with square corners; a plain object (a table, a pillar) is just its solid outline. Green when selected.
+ */
 function ShapeView({ shape, v, selected, area = true }: { shape: Shape; v: Viewport; selected: boolean; area?: boolean }) {
-  const stroke = colors.ink;
-  const fill = area ? "url(#hatch)" : "none";
+  const isArea = area && (isClosedShape(shape) || shape.kind === "circle");
+  const look = {
+    fill: isArea ? "url(#hatch)" : "none",
+    stroke: selected ? colors.brand : isArea ? colors.borderStrong : colors.text,
+    strokeWidth: selected ? AREA_STROKE * 2 : AREA_STROKE,
+    strokeDasharray: isArea ? AREA_DASH : undefined,
+    strokeLinejoin: "miter" as const,
+  };
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const sc = toScreen(c, v);
-    return <Circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} fill={fill} stroke={stroke} strokeWidth={selected ? 2.5 : 1.5} />;
+    return <Circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} {...look} />;
   }
   const pts = shapeVertices(shape).map((p) => toScreen(p, v));
   const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ") + (isClosedShape(shape) ? " Z" : "");
-  return <Path d={d} fill={isClosedShape(shape) ? fill : "none"} stroke={stroke} strokeWidth={selected ? 2.5 : 1.5} />;
+  return <Path d={d} {...look} fill={isClosedShape(shape) ? look.fill : "none"} />;
 }
 
 function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {
