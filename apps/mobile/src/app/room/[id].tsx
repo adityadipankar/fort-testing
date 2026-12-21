@@ -436,9 +436,9 @@ export default function RoomScreen() {
       {/* Scale bar, bottom left, level with the bottom of the tool palette. */}
       <ScaleBar scale={viewport.scale} bottom={rim} left={space[6] + insets.left} />
 
-      {/* Tool palette: a vertical rail flush with the right edge, centred (Aditya, 2026-12-21). Its buttons keep clear of the Dynamic Island. */}
+      {/* Tool palette: a vertical rail flush with the right edge, centred (Aditya, 2026-12-21). */}
       <View style={st.paletteDock} pointerEvents="box-none">
-      <View style={[st.palette, { paddingRight: space[3] + insets.right }]}>
+      <View style={st.palette}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
