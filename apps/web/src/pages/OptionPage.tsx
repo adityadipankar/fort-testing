@@ -59,7 +59,9 @@ import {
   percentText,
   unitShort,
   type BomField,
+  addTemplateToDesign,
 } from "@signal/core";
+import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
 import { EditorLoading } from "../ui/EditorLoading";
 import { DROP_MAX_PX, DROP_STEP_PX, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
 import { getMapView, setMapView, useMapView } from "../editor/mapView";
@@ -190,6 +192,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const [selection, setSelection] = useState<Selection>(null);
   /** Several things selected at once (then `selection` is null). */
   const [multiSel, setMultiSel] = useState<MapItem[]>([]);
+  const [addingTemplate, setAddingTemplate] = useState(false);
   const [popup, setPopup] = useState<Popup>(null);
   /** The right-click menu on the map. */
   const [mapMenu, setMapMenu] = useState<{ at: Anchor; items: MenuItem[]; label: string } | null>(null);
@@ -885,6 +888,30 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     else if (design.racks.some((r) => r.id === id)) select({ kind: "rack", id });
   }
 
+  // "Add from template…" in the name menu: a template's areas, devices, racks
+  // and cables go in below what's on the map, as one group, selected.
+  const addTemplate = async (pick: TemplatePick) => {
+    if (pick.kind === "blank" || readOnly) return;
+    const cur = designRef.current;
+    const spot = controls.current?.spotBelow();
+    if (!cur || !spot) return;
+    let source: RoomDesign;
+    try {
+      source = await api.templateDesign(pick.id);
+    } catch {
+      return void toast("Couldn't load that template. Try again.");
+    }
+    const { pins, ...opts } = spot;
+    const { design: next, added } = addTemplateToDesign({ ...cur, layout: { ...cur.layout, ...pins } }, source, newId, opts);
+    if (!added.length) return void toast(`${pick.name} has nothing to add.`);
+    apply(next);
+    setAddingTemplate(false);
+    const kindOf = (id: string): MapItem["kind"] => (next.areas.some((a) => a.id === id) ? "area" : next.racks.some((r) => r.id === id) ? "rack" : "object");
+    setMany(added.map((id) => ({ kind: kindOf(id), id })));
+    setTimeout(() => controls.current?.reveal(added[0]!), 200);
+    toast(`Added ${pick.name}. It's grouped, so it moves as one.`);
+  };
+
   const summary = <MapSummary editor={ed} design={design} />;
 
   return (
@@ -896,6 +923,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         followId={followed?.id ?? null}
         onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
         onHistory={openHistory}
+        onAddTemplate={view === "map" && !readOnly ? () => setAddingTemplate(true) : undefined}
       />
       {view === "map" ? (
         <div className={`workspace${panels.layers ? "" : " no-left"}${!panels.props ? " no-right" : wideRight ? " with-site" : ""}`} style={{ "--left-w": `${panelW.width("left")}px`, "--right-w": `${panelW.width(rightSide)}px` } as CSSProperties}>
@@ -1219,6 +1247,14 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         />
       )}
       {helpOpen && <ShortcutsModal onClose={closeHelp} />}
+      {addingTemplate && (
+        <TemplatesDialog
+          title="Add from template"
+          note="Its areas, devices, racks and cables go in below what's on this flowmap, grouped."
+          onPick={(p) => addTemplate(p)}
+          onClose={() => setAddingTemplate(false)}
+        />
+      )}
       {mapMenu && <ContextMenu at={mapMenu.at} items={mapMenu.items} label={`${mapMenu.label} actions`} onClose={closeMapMenu} />}
       {ed.message && <div className="toast">{ed.message}</div>}
     </div>
@@ -1239,12 +1275,15 @@ function TopBar({
   followId,
   onFollow,
   onHistory,
+  onAddTemplate,
 }: {
   editor: Editor;
   view: EditorView;
   followId: string | null;
   onFollow: (peerId: string) => void;
   onHistory: () => void;
+  /** Open the template picker to add a template into this flowmap (map view, editors only). */
+  onAddTemplate?: () => void;
 }) {
   const option = ed.option!;
   const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
@@ -1313,6 +1352,7 @@ function TopBar({
       ],
     },
     { label: "Show Version History", onSelect: onHistory },
+    ...(onAddTemplate ? ["separator" as const, { label: "Add from Template…", onSelect: onAddTemplate } as MenuItem] : []),
     "separator",
     ...bomItems(),
     "separator",

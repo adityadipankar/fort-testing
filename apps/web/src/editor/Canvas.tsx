@@ -217,6 +217,12 @@ export interface CanvasControls {
   arrange: (items: MapItem[], op: ArrangeOp) => void;
   /** Move several things by (dx, dy) map px. */
   nudgeMany: (items: MapItem[], dx: number, dy: number) => void;
+  /**
+   * Where a block of new things goes (below everything on the map, at the
+   * left margin), in stored positions, with the sizes the map draws them at.
+   * `pins` fixes what's auto-placed now, so adding things doesn't move it.
+   */
+  spotBelow: () => { pins: Record<string, LayoutBox>; at: Point; areaW: number; rackW: number; cardW: number; gap: number };
 }
 
 const key = (r: PortRef) => `${encodeURIComponent(r.objectId)}~${encodeURIComponent(r.portId)}`;
@@ -482,7 +488,7 @@ export function Canvas(p: Props) {
   }, []);
 
   useEffect(() => {
-    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), zoomTo: (z) => zoomAt(() => z), fit, zoomToItem, reveal, nudge, revealPin, arrange, nudgeMany };
+    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), zoomTo: (z) => zoomAt(() => z), fit, zoomToItem, reveal, nudge, revealPin, arrange, nudgeMany, spotBelow };
   });
 
   // Wheel: pan, or zoom with ctrl/⌘ (also trackpad pinch). Non-passive so we can preventDefault.
@@ -1000,6 +1006,12 @@ export function Canvas(p: Props) {
     for (const [id, pt] of Object.entries(layout.cards)) if (!L[id]) pins[id] = pt;
     for (const [id, pt] of Object.entries(layout.free)) if (!L[id]) pins[id] = store(pt);
     return pins;
+  }
+
+  function spotBelow() {
+    const all = [...layout.frames, ...layout.racks, ...Object.keys(layout.free).map((id) => ({ ...layout.free[id]!, h: heights[id] ?? 120 }))];
+    const at = all.length ? { x: MARGIN, y: Math.max(...all.map((f) => f.y + f.h)) + 2 * MARGIN } : { x: MARGIN, y: MARGIN };
+    return { pins: autoPins(), at: store(at), areaW: AREA_MIN_W, rackW: RACK_W, cardW: CARD_W, gap: COL_GAP };
   }
 
   function nudge(sel: NonNullable<Selection>, dx: number, dy: number) {

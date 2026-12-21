@@ -139,6 +139,16 @@ export async function createOptionFromTemplate(
   return createOption(db, { id: input.newId("opt"), roomId: room.id, name: input.name, design: RoomDesign.parse(design) }, input.by);
 }
 
+/**
+ * The flowmap a template brings, for "Add from template" in the flowmap
+ * editor: a starter's design, or the first flowmap of one of the team's
+ * templates (its sketch made into a flowmap when it has none).
+ */
+export async function templateFlowmapDesign(db: Db, input: { templateId: string; teamId: string; newId: (prefix: string) => string }): Promise<RoomDesign> {
+  const t = await templateContent(db, input.teamId, input.templateId, input.newId);
+  return RoomDesign.parse(t.flowmaps[0]?.design ?? deriveOptionDesign(RoomDesign.parse(t.sketch), input.newId));
+}
+
 export async function renameRoomTemplate(db: Db, teamId: string, id: string, name: string): Promise<RoomTemplateSummary> {
   await ownTemplate(db, teamId, id);
   await db.update(roomTemplates).set({ name, updatedAt: new Date() }).where(and(eq(roomTemplates.id, id), eq(roomTemplates.teamId, teamId)));

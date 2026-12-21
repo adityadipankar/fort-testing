@@ -240,6 +240,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveRoomAsTemplate: (roomId: string, name: string) => call<RoomTemplate>("POST", `/rooms/${encodeURIComponent(roomId)}/template`, { name }),
     roomFromTemplate: (projectId: string, templateId: string, name?: string) =>
       call<Room>("POST", `/projects/${encodeURIComponent(projectId)}/rooms/from-template`, { templateId, name }),
+    /** The flowmap a template (starter or the team's) brings, to add into an open flowmap. */
+    templateDesign: (id: string) => call<RoomDesign>("GET", `/templates/${encodeURIComponent(id)}/design`),
     renameTemplate: (id: string, name: string) => call<RoomTemplate>("PATCH", `/templates/${encodeURIComponent(id)}`, { name }),
     deleteTemplate: (id: string) => call<{ ok: true }>("DELETE", `/templates/${encodeURIComponent(id)}`),
     /** A project's proposals; a new one starts from its rooms' sketches and default flowmaps. */
