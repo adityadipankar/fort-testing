@@ -1,5 +1,5 @@
-import { isClosedShape, shapeBounds, shapeVertices, type Point, type ProductLookup, type RoomDesign } from "@signal/core";
-import { palette, print } from "@signal/tokens";
+import { isClosedShape, latestRevision, revisionRows, shapeBounds, shapeVertices, type Point, type ProductLookup, type Revision, type RoomDesign } from "@signal/core";
+import { fontWeight, palette, print } from "@signal/tokens";
 import { Dxf, type DrawingPen } from "./dxf";
 import { flowSvg } from "./flow";
 import { FONT_FACE, formatDate } from "./report";
@@ -99,7 +99,14 @@ export interface DrawingSheetInput {
   locale?: string;
   /** Paper; A3 landscape by default (a drawing sheet). */
   paper?: "A3" | "A4";
+  /** The drawing's revision table (design.revisions), oldest first: the newest rows print above the title block, and the last one is the Revision. */
+  revisions?: Revision[];
 }
+
+/** Revision rows a sheet has room for. */
+export const SHEET_REVISION_ROWS = 5;
+/** Height of one revision table row, and of its header, in mm. */
+const REV_ROW_MM = 5;
 
 const SHEETS = { A3: { w: 420, h: 297 }, A4: { w: 297, h: 210 } } as const;
 
@@ -111,10 +118,13 @@ export function drawingSheetHtml(input: DrawingSheetInput): string {
     ["Project", input.project || "—"],
     ["Room", input.room || "—"],
     ["Drawing", `${input.kind} · ${input.name}`],
-    ["Revision", input.revision || "—"],
+    ["Revision", latestRevision(input.revisions)?.rev || input.revision || "—"],
     ["Date", when.date],
     ["Sheet", input.sheet || "—"],
   ];
+  const revs = revisionRows(input.revisions, SHEET_REVISION_ROWS);
+  // The revision table sits above the title block, on the right; the drawing gives up that height.
+  const revH = revs.length ? (revs.length + 1) * REV_ROW_MM : 0;
   const css = `
 @page { size: ${W}mm ${H}mm; margin: 0; }
 * { box-sizing: border-box; }
@@ -122,7 +132,14 @@ html, body { margin: 0; padding: 0; background: ${P.paper}; }
 body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${P.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .page { width: ${W}mm; height: ${H}mm; position: relative; overflow: hidden; background: ${P.paper}; }
 .frame { position: absolute; left: 7mm; right: 7mm; top: 7mm; bottom: 7mm; border: ${print.rule}pt solid ${P.ink}; }
-.fig { position: absolute; left: 5mm; right: 5mm; top: 5mm; bottom: 24mm; display: flex; align-items: center; justify-content: center; }
+.fig { position: absolute; left: 5mm; right: 5mm; top: 5mm; bottom: ${24 + revH}mm; display: flex; align-items: center; justify-content: center; }
+.revs { position: absolute; right: 0; bottom: 19mm; width: 45%; border-collapse: collapse; border-top: ${print.rule}pt solid ${P.ink}; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; table-layout: fixed; }
+.revs th, .revs td { height: ${REV_ROW_MM}mm; padding: 0 ${print.space[5]}mm; border-bottom: ${print.rule}pt solid ${P.ink}; border-left: ${print.rule}pt solid ${P.ink}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.revs th:first-child, .revs td:first-child { border-left: none; }
+.revs th { color: ${P.grey}; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; }
+.revs .rev { width: 12%; }
+.revs .date { width: 18%; }
+.revs .by { width: 22%; }
 .fig svg { width: 100%; height: 100%; }
 .tb { position: absolute; left: 0; right: 0; bottom: 0; height: 19mm; border-top: ${print.rule}pt solid ${P.ink}; display: grid; grid-template-columns: 1.3fr 1fr 1.6fr .8fr .8fr .6fr; }
 .tb div { padding: ${print.space[4]}mm ${print.space[5]}mm; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; overflow: hidden; }
@@ -133,7 +150,14 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
   const title = [input.room, input.name].filter(Boolean).join(" ");
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${FONT_FACE}${css}</style></head><body><div class="page"><div class="frame"><div class="fig">${
     input.svg
-  }</div><div class="tb">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div></div></body></html>`;
+  }</div>${revs.length ? revisionTableHtml(revs, input.locale ?? "en-US") : ""}<div class="tb">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div></div></body></html>`;
+}
+
+/** The revision rows as a table (newest first): Rev, Date, Description, By. */
+function revisionTableHtml(rows: Revision[], locale: string): string {
+  const head = `<tr><th class="rev">Rev</th><th class="date">Date</th><th>Description</th><th class="by">By</th></tr>`;
+  const body = rows.map((r) => `<tr><td class="rev">${esc(r.rev)}</td><td>${esc(formatDate(`${r.date}T12:00:00Z`, locale).date)}</td><td>${esc(r.description)}</td><td>${esc(r.by)}</td></tr>`).join("");
+  return `<table class="revs">${head}${body}</table>`;
 }
 
 /** The sketch drawing for a sheet: in proportion to the sheet's drawing area. */

@@ -75,7 +75,8 @@ export type AuditAction =
   | "team.template_deleted"
   | "team.font_added"
   | "team.font_removed"
-  | "team.price_list_imported";
+  | "team.price_list_imported"
+  | "team.library_merged";
 
 export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exported" | "team" | "other";
 

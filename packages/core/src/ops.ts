@@ -89,7 +89,8 @@ export function nextName(base: string, taken: Iterable<string>): string {
 
 /** Next free reference for a prefix, e.g. "FP-03" when FP-01 and FP-02 exist. */
 export function nextRef(design: RoomDesign, prefix: string): string {
-  const used = new Set([...design.objects.map((o) => o.ref), ...design.racks.map((r) => r.ref)]);
+  // References retired while the flowmap's IDs are locked (idLock.ts) are never given again.
+  const used = new Set([...design.objects.map((o) => o.ref), ...design.racks.map((r) => r.ref), ...(design.idLock?.retired ?? []).map((r) => r.id)]);
   for (let n = 1; ; n++) {
     const ref = `${prefix}-${String(n).padStart(2, "0")}`;
     if (!used.has(ref)) return ref;

@@ -75,6 +75,20 @@ describe("flowmap exports", () => {
     expect(html).toContain("Flowmap · Option A");
     expect(html).toContain("<svg");
   });
+
+  it("sheet PDF prints the revision table, newest first, and names the newest revision", () => {
+    const revisions = [
+      { id: "r1", rev: "A", date: "2026-12-01", description: "Issued for review", by: "Asha" },
+      { id: "r2", rev: "B", date: "2026-12-20", description: "Client <changes>", by: "Asha" },
+    ];
+    const html = drawingSheetHtml({ svg: flowSheetSvg(sampleDesign(), lookup), kind: "Flowmap", name: "Option A", revision: "Approved", revisions });
+    expect(html).toContain('<table class="revs">');
+    expect(html.indexOf("Client &lt;changes&gt;")).toBeLessThan(html.indexOf("Issued for review"));
+    expect(html).toContain("Revision<span>B</span>");
+    expect(html).not.toContain("Approved");
+    // No table, no space taken from the drawing.
+    expect(drawingSheetHtml({ svg: "<svg/>", kind: "Flowmap", name: "x" })).not.toContain('class="revs"');
+  });
 });
 
 describe("sketch exports", () => {

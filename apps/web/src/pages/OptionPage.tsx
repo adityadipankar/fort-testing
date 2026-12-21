@@ -1,5 +1,7 @@
 import {
   AreaKind,
+  latestRevision,
+  lockIds,
   isMapLocked,
   mapLockOf,
   setMapLocked,
@@ -114,6 +116,8 @@ import { confirmDialog } from "../ui/Dialog";
 import { toast } from "../ui/Toast";
 import { DRAWING_FORMATS, exportBom, exportFlowmap, type DrawingFormat, type DrawingOptions } from "../editor/exports";
 import { advancedExport } from "../ui/ExportDialog";
+import { revisionsDialog } from "../ui/RevisionsDialog";
+import { useSession } from "../session";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
@@ -1351,6 +1355,7 @@ function TopBar({
   const drawing = (format: DrawingFormat, opts?: DrawingOptions) => () => exportFlowmap(format, ed.design!, ed.lookup, { ...ctx, pricing: ed.pricing }, opts);
   const bom = (format: "csv" | "xlsx") => () => exportBom(format, ed.design!, ed.lookup, { ...ctx, grouping: bomGrouping(), pricing: ed.pricing });
   const star = useStar("option", option.id);
+  const me = useSession()?.user.name ?? "";
   const run = (f: () => void | Promise<void>) => () =>
     void Promise.resolve()
       .then(f)
@@ -1418,6 +1423,20 @@ function TopBar({
         { label: "BOM as CSV", onSelect: run(bom("csv")) },
         { label: "BOM as Excel", onSelect: run(bom("xlsx")) },
       ],
+    },
+    {
+      label: "Revisions…",
+      detail: latestRevision(ed.design?.revisions)?.rev,
+      disabled: !ed.design,
+      onSelect: () =>
+        ed.design &&
+        revisionsDialog({
+          what: "Flowmap",
+          revisions: ed.design.revisions ?? [],
+          readOnly: ed.viewOnly,
+          idsLocked: !!ed.design.idLock,
+          onSave: (revisions, lock) => ed.updateRecords({ revisions, ...(lock && ed.design ? { idLock: lockIds(ed.design, me ? `${me}, issuing a revision` : "Issuing a revision").idLock } : {}) }),
+        }),
     },
     { label: "Send for Client Approval…", onSelect: () => clientApproval({ optionId: option.id, name: option.name, version: option.version, canEdit: !ed.viewOnly }) },
     "separator",

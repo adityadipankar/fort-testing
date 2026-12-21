@@ -300,9 +300,10 @@ export function TeamIntegrations() {
   return (
     <>
       <p className="muted text-caption integrations-intro">
-        Connect Rigg to your ERP, CRM or project tools.{" "}
+        Connect Rigg to your ERP, CRM or project tools, or let an AI assistant read your projects with a key at the MCP server{" "}
+        <span className="copyable mono">https://api.rigg.design/mcp</span>.{" "}
         <a className="link-btn" href={DEVELOPER_DOCS_URL} target="_blank" rel="noreferrer">
-          Read the API and webhook docs
+          Read the API, MCP and webhook docs
         </a>
         .
       </p>

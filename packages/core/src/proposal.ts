@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Revision } from "./model";
 
 /**
  * Proposals: a project-level document that collects sketches, flowmaps and
@@ -150,6 +151,8 @@ export const ProposalDoc = z.object({
   sectionsOnRight: z.boolean().default(false),
   cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, template: "classic" }),
   blocks: z.array(ProposalBlock).max(500).default([]),
+  /** The revision table on the contents page, oldest first: a row each time the proposal goes out. Absent: none. */
+  revisions: z.array(Revision).max(200).optional(),
 })
   // The contents page carries the summary figures, so a proposal with contents drops
   // its separate summary page (older proposals had both).

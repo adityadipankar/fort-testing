@@ -25,6 +25,7 @@ import { InvoicePage } from "./invoice/InvoicePage";
 import { NewProposalHost } from "./proposal/newProposal";
 import { DialogHost } from "./ui/Dialog";
 import { ExportHost } from "./ui/ExportDialog";
+import { RevisionsHost } from "./ui/RevisionsDialog";
 import { ReviewPage } from "./pages/ReviewPage";
 import { ProposalPage } from "./proposal/ProposalPage";
 import { BomSheetPage } from "./bom/BomSheetPage";
@@ -104,6 +105,7 @@ export function App() {
       <Routes key={session.team.id} path={path} />
       <ShareHost />
       <ExportHost />
+      <RevisionsHost />
       <PricingHost />
       <MoveHost />
       <NewProposalHost />
