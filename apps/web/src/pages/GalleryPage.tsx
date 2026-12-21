@@ -3,7 +3,7 @@ import { ProjectInvoices } from "../invoice/ProjectInvoices";
 import { DEFAULT_ROOM_TYPE, ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type RoomType } from "@signal/core";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { api, newId } from "../api";
-import { linkProps, navigate } from "../router";
+import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { getSession } from "../session";
 import { BrandMark, OrgName } from "../ui/Brand";
@@ -34,12 +34,23 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "nu
 type Sel = { kind: "survey"; roomId: string } | { kind: "option"; roomId: string; optionId: string } | null;
 
 /** A project's rooms with their survey and flowmap options, like the gallery in the designs. */
+type ProjectTab = "rooms" | "proposals" | "invoices";
+const PROJECT_TABS: { id: ProjectTab; label: string; icon: "folder" | "proposal" | "invoice" }[] = [
+  { id: "rooms", label: "Rooms", icon: "folder" },
+  { id: "proposals", label: "Proposals", icon: "proposal" },
+  { id: "invoices", label: "Invoices", icon: "invoice" },
+];
+
 export function GalleryPage({ projectId }: { projectId: string }) {
   const [tree, setTree] = useState<ProjectTree | null>(null);
   /** Viewers read the project; only editors add, rename, copy or trash things. */
   const canEdit = tree?.access?.role !== "view";
   const [error, setError] = useState<string | null>(null);
   const [roomFilter, setRoomFilter] = useState<string | null>(null);
+  // Rooms (sketches, flowmaps, BOMs) · Proposals · Invoices, in the address so a link or Back keeps the tab.
+  const { query } = useLocation();
+  const tab: ProjectTab = (["proposals", "invoices"] as const).find((t) => t === query.get("tab")) ?? "rooms";
+  const setTab = (t: ProjectTab) => navigate(`/projects/${projectId}${t === "rooms" ? "" : `?tab=${t}`}`, { replace: true });
   const [sel, setSel] = useCardSelection<NonNullable<Sel>>();
   const [busy, setBusy] = useState(false);
   const [proposals, setProposals] = useState<ProposalSummary[]>([]);
@@ -350,12 +361,12 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           </div>
         </div>
         <div className="side-label eyebrow">Rooms</div>
-        <button className={`nav-item ${roomFilter === null ? "on" : ""}`} onClick={() => setRoomFilter(null)}>
+        <button className={`nav-item ${tab === "rooms" && roomFilter === null ? "on" : ""}`} onClick={() => (setRoomFilter(null), setTab("rooms"))}>
           <Icon name="folder" /> <span className="grow">All rooms</span>
           <span className="faint">{tree.rooms.length}</span>
         </button>
         {tree.rooms.map((r) => (
-          <button key={r.id} className={`nav-item ${roomFilter === r.id ? "on" : ""}`} onClick={() => setRoomFilter(r.id)}>
+          <button key={r.id} className={`nav-item ${tab === "rooms" && roomFilter === r.id ? "on" : ""}`} onClick={() => (setRoomFilter(r.id), setTab("rooms"))}>
             <Icon name="area" /> <span className="grow ellipsis">{r.name}</span>
             <span className="faint">{r.options.length}</span>
           </button>
@@ -365,7 +376,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       <main className="main">
         <div className="main-head">
           <HistoryArrows fallback="/projects" />
-          <h1 className="text-h4 grow ellipsis">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
+          <h1 className="text-h4 grow ellipsis">{tab === "rooms" ? (roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms") : PROJECT_TABS.find((t) => t.id === tab)!.label}</h1>
           {canEdit ? (
             <>
               <button className="btn" disabled={busy} onClick={() => void newRoom(false)} title="A new room">
@@ -403,12 +414,21 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             <Icon name="history" />
           </button>
         </div>
-        {rooms.length === 0 && <div className="empty">No rooms yet. Add one with Room or Sketch above, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
-        {!roomFilter && proposals.length > 0 && (
+        <div className="seg project-tabs" role="tablist" aria-label="Show">
+          {PROJECT_TABS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
+              <Icon name={t.icon} size="sm" /> {t.label}
+              {t.id === "proposals" && proposals.length > 0 && <span className="faint">{proposals.length}</span>}
+            </button>
+          ))}
+        </div>
+        {tab === "invoices" && <ProjectInvoices projectId={tree.id} canEdit={canEdit} />}
+        {tab === "proposals" && proposals.length === 0 && (
+          <div className="empty">No proposals yet.{canEdit ? " Make one with Proposal above: the project's sketches, flowmaps and BOMs in a document your client can accept." : ""}</div>
+        )}
+        {tab === "rooms" && rooms.length === 0 && <div className="empty">No rooms yet. Add one with Room or Sketch above, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
+        {tab === "proposals" && proposals.length > 0 && (
           <section className="room" aria-label="Proposals">
-            <div className="room-head">
-              <strong className="room-name grow">Proposals</strong>
-            </div>
             <div className="sheets">
               {proposals.map((p) => (
                 <div key={p.id} className="project-card">
@@ -429,8 +449,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             </div>
           </section>
         )}
-        {!roomFilter && <ProjectInvoices projectId={tree.id} canEdit={canEdit} />}
-        {!roomFilter && sheets.length > 0 && (
+        {tab === "rooms" && !roomFilter && sheets.length > 0 && (
           <section className="room" aria-label="Bills of materials">
             <div className="room-head">
               <strong className="room-name grow">Bills of materials</strong>
@@ -455,7 +474,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             </div>
           </section>
         )}
-        {rooms.map((room) => (
+        {tab === "rooms" && rooms.map((room) => (
           <section key={room.id} id={`room-${room.id}`} className="room">
             <div className="room-head" onContextMenu={(e) => (e.preventDefault(), canEdit && setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
               <strong className="room-name grow" title={canEdit ? "Double-click to rename. Right-click for more." : undefined}>

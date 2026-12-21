@@ -26,8 +26,8 @@ export function ProjectInvoices({ projectId, canEdit }: { projectId: string; can
     return { currency: data.pricing.base, billed: sum((i) => i.total), paid: sum((i) => i.paid), owed: sum((i) => i.total - i.paid) };
   }, [data]);
 
-  // Nothing to show: no invoices yet and either no plan for them or no right to make one.
-  if (!data || (!data.invoices.length && (!canEdit || (data.enforced && data.plan === "free")))) return null;
+  if (!data) return null;
+  const locked = data.enforced && data.plan === "free";
 
   const create = () =>
     api.createInvoice(projectId).then(
@@ -38,30 +38,34 @@ export function ProjectInvoices({ projectId, canEdit }: { projectId: string; can
   return (
     <section className="room" aria-label="Invoices">
       <div className="room-head">
-        <strong className="room-name grow">Invoices</strong>
         {figures && data.invoices.some((i) => i.state === "sent") && (
-          <span className="faint text-caption">
+          <span className="muted">
             Billed {money(figures.billed, figures.currency)} · Paid {money(figures.paid, figures.currency)} · Outstanding {money(figures.owed, figures.currency)}
           </span>
         )}
-        {canEdit && !(data.enforced && data.plan === "free") && (
+        <span className="grow" />
+        {canEdit && !locked && (
           <button className="btn ghost small" onClick={() => void create()}>
             <Icon name="plus" size="sm" /> Invoice
           </button>
         )}
       </div>
       {data.invoices.length === 0 ? (
-        <p className="faint text-caption">No invoices yet. Raise them from an accepted proposal's Billing, or add one here.</p>
+        <div className="empty">
+          {locked
+            ? "Invoicing is on the Pro and Team plans: bill accepted proposals in stages, record payments, and export to Xero or QuickBooks."
+            : canEdit
+              ? "No invoices yet. Raise them from an accepted proposal (Share, then Billing and invoices), or add one with Invoice above."
+              : "No invoices yet."}
+        </div>
       ) : (
         <table className="admin-table inv-table">
           <thead>
             <tr>
               <th>Number</th>
               <th>Client</th>
-              <th>For</th>
               <th>Due</th>
-              <th className="num">Total</th>
-              <th className="num">Balance</th>
+              <th className="num">Amount</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -73,11 +77,11 @@ export function ProjectInvoices({ projectId, canEdit }: { projectId: string; can
                     {i.number ?? "Draft"}
                   </a>
                 </td>
-                <td className="ellipsis">{i.billTo.name || "—"}</td>
-                <td className="ellipsis faint">{i.reference}</td>
+                <td className="ellipsis" title={i.reference || undefined}>{i.billTo.name || "—"}</td>
                 <td className="faint">{i.dueDate ?? "—"}</td>
-                <td className="num mono">{money(i.total, i.currency)}</td>
-                <td className="num mono">{i.state === "sent" ? money(Math.max(0, i.total - i.paid), i.currency) : "—"}</td>
+                <td className="num mono" title={i.state === "sent" && i.paid > 0 && i.paid < i.total ? `${money(i.total - i.paid, i.currency)} still due` : undefined}>
+                  {money(i.total, i.currency)}
+                </td>
                 <td>
                   <StatusChip status={i.status} />
                 </td>

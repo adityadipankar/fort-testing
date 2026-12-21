@@ -1372,6 +1372,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 
 /* Team settings: tabs, the admin project list, the activity log (PR: team admin + audit log) */
 .team-tabs { margin-bottom: var(--gap-lg); }
+.project-tabs { align-self: flex-start; margin-bottom: var(--gap-lg); }
 .admin-project-icon { background: var(--bg-surface-subtle); color: var(--icon-muted); }
 .admin-project-name { gap: var(--gap-sm); min-width: 0; }
 .admin-project-name a { color: var(--text-primary); text-decoration: none; }
