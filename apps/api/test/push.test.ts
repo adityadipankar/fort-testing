@@ -2,7 +2,7 @@ import { generateKeyPairSync, verify } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDb, seed, type DbHandle, type PushDevice } from "@signal/db";
 import { createApp } from "../src/app";
-import { apnsJwt, apnsPayload, fcmMessage, fcmTransport, type PushMessage, type PushTransport } from "../src/push";
+import { apnsJwt, apnsPayload, fcmMessage, fcmTransport, pemFromEnv, type PushMessage, type PushTransport } from "../src/push";
 
 // Push notifications to Rigg Survey: phone tokens, and which inbox notifications are pushed.
 const pushed: { device: PushDevice; message: PushMessage }[] = [];
@@ -138,6 +138,15 @@ describe("wire formats", () => {
     expect(JSON.parse(Buffer.from(claims!, "base64url").toString())).toEqual({ iss: "TEAM45", iat: 1_700_000_000 });
     expect(verify("sha256", Buffer.from(`${head}.${claims}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(sig!, "base64url"))).toBe(true);
     expect(apnsPayload(msg)).toEqual({ aps: { alert: { title: msg.title, body: msg.body }, sound: "default" }, body: msg.data });
+  });
+
+  it("rebuilds a pasted key however the env var squashed it", () => {
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    for (const pasted of [pem, pem.replace(/\n/g, "\\n"), pem.replace(/\n/g, " ")]) {
+      const jwt = apnsJwt({ key: pemFromEnv(pasted), keyId: "K", teamId: "T", topic: "x" });
+      expect(jwt.split(".")).toHaveLength(3);
+    }
   });
 
   it("sends FCM data messages that expo-notifications shows, and reports dead tokens", async () => {
