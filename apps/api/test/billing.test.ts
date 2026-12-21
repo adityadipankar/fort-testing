@@ -1,7 +1,9 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, seed, type DbHandle } from "@signal/db";
+import { openDb, seed, setTrialEnd, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
+import { sendTrialReminders } from "../src/trial";
+import type { Mail } from "../src/mail";
 import { paddleFromEnv, verifySignature, type PaddleConfig } from "../src/paddle";
 
 const SECRET = "pdl_ntfset_test_secret";
@@ -51,6 +53,9 @@ async function signUp(email: string, extra: Record<string, unknown> = {}) {
   return { status: res.status, ...((await res.json()) as { token: string; error?: string }) };
 }
 
+/** Ends a team's free trial, as if 14 days had passed. */
+const endTrial = (teamId: string) => setTrialEnd(h.db, teamId, new Date(Date.now() - 1000));
+
 const sign = (raw: string, ts = Math.floor(Date.now() / 1000)) => `ts=${ts};h1=${createHmac("sha256", SECRET).update(`${ts}:${raw}`).digest("hex")}`;
 let n = 0;
 const webhook = (type: string, data: Record<string, unknown>, occurredAt = new Date()) => {
@@ -81,9 +86,65 @@ describe("webhook signatures", () => {
 });
 
 describe("billing", () => {
+  it("gives a new team 14 days of Pro with no card, then Free", async () => {
+    const owner = (await signUp("trial@billing.test", { teamName: "Trial Co" })).token;
+    let b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({ plan: "free", effective: "pro", trialing: true, hasSubscription: false, limits: { editors: 10, projects: null } });
+    const days = (new Date(b.trialEndsAt).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(13.9);
+    expect(days).toBeLessThanOrEqual(14);
+    // Pro during the trial: teammates and more than 3 projects.
+    expect((await req("POST", "/team/invites", owner, { role: "member" })).status).toBe(201);
+    for (let i = 0; i < 4; i++) expect((await req("POST", "/projects", owner, { name: `T${i}` })).status).toBe(201);
+    // Nothing to switch or seat-sync without a subscription, but checkout works.
+    expect((await req("POST", "/billing/change", owner, { plan: "team", interval: "year" })).status).toBe(400);
+    expect((await req("POST", "/billing/checkout", owner, { plan: "pro", interval: "year" })).status).toBe(200);
+
+    await endTrial(b.checkout.customData.team_id);
+    b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({ effective: "free", trialing: false, limits: { editors: 1, projects: 3 } });
+    // Everything made during the trial stays; only adding more is limited.
+    expect((await json("GET", "/projects", owner)).length).toBe(4);
+    expect((await req("POST", "/projects", owner, { name: "T5" })).status).toBe(402);
+  });
+
+  it("emails owners and admins once, 3 days before an unpaid trial ends", async () => {
+    const sent: Mail[] = [];
+    const mailer = async (m: Mail) => void sent.push(m);
+    const owner = (await signUp("remind@billing.test", { teamName: "Remind Co" })).token;
+    const teamId = (await json("GET", "/billing", owner)).checkout.customData.team_id;
+    const paid = (await signUp("paid-trial@billing.test", { teamName: "Paid Co" })).token;
+    const paidTeam = (await json("GET", "/billing", paid)).checkout.customData.team_id;
+    await webhook("subscription.created", subscription({ team_id: paidTeam, team_sig: (await json("GET", "/billing", paid)).checkout.customData.team_sig }, { id: "sub_paid" }));
+    // Clear out reminders already due for other tests' teams.
+    await sendTrialReminders(h.db, async () => {}, "x");
+
+    // 14 days out: nothing yet.
+    expect(await sendTrialReminders(h.db, mailer, "https://app.rigg.design/")).toBe(0);
+    // 2 days out: one email to the owner, then never again.
+    const end = new Date(Date.now() + 2 * 86_400_000);
+    await setTrialEnd(h.db, teamId, end);
+    await setTrialEnd(h.db, paidTeam, end);
+    expect(await sendTrialReminders(h.db, mailer, "https://app.rigg.design/")).toBe(1);
+    expect(sent[0]).toMatchObject({ to: "remind@billing.test", subject: expect.stringContaining("Pro trial ends on") });
+    expect(sent[0]!.text).toContain("https://app.rigg.design/billing");
+    expect(sent[0]!.text).toContain("Remind Co");
+    expect(await sendTrialReminders(h.db, mailer, "https://app.rigg.design")).toBe(0);
+
+    // A failed send is retried on the next pass.
+    const other = (await signUp("retry@billing.test", { teamName: "Retry Co" })).token;
+    const otherTeam = (await json("GET", "/billing", other)).checkout.customData.team_id;
+    await setTrialEnd(h.db, otherTeam, end);
+    await expect(sendTrialReminders(h.db, async () => { throw new Error("down"); }, "x")).resolves.toBe(0);
+    expect(await sendTrialReminders(h.db, mailer, "https://app.rigg.design")).toBe(1);
+    expect(sent.at(-1)?.to).toBe("retry@billing.test");
+  });
+
   it("limits the Free plan to 1 editor and 3 projects, then lifts both on Pro", async () => {
     const owner = (await signUp("owner@billing.test", { teamName: "Billing Co" })).token;
     let b = await json("GET", "/billing", owner);
+    await endTrial(b.checkout.customData.team_id);
+    b = await json("GET", "/billing", owner);
     expect(b).toMatchObject({ enabled: true, effective: "free", usage: { editors: 1, projects: 0 }, limits: { editors: 1, projects: 3 } });
     expect(b.checkout).toMatchObject({ environment: "sandbox", clientToken: "test_client", quantity: 1, customer: { email: "owner@billing.test" } });
 
@@ -121,7 +182,7 @@ describe("billing", () => {
     const res = await webhook("subscription.created", subscription(b.checkout.customData));
     expect(await res.json()).toMatchObject({ ok: true, applied: true });
     b = await json("GET", "/billing", owner);
-    expect(b).toMatchObject({ plan: "pro", effective: "pro", interval: "year", seats: 1, hasSubscription: true, limits: { editors: null, projects: null } });
+    expect(b).toMatchObject({ plan: "pro", effective: "pro", interval: "year", seats: 1, hasSubscription: true, limits: { editors: 10, projects: null } });
     expect(b.checkout.customer).toEqual({ id: "ctm_1" });
     expect((await req("POST", "/projects", owner, { name: "P5" })).status).toBe(201);
 

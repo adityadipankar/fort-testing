@@ -8,7 +8,7 @@ import type { Platform } from "./icons";
 
 export const SITE_NAME = "RiggStudio";
 /** When the marketing pages last changed (YYYY-MM-DD): sitemap.xml's lastmod. Bump it when you change page copy. */
-export const SITE_UPDATED = "2026-12-19";
+export const SITE_UPDATED = "2026-12-20";
 export const TAGLINE = "From site survey to signed-off bill of materials";
 export const DESCRIPTION =
   "RiggStudio is project infrastructure for AV integrators. Survey a room on your phone with Rigg Survey, design every device, port and cable in a signal flowmap, and quote and win the job from the same project.";
@@ -213,8 +213,16 @@ export const FAQ = [
     a: "Yes. Every BOM can be exported as a CSV file, grouped by area or by product.",
   },
   {
+    q: "Can I send the client a proposal from RiggStudio?",
+    a: "Yes. A proposal puts the sketches, signal flow drawings and BOMs of your rooms together with a cover, a contents page and your own text pages, on the paper size you choose. Print it as a PDF or a folded booklet, and send the client a link to approve.",
+  },
+  {
     q: "How much does it cost?",
-    a: "There is a free plan for one editor and three projects. Pro is $29 and Team $49 per editor a month, billed yearly. Viewers and clients are always free. Paid plans open soon; until then every feature is free.",
+    a: "There is a free plan for one editor and three projects. Pro is $29 and Team $49 per editor a month, billed yearly. Viewers and clients are always free.",
+  },
+  {
+    q: "Is there a free trial?",
+    a: "Yes. Every new team gets Pro free for 14 days, with no card needed. When the trial ends your team moves to the Free plan unless you upgrade. Nothing is deleted or locked.",
   },
 ] as const;
 
@@ -349,7 +357,8 @@ export const PRODUCTS: Product[] = [
     line: "One PDF for the client, and sign-off by link.",
     title: "Proposals your client can approve",
     intro:
-      "Turn a project into one clean proposal: the room sketch, the signal flow drawing and the priced BOM, with Standard and Premium side by side. Then send the client a link to review and approve, no account needed.",
+      "Put the whole project in one proposal: a cover and contents, your own text pages, and the sketch, signal flow drawing and priced BOM of each room, with Standard and Premium side by side. Choose the paper size, print it as a booklet if you like, and send the client a link to review and approve, with no account needed.",
+    group: "proposals",
     icon: "filePdf",
     story: {
       lede: "The proposal is where the job is won. Build it in minutes from the live design, and get sign-off from a link.",
@@ -400,9 +409,9 @@ export const HERO_LEDE =
  * bubble to the left of its pin.
  */
 export const HERO_NOTES = [
-  { on: "flowmap", x: 80, y: 34, flip: true, who: "Checks", text: "The wireless AP has no PoE port. Caught on the drawing, not up a ladder." },
-  { on: "flowmap", x: 46, y: 80, flip: false, who: "3 people here", text: "Engineer, sales and PM in one flowmap, live. No file called final-v7." },
-  { on: "phone", x: 74, y: 22, flip: false, who: "Site walk", text: "Sketched on site, already on the engineer's screen." },
+  { on: "flowmap", x: 80, y: 34, flip: true, who: "Checks", text: "The wireless access point needs PoE, and no switch port on this flowmap gives it power yet." },
+  { on: "flowmap", x: 46, y: 80, flip: false, who: "3 people here", text: "An engineer, a salesperson and the project manager are working in this flowmap now." },
+  { on: "phone", x: 74, y: 22, flip: false, who: "Site walk", text: "Sketched on site and already open on the engineer's screen." },
 ] as const;
 
 /**

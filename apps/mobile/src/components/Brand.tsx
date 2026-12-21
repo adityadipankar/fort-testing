@@ -13,12 +13,24 @@ const MARK = { light: tokenColors("light"), dark: tokenColors("dark") };
  * The Rigg mark: an "r" drawn as the rounded corner of a square, in white
  * cable lines on the brand green square. Same drawing as the web app's.
  */
-export function BrandMark({ size = 32, corner = 0 }: { size?: number; /** Corner radius on screen, from the radius ramp. */ corner?: number }) {
+export function BrandMark({
+  size = 32,
+  corner = 0,
+  padding,
+}: {
+  size?: number;
+  /** Corner radius on screen, from the radius ramp. */
+  corner?: number;
+  /** Room between the "r" and the square's edge on screen, from the space ramp (default: as drawn, 3/24 of the square). */
+  padding?: number;
+}) {
   const rx = (corner * 24) / size;
+  // The lines span 3..21 of the 24-unit square: scale them about the centre to leave `padding` each side.
+  const inset = padding === undefined ? 1 : (size - 2 * padding) / ((size * 18) / 24);
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Rect width={24} height={24} rx={rx} ry={rx} fill={MARK[currentScheme()]["logo-tile"]} />
-      <Path d={MARK_PATH} fill={MARK[currentScheme()]["logo-lines"]} />
+      <Path d={MARK_PATH} fill={MARK[currentScheme()]["logo-lines"]} transform={inset === 1 ? undefined : `translate(${12 * (1 - inset)} ${12 * (1 - inset)}) scale(${inset})`} />
     </Svg>
   );
 }

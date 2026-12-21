@@ -1,8 +1,12 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
-import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import type { Db } from "./client";
+import { trialEnd } from "@signal/core";
 import type { EmailTokenKind, TeamSettings } from "./schema";
-import { emailTokens, invites, loginCodes, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
+import { emailTokens, invites, loginCodes, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole, type TeamSeat } from "./schema";
+
+/** The seat someone really has: owners and admins always have an editor seat. */
+export const seatFor = (role: TeamRole, seat: string | null | undefined): TeamSeat => (role !== "member" || seat !== "viewer" ? "editor" : "viewer");
 
 /**
  * Accounts: users sign in with email and password; everything they make
@@ -15,7 +19,14 @@ export class ForbiddenError extends Error {}
 
 export type UserRow = typeof users.$inferSelect;
 export type TeamRow = typeof teams.$inferSelect;
-export type PublicUser = Pick<UserRow, "id" | "email" | "name"> & { emailVerified: boolean; onboarded: boolean };
+export type PublicUser = Pick<UserRow, "id" | "email" | "name"> & {
+  emailVerified: boolean;
+  onboarded: boolean;
+  /** Changes when the profile picture changes (for cache-busting); null = no picture. */
+  avatar: string | null;
+  /** Whether the account has a password (false: signs in with Google or Apple only). */
+  hasPassword: boolean;
+};
 
 export const SESSION_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,7 +36,17 @@ const id = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("base64url");
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
-const publicUser = (u: UserRow): PublicUser => ({ id: u.id, email: u.email, name: u.name, emailVerified: !!u.emailVerifiedAt, onboarded: !!u.onboardedAt });
+/** A short token naming one picture: the file name part of its key. */
+export const avatarVersion = (key: string | null | undefined) => (key ? (key.split("/").pop() ?? "").split(".")[0]!.slice(0, 12) || null : null);
+const publicUser = (u: UserRow): PublicUser => ({
+  id: u.id,
+  email: u.email,
+  name: u.name,
+  emailVerified: !!u.emailVerifiedAt,
+  onboarded: !!u.onboardedAt,
+  avatar: avatarVersion(u.avatarKey),
+  hasPassword: !!u.passwordHash,
+});
 
 // ------------------------------------------------------------- passwords
 
@@ -60,6 +81,8 @@ export interface SessionInfo {
   user: PublicUser;
   team: { id: string; name: string };
   role: TeamRole;
+  /** This person's seat in the current team: viewers can open and comment, not edit. */
+  seat: TeamSeat;
   teams: { id: string; name: string; role: TeamRole }[];
   expiresAt: Date;
 }
@@ -73,7 +96,7 @@ async function startSession(db: Db, userId: string, teamId: string, userAgent = 
 
 export async function teamsOf(db: Db, userId: string) {
   return db
-    .select({ id: teams.id, name: teams.name, role: teamMembers.role })
+    .select({ id: teams.id, name: teams.name, role: teamMembers.role, seat: teamMembers.seat })
     .from(teamMembers)
     .innerJoin(teams, eq(teams.id, teamMembers.teamId))
     .where(eq(teamMembers.userId, userId))
@@ -99,7 +122,14 @@ export async function getSession(db: Db, sessionToken: string): Promise<SessionI
     expiresAt = new Date(Date.now() + SESSION_DAYS * DAY);
     await db.update(sessions).set({ expiresAt, teamId: current.id, updatedAt: new Date() }).where(eq(sessions.id, sid));
   }
-  return { user: publicUser(row.u), team: { id: current.id, name: current.name }, role: current.role, teams: memberships, expiresAt };
+  return {
+    user: publicUser(row.u),
+    team: { id: current.id, name: current.name },
+    role: current.role,
+    seat: seatFor(current.role, current.seat),
+    teams: memberships.map(({ id, name, role }) => ({ id, name, role })),
+    expiresAt,
+  };
 }
 
 export async function logOut(db: Db, sessionToken: string): Promise<void> {
@@ -156,11 +186,11 @@ export async function signUp(db: Db, input: SignUpInput): Promise<SignedIn> {
   let teamId: string;
   if (invite) {
     teamId = invite.teamId;
-    await db.insert(teamMembers).values({ teamId, userId: user!.id, role: invite.role });
+    await db.insert(teamMembers).values({ teamId, userId: user!.id, role: invite.role, seat: seatFor(invite.role, invite.seat) });
     await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: user!.id, updatedAt: new Date() }).where(eq(invites.id, invite.id));
   } else {
     teamId = id("team");
-    await db.insert(teams).values({ id: teamId, name: input.teamName?.trim() || `${input.name.trim() || email}'s team` });
+    await db.insert(teams).values({ id: teamId, name: input.teamName?.trim() || `${input.name.trim() || email}'s team`, trialEndsAt: trialEnd() });
     await db.insert(teamMembers).values({ teamId, userId: user!.id, role: "owner" });
   }
   const s = await startSession(db, user!.id, teamId, input.userAgent);
@@ -178,6 +208,7 @@ export async function logIn(db: Db, emailRaw: string, password: string, userAgen
   if (!user.passwordHash) {
     // Google-only account: say so rather than "wrong password".
     if (user.googleId) throw new AuthError("This account signs in with Google. Use Continue with Google.");
+    if (user.appleId) throw new AuthError("This account signs in with Apple. Use Sign in with Apple.");
     throw new AuthError("Wrong email or password.");
   }
   if (!(await verifyPassword(password, user.passwordHash))) throw new AuthError("Wrong email or password.");
@@ -219,18 +250,43 @@ export interface GoogleAccount {
  * An invite code also adds an existing account to that team.
  */
 export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?: string): Promise<GoogleAccount> {
-  const email = normalizeEmail(profile.email);
+  return providerAccount(db, "google", profile, inviteCode);
+}
+
+export interface AppleProfile {
+  sub: string;
+  /** Verified by Apple. Only some sign-ins carry it; may be a private relay address. */
+  email?: string;
+  /** Apple sends the name to the app only on the first sign-in. */
+  name: string;
+}
+
+/**
+ * Find or create the account for a Sign in with Apple, by the same rules as
+ * Google. Apple may hide the email behind a private relay address (it then
+ * matches no existing account, so a new one is made) and gives it only on
+ * some sign-ins; a known Apple id needs no email.
+ */
+export async function appleAccount(db: Db, profile: AppleProfile, inviteCode?: string): Promise<GoogleAccount> {
+  return providerAccount(db, "apple", profile, inviteCode);
+}
+
+async function providerAccount(db: Db, provider: "google" | "apple", profile: { sub: string; email?: string; name: string }, inviteCode?: string): Promise<GoogleAccount> {
+  const idColumn = provider === "google" ? users.googleId : users.appleId;
+  const idField = provider === "google" ? { googleId: profile.sub } : { appleId: profile.sub };
   const invite = inviteCode ? await findInvite(db, inviteCode) : null;
   if (inviteCode && !invite) throw new AuthError("This invite link is invalid or has expired.");
 
-  let [user] = await db.select().from(users).where(eq(users.googleId, profile.sub));
+  let [user] = await db.select().from(users).where(eq(idColumn, profile.sub));
   let linked = false;
+  const email = profile.email ? normalizeEmail(profile.email) : "";
+  if (!user && !email) throw new AuthError("Apple didn't share an email address. Sign in again and choose to share or hide your email.");
   if (!user) {
     const [byEmail] = await db.select().from(users).where(eq(users.email, email));
     if (byEmail) {
       [user] = await db
         .update(users)
-        .set({ googleId: profile.sub, passwordHash: "", name: byEmail.name || profile.name, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(), updatedAt: new Date() })
+        .set({ ...idField, passwordHash: "", name: byEmail.name || profile.name, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(), updatedAt: new Date() })
         .where(eq(users.id, byEmail.id))
         .returning();
       await db.delete(sessions).where(eq(sessions.userId, byEmail.id));
@@ -243,17 +299,17 @@ export async function googleAccount(db: Db, profile: GoogleProfile, inviteCode?:
   if (!user) {
     [user] = await db
       .insert(users)
-      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", googleId: profile.sub, emailVerifiedAt: new Date(), onboardedAt: invite || (await invitedByEmail(db, email)) ? new Date() : null })
+      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", ...idField, emailVerifiedAt: new Date(), onboardedAt: invite || (await invitedByEmail(db, email)) ? new Date() : null })
       .returning();
     if (!invite) {
       const teamId = id("team");
-      await db.insert(teams).values({ id: teamId, name: `${user!.name}'s team` });
+      await db.insert(teams).values({ id: teamId, name: `${user!.name}'s team`, trialEndsAt: trialEnd() });
       await db.insert(teamMembers).values({ teamId, userId: user!.id, role: "owner" });
       newTeam = true;
     }
   }
   if (invite) {
-    await db.insert(teamMembers).values({ teamId: invite.teamId, userId: user!.id, role: invite.role }).onConflictDoNothing();
+    await db.insert(teamMembers).values({ teamId: invite.teamId, userId: user!.id, role: invite.role, seat: seatFor(invite.role, invite.seat) }).onConflictDoNothing();
     await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: user!.id, updatedAt: new Date() }).where(eq(invites.id, invite.id));
     await db.update(users).set({ onboardedAt: new Date() }).where(and(eq(users.id, user!.id), isNull(users.onboardedAt)));
   }
@@ -377,20 +433,139 @@ export async function verifyEmail(db: Db, t: string): Promise<PublicUser> {
   return publicUser(updated!);
 }
 
+// --------------------------------------------------------------- security
+
+export interface SessionSummary {
+  /** A short public id (the start of the stored hash; the token can't be worked out from it). */
+  id: string;
+  userAgent: string;
+  ip: string;
+  location: string;
+  lastSeenAt: Date;
+  createdAt: Date;
+  current: boolean;
+}
+
+const SESSION_ID_LEN = 16;
+
+/** Note where a session was used from, at most every five minutes (or when the address changes). */
+export async function touchSession(db: Db, sessionToken: string, where: { ip: string; location: string }) {
+  const sid = sha256(sessionToken);
+  await db
+    .update(sessions)
+    .set({ ip: where.ip.slice(0, 64), location: where.location.slice(0, 120), lastSeenAt: new Date() })
+    .where(and(eq(sessions.id, sid), or(lt(sessions.lastSeenAt, new Date(Date.now() - 5 * 60 * 1000)), ne(sessions.ip, where.ip.slice(0, 64)))));
+}
+
+/** A person's signed-in sessions, newest first. */
+export async function listSessions(db: Db, userId: string, currentToken: string): Promise<SessionSummary[]> {
+  const mine = sha256(currentToken);
+  const rows = await db.select().from(sessions).where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date()))).orderBy(desc(sessions.lastSeenAt));
+  return rows.map((r) => ({ id: r.id.slice(0, SESSION_ID_LEN), userAgent: r.userAgent, ip: r.ip, location: r.location, lastSeenAt: r.lastSeenAt, createdAt: r.createdAt, current: r.id === mine }));
+}
+
+/** Sign out one of a person's sessions (by its short id), or every other one with "others". */
+export async function endSessions(db: Db, userId: string, currentToken: string, which: string): Promise<number> {
+  const mine = sha256(currentToken);
+  const rows = await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, userId));
+  const ids = rows.map((r) => r.id).filter((id) => id !== mine && (which === "others" || id.slice(0, SESSION_ID_LEN) === which));
+  if (ids.length) await db.delete(sessions).where(and(eq(sessions.userId, userId), inArray(sessions.id, ids)));
+  return ids.length;
+}
+
+/**
+ * Change (or, for a Google or Apple account, set) the password. Every other
+ * session is signed out.
+ */
+export async function changePassword(db: Db, userId: string, currentToken: string, current: string | undefined, next: string): Promise<void> {
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user) throw new AuthError("No such account");
+  if (user.passwordHash && !(current && (await verifyPassword(current, user.passwordHash)))) throw new AuthError("Your current password isn't right.");
+  await db.update(users).set({ passwordHash: await hashPassword(next), updatedAt: new Date() }).where(eq(users.id, userId));
+  await endSessions(db, userId, currentToken, "others");
+}
+
+// --------------------------------------------------------------- profile
+
+/** Change the name shown to teammates. */
+export async function updateProfile(db: Db, userId: string, patch: { name: string }): Promise<PublicUser> {
+  const [u] = await db.update(users).set({ name: patch.name.trim().slice(0, 100), updatedAt: new Date() }).where(eq(users.id, userId)).returning();
+  if (!u) throw new AuthError("No such account");
+  return publicUser(u);
+}
+
+/**
+ * Move the account to another email address. Accounts with a password must
+ * give it. The new address starts unverified (a link is emailed), and any
+ * links sent to the old address stop working.
+ */
+export async function changeEmail(db: Db, userId: string, emailRaw: string, password?: string): Promise<{ user: PublicUser; previous: string }> {
+  const email = normalizeEmail(emailRaw);
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user) throw new AuthError("No such account");
+  if (email === user.email) return { user: publicUser(user), previous: user.email };
+  if (user.passwordHash && !(password && (await verifyPassword(password, user.passwordHash)))) throw new AuthError("That password isn't right.");
+  const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+  if (taken) throw new ForbiddenError("Another account already uses that email.");
+  const [u] = await db.update(users).set({ email, emailVerifiedAt: null, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
+  await db.delete(emailTokens).where(eq(emailTokens.userId, userId));
+  return { user: publicUser(u!), previous: user.email };
+}
+
+/** Set (or clear, with null) the profile picture. Returns the previous file's key so the caller can delete it. */
+export async function setAvatar(db: Db, userId: string, key: string | null): Promise<{ user: PublicUser; previous: string | null }> {
+  const [before] = await db.select({ key: users.avatarKey }).from(users).where(eq(users.id, userId));
+  const [u] = await db.update(users).set({ avatarKey: key, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
+  if (!u) throw new AuthError("No such account");
+  return { user: publicUser(u), previous: before?.key ?? null };
+}
+
+/** A user's picture key, when `viewerId` may see it: themselves, or someone in a team with them. */
+export async function avatarKeyFor(db: Db, viewerId: string, userId: string): Promise<string | null> {
+  const [u] = await db.select({ key: users.avatarKey }).from(users).where(eq(users.id, userId));
+  if (!u?.key) return null;
+  if (viewerId === userId) return u.key;
+  const mine = new Set((await teamsOf(db, viewerId)).map((t) => t.id));
+  const theirs = await teamsOf(db, userId);
+  return theirs.some((t) => mine.has(t.id)) ? u.key : null;
+}
+
 // ------------------------------------------------------------------ team
 
 export async function listMembers(db: Db, teamId: string) {
   return db
-    .select({ id: users.id, email: users.email, name: users.name, role: teamMembers.role, joinedAt: teamMembers.createdAt })
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      avatarKey: users.avatarKey,
+      role: teamMembers.role,
+      seat: teamMembers.seat,
+      seatRequestedAt: teamMembers.seatRequestedAt,
+      joinedAt: teamMembers.createdAt,
+    })
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
     .where(eq(teamMembers.teamId, teamId))
-    .orderBy(asc(users.name), asc(users.email));
+    .orderBy(asc(users.name), asc(users.email))
+    .then((rows) => rows.map(({ avatarKey, ...m }) => ({ ...m, avatar: avatarVersion(avatarKey) })));
 }
 
 export async function renameTeam(db: Db, teamId: string, name: string) {
   const [row] = await db.update(teams).set({ name, updatedAt: new Date() }).where(eq(teams.id, teamId)).returning();
   return row!;
+}
+
+/** A team's logo key in media storage, or null. */
+export async function teamLogoKey(db: Db, teamId: string): Promise<string | null> {
+  const [row] = await db.select({ logoKey: teams.logoKey }).from(teams).where(eq(teams.id, teamId));
+  return row?.logoKey ?? null;
+}
+/** Set or clear the team's logo; returns the key it replaced, to delete from storage. */
+export async function setTeamLogo(db: Db, teamId: string, key: string | null): Promise<string | null> {
+  const previous = await teamLogoKey(db, teamId);
+  await db.update(teams).set({ logoKey: key, updatedAt: new Date() }).where(eq(teams.id, teamId));
+  return previous;
 }
 
 /** A team's preferences (cable ID pattern…); {} for a team that set none. */
@@ -417,13 +592,44 @@ async function owners(db: Db, teamId: string) {
 export async function setMemberRole(db: Db, teamId: string, userId: string, role: TeamRole) {
   const os = await owners(db, teamId);
   if (role !== "owner" && os.length === 1 && os[0]!.userId === userId) throw new ForbiddenError("A team needs at least one owner.");
+  // Owners and admins always have an editor seat.
   const [row] = await db
     .update(teamMembers)
-    .set({ role, updatedAt: new Date() })
+    .set({ role, ...(role !== "member" ? { seat: "editor" as const, seatRequestedAt: null } : {}), updatedAt: new Date() })
     .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)))
     .returning();
   if (!row) throw new ForbiddenError("Not a member of this team");
   return row;
+}
+
+/** One member's seat in a team, or null when they aren't in it. */
+export async function memberSeat(db: Db, teamId: string, userId: string): Promise<{ role: TeamRole; seat: TeamSeat; seatRequestedAt: Date | null } | null> {
+  const [m] = await db
+    .select({ role: teamMembers.role, seat: teamMembers.seat, seatRequestedAt: teamMembers.seatRequestedAt })
+    .from(teamMembers)
+    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
+  return m ? { ...m, seat: seatFor(m.role, m.seat) } : null;
+}
+
+/** Gives a member an editor or a viewer seat (and closes any seat request). Owners and admins keep an editor seat. */
+export async function setMemberSeat(db: Db, teamId: string, userId: string, seat: TeamSeat) {
+  const m = await memberSeat(db, teamId, userId);
+  if (!m) throw new ForbiddenError("Not a member of this team");
+  if (seat === "viewer" && m.role !== "member") throw new ForbiddenError("Owners and admins always have an editor seat. Make them a member first.");
+  const [row] = await db
+    .update(teamMembers)
+    .set({ seat, seatRequestedAt: null, updatedAt: new Date() })
+    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)))
+    .returning();
+  return row!;
+}
+
+/** A viewer asks the team's admins for an editor seat (asked = false withdraws or declines it). */
+export async function setSeatRequest(db: Db, teamId: string, userId: string, asked: boolean) {
+  await db
+    .update(teamMembers)
+    .set({ seatRequestedAt: asked ? new Date() : null, updatedAt: new Date() })
+    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId), eq(teamMembers.seat, "viewer")));
 }
 
 export async function removeMember(db: Db, teamId: string, userId: string) {
@@ -433,7 +639,7 @@ export async function removeMember(db: Db, teamId: string, userId: string) {
   await db.delete(sessions).where(and(eq(sessions.teamId, teamId), eq(sessions.userId, userId)));
 }
 
-export async function createInvite(db: Db, teamId: string, createdBy: string, opts: { role?: TeamRole; email?: string } = {}) {
+export async function createInvite(db: Db, teamId: string, createdBy: string, opts: { role?: TeamRole; seat?: TeamSeat; email?: string } = {}) {
   const code = token();
   const [row] = await db
     .insert(invites)
@@ -442,6 +648,7 @@ export async function createInvite(db: Db, teamId: string, createdBy: string, op
       teamId,
       codeHash: sha256(code),
       role: opts.role ?? "member",
+      seat: seatFor(opts.role ?? "member", opts.seat ?? "editor"),
       email: opts.email ? normalizeEmail(opts.email) : "",
       createdBy,
       expiresAt: new Date(Date.now() + INVITE_DAYS * DAY),
@@ -494,14 +701,14 @@ export async function describeInvite(db: Db, code: string) {
   const inv = await findInvite(db, code);
   if (!inv) return null;
   const [team] = await db.select().from(teams).where(eq(teams.id, inv.teamId));
-  return { teamName: team?.name ?? "", email: inv.email, role: inv.role };
+  return { teamName: team?.name ?? "", email: inv.email, role: inv.role, seat: seatFor(inv.role, inv.seat) };
 }
 
 /** A signed-in user accepts an invite to another team; the session moves to it. */
 export async function acceptInvite(db: Db, sessionToken: string, userId: string, code: string): Promise<string> {
   const inv = await findInvite(db, code);
   if (!inv) throw new AuthError("This invite link is invalid or has expired.");
-  await db.insert(teamMembers).values({ teamId: inv.teamId, userId, role: inv.role }).onConflictDoNothing();
+  await db.insert(teamMembers).values({ teamId: inv.teamId, userId, role: inv.role, seat: seatFor(inv.role, inv.seat) }).onConflictDoNothing();
   await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: userId, updatedAt: new Date() }).where(eq(invites.id, inv.id));
   // Joining a teammate's team counts as onboarded (no questions for invited people).
   await db.update(users).set({ onboardedAt: new Date() }).where(and(eq(users.id, userId), isNull(users.onboardedAt)));

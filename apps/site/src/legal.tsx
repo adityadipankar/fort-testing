@@ -143,8 +143,8 @@ export function TermsContent() {
         <a href="https://www.paddle.com/legal/checkout-buyer-terms">buyer terms</a> apply to your purchase.
       </p>
       <p>
-        Paid plans are priced per editor (a member of your team) and billed monthly or yearly in advance until you cancel. Adding or removing an
-        editor changes the charge straight away, prorated for the rest of the period. People you share a project with, and viewers, are free.
+        Paid plans are priced per editor (a member of your team with an editor seat) and billed monthly or yearly in advance until you cancel. Adding or removing an
+        editor changes the charge straight away, prorated for the rest of the period. People you share a project with, and team members on a viewer seat, are free.
         Prices are on the <a href="https://rigg.design/pricing">pricing page</a>; we'll tell you at least 30 days before a price change applies to
         your plan.
       </p>
@@ -193,27 +193,40 @@ export function DeleteAccountContent() {
         both made by RiggStudio.
       </p>
 
-      <h2>How to ask</h2>
-      <ol>
+      <h2>Delete it yourself</h2>
+      <ul>
         <li>
-          Email <a href={`mailto:${CONTACT}?subject=Delete%20my%20account`}>{CONTACT}</a> from the address you sign in with, with the subject
-          "Delete my account".
+          <strong>In Rigg Survey</strong> (iPhone and Android): open <strong>Account</strong>, tap your name to open <strong>Profile</strong>, then
+          tap <strong>Delete account</strong>.
         </li>
-        <li>We reply to confirm it's you, then delete the account within 30 days and tell you when it's done.</li>
-      </ol>
+        <li>
+          <strong>In the RiggStudio web app</strong>: open the menu under your initials at the top right and choose <strong>Delete account</strong>.
+        </li>
+      </ul>
+      <p>
+        The app shows what will be deleted, then asks you to type DELETE to confirm. The account is deleted straight away. If you're the only owner
+        of a team that has other members, make one of them an owner first. If you're the only member of a team with a paid plan, its subscription
+        is cancelled with it.
+      </p>
+
+      <h2>Or ask us</h2>
+      <p>
+        Can't sign in? Email <a href={`mailto:${CONTACT}?subject=Delete%20my%20account`}>{CONTACT}</a> from the address you sign in with, with the
+        subject "Delete my account". We reply to confirm it's you, then delete the account within 30 days and tell you when it's done.
+      </p>
 
       <h2>What gets deleted</h2>
       <ul>
-        <li>Your name, email address, password hash and Google account link.</li>
+        <li>Your name, email address, password hash, and Google or Apple account link.</li>
         <li>All your sign-in sessions, so every device is logged out.</li>
-        <li>Your team memberships and any invite links you created.</li>
+        <li>Your team memberships, projects shared with your email, and invites to your email.</li>
       </ul>
 
       <h2>What stays</h2>
       <ul>
         <li>
-          Projects, surveys, maps and bills of materials that belong to a team stay with that team, because other members rely on them. If you're
-          the only member of a team, the team and its work are deleted too.
+          Projects, surveys, maps and bills of materials that belong to a team stay with that team, because other members rely on them. Your projects in a team pass to its owner. If
+          you're the only member of a team, the team and its work are deleted too.
         </li>
         <li>Photos, audio and video you took in Rigg Survey were never uploaded; delete them by removing the app from your phone.</li>
         <li>Server backups that contain your data are overwritten within 30 days.</li>
@@ -251,7 +264,7 @@ export function RefundContent() {
 
       <h2>Removing editors</h2>
       <p>
-        When an editor leaves your team, the unused part of their seat is credited to your next bill automatically. This is a credit, not a
+        When an editor leaves your team or moves to a viewer seat, the unused part of their seat is credited to your next bill automatically. This is a credit, not a
         refund, and you don't need to ask.
       </p>
 

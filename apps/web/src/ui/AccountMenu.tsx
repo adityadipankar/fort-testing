@@ -1,10 +1,11 @@
 import { analyticsEnabled } from "@signal/analytics";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { initials } from "../pages/TeamPage";
+import { Avatar } from "./Avatar";
 import { linkProps, navigate } from "../router";
 import { setSession, useSession } from "../session";
 import { setThemePreference, useThemePreference, type ThemePreference } from "../theme";
+import { openSettings } from "./SettingsDialog";
 import { Icon } from "./Icon";
 import { useExitAnimation } from "./useExitAnimation";
 
@@ -29,7 +30,7 @@ export function AccountMenu() {
   return (
     <div className="account">
       <button className="avatar-btn" aria-haspopup="menu" aria-expanded={open} title={`${session.user.name || session.user.email} · ${session.team.name}`} onClick={() => setOpen((o) => !o)}>
-        <span className="avatar">{initials(session.user.name || session.user.email)}</span>
+        <Avatar id={session.user.id} name={session.user.name || session.user.email} avatar={session.user.avatar} />
       </button>
       {open && (
         <>
@@ -69,6 +70,9 @@ export function AccountMenu() {
               ))}
             </div>
             <div className="account-sep" />
+            <button className="account-item" onClick={() => (setOpen(false), openSettings("account"))}>
+              Settings
+            </button>
             <a className="account-item" {...linkProps("/team")} onClick={(e) => (setOpen(false), linkProps("/team").onClick(e))}>
               Team and invites
             </a>
@@ -96,6 +100,7 @@ export function AccountMenu() {
             >
               Log out
             </button>
+
           </AccountMenuPanel>
         </>
       )}

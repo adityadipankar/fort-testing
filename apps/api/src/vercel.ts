@@ -1,7 +1,7 @@
 import { getRequestListener } from "@hono/node-server";
 import { openDb, seed, type Db } from "@signal/db";
 import { Hono } from "hono";
-import { createApp } from "./app";
+import { createApp, previewDemoLogin } from "./app";
 
 /**
  * Vercel function entry (bundled by scripts/vercel-build.mjs). The site routes
@@ -17,7 +17,8 @@ async function init(): Promise<{ fetch: (req: Request) => Response | Promise<Res
   const url = process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? "memory://";
   const { db } = await openDb(url, { migrationsFolder: new URL("./drizzle", import.meta.url).pathname });
   if (process.env.SEED !== "false") await seed(db as Db);
-  return createApp(db);
+  // Preview builds on their throwaway database open straight into the demo account.
+  return createApp(db, { demoLogin: previewDemoLogin(process.env) });
 }
 
 const outer = new Hono().all("*", async (c) => {

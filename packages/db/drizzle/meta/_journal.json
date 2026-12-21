@@ -141,6 +141,76 @@
       "when": 1797671865649,
       "tag": "0019_invited_skip_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797755179899,
+      "tag": "0022_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797755180899,
+      "tag": "0023_trial",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797769585040,
+      "tag": "0024_apple_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797821733260,
+      "tag": "0025_seats",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797823267981,
+      "tag": "0026_account_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797825662138,
+      "tag": "0027_bom_sheets",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797827648673,
+      "tag": "0028_room_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797828143585,
+      "tag": "0029_proposal_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797828144001,
+      "tag": "0030_team_logo",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797831721830,
+      "tag": "0031_invoices",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { AppLoading } from "./ui/EditorLoading";
 import { useEffect } from "react";
 import { identifySession, pageView, track } from "./analytics";
 import { api } from "./api";
@@ -18,11 +19,19 @@ import { ToastHost } from "./ui/Toast";
 import { ShareHost } from "./ui/ShareDialog";
 import { PricingHost } from "./ui/PricingDialog";
 import { MoveHost } from "./ui/MoveDialog";
+import { ClientProposalPage } from "./pages/ClientProposalPage";
+import { ClientInvoicePage } from "./invoice/ClientInvoicePage";
+import { InvoicePage } from "./invoice/InvoicePage";
+import { NewProposalHost } from "./proposal/newProposal";
 import { DialogHost } from "./ui/Dialog";
 import { ExportHost } from "./ui/ExportDialog";
-import { ProposalHost } from "./ui/ProposalDialog";
 import { ReviewPage } from "./pages/ReviewPage";
+import { ProposalPage } from "./proposal/ProposalPage";
+import { BomSheetPage } from "./bom/BomSheetPage";
 import { ApprovalHost } from "./ui/ApprovalDialog";
+import { SettingsHost } from "./ui/SettingsDialog";
+import { startInbox } from "./ui/Inbox";
+import { loadTeamFonts } from "./ui/teamFonts";
 
 /** Pages anyone can open, signed in or not. */
 const PUBLIC = new Set(["/privacy", "/terms", "/delete-account", "/refunds", "/pay", "/checkout", "/forgot", "/reset", "/verify"]);
@@ -31,15 +40,26 @@ export function App() {
   const { path, query } = useLocation();
   const session = useSession();
   useEffect(() => {
-    api.me().then(setSession, () => setSession(null));
+    // Preview builds (VITE_PREVIEW_DEMO, set by scripts/vercel-build.mjs only for Vercel previews)
+    // open straight into the demo account instead of the sign-in page.
+    api.me().then(setSession, () =>
+      import.meta.env.VITE_PREVIEW_DEMO === "1" ? api.demoLogin().then((r) => setSession(r.session), () => setSession(null)) : setSession(null),
+    );
   }, []);
   // Analytics: who is signed in, and one page view per screen.
   useEffect(() => {
     if (session !== undefined) identifySession(session);
   }, [session]);
-  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" ? "Onboarding" : undefined;
+  // Inbox polling (desktop notifications) and the team's fonts, once signed in.
+  const signedIn = session ? `${session.user.id}/${session.team.id}` : "";
   useEffect(() => {
-    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/")) return;
+    if (!signedIn) return;
+    startInbox();
+    loadTeamFonts();
+  }, [signedIn]);
+  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" ? "Onboarding" : undefined;
+  useEffect(() => {
+    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/")) return;
     pageView(path, screen);
   }, [path, screen, session === undefined]);
   // Back from Google sign-in: the API marks whether it was a sign-up.
@@ -66,7 +86,13 @@ export function App() {
   // A client approval link: no account needed, signed in or not.
   const review = match("/review/:token", path);
   if (review) return <ReviewPage token={review.token!} />;
-  if (session === undefined) return <div className="empty">Loading…</div>;
+  // A proposal's client link: read it and accept it, no account needed.
+  const clientLink = match("/p/:token", path);
+  if (clientLink) return <ClientProposalPage token={clientLink.token!} />;
+  // An invoice's client link: read it and download it, no account needed.
+  const clientInvoice = match("/i/:token", path);
+  if (clientInvoice) return <ClientInvoicePage token={clientInvoice.token!} />;
+  if (session === undefined) return <AppLoading />;
   if (session === null) return <AuthPage />;
   // New accounts answer a few questions first (once; "Skip for now" counts).
   // Not on /join: accepting a teammate's invite skips the questions.
@@ -77,12 +103,13 @@ export function App() {
       <VerifyBanner />
       <Routes key={session.team.id} path={path} />
       <ShareHost />
-      <ProposalHost />
       <ExportHost />
       <PricingHost />
       <MoveHost />
+      <NewProposalHost />
       <DialogHost />
       <ApprovalHost />
+      <SettingsHost />
       <ToastHost />
     </>
   );
@@ -97,6 +124,9 @@ function Routes({ path }: { path: string }) {
   if (path === "/admin/users") return <AdminPage section="users" />;
   if ((m = match("/projects/:id", path))) return <GalleryPage projectId={m.id!} />;
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
+  if ((m = match("/proposals/:id", path))) return <ProposalPage key={m.id} proposalId={m.id!} />;
+  if ((m = match("/invoices/:id", path))) return <InvoicePage key={m.id} invoiceId={m.id!} />;
+  if ((m = match("/boms/:id", path))) return <BomSheetPage key={m.id} sheetId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
   if ((m = match("/options/:id/cables", path))) return <OptionPage optionId={m.id!} view="cables" />;
@@ -104,8 +134,11 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/options/:id/sketch", path))) return <OptionPage optionId={m.id!} view="map" site />;
   if (path === "/projects") return <HomePage view="projects" />;
   if (path === "/favorites") return <HomePage view="favorites" />;
+  if (path === "/invoices") return <HomePage view="invoices" />;
   if (path === "/search") return <HomePage view="search" />;
   if (path === "/trash") return <HomePage view="trash" />;
+  if (path === "/library") return <HomePage view="library" />;
+  if (path === "/templates") return <HomePage view="templates" />;
   if (path === "/shared") return <HomePage view="shared" />;
   return <HomePage view="recent" />;
 }

@@ -1,0 +1,223 @@
+import { describe, expect, it } from "vitest";
+import { ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
+import { bookletOrder, paginateRich, renderProposal, richHtml, type ProposalDocInput } from "../src";
+
+const lookup = productLookup(SAMPLE_PRODUCTS);
+let n = 0;
+const newId = (p: string) => `${p}${++n}`;
+const base = defaultProposalDoc(
+  { rooms: [{ id: "r1", hasSketch: true, flowmaps: [{ id: "o1", approved: true, updatedAt: "2026-12-19" }] }] },
+  newId,
+);
+const para = (text: string): RichNode => ({ type: "paragraph", content: [{ type: "text", text }] });
+const input = (doc: Partial<ProposalDoc> = {}): ProposalDocInput => ({
+  doc: ProposalDoc.parse({ ...base, ...doc }),
+  companyName: "Acme AV",
+  preparedBy: "Priya",
+  project: { name: "Frankfurt HQ Refit", client: "Demo client", site: "Level 4" },
+  rooms: { r1: { name: "Conference Room", code: "CR-402", survey: surveyOnly(sampleDesign()) } },
+  flowmaps: { o1: { name: "Option A", roomId: "r1", status: "Approved", version: 3, design: sampleDesign() } },
+  lookup,
+  date: "2026-12-19T08:00:00Z",
+});
+
+describe("renderProposal", () => {
+  it("draws the default proposal with numbered contents", () => {
+    const r = renderProposal(input());
+    expect([...new Set(r.pages.map((p) => p.kind))]).toEqual(["cover", "contents", "sketch", "flowmap", "bom", "investment", "acceptance"]);
+    expect(r.html).toContain("@page { size: 297mm 210mm");
+    const contents = r.pages[1]!.html;
+    expect(contents).toContain("<span>Conference Room · Sketch</span><span>03</span>");
+    expect(contents).toContain('<div class="stats toc-stats"><div><b>1</b>Room</div><div><b>1</b>Flowmap</div>');
+    expect(contents).not.toContain("<span>Summary</span>");
+    expect(contents).toContain(`<span>Acceptance</span><span>${String(r.pages.length).padStart(2, "0")}</span>`);
+  });
+
+  it("draws a blank page someone added as an empty page with no header and no contents line", () => {
+    const blocks = [...base.blocks];
+    blocks.splice(1, 0, { id: "blank1", kind: "blank" });
+    const r = renderProposal(input({ blocks }));
+    const page = r.pages.find((p) => p.blockId === "blank1")!;
+    expect(page.kind).toBe("blank");
+    expect(page.html).not.toContain('class="hd"');
+    expect(page.html).toContain('data-block="blank1"');
+    expect(r.pages[1]!.html).not.toContain("Blank");
+    // It counts as a page: the sketch after it moves from page 3 to page 4.
+    expect(r.pages[1]!.html).toContain("<span>Conference Room · Sketch</span><span>04</span>");
+  });
+
+  it("never moves a blank page someone added to a right-hand page in a booklet", () => {
+    const blocks = [...base.blocks];
+    blocks.splice(2, 0, { id: "blank1", kind: "blank" });
+    const r = renderProposal(input({ blocks, booklet: true, sectionsOnRight: true }));
+    const at = r.pages.findIndex((p) => p.blockId === "blank1");
+    expect(r.pages[at - 1]!.kind).not.toBe("blank");
+    expect(r.pages.length % 4).toBe(0);
+  });
+
+  it("fills the cover with a built-in picture, text on top, and rejects unknown pictures", () => {
+    const cover = { ...base.cover, preset: "auditorium" as const, imageFit: "full" as const };
+    const r = renderProposal({ ...input({ cover }), images: { "preset:auditorium": "https://app.test/proposal-covers/auditorium.webp" } });
+    const page = r.pages[0]!.html;
+    expect(page).toContain('class="page cover-full"');
+    expect(page).toContain('<div class="fig" style="inset:0"><img src="https://app.test/proposal-covers/auditorium.webp"');
+    expect(page).toContain('class="shade"');
+    expect(page).toContain("<h1>");
+    expect(r.html).toContain("margin: 0;");
+    expect(() => ProposalDoc.parse({ ...base, cover: { ...base.cover, preset: "spaceship" } })).toThrow();
+  });
+
+  it("keeps the cover title and the line above it in the case they were typed", () => {
+    const r = renderProposal(input({ cover: { ...base.cover, title: "Boardroom Refit, Phase 2", subtitle: "Proposal for Demo client" } }));
+    expect(r.pages[0]!.html).toContain("<h1>Boardroom Refit, Phase 2</h1>");
+    expect(r.pages[0]!.html).toContain('<div class="code">Proposal for Demo client</div>');
+    expect(r.head).not.toMatch(/\.cover-title h1 \{[^}]*uppercase/);
+    expect(r.head).not.toMatch(/\.cover-title \.code \{[^}]*uppercase/);
+    expect(r.head).not.toMatch(/\.big \{[^}]*uppercase/);
+    expect(r.head).not.toMatch(/\.rich h[234] \{[^}]*uppercase/);
+  });
+
+  it("puts a linked Made with RiggStudio footer on inside pages only for the free plan", () => {
+    const blocks = [...base.blocks];
+    blocks.splice(2, 0, { id: "blank1", kind: "blank" });
+    const free = renderProposal({ ...input({ blocks }), madeWith: true });
+    const footer = '<a class="made" href="https://rigg.design">Made with RiggStudio</a>';
+    expect(free.pages[0]!.html).not.toContain(footer); // cover
+    expect(free.pages.find((p) => p.kind === "blank")!.html).not.toContain(footer);
+    for (const p of free.pages.filter((p) => p.kind !== "cover" && p.kind !== "blank")) expect(p.html).toContain(footer);
+    expect(renderProposal(input({ blocks })).html).not.toContain("Made with RiggStudio");
+  });
+
+  it("draws the contents page with no picture and the list across half the page", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const contents = renderProposal(input({ orientation })).pages.find((p) => p.kind === "contents")!.html;
+      expect(contents).not.toContain("<svg");
+      expect(contents).not.toContain("<img");
+      expect(contents).toContain('<h2 class="big">Contents &amp; Summary</h2>');
+      expect(contents).toMatch(/left:50%;right:7mm;top:[^"]*"><div class="stats toc-stats">.*<\/div><div class="toc">/s);
+    }
+  });
+
+  it("drops the separate summary page from a proposal that has contents", () => {
+    const old = ProposalDoc.parse({ ...base, blocks: [{ id: "c", kind: "contents" }, { id: "s", kind: "summary" }, { id: "i", kind: "investment" }] });
+    expect(old.blocks.map((b) => b.kind)).toEqual(["contents", "investment"]);
+    const alone = ProposalDoc.parse({ ...base, blocks: [{ id: "s", kind: "summary" }] });
+    expect(alone.blocks.map((b) => b.kind)).toEqual(["summary"]);
+  });
+
+  it("prints a drawing page's own note, escaped, in place of the default", () => {
+    const blocks = base.blocks.map((b) => (b.kind === "sketch" || b.kind === "flowmap" ? { ...b, note: "Ceiling <void> & risers\nsee photos" } : b));
+    const r = renderProposal(input({ blocks }));
+    for (const kind of ["sketch", "flowmap"] as const) {
+      const html = r.pages.find((p) => p.kind === kind)!.html;
+      expect(html).toContain('<p class="dnote" data-note>Ceiling &lt;void&gt; &amp; risers\nsee photos</p>');
+    }
+    const plain = renderProposal(input()).pages.find((p) => p.kind === "flowmap")!.html;
+    expect(plain).toContain("<p class=\"dnote\" data-note>Each area is a column of devices");
+  });
+
+  it("leaves hidden text off a drawing page and gives the drawing the room", () => {
+    const blocks = base.blocks.map((b) => (b.kind === "sketch" || b.kind === "flowmap" ? { ...b, note: "Secret note", hide: ["note" as const] } : b));
+    const r = renderProposal(input({ blocks }));
+    for (const kind of ["sketch", "flowmap"] as const) expect(r.pages.find((p) => p.kind === kind)!.html).not.toContain("Secret note");
+    const bare = base.blocks.map((b) => (b.kind === "sketch" ? { ...b, hide: ["note" as const, "legend" as const, "kind" as const] } : b));
+    const sketch = renderProposal(input({ blocks: bare })).pages.find((p) => p.kind === "sketch")!.html;
+    expect(sketch).not.toContain("dcol");
+    expect(sketch).not.toContain('class="dkind"');
+    expect(sketch).toContain('class="fig" style="left:7mm;');
+  });
+
+  it("draws the split cover: the picture on one half, the title and details on the other", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const cover = renderProposal({
+        ...input({ orientation, cover: { ...base.cover, template: "split", preset: "meeting-room" } }),
+        images: { "preset:meeting-room": "https://example.test/meeting.webp" },
+      }).pages[0]!.html;
+      expect(cover).toContain('class="fig split-img"');
+      expect(cover).toContain('<img src="https://example.test/meeting.webp"');
+      expect(cover).toContain("<h1>Frankfurt HQ Refit</h1>");
+      expect(cover).toContain(orientation === "landscape" ? "left:0;width:50%" : "top:50%");
+    }
+  });
+
+  it("puts the title, the words and both signatures on the left, and the studio's name bottom right", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const page = renderProposal({ ...input({ orientation }), companyName: "Northlight AV", preparedBy: "Maya Rao" }).pages.at(-1)!;
+      expect(page.kind).toBe("acceptance");
+      const order = ["<h2 class=\"big\">Acceptance</h2>", "By signing below", "Accepted for Demo client", "Prepared by", "Maya Rao", "class=\"abs wordmark\""].map((s) => page.html.indexOf(s));
+      expect(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]!))).toBe(true);
+      expect(page.html).toContain(">Northlight AV</div>");
+      expect(page.html).toContain(orientation === "landscape" ? "left:7mm;width:" : "left:7mm;right:7mm");
+    }
+    const noClient = renderProposal({ ...input(), project: { ...input().project, client: "" } }).pages.at(-1)!.html;
+    expect(noClient).toContain("Accepted for the client");
+  });
+
+  it("shows the team's logo bottom right of the acceptance page in place of its name, and who accepted online", () => {
+    const page = renderProposal({
+      ...input(),
+      companyName: "Northlight AV",
+      companyLogo: "https://bucket.test/teams/t1/logo-1.png?signed&x=1",
+      accepted: { name: "Dana Reyes", at: "2026-12-21T02:00:00Z" },
+    }).pages.at(-1)!.html;
+    expect(page).toContain('<img class="abs logo" src="https://bucket.test/teams/t1/logo-1.png?signed&amp;x=1" alt="Northlight AV"');
+    expect(page).not.toContain('class="abs wordmark"');
+    expect(page).toContain("Dana Reyes");
+    expect(page).toContain("Accepted online");
+  });
+
+  it("gives drawings the full width in portrait, with the legend and note in a band underneath", () => {
+    const r = renderProposal(input({ orientation: "portrait" }));
+    for (const kind of ["sketch", "flowmap"]) {
+      const html = r.pages.find((p) => p.kind === kind)!.html;
+      expect(html).toContain('class="abs side dcol band both"');
+      expect(html).toContain('class="fig" style="left:7mm;');
+    }
+  });
+
+  it("uses any paper size", () => {
+    for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
+      const r = renderProposal(input({ paper, orientation: "portrait" }));
+      expect(r.html).toContain(`@page { size: ${size}`);
+    }
+  });
+
+  it("draws text pages from rich text, escaped, and runs long text onto more pages", () => {
+    const body: RichNode = { type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Scope <b>" }] }, ...Array.from({ length: 60 }, (_, i) => para(`Paragraph ${i} `.repeat(30)))] };
+    const r = renderProposal(input({ blocks: [{ id: "t1", kind: "text", title: "Introduction", body }, ...base.blocks] }));
+    const text = r.pages.filter((p) => p.kind === "text");
+    expect(text.length).toBeGreaterThan(1);
+    expect(text[0]!.html).toContain("Scope &lt;b&gt;");
+    expect(text[0]!.html).not.toContain("<b>");
+  });
+
+  it("drops unknown nodes and unsafe links", () => {
+    const html = richHtml({ type: "doc", content: [{ type: "script", content: [] }, { type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] }] }] });
+    expect(html).toBe("<p>x</p>");
+  });
+
+  it("pads a booklet to a multiple of four with sections on right-hand pages", () => {
+    const r = renderProposal(input({ booklet: true, sectionsOnRight: true }));
+    expect(r.pages.length % 4).toBe(0);
+    expect(r.pages[1]!.kind).toBe("blank");
+    r.pages.forEach((p, i) => {
+      if (p.blockId && r.pages[i - 1]?.blockId !== p.blockId) expect(i % 2).toBe(0);
+    });
+  });
+
+  it("orders pages for folding", () => {
+    expect(bookletOrder(8)).toEqual([[7, 0], [1, 6], [5, 2], [3, 4]]);
+    const r = renderProposal({ ...input({ booklet: true, orientation: "portrait" }), layout: "spreads" });
+    expect(r.html.match(/class="sheet"/g)!.length).toBe(r.pages.length / 2);
+  });
+
+  it("leaves out blocks whose flowmap is gone", () => {
+    const r = renderProposal({ ...input(), flowmaps: {} });
+    expect(r.pages.some((p) => p.kind === "bom")).toBe(false);
+  });
+
+  it("splits lists across pages", () => {
+    const list: RichNode = { type: "doc", content: [{ type: "bulletList", content: Array.from({ length: 80 }, () => ({ type: "listItem", content: [para("item")] })) }] };
+    expect(paginateRich(list, 100, 100, 100).length).toBeGreaterThan(1);
+  });
+});

@@ -444,7 +444,7 @@ export function surveyReportHtml(input: SurveyReportInput): string {
       bom.lines,
       (l, n) =>
         `<tr><td>${pad2(n)}</td><td class="ink">${esc(`${l.brand} ${l.model}`)}</td><td>${esc(l.name)}</td><td>${esc(l.location)}</td><td class="num">${l.quantity}${
-          l.priceUnit === "meter" ? " m" : ""
+          l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""
         }</td><td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td></tr>`,
       () => 10,
       "No line items yet.",

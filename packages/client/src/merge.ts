@@ -76,5 +76,8 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
     groups: mergeById(base.groups ?? [], local.groups ?? [], remote.groups ?? []),
     products: mergeRecord(base.products, local.products, remote.products),
     mapImages: optionalById(base.mapImages, local.mapImages, remote.mapImages),
+    bom: same(local.bom, base.bom) ? remote.bom : local.bom,
+    bomExtras: optionalById(base.bomExtras, local.bomExtras, remote.bomExtras),
+    bomFlags: optionalById(base.bomFlags, local.bomFlags, remote.bomFlags),
   });
 }

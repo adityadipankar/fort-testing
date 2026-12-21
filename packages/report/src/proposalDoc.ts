@@ -1,0 +1,835 @@
+import {
+  coverImageKey,
+  formatMoney,
+  generateBom,
+  paperMm,
+  productLabel,
+  taxLabel,
+  type Bom,
+  type Money,
+  type Pricing,
+  type ProductLookup,
+  type ProposalBlock,
+  type ProposalDoc,
+  type RichNode,
+  type RoomDesign,
+} from "@signal/core";
+import { fontWeight, opacity, palette, print } from "@signal/tokens";
+import { flowSvg } from "./flow";
+import { docFontCss, type DocFont } from "./docFont";
+import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
+import { paginateRich, richPageHtml } from "./richText";
+import { esc, sketchSvg } from "./svg";
+
+/**
+ * A saved proposal (core ProposalDoc) drawn as print-ready HTML: any paper
+ * size, the blocks in the order the team chose, text pages from the rich
+ * text editor, a contents page with real page numbers, and booklet options
+ * (blank pages so sections start on the right, a multiple of four pages, and
+ * printer spreads for folding). Same concept-deck look as the survey report
+ * and the first proposal (proposal.ts).
+ */
+
+export interface ProposalDocRoom {
+  name: string;
+  code?: string;
+  description?: string;
+  sketchRev?: number;
+  survey: RoomDesign;
+}
+
+export interface ProposalDocFlowmap {
+  name: string;
+  roomId: string;
+  status?: string;
+  version?: number;
+  design: RoomDesign;
+}
+
+export interface ProposalDocInput {
+  doc: ProposalDoc;
+  /** The proposal's own name, used as the document title when the cover has none. */
+  name?: string;
+  companyName?: string;
+  /** A link to the team's logo; the acceptance page shows it in place of the team's name. */
+  companyLogo?: string;
+  preparedBy?: string;
+  project: { name: string; client?: string; site?: string; description?: string };
+  rooms: Record<string, ProposalDocRoom>;
+  flowmaps: Record<string, ProposalDocFlowmap>;
+  lookup: ProductLookup;
+  pricing?: Pricing;
+  /** Signed links for uploaded images (cover, text pages), by storage key. */
+  images?: Record<string, string>;
+  /** The team's own typeface, when it chose one for proposals and invoices. */
+  font?: DocFont | null;
+  /** Free plan: a quiet "Made with RiggStudio" line, linked to the website, at the foot of every inside page. */
+  madeWith?: boolean;
+  /** The client accepted it by its link: their name goes in the "Accepted for" signature, with the date. */
+  accepted?: { name: string; at: string };
+  date?: string;
+  locale?: string;
+  units?: "css" | "points";
+  /**
+   * "pages" (default): one page per sheet, for screen and normal printing.
+   * "spreads": two pages side by side on a sheet twice as wide, in the order
+   * that folds into a booklet when printed double-sided (flip on short edge).
+   */
+  layout?: "pages" | "spreads";
+  /** For the editor's preview: pages on a grey desk with gaps, not for printing. */
+  preview?: boolean;
+}
+
+/** One page of the drawn proposal. */
+export interface ProposalPage {
+  /** The block it belongs to; null for the cover and for blank pages added for a booklet (a blank page someone added has its block). */
+  blockId: string | null;
+  kind: "cover" | "blank" | ProposalBlock["kind"];
+  /** Short name for the page list, e.g. "Bill of materials · Main hall". */
+  label: string;
+  /** The page's <section> element. */
+  html: string;
+}
+
+export interface ProposalRender {
+  /** The whole document, ready to print (or to show in a frame). */
+  html: string;
+  /** <head> contents (fonts and CSS), to draw single pages as thumbnails. */
+  head: string;
+  pages: ProposalPage[];
+  widthMm: number;
+  heightMm: number;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const isBlankSketch = (d: RoomDesign) => !d.sketch.shapes.length && !d.objects.some((o) => o.placement.kind !== "rack" && o.placement.position);
+const mm = (n: number) => `${Number(n.toFixed(2))}mm`;
+
+function sumBoms(boms: Bom[]): { subtotal: Money; taxes: { name: string; percent: number; amount: Money }[]; total: Money } | null {
+  const priced = boms.filter((b) => b.lines.length);
+  if (!priced.length || priced.some((b) => !b.subtotal || !b.grandTotal)) return null;
+  const currency = priced[0]!.subtotal!.currency;
+  if (priced.some((b) => b.subtotal!.currency !== currency)) return null;
+  const taxes = new Map<string, { name: string; percent: number; amount: Money }>();
+  for (const b of priced)
+    for (const t of b.taxes) {
+      const cur = taxes.get(t.id);
+      taxes.set(t.id, { name: t.name, percent: t.percent, amount: { currency, amount: (cur?.amount.amount ?? 0) + t.amount.amount } });
+    }
+  const add = (f: (b: Bom) => Money) => ({ currency, amount: priced.reduce((n, b) => n + f(b).amount, 0) });
+  return { subtotal: add((b) => b.subtotal!), taxes: [...taxes.values()], total: add((b) => b.grandTotal!) };
+}
+
+const moneyList = (totals: Map<string, number>, locale: string) =>
+  [...totals].map(([currency, amount]) => formatMoney({ currency, amount }, locale)).join(" + ") || "—";
+
+/** Display type grows a little on big paper and shrinks on small paper; body type stays put. */
+const displayScale = (W: number, H: number) => Math.min(1.35, Math.max(0.8, Math.min(W, H) / 210));
+
+function css(W: number, H: number, portrait: boolean, k: number, preview: boolean, spreads: boolean) {
+  const t = (n: number) => `${Number((n * k).toFixed(1))}pt`;
+  const sheetW = spreads ? W * 2 : W;
+  return `
+@page { size: ${mm(sheetW)} ${mm(H)}; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: ${preview ? palette.print.hatch : palette.print.paper}; }
+body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${palette.print.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+${preview ? `body { padding: ${print.space[10]}mm 0; } .page { margin: 0 auto ${print.space[10]}mm; }` : ""}
+.sheet { display: flex; width: ${mm(sheetW)}; height: ${mm(H)}; page-break-after: always; break-after: page; }
+.sheet:last-child { page-break-after: auto; break-after: auto; }
+.page { width: ${mm(W)}; height: ${mm(H)}; position: relative; overflow: hidden; background: ${palette.print.paper}; ${spreads ? "flex: none;" : "page-break-after: always; break-after: page;"} }
+${spreads ? "" : ".page:last-child { page-break-after: auto; break-after: auto; }"}
+.hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: ${portrait ? "1fr 1fr auto" : `calc(50% - 7mm) 1fr auto`}; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; z-index: 2; }
+.hd .mid { text-transform: uppercase; }
+.made { position: absolute; left: 7mm; bottom: 4mm; font-size: ${print.type["caption"]}pt; color: inherit; opacity: ${opacity.muted}; text-decoration: none; z-index: 2; }
+p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; color: ${palette.print.grey}; margin: 0; }
+.big { font-size: ${t(portrait ? print.type["display-sm"] : print.type.display)}; line-height: 1; font-weight: ${fontWeight.regular}; letter-spacing: ${print.tracking.display}; margin: 0; }
+.big span { display: block; color: ${palette.print.grey}; }
+.big .sub { font-size: ${t(portrait ? print.type["subtitle-lg"] : print.type.subtitle)}; line-height: ${print.line["snug"]}; margin-top: ${print.space[3]}mm; }
+.mid-title { font-size: ${t(print.type.title)}; line-height: ${print.line.title}; }
+.rule { border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.abs { position: absolute; }
+.fig { position: absolute; display: flex; align-items: center; justify-content: center; }
+.fig svg { width: 100%; height: 100%; }
+.fig img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.panel { background: ${palette.print.sand}; }
+
+/* Cover */
+.cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; z-index: 2; }
+.cover-sub .gap { height: 3mm; }
+.cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; z-index: 2; }
+/* Titles keep the case they were typed in: the cover title and the line above it, page titles and text page headings. */
+.cover-title .code { font-size: ${t(print.type["subtitle"])}; margin-bottom: ${print.space[3]}mm; }
+.cover-title h1 { font-size: ${t(portrait ? print.type["cover-sm"] : print.type.cover)}; line-height: ${print.line["cover"]}; font-weight: ${fontWeight.regular}; margin: 0; letter-spacing: ${print.tracking.cover}; overflow-wrap: anywhere; }
+.cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: ${print.space[8]}mm; margin-top: ${print.space[9]}mm; }
+.cover-meta div { font-size: ${print.type["caption"]}pt; padding-top: ${print.space[2]}mm; border-top: ${print.rule}pt solid currentColor; }
+.cover-meta span { display: block; opacity: .8; margin-top: ${print.space[1]}mm; }
+/* Split cover: the picture on one half, the words on the other. */
+.split-img img { object-fit: cover; }
+.split-text { display: flex; flex-direction: column; padding: ${print.space[7]}mm ${print.space[9]}mm ${print.space[9]}mm; }
+.split-hd { display: flex; justify-content: space-between; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; }
+.split-sub { margin-top: ${print.space[8]}mm; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; }
+.split-sub .gap { height: 3mm; }
+.split-title { margin-top: auto; }
+.split-title .code { font-size: ${t(print.type["subtitle"])}; margin-bottom: ${print.space[3]}mm; }
+.split-title h1 { font-size: ${t(print.type["cover-sm"])}; line-height: ${print.line["cover"]}; font-weight: ${fontWeight.regular}; margin: 0; letter-spacing: ${print.tracking.cover}; overflow-wrap: anywhere; }
+.cover-full { color: ${palette.print.white}; }
+.cover-full .shade { position: absolute; inset: 0; background: ${print["cover-shade"]}; z-index: 1; }
+
+/* Contents */
+.toc div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[5]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.toc div.sub { padding-left: ${print.space[8]}mm; color: ${palette.print.grey}; }
+
+/* Key-value fields */
+.fields { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[8]}mm; }
+.fields div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[4]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.fields div span:last-child { color: ${palette.print.grey}; text-align: right; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: ${print.type["emphasis"]}pt; }
+.toc-stats { margin-bottom: ${print.space[10]}mm; }
+.stats b { font-weight: ${fontWeight.regular}; font-size: ${t(print.type["title"])}; display: block; margin-bottom: ${print.space[1]}mm; }
+
+/* Drawing pages */
+.side h3 { font-size: ${print.type["body"]}pt; font-weight: ${fontWeight.medium}; margin: ${print.space[8]}mm 0 ${print.space[5]}mm; text-transform: uppercase; }
+.side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: ${print.type["body"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; }
+.legend { display: grid; grid-template-columns: 14mm 1fr; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["loose"]}; }
+.legend .ref { color: ${palette.print.ink}; }
+.dtitle h2 { margin: 0; font-weight: ${fontWeight.regular}; letter-spacing: ${print.tracking.display}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dkind { display: flex; align-items: center; gap: ${print.space[3]}mm; margin-top: ${print.space[2]}mm; font-size: ${print.type["lead"]}pt; line-height: ${print.line["normal"]}; color: ${palette.print.ink}; white-space: nowrap; overflow: hidden; }
+.dkind svg { flex: none; width: 1em; height: 1em; fill: ${palette.print.ink}; }
+.dkind span { overflow: hidden; text-overflow: ellipsis; }
+.dcol h3 { margin-top: 0; font-size: ${print.type["caption"]}pt; }
+.dcol p { font-size: ${print.type["caption"]}pt; line-height: ${print.line["body"]}; }
+.dcol p.ink { color: ${palette.print.ink}; }
+.dcol p + p { margin-top: ${print.space[2]}mm; }
+.dcol .dnote { margin-top: ${print.space[8]}mm; white-space: pre-line; }
+.dcol > :first-child { margin-top: 0; }
+.dcol .legend { grid-template-columns: ${print.space[11]}mm 1fr; }
+.dcol .legend.three { grid-template-columns: repeat(3, ${print.space[11]}mm 1fr); }
+.dcol.band { display: grid; grid-template-columns: 1fr; column-gap: ${print.space[10]}mm; align-content: start; }
+.dcol.band.both { grid-template-columns: 3fr 1fr; }
+.dcol.band .dnote { margin-top: 0; }
+.dcol .legend.two { grid-template-columns: ${print.space[11]}mm 1fr ${print.space[11]}mm 1fr; }
+.legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: ${print.space[3]}mm; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th { text-align: left; font-size: ${print.type["caption"]}pt; font-weight: ${fontWeight.medium}; padding: 0 ${print.space[3]}mm ${print.space[4]}mm 0; border-bottom: ${print.rule}pt solid ${palette.print.ink}; }
+td { font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; padding: ${print.space[5]}mm ${print.space[3]}mm ${print.space[5]}mm 0; vertical-align: top; border-bottom: ${print.rule}pt solid ${palette.print.ink}; overflow-wrap: anywhere; }
+tr:last-child td { border-bottom: none; }
+td.ink { color: ${palette.print.ink}; }
+.num { text-align: right; }
+tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bottom: none; color: ${palette.print.ink}; font-size: ${print.type["emphasis"]}pt; padding-top: ${print.space[5]}mm; }
+.gaps { margin-top: ${print.space[5]}mm; }
+
+/* Text pages */
+.rich { color: ${palette.print.ink}; }
+.rich p { font-size: ${print.type["body"]}pt; line-height: ${print.line["loose"]}; color: ${palette.print.ink}; margin: 0 0 ${print.space[3]}mm; }
+.rich h2 { font-size: ${t(print.type["title"])}; line-height: ${print.line.title}; font-weight: ${fontWeight.regular}; letter-spacing: ${print.tracking.display}; margin: ${print.space[7]}mm 0 ${print.space[5]}mm; }
+.rich h3 { font-size: ${print.type["lead"]}pt; line-height: ${print.line.snug}; font-weight: ${fontWeight.regular}; margin: ${print.space[7]}mm 0 ${print.space[3]}mm; }
+.rich h4 { font-size: ${print.type["body"]}pt; font-weight: ${fontWeight.medium}; margin: ${print.space[6]}mm 0 ${print.space[3]}mm; }
+.rich > :first-child { margin-top: 0; }
+.rich ul, .rich ol { margin: 0 0 ${print.space[3]}mm; padding-left: ${print.space[8]}mm; font-size: ${print.type["body"]}pt; line-height: ${print.line["loose"]}; }
+.rich li p { margin: 0; }
+.rich blockquote { margin: 0 0 ${print.space[3]}mm; padding-left: ${print.space[6]}mm; border-left: ${print.rule}pt solid ${palette.print.ink}; }
+.rich blockquote p { font-size: ${print.type["lead"]}pt; line-height: ${print.line.snug}; color: ${palette.print.grey}; }
+.rich hr { border: 0; border-top: ${print.rule}pt solid ${palette.print.ink}; margin: ${print.space[6]}mm 0; }
+.rich a { color: inherit; }
+.rich code { font-family: ui-monospace, Menlo, monospace; font-size: ${print.type["caption"]}pt; }
+.rich figure { margin: 0 0 ${print.space[5]}mm; }
+.rich img { display: block; max-width: 100%; max-height: 90mm; }
+
+/* Acceptance */
+.accept { display: flex; flex-direction: column; }
+.accept > p { margin-top: ${print.space[10]}mm; max-width: 120mm; }
+.signs { margin-top: auto; display: flex; flex-direction: column; row-gap: ${print.space[11]}mm; }
+.sign .lbl { font-size: ${print.type["caption"]}pt; text-transform: uppercase; }
+.sign .name { font-size: ${print.type["subtitle"]}pt; margin: ${print.space[3]}mm 0 ${print.space[13]}mm; }
+.sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; }
+.sign .lines span { border-top: ${print.rule}pt solid ${palette.print.ink}; padding-top: ${print.space[2]}mm; }
+.logo { max-height: ${print.space[13]}mm; max-width: ${print.space[13] * 4}mm; object-fit: contain; object-position: right bottom; }
+.wordmark { font-size: ${print.type["subtitle-lg"]}pt; font-weight: ${fontWeight.semibold}; letter-spacing: ${print.tracking.display}; color: ${palette.print.ink}; }
+`;
+}
+
+interface Draft {
+  blockId: string | null;
+  kind: ProposalPage["kind"];
+  label: string;
+  /** Running header text; none on the cover and blank pages. */
+  section?: string;
+  html: string;
+  /** A contents entry starts here. */
+  toc?: { title: string; sub?: boolean };
+}
+
+/** Saddle-stitch order: for each sheet, front [left, right] then back [left, right], as 0-based page indexes. */
+export function bookletOrder(pageCount: number): [number, number][] {
+  const n = Math.ceil(pageCount / 4) * 4;
+  const out: [number, number][] = [];
+  for (let s = 0; s < n / 4; s++) {
+    out.push([n - 1 - 2 * s, 2 * s]);
+    out.push([2 * s + 1, n - 2 - 2 * s]);
+  }
+  return out;
+}
+
+/** Draw a saved proposal. */
+export function renderProposal(input: ProposalDocInput): ProposalRender {
+  const { doc, project, lookup } = input;
+  const locale = input.locale ?? "en-US";
+  const portrait = doc.orientation === "portrait";
+  const { widthMm: W, heightMm: H } = paperMm(doc.paper, doc.orientation);
+  const k = displayScale(W, H);
+  const company = input.companyName || "RiggStudio";
+  const when = formatDate(input.date ?? new Date().toISOString(), locale);
+  const brand = (project.name || company).toUpperCase();
+  const images = input.images ?? {};
+  const titleBlock = (heading: string, sub: string | undefined) =>
+    `<h2 class="big">${esc(heading)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h2>`;
+
+  // What's in the proposal, resolved; blocks whose room or flowmap is gone are left out.
+  const blocks = doc.blocks.filter((b) =>
+    b.kind === "sketch" ? !!input.rooms[b.roomId] : b.kind === "flowmap" || b.kind === "bom" ? !!input.flowmaps[b.optionId] : true,
+  );
+  const boms = new Map<string, Bom>();
+  const bomOf = (optionId: string) => {
+    let b = boms.get(optionId);
+    if (!b) boms.set(optionId, (b = generateBom(input.flowmaps[optionId]!.design, lookup, input.pricing)));
+    return b;
+  };
+  // Every flowmap the proposal shows (drawing or BOM), once, in order: what the totals add up.
+  const shownFlowmaps = [...new Set(blocks.flatMap((b) => (b.kind === "flowmap" || b.kind === "bom" ? [b.optionId] : [])))];
+  const sum = sumBoms(shownFlowmaps.map(bomOf));
+  const grand = new Map<string, number>();
+  if (sum) grand.set(sum.total.currency, sum.total.amount);
+  else for (const id of shownFlowmaps) for (const l of bomOf(id).lines) if (l.total) grand.set(l.total.currency, (grand.get(l.total.currency) ?? 0) + l.total.amount);
+  const roomIds = new Set([
+    ...blocks.flatMap((b) => (b.kind === "sketch" ? [b.roomId] : [])),
+    ...shownFlowmaps.map((id) => input.flowmaps[id]!.roomId),
+  ]);
+  const firstSketch = blocks.flatMap((b) => (b.kind === "sketch" ? [input.rooms[b.roomId]!.survey] : [])).find((s) => !isBlankSketch(s));
+  const firstFlow = shownFlowmaps[0] ? input.flowmaps[shownFlowmaps[0]]!.design : undefined;
+  const roomName = (roomId: string) => input.rooms[roomId]?.name ?? "Room";
+  const taxRows = (b: { subtotal: Money | null; taxes: { name: string; percent: number; amount: Money }[] }, width: number) =>
+    b.subtotal && b.taxes.length
+      ? `<tr><td style="width:${width}%">Subtotal</td><td class="num">${esc(formatMoney(b.subtotal, locale))}</td></tr>${b.taxes
+          .map((t) => `<tr><td>${esc(taxLabel(t))}</td><td class="num">${esc(formatMoney(t.amount, locale))}</td></tr>`)
+          .join("")}`
+      : "";
+  const taxRowsH = (b: { subtotal: Money | null; taxes: unknown[] }) => (b.subtotal && b.taxes.length ? 7 * (1 + b.taxes.length) : 0);
+
+  const drafts: Draft[] = [];
+
+  // ── Cover ────────────────────────────────────────────────────────────────
+  const coverTitle = doc.cover.title.trim() || project.name || input.name || "Untitled project";
+  const coverSub = doc.cover.subtitle.trim() || `Proposal${project.client ? ` for ${project.client}` : ""}`;
+  const coverKey = coverImageKey(doc.cover);
+  const coverImg = coverKey ? images[coverKey] : undefined;
+  const split = doc.cover.template === "split";
+  const full = !split && !!coverImg && doc.cover.imageFit === "full";
+  const artTop = 26;
+  const artBottom = (portrait ? 0.31 : 0.37) * H;
+  // The picture, or else the first drawing, sized to the box it fills.
+  const artFor = (w: number, h: number) =>
+    coverImg
+      ? `<img src="${esc(coverImg)}" alt="">`
+      : firstSketch
+        ? sketchSvg(firstSketch, { width: 1000, height: Math.round((1000 * h) / w), tone: "print" })
+        : firstFlow
+          ? flowSvg(firstFlow, lookup, { aspect: w / h })
+          : "";
+  const scope = `${roomIds.size} ${roomIds.size === 1 ? "room" : "rooms"}, ${shownFlowmaps.length} ${shownFlowmaps.length === 1 ? "flowmap" : "flowmaps"}`;
+  const subLines = [[project.client, project.site].filter(Boolean).join(" · ") || project.name, "", "PROPOSAL", when.date]
+    .map((l) => (l ? `<div>${esc(l)}</div>` : `<div class="gap"></div>`))
+    .join("");
+  const coverWords = `<div class="code">${esc(coverSub)}</div>
+        <h1>${esc(coverTitle)}</h1>
+        <div class="cover-meta">
+          <div>Prepared by<span>${esc([input.preparedBy, company].filter(Boolean).join(", "))}</span></div>
+          <div>Date<span>${esc(when.date)}</span></div>
+          <div>Scope<span>${esc(scope)}</span></div>
+        </div>`;
+  if (split) {
+    // Landscape: the picture on the right half. Portrait: the picture on the top half.
+    const img = portrait ? { box: "left:0;right:0;top:0;height:50%", w: W, h: H / 2 } : { box: "left:50%;right:0;top:0;bottom:0", w: W / 2, h: H };
+    const text = portrait ? "left:0;right:0;top:50%;bottom:0" : "left:0;width:50%;top:0;bottom:0";
+    const art = artFor(img.w, img.h);
+    drafts.push({
+      blockId: null,
+      kind: "cover",
+      label: "Cover",
+      html: `${art ? `<div class="fig split-img" style="${img.box}">${art}</div>` : ""}
+      <div class="abs split-text" style="${text}">
+        <div class="split-hd"><span>${esc(brand)}</span><span>${esc(when.year)}</span></div>
+        <div class="split-sub">${subLines}</div>
+        <div class="split-title">${coverWords}</div>
+      </div>`,
+    });
+  } else {
+    const art = artFor(W - 14, H - artTop - artBottom);
+    drafts.push({
+      blockId: null,
+      kind: "cover",
+      label: "Cover",
+      html: `${full ? `<div class="fig" style="inset:0">${coverImg ? art : artFor(W, H)}</div><div class="shade"></div>` : ""}
+      <div class="hd"><span>${esc(brand)}</span><span></span><span>${esc(when.year)}</span></div>
+      <div class="cover-sub">${subLines}</div>
+      ${!full && art ? `<div class="fig" style="left:7mm;right:7mm;top:${artTop}mm;bottom:${mm(artBottom)}">${art}</div>` : ""}
+      <div class="cover-title">
+        ${coverWords}
+      </div>`,
+    });
+  }
+  // Cover pages get a class of their own.
+  const coverClass = full ? "cover-full" : "";
+
+  // Table pages: heading and intro on the first page, the table running on.
+  const TABLE_ROW = 10;
+  const schedule = <T,>(o: {
+    blockId: string;
+    kind: ProposalPage["kind"];
+    section: string;
+    label: string;
+    toc: string;
+    heading: string;
+    sub?: string;
+    intro: string;
+    head: string;
+    rows: T[];
+    row: (r: T, n: number) => string;
+    height?: (r: T) => number;
+    empty: string;
+    after?: string;
+    afterH?: number;
+  }) => {
+    const FIRST_TOP = portrait ? 74 : 62;
+    const REST_TOP = 16;
+    const BOTTOM = 10;
+    const chunks = paginate(o.rows, o.height ?? (() => TABLE_ROW), H - FIRST_TOP - BOTTOM - 10 - (o.afterH ?? 0), H - REST_TOP - BOTTOM - 10 - (o.afterH ?? 0));
+    let n = 0;
+    chunks.forEach((chunk, ci) => {
+      const first = ci === 0;
+      const last = ci === chunks.length - 1;
+      const body = chunk.length ? chunk.map((r) => o.row(r, ++n)).join("") : `<tr><td colspan="12">${esc(o.empty)}</td></tr>`;
+      const head = portrait
+        ? `<div class="abs" style="left:7mm;right:7mm;top:16mm">${titleBlock(o.heading, o.sub)}</div>
+           <div class="abs" style="left:7mm;right:7mm;top:${FIRST_TOP - 20}mm"><p>${esc(o.intro)}</p></div>`
+        : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${titleBlock(o.heading, o.sub)}</div>
+           <div class="abs" style="left:50%;right:7mm;top:16mm"><p>${esc(o.intro)}</p></div>`;
+      drafts.push({
+        blockId: o.blockId,
+        kind: o.kind,
+        label: chunks.length > 1 ? `${o.label} (${ci + 1}/${chunks.length})` : o.label,
+        section: o.section,
+        toc: first ? { title: o.toc } : undefined,
+        html: `${first ? head : ""}<div class="abs" style="left:7mm;right:7mm;top:${first ? FIRST_TOP : REST_TOP}mm"><table>${o.head}<tbody>${body}</tbody></table>${last ? (o.after ?? "") : ""}</div>`,
+      });
+    });
+  };
+
+  let contentsBlock: ProposalBlock | undefined;
+
+  // Drawing pages (sketch, flowmap): the room's name and the drawing's kind under it, then a
+  // column on the left with the legend and a short note, and the drawing across the rest.
+  const DRAW_TOP = 32;
+  const LINE = (print.type.caption * print.line.loose * 25.4) / 72; // one caption line in mm
+  const NOTE_RESERVE = 24; // room kept under the legend for the short note
+  const COL_W = Math.min(50, Math.max(36, W * 0.2)); // one legend column
+  // The app's sketch and flowmap glyphs (Phosphor Scribble and TreeStructure, regular), without their tile.
+  const GLYPH = {
+    sketch: "M205.67,189.66a14.61,14.61,0,0,0,0,20.68,8,8,0,0,1-11.32,11.32,30.64,30.64,0,0,1,0-43.32l9.38-9.37A14.63,14.63,0,0,0,183,148.28L116.28,215A30.63,30.63,0,0,1,73,171.72L171.72,73A14.63,14.63,0,0,0,151,52.28L84.28,119A30.63,30.63,0,0,1,41,75.72L82.34,34.34A8,8,0,0,1,93.65,45.66L52.27,87A14.63,14.63,0,0,0,73,107.72L139.72,41A30.63,30.63,0,0,1,183,84.28L84.28,183A14.63,14.63,0,0,0,105,203.72L171.72,137A30.63,30.63,0,0,1,215,180.28Z",
+    flowmap: "M160,112h48a16,16,0,0,0,16-16V48a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16V64H128a24,24,0,0,0-24,24v32H72v-8A16,16,0,0,0,56,96H24A16,16,0,0,0,8,112v32a16,16,0,0,0,16,16H56a16,16,0,0,0,16-16v-8h32v32a24,24,0,0,0,24,24h16v16a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V160a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16v16H128a8,8,0,0,1-8-8V88a8,8,0,0,1,8-8h16V96A16,16,0,0,0,160,112ZM56,144H24V112H56v32Zm104,16h48v48H160Zm0-112h48V96H160Z",
+  };
+  // The room's name on one line, and under it, smaller, the drawing's kind with its glyph.
+  // Leaving the kind line off moves everything under the title up by its height.
+  const KIND_LINE = 7;
+  const drawingTitle = (name: string, kind: keyof typeof GLYPH, label: string | null) =>
+    `<div class="abs dtitle" style="left:7mm;right:7mm;top:12mm"><h2 class="mid-title">${esc(name)}</h2>${
+      label === null ? "" : `<div class="dkind"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="${GLYPH[kind]}"/></svg><span>${esc(label)}</span></div>`
+    }</div>`;
+  // A column down the left, under the title, its top level with the drawing's; the drawing fills the rest.
+  // In portrait the page is too narrow for that, so the same text runs as a band across the
+  // bottom, under a full-width drawing. With nothing to show, the drawing takes the whole page.
+  const BAND_H = 30;
+  const BAND_ROWS = Math.max(3, Math.floor((BAND_H - 6) / LINE));
+  const drawingColumn = (main: string, note: string, cols: number, top: number) => {
+    const body = main + note;
+    if (portrait) {
+      const drawH = H - top - 10 - (body ? BAND_H + print.space[10] : 0);
+      const both = main && note ? " both" : "";
+      return {
+        drawLeft: 7,
+        drawW: W - 14,
+        drawH,
+        html: body ? `<div class="abs side dcol band${both}" style="left:7mm;right:7mm;bottom:10mm;height:${BAND_H}mm">${main ? `<div>${main}</div>` : ""}${note}</div>` : "",
+      };
+    }
+    const w = body ? COL_W * cols : 0;
+    const drawLeft = body ? 7 + w + print.space[10] : 7;
+    return {
+      drawLeft,
+      drawW: W - drawLeft - 7,
+      drawH: H - top - 10,
+      html: body ? `<div class="abs side dcol" style="left:7mm;width:${mm(w)};top:${top}mm;bottom:10mm">${body}</div>` : "",
+    };
+  };
+  const statsHtml = (cls = "stats") => {
+    const devices = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.objects.length, 0);
+    const runs = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.connections.length, 0);
+    const fig = (n: number, one: string, many: string) => `<div><b>${n}</b>${n === 1 ? one : many}</div>`;
+    return `<div class="${cls}">${fig(roomIds.size, "Room", "Rooms")}${fig(shownFlowmaps.length, "Flowmap", "Flowmaps")}${fig(devices, "Device", "Devices")}${fig(runs, "Cable run", "Cable runs")}</div>`;
+  };
+
+  for (const b of blocks) {
+    switch (b.kind) {
+      case "contents":
+        // Drawn last, once page numbers are known; only the first counts.
+        contentsBlock ??= b;
+        if (contentsBlock === b) drafts.push({ blockId: b.id, kind: "contents", label: "Contents & Summary", section: "Contents & Summary", html: "" });
+        break;
+
+      case "summary": {
+        // The contents page carries the summary figures; an older proposal with both shows them once.
+        if (blocks.some((x) => x.kind === "contents")) break;
+        const text =
+          project.description ||
+          `This proposal sets out the audio-visual design for ${project.name || "the project"}${project.site ? ` at ${project.site}` : ""}: the site sketch of each room, the signal flow showing how every device connects back to the equipment rack, and the bill of materials that prices it.`;
+        const fields: [string, string][] = [
+          ["Client", project.client ?? ""],
+          ["Site", project.site ?? ""],
+          ["Prepared by", [input.preparedBy, company].filter(Boolean).join(", ")],
+          ["Date", when.date],
+        ];
+        const fieldsHtml = fields.map(([k2, v]) => `<div><span>${esc(k2)}</span><span>${esc(v || "—")}</span></div>`).join("");
+        const stats = statsHtml();
+        const total = `<div class="abs" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:${print.space[5]}mm"><span class="big" style="font-size:${print.type["lead"]}pt">Indicative total</span><span class="big mid-title">${esc(moneyList(grand, locale))}</span></div></div>`;
+        drafts.push({
+          blockId: b.id,
+          kind: "summary",
+          label: "Summary",
+          section: "Summary",
+          toc: { title: "Summary" },
+          html: portrait
+            ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">Summary</h2></div>
+               <div class="abs" style="left:7mm;right:7mm;top:${mm(30 + 14 * k)}"><p>${esc(text)}</p>
+                 <div class="fields" style="margin-top:${print.space[10]}mm">${fieldsHtml}</div>
+                 <div style="margin-top:${print.space[12]}mm">${stats}</div></div>${total}`
+            : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm"><h2 class="big">Summary</h2></div>
+               <div class="abs" style="left:50%;right:7mm;top:16mm"><p>${esc(text)}</p>
+                 <div class="fields" style="margin-top:${print.space[10]}mm">${fieldsHtml}</div></div>
+               <div class="abs" style="left:7mm;right:7mm;top:${mm(H * 0.57)}">${stats}</div>${total}`,
+        });
+        break;
+      }
+
+      case "text": {
+        const title = b.title.trim() || "Untitled";
+        const colW = portrait ? W - 14 : W / 2 - 7;
+        const FIRST_TOP = portrait ? 30 + 14 * k + 6 : 16;
+        const chunks = paginateRich(b.body, colW, H - FIRST_TOP - 14, H - 16 - 14);
+        chunks.forEach((nodes, ci) => {
+          const first = ci === 0;
+          const html = `<div class="rich">${richPageHtml(nodes, { images })}</div>`;
+          drafts.push({
+            blockId: b.id,
+            kind: "text",
+            label: chunks.length > 1 ? `${title} (${ci + 1}/${chunks.length})` : title,
+            section: title,
+            toc: first ? { title } : undefined,
+            html: portrait
+              ? `${first ? `<div class="abs" style="left:7mm;right:7mm;top:16mm">${titleBlock(title, undefined)}</div>` : ""}
+                 <div class="abs" style="left:7mm;right:7mm;top:${first ? mm(FIRST_TOP) : "16mm"}">${html}</div>`
+              : `${first ? `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${titleBlock(title, undefined)}</div>` : ""}
+                 <div class="abs" style="left:50%;right:7mm;top:16mm">${html}</div>`,
+          });
+        });
+        break;
+      }
+
+      case "sketch": {
+        const room = input.rooms[b.roomId]!;
+        const s = room.survey;
+        const objs = s.objects.filter((o) => o.placement.kind !== "rack");
+        const note = b.note?.trim() ? b.note : clip(room.description || "Approximate positions for design intent, not to scale. Verify dimensions and site conditions before installation.", 200);
+        // The legend runs down a column under the title; a long one takes a second column.
+        // In portrait it runs across the band at the bottom instead, up to three columns of it.
+        const fit = portrait ? BAND_ROWS : Math.max(4, Math.floor((H - DRAW_TOP - 12 - NOTE_RESERVE) / LINE) - 1);
+        const cols = portrait ? Math.min(3, Math.max(1, Math.ceil(objs.length / fit))) : objs.length > fit ? 2 : 1;
+        const shown = objs.length > fit * cols ? objs.slice(0, fit * cols - 1) : objs;
+        const legend =
+          shown.map((o) => `<span class="ref">${esc(o.ref)}</span><span>${esc(clip(o.name, 24))}</span>`).join("") +
+          (objs.length > shown.length ? `<span></span><span>+${objs.length - shown.length} more</span>` : "");
+        const hide = new Set(b.hide ?? []);
+        const top = hide.has("kind") ? DRAW_TOP - KIND_LINE : DRAW_TOP;
+        const col = drawingColumn(
+          hide.has("legend") ? "" : `<h3>Legend</h3><div class="legend${cols === 3 ? " three" : cols === 2 ? " two" : ""}">${legend || `<span></span><span>No objects</span>`}</div>`,
+          hide.has("note") ? "" : `<p class="dnote" data-note>${esc(note)}</p>`,
+          hide.has("legend") ? 1 : cols,
+          top,
+        );
+        const plan = isBlankSketch(s) ? `<p>No sketch drawn for this room yet.</p>` : sketchSvg(s, { width: Math.round(col.drawW * 5), height: Math.round(col.drawH * 5), tone: "print" });
+        drafts.push({
+          blockId: b.id,
+          kind: "sketch",
+          label: `Sketch · ${room.name}`,
+          section: `${room.name} · Sketch`,
+          toc: { title: `${room.name} · Sketch` },
+          html: `${drawingTitle(room.name, "sketch", hide.has("kind") ? null : room.code ? `Sketch · ${room.code}` : "Sketch")}${col.html}
+               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${top}mm;height:${mm(col.drawH)}">${plan}</div>`,
+        });
+        break;
+      }
+
+      case "flowmap": {
+        const f = input.flowmaps[b.optionId]!;
+        const d = f.design;
+        const room = roomName(f.roomId);
+        const racks = d.racks.map((r) => `${r.ref} ${r.name}`).join(", ") || "None";
+        const facts = [
+          `${d.objects.length} ${d.objects.length === 1 ? "device" : "devices"}`,
+          `${d.connections.length} ${d.connections.length === 1 ? "cable run" : "cable runs"}`,
+          [f.status, f.version ? `v${f.version}` : ""].filter(Boolean).join(" "),
+        ].filter(Boolean);
+        const hide = new Set(b.hide ?? []);
+        const top = hide.has("kind") ? DRAW_TOP - KIND_LINE : DRAW_TOP;
+        const col = drawingColumn(
+          hide.has("details") ? "" : `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(facts.join(" · "))}</p>`,
+          hide.has("note")
+              ? ""
+              : `<p class="dnote" data-note>${esc(b.note?.trim() ? b.note : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.")}</p>`,
+          1,
+          top,
+        );
+        drafts.push({
+          blockId: b.id,
+          kind: "flowmap",
+          label: `Flowmap · ${room} · ${f.name}`,
+          section: `${room} · Flowmap`,
+          toc: { title: `${room} · ${f.name}` },
+          html: `${drawingTitle(room, "flowmap", hide.has("kind") ? null : `Flowmap · ${f.name}`)}${col.html}
+               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${top}mm;height:${mm(col.drawH)}">${flowSvg(d, lookup, { aspect: col.drawW / col.drawH })}</div>`,
+        });
+        break;
+      }
+
+      case "bom": {
+        const f = input.flowmaps[b.optionId]!;
+        const room = roomName(f.roomId);
+        const bom = bomOf(b.optionId);
+        const after = `<table><tbody>${taxRows(bom, 70)}<tr class="total"><td style="width:70%">Total, ${esc(f.name)}</td><td class="num">${
+          bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"
+        }</td></tr></tbody></table>${bom.gaps.length ? `<p class="gaps">Not priced yet: ${esc(clip(bom.gaps.map((g) => g.label).join(", "), 300))}</p>` : ""}`;
+        const narrow = portrait || W < 250;
+        schedule({
+          blockId: b.id,
+          kind: "bom",
+          section: `${room} · Bill of materials`,
+          label: `Bill of materials · ${room} · ${f.name}`,
+          toc: `${room} · ${f.name} · Bill of materials`,
+          heading: "Bill of materials",
+          sub: `${room} · ${f.name}`,
+          intro: `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room}, derived from the flowmap. Prices are indicative until quoted by the supplier${
+            bom.lines.some((l) => l.sourceUnitPrice) && input.pricing ? `; prices entered in other currencies are converted to ${input.pricing.currency}` : ""
+          }.`,
+          head: narrow
+            ? `<colgroup><col style="width:7%"><col style="width:27%"><col style="width:24%"><col style="width:8%"><col style="width:17%"><col style="width:17%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc. / location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`
+            : `<colgroup><col style="width:7%"><col style="width:23%"><col style="width:22%"><col style="width:18%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc.</th><th>Location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`,
+          rows: bom.lines,
+          row: (l, n) => {
+            const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""}`;
+            const item = esc(clip(productLabel(l), 44));
+            const money = `<td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td>`;
+            return narrow
+              ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(`${l.name} · ${l.location}`, 50))}</td><td class="num">${qty}</td>${money}</tr>`
+              : `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(l.name, 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${qty}</td>${money}</tr>`;
+          },
+          height: (l) => {
+            const scaleW = (W - 14) / (narrow ? 196 : 283);
+            const lines = (text: string, chars: number) => Math.max(1, Math.ceil(text.length / (chars * scaleW)));
+            const n = narrow
+              ? Math.max(lines(clip(`${l.name} · ${l.location}`, 50), 24), lines(clip(productLabel(l), 44), 28))
+              : Math.max(lines(clip(l.name, 44), 33), lines(clip(l.location, 30), 26), lines(clip(productLabel(l), 44), 35));
+            return 7 + (n - 1) * 3.8;
+          },
+          empty: "No line items yet.",
+          after,
+          afterH: (bom.gaps.length ? 24 : 14) + taxRowsH(bom),
+        });
+        break;
+      }
+
+      case "investment": {
+        const multi = [...roomIds].some((r) => shownFlowmaps.filter((id) => input.flowmaps[id]!.roomId === r).length > 1);
+        const taxed = !!input.pricing?.taxes.length;
+        schedule({
+          blockId: b.id,
+          kind: "investment",
+          section: "Investment",
+          label: "Investment",
+          toc: "Investment",
+          heading: "Investment",
+          intro: `Indicative totals for each flowmap in this proposal${
+            multi ? ". Where a room has more than one flowmap they are alternatives; the total adds up every flowmap shown" : ""
+          }. Prices exclude installation and programming${taxed ? "" : ", and taxes"} unless listed, and are valid until confirmed by quotation.`,
+          head: `<colgroup><col style="width:7%"><col style="width:${portrait ? 33 : 35}%"><col style="width:${portrait ? 26 : 28}%"><col style="width:${portrait ? 14 : 12}%"><col style="width:${
+            portrait ? 20 : 18
+          }%"></colgroup><thead><tr><th>No.</th><th>Room</th><th>Flowmap</th><th class="num">Lines</th><th class="num">Total</th></tr></thead>`,
+          rows: shownFlowmaps,
+          row: (id, n) => {
+            const f = input.flowmaps[id]!;
+            const bom = bomOf(id);
+            const room = input.rooms[f.roomId];
+            return `<tr><td>${pad2(n)}</td><td class="ink">${esc(clip(`${room?.name ?? "Room"}${room?.code ? ` · ${room.code}` : ""}`, 50))}</td><td>${esc(clip(f.name, 40))}</td><td class="num">${
+              bom.lines.length
+            }</td><td class="num ink">${bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`;
+          },
+          empty: "No flowmaps in this proposal.",
+          after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table>`,
+          afterH: 14 + (sum ? taxRowsH(sum) : 0),
+        });
+        break;
+      }
+
+      case "acceptance": {
+        const client = project.client?.trim();
+        const sign = (label: string, name: string, date = "") =>
+          `<div class="sign"><div class="lbl">${esc(label)}</div><div class="name">${name ? esc(name) : "&nbsp;"}</div><div class="lines"><span>${date ? "Accepted online" : "Signature"}</span><span>${date ? `Date · ${esc(date)}` : "Date"}</span></div></div>`;
+        const acc = input.accepted;
+        const intro = `By signing below, ${client || "the client"} accepts the design, scope and indicative investment set out in this proposal, subject to final quotation.`;
+        // The left half (all of the width in portrait) runs top to bottom: the title, the
+        // words, then who accepts and who prepared it. The studio's name sits bottom right.
+        const col = portrait ? "left:7mm;right:7mm" : `left:7mm;width:${mm(W / 2 - 14)}`;
+        drafts.push({
+          blockId: b.id,
+          kind: "acceptance",
+          label: "Acceptance",
+          section: "Acceptance",
+          toc: { title: "Acceptance" },
+          html: `<div class="abs accept" style="${col};top:16mm;bottom:${portrait ? "26mm" : mm(H * 0.1)}">
+              <h2 class="big">Acceptance</h2>
+              <p>${esc(intro)}</p>
+              <div class="signs">${sign(client ? `Accepted for ${client}` : "Accepted for the client", acc?.name ?? "", acc ? formatDate(acc.at, locale).date : "")}${sign("Prepared by", input.preparedBy || company)}</div>
+            </div>
+            ${
+              input.companyLogo
+                ? `<img class="abs logo" src="${esc(input.companyLogo)}" alt="${esc(company)}" style="right:7mm;bottom:12mm">`
+                : `<div class="abs wordmark" style="right:7mm;bottom:12mm">${esc(company)}</div>`
+            }`,
+        });
+        break;
+      }
+
+      case "blank":
+        // A page left empty on purpose: no header, nothing in the contents.
+        drafts.push({ blockId: b.id, kind: "blank", label: "Blank page", html: "" });
+        break;
+    }
+  }
+
+  // ── Booklet: blank pages ───────────────────────────────────────────────
+  const blank = (): Draft => ({ blockId: null, kind: "blank", label: "Blank page", html: "" });
+  const contentsIndex = drafts.findIndex((d) => d.kind === "contents");
+  // The contents can run to more than one page; settle its length first (rows are about 9mm).
+  const tocEntries = drafts.filter((d) => d.toc).length;
+  const tocPerPage = Math.max(4, Math.floor((H - 30) / 9));
+  // The first page puts the summary figures above the list, which takes about four rows.
+  // The first page leaves the heading's row empty on the right, then puts the summary
+  // figures (about 22mm) above the list.
+  const LIST_TOP = 30 + 14 * k;
+  const tocFirst = Math.max(2, Math.floor((H - LIST_TOP - 22 - 14) / 9));
+  const tocPages = contentsIndex >= 0 ? 1 + Math.max(0, Math.ceil((tocEntries - tocFirst) / tocPerPage)) : 0;
+  if (contentsIndex >= 0) for (let i = 1; i < tocPages; i++) drafts.splice(contentsIndex + i, 0, { ...drafts[contentsIndex]!, label: `Contents & Summary (${i + 1})` });
+
+  let pages: Draft[] = drafts;
+  if (doc.booklet) {
+    pages = [];
+    drafts.forEach((d, i) => {
+      if (i === 1) pages.push(blank()); // inside front cover
+      // A blank page someone added isn't a section, so it never gets moved to a right-hand page.
+      const startsBlock = d.blockId && d.kind !== "blank" && drafts[i - 1]?.blockId !== d.blockId;
+      if (i > 0 && doc.sectionsOnRight && startsBlock && pages.length % 2 === 1) pages.push(blank());
+      pages.push(d);
+    });
+    if (pages.length === 1) pages.push(blank());
+    while (pages.length % 4) pages.push(blank());
+  }
+
+  // ── Contents, now that page numbers are known ──────────────────────────
+  const entries = pages.flatMap((p, i) => (p.toc ? [{ ...p.toc, page: i + 1 }] : []));
+  const firstContents = pages.findIndex((p) => p.kind === "contents");
+  if (firstContents >= 0) {
+    let c = 0;
+    pages.forEach((p) => {
+      if (p.kind !== "contents") return;
+      const firstPart = c === 0;
+      const from = firstPart ? 0 : tocFirst + (c - 1) * tocPerPage;
+      const part = entries.slice(from, firstPart ? tocFirst : from + tocPerPage);
+      c++;
+      const list = `<div class="toc">${part.map((e) => `<div${e.sub ? ' class="sub"' : ""}><span>${esc(e.title)}</span><span>${pad2(e.page)}</span></div>`).join("")}</div>`;
+      // The first page opens with the summary figures, then the list.
+      const body = firstPart ? `${statsHtml("stats toc-stats")}${list}` : list;
+      p.toc = undefined;
+      // The contents page carries no picture: the title, and the figures and list on the right half of the page.
+      const heading = `<h2 class="big">Contents &amp; Summary</h2>`;
+      p.html = portrait
+        ? `${firstPart ? `<div class="abs" style="left:7mm;right:7mm;top:16mm">${heading}</div>` : ""}
+           <div class="abs" style="left:${firstPart ? "50%" : "7mm"};right:7mm;top:${firstPart ? mm(LIST_TOP) : "16mm"}">${body}</div>`
+        : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${firstPart ? heading : ""}</div>
+           <div class="abs" style="left:50%;right:7mm;top:${firstPart ? mm(LIST_TOP) : "13mm"}">${body}</div>`;
+    });
+  }
+
+  // ── Assemble ───────────────────────────────────────────────────────────
+  const total = pages.length;
+  const out: ProposalPage[] = pages.map((p, i) => {
+    const header = p.section ? `<div class="hd"><span>${esc(brand)}</span><span class="mid">${esc(clip(p.section, 60))} - ${i + 1}</span><span>${esc(when.year)}</span></div>` : "";
+    // Free plan: the footer on every page that has content (not the cover, not blank pages).
+    const made = input.madeWith && p.kind !== "cover" && p.kind !== "blank" ? `<a class="made" href="${MADE_WITH_URL}">Made with RiggStudio</a>` : "";
+    const cls = p.kind === "cover" && coverClass ? ` ${coverClass}` : "";
+    return {
+      blockId: p.blockId,
+      kind: p.kind,
+      label: p.label,
+      html: `<section class="page${cls}" data-page="${i + 1}" data-pages="${total}"${p.blockId ? ` data-block="${esc(p.blockId)}"` : ""}>${header}${p.html}${made}</section>`,
+    };
+  });
+  const fix = input.units === "points" ? toPoints : (s: string) => s;
+  const spreads = input.layout === "spreads";
+  const title = `${project.name || "Project"} - ${input.name || "Proposal"}`;
+  const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${FONT_FACE}${fix(
+    css(W, H, portrait, k, !!input.preview, spreads),
+  )}${docFontCss(input.font)}</style>`;
+  let body: string;
+  if (spreads) {
+    const blankPage = `<section class="page"></section>`;
+    body = bookletOrder(out.length)
+      .map(([l, r]) => `<div class="sheet">${out[l]?.html ?? blankPage}${out[r]?.html ?? blankPage}</div>`)
+      .join("\n");
+  } else body = out.map((p) => p.html).join("\n");
+  return {
+    html: `<!DOCTYPE html><html><head>${head}</head><body>${fix(body)}</body></html>`,
+    head,
+    pages: out.map((p) => ({ ...p, html: fix(p.html) })),
+    widthMm: W,
+    heightMm: H,
+  };
+}
+
+/** Where the free plan's "Made with RiggStudio" footer links: the public website. */
+export const MADE_WITH_URL = "https://rigg.design";
+
+/** Number of pages a rich text body runs to, for the editor (same split as the PDF). */
+export function textPageCount(body: RichNode, doc: Pick<ProposalDoc, "paper" | "orientation">): number {
+  const { widthMm: W, heightMm: H } = paperMm(doc.paper, doc.orientation);
+  const k = displayScale(W, H);
+  const portrait = doc.orientation === "portrait";
+  const FIRST_TOP = portrait ? 30 + 14 * k + 6 : 16;
+  return paginateRich(body, portrait ? W - 14 : W / 2 - 7, H - FIRST_TOP - 14, H - 30).length;
+}
+
+/** The proposal's paper CSS (fonts not included), for other documents drawn in the same style, such as invoices. */
+export function paperCss(doc: Pick<ProposalDoc, "paper" | "orientation">, opts: { preview?: boolean } = {}): string {
+  const { widthMm: W, heightMm: H } = paperMm(doc.paper, doc.orientation);
+  return css(W, H, doc.orientation === "portrait", displayScale(W, H), !!opts.preview, false);
+}

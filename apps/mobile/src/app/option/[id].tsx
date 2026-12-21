@@ -267,7 +267,7 @@ export default function OptionScreen() {
                             {productLabel(l)}
                           </Text>
                           <Text style={st.connMeta}>
-                            {l.quantity} {l.priceUnit === "meter" ? "m" : "×"} · {formatMoney(l.unitPrice)}
+                            {l.quantity} {l.priceUnit === "meter" ? "m" : l.priceUnit === "hour" ? "h" : "×"} · {formatMoney(l.unitPrice)}
                             {l.refs.length ? ` · ${l.refs.join(", ")}` : ""}
                           </Text>
                         </View>

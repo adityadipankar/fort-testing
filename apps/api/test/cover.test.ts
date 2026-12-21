@@ -10,8 +10,10 @@ const media: MediaStore = {
   uploadForm: async (key, contentType, maxBytes) => ({ url: "https://bucket.test/", fields: { key, "Content-Type": contentType, max: String(maxBytes) } }),
   exists: async (key) => stored.has(key),
   readUrl: async (key) => `https://bucket.test/${key}?signed`,
+  put: async (key, body) => void (stored.add(key), puts.set(key, new TextDecoder().decode(body))),
   remove: async (key) => void (stored.delete(key), removed.push(key)),
 };
+const puts = new Map<string, string>();
 
 let h: DbHandle;
 let app: ReturnType<typeof createApp>;
@@ -113,5 +115,56 @@ describe("caching", () => {
     const { token } = await teamWithProject("cache@acme.test");
     for (const res of [await req("GET", "/projects", token), await app.request("/projects"), await app.request("/auth/providers")])
       expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+});
+
+describe("team logo", () => {
+  it("lets owners and admins upload and remove it, not members, and puts it on proposals", async () => {
+    const { token: owner, id: projectId } = await teamWithProject("logo-owner@acme.test");
+    const { code } = await (await req("POST", "/team/invites", owner, { role: "member" })).json();
+    const joined = await app.request("/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "logo-member" },
+      body: JSON.stringify({ email: "logo-member@acme.test", password: "plum kettle orbit 42", name: "Mo", client: "app", inviteCode: code }),
+    });
+    const member = ((await joined.json()) as { token: string }).token;
+
+    expect((await req("POST", "/team/logo/upload", member, { contentType: "image/png" })).status).toBe(403);
+    expect((await req("PUT", "/team/logo", member, { key: null })).status).toBe(403);
+    expect((await req("POST", "/team/logo/upload", owner, { contentType: "image/svg+xml" })).status).toBe(400);
+
+    const form = await (await req("POST", "/team/logo/upload", owner, { contentType: "image/png" })).json();
+    expect(form.key).toMatch(/^teams\/[^/]+\/logo-.+\.png$/);
+    expect((await req("PUT", "/team/logo", owner, { key: form.key })).status).toBe(400); // not uploaded yet
+    expect((await req("PUT", "/team/logo", owner, { key: "teams/someone-else/logo-x.png" })).status).toBe(400);
+    stored.add(form.key);
+    const saved = await (await req("PUT", "/team/logo", owner, { key: form.key })).json();
+    expect(saved.logoUrl).toBe(`https://bucket.test/${form.key}?signed`);
+    expect((await (await req("GET", "/team", member)).json()).logoUrl).toBe(saved.logoUrl);
+
+    // A proposal of the team carries it, for the acceptance page.
+    const prop = await (await req("POST", `/projects/${projectId}/proposals`, owner, {})).json();
+    expect(prop.logoUrl).toBe(saved.logoUrl);
+    // So does the page a client opens from the proposal's link.
+    const { link } = await (await req("POST", `/proposals/${prop.id}/client-link`, owner)).json();
+    const page = await (await app.request(`/p/${link.token}`)).json();
+    expect(page.html).toContain(`<img class="abs logo" src="https://bucket.test/${form.key}?signed"`);
+
+    // An SVG goes through the API and only its cleaned drawing is stored.
+    expect((await req("POST", "/team/logo/svg", member, { svg: "<svg/>" })).status).toBe(403);
+    expect((await req("POST", "/team/logo/svg", owner, { svg: "<html/>" })).status).toBe(400);
+    const svgSaved = await (
+      await req("POST", "/team/logo/svg", owner, { svg: '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script><rect width="4" height="4"/></svg>' })
+    ).json();
+    const svgKey = [...puts.keys()].find((k) => k.endsWith(".svg"))!;
+    expect(svgKey).toMatch(/^teams\/[^/]+\/logo-.+\.svg$/);
+    expect(svgSaved.logoUrl).toBe(`https://bucket.test/${svgKey}?signed`);
+    expect(puts.get(svgKey)).toContain("<rect");
+    expect(puts.get(svgKey)).not.toMatch(/script|onload/);
+    expect(removed).toContain(form.key);
+
+    const cleared = await (await req("PUT", "/team/logo", owner, { key: null })).json();
+    expect(cleared.logoUrl).toBeNull();
+    expect(removed).toContain(form.key);
   });
 });

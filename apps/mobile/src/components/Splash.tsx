@@ -49,14 +49,16 @@ const LOADER_AFTER_MS = TOTAL + HOLD + 600;
 
 /** The mark's 24-unit box at its splash size. */
 const UNIT = MARK / 24;
-/** Where the R's stem and bar start and how wide they are, in the mark's units. */
+/** Where the R starts, in the mark's units. */
 const EDGE = 3;
-const STEM = 9.44141 - EDGE;
+/** The R's full height (and the bar's full length), in the mark's units: 3 to 21. */
+const SPAN = 21 - EDGE;
 /**
- * Grid pitch: exactly the R's stem, with a dot on the R's outer corner, so both
- * edges of the stem and both edges of the bar run along lines of dots.
+ * Grid pitch: a third of the R's height, close to its stem width, with a dot on
+ * the R's top-left corner, so the R's top, bottom, left and right edges all run
+ * along lines of dots.
  */
-const PITCH = STEM * UNIT;
+const PITCH = (SPAN / 3) * UNIT;
 /** The R's outline in the mark's units: up the stem, round the outer bend, along the top, back round the inner bend. */
 const OUTER_R = 12.2842 - 3;
 const INNER_R = 12.2842 - 9.44141;
@@ -132,12 +134,12 @@ export function Splash({ ready }: { ready: boolean }) {
     const s0 = BEAT.rows[0] + ((BEAT.rows[1] - BEAT.rows[0]) * i) / Math.max(1, rows.length - 1);
     return t.interpolate({ inputRange: [s0, s0 + motion.normal, s0 + motion.normal + motion.slow], outputRange: [0, 1, opacity.muted], extrapolate: "clamp" });
   };
-  // The four guides: down the stem's two edges, then across the bar's two edges, one after another.
+  // The four guides: down the R's left and right edges, then across its top and bottom, one after another.
   const guides = [
     { d: `M${ox} 0 V${height}`, len: height },
-    { d: `M${ox + PITCH} 0 V${height}`, len: height },
+    { d: `M${ox + SPAN * UNIT} 0 V${height}`, len: height },
     { d: `M0 ${oy} H${width}`, len: width },
-    { d: `M0 ${oy + PITCH} H${width}`, len: width },
+    { d: `M0 ${oy + SPAN * UNIT} H${width}`, len: width },
   ];
   const guideStep = (BEAT.guides[1] - BEAT.guides[0]) / guides.length;
   const guidesOpacity = t.interpolate({ inputRange: [BEAT.guidesOut[0], BEAT.guidesOut[1]], outputRange: [opacity.disabled, 0], extrapolate: "clamp" });
@@ -153,7 +155,7 @@ export function Splash({ ready }: { ready: boolean }) {
     >
       <StatusBar style="light" />
 
-      {/* The grid, across the screen, one R-stem apart and lined up with the mark, and the guides the R is drawn on. */}
+      {/* The grid, across the screen, a third of the R apart and lined up with its edges, and the guides the R is drawn on. */}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: gridOpacity }]} pointerEvents="none">
         <Svg width={width} height={height}>
           {rows.map((row, i) => (

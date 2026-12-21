@@ -1,0 +1,271 @@
+import { z } from "zod";
+
+/**
+ * Proposals: a project-level document that collects sketches, flowmaps and
+ * bills of materials from any of the project's rooms, with text pages, a
+ * cover and a contents page, on a chosen paper size. The PDF is drawn from it
+ * by packages/report (proposalDocHtml); the web app edits it.
+ */
+
+/** Paper sizes, portrait width × height in millimetres. */
+export const PAPER_SIZES = {
+  A5: { label: "A5", widthMm: 148, heightMm: 210 },
+  A4: { label: "A4", widthMm: 210, heightMm: 297 },
+  A3: { label: "A3", widthMm: 297, heightMm: 420 },
+  Letter: { label: "US Letter", widthMm: 215.9, heightMm: 279.4 },
+  Legal: { label: "US Legal", widthMm: 215.9, heightMm: 355.6 },
+  Tabloid: { label: "Tabloid", widthMm: 279.4, heightMm: 431.8 },
+} as const;
+export type PaperSize = keyof typeof PAPER_SIZES;
+export const PAPER_SIZE_IDS = Object.keys(PAPER_SIZES) as [PaperSize, ...PaperSize[]];
+export type PaperOrientation = "portrait" | "landscape";
+
+/** Page width × height in mm for a paper size and orientation. */
+export function paperMm(paper: PaperSize, orientation: PaperOrientation): { widthMm: number; heightMm: number } {
+  const p = PAPER_SIZES[paper] ?? PAPER_SIZES.A4;
+  return orientation === "landscape" ? { widthMm: p.heightMm, heightMm: p.widthMm } : { widthMm: p.widthMm, heightMm: p.heightMm };
+}
+
+/**
+ * Rich text, as the editor's document tree (ProseMirror JSON). Only the node
+ * and mark types the PDF knows are drawn (see report/richText.ts); anything
+ * else is skipped, so stored text can never inject markup.
+ */
+export interface RichNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: RichNode[];
+  text?: string;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+}
+const RichNodeSchema: z.ZodType<RichNode> = z.lazy(() =>
+  z.object({
+    type: z.string().max(40),
+    attrs: z.record(z.string(), z.unknown()).optional(),
+    content: z.array(RichNodeSchema).max(5000).optional(),
+    text: z.string().max(100_000).optional(),
+    marks: z.array(z.object({ type: z.string().max(40), attrs: z.record(z.string(), z.unknown()).optional() })).max(20).optional(),
+  }),
+);
+
+const id = z.string().min(1).max(100);
+
+/** One part of a proposal, in reading order. */
+/**
+ * Text items on a drawing page that can be left off: the page note, the legend
+ * (sketch) or racks and counts (flowmap), and the drawing's kind line under the room's name.
+ */
+export const ProposalPageText = z.enum(["note", "legend", "details", "kind"]);
+export type ProposalPageText = z.infer<typeof ProposalPageText>;
+
+export const ProposalBlock = z.discriminatedUnion("kind", [
+  /** The contents list, with page numbers. */
+  z.object({ id, kind: z.literal("contents") }),
+  /** Project summary: client, site, counts and the indicative total. */
+  z.object({ id, kind: z.literal("summary") }),
+  /** A page (or several, when it runs long) of the team's own text. */
+  z.object({ id, kind: z.literal("text"), title: z.string().max(200), body: RichNodeSchema }),
+  /** A room's sketch. */
+  z.object({
+    id,
+    kind: z.literal("sketch"),
+    roomId: id,
+    /** The paragraph beside the drawing; unset, the room's description or the "not to scale" line. */
+    note: z.string().max(2000).optional(),
+    /** Text items left off the page; everything shows unless named here. */
+    hide: z.array(ProposalPageText).max(8).optional(),
+  }),
+  /** A flowmap's signal flow drawing. */
+  z.object({
+    id,
+    kind: z.literal("flowmap"),
+    optionId: id,
+    /** The paragraph beside the drawing; unset, how to read the drawing. */
+    note: z.string().max(2000).optional(),
+    /** Text items left off the page; everything shows unless named here. */
+    hide: z.array(ProposalPageText).max(8).optional(),
+  }),
+  /** A flowmap's bill of materials. */
+  z.object({ id, kind: z.literal("bom"), optionId: id }),
+  /** Totals of every BOM in the proposal. */
+  z.object({ id, kind: z.literal("investment") }),
+  /** Signature blocks for the client and the team. */
+  z.object({ id, kind: z.literal("acceptance") }),
+  /** An empty page: no header, no contents entry. */
+  z.object({ id, kind: z.literal("blank") }),
+]);
+export type ProposalBlock = z.infer<typeof ProposalBlock>;
+export type ProposalBlockKind = ProposalBlock["kind"];
+
+/**
+ * Built-in cover pictures, one per kind of room or system, served by the web
+ * app from /proposal-covers/<id>.webp. Picking one fills the cover page.
+ */
+export const COVER_PRESETS = [
+  { id: "meeting-room", label: "Meeting room", covers: "Huddle, meeting, Teams and Zoom rooms" },
+  { id: "auditorium", label: "Auditorium", covers: "Auditoriums and houses of worship" },
+  { id: "town-hall", label: "Town hall", covers: "Town halls and all-hands spaces" },
+  { id: "classroom", label: "Classroom", covers: "Classrooms and lecture rooms" },
+  { id: "video-wall", label: "Video wall", covers: "Video walls and lobbies" },
+  { id: "retail-sports-bar", label: "Retail and sports bar", covers: "Retail, sports bars and lounges" },
+  { id: "residential", label: "Residential", covers: "Homes" },
+  { id: "access-control", label: "Access control", covers: "Receptions and access control" },
+  { id: "camera-system", label: "Camera system", covers: "DVR and NVR systems" },
+  { id: "fire-system", label: "Fire system", covers: "Fire alarm and life safety" },
+  { id: "paging-sound-masking", label: "Paging and sound masking", covers: "Paging and sound masking" },
+  { id: "network-room", label: "Network room", covers: "Network and server rooms" },
+] as const;
+export type CoverPresetId = (typeof COVER_PRESETS)[number]["id"];
+const COVER_PRESET_IDS = COVER_PRESETS.map((p) => p.id) as [CoverPresetId, ...CoverPresetId[]];
+
+export const ProposalCover = z.object({
+  /** Defaults to the project's name. */
+  title: z.string().max(200).default(""),
+  /** A line above the title; defaults to "Proposal for <client>". */
+  subtitle: z.string().max(200).default(""),
+  /** Storage key of an uploaded cover image (media store); null draws the first sketch instead. */
+  imageKey: z.string().max(300).nullable().default(null),
+  /** "full" bleeds the image over the whole page with the title on it; "framed" keeps the paper colour around it. */
+  imageFit: z.enum(["full", "framed"]).default("framed"),
+  /** A built-in cover picture (COVER_PRESETS), used when there is no uploaded image. */
+  preset: z.enum(COVER_PRESET_IDS).nullable().default(null),
+  /**
+   * "classic": the title across the page, the picture framed or full page (imageFit).
+   * "split": the picture fills half the page edge to edge, the title and details the other half.
+   */
+  template: z.enum(["classic", "split"]).default("classic"),
+});
+export type ProposalCover = z.infer<typeof ProposalCover>;
+
+export const ProposalDoc = z.object({
+  paper: z.enum(PAPER_SIZE_IDS).default("A4"),
+  orientation: z.enum(["portrait", "landscape"]).default("landscape"),
+  /**
+   * Printed and folded as a booklet: a blank page after the cover, sections
+   * starting on right-hand pages when asked, and blank pages at the end so
+   * the count is a multiple of four.
+   */
+  booklet: z.boolean().default(false),
+  /** In a booklet, start every section on a right-hand (odd) page. */
+  sectionsOnRight: z.boolean().default(false),
+  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, template: "classic" }),
+  blocks: z.array(ProposalBlock).max(500).default([]),
+})
+  // The contents page carries the summary figures, so a proposal with contents drops
+  // its separate summary page (older proposals had both).
+  .transform((d) => (d.blocks.some((b) => b.kind === "contents") ? { ...d, blocks: d.blocks.filter((b) => b.kind !== "summary") } : d));
+export type ProposalDoc = z.infer<typeof ProposalDoc>;
+
+/** What kind of block a section in the contents is named after. */
+export const PROPOSAL_BLOCK_LABEL: Record<ProposalBlockKind, string> = {
+  contents: "Contents & Summary",
+  summary: "Summary",
+  text: "Text page",
+  sketch: "Sketch",
+  flowmap: "Flowmap",
+  bom: "Bill of materials",
+  investment: "Investment",
+  acceptance: "Acceptance",
+  blank: "Blank page",
+};
+
+/** The rooms and flowmaps a new proposal can start from. */
+export interface ProposalSource {
+  rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string }[] }[];
+}
+
+/** A room's default flowmap for a new proposal: the approved one, else the latest edited. */
+export function defaultFlowmapOf<F extends { id: string; approved: boolean; updatedAt: string }>(flowmaps: F[]): F | undefined {
+  const approved = flowmaps.filter((f) => f.approved);
+  const pool = approved.length ? approved : flowmaps;
+  return [...pool].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+}
+
+/** What someone picked for a new proposal: room ids for sketches, flowmap ids for flowmaps and BOMs. */
+export const ProposalInclude = z.object({
+  sketches: z.array(z.string().max(100)).max(1000).default([]),
+  flowmaps: z.array(z.string().max(100)).max(1000).default([]),
+  boms: z.array(z.string().max(100)).max(1000).default([]),
+  contents: z.boolean().default(true),
+  investment: z.boolean().default(true),
+  acceptance: z.boolean().default(true),
+});
+export type ProposalInclude = z.infer<typeof ProposalInclude>;
+
+/**
+ * A new proposal's starting document: cover, contents and summary, then for each
+ * room its sketch and its default flowmap (the approved one, else the latest
+ * edited) with its BOM, then the investment and acceptance pages. With `include`,
+ * only what was picked, in the same order (by room: sketch, then each flowmap and
+ * its BOM); ids that aren't in the source are ignored.
+ */
+export function defaultProposalDoc(source: ProposalSource, newId: (prefix: string) => string, include?: ProposalInclude): ProposalDoc {
+  const blocks: ProposalBlock[] = [];
+  if (!include || include.contents) blocks.push({ id: newId("pb"), kind: "contents" });
+  const sketches = new Set(include?.sketches);
+  const flowmaps = new Set(include?.flowmaps);
+  const boms = new Set(include?.boms);
+  for (const r of source.rooms) {
+    if (r.hasSketch && (!include || sketches.has(r.id))) blocks.push({ id: newId("pb"), kind: "sketch", roomId: r.id });
+    if (!include) {
+      const pick = defaultFlowmapOf(r.flowmaps);
+      if (pick) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: pick.id }, { id: newId("pb"), kind: "bom", optionId: pick.id });
+      continue;
+    }
+    for (const f of r.flowmaps) {
+      if (flowmaps.has(f.id)) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: f.id });
+      if (boms.has(f.id)) blocks.push({ id: newId("pb"), kind: "bom", optionId: f.id });
+    }
+  }
+  if (!include || include.investment) blocks.push({ id: newId("pb"), kind: "investment" });
+  if (!include || include.acceptance) blocks.push({ id: newId("pb"), kind: "acceptance" });
+  return ProposalDoc.parse({ blocks });
+}
+
+/**
+ * The key the cover picture goes by in a renderer's images map: the uploaded
+ * image's storage key, else "preset:<id>" for a built-in picture.
+ */
+export function coverImageKey(cover: ProposalCover): string | null {
+  return cover.imageKey ?? (cover.preset ? `preset:${cover.preset}` : null);
+}
+
+/** Plain text of a rich text tree (for search, previews and empty checks). */
+export function richText(node: RichNode | undefined): string {
+  if (!node) return "";
+  if (node.type === "text") return node.text ?? "";
+  const inner = (node.content ?? []).map(richText);
+  const block = ["paragraph", "heading", "listItem", "blockquote", "doc"].includes(node.type);
+  return block ? inner.join(node.type === "doc" ? "\n" : "") : inner.join("");
+}
+
+/** Media keys a proposal points at (the cover and images in text pages), to sign links for and to check on save. */
+export function proposalImageKeys(doc: ProposalDoc): string[] {
+  const keys = new Set<string>();
+  if (doc.cover.imageKey) keys.add(doc.cover.imageKey);
+  const walk = (n: RichNode) => {
+    if (n.type === "image" && typeof n.attrs?.key === "string") keys.add(n.attrs.key);
+    n.content?.forEach(walk);
+  };
+  for (const b of doc.blocks) if (b.kind === "text") walk(b.body);
+  return [...keys];
+}
+
+/**
+ * A proposal for a copy of its project: rooms and flowmaps point at their
+ * copies, and parts whose room or flowmap wasn't copied (it was in the Trash)
+ * are left out. Text, cover and image keys stay as they are.
+ */
+export function remapProposalDoc(doc: ProposalDoc, roomIds: ReadonlyMap<string, string>, optionIds: ReadonlyMap<string, string>): ProposalDoc {
+  const blocks: ProposalBlock[] = [];
+  for (const b of doc.blocks) {
+    if (b.kind === "sketch") {
+      const roomId = roomIds.get(b.roomId);
+      if (roomId) blocks.push({ ...b, roomId });
+    } else if (b.kind === "flowmap" || b.kind === "bom") {
+      const optionId = optionIds.get(b.optionId);
+      if (optionId) blocks.push({ ...b, optionId });
+    } else blocks.push(b);
+  }
+  return { ...doc, blocks };
+}

@@ -11,6 +11,7 @@ import {
   setSeats,
   teamOfSubscription,
   teamUsage,
+  teamViewers,
   type Db,
   type SessionInfo,
 } from "@signal/db";
@@ -23,8 +24,10 @@ type Authed = Context<{ Variables: { session: SessionInfo } }>;
 export interface BillingHooks {
   /** Registers the signed-in billing routes (call after the session middleware). */
   routes: (isAdmin: (c: Authed) => boolean) => void;
-  /** Bills a paid team for exactly as many editors as it has (after someone joins or leaves). */
+  /** Bills a paid team for exactly as many editor seats as it has (after someone joins, leaves or changes seat). */
   syncSeats: (teamId: string) => Promise<void>;
+  /** Cancels a subscription at once, for a team about to be deleted. Throws if Paddle can't. */
+  cancelNow: (subscriptionId: string) => Promise<void>;
 }
 
 const ChangeInput = z.object({ plan: z.enum(["pro", "team"]), interval: z.enum(["month", "year"]) });
@@ -103,7 +106,7 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
     if (!api || !paddle) return;
     try {
       const b = await getTeamBilling(db, teamId);
-      if (!b || b.effective === "free" || !b.subscriptionId || !b.interval || b.status === "canceled") return;
+      if (!b || b.effective === "free" || b.trialing || !b.subscriptionId || !b.interval || b.status === "canceled") return;
       const { editors } = await teamUsage(db, teamId);
       const want = Math.max(1, editors);
       if (want === b.seats) return;
@@ -130,6 +133,8 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
         enabled: !!paddle,
         plan: b.plan,
         effective: b.effective,
+        trialEndsAt: b.trialEndsAt,
+        trialing: b.trialing,
         status: b.status,
         interval: b.interval,
         seats: b.seats,
@@ -137,6 +142,7 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
         cancelAt: b.cancelAt,
         hasSubscription: !!b.subscriptionId && b.status !== "canceled",
         usage,
+        editorSeats: { used: usage.editors, limit: plan.maxEditors, viewers: await teamViewers(db, team.id) },
         limits: paddle?.enforceLimits
           ? { editors: plan.maxEditors, projects: plan.maxProjects }
           : { editors: null, projects: null },
@@ -194,7 +200,7 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
       if (!parsed.success) throw new HTTPException(400, { message: z.prettifyError(parsed.error) });
       const teamId = c.var.session.team.id;
       const b = (await getTeamBilling(db, teamId))!;
-      if (!b.subscriptionId || b.effective === "free") throw new HTTPException(400, { message: "Choose a plan first." });
+      if (!b.subscriptionId || b.effective === "free" || b.trialing) throw new HTTPException(400, { message: "Choose a plan first." });
       const { editors } = await teamUsage(db, teamId);
       const sub = await api.updateSubscription(b.subscriptionId, paddle.prices[parsed.data.plan][parsed.data.interval], Math.max(1, editors));
       const update = sub && toUpdate(sub, new Date());
@@ -203,5 +209,9 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
     });
   };
 
-  return { routes, syncSeats };
+  const cancelNow = async (subscriptionId: string) => {
+    if (!api) throw new Error("Billing isn't set up on this server");
+    await api.cancelNow(subscriptionId);
+  };
+  return { routes, syncSeats, cancelNow };
 }

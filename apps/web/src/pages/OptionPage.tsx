@@ -19,6 +19,8 @@ import {
   designLoads,
   formatLoad,
   bomByProduct,
+  EXTRAS_LOCATION,
+  sheetFromBom,
   copySelection,
   pasteClip,
   type Clip,
@@ -52,6 +54,11 @@ import {
   canvasImages,
   dropBox,
   setCanvasImages,
+  BOM_COST_FIELDS,
+  BOM_FIELDS,
+  percentText,
+  unitShort,
+  type BomField,
 } from "@signal/core";
 import { EditorLoading } from "../ui/EditorLoading";
 import { DROP_MAX_PX, DROP_STEP_PX, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
@@ -60,10 +67,11 @@ import { CABLE_MODES, nextCableMode } from "../editor/cableView";
 import { sketchUnit, UnitProvider } from "../survey/unit";
 import { sketchSvg } from "@signal/report";
 import { size as sizes } from "@signal/tokens";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
-import { NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
+import { MentionPeople, NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
@@ -77,7 +85,7 @@ import { ChecksPanel, canvasChecks, issueKey } from "../editor/ChecksPanel";
 import { CablesView } from "./CablesView";
 import { shareProject } from "../ui/ShareDialog";
 import { clientApproval } from "../ui/ApprovalDialog";
-import type { OptionSite } from "@signal/client";
+import type { BomSheetSummary, OptionSite, Person } from "@signal/client";
 import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { HelpMenu } from "../ui/HelpMenu";
@@ -96,6 +104,8 @@ import { BrandMark } from "../ui/Brand";
 /** Figma's align shortcuts with Alt (Option): A left, H horizontal centres, D right, W top, V vertical centres, S bottom. */
 const ALIGN_KEYS: Record<string, ArrangeOp> = { KeyA: "left", KeyH: "hcenter", KeyD: "right", KeyW: "top", KeyV: "vcenter", KeyS: "bottom" };
 import { Popover, type Anchor } from "../ui/Popover";
+import { BomGrid, type GridGroup } from "../bom/BomGrid";
+import { confirmDialog } from "../ui/Dialog";
 import { toast } from "../ui/Toast";
 import { DRAWING_FORMATS, exportBom, exportFlowmap, type DrawingFormat, type DrawingOptions } from "../editor/exports";
 import { advancedExport } from "../ui/ExportDialog";
@@ -147,6 +157,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   // The right panel's tabs: Overview (or what is selected), Checks, and Sketch, the sketch this
   // flowmap was made from (also opened by /options/:id/sketch). Version history takes the panel over.
   const [rightTab, setRightTab] = useState<"main" | "checks" | "sketch" | "history">(site ? "sketch" : "main");
+  const wideRight = rightTab === "sketch" || rightTab === "history";
+  const rightSide = wideRight ? "site" : "right";
   useEffect(() => void (site && setRightTab("sketch")), [site]);
   const [siteInfo, setSiteInfo] = useState<OptionSite | null>(null);
   useEffect(() => void api.optionSite(optionId).then(setSiteInfo, () => {}), [optionId]);
@@ -190,6 +202,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const [spacePan, setSpacePan] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [panels, setPanelsState] = useState<Panels>(readPanels);
+  const panelW = usePanelWidths();
   const setPanels = useCallback((next: Panels) => {
     setPanelsState(next);
     try {
@@ -455,6 +468,25 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     };
   }, [view]);
 
+  // Who can be @mentioned: everyone who can open this flowmap.
+  const [people, setPeople] = useState<Person[]>([]);
+  useEffect(() => void api.optionPeople(optionId).then(setPeople, () => setPeople([])), [optionId]);
+  // A notification links here with ?comment=THREAD: open that thread once the map is drawn.
+  const linkedComment = useLocation().query.get("comment");
+  const commentDone = useRef<string | null>(null);
+  const openThreadRef = useRef<((id: string) => void) | null>(null);
+  const loadedDesign = ed.design;
+  useEffect(() => {
+    if (!loadedDesign || !linkedComment || commentDone.current === linkedComment) return;
+    if (!loadedDesign.comments.some((c) => c.id === linkedComment)) return;
+    // Marked done only once it opens: a re-render before then clears this timer and starts another.
+    const t = setTimeout(() => {
+      commentDone.current = linkedComment;
+      openThreadRef.current?.(linkedComment);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [loadedDesign, linkedComment]);
+
   if (ed.loadError) {
     return (
       <div className="center">
@@ -548,6 +580,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const showThread = (id: string) => {
     openThread(id, controls.current?.revealPin(id) ?? undefined);
   };
+  openThreadRef.current = showThread;
 
   /** Paste a clip as new things on the map and select the copy. */
   const pasteNow = (clip: Clip, offset: number, areaId?: string) => {
@@ -601,6 +634,28 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     if (pasteNow(clipboard.clip, PASTE_OFFSET * (clipboard.pastes + 1), into)) clipboard.pastes++;
   };
 
+  /**
+   * "Add object" for the right-click menu: the toolbar's technical objects, then any other type.
+   * Into `areaId` when the click was on an area (or something in one); else the only area that
+   * suits the object, or a choice of areas.
+   */
+  function addObjectItem(areaId: string | null, at: Anchor, edit: boolean): MenuItem {
+    const area = areaId ? design!.areas.find((a) => a.id === areaId) : undefined;
+    const add = (ctx: TechContext, type: string) => () => (area ? addObjectTo(area.id, type, at) : placeObject(ctx, type, at));
+    const tech = (["wall", "ceiling", "floor"] as const).flatMap((ctx) => (area && techContext(area.kind) !== ctx ? [] : [ctx]));
+    const contexts = tech.length ? tech : (["wall", "ceiling", "floor"] as const);
+    return {
+      label: area ? `Add object to ${area.name}` : "Add object",
+      disabled: !edit || design!.areas.length === 0,
+      items: [
+        ...contexts.map((ctx): MenuItem => ({ label: `${CONTEXT_LABEL[ctx]} object`, onSelect: add(ctx, GENERIC_OBJECT[ctx]!) })),
+        ...contexts.map((ctx): MenuItem => ({ label: `${CONTEXT_LABEL[ctx]} outlet`, onSelect: add(ctx, "power_clock") })),
+        "separator",
+        { label: "Other object…", hint: area ? "P" : undefined, onSelect: () => (area ? openAddObject(area.id, at) : setPopup({ kind: "chooseArea", at })) },
+      ],
+    };
+  }
+
   /** The right-click menu: what can be done with the thing under the pointer (selected first), or with the map. */
   function openMapMenu(target: Selection, at: Anchor) {
     if (!design) return;
@@ -616,6 +671,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         "separator",
         { label: "Add area", hint: "A", disabled: !edit, onSelect: () => setPopup({ kind: "addArea", at }) },
         { label: "Add rack", hint: "R", disabled: !edit, onSelect: addRackNow },
+        addObjectItem(null, at, edit),
         "separator",
         { label: "Zoom to fit", hint: k("Shift", "1"), onSelect: () => controls.current?.fit() },
         { label: "Keyboard shortcuts", hint: "?", onSelect: () => setHelpOpen(true) },
@@ -653,7 +709,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     }
     const obj = target.kind === "object" ? design.objects.find((o) => o.id === target.id) : undefined;
     if (obj) items.push({ label: obj.productId ? "Change product…" : "Find a product…", hint: k("Mod", "K"), disabled: !edit, onSelect: () => setPopup({ kind: "product", objectId: obj.id, at }) });
-    if (target.kind === "area") items.push({ label: "Add object…", hint: "P", disabled: !edit, onSelect: () => openAddObject(target.id, at) });
+    if (target.kind === "area") items.push(addObjectItem(target.id, at, edit));
+    if (obj?.placement.kind === "area") items.push(addObjectItem(obj.placement.areaId, at, edit));
     if (items.length) items.push("separator");
     items.push(
       { label: "Copy", hint: k("Mod", "C"), onSelect: () => void copyNow(target) },
@@ -831,6 +888,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const summary = <MapSummary editor={ed} design={design} />;
 
   return (
+    <MentionPeople.Provider value={people}>
     <div className="shell">
       <TopBar
         editor={ed}
@@ -840,7 +898,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         onHistory={openHistory}
       />
       {view === "map" ? (
-        <div className={`workspace${panels.layers ? "" : " no-left"}${!panels.props ? " no-right" : rightTab === "sketch" || rightTab === "history" ? " with-site" : ""}`}>
+        <div className={`workspace${panels.layers ? "" : " no-left"}${!panels.props ? " no-right" : wideRight ? " with-site" : ""}`} style={{ "--left-w": `${panelW.width("left")}px`, "--right-w": `${panelW.width(rightSide)}px` } as CSSProperties}>
+          {panels.layers && <PanelHandle side="left" width={panelW.width("left")} other={panels.props ? panelW.width(rightSide) : 0} onResize={(w) => panelW.set("left", w)} />}
+          {panels.props && <PanelHandle side={rightSide} width={panelW.width(rightSide)} other={panels.layers ? panelW.width("left") : 0} onResize={(w) => panelW.set(rightSide, w)} />}
           {panels.layers && (
             <LayersPanel
               design={design}
@@ -916,7 +976,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               mergeRackUnit={(rackId, u) => !readOnly && apply(mergeRackUnit(design, rackId, u, lookup))}
               pinCable={(id, pts) => !readOnly && apply(pinCable(design, id, pts))}
               rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
-              tool={spacePan ? "hand" : readOnly && tool === "connect" ? "select" : tool}
+              tool={spacePan ? "hand" : tool}
               pins={{
                 comments: design.comments,
                 openId: popup?.kind === "thread" ? popup.id : null,
@@ -1001,6 +1061,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               selection={liveSelection}
               readOnly={readOnly}
               currency={ed.pricing.currency}
+              pricing={ed.pricing}
               issues={ed.issues}
               openChecks={openChecks}
               apply={apply}
@@ -1029,7 +1090,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
           }}
         />
       ) : (
-        <BomView editor={ed} design={design} />
+        design.bom ? <BomView editor={ed} design={design} /> : <NoBom editor={ed} />
       )}
 
       {popup?.kind === "product" &&
@@ -1052,8 +1113,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
           <NewThread
             me={commentActions.me}
             onCancel={closePopup}
-            onPost={(text) => {
-              const id = commentActions.post(popup.target, text);
+            onPost={(text, mentions) => {
+              const id = commentActions.post(popup.target, text, mentions);
               setPopup({ kind: "thread", id, at: popup.at });
             }}
           />
@@ -1161,6 +1222,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       {mapMenu && <ContextMenu at={mapMenu.at} items={mapMenu.items} label={`${mapMenu.label} actions`} onClose={closeMapMenu} />}
       {ed.message && <div className="toast">{ed.message}</div>}
     </div>
+    </MentionPeople.Provider>
   );
 }
 
@@ -1204,14 +1266,46 @@ function TopBar({
       .catch((e: unknown) => (console.error(e), toast("Couldn't make that file. Try again, or pick another format.")));
   const projectId = ed.tree?.id ?? "";
   const mapView = useMapView();
+  // BOM files made from this flowmap (unlinked copies), listed in the name menu beside the linked BOM.
+  const [madeFrom, setMadeFrom] = useState<BomSheetSummary[]>([]);
+  const loadMadeFrom = useCallback(() => {
+    if (!projectId) return;
+    api.bomSheets(projectId).then((all) => setMadeFrom(all.filter((s) => s.sourceOptionId === option.id)), () => undefined);
+  }, [projectId, option.id]);
+  useEffect(loadMadeFrom, [loadMadeFrom]);
+  const newBomFrom = async () => {
+    if (!ed.design || !projectId) return;
+    const doc = sheetFromBom(generateBom(ed.design, ed.lookup, ed.pricing), newId);
+    const n = madeFrom.length;
+    const sheet = await api.createBomSheet(projectId, { name: `${option.name} BOM${n ? ` ${n + 1}` : " copy"}`, doc, sourceOptionId: option.id });
+    navigate(`/boms/${sheet.id}`);
+  };
+  // A flowmap starts with no BOM (Aditya, 2026-12-21): the first one made from it is its linked BOM;
+  // more are independent copies (BOM files) that remember where they came from.
+  const linked = ed.design?.bom ?? null;
+  const createLinked = () => {
+    if (!ed.design) return;
+    ed.apply({ ...ed.design, bom: { name: `${option.name} BOM`, createdAt: new Date().toISOString() } });
+    navigate(`/options/${option.id}/bom`);
+  };
+  const bomItems = (): MenuItem[] => [
+    ...(linked
+      ? [
+          { label: `Open BOM: ${linked.name}`, hint: "Linked", onSelect: () => navigate(`/options/${option.id}/bom`) } as MenuItem,
+          ...madeFrom.map((s): MenuItem => ({ label: `Open BOM: ${s.name}`, hint: "Unlinked", onSelect: () => navigate(`/boms/${s.id}`) })),
+          { label: "Create another BOM from this flowmap", disabled: ed.viewOnly || !ed.design || !projectId, onSelect: () => void newBomFrom().catch(() => toast("Couldn't make the BOM. Try again.")) } as MenuItem,
+        ]
+      : [
+          ...madeFrom.map((s): MenuItem => ({ label: `Open BOM: ${s.name}`, hint: "Unlinked", onSelect: () => navigate(`/boms/${s.id}`) })),
+          { label: "Create BOM from this flowmap", disabled: ed.readOnly || !ed.design, onSelect: createLinked } as MenuItem,
+        ]),
+  ];
   const menu = (startRename: () => void): MenuItem[] => [
     ...(ed.viewOnly ? [] : [{ label: "Rename", onSelect: startRename }]),
     {
       label: "View",
       items: [
-        { label: "Flowmap", checked: view === "map", onSelect: () => navigate(`/options/${option.id}`) },
-        { label: "Bill of materials", checked: view === "bom", onSelect: () => navigate(`/options/${option.id}/bom`) },
-        { label: "Cables", checked: view === "cables", onSelect: () => navigate(`/options/${option.id}/cables`) },
+        { label: "Cable schedule", checked: view === "cables", onSelect: () => navigate(view === "cables" ? `/options/${option.id}` : `/options/${option.id}/cables`) },
         "separator",
         // A radio group: the menu goes two levels deep, so the three modes sit here in a row of their own.
         ...CABLE_MODES.map((m) => ({ label: `Cables: ${m.label}`, hint: m.id === "show" ? "⇧C" : undefined, checked: mapView.cables === m.id, onSelect: () => setMapView({ cables: m.id }) })),
@@ -1219,6 +1313,8 @@ function TopBar({
       ],
     },
     { label: "Show Version History", onSelect: onHistory },
+    "separator",
+    ...bomItems(),
     "separator",
     {
       label: "Export",
@@ -1235,27 +1331,52 @@ function TopBar({
     "separator",
     ...fileActions({ kind: "option", id: option.id, name: option.name, roomId: option.roomId, projectId, canEdit: !ed.viewOnly && !!projectId, star, onMoved: () => void ed.reload() }),
   ];
+  // A flowmap's BOM is a file of its own (linked to the map): its own name, menu and way back to the flowmap.
+  const removeLinked = async () => {
+    if (!ed.design || !linked) return;
+    const ok = await confirmDialog({
+      title: `Delete ${linked.name}?`,
+      body: "The flowmap stays as it is. Its extra lines (shipping, labour, services) and any warnings from linking a BOM back go with the BOM. You can create a new BOM from the flowmap at any time.",
+      action: "Delete BOM",
+      danger: true,
+    });
+    if (!ok) return;
+    ed.apply({ ...ed.design, bom: null, bomExtras: [], bomFlags: [] });
+    navigate(`/options/${option.id}`);
+  };
+  const bomMenu = (): MenuItem[] => [
+    { label: "Open flowmap", onSelect: () => navigate(`/options/${option.id}`) },
+    "separator",
+    { label: "Export as CSV", onSelect: run(bom("csv")), disabled: !ed.design },
+    { label: "Export as Excel", onSelect: run(bom("xlsx")), disabled: !ed.design },
+    "separator",
+    { label: "Open project", onSelect: () => navigate(`/projects/${projectId}`), disabled: !projectId },
+    ...(linked ? ["separator" as const, { label: "Delete BOM", danger: true, disabled: ed.readOnly, onSelect: () => void removeLinked() } as MenuItem] : []),
+  ];
   return (
     <header className="topbar">
       <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
         <BrandMark size={28} neutral />
       </a>
       <nav className="crumbs">
-        <FileName name={option.name} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Flowmap" />
+        {view === "bom" ? (
+          <FileName
+            name={linked?.name ?? `${option.name} BOM`}
+            readOnly={ed.readOnly || !linked}
+            onRename={(n) => ed.design && linked && ed.apply({ ...ed.design, bom: { ...linked, name: n.trim() || linked.name } })}
+            menu={bomMenu}
+            label="BOM"
+          />
+        ) : (
+          <FileName name={option.name} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Flowmap" />
+        )}
       </nav>
       <div className="grow" />
-      <div className="seg">
-        <a className={view === "map" ? "on" : ""} {...linkProps(`/options/${option.id}`)}>
-          <Icon name="flow" /> Flowmap
+      {view !== "map" && (
+        <a className="btn" {...linkProps(`/options/${option.id}`)} title={view === "bom" ? "The flowmap this BOM is counted from" : "Back to the flowmap"}>
+          <Icon name="flow" size="sm" /> {view === "bom" ? "Open flowmap" : "Back to flowmap"}
         </a>
-        <a className={view === "bom" ? "on" : ""} {...linkProps(`/options/${option.id}/bom`)}>
-          <Icon name="bom" /> BOM
-        </a>
-        <a className={view === "cables" ? "on" : ""} {...linkProps(`/options/${option.id}/cables`)}>
-          <Icon name="plugs" /> Cables
-        </a>
-      </div>
-      <div className="grow" />
+      )}
       <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
       <LiveBadge status={ed.liveStatus} />
       <SaveStatus state={ed.saveState} />
@@ -1406,7 +1527,7 @@ const TECH_OBJECTS: { mark: TechMark; label: string; type: (ctx: string) => stri
 ];
 const CONTEXT_LABEL = { wall: "Wall", ceiling: "Ceiling", floor: "Floor" } as const;
 
-/** The map toolbar from the design: tools, technical objects, then area / connection / rack. */
+/** The map toolbar from the design: tools, technical objects, then area / rack. */
 function MapToolbar({
   design,
   readOnly,
@@ -1483,9 +1604,6 @@ function MapToolbar({
           <span className="sep" />
           <button className="icon-btn" data-key="area" title="Area (A)" onClick={(e) => onAddArea(above(e))}>
             <Icon name="areaPlus" size="lg" />
-          </button>
-          <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect" onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
-            <Icon name="flowArrow" size="lg" />
           </button>
           <button className="icon-btn" title="Rack (R)" onClick={onAddRack}>
             <Icon name="rack" size="lg" />
@@ -1668,28 +1786,93 @@ function RackDevicePicker({
 /** The BOM grouping last picked on the BOM tab (exports follow it). */
 const bomGrouping = (): "area" | "product" => (localStorage.getItem(BOM_GROUP_KEY) === "product" ? "product" : "area");
 
+/** A flowmap with no BOM yet: BOMs are only made when someone asks for one. */
+function NoBom({ editor: ed }: { editor: Editor }) {
+  const option = ed.option!;
+  const create = () => ed.design && ed.apply({ ...ed.design, bom: { name: `${option.name} BOM`, createdAt: new Date().toISOString() } });
+  return (
+    <div className="bom">
+      <div className="home-empty">
+        <h2>{option.name} has no BOM yet</h2>
+        <p className="muted">A BOM made from this flowmap counts its devices and cables, and follows the map as it changes. You can add shipping, labour and services to it.</p>
+        {!ed.readOnly && (
+          <button className="btn primary" onClick={create}>
+            <Icon name="bom" size="sm" /> Create BOM from this flowmap
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
   const bom = useMemo(() => generateBom(design, ed.lookup, ed.pricing), [design, ed.lookup, ed.pricing]);
   // By area: where each thing goes (the sketch's areas, then racks and cabling). By product: one line per product, for ordering.
   const [grouping, setGroupingState] = useState<"area" | "product">(bomGrouping);
   const setGrouping = (g: "area" | "product") => (setGroupingState(g), localStorage.setItem(BOM_GROUP_KEY, g));
-  const groups = useMemo(() => {
-    if (grouping === "product") return bomByProduct(bom.lines).map((g) => [g.label, g.lines] as const);
-    const m = new Map<string, typeof bom.lines>();
-    for (const l of bom.lines) m.set(l.location, [...(m.get(l.location) ?? []), l]);
-    return [...m.entries()];
-  }, [bom, grouping]);
   const option = ed.option!;
+  const extras = design.bomExtras ?? [];
+  const [showCosts, toggleCosts] = useBomCosts();
+  const fields = showCosts ? BOM_COST_FIELDS : BOM_FIELDS;
+  // A linked BOM: lines counted from the map can't be edited here; extra lines (shipping, labour, services) are typed in.
+  const groups = useMemo((): GridGroup[] => {
+    const counted = bom.lines.filter((l) => !l.itemId);
+    const sum = (ls: typeof bom.lines) => {
+      const cur = ls[0]?.total.currency;
+      return cur && ls.every((l) => l.total.currency === cur) ? formatMoney({ amount: ls.reduce((n, l) => n + l.total.amount, 0), currency: cur }) : "";
+    };
+    const out: GridGroup[] = [];
+    if (grouping === "product") for (const g of bomByProduct(counted)) out.push({ id: `c:${g.label}`, label: g.label, kind: "lines", lines: g.lines, subtotal: sum(g.lines) });
+    else {
+      const m = new Map<string, typeof bom.lines>();
+      for (const l of counted) m.set(l.location, [...(m.get(l.location) ?? []), l]);
+      for (const [loc, ls] of m) out.push({ id: `c:${loc}`, label: loc, kind: "lines", lines: ls, subtotal: sum(ls) });
+    }
+    const typed = bom.lines.filter((l) => l.itemId);
+    out.push({ id: EXTRAS_GROUP, label: EXTRAS_LOCATION, kind: "items", items: extras, lineOf: new Map(typed.map((l) => [l.itemId!, l])), subtotal: sum(typed) });
+    return out;
+  }, [bom, grouping, extras]);
   const download = (format: "csv" | "xlsx") =>
     exportBom(format, design, ed.lookup, { optionId: option.id, room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined, name: option.name, grouping, pricing: ed.pricing });
   const count = bom.lines.reduce((n, l) => n + (l.priceUnit === "each" ? l.quantity : 0), 0);
+  const flags = design.bomFlags ?? [];
+  const setFlags = (next: typeof flags) => ed.apply({ ...design, bomFlags: next });
+  const [unlinking, setUnlinking] = useState(false);
+  const unlink = async () => {
+    if (!ed.room) return;
+    const ok = await confirmDialog({
+      title: "Unlink this BOM?",
+      body: ed.readOnly
+        ? "You get an independent copy of this BOM as its own file in the project, to edit freely like a spreadsheet. This flowmap is approved, so it keeps its linked BOM."
+        : "This BOM becomes its own file in the project, to edit freely like a spreadsheet, and the flowmap no longer has a linked BOM. You can link it back later and choose what to bring across.",
+      action: "Unlink into a BOM file",
+    });
+    if (!ok) return;
+    setUnlinking(true);
+    try {
+      const sheet = await api.createBomSheet(ed.room.projectId, { name: design.bom?.name ?? `${option.name} BOM`, doc: sheetFromBom(bom, newId), sourceOptionId: option.id });
+      if (!ed.readOnly) ed.apply({ ...design, bom: null, bomExtras: [], bomFlags: [] });
+      navigate(`/boms/${sheet.id}`);
+    } catch {
+      toast("Couldn't unlink the BOM. Check the connection and try again.");
+      setUnlinking(false);
+    }
+  };
+  const lockedHint = ed.readOnly
+    ? ed.viewOnly
+      ? "You can view this BOM, not edit it."
+      : "This flowmap is approved. Reopen it to make changes."
+    : "Lines from the flowmap change on the map. Unlink the BOM to edit them freely.";
   return (
     <div className="bom">
       <div className="row">
         <div className="grow">
           <h1 className="text-h3">Bill of materials</h1>
           <div className="muted mt-xs">
-            {ed.room?.name} · {option.name} · {bom.lines.length} lines
+            {ed.room?.name} · {option.name} · {bom.lines.length} lines ·{" "}
+            <span className="chip" title="Lines are counted from the flowmap. Add shipping, labour and services under Other items.">
+              <Icon name="link" size="2xs" /> Linked to the flowmap
+            </span>
           </div>
         </div>
         <div className="seg" role="group" aria-label="Group the BOM">
@@ -1715,7 +1898,42 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         <button className="btn" onClick={() => download("xlsx")} title="Download the BOM as an Excel workbook, by area and by product">
           <Icon name="download" /> Excel
         </button>
+        <CostsToggle on={showCosts} onToggle={toggleCosts} />
+        {!ed.viewOnly && (
+          <button className="btn" disabled={unlinking} onClick={() => void unlink()} title="Make an independent copy of this BOM to edit freely, as its own file in the project">
+            <Icon name="split" /> Unlink
+          </button>
+        )}
       </div>
+      {flags.length > 0 && (
+        <div className="gaps bom-flags" role="region" aria-label="Flowmap edits to make">
+          <div className="row">
+            <strong className="grow">
+              {flags.length} flowmap edit{flags.length === 1 ? "" : "s"} to make, from a BOM linked back
+            </strong>
+            {!ed.readOnly && (
+              <button className="btn" onClick={() => setFlags([])} title="Clear these reminders once the flowmap is right">
+                Dismiss all
+              </button>
+            )}
+          </div>
+          <ul className="bom-flag-list">
+            {flags.map((f) => (
+              <li key={f.id} className="row">
+                <Icon name="alert" size="xs" />
+                <span className="grow">
+                  <strong>{f.label}</strong>: {FLAG_TEXT[f.kind]}. {f.bom && <>BOM had {f.bom}.</>} {f.map && <>Map has {f.map}.</>} {f.todo && <em>{f.todo}.</em>}
+                </span>
+                {!ed.readOnly && (
+                  <button className="link-btn" onClick={() => setFlags(flags.filter((x) => x.id !== f.id))} title="The flowmap has been updated, or this doesn't need doing">
+                    Done
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {bom.missingRates.length > 0 && (
         <div className="gaps">
           <strong>
@@ -1741,33 +1959,22 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           </ul>
         </div>
       )}
-      <table>
-        <thead>
-          <tr>
-            <th className="product">Item</th>
-            <th>Brand</th>
-            <th>Model</th>
-            <th className="num">Qty</th>
-            <th>Unit</th>
-            <th className="num">Unit price</th>
-            <th className="num">Total</th>
-            <th>Notes</th>
-          </tr>
-        </thead>
-        <tbody>
-          {groups.map(([location, lines]) => (
-            <GroupRows key={location} location={location} lines={lines} />
-          ))}
-          {bom.lines.length === 0 && (
-            <tr>
-              <td colSpan={8} className="empty">
-                Nothing on the BOM yet. Choose a device for objects on the flowmap.
-              </td>
-            </tr>
-          )}
-        </tbody>
-        <BomSums bom={bom} />
-      </table>
+      <BomGrid
+        groups={groups}
+        readOnly={ed.readOnly}
+        currency={ed.pricing.currency}
+        lockedHint={lockedHint}
+        fallbackGroupId={EXTRAS_GROUP}
+        newItemId={() => newId("bi")}
+        onEdit={(edit) => edit[EXTRAS_GROUP] && ed.apply({ ...design, bomExtras: edit[EXTRAS_GROUP] })}
+        onMessage={ed.flash}
+        onUndo={ed.undo}
+        onRedo={ed.redo}
+        products={[...ed.library, ...Object.values(design.products)]}
+        fields={fields}
+        minMargin={ed.pricing.minMarginPercent}
+        foot={<BomSums bom={bom} fields={fields} minMargin={ed.pricing.minMarginPercent} />}
+      />
       <LoadsTable design={design} lookup={ed.lookup} />
       <div className="bom-foot">
         <span className="muted text-caption">
@@ -1783,6 +1990,29 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
     </div>
   );
 }
+
+const EXTRAS_GROUP = "extras";
+
+const BOM_COSTS_KEY = "rigg.bom.costs";
+/** Whether BOMs show cost, margin and install hours (the team's view), remembered on this device. On unless turned off. */
+export function useBomCosts(): [boolean, () => void] {
+  const [on, setOn] = useState(() => localStorage.getItem(BOM_COSTS_KEY) !== "off");
+  return [on, () => setOn((v) => (localStorage.setItem(BOM_COSTS_KEY, v ? "off" : "on"), !v))];
+}
+
+/** Shows or hides the cost, margin and hours columns. Clients never see them, whatever this says. */
+export function CostsToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button className={`btn${on ? " on" : ""}`} aria-pressed={on} onClick={onToggle} title={on ? "Hide cost, margin and install hours" : "Show cost, margin and install hours (for the team; clients never see them)"}>
+      <Icon name="chart" /> {on ? "Hide costs" : "Show costs"}
+    </button>
+  );
+}
+const FLAG_TEXT: Record<"added" | "removed" | "changed", string> = {
+  added: "the BOM had it, the flowmap doesn't",
+  removed: "the BOM left it out, the flowmap still has it",
+  changed: "the BOM changed it",
+};
 
 /** Rack space, power, heat, weight and PoE per rack, with the whole room underneath. */
 function LoadsTable({ design, lookup }: { design: RoomDesign; lookup: Editor["lookup"] }) {
@@ -1840,29 +2070,62 @@ const GAP_TEXT: Record<string, string> = {
   cable_without_length: "cable length missing",
   unknown_product: "product details missing",
   product_without_price: "no price entered",
+  labour_without_rate: "install hours with no labour rate; owners and admins add one under Team, Pricing",
 };
 
-/** Subtotal, each tax and the total under a BOM table, when there are taxes. */
-export function BomSums({ bom }: { bom: Bom }) {
-  if (!bom.subtotal || !bom.taxes.length || !bom.grandTotal) return null;
+/**
+ * Subtotal, each tax and the total under a BOM table, when there are taxes;
+ * with `fields` that include costs (the team's view), also what the job
+ * costs, its margin and its install hours. `cols` is the table's column
+ * count for tables without `fields` (the total sits second from the right).
+ */
+export function BomSums({ bom, cols = 8, fields, minMargin }: { bom: Bom; cols?: number; fields?: readonly BomField[]; minMargin?: number }) {
+  const costs = !!fields?.includes("unitCost");
+  if (!bom.subtotal || !bom.grandTotal || (!bom.taxes.length && !costs)) return null;
+  // Columns before the total (with the grid's row-number column), and after it.
+  const width = fields ? fields.length + 1 : cols;
+  const before = fields ? fields.indexOf("total") + 1 : cols - 2;
   const converted = bom.lines.some((l) => l.sourceUnitPrice);
-  const row = (label: string, m: Money, cls = "") => (
-    <tr className={cls}>
-      <td colSpan={6}>{label}</td>
-      <td className="num mono">{formatMoney(m)}</td>
-      <td />
-    </tr>
-  );
+  const at = (f: BomField) => (fields ? fields.indexOf(f) - fields.indexOf("total") - 1 : -1);
+  const row = (label: string, m: Money | string, cls = "", after: Partial<Record<BomField, ReactNode>> = {}, title?: string) => {
+    const tail: ReactNode[] = Array.from({ length: width - before - 1 }, () => null);
+    for (const [f, v] of Object.entries(after) as [BomField, ReactNode][]) if (at(f) >= 0) tail[at(f)] = v;
+    return (
+      <tr className={cls} title={title}>
+        <td colSpan={before}>{label}</td>
+        <td className="num mono">{typeof m === "string" ? m : formatMoney(m)}</td>
+        {tail.map((v, i) => (
+          <td key={i} className={v !== null ? "num mono" : undefined}>
+            {v}
+          </td>
+        ))}
+      </tr>
+    );
+  };
+  const low = bom.marginPercent !== null && minMargin !== undefined && bom.marginPercent < minMargin;
+  const hours = bom.labourHours ? `${Number(bom.labourHours.toFixed(2))} h` : null;
   return (
     <tfoot>
-      {row("Subtotal", bom.subtotal, "sub")}
+      {bom.taxes.length > 0 && row("Subtotal", bom.subtotal, "sub")}
       {bom.taxes.map((t) => (
         <Fragment key={t.id}>{row(taxLabel(t), t.amount)}</Fragment>
       ))}
-      {row("Total", bom.grandTotal, "total")}
+      {row("Total", bom.grandTotal, "total", costs && hours ? { labourHours: hours } : {}, costs && hours ? "Install hours on the whole BOM" : undefined)}
+      {costs && bom.cost && bom.margin && (
+        <>
+          {row(bom.uncosted ? `Cost (${bom.uncosted} line${bom.uncosted === 1 ? "" : "s"} without a cost)` : "Cost", bom.cost, "cost")}
+          {row(
+            "Margin, before tax",
+            bom.margin,
+            `margin${low ? " low-margin" : ""}`,
+            { margin: bom.marginPercent === null ? null : percentText(bom.marginPercent) },
+            low ? `Below the team's ${percentText(minMargin!)} minimum margin` : undefined,
+          )}
+        </>
+      )}
       {converted && (
         <tr className="note">
-          <td colSpan={8} className="muted text-caption">
+          <td colSpan={width} className="muted text-caption">
             * Entered in another currency and converted at the team's rate.
           </td>
         </tr>
@@ -1893,7 +2156,7 @@ export function GroupRows({ location, lines }: { location: string; lines: Return
           <td>{l.brand}</td>
           <td className="mono">{l.model}</td>
           <td className="num mono">{l.priceUnit === "meter" ? l.quantity.toFixed(1) : l.quantity}</td>
-          <td className="muted">{l.priceUnit === "meter" ? "m" : "ea"}</td>
+          <td className="muted">{unitShort(l.priceUnit)}</td>
           <td className="num mono" title={l.sourceUnitPrice ? `Entered as ${formatMoney(l.sourceUnitPrice)}, converted at the team's rate` : undefined}>
             {l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}
             {l.sourceUnitPrice && <span className="converted" aria-label={`converted from ${l.sourceUnitPrice.currency}`}>*</span>}

@@ -1,4 +1,6 @@
 import {
+  addScannedRoom,
+  describeScan,
   fitViewport,
   boundsOf,
   shapeBounds,
@@ -16,6 +18,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { canScanRoom, scanRoom } from "../../../modules/rigg-room-scan";
 import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
@@ -127,6 +130,13 @@ export default function RoomScreen() {
     [width, insets.top],
   );
 
+  // LiDAR iPhones and iPads can scan the room into the sketch (Apple RoomPlan).
+  const [canScan] = useState(canScanRoom);
+  const designRef = useRef(design);
+  useLayoutEffect(() => {
+    designRef.current = design;
+  });
+
   const showToast = useCallback((t: string) => {
     setToast(t);
     setTimeout(() => setToast((cur) => (cur === t ? null : cur)), 2200);
@@ -139,6 +149,26 @@ export default function RoomScreen() {
     },
     [id, store],
   );
+
+  const startScan = useCallback(() => {
+    setSheet(null);
+    setTool("select");
+    setPlacing(null);
+    scanRoom({ tint: colors.brand })
+      .then((raw) => {
+        const current = designRef.current;
+        if (!raw || !current) return; // cancelled
+        const { design: next, summary, added } = addScannedRoom(current, raw, () => newId("scan"));
+        apply(next);
+        setSelection(null);
+        // Show the new drawings: the floor, ceiling and walls.
+        const fresh = next.sketch.shapes.filter((s) => added.includes(s.id));
+        const b = boundsOf(fresh.flatMap((s) => { const sb = shapeBounds(s); return [{ x: sb.minX, y: sb.minY }, { x: sb.maxX, y: sb.maxY }]; }));
+        if (b) setViewport(fitViewport(b, width, height - 200, 40, insets.top + 120));
+        showToast(describeScan(summary));
+      })
+      .catch((e: unknown) => Alert.alert("Couldn't use the scan", e instanceof Error ? e.message : String(e)));
+  }, [apply, showToast, width, height, insets.top]);
   const step = (fn: (h: History) => History) => {
     if (!history) return;
     const h = fn(history);
@@ -336,7 +366,11 @@ export default function RoomScreen() {
             <Icon name="pencil" size={26} color={colors.textFaint} />
           </View>
           <Text style={st.emptyTitle}>Start your sketch</Text>
-          <Text style={st.emptyText}>Draw an area for a wall, floor or ceiling, or drop objects and markers straight onto the room.</Text>
+          <Text style={st.emptyText}>
+            {canScan
+              ? "Scan the room from Draw to get the floor, ceiling and walls, or draw areas and drop objects straight onto the room."
+              : "Draw an area for a wall, floor or ceiling, or drop objects and markers straight onto the room."}
+          </Text>
         </View>
       )}
 
@@ -409,6 +443,7 @@ export default function RoomScreen() {
           setSelection(null);
           setSheet(null);
         }}
+        onScan={canScan ? startScan : undefined}
       />
       <AddSheet
         visible={sheet === "add"}
@@ -510,6 +545,7 @@ export default function RoomScreen() {
                 .catch((e) => Alert.alert("Couldn't create the PDF", String(e)));
             },
           },
+          ...(canScan ? [{ label: "Scan room", icon: "scan" as const, onPress: startScan }] : []),
           { label: "Sync now", icon: "sync" as const, onPress: () => (setSheet(null), void store.sync()) },
         ]}
       />

@@ -17,6 +17,7 @@ import {
   type ProductCategory,
   type ProductLookup,
   type SurveyStatus,
+  type RoomType,
 } from "@signal/core";
 import type { Db } from "./client";
 import { products, projects, roomOptions, rooms, sketchRevisions, teams } from "./schema";
@@ -149,6 +150,8 @@ export type OptionSummary = Omit<RoomOptionRow, "design"> & {
   connectionCount: number;
   /** BOM grand total, when a catalog lookup is given and the currency is uniform. */
   grandTotal: Money | null;
+  /** Its linked BOM's name; null until one is created. */
+  bomName: string | null;
 };
 export interface ProjectTree extends ProjectRow {
   rooms: RoomSummary[];
@@ -199,6 +202,7 @@ export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup)
         objectCount: design.objects.length,
         connectionCount: design.connections.length,
         grandTotal: lookup ? generateBom(design, lookup, pricing).grandTotal : null,
+        bomName: design.bom?.name ?? null,
       })),
     });
   }
@@ -214,6 +218,7 @@ export async function createRoom(
     projectId: string;
     name: string;
     code?: string;
+    type?: RoomType;
     description?: string;
     surveyedBy?: string;
     assignedTo?: string;
@@ -240,8 +245,8 @@ export async function getRoom(db: Db, id: string): Promise<RoomRow> {
   return row;
 }
 
-/** Rename a room or its sketch. Leaves the survey and its version alone, so open survey editors don't conflict. */
-export async function renameRoom(db: Db, id: string, names: { name?: string; sketchName?: string }): Promise<RoomRow> {
+/** Rename a room or its sketch, or set its type. Leaves the survey and its version alone, so open survey editors don't conflict. */
+export async function renameRoom(db: Db, id: string, names: { name?: string; sketchName?: string; type?: RoomType }): Promise<RoomRow> {
   const [row] = await db.update(rooms).set({ ...names, updatedAt: new Date() }).where(eq(rooms.id, id)).returning();
   if (!row) throw new NotFoundError(`Room ${id} not found`);
   return row;

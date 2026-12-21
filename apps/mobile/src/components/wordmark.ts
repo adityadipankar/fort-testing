@@ -17,3 +17,14 @@ export const SURVEY_WORDMARK = {
     "M146.576 68.9401L148.756 64.4601L144.856 55.7001H145.976L149.296 63.3801L152.776 55.7001H153.896L147.676 68.9401H146.576Z",
   ],
 } as const;
+
+// The viewBox runs down to the descenders (g, y), so centring its box puts the
+// letters high. The capitals sit between these two lines (viewBox units).
+const CAP_TOP = 50.88;
+const BASELINE = 65.0;
+const [, VB_Y, , VB_H] = SURVEY_WORDMARK.viewBox.split(" ").map(Number) as [number, number, number, number];
+
+/** How far to move the wordmark down, drawn `height` tall, so its capitals are centred where its box would be. */
+export function wordmarkCapOffset(height: number): number {
+  return (height * (VB_Y + VB_H / 2 - (CAP_TOP + BASELINE) / 2)) / VB_H;
+}

@@ -1,4 +1,6 @@
-import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
+import type { NotificationPrefs, NotificationReason } from "@signal/core";
+import type { BillTo, BillingSchedule, CompanyDetails, InvoiceKindId, InvoiceLine, InvoiceSettings, InvoiceState, InvoiceStatus, PaymentTermsId, StageSplit } from "@signal/core";
+import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, RoomType, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
 /** Shapes of the API's JSON responses (dates arrive as ISO strings). */
 
@@ -183,6 +185,8 @@ export interface RoomMeta {
   projectId: string;
   name: string;
   code: string;
+  /** What kind of place it is ("room", "stage", "venue"…); missing from older servers, read as "room". */
+  type?: RoomType;
   /** The sketch's name, e.g. "FHR Sketch 01". */
   sketchName: string;
   description: string;
@@ -240,6 +244,8 @@ export interface OptionSummary {
   objectCount: number;
   connectionCount: number;
   grandTotal: Money | null;
+  /** The name of its linked BOM; null until someone creates one. */
+  bomName: string | null;
   updatedAt: string;
   /** The sketch version it was based on (null: started from a sketch never submitted). */
   basedOnRev: number | null;
@@ -284,14 +290,68 @@ export interface RoomTemplate {
   updatedAt: string;
 }
 
+/** A saved proposal as the gallery lists it. */
+export interface ProposalSummary {
+  id: string;
+  projectId: string;
+  name: string;
+  paper: string;
+  orientation: string;
+  blockCount: number;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A proposal to edit: its document, signed links for its images, and the viewer's access. */
+export interface Proposal extends ProposalSummary {
+  doc: import("@signal/core").ProposalDoc;
+  images: Record<string, string>;
+  /** The project's team is on the free plan: pages carry a "Made with RiggStudio" footer. Older servers leave it out. */
+  madeWith?: boolean;
+  /** A signed link to the owning team's logo, for the acceptance page. */
+  logoUrl?: string | null;
+  /** The team's typeface for proposals, when it chose one. */
+  font?: DocFontInfo | null;
+  access?: { role: ProjectRole; canShare: boolean };
+}
+
+/** An independent BOM (a project-level sheet) as the gallery lists it. */
+export interface BomSheetSummary {
+  id: string;
+  projectId: string;
+  name: string;
+  /** The flowmap it was unlinked from, so it can be linked back; null when made from scratch. */
+  sourceOptionId: string | null;
+  lineCount: number;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** An independent BOM to edit, with the project's currency and taxes and the viewer's access. */
+export interface BomSheet extends BomSheetSummary {
+  doc: import("@signal/core").BomSheetDoc;
+  pricing?: import("@signal/core").Pricing;
+  access?: { role: ProjectRole; canShare: boolean };
+}
+
 export type TeamRole = "owner" | "admin" | "member";
+/** Editor seats (paid) change designs; viewer seats (free) open and comment. Owners and admins always have an editor seat. */
+export type TeamSeat = "editor" | "viewer";
 
 export interface Session {
   user: { id: string; email: string; name: string; /** False until they open the link in the sign-up email (or sign in with Google). */ emailVerified?: boolean;
     /** False until they answer (or skip) the questions shown after sign-up. Older servers leave it out. */
-    onboarded?: boolean };
+    onboarded?: boolean;
+    /** Changes with the profile picture; null or absent = initials. Shown from /users/:id/avatar. */
+    avatar?: string | null;
+    /** False for accounts that sign in with Google or Apple only. */
+    hasPassword?: boolean };
   team: { id: string; name: string };
   role: TeamRole;
+  /** This person's seat in the current team. Older servers leave it out (= editor). */
+  seat?: TeamSeat;
   teams: { id: string; name: string; role: TeamRole }[];
   expiresAt: string;
   /** RiggStudio staff (the server's ADMIN_EMAILS): may open the admin dashboard. */
@@ -302,6 +362,8 @@ export interface Invite {
   id: string;
   teamId: string;
   role: TeamRole;
+  /** The seat it gives. Older servers leave it out (= editor). */
+  seat?: TeamSeat;
   email: string;
   expiresAt: string;
   createdAt: string;
@@ -310,15 +372,38 @@ export interface Invite {
 export interface TeamInfo {
   team: { id: string; name: string };
   role: TeamRole;
-  members: { id: string; email: string; name: string; role: TeamRole; joinedAt: string }[];
+  members: {
+    id: string;
+    email: string;
+    name: string;
+    avatar?: string | null;
+    role: TeamRole;
+    seat?: TeamSeat;
+    /** When a viewer asked for an editor seat (null = no open request). */
+    seatRequestedAt?: string | null;
+    joinedAt: string;
+  }[];
   invites: Invite[];
   settings: TeamSettings;
+  /** A signed link to the team's logo, or null. */
+  logoUrl: string | null;
 }
 
 /** Team-wide preferences. Missing fields use the app's defaults. */
 export interface TeamSettings extends TeamPricing {
   /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
   cableIdPattern?: string;
+  /** Printed beside the logo on proposals and invoices. */
+  company?: CompanyDetails;
+  invoicing?: InvoiceSettings;
+  /** Family of an uploaded team font used on proposals and invoices; unset = Merriweather Sans. */
+  documentFont?: string;
+}
+
+/** The team's typeface on proposals and invoices: its files, by id (read from /team/fonts/:id/file) or inlined. */
+export interface DocFontInfo {
+  family: string;
+  faces: { id: string; weight: number; style: "normal" | "italic"; format: "woff2" | "woff" | "ttf" | "otf"; url?: string }[];
 }
 
 export type { Product };
@@ -331,8 +416,12 @@ export interface BillingInfo {
   /** False when the server has no Paddle setup: no limits, nothing to buy. */
   enabled: boolean;
   plan: PlanId;
-  /** What the team gets now (Free once a subscription is paused or canceled). */
+  /** What the team gets now (Free once a subscription is paused or canceled, Pro during the free trial). */
   effective: PlanId;
+  /** End of the team's free trial (no card), or null if it never had one. */
+  trialEndsAt: string | null;
+  /** True while the free trial, not a subscription, gives the team its plan. */
+  trialing: boolean;
   status: string | null;
   interval: BillingInterval | null;
   seats: number;
@@ -342,6 +431,8 @@ export interface BillingInfo {
   usage: { editors: number; projects: number };
   /** null = no limit (also when the server doesn't enforce limits, e.g. Paddle sandbox). */
   limits: { editors: number | null; projects: number | null };
+  /** Editor seats in use and the plan's limit (null = unlimited), shown even where limits aren't enforced. Older servers leave it out. */
+  editorSeats?: { used: number; limit: number | null; viewers: number };
   canManage: boolean;
   checkout: {
     environment: "sandbox" | "production";
@@ -517,4 +608,182 @@ export interface Insights {
   onboarding: { organization: InsightCount[]; teamSize: InsightCount[]; explore: InsightCount[] };
   signups: InsightUser[];
   subscriptions: InsightSubscription[];
+}
+
+/** A proposal's client link as the team sees it (token and url empty for viewers). */
+export interface ProposalClientLink {
+  id: string;
+  token: string;
+  url: string;
+  createdByName: string;
+  createdAt: string;
+  accepted: { name: string; email: string; at: string } | null;
+}
+export interface ProposalClientLinkStatus {
+  link: ProposalClientLink | null;
+  /** The latest acceptance by any of its links, withdrawn ones included. */
+  accepted: { name: string; email: string; at: string } | null;
+}
+/** What a client sees at /p/<token>: the proposal drawn as it prints. */
+export interface ClientProposal {
+  name: string;
+  project: { name: string; client: string };
+  company: string;
+  html: string;
+  pageCount: number;
+  widthMm: number;
+  heightMm: number;
+  accepted: { name: string; at: string } | null;
+}
+
+/** A font the team uploaded (Settings > Account > Team fonts). */
+export interface TeamFont {
+  id: string;
+  family: string;
+  weight: number;
+  style: "normal" | "italic";
+  format: "woff2" | "woff" | "ttf" | "otf";
+  fileName: string;
+  licenceNote: string;
+  licenceConfirmedAt: string;
+  licenceConfirmedBy: { id: string; name: string; email: string } | null;
+}
+
+/** One signed-in browser or app (Settings > Security). */
+export interface SessionSummary {
+  id: string;
+  userAgent: string;
+  ip: string;
+  location: string;
+  lastSeenAt: string;
+  createdAt: string;
+  current: boolean;
+}
+
+/** One inbox entry. */
+export interface InboxItem {
+  id: string;
+  reason: NotificationReason;
+  actorId: string | null;
+  actorName: string;
+  actorEmail: string;
+  actorAvatar: string | null;
+  projectId: string | null;
+  optionId: string | null;
+  commentId: string | null;
+  title: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+/** Someone who can open a project (to @mention). */
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string | null;
+}
+
+// ------------------------------------------------------------------ invoices
+
+export interface InvoiceSummary {
+  id: string;
+  teamId: string;
+  projectId: string;
+  projectName: string;
+  proposalId: string | null;
+  acceptanceId: string | null;
+  stageId: string | null;
+  kind: InvoiceKindId;
+  state: InvoiceState;
+  status: InvoiceStatus;
+  number: string | null;
+  issueDate: string | null;
+  dueDate: string | null;
+  terms: PaymentTermsId;
+  currency: string;
+  subtotal: number;
+  total: number;
+  paid: number;
+  billTo: BillTo;
+  reference: string;
+  createdByName: string;
+  sentAt: string | null;
+  voidedAt: string | null;
+  exportedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InvoicePayment {
+  id: string;
+  amount: number;
+  date: string;
+  method: string;
+  reference: string;
+  note: string;
+  recordedByName: string;
+  createdAt: string;
+}
+
+/** What the invoice page and PDF draw around the invoice itself. */
+export interface InvoicePrint {
+  company: { name: string; logo?: string; details: CompanyDetails };
+  project: { name: string; site: string };
+  terms: string;
+  paymentInstructions: string;
+  footer: string;
+  madeWith: boolean;
+  font?: DocFontInfo | null;
+}
+
+export interface Invoice extends InvoiceSummary {
+  lines: InvoiceLine[];
+  taxes: { name: string; percent: number; amount: number }[];
+  notes: string;
+  /** The client link's secret (editors only), null until sent. */
+  token: string | null;
+  url: string;
+  /** Whether this person can change it (edit access to its project). */
+  canEdit: boolean;
+  payments: InvoicePayment[];
+  print?: InvoicePrint;
+  emailed?: boolean;
+  overpaid?: boolean;
+}
+
+export interface InvoiceList {
+  invoices: InvoiceSummary[];
+  pricing: Pricing;
+  plan: PlanId;
+  /** Whether plan limits are enforced on this server. */
+  enforced: boolean;
+}
+
+/** An invoice by its client link (no account). */
+export interface ClientInvoice extends Omit<Invoice, "token" | "url" | "canEdit" | "createdByName" | "payments" | "print"> {
+  payments: { amount: number; date: string }[];
+  print: InvoicePrint;
+}
+
+export interface ProposalBilling {
+  proposalId: string;
+  accepted: { id: string; at: string; name: string; currency: string; subtotal: number; taxes: { name: string; percent: number; amount: number }[]; total: number } | null;
+  changeOrders: { id: string; index: number; at: string; delta: { subtotal: number; taxes: { name: string; percent: number; amount: number }[]; total: number } | null; invoiceId: string | null }[];
+  schedule: BillingSchedule;
+  splits: StageSplit[];
+  problem: { kind: "over" | "under"; by: number } | null;
+  /** Stage id → its invoice id. */
+  raised: Record<string, string>;
+  invoices: InvoiceSummary[];
+}
+
+export interface TeamInvoicing {
+  invoicing: InvoiceSettings;
+  company: CompanyDetails;
+  nextNumber: number;
+  nextPreview: string;
+  plan: PlanId;
+  enforced: boolean;
 }

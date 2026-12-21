@@ -1,4 +1,5 @@
 export * from "./report";
+export * from "./docFont";
 export * from "./svg";
 export * from "./flow";
 export * from "./proposal";
@@ -8,3 +9,8 @@ export * from "./dxf";
 export * from "./export";
 export * from "./vsdx";
 export * from "./formats";
+export * from "./richText";
+export * from "./proposalDoc";
+export * from "./invoice";
+export * from "./invoiceExport";
+export * from "./sheetRead";

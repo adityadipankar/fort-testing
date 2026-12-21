@@ -33,6 +33,8 @@ export interface NewComment {
   author: string;
   authorId?: string;
   text: string;
+  /** Teammates @mentioned (user ids). */
+  mentions?: string[];
   createdAt: string;
 }
 
@@ -49,10 +51,15 @@ export function replyToThread(comments: Comment[], threadId: string, c: NewComme
   return [...comments, { ...c, target: root.target, parentId: root.id, resolved: false }];
 }
 
-export function editComment(comments: Comment[], id: string, text: string, at: string): Comment[] {
+export function editComment(comments: Comment[], id: string, text: string, at: string, mentions?: string[]): Comment[] {
   const t = text.trim();
   if (!t) return comments;
-  return comments.map((c) => (c.id === id && c.text !== t ? { ...c, text: t, editedAt: at } : c));
+  return comments.map((c) => {
+    if (c.id !== id || c.text === t) return c;
+    const { mentions: _m, ...rest } = c;
+    const m = mentions ?? c.mentions;
+    return { ...rest, text: t, editedAt: at, ...(m?.length ? { mentions: m } : {}) };
+  });
 }
 
 /** Delete a comment; deleting a thread's first comment deletes its replies too. */

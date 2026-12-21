@@ -88,6 +88,7 @@ const semanticRefs = {
   "bg-stage-flowmap": ["info.600", "info.600"],
   "bg-stage-billing": ["primary.800", "primary.800"],
   "bg-stage-project": ["warning.600", "warning.600"],
+  "bg-stage-proposal": ["info.900", "info.900"], // proposal file tile: the navy ink of the printed proposal
   // Text
   "text-primary": ["neutral.900", "neutral.50"],
   "text-secondary": ["neutral.600", "neutral.300"],
@@ -164,10 +165,11 @@ const semanticRefs = {
   "map-rack-free": ["info.600", "info.400"],
   "map-port-made": ["success.600", "success.400"],
   "map-port-open": ["neutral.300", "neutral.650"],
-  // Object card (Figma "Object Card", 7858:16022), pinned like the rack.
-  "map-card-bg": ["neutral.50", "neutral.900"],
+  // Object card (Figma "Object Card", 7858:16022), pinned like the rack. Same face as a
+  // device in a rack (Aditya, 2026-12-21), so a device looks alike wherever it sits.
+  "map-card-bg": ["neutral.0", "neutral.800"],
   "map-card-band": ["neutral.75", "neutral.875"],
-  "map-card-divider": ["neutral.100", "neutral.800"],
+  "map-card-divider": ["neutral.100", "neutral.750"],
   "map-card-border": ["neutral.400", "neutral.600"],
   "map-port-soft": ["neutral.200", "neutral.700"],
   // Live editing: each teammate on a map gets one of these for their cursor,
@@ -265,8 +267,16 @@ export const size = {
   "popover-w": 360,
   "popover-max-h": 560,
   "modal-w": 720,
+  /** A starter template card (picture, name, counts) in the dashboard's template strip. */
+  "template-card-w": 180,
   /** The Share dialog: a list of people, narrower than other modals. */
   "share-modal-w": 540,
+  /** The Settings dialog (Account, Notifications, Security tabs): fixed height so tabs don't jump. */
+  "settings-modal-h": 640,
+  /** Profile picture in Settings > Account. */
+  "avatar-lg": 64,
+  /** The notifications inbox under the bell. */
+  "inbox-w": 400,
   // Signal flow map (unscaled px)
   "map-card-w": 280,
   /** One screen px on the flowmap: the editor sets it to 1/zoom so strokes keep their width at any zoom. */
@@ -326,6 +336,8 @@ export const size = {
   "m-button": 46,
   "m-input": 50,
   "m-cta": 52,
+  /** The logo tile on Log in and Sign up. */
+  "m-logo": 60,
   "m-palette-btn": 70,
   "m-tile": 72,
   /** The Rigg mark on the Mac app's loading screen, as big as Rigg Survey's splash (code only). */

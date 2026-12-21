@@ -1,5 +1,5 @@
 import type { TeamSettings } from "@signal/client";
-import { CURRENCIES, DEFAULT_CURRENCY, rateText, type TaxRate } from "@signal/core";
+import { CURRENCIES, DEFAULT_CURRENCY, rateText, type LabourRate, type TaxRate } from "@signal/core";
 import { useState } from "react";
 import { api } from "../api";
 import { CurrencySelect } from "../ui/CurrencySelect";
@@ -7,8 +7,14 @@ import { Icon } from "../ui/Icon";
 
 type RateRow = { code: string; rate: string };
 type TaxRow = { id: string; name: string; percent: string; default: boolean };
+type LabourRow = { id: string; name: string; rate: string; cost: string; default: boolean };
 
 const newTaxId = () => `tax_${Math.random().toString(36).slice(2, 10)}`;
+const newLabourId = () => `lab_${Math.random().toString(36).slice(2, 10)}`;
+/** Minor units as typed text ("95", "95.5"), blank for none. */
+const major = (n: number | undefined) => (n === undefined ? "" : String(n / 100));
+const minor = (t: string) => Math.round(Number(t) * 100);
+const okNumber = (t: string, max: number) => t.trim() === "" || (Number(t) >= 0 && Number(t) <= max);
 
 /**
  * The team's pricing: the currency BOMs are shown in unless a project picks
@@ -20,17 +26,24 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
     currency: settings?.currency ?? DEFAULT_CURRENCY,
     rates: Object.entries(settings?.exchangeRates ?? {}).map(([code, rate]) => ({ code, rate: rateText(rate) })),
     taxes: (settings?.taxRates ?? []).map((t) => ({ id: t.id, name: t.name, percent: String(t.percent), default: !!t.default })),
+    markup: settings?.markupPercent === undefined ? "" : String(settings.markupPercent),
+    minMargin: settings?.minMarginPercent === undefined ? "" : String(settings.minMarginPercent),
+    labour: (settings?.labourRates ?? []).map((r) => ({ id: r.id, name: r.name, rate: major(r.rate), cost: major(r.cost), default: !!r.default })),
   };
   const [draft, setDraft] = useState<typeof saved | null>(null);
   const v = draft ?? saved;
   const edit = (patch: Partial<typeof saved>) => setDraft({ ...v, ...patch });
   const setRate = (i: number, patch: Partial<RateRow>) => edit({ rates: v.rates.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const setTax = (i: number, patch: Partial<TaxRow>) => edit({ taxes: v.taxes.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
+  // One default labour rate: ticking one unticks the others.
+  const setLabour = (i: number, patch: Partial<LabourRow>) =>
+    edit({ labour: v.labour.map((r, j) => (j === i ? { ...r, ...patch } : patch.default ? { ...r, default: false } : r)) });
 
   const rateOk = (r: RateRow) => r.code !== v.currency && Number(r.rate) > 0;
   const taxOk = (t: TaxRow) => t.name.trim() && t.percent.trim() !== "" && Number(t.percent) >= 0 && Number(t.percent) <= 100;
   const dupes = new Set(v.rates.map((r) => r.code)).size !== v.rates.length;
-  const valid = !dupes && v.rates.every(rateOk) && v.taxes.every(taxOk);
+  const labourOk = (r: LabourRow) => r.name.trim() && r.rate.trim() !== "" && okNumber(r.rate, 1e7) && okNumber(r.cost, 1e7);
+  const valid = !dupes && v.rates.every(rateOk) && v.taxes.every(taxOk) && v.labour.every(labourOk) && okNumber(v.markup, 1000) && okNumber(v.minMargin, 99);
   const unused = CURRENCIES.find((c) => c.code !== v.currency && !v.rates.some((r) => r.code === c.code))?.code;
 
   const save = () =>
@@ -41,6 +54,20 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
         taxRates: v.taxes.length
           ? v.taxes.map((t): TaxRate => ({ id: t.id, name: t.name.trim(), percent: Number(t.percent), ...(t.default ? { default: true } : {}) }))
           : null,
+        markupPercent: v.markup.trim() === "" ? null : Number(v.markup),
+        minMarginPercent: v.minMargin.trim() === "" ? null : Number(v.minMargin),
+        labourRates: v.labour.length
+          ? v.labour.map(
+              (r, i): LabourRate => ({
+                id: r.id,
+                name: r.name.trim(),
+                rate: minor(r.rate),
+                ...(r.cost.trim() !== "" ? { cost: minor(r.cost) } : {}),
+                // The first rate is the default until another is picked.
+                ...(r.default || (i === 0 && !v.labour.some((x) => x.default)) ? { default: true } : {}),
+              }),
+            )
+          : null,
       });
       setDraft(null);
     });
@@ -50,7 +77,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
       <h3>Pricing</h3>
       <p className="muted text-caption">
         Bills of materials, exports and proposals show prices in the team's currency unless a project picks another. Prices entered in other currencies
-        convert at your rates below.
+        convert at your rates below. Costs, markup and margins are for the team only.
       </p>
 
       <div className="pricing-grid">
@@ -128,12 +155,99 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
             </button>
           )}
         </div>
+
+        <span className="pricing-label">Markup</span>
+        <div className="row">
+          <input
+            className="input mono pricing-num"
+            type="number"
+            min="0"
+            max="1000"
+            step="any"
+            disabled={!canEdit}
+            value={v.markup}
+            placeholder="None"
+            aria-label="Markup percent"
+            onChange={(e) => edit({ markup: e.target.value })}
+          />
+          <span className="muted">%</span>
+          <span className="muted text-caption">Added to a cost to suggest the sell price, when a product has no price yet.</span>
+        </div>
+
+        <span className="pricing-label">Minimum margin</span>
+        <div className="row">
+          <input
+            className="input mono pricing-num"
+            type="number"
+            min="0"
+            max="99"
+            step="any"
+            disabled={!canEdit}
+            value={v.minMargin}
+            placeholder="None"
+            aria-label="Minimum margin percent"
+            onChange={(e) => edit({ minMargin: e.target.value })}
+          />
+          <span className="muted">%</span>
+          <span className="muted text-caption">BOM lines below it are marked for the team. Clients never see costs or margins.</span>
+        </div>
+
+        <span className="pricing-label">Labour rates</span>
+        <div className="pricing-rows">
+          {v.labour.length === 0 && (
+            <span className="muted text-caption">No labour rates yet. Add one, e.g. Installation, and install hours on products become labour lines on the BOM.</span>
+          )}
+          {v.labour.map((r, i) => (
+            <div key={r.id} className="row">
+              <input className="input pricing-name" disabled={!canEdit} value={r.name} maxLength={40} placeholder="Name, e.g. Installation" aria-label="Labour rate name" onChange={(e) => setLabour(i, { name: e.target.value })} />
+              <input
+                className="input mono pricing-num"
+                type="number"
+                min="0"
+                step="any"
+                disabled={!canEdit}
+                value={r.rate}
+                placeholder="Rate"
+                aria-label={`${r.name || "Labour"} rate per hour`}
+                onChange={(e) => setLabour(i, { rate: e.target.value })}
+              />
+              <span className="mono muted nowrap">{v.currency}/h</span>
+              <input
+                className="input mono pricing-num"
+                type="number"
+                min="0"
+                step="any"
+                disabled={!canEdit}
+                value={r.cost}
+                placeholder="Cost"
+                aria-label={`${r.name || "Labour"} cost per hour`}
+                title="What an hour costs the team, for the margin"
+                onChange={(e) => setLabour(i, { cost: e.target.value })}
+              />
+              <span className="mono muted nowrap">cost/h</span>
+              <label className="check-label" title="Used for products that don't pick a rate">
+                <input type="radio" name="labour-default" disabled={!canEdit} checked={r.default || (i === 0 && !v.labour.some((x) => x.default))} onChange={() => setLabour(i, { default: true })} />
+                Default
+              </label>
+              {canEdit && (
+                <button type="button" className="icon-btn" title="Remove this rate" aria-label="Remove this labour rate" onClick={() => edit({ labour: v.labour.filter((_, j) => j !== i) })}>
+                  <Icon name="trash" size="sm" />
+                </button>
+              )}
+            </div>
+          ))}
+          {canEdit && v.labour.length < 20 && (
+            <button type="button" className="btn ghost pricing-add" onClick={() => edit({ labour: [...v.labour, { id: newLabourId(), name: v.labour.length ? "" : "Installation", rate: "", cost: "", default: v.labour.length === 0 }] })}>
+              <Icon name="plus" size="sm" /> Add a labour rate
+            </button>
+          )}
+        </div>
       </div>
 
       {canEdit && draft && (
         <div className="row mt-sm">
           <span className={`text-caption grow ${valid ? "muted" : "pattern-error"}`}>
-            {valid ? "Every project that follows the team updates when you save." : dupes ? "Each currency needs one rate." : "Fill in each rate and tax, or remove it."}
+            {valid ? "Every project that follows the team updates when you save." : dupes ? "Each currency needs one rate." : "Fill in each rate, tax and labour rate, or remove it."}
           </span>
           <button type="button" className="btn" onClick={() => setDraft(null)}>
             Cancel

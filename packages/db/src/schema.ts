@@ -1,5 +1,7 @@
+import type { NotificationPrefs, NotificationReason, RoomType } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -20,7 +22,16 @@ import type {
   RoomDesign,
   TeamPricing,
   RoomTemplateContent,
+  ProposalDoc,
+  BomSheetDoc,
   SurveyStatus,
+  BillingSchedule,
+  BillTo,
+  CompanyDetails,
+  InvoiceLine,
+  InvoiceSettings,
+  InvoiceState,
+  PaymentMethod,
 } from "@signal/core";
 
 const timestamps = {
@@ -50,6 +61,8 @@ export const products = pgTable(
 // ------------------------------------------------------------- accounts
 
 export type TeamRole = "owner" | "admin" | "member";
+/** A team member's seat: editors (paid) change designs; viewers (free) open and comment. */
+export type TeamSeat = "editor" | "viewer";
 
 export const users = pgTable(
   "users",
@@ -58,19 +71,25 @@ export const users = pgTable(
     /** Stored lower-case; unique. */
     email: text("email").notNull(),
     name: text("name").notNull().default(""),
-    /** scrypt hash: `scrypt$N$r$p$salt$hash` (base64); "" when the account has no password (Google only). */
+    /** scrypt hash: `scrypt$N$r$p$salt$hash` (base64); "" when the account has no password (Google or Apple only). */
     passwordHash: text("password_hash").notNull(),
     /** Google account id (OpenID `sub`) once the user has signed in with Google. */
     googleId: text("google_id"),
+    /** Apple account id (the identity token's `sub`) once the user has signed in with Apple. */
+    appleId: text("apple_id"),
     /** When the user proved they own the email (link in an email, or Google). Null until then. */
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     /** Answers to the questions asked once after sign-up (team size, organisation, what to explore first). */
     onboarding: jsonb("onboarding").$type<OnboardingAnswers>(),
     /** When they finished or skipped those questions. Null = ask on next visit to RiggStudio. */
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+    /** Profile picture in the media store (avatars/<userId>/…). Null = initials. */
+    avatarKey: text("avatar_key"),
+    /** Settings > Notifications. Missing keys take the defaults in @signal/core (notifications.ts). */
+    notificationPrefs: jsonb("notification_prefs").$type<Partial<NotificationPrefs>>().notNull().default({}),
     ...timestamps,
   },
-  (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_google_id_idx").on(t.googleId)],
+  (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_google_id_idx").on(t.googleId), uniqueIndex("users_apple_id_idx").on(t.appleId)],
 );
 
 /** A company or group whose members share projects. */
@@ -79,6 +98,10 @@ export const teams = pgTable("teams", {
   name: text("name").notNull(),
   /** Team-wide preferences, e.g. the cable ID pattern. See TeamSettings. */
   settings: jsonb("settings").$type<TeamSettings>().notNull().default({}),
+  /** The team's logo in media storage (teams/<id>/logo-…); shown on its proposals. Null for none. */
+  logoKey: text("logo_key"),
+  /** The number the team's next sent invoice gets; taken and bumped in one statement so there are no gaps or repeats. */
+  invoiceNextNumber: integer("invoice_next_number").notNull().default(1),
   // Billing (Paddle). A team with no subscription is on the Free plan.
   /** What the team pays for: "free" | "pro" | "team". See effectivePlan in core for what it gets. */
   plan: text("plan").notNull().default("free"),
@@ -92,6 +115,10 @@ export const teams = pgTable("teams", {
   /** End of the period paid for; when a cancellation is scheduled, the day it takes effect. */
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
   cancelAt: timestamp("cancel_at", { withTimezone: true }),
+  /** End of the team's free Pro trial (no card; see TRIAL_DAYS in core). Null = no trial. */
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  /** When the "trial ends soon" email went out (null = not yet). */
+  trialReminderSentAt: timestamp("trial_reminder_sent_at", { withTimezone: true }),
   /** occurred_at of the last Paddle event applied, so late, out-of-order events are ignored. */
   billingUpdatedAt: timestamp("billing_updated_at", { withTimezone: true }),
   ...timestamps,
@@ -109,6 +136,12 @@ export const billingEvents = pgTable("billing_events", {
 export interface TeamSettings extends TeamPricing {
   /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
   cableIdPattern?: string;
+  /** Legal name, address, contacts and tax number: printed beside the logo on proposals and invoices. */
+  company?: CompanyDetails;
+  /** Invoice numbering, terms, payment instructions, accounting export codes. */
+  invoicing?: InvoiceSettings;
+  /** Family name of an uploaded team font used on proposals and invoices; unset = Merriweather Sans. */
+  documentFont?: string;
 }
 
 export const teamMembers = pgTable(
@@ -121,6 +154,10 @@ export const teamMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: text("role").$type<TeamRole>().notNull().default("member"),
+    /** Editor (billed) or viewer (free). Owners and admins always have an editor seat. */
+    seat: text("seat").$type<TeamSeat>().notNull().default("editor"),
+    /** A viewer asked an admin for an editor seat (null = no open request). */
+    seatRequestedAt: timestamp("seat_requested_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
@@ -184,6 +221,11 @@ export const sessions = pgTable(
       .references(() => teams.id, { onDelete: "cascade" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     userAgent: text("user_agent").notNull().default(""),
+    /** Where it was last used from (Settings > Security). */
+    ip: text("ip").notNull().default(""),
+    /** "City, Country" from the edge's geo headers, when it sends them. */
+    location: text("location").notNull().default(""),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
     ...timestamps,
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
@@ -199,6 +241,8 @@ export const invites = pgTable(
       .references(() => teams.id, { onDelete: "cascade" }),
     codeHash: text("code_hash").notNull(),
     role: text("role").$type<TeamRole>().notNull().default("member"),
+    /** The seat the person gets on joining. */
+    seat: text("seat").$type<TeamSeat>().notNull().default("editor"),
     /** Optional: who it is for (shown in the team page; any email may accept). */
     email: text("email").notNull().default(""),
     createdBy: text("created_by").references(() => users.id, {
@@ -305,6 +349,8 @@ export const rooms = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(), // "Conference Room 4.02"
     code: text("code").notNull().default(""), // "CR-402"
+    /** What kind of place it is: "room", "stage", "venue", "outdoor"… (ROOM_TYPES in core). */
+    type: text("type").$type<RoomType>().notNull().default("room"),
     /** The room's sketch, named from the project's initials and a serial: "FHR Sketch 01". Editable. */
     sketchName: text("sketch_name").notNull().default(""),
     description: text("description").notNull().default(""),
@@ -508,6 +554,80 @@ export const roomTemplates = pgTable(
   (t) => [index("room_templates_team_idx").on(t.teamId)],
 );
 
+// ------------------------------------------------------------- proposals
+
+/**
+ * Proposals: a project-level document drawn as a PDF, collecting sketches,
+ * flowmaps and BOMs from any of the project's rooms with the team's own text
+ * pages, a cover and contents (core ProposalDoc). What they show stays live.
+ */
+export const proposals = pgTable(
+  "proposals",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    doc: jsonb("doc").$type<ProposalDoc>().notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("proposals_project_idx").on(t.projectId)],
+);
+
+/**
+ * A link a team sends its client to read a proposal and accept it, without an
+ * account. The token is the secret in the link. A proposal has at most one
+ * link that isn't revoked; the proposal stays live, so the client always sees
+ * the latest. Accepting records who, when and from where.
+ */
+export const proposalLinks = pgTable(
+  "proposal_links",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull(),
+    proposalId: text("proposal_id")
+      .notNull()
+      .references(() => proposals.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull().default(""),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    acceptedName: text("accepted_name").notNull().default(""),
+    acceptedEmail: text("accepted_email").notNull().default(""),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedIp: text("accepted_ip").notNull().default(""),
+    acceptedUserAgent: text("accepted_user_agent").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("proposal_links_token_idx").on(t.token), index("proposal_links_proposal_idx").on(t.proposalId)],
+);
+
+// ------------------------------------------------------------- BOM sheets
+
+/**
+ * Independent bills of materials: project-level sheets typed, pasted or
+ * looked up like a spreadsheet (core BomSheetDoc). A flowmap's own BOM is
+ * not stored here: it's counted from the map. `sourceOptionId` is the
+ * flowmap a sheet was unlinked from, so it can be linked back; null for one
+ * made from scratch (or when that flowmap is gone).
+ */
+export const bomSheets = pgTable(
+  "bom_sheets",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    doc: jsonb("doc").$type<BomSheetDoc>().notNull(),
+    sourceOptionId: text("source_option_id").references(() => roomOptions.id, { onDelete: "set null" }),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("bom_sheets_project_idx").on(t.projectId)],
+);
+
 // ------------------------------------------------------------- audit log
 
 /**
@@ -621,4 +741,155 @@ export const webhookDeliveries = pgTable(
     index("webhook_deliveries_due_idx").on(t.state, t.nextAttemptAt),
     index("webhook_deliveries_hook_idx").on(t.webhookId, t.createdAt),
   ],
+);
+
+/**
+ * Fonts a team uploaded (Settings > Fonts), e.g. their brand typeface for
+ * proposals. Someone must confirm the team holds a licence for each one; who
+ * and when is kept with the file.
+ */
+export const teamFonts = pgTable(
+  "team_fonts",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** The family name people pick it by, e.g. "Söhne". */
+    family: text("family").notNull(),
+    /** 100–900. */
+    weight: integer("weight").notNull().default(400),
+    style: text("style").$type<"normal" | "italic">().notNull().default("normal"),
+    /** In the media store: fonts/<teamId>/<id>.<ext>. */
+    fileKey: text("file_key").notNull(),
+    format: text("format").$type<"woff2" | "woff" | "ttf" | "otf">().notNull(),
+    fileName: text("file_name").notNull().default(""),
+    /** Free text: where the licence came from (foundry, order number). */
+    licenceNote: text("licence_note").notNull().default(""),
+    licenceConfirmedBy: text("licence_confirmed_by").references(() => users.id, { onDelete: "set null" }),
+    licenceConfirmedAt: timestamp("licence_confirmed_at", { withTimezone: true }).notNull().defaultNow(),
+    ...timestamps,
+  },
+  (t) => [index("team_fonts_team_idx").on(t.teamId)],
+);
+
+/**
+ * Things that happened for one person: comments on files they can open,
+ * @mentions and replies. The web app polls these to show desktop
+ * notifications; emails go out when they are made. Prefs decide which exist.
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Why they got it: a @mention, a reply in their thread, or any comment on a file they can open. */
+    reason: text("reason").$type<NotificationReason>().notNull(),
+    actorId: text("actor_id"),
+    actorName: text("actor_name").notNull().default(""),
+    projectId: text("project_id"),
+    /** The flowmap commented on. */
+    optionId: text("option_id"),
+    commentId: text("comment_id"),
+    /** What to show: e.g. "Lobby flowmap", and the comment's first words. */
+    title: text("title").notNull().default(""),
+    body: text("body").notNull().default(""),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
+);
+
+// --------------------------------------------------------------- invoices
+
+/**
+ * How an accepted proposal is billed: the stages (deposit, progress, final…)
+ * its accepted total is split into. One per proposal; made when the team
+ * first sets up billing.
+ */
+export const billingSchedules = pgTable("billing_schedules", {
+  proposalId: text("proposal_id")
+    .primaryKey()
+    .references(() => proposals.id, { onDelete: "cascade" }),
+  schedule: jsonb("schedule").$type<BillingSchedule>().notNull(),
+  ...timestamps,
+});
+
+/** What an invoice bills: a stage of an accepted proposal, an accepted change order, or anything (manual). */
+export type InvoiceKind = import("@signal/core").InvoiceKindId;
+
+/**
+ * An invoice. Amounts are frozen when it's raised (minor units, in
+ * `currency`). It gets its number, and its client link works, when sent;
+ * after that it's locked and can only be voided. Part-paid, paid and overdue
+ * follow from its payments and due date (core invoiceStatus).
+ */
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    proposalId: text("proposal_id").references(() => proposals.id, { onDelete: "set null" }),
+    /** The acceptance (or change order re-acceptance) it bills; no foreign key so it outlives a deleted record. */
+    acceptanceId: text("acceptance_id"),
+    /** The billing stage it bills (schedule stage id), for stage invoices. */
+    stageId: text("stage_id"),
+    kind: text("kind").$type<InvoiceKind>().notNull().default("manual"),
+    state: text("state").$type<InvoiceState>().notNull().default("draft"),
+    number: text("number"),
+    issueDate: text("issue_date"),
+    dueDate: text("due_date"),
+    terms: text("terms").notNull().default("net30"),
+    currency: text("currency").notNull(),
+    lines: jsonb("lines").$type<InvoiceLine[]>().notNull().default([]),
+    taxes: jsonb("taxes").$type<{ name: string; percent: number; amount?: number }[]>().notNull().default([]),
+    subtotal: bigint("subtotal", { mode: "number" }).notNull().default(0),
+    total: bigint("total", { mode: "number" }).notNull().default(0),
+    billTo: jsonb("bill_to").$type<BillTo>().notNull(),
+    /** Printed under "For", e.g. "Proposal Frankfurt HQ · Deposit (50%)". */
+    reference: text("reference").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    /** The client link's secret; set when sent. */
+    token: text("token"),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    /** Last export to QuickBooks or Xero (file), so it isn't brought in twice. */
+    exportedAt: timestamp("exported_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index("invoices_team_idx").on(t.teamId),
+    index("invoices_project_idx").on(t.projectId),
+    index("invoices_proposal_idx").on(t.proposalId),
+    uniqueIndex("invoices_team_number_idx").on(t.teamId, t.number),
+    uniqueIndex("invoices_token_idx").on(t.token),
+  ],
+);
+
+/** A payment the team recorded against an invoice by hand (Rigg takes no payments). */
+export const invoicePayments = pgTable(
+  "invoice_payments",
+  {
+    id: text("id").primaryKey(),
+    invoiceId: text("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    date: text("date").notNull(),
+    method: text("method").$type<PaymentMethod>().notNull().default("bank"),
+    reference: text("reference").notNull().default(""),
+    note: text("note").notNull().default(""),
+    recordedBy: text("recorded_by").references(() => users.id, { onDelete: "set null" }),
+    recordedByName: text("recorded_by_name").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("invoice_payments_invoice_idx").on(t.invoiceId)],
 );

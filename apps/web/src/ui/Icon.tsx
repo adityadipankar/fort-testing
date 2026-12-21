@@ -1,5 +1,22 @@
 import { forwardRef, type ComponentProps, type ReactElement } from "react";
 import {
+  Books,
+  UploadSimple,
+  TextB,
+  TextItalic,
+  TextUnderline,
+  TextStrikethrough,
+  ListNumbers,
+  Quotes,
+  Minus,
+  TextAlignLeft,
+  TextAlignCenter,
+  TextAlignRight,
+  TextAlignJustify,
+  DotsSixVertical,
+  FileText,
+  Receipt,
+  BookOpen,
   Question,
   Keyboard,
   ChatTeardropText,
@@ -88,6 +105,12 @@ import {
   IconBase,
   type IconWeight,
   MagicWand,
+  Bell,
+  GearSix,
+  Monitor,
+  DeviceMobile,
+  At,
+  UserPlus,
 } from "@phosphor-icons/react";
 import { size } from "@signal/tokens";
 
@@ -220,6 +243,36 @@ const ICONS = {
   ungroup: SelectionSlash,
   /** Tidy cables: let every cable route itself again. */
   tidy: MagicWand,
+  // Rich text (proposal text pages).
+  bold: TextB,
+  italic: TextItalic,
+  underline: TextUnderline,
+  strike: TextStrikethrough,
+  listNumbers: ListNumbers,
+  quote: Quotes,
+  divider: Minus,
+  textLeft: TextAlignLeft,
+  textCenter: TextAlignCenter,
+  textRight: TextAlignRight,
+  textJustify: TextAlignJustify,
+  /** A drag handle. */
+  grip: DotsSixVertical,
+  /** A proposal: a document of pages. */
+  proposal: FileText,
+  invoice: Receipt,
+  /** Booklet printing. */
+  booklet: BookOpen,
+  /** Notifications inbox. */
+  bell: Bell,
+  settings: GearSix,
+  monitor: Monitor,
+  phone: DeviceMobile,
+  /** An @mention. */
+  at: At,
+  userPlus: UserPlus,
+  /** The team library: devices, racks and cables the team keeps for reuse. */
+  library: Books,
+  upload: UploadSimple,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;
