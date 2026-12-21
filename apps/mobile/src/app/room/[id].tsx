@@ -362,15 +362,7 @@ export default function RoomScreen() {
 
       {empty && (
         <View style={st.empty} pointerEvents="none">
-          <View style={st.emptyIcon}>
-            <Icon name="pencil" size={26} color={colors.markFaint} />
-          </View>
-          <Text style={st.emptyTitle}>Start your sketch</Text>
-          <Text style={st.emptyText}>
-            {canScan
-              ? "Scan the room from Draw to get the floor, ceiling and walls, or draw areas and drop objects straight onto the room."
-              : "Draw an area for a wall, floor or ceiling, or drop objects and markers straight onto the room."}
-          </Text>
+          <Text style={st.emptyText}>{canScan ? "Scan the room or draw an area to start" : "Draw an area or drop an object to start"}</Text>
         </View>
       )}
 
@@ -569,9 +561,7 @@ const st = themed(() => StyleSheet.create({
   undoBtn: { width: size["control-xl"], height: size["m-undo-btn"], alignItems: "center", justifyContent: "center" },
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   empty: { position: "absolute", top: "38%", left: space[9], right: space[9], alignItems: "center" },
-  emptyIcon: { width: space[11], height: space[11], borderRadius: radius.lg, borderWidth: 1, borderStyle: "dashed", borderColor: colors.markFaint, alignItems: "center", justifyContent: "center", marginBottom: space[5] },
-  emptyTitle: { fontSize: type.headline, fontWeight: weight.semibold, color: colors.textFaint },
-  emptyText: { fontSize: type.label, color: colors.textFaint, textAlign: "center", marginTop: space[3], lineHeight: line.label },
+  emptyText: { fontSize: type.label, color: colors.textFaint, textAlign: "center", lineHeight: line.label },
   palette: { position: "absolute", right: space[5], flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
   scale: { position: "absolute", left: space[6], height: size["m-cta"] + space[3] * 2, justifyContent: "center", gap: space[2] },
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
