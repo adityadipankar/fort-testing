@@ -8,6 +8,7 @@ import { Splash } from "../components/Splash";
 import { Tour } from "../components/Tour";
 import { UpdateBanner } from "../components/UpdateBanner";
 import { setErrorUser, startErrorTracking, withErrorTracking } from "../lib/sentry";
+import { Toast } from "../components/Toast";
 import { StoreProvider, useStore } from "../lib/StoreContext";
 import { ThemeProvider, useTheme } from "../lib/ThemeContext";
 import { startTour, useTourOpen } from "../lib/tour";
@@ -27,6 +28,7 @@ function RootLayout() {
           <TourGate />
           <SplashGate />
           <UpdateBanner />
+          <Toast />
         </StoreProvider>
       </ThemeProvider>
     </SafeAreaProvider>
