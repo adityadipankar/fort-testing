@@ -27,7 +27,8 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-t
  * frame placed in grid steps land on lines of dots.
  */
 :root {
-  --wrap-w: round(down, 100vw - var(--grid-4), var(--grid-2));
+  /* Fixed width like Stripe's (Aditya, 2026-12-21): at most 32 grid steps, centred; narrower windows round down to whole double steps. */
+  --wrap-w: min(var(--size-site-w), round(down, 100vw - var(--grid-4), var(--grid-2)));
   --bleed: calc((100vw - var(--wrap-w)) / 2);
 }
 body {
@@ -71,15 +72,16 @@ p { margin: 0; }
   -webkit-backdrop-filter: var(--backdrop-glass);
   border-bottom: 1px solid var(--line-very-subtle);
 }
-.site-head-row { display: flex; align-items: center; gap: var(--grid-1); height: calc(var(--grid-2) - 1px); } /* the border makes it a whole two grid steps */
+.site-head-row { display: flex; align-items: center; gap: clamp(var(--grid-half), calc(100vw - var(--size-site-w) - var(--grid-4)), var(--grid-1)); height: calc(var(--grid-2) - 1px); } /* the border makes it a whole two grid steps */
 .site-brand { display: inline-flex; align-items: center; gap: var(--space-3); text-decoration: none; font-weight: var(--weight-semibold); font-size: var(--text-body-size); letter-spacing: var(--tracking-tight); }
 /* Header wordmark: its capitals one small-icon size tall (the wordmark's caps are 14.12 of its 18.78 height). */
 .site-word { height: calc(var(--size-icon-sm) * 18.78 / 14.12); width: auto; aspect-ratio: 97.23 / 18.78; fill: var(--text-primary); }
 .brand-mark-tile { fill: var(--logo-tile); }
 .brand-mark-lines { fill: var(--logo-lines); }
-.site-nav { display: flex; gap: var(--space-2); flex: 1; }
+/* Between tablet and full width the header tightens instead of overflowing. */
+.site-nav { display: flex; gap: clamp(0px, calc((100vw - var(--size-site-w) - var(--grid-4)) / 8), var(--space-2)); flex: 1; }
 .site-nav a, .link-quiet {
-  padding: var(--space-3) var(--space-4); border-radius: var(--radius-md);
+  padding: var(--space-3) clamp(var(--space-3), calc((100vw - var(--size-site-w) - var(--grid-4)) / 8), var(--space-4)); border-radius: var(--radius-md);
   font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-medium);
   color: var(--text-primary); text-decoration: none;
   transition: background var(--motion-instant) var(--ease-standard), color var(--motion-instant) var(--ease-standard);
@@ -150,7 +152,7 @@ p { margin: 0; }
 .hero-grid {
   /* Both columns start on a guide line: the copy takes five twelfths, rounded to whole grid steps. */
   --copy-w: round(down, (var(--wrap-w) - var(--grid-2)) * 5 / 12, var(--grid-1));
-  --scene-w: calc(var(--wrap-w) - var(--copy-w) - var(--grid-2) + var(--bleed));
+  --scene-w: calc(var(--wrap-w) - var(--copy-w) - var(--grid-2));
   --hero-shift: 0;
   display: grid; grid-template-columns: var(--copy-w) minmax(0, 1fr); gap: var(--grid-2); align-items: start;
 }
@@ -202,11 +204,10 @@ a.store:hover { opacity: var(--opacity-soft); }
 .hero-note { color: var(--logo-tile); font-weight: var(--weight-medium); }
 .hero-note svg { color: var(--logo-tile); }
 /* The scene: the flowmap frame runs off the right edge of the page; the phone sits over its corner. */
-.hero-scene { position: relative; margin-right: calc(-1 * var(--bleed)); }
+.hero-scene { position: relative; }
 /* The living system (src/living.ts): a canvas over the page's own dots, running off the right edge. */
 .hero-living { height: calc(var(--grid-1) * 14); }
 canvas[data-living] { display: block; width: 100%; height: 100%; }
-.hero-flowmap .screen { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .hero-phone { position: absolute; left: calc(-1 * var(--grid-1)); bottom: calc(-1 * var(--grid-3)); width: var(--grid-7); z-index: var(--layer-above); }
 
 /* ---------------------------------------------------------------- frames on the canvas */
@@ -252,11 +253,9 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .step p { color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 
 .showcase { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--grid-3); align-items: center; }
-.showcase-frame { margin-right: calc(-1 * var(--bleed)); }
-.showcase-frame .screen { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.showcase.flip .showcase-frame { margin-right: 0; margin-left: calc(-1 * var(--bleed)); }
-.showcase.flip .showcase-frame .screen { border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
-.showcase.flip .showcase-frame .frame-name { left: var(--bleed); }
+.showcase-frame { margin-right: 0; }
+.showcase.flip .showcase-frame { margin-right: 0; margin-left: 0; }
+.showcase.flip .showcase-frame .frame-name { left: 0; }
 .showcase.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 .showcase.flip .showcase-copy { order: 2; }
 .showcase-copy .body-lg { margin-bottom: var(--space-7); }
@@ -504,7 +503,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .product-hero { padding-top: var(--grid-3); }
 .product-hero h1 { font-size: var(--text-display-lg-size); line-height: var(--text-display-lg-line); }
 .product-hero .stores { margin-top: var(--space-4); }
-.product-frame .screen { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .phones { display: flex; gap: var(--grid-1); align-items: center; }
 .phones .iphone { width: var(--grid-6); flex: none; }
 .phones .iphone:nth-child(2) { margin-top: var(--grid-3); }
@@ -522,7 +520,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .hero-grid { grid-template-columns: 1fr; gap: var(--grid-3); }
   .hero-flowmap .screen img { height: auto; }
   .hero-scene { padding-top: 0; margin-left: var(--grid-2); }
-  .showcase-frame, .showcase.flip .showcase-frame { margin-left: 0; margin-right: calc(-1 * var(--bleed)); }
+  .showcase-frame, .showcase.flip .showcase-frame { margin-left: 0; margin-right: 0; }
   .showcase.flip .showcase-frame .screen { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
   .showcase.flip .showcase-frame .frame-name { left: 0; }
   .steps, .why { grid-template-columns: 1fr 1fr; }
@@ -607,8 +605,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 @keyframes demo-screen { 0% { opacity: 0; } 5% { opacity: 1; } 25% { opacity: 1; } 30% { opacity: 0; } 100% { opacity: 0; } }
 .screen-demo { display: grid; width: 100%; aspect-ratio: 16 / 10; background: var(--bg-surface); box-shadow: var(--elevation-2); outline: 1px solid var(--site-guide); overflow: hidden; }
 .screen-demo > img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
-.story-demo.is-screen { justify-items: stretch; margin-right: calc(-1 * var(--bleed)); }
-.story-demo.is-screen .screen-demo { aspect-ratio: auto; height: calc(var(--grid-1) * 10); border-radius: var(--radius-lg) 0 0 var(--radius-lg); box-shadow: var(--elevation-hero); outline: none; }
+.story-demo.is-screen { justify-items: stretch; }
+.story-demo.is-screen .screen-demo { aspect-ratio: auto; height: calc(var(--grid-1) * 10); border-radius: var(--radius-lg); box-shadow: var(--elevation-hero); outline: none; }
 /*
  * Chapters: cards like the products row, three across filling the content
  * width with their edges on dots. Each leads with a close crop of its screen
@@ -639,7 +637,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .story-head { grid-template-columns: 1fr; row-gap: var(--grid-1); }
   .story-chapters { grid-template-columns: 1fr; }
   .story-chapters li { height: auto; }
-  .story-demo.is-screen { margin-right: 0; }
 
 }
 @media (max-width: 720px) {
