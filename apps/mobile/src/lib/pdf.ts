@@ -4,6 +4,7 @@ import { File } from "expo-file-system";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
+import { localMediaUri } from "./media";
 import type { State } from "./store";
 
 // One photo per object goes into the PDF; cap what is embedded so a big survey still renders.
@@ -26,7 +27,7 @@ async function reportPhotos(designs: RoomDesign[]): Promise<Record<string, strin
         continue;
       }
       try {
-        const file = new File(m.uri);
+        const file = new File(localMediaUri(m.uri));
         const size = file.exists ? file.size : 0;
         if (!size || size > MAX_PHOTO_BYTES || total + size > MAX_TOTAL_BYTES) continue;
         total += size;
