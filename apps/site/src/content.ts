@@ -333,8 +333,6 @@ export const WHY = [
 
 /** The homepage headline (Aditya, 2026-12-21). */
 export const HERO_TITLE = "Project infrastructure for AV teams, from site walk to sign-off.";
-/** The headline's second sentence, set a step lighter (Aditya, 2026-12-21). */
-export const HERO_TITLE_REST = "Survey sites, draw systems, build BOMs, win proposals, invoice jobs.";
 
 export const HERO_LEDE =
   "Run every job on one foundation, from the first site walk to the client's sign-off. Win more work, and send fewer mistakes to site.";
