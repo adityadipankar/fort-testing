@@ -129,6 +129,11 @@ export const ProposalCover = z.object({
   imageFit: z.enum(["full", "framed"]).default("framed"),
   /** A built-in cover picture (COVER_PRESETS), used when there is no uploaded image. */
   preset: z.enum(COVER_PRESET_IDS).nullable().default(null),
+  /**
+   * "classic": the title across the page, the picture framed or full page (imageFit).
+   * "split": the picture fills half the page edge to edge, the title and details the other half.
+   */
+  template: z.enum(["classic", "split"]).default("classic"),
 });
 export type ProposalCover = z.infer<typeof ProposalCover>;
 
@@ -143,7 +148,7 @@ export const ProposalDoc = z.object({
   booklet: z.boolean().default(false),
   /** In a booklet, start every section on a right-hand (odd) page. */
   sectionsOnRight: z.boolean().default(false),
-  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null }),
+  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, template: "classic" }),
   blocks: z.array(ProposalBlock).max(500).default([]),
 })
   // The contents page carries the summary figures, so a proposal with contents drops

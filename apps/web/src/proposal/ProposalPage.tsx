@@ -863,6 +863,24 @@ function CoverSettings({
         </div>
       </div>
       <div className="section pp-stack">
+        <h3>Template</h3>
+        <div className="pp-templates" role="radiogroup" aria-label="Cover template">
+          {(["classic", "split"] as const).map((t) => {
+            const on = doc.cover.template === t;
+            return (
+              <button key={t} type="button" role="radio" aria-checked={on} className={on ? "pp-template on" : "pp-template"} disabled={!canEdit} onClick={() => set({ template: t })}>
+                <span className={`pp-template-art ${t}`} aria-hidden="true">
+                  <i className="img" />
+                  <i className="title" />
+                  <i className="meta" />
+                </span>
+                <span>{t === "classic" ? "Full width" : "Split"}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="section pp-stack">
         <h3>Cover image</h3>
         <div className="seg pp-cover-tabs" role="tablist" aria-label="Cover image source">
           {(["upload", "gallery"] as const).map((t) => (
@@ -920,7 +938,7 @@ function CoverSettings({
             )}
           </div>
         )}
-        {hasImage && (
+        {hasImage && doc.cover.template === "classic" && (
           <Field label="Layout">
             <div className="seg" role="radiogroup" aria-label="Cover layout">
               {(["framed", "full"] as const).map((f) => (

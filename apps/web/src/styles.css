@@ -1624,6 +1624,19 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pp-stack > * + * { margin-top: var(--gap-sm); }
 .pp-stack > h3 + * { margin-top: var(--gap-md); }
 /* Built-in cover pictures: a grid of small pictures with their names; the picked one gets the selection ring. */
+.pp-templates { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-sm); }
+.pp-template { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap-xs); padding: var(--inset-xs); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: none; color: var(--text-secondary); font-size: var(--text-caption-size); }
+.pp-template:hover { color: var(--text-primary); }
+.pp-template.on { border-color: var(--border-selected); color: var(--text-selected); box-shadow: 0 0 0 1px var(--border-selected) inset; }
+.pp-template-art { position: relative; display: block; aspect-ratio: 297 / 210; border-radius: var(--radius-sm); background: var(--bg-surface-subtle); overflow: hidden; }
+.pp-template-art i { position: absolute; display: block; border-radius: var(--radius-xs); background: var(--text-tertiary); }
+.pp-template-art .img { background: var(--border-default); }
+.pp-template-art.classic .img { left: 8%; right: 8%; top: 12%; bottom: 42%; }
+.pp-template-art.classic .title { left: 8%; width: 60%; bottom: 22%; height: 10%; }
+.pp-template-art.classic .meta { left: 8%; right: 8%; bottom: 10%; height: 4%; }
+.pp-template-art.split .img { left: 50%; right: 0; top: 0; bottom: 0; border-radius: 0; }
+.pp-template-art.split .title { left: 8%; width: 34%; bottom: 22%; height: 10%; }
+.pp-template-art.split .meta { left: 8%; width: 34%; bottom: 10%; height: 4%; }
 .pp-cover-tabs { display: flex; align-self: stretch; }
 .pp-cover-tabs button { flex: 1; justify-content: center; }
 .pp-stack > .pp-cover-tabs + * { margin-top: var(--gap-md); }

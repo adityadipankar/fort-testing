@@ -127,6 +127,19 @@ describe("renderProposal", () => {
     expect(sketch).toContain('class="fig" style="left:7mm;');
   });
 
+  it("draws the split cover: the picture on one half, the title and details on the other", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const cover = renderProposal({
+        ...input({ orientation, cover: { ...base.cover, template: "split", preset: "meeting-room" } }),
+        images: { "preset:meeting-room": "https://example.test/meeting.webp" },
+      }).pages[0]!.html;
+      expect(cover).toContain('class="fig split-img"');
+      expect(cover).toContain('<img src="https://example.test/meeting.webp"');
+      expect(cover).toContain("<h1>Frankfurt HQ Refit</h1>");
+      expect(cover).toContain(orientation === "landscape" ? "left:0;width:50%" : "top:50%");
+    }
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));

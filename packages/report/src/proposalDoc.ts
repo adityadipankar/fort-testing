@@ -158,6 +158,15 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: ${print.space[8]}mm; margin-top: ${print.space[9]}mm; }
 .cover-meta div { font-size: ${print.type["caption"]}pt; padding-top: ${print.space[2]}mm; border-top: ${print.rule}pt solid currentColor; }
 .cover-meta span { display: block; opacity: .8; margin-top: ${print.space[1]}mm; }
+/* Split cover: the picture on one half, the words on the other. */
+.split-img img { object-fit: cover; }
+.split-text { display: flex; flex-direction: column; padding: 5mm 7mm 9mm; }
+.split-hd { display: flex; justify-content: space-between; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; }
+.split-sub { margin-top: ${print.space[8]}mm; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; }
+.split-sub .gap { height: 3mm; }
+.split-title { margin-top: auto; }
+.split-title .code { font-size: ${t(print.type["subtitle"])}; margin-bottom: ${print.space[3]}mm; }
+.split-title h1 { font-size: ${t(print.type["cover-sm"])}; line-height: ${print.line["cover"]}; font-weight: ${fontWeight.regular}; margin: 0; letter-spacing: ${print.tracking.cover}; overflow-wrap: anywhere; }
 .cover-full { color: ${palette.print.white}; }
 .cover-full .shade { position: absolute; inset: 0; background: ${print["cover-shade"]}; z-index: 1; }
 
@@ -302,37 +311,61 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const coverSub = doc.cover.subtitle.trim() || `Proposal${project.client ? ` for ${project.client}` : ""}`;
   const coverKey = coverImageKey(doc.cover);
   const coverImg = coverKey ? images[coverKey] : undefined;
-  const full = !!coverImg && doc.cover.imageFit === "full";
+  const split = doc.cover.template === "split";
+  const full = !split && !!coverImg && doc.cover.imageFit === "full";
   const artTop = 26;
   const artBottom = (portrait ? 0.31 : 0.37) * H;
-  const art = coverImg
-    ? `<img src="${esc(coverImg)}" alt="">`
-    : firstSketch
-      ? sketchSvg(firstSketch, { width: 1000, height: Math.round((1000 * (H - artTop - artBottom)) / (W - 14)), tone: "print" })
-      : firstFlow
-        ? flowSvg(firstFlow, lookup, { aspect: (W - 14) / (H - artTop - artBottom) })
-        : "";
+  // The picture, or else the first drawing, sized to the box it fills.
+  const artFor = (w: number, h: number) =>
+    coverImg
+      ? `<img src="${esc(coverImg)}" alt="">`
+      : firstSketch
+        ? sketchSvg(firstSketch, { width: 1000, height: Math.round((1000 * h) / w), tone: "print" })
+        : firstFlow
+          ? flowSvg(firstFlow, lookup, { aspect: w / h })
+          : "";
   const scope = `${roomIds.size} ${roomIds.size === 1 ? "room" : "rooms"}, ${shownFlowmaps.length} ${shownFlowmaps.length === 1 ? "flowmap" : "flowmaps"}`;
-  drafts.push({
-    blockId: null,
-    kind: "cover",
-    label: "Cover",
-    html: `${full ? `<div class="fig" style="inset:0">${art}</div><div class="shade"></div>` : ""}
-      <div class="hd"><span>${esc(brand)}</span><span></span><span>${esc(when.year)}</span></div>
-      <div class="cover-sub">${[[project.client, project.site].filter(Boolean).join(" · ") || project.name, "", "PROPOSAL", when.date]
-        .map((l) => (l ? `<div>${esc(l)}</div>` : `<div class="gap"></div>`))
-        .join("")}</div>
-      ${!full && art ? `<div class="fig" style="left:7mm;right:7mm;top:${artTop}mm;bottom:${mm(artBottom)}">${art}</div>` : ""}
-      <div class="cover-title">
-        <div class="code">${esc(coverSub)}</div>
+  const subLines = [[project.client, project.site].filter(Boolean).join(" · ") || project.name, "", "PROPOSAL", when.date]
+    .map((l) => (l ? `<div>${esc(l)}</div>` : `<div class="gap"></div>`))
+    .join("");
+  const coverWords = `<div class="code">${esc(coverSub)}</div>
         <h1>${esc(coverTitle)}</h1>
         <div class="cover-meta">
           <div>Prepared by<span>${esc([input.preparedBy, company].filter(Boolean).join(", "))}</span></div>
           <div>Date<span>${esc(when.date)}</span></div>
           <div>Scope<span>${esc(scope)}</span></div>
-        </div>
+        </div>`;
+  if (split) {
+    // Landscape: the picture on the right half. Portrait: the picture on the top half.
+    const img = portrait ? { box: "left:0;right:0;top:0;height:50%", w: W, h: H / 2 } : { box: "left:50%;right:0;top:0;bottom:0", w: W / 2, h: H };
+    const text = portrait ? "left:0;right:0;top:50%;bottom:0" : "left:0;width:50%;top:0;bottom:0";
+    const art = artFor(img.w, img.h);
+    drafts.push({
+      blockId: null,
+      kind: "cover",
+      label: "Cover",
+      html: `${art ? `<div class="fig split-img" style="${img.box}">${art}</div>` : ""}
+      <div class="abs split-text" style="${text}">
+        <div class="split-hd"><span>${esc(brand)}</span><span>${esc(when.year)}</span></div>
+        <div class="split-sub">${subLines}</div>
+        <div class="split-title">${coverWords}</div>
       </div>`,
-  });
+    });
+  } else {
+    const art = artFor(W - 14, H - artTop - artBottom);
+    drafts.push({
+      blockId: null,
+      kind: "cover",
+      label: "Cover",
+      html: `${full ? `<div class="fig" style="inset:0">${coverImg ? art : artFor(W, H)}</div><div class="shade"></div>` : ""}
+      <div class="hd"><span>${esc(brand)}</span><span></span><span>${esc(when.year)}</span></div>
+      <div class="cover-sub">${subLines}</div>
+      ${!full && art ? `<div class="fig" style="left:7mm;right:7mm;top:${artTop}mm;bottom:${mm(artBottom)}">${art}</div>` : ""}
+      <div class="cover-title">
+        ${coverWords}
+      </div>`,
+    });
+  }
   // Cover pages get a class of their own.
   const coverClass = full ? "cover-full" : "";
 
