@@ -371,6 +371,17 @@ function IPhone({ name, alt, demo }: { name: string; alt: string; demo?: readonl
   );
 }
 
+/** Desktop pictures on the canvas as a frame; with several, they play through on a loop. */
+function ScreenDemo({ shots, alt }: { shots: readonly string[]; alt: string }) {
+  return (
+    <div className={shots.length > 1 ? "screen-demo is-demo" : "screen-demo"} role="img" aria-label={alt || undefined} aria-hidden={alt ? undefined : true} style={shots.length > 1 ? { ["--demo-n" as string]: shots.length } : undefined}>
+      {shots.map((f, i) => (
+        <img key={f} src={`${ASSETS}/${f}`} alt="" loading="lazy" className={shots.length > 1 ? "demo-screen" : undefined} style={shots.length > 1 ? { ["--demo-i" as string]: i } : undefined} />
+      ))}
+    </div>
+  );
+}
+
 /**
  * A homepage product card opened full width on the dot grid: the pitch and a
  * live demo, then a chapter per step with its screen, then the features.
@@ -378,7 +389,6 @@ function IPhone({ name, alt, demo }: { name: string; alt: string; demo?: readonl
  */
 function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
   const st = p.story!;
-  const group = FEATURE_GROUPS.find((g) => g.id === p.group);
   return (
     <div className="story" id={`story-${p.slug}`} role="region" aria-labelledby={`story-${p.slug}-title`} inert>
       <div className="story-inner">
@@ -402,31 +412,23 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
             <p className="lede">{st.lede}</p>
             {p.platforms.some((x) => x === "iphone" || x === "android") ? <StoreBadges /> : null}
           </div>
-          <div className="story-demo">
-            <IPhone name={st.demo[0]!} alt={`${p.name} in use`} demo={st.demo} />
+          <div className={`story-demo is-${st.device}`}>
+            {st.device === "phone" ? (
+              <IPhone name={st.demo[0]!} alt={`${p.name} in use`} demo={st.demo} />
+            ) : (
+              <ScreenDemo shots={st.demo} alt={`${p.name} in use`} />
+            )}
           </div>
         </div>
         <ol className="story-chapters">
           {st.chapters.map((ch) => (
-            <li key={ch.title}>
-              <IPhone name={ch.shot} alt="" />
+            <li key={ch.title} className={`is-${st.device}`}>
+              {st.device === "phone" ? <IPhone name={ch.shot} alt="" /> : <ScreenDemo shots={[ch.shot]} alt="" />}
               <h3>{ch.title}</h3>
               <p>{ch.text}</p>
             </li>
           ))}
         </ol>
-        {group ? (
-          <ul className="story-features">
-            {group.features.map((f) => (
-              <li key={f.title}>
-                <span className="feature-icon">
-                  <Icon name={f.icon} />
-                </span>
-                {f.title}
-              </li>
-            ))}
-          </ul>
-        ) : null}
         <p className="story-more">
           <a className="btn btn-quiet" href={href(c, `/products/${p.slug}`)}>
             More about {p.name} <Arrow />

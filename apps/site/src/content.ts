@@ -75,8 +75,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     features: [
       { icon: "pencil", title: "Sketch the room", text: "Draw walls, floors, ceilings and furniture as rectangles, shapes, lines and circles, with measurements." },
       { icon: "plug", title: "Place AV objects", text: "Wall, ceiling and floor devices, power outlets, doors, windows, text and info notes, each with a default name you can change." },
-      { icon: "camera", title: "Photos, audio and video", text: "Attach site photos, voice notes and clips to any object, so engineering sees what you saw." },
       { icon: "wifiSlash", title: "Works offline", text: "Basements and new builds rarely have signal. Everything saves on the phone and syncs when you're back online." },
+      { icon: "camera", title: "Photos, audio and video", text: "Attach site photos, voice notes and clips to any object, so engineering sees what you saw." },
       { icon: "filePdf", title: "Survey report PDF", text: "Turn a survey into a clean PDF report with the room plan, the object list and your photos." },
       { icon: "stack", title: "Survey versions", text: "Each time a flowmap is made from a survey, that sketch is kept as a version, and the flowmap remembers which one it was drawn from." },
     ],
@@ -202,15 +202,17 @@ export type Product = {
 /** A product's expanded homepage card: a short lede, a live demo, and a few chapters with a picture each. */
 export type ProductStory = {
   lede: string;
-  /** Phone screens (public/shot-<name>.webp) the demo plays through, in order. */
+  /** Phone screens (public/shot-<name>.webp) or desktop pictures (file names in public/) the demo plays through, in order. */
+  device: "phone" | "screen";
   demo: readonly string[];
+  /** The card's three selling points, each with its picture (same kind as the demo). */
   chapters: readonly { title: string; text: string; shot: string }[];
 };
 
 export const PRODUCTS: Product[] = [
   {
     slug: "rigg-survey",
-    tag: "Sketch the room on site.",
+    tag: "Walk the room. Capture everything.",
     shot: { src: "shot-phone-sketch.webp", at: "50% 30%" },
     name: "Rigg Survey",
     kind: "iPhone and Android app",
@@ -222,19 +224,19 @@ export const PRODUCTS: Product[] = [
     group: "survey",
     icon: "phone",
     story: {
-      lede: "Walk the room with your phone. Draw it, drop in every device, and hand engineering a survey they can build from, even in a basement with no signal.",
+      lede: "Design starts in the room, not at the desk. Your surveyor walks it with a phone and comes back with a sketch the office can build from.",
+      device: "phone",
       demo: ["phone-sketch", "phone-objects", "phone-object", "phone-project"],
       chapters: [
-        { title: "Draw the room as you walk it", text: "Walls, ceilings and furniture with real measurements. On iPhone, scan the room and the walls are drawn for you.", shot: "phone-sketch" },
-        { title: "Put every device where it goes", text: "Screens, speakers, cameras and outlets go on the wall, ceiling or floor, named as you place them.", shot: "phone-objects" },
-        { title: "Capture what you saw", text: "Photos, voice notes and clips on any object, so nobody has to go back to site.", shot: "phone-object" },
-        { title: "Send it to engineering", text: "It syncs when you're back online and becomes the start of the flowmap in RiggStudio.", shot: "phone-project" },
+        { title: "Sketch to scale", text: "Rooms and areas drawn to scale on your phone, with real measurements.", shot: "phone-sketch" },
+        { title: "Capture every item", text: "Floor, wall and ceiling items, each with photos and notes.", shot: "phone-object" },
+        { title: "Works with no signal", text: "Everything saves on the phone, photos too, and syncs when you're back online.", shot: "phone-project" },
       ],
     },
   },
   {
     slug: "rigg-flowmap",
-    tag: "Wire every port.",
+    tag: "Wire the system together, live.",
     shot: { src: "shot-flowmapzoom-light.webp", dark: "shot-flowmapzoom-dark.webp", at: "30% 20%" },
     name: "Rigg Flowmap",
     kind: "Web and Mac",
@@ -245,10 +247,20 @@ export const PRODUCTS: Product[] = [
       "The flowmap editor is where the engineering happens. Every device from the survey becomes a card with real ports, cables run between them and back to the rack, and checks tell you what's still missing.",
     group: "flowmap",
     icon: "flow",
+    story: {
+      lede: "Good design shouldn't need a CAD specialist. Wire the whole system on one canvas, together, starting from what the surveyor found.",
+      device: "screen",
+      demo: ["shot-survey-light.webp", "shot-flowmap-light.webp", "shot-flowmapzoom-light.webp"],
+      chapters: [
+        { title: "Starts from the survey", text: "Every device from the site is already on the map, grouped by area.", shot: "shot-survey-light.webp" },
+        { title: "Cables route themselves", text: "Routes tidy themselves, and Checks flag signal, port and power mistakes.", shot: "shot-flowmapzoom-light.webp" },
+        { title: "Edit together, live", text: "Two engineers on one flowmap at once, like Figma.", shot: "shot-flowmap-light.webp" },
+      ],
+    },
   },
   {
     slug: "rigg-bom",
-    tag: "Priced from the drawing.",
+    tag: "The price list builds itself.",
     shot: { src: "shot-bom-light.webp", dark: "shot-bom-dark.webp", at: "0% 0%" },
     name: "Rigg BOM",
     kind: "Web and Mac",
@@ -259,10 +271,20 @@ export const PRODUCTS: Product[] = [
       "There is no separate spreadsheet to keep in step. The bill of materials is the flowmap, counted and priced: products, cables and rack hardware, by area or by product, in your currency and with your taxes.",
     group: "bom",
     icon: "list",
+    story: {
+      lede: "The bill of materials is the drawing, counted and priced, so it can never drift from the design.",
+      device: "screen",
+      demo: ["shot-flowmap-light.webp", "shot-bom-light.webp"],
+      chapters: [
+        { title: "Built from the design", text: "Change a product on the map and the BOM follows.", shot: "shot-flowmap-light.webp" },
+        { title: "Any currency, your taxes", text: "Exchange rates and tax rates per project.", shot: "shot-bom-light.webp" },
+        { title: "Cables, labels and rack totals", text: "A cable schedule, printable labels, and rack power and heat totals.", shot: "shot-flowmapzoom-light.webp" },
+      ],
+    },
   },
   {
     slug: "rigg-proposals",
-    tag: "Signed off by link.",
+    tag: "Send it. Get it signed.",
     shot: { src: "sheet-proposal-flow.webp", at: "50% 50%" },
     name: "Rigg Proposals",
     kind: "Web and Mac",
@@ -272,6 +294,16 @@ export const PRODUCTS: Product[] = [
     intro:
       "Turn a project into one clean proposal: the room sketch, the signal flow drawing and the priced BOM, with Standard and Premium side by side. Then send the client a link to review and approve, no account needed.",
     icon: "filePdf",
+    story: {
+      lede: "The proposal is where the job is won. Make it in minutes from the live design, and get it approved from a link.",
+      device: "screen",
+      demo: ["sheet-proposal-cover.webp", "sheet-proposal-summary.webp", "sheet-proposal-flow.webp", "sheet-proposal-bom.webp"],
+      chapters: [
+        { title: "One live document", text: "Cover, contents, drawings and BOM, always up to date with the design.", shot: "sheet-proposal-summary.webp" },
+        { title: "Any paper size", text: "Print it as it is, or as a booklet.", shot: "sheet-proposal-flow.webp" },
+        { title: "Approved by link", text: "Your client approves from any phone, no account needed.", shot: "sheet-proposal-bom.webp" },
+      ],
+    },
     features: [
       { icon: "filePdf", title: "One proposal PDF", text: "The sketch, the flowmap drawing and the BOM for every room, in portrait or landscape, ready to send." },
       { icon: "stack", title: "Options side by side", text: "Standard and Premium flowmaps for the same room go in as alternatives, each with its own total." },
@@ -285,12 +317,12 @@ export const PRODUCTS: Product[] = [
 
 /** Why teams pick Rigg: the homepage's pitch. */
 export const WHY = [
-  { icon: "stack" as IconName, title: "One model, not four files", text: "The survey, the drawing, the BOM and the proposal are the same project. Change a device once and every one of them follows." },
-  { icon: "plug" as IconName, title: "Built for AV, down to the port", text: "Real products with real ports, cable types, racks by the unit, and checks for signal, power and anything left unconnected." },
-  { icon: "wifiSlash" as IconName, title: "From the site to the office", text: "Survey on your phone with no signal, then design on a canvas in the browser or on your Mac. It all syncs." },
-  { icon: "checks" as IconName, title: "Sign-off without the email chain", text: "Send the client a link. They review the drawing, comment and approve, and the approved version is frozen." },
-  { icon: "cursor" as IconName, title: "Work on it together, live", text: "Engineers, surveyors and sales on the same drawing, with live cursors, comments on the canvas and shared libraries." },
-  { icon: "export" as IconName, title: "Fits the tools you already use", text: "PDF, DXF, Visio, CSV and Excel out, a read API and webhooks for your other systems." },
+  { icon: "stack" as IconName, title: "One design, not four files", text: "Survey to signed proposal, nothing retyped." },
+  { icon: "phone" as IconName, title: "Starts in the room", text: "The survey is part of the design, even with no signal." },
+  { icon: "users" as IconName, title: "The whole team in one file", text: "Only designers pay; reviewers and clients are free." },
+  { icon: "tag" as IconName, title: "Your gear, your prices", text: "No stale catalog in charge of your design." },
+  { icon: "checks" as IconName, title: "No CAD specialist needed", text: "Drawings that route and check themselves." },
+  { icon: "filePdf" as IconName, title: "Win the job, then build it", text: "A proposal in minutes, and a design installers can use." },
 ];
 
 /** The homepage headline (Aditya, 2026-12-21). */
