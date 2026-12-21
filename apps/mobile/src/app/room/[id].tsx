@@ -48,7 +48,6 @@ import {
   placeObject,
   redo,
   rotateFixture,
-  rotateObject,
   rotateShape,
   setObjectRotation,
   setEdgeLength,
@@ -295,7 +294,7 @@ export default function RoomScreen() {
           showToast(locked ? "Unlocked: drag to move" : "Locked in place");
         },
       },
-      ...(locked ? [] : [{ icon: "rotate" as const, label: "Rotate 90°", onPress: () => apply(rotateObject(design, selection.id)) }]),
+      // No Rotate 90° here (Aditya, 2026-12-21): the rotate handle and the typed angle cover it.
       { icon: "copy", label: "Duplicate", onPress: () => apply(duplicateObject(design, selection.id, () => newId("ob"))) },
       { icon: "trash", label: "Delete", danger: true, onPress: () => (apply(deleteObject(design, selection.id)), setSelection(null)) },
     );
