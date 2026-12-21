@@ -712,11 +712,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
                 />
               )}
               {/* Dashed like an area's outline (Aditya, 2026-12-21), and so is the line to the rotate handle. */}
-              {/* Always mounted (hidden when not selected), so selecting doesn't insert a sibling before the
-                  symbol: on iOS the symbol was seen drawn at a stale place and size after that, once zoomed. */}
-              <Circle key="ring" cx={c.x} cy={c.y} r={ring} fill="none" stroke={colors.brand} strokeOpacity={sel ? 1 : 0} strokeWidth={1.5} strokeDasharray={SELECTION_DASH} />
+              {sel && <Circle cx={c.x} cy={c.y} r={ring} fill="none" stroke={colors.brand} strokeWidth={1.5} strokeDasharray={SELECTION_DASH} />}
               {/* A soft shadow under the symbol: the shadow token's offset, spread in a few faint layers. */}
-              <G transform={`translate(0 ${space[1] * k})${deg ? ` rotate(${deg} ${c.x} ${c.y})` : ""}`} pointerEvents="none">
+              <G transform={`translate(0 ${space[1] * k}) rotate(${deg} ${c.x} ${c.y})`} pointerEvents="none">
                 {SHADOW_LAYERS.map((grow) =>
                   square ? (
                     <Rect key={grow} x={c.x - r - grow * k} y={c.y - r - grow * k} width={(r + grow * k) * 2} height={(r + grow * k) * 2} rx={grow * k} fill={colors.shadow} fillOpacity={SHADOW_OPACITY} />
@@ -725,7 +723,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
                   ),
                 )}
               </G>
-              <G transform={deg ? `rotate(${deg} ${c.x} ${c.y})` : undefined}>
+              {/* Always a transform, even at 0°: react-native-svg keeps a removed transform, so an object
+                  turned and turned back drew its symbol rotated about its old centre once the plan moved. */}
+              <G transform={`rotate(${deg} ${c.x} ${c.y})`}>
                 {square ? (
                   <Rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={sw} />
                 ) : (
