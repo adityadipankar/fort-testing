@@ -24,7 +24,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDime
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SvgXml } from "react-native-svg";
 import { Icon } from "../../components/Icon";
-import { SyncBadge } from "../../components/SyncBadge";
+import { SyncBar } from "../../components/SyncBadge";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { colors, mono, opacity, radius, size, space, themed, tracking, type, weight } from "../../theme";
@@ -105,13 +105,13 @@ export default function OptionScreen() {
 
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
+      <SyncBar />
       <View style={st.nav}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back">
           <Icon name="back" size={18} color={colors.brand} />
           <Text style={st.backText}>Back</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
-        <SyncBadge />
         <Pressable
           accessibilityLabel="Share PDF"
           style={st.iconBtn}

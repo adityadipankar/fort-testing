@@ -1,10 +1,11 @@
 import { router } from "expo-router";
 import { useMemo } from "react";
 import { sketchSvg } from "@signal/report";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { FileCard, SKETCH_THUMB } from "../../components/FileCard";
+import { usePullSync } from "../../components/SyncBadge";
 import { TabHeader } from "../../components/TabHeader";
 import type { LocalRoom } from "../../lib/store";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
@@ -22,7 +23,7 @@ export default function SketchesScreen() {
   const files = useStore((s) => s.files);
   const trees = useStore((s) => s.trees);
   const loaded = useStore((s) => s.loaded);
-  const syncing = useStore((s) => s.sync.state === "syncing");
+  const pull = usePullSync();
 
   const sections = useMemo(() => {
     const going = store.continueList();
@@ -47,9 +48,10 @@ export default function SketchesScreen() {
         }
       />
       <ScrollView
-        refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void store.sync()} />}
+        refreshControl={pull.refreshControl}
         contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[7], flexGrow: 1 }}
       >
+        {pull.header}
         {sections.length === 0 && loaded ? (
           <EmptyState icon="sketch" title="No sketches in progress" text="Start a new sketch with +, or open a room from Projects. Sketches you work on show up here." />
         ) : null}

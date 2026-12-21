@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeSync } from "../src/lib/labels";
+import { CHECKING_LINES, NOTHING_NEW_LINES, describeSync, pickChecking, pickNothingNew } from "../src/lib/labels";
 
 /** The Account card says in a few words whether work is synced to RiggStudio. */
 describe("describeSync", () => {
@@ -21,5 +21,16 @@ describe("describeSync", () => {
     expect(d.title).toBe("Couldn't sync 1 change");
     expect(d.detail).toBe("Tap to try again");
     expect(d.pill).toBe("Sync failed");
+  });
+});
+
+
+describe("friendly sync lines", () => {
+  it("never repeats the checking line just shown", () => {
+    for (const prev of CHECKING_LINES) for (const r of [0, 0.5, 0.999]) expect(pickChecking(prev, () => r)).not.toBe(prev);
+  });
+  it("says nothing new with an emoji", () => {
+    for (const r of [0, 0.5, 0.999]) expect(NOTHING_NEW_LINES).toContain(pickNothingNew(() => r));
+    expect(NOTHING_NEW_LINES.every((l) => /\p{Extended_Pictographic}/u.test(l))).toBe(true);
   });
 });

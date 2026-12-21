@@ -1,10 +1,11 @@
 import { DEFAULT_ROOM_TYPE, nextRoomCode, roomTypeLabel } from "@signal/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { sketchSvg } from "@signal/report";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
+import { SyncBar, usePullSync } from "../../components/SyncBadge";
 import { Field, Input, PromptSheet } from "../../components/ui";
 import { ago, FileCard, SKETCH_THUMB } from "../../components/FileCard";
 import { STATUS_LABEL } from "../../lib/labels";
@@ -23,7 +24,7 @@ export default function ProjectScreen() {
   const project = useStore((s) => s.trees[id] ?? s.projects.find((p) => p.id === id));
   const trees = useStore((s) => s.trees);
   const rooms = useStore((s) => s.rooms);
-  const syncing = useStore((s) => s.sync.state === "syncing");
+  const pull = usePullSync();
   // "Not synced" only when it can't sync right now (offline or failed), as on the Sketches tab.
   const stuck = useStore((s) => s.sync.state === "offline" || s.sync.state === "error");
   const [query, setQuery] = useState("");
@@ -81,6 +82,7 @@ export default function ProjectScreen() {
 
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
+      <SyncBar />
       <View style={st.nav}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel={`Back to ${from ?? "Projects"}`}>
           <Icon name="back" size={size["icon-md"]} color={colors.brand} />
@@ -102,7 +104,8 @@ export default function ProjectScreen() {
       <FlatList
         data={roomRows}
         keyExtractor={(r) => r.room.id}
-        refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void store.sync()} />}
+        refreshControl={pull.refreshControl}
+        ListHeaderComponent={pull.header}
         contentContainerStyle={{ marginHorizontal: space[5], paddingBottom: insets.bottom + space[7] }}
         ListEmptyComponent={<Text style={st.empty}>{query.trim() ? "No rooms match." : "No rooms yet. Tap + to add a room and start its sketch."}</Text>}
         renderItem={({ item, index }) => {

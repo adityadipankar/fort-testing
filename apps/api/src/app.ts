@@ -203,6 +203,8 @@ import {
   projectOfInvoice,
   setTeamLogo,
   getProjectTree,
+  projectStamp,
+  roomVersion,
   getRoom,
   renameRoom,
   saveSurvey,
@@ -2530,6 +2532,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
     return c.json(await card(c, id));
   });
+  // Open tabs poll this to offer "New updates · Sync" when the project changed elsewhere.
+  app.get("/projects/:id/stamp", async (c) => c.json({ stamp: await projectStamp(db, c.req.param("id")) }));
   app.get("/projects/:id", async (c) =>
     c.json({ ...(await getProjectTree(db, c.req.param("id"), productLookup(await listProducts(db)))), access: accessOf(c) }),
   );
@@ -2617,6 +2621,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (room.deletedAt) throw new NotFoundError("This sketch is in Recently Deleted. Restore it from there to open it.");
     return c.json({ ...room, access: accessOf(c) });
   });
+  app.get("/rooms/:id/version", async (c) => c.json({ surveyVersion: await roomVersion(db, c.req.param("id")) }));
   app.patch("/rooms/:id", async (c) => {
     const { name, sketchName, type } = await body(c, RenameRoomInput);
     return c.json(await renameRoom(db, c.req.param("id"), { name, sketchName, type }));

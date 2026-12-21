@@ -62,6 +62,8 @@ const refs = {
   /** A set star, as on the web (.star-btn.on = border-selected): the selection green. */
   starOn: ["primary.700", "primary.500"],
   warning: ["warning.700", "warning.450"],
+  /** The full-width "Not synced" bar at the top of the screen (web bg-warning-subtle). */
+  warningSoft: ["warning.100", "warning.950"],
   /** Dark chips and hints that float over the canvas. */
   dark: ["neutral.900", "neutral.750"],
   /** Accent text on `dark` (e.g. Cancel in the drawing hint). */

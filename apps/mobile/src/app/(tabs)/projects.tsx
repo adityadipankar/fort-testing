@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { EmptyState } from "../../components/EmptyState";
 import { ProjectCard, st as cardSt } from "../../components/ProjectCard";
+import { usePullSync } from "../../components/SyncBadge";
 import { TabHeader } from "../../components/TabHeader";
-import { useStore, useStoreApi } from "../../lib/StoreContext";
+import { useStore } from "../../lib/StoreContext";
 import { useTheme } from "../../lib/ThemeContext";
 import { colors, radius, size, space, themed, type, weight } from "../../theme";
 
@@ -16,11 +17,10 @@ const FILTERS: { value: Filter; label: string }[] = [
 /** Every project on this device: the team's, and those other teams shared (filter: Shared with me). */
 export default function ProjectsScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
-  const store = useStoreApi();
   const projects = useStore((s) => s.projects);
   const shared = useStore((s) => s.shared);
   const loaded = useStore((s) => s.loaded);
-  const syncing = useStore((s) => s.sync.state === "syncing");
+  const pull = usePullSync();
   const [filter, setFilter] = useState<Filter>("all");
   const sharedIds = new Set(shared.map((p) => p.id));
   const list = filter === "shared" ? shared : [...projects, ...shared.filter((p) => !projects.some((o) => o.id === p.id))];
@@ -44,7 +44,8 @@ export default function ProjectsScreen() {
       <FlatList
         data={list}
         keyExtractor={(p) => p.id}
-        refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void store.sync()} />}
+        refreshControl={pull.refreshControl}
+        ListHeaderComponent={pull.header}
         contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[7], flexGrow: 1, gap: space[4] }}
         ListEmptyComponent={
           !loaded ? undefined : filter === "shared" ? (
