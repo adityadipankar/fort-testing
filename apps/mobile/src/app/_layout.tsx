@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useRef } from "react";
 import { StatusBar } from "expo-status-bar";
+import { ScreenStack, ScreenStackItem } from "react-native-screens";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LoginScreen } from "../components/LoginScreen";
 import { Splash } from "../components/Splash";
@@ -41,18 +42,28 @@ function Bars() {
 
 /** Until someone is signed in, the app shows only the login screen. */
 function Gate() {
-  useTheme();
+  const scheme = useTheme().scheme;
   const loaded = useStore((s) => s.loaded);
   const signedIn = useStore((s) => s.auth !== null);
   const userId = useStore((s) => s.auth?.session.user.id ?? null);
   useEffect(() => setErrorUser(userId), [userId]);
-  if (loaded && !signedIn) return <LoginScreen />;
+  // Signed out, the login screen sits in a one-screen native stack so it is locked to portrait too.
+  if (loaded && !signedIn)
+    return (
+      <ScreenStack style={{ flex: 1 }}>
+        <ScreenStackItem screenId="login" screenOrientation="portrait_up" statusBarStyle={scheme === "dark" ? "light" : "dark"} headerConfig={{ hidden: true }} style={{ flex: 1 }}>
+          <LoginScreen />
+        </ScreenStackItem>
+      </ScreenStack>
+    );
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
+    // Every screen is locked to portrait except the sketch canvas, which is locked to landscape
+    // either way round (Aditya, 2026-12-21). The native stack turns the phone on the way in and out.
+    <Stack screenOptions={{ headerShown: false, orientation: "portrait_up", statusBarStyle: scheme === "dark" ? "light" : "dark", contentStyle: { backgroundColor: colors.canvas } }}>
       {/* On the sketch canvas a drag to the right moves an object or the plan. iOS would
           read it as "swipe back" (from the edge, and from anywhere on iOS 26), so the
           back gesture is off there; the Back button stays. */}
-      <Stack.Screen name="room/[id]" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="room/[id]" options={{ gestureEnabled: false, orientation: "landscape" }} />
       <Stack.Screen name="new-survey" options={{ presentation: "modal" }} />
     </Stack>
   );

@@ -96,6 +96,11 @@ export default function AccountScreen() {
           </View>
         </>
       )}
+      <Pressable style={[st.row, { marginTop: space[7] }]} onPress={showTour} accessibilityRole="button" accessibilityLabel="Replay tour">
+        <Icon name="play" size={size["icon-md"]} color={colors.textMuted} />
+        <Text style={st.rowText}>Replay tour</Text>
+        <Icon name="chevron" size={size["icon-sm"]} color={colors.textFaint} />
+      </Pressable>
       <Pressable
         style={[st.row, { marginTop: space[7] }]}
         onPress={() => router.push("/trash")}
@@ -108,11 +113,6 @@ export default function AccountScreen() {
         <Icon name="chevron" size={size["icon-sm"]} color={colors.textFaint} />
       </Pressable>
       <Text style={st.caption}>Items are deleted permanently 30 days after you delete them.</Text>
-      <Pressable style={[st.row, { marginTop: space[7] }]} onPress={showTour} accessibilityRole="button" accessibilityLabel="Replay tour">
-        <Icon name="play" size={size["icon-md"]} color={colors.textMuted} />
-        <Text style={st.rowText}>Replay tour</Text>
-        <Icon name="chevron" size={size["icon-sm"]} color={colors.textFaint} />
-      </Pressable>
     </ScrollView>
     </View>
   );

@@ -25,8 +25,7 @@ import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
 import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
 import { useSyncStatus } from "../../components/SyncBadge";
-import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
-import { useLandscapeAllowed } from "../../lib/orientation";
+import { CircleButton, ContextPill, LandscapeAllowed, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { lerpViewport, revealViewport } from "../../lib/reveal";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
@@ -79,7 +78,6 @@ export default function RoomScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   // The sketch is the one screen that turns to landscape; the notch then sits at a side.
-  useLandscapeAllowed();
   const store = useStoreApi();
   // Recent, as on the dashboard: this sketch moves to the top.
   useEffect(() => { store.opened("survey", id); }, [store, id]);
@@ -349,6 +347,7 @@ export default function RoomScreen() {
   const editingNote = pendingNote?.id ? design.sketch.annotations.find((a) => a.id === pendingNote.id) : undefined;
 
   return (
+    <LandscapeAllowed.Provider value>
     <View style={st.root}>
       <SketchCanvas
         design={design}
@@ -552,6 +551,7 @@ export default function RoomScreen() {
         ]}
       />
     </View>
+    </LandscapeAllowed.Provider>
   );
 }
 
