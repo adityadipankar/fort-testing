@@ -122,7 +122,7 @@ export interface InvoiceDeps {
 export type InvoiceSourceKind = "flowmap" | "bom" | "sheet";
 export interface InvoiceSources {
   flowmaps: { id: string; name: string; room: string; bomName: string | null; total: Money | null }[];
-  sheets: { id: string; name: string; lineCount: number }[];
+  sheets: { id: string; name: string; lineCount: number; total: Money | null }[];
 }
 const FillInput = z.object({ kind: z.enum(["flowmap", "bom", "sheet"]), id: z.string().min(1).max(80), detail: BomInvoiceDetail.default("lines") });
 
@@ -281,6 +281,11 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
       });
       // ------------------------------------- lines from a flowmap or a BOM
       app.get("/projects/:id/invoice-sources", async (c: Authed) => c.json(await deps.invoiceSources(c.req.param("id")!)));
+      /** The names a fill writes into "For", so a later fill can replace them. */
+      const sourceTitles = async (projectId: string) => {
+        const { flowmaps, sheets } = await deps.invoiceSources(projectId);
+        return new Set([...flowmaps.flatMap((f) => [`${f.room} · ${f.name}`, ...(f.bomName ? [`${f.room} · ${f.bomName}`] : [])]), ...sheets.map((sh) => sh.name)]);
+      };
       app.post("/invoices/:id/fill", async (c: Authed) => {
         const input = await body(c, FillInput);
         const current = await getInvoice(db, c.req.param("id")!);
@@ -294,7 +299,8 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
           lines: made.lines,
           taxes: made.taxes,
           currency: made.currency,
-          ...(current.reference ? {} : { reference: src.title }),
+          // "For" follows the source, unless someone typed their own.
+          ...(!current.reference || (await sourceTitles(current.projectId)).has(current.reference) ? { reference: src.title } : {}),
         });
         await audit.item(who(c), "project", current.projectId, "project.invoice_filled", { invoiceId: inv.id, from: input.kind, sourceId: input.id, detail: input.detail, lines: made.lines.length });
         return c.json({ ...out(c, inv, true), skipped: made.skipped });

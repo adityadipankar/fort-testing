@@ -34,7 +34,13 @@ const fromDraft = (l: LineDraft): InvoiceLine | null => {
 export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const [inv, setInv] = useState<Invoice | null>(null);
   const [error, setError] = useState("");
-  const [source, setSource] = useState<LineSource>("manual");
+  // Which tab the lines came from, kept for this invoice across reloads.
+  const sourceKey = `rigg.invoice-source.${invoiceId}`;
+  const [source, setSourceState] = useState<LineSource>(() => {
+    const v = sessionStorage.getItem(sourceKey);
+    return v === "flowmap" || v === "bom" ? v : "manual";
+  });
+  const setSource = (v: LineSource) => (setSourceState(v), sessionStorage.setItem(sourceKey, v));
   // Bumped when the lines are filled from a flowmap or BOM, so the draft's fields start again from them.
   const [filled, setFilled] = useState(0);
   useEffect(() => {
@@ -208,15 +214,15 @@ function SourcePicker({ inv, from, onFilled }: { inv: Invoice; from: "flowmap" |
 
   const groups = (() => {
     if (!sources) return [];
-    const total = (t: InvoiceSources["flowmaps"][number]["total"]) => (t && t.amount > 0 ? ` · ${formatMoney(t)}` : "");
+    const total = (t: InvoiceSources["flowmaps"][number]["total"]) => (t && t.amount > 0 ? ` · ${formatMoney(t)}` : " · no prices yet");
     if (from === "flowmap") {
       const rooms = [...new Set(sources.flowmaps.map((f) => f.room))];
       return rooms.map((room) => ({ label: room, items: sources.flowmaps.filter((f) => f.room === room).map((f) => ({ value: `flowmap:${f.id}`, label: `${f.name}${total(f.total)}` })) }));
     }
     const linked = sources.flowmaps.filter((f) => f.bomName);
     return [
-      { label: "Linked to a flowmap", items: linked.map((f) => ({ value: `bom:${f.id}`, label: `${f.bomName} (${f.room} · ${f.name})` })) },
-      { label: "Standalone", items: sources.sheets.map((sh) => ({ value: `sheet:${sh.id}`, label: `${sh.name} · ${sh.lineCount} ${sh.lineCount === 1 ? "line" : "lines"}` })) },
+      { label: "Linked to a flowmap", items: linked.map((f) => ({ value: `bom:${f.id}`, label: `${f.bomName} (${f.room} · ${f.name})${total(f.total)}` })) },
+      { label: "Standalone", items: sources.sheets.map((sh) => ({ value: `sheet:${sh.id}`, label: `${sh.name}${total(sh.total)}` })) },
     ].filter((g) => g.items.length);
   })();
   const first = groups[0]?.items[0]?.value ?? "";

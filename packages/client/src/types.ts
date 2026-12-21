@@ -756,7 +756,7 @@ export interface Invoice extends InvoiceSummary {
 /** What a new invoice's lines can come from: the project's flowmaps (and their linked BOMs) and standalone BOMs. */
 export interface InvoiceSources {
   flowmaps: { id: string; name: string; room: string; bomName: string | null; total: Money | null }[];
-  sheets: { id: string; name: string; lineCount: number }[];
+  sheets: { id: string; name: string; lineCount: number; total: Money | null }[];
 }
 export type InvoiceSourceKind = "flowmap" | "bom" | "sheet";
 

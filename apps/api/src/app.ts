@@ -729,10 +729,15 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     acceptances: opts.acceptances ?? (async () => []),
     allowedProjects: (c, edit) => allowedIds(c as unknown as Context<Env>, edit),
     invoiceSources: async (projectId) => {
-      const [tree, sheets] = await Promise.all([getProjectTree(db, projectId, productLookup(await listProducts(db))), listBomSheets(db, projectId)]);
+      const [tree, sheets, pricing] = await Promise.all([getProjectTree(db, projectId, productLookup(await listProducts(db))), listBomSheets(db, projectId), projectPricing(db, projectId)]);
       return {
         flowmaps: tree.rooms.flatMap((r) => r.options.map((o) => ({ id: o.id, name: o.name, room: r.name, bomName: o.bomName, total: o.grandTotal }))),
-        sheets: sheets.map((s) => ({ id: s.id, name: s.name, lineCount: s.lineCount })),
+        sheets: await Promise.all(
+          sheets.map(async (s) => {
+            const full = await getBomSheet(db, s.id);
+            return { id: s.id, name: s.name, lineCount: s.lineCount, total: sheetBom(full.doc, pricing).grandTotal };
+          }),
+        ),
       };
     },
     sourceBom: async (projectId, kind, id) => {

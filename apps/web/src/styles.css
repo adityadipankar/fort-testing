@@ -1961,8 +1961,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .inv-inspector .section > .input + .input, .inv-inspector .section > .input + .textarea, .inv-inspector .section > .textarea + .input { margin-top: var(--gap-sm); }
 .inv-line + .inv-line { margin-top: var(--gap-md); }
 .inv-line > .row { margin-top: var(--gap-xs); }
-.inv-qty { flex: none; width: var(--size-field-min-w); }
-.inv-amount { flex: none; min-width: var(--size-field-min-w); text-align: right; }
+.inv-qty { flex: none; width: var(--size-num-field-w); }
+.inv-line .row > .input.grow { flex: 1 1 0; min-width: 0; }
+.inv-amount { flex: none; min-width: var(--size-amount-w); text-align: right; }
 .inv-totals { display: grid; grid-template-columns: 1fr auto; gap: var(--gap-xs) var(--gap-md); }
 .inv-totals .mono { text-align: right; }
 .inv-payment { display: flex; align-items: flex-start; gap: var(--gap-sm); }

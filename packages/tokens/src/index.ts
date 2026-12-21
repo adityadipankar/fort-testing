@@ -311,6 +311,9 @@ export const size = {
   "form-w": 520,
   /** Narrowest a text field may shrink to before wrapping onto its own line. */
   "field-min-w": 220,
+  /** Short number fields in a row (a quantity), and the right-aligned amount beside them. */
+  "num-field-w": 64,
+  "amount-w": 96,
   // Reading widths: short lines (ledes, CTAs), body copy, wide headings.
   "measure-sm": 640,
   measure: 720,

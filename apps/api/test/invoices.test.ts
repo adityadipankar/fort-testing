@@ -136,7 +136,7 @@ describe("invoices", () => {
       },
     });
     const sources = await json("GET", `/projects/${p.id}/invoice-sources`, me);
-    expect(sources.sheets).toEqual([{ id: sheet.id, name: "Boardroom kit", lineCount: expect.any(Number) }]);
+    expect(sources.sheets).toEqual([{ id: sheet.id, name: "Boardroom kit", lineCount: expect.any(Number), total: { amount: 500_000 + Math.round(12.5 * 333) + 36_000, currency: "USD" } }]);
 
     const draft = await json("POST", `/projects/${p.id}/invoices`, me, {});
     const filled = await json("POST", `/invoices/${draft.id}/fill`, me, { kind: "sheet", id: sheet.id, detail: "lines" });
@@ -153,6 +153,12 @@ describe("invoices", () => {
     const one = await json("POST", `/invoices/${draft.id}/fill`, me, { kind: "sheet", id: sheet.id, detail: "total" });
     expect(one.lines).toHaveLength(1);
     expect(one.subtotal).toBe(filled.subtotal);
+
+    // "For" follows the source when a fill wrote it, but a typed one is kept.
+    const sheet2 = await json("POST", `/projects/${p.id}/bom-sheets`, me, { name: "Lobby kit", doc: { sections: [{ id: "s1", name: "", items: [{ id: "a", name: "Screen", unitPrice: usd(1_000) }] }] } });
+    expect((await json("POST", `/invoices/${draft.id}/fill`, me, { kind: "sheet", id: sheet2.id })).reference).toBe("Lobby kit");
+    await json("PATCH", `/invoices/${draft.id}`, me, { reference: "Phase 1" });
+    expect((await json("POST", `/invoices/${draft.id}/fill`, me, { kind: "sheet", id: sheet.id })).reference).toBe("Phase 1");
 
     // A flowmap with nothing priced says so; other teams can't fill from it or see the sources.
     const room = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Boardroom" });
