@@ -101,6 +101,8 @@ export default function RoomScreen() {
   const rim = Math.max(insets.top, insets.bottom) + space[3];
   /** The palette and scale bar sit just above the home indicator (Aditya, 2026-12-21: 42 pt on iPhone 16). */
   const floor = insets.bottom + space[3];
+  /** Draw and Objects pop up just above the tool palette, right-aligned with it (Aditya, 2026-12-21). */
+  const popAnchor = { bottom: floor + size["m-cta"] + space[3] * 2 + space[3], right: space[5] + insets.right };
 
   // Start editing from the stored survey once it is available, and pick up a
   // newer survey pulled by sync while nothing has been edited here yet.
@@ -454,6 +456,7 @@ export default function RoomScreen() {
           setSheet(null);
         }}
         onScan={canScan ? startScan : undefined}
+        anchor={popAnchor}
       />
       <AddSheet
         visible={sheet === "add"}
@@ -464,6 +467,7 @@ export default function RoomScreen() {
           setSelection(null);
           setSheet(null);
         }}
+        anchor={popAnchor}
       />
       <AreaSheet
         visible={sheet === "areaEdit"}

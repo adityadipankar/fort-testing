@@ -3,7 +3,10 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { AREA_NAME, isDefaultName } from "../lib/surveyOps";
 import { colors, radius, sans, size, space, type } from "../theme";
-import { Button, Eyebrow, Field, Input, Sheet, Tile } from "./ui";
+import { Button, Eyebrow, Field, Input, Popover, Sheet, Tile } from "./ui";
+
+/** Where a toolbar pop-up sits: its distance from the screen's bottom and right edges. */
+export type Anchor = { bottom: number; right: number };
 
 export type Placing =
   | { kind: "object"; objectType: string; label: string }
@@ -11,10 +14,10 @@ export type Placing =
   | { kind: "annotation"; annotation: "text" | "info"; label: string };
 
 /** The "Add" sheet from the mockups: technical objects, power outlets, architectural, annotations. */
-export function AddSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (p: Placing) => void }) {
+export function AddSheet({ visible, onClose, onPick, anchor }: { visible: boolean; onClose: () => void; onPick: (p: Placing) => void; anchor: Anchor }) {
   return (
-    <Sheet visible={visible} title="Add" onClose={onClose}>
-      <Eyebrow>Technical object</Eyebrow>
+    <Popover visible={visible} onClose={onClose} {...anchor}>
+      <Eyebrow first>Technical object</Eyebrow>
       <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="wallObj" label="Wall" onPress={() => onPick({ kind: "object", objectType: "wall_object", label: "wall object" })} />
         <Tile icon="ceilingObj" label="Ceiling" onPress={() => onPick({ kind: "object", objectType: "ceiling_object", label: "ceiling object" })} />
@@ -36,14 +39,14 @@ export function AddSheet({ visible, onClose, onPick }: { visible: boolean; onClo
         <Tile icon="text" label="Text" onPress={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })} />
         <Tile icon="info" label="Info" onPress={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })} />
       </View>
-    </Sheet>
+    </Popover>
   );
 }
 
-export function DrawSheet({ visible, onClose, onPick, onScan }: { visible: boolean; onClose: () => void; onPick: (k: ShapeKind) => void; onScan?: () => void }) {
+export function DrawSheet({ visible, onClose, onPick, onScan, anchor }: { visible: boolean; onClose: () => void; onPick: (k: ShapeKind) => void; onScan?: () => void; anchor: Anchor }) {
   return (
-    <Sheet visible={visible} title="Draw" onClose={onClose}>
-      <View style={{ flexDirection: "row", gap: space[3], marginTop: space[2] }}>
+    <Popover visible={visible} onClose={onClose} {...anchor}>
+      <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="rect" label="Rectangle" onPress={() => onPick("rectangle")} />
         <Tile icon="polygon" label="Polygon" onPress={() => onPick("polygon")} />
       </View>
@@ -57,7 +60,7 @@ export function DrawSheet({ visible, onClose, onPick, onScan }: { visible: boole
           <Tile icon="scan" label="Scan room" onPress={onScan} />
         </View>
       )}
-    </Sheet>
+    </Popover>
   );
 }
 

@@ -103,6 +103,39 @@ export function Sheet({
   );
 }
 
+/**
+ * A small card that pops up over the control that opened it (Aditya, 2026-12-21: the sketch's
+ * Draw and Objects pickers sit over the toolbar, not in a bottom sheet). `bottom` and `right` are
+ * the card's distance from the screen's bottom and right edges; a tap outside closes it.
+ */
+export function Popover({
+  visible,
+  title,
+  onClose,
+  bottom,
+  right,
+  children,
+}: {
+  visible: boolean;
+  title?: string;
+  onClose: () => void;
+  bottom: number;
+  right: number;
+  children: ReactNode;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={PORTRAIT_ONLY}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[s.popover, { bottom, right, maxHeight: size["popover-max-h"] }]}>
+        {title ? <Text style={s.popoverTitle}>{title}</Text> : null}
+        <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: space[1] }} bounces={false}>
+          {children}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
 export function SectionLabel({ children, count, action }: { children: ReactNode; count?: number; action?: ReactNode }) {
   return (
     <View style={s.sectionRow}>
@@ -118,8 +151,8 @@ export function SectionLabel({ children, count, action }: { children: ReactNode;
   );
 }
 
-export function Eyebrow({ children }: { children: ReactNode }) {
-  return <Text style={s.eyebrow}>{children}</Text>;
+export function Eyebrow({ children, first }: { children: ReactNode; first?: boolean }) {
+  return <Text style={[s.eyebrow, first && { marginTop: 0 }]}>{children}</Text>;
 }
 
 /** Tile used in the Add and Draw sheets. */
@@ -306,6 +339,8 @@ export const s = themed(() => StyleSheet.create({
   pill: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surface, borderRadius: radius.full, paddingHorizontal: space[4], height: size["m-pill"], maxWidth: size["m-pill-max"], ...shadow },
   pillText: { fontFamily: sans, fontSize: type.footnote, color: colors.text, fontWeight: weight.medium },
   modalRoot: { flex: 1, justifyContent: "flex-end" },
+  popover: { position: "absolute", width: size["popover-md"], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[4], ...shadow },
+  popoverTitle: { fontFamily: sans, fontSize: type.label, fontWeight: weight.semibold, color: colors.text, marginBottom: space[1] },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   /** Landscape: the panel sits on the right half; the drawing on the left stays clear (no dimming). */
   modalRootSide: { flexDirection: "row", justifyContent: "flex-end", alignItems: "stretch" },
