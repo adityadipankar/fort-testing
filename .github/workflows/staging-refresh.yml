@@ -1,0 +1,94 @@
+# Weekly refresh of the staging database with masked production data.
+#
+# Takes last night's backup from s3://riggstudio-db-backups/daily/ (made by
+# db-backup.yml), restores it into a throwaway Postgres inside this job, masks
+# every personal field (deploy/staging/mask.sql), proves nothing personal is
+# left (deploy/staging/mask-and-check.sh), and only then replaces the Neon
+# branch "staging" with the masked copy. Unmasked data never leaves this job and
+# never touches the staging branch. It does not connect to production at all.
+#
+# No GitHub secrets: the job signs in to AWS with GitHub's OIDC token as the
+# role riggstudio-staging-refresh (main only), which can read the backups and
+# the SSM parameters /riggstudio/staging/database-url and /riggstudio/staging/password.
+# How staging works and how to run this by hand: deploy/STAGING.md.
+name: Staging refresh
+
+on:
+  schedule:
+    - cron: "0 22 * * 0" # Mondays 03:30 India time, after the nightly backup
+  workflow_dispatch:
+  # Also runs when the masking changes on main, so staging never keeps data masked the old way.
+  push:
+    branches: [main]
+    paths: ["deploy/staging/**", ".github/workflows/staging-refresh.yml"]
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: staging-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AWS_REGION: ap-southeast-1
+      BUCKET: riggstudio-db-backups
+      # Production's compute. The job refuses to write anywhere whose address contains it.
+      PROD_ENDPOINT: ep-floral-snow-biubpq1r
+    services:
+      scratch:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: scratch
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Postgres 18 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::101504537233:role/riggstudio-staging-refresh
+          aws-region: ap-southeast-1
+
+      - name: Fetch the latest backup
+        run: |
+          KEY=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix daily/ --query 'sort_by(Contents, &LastModified)[-1].Key' --output text)
+          test -n "$KEY" && test "$KEY" != "None"
+          aws s3 cp "s3://$BUCKET/$KEY" backup.dump --only-show-errors
+          echo "Using $KEY"
+
+      - name: Restore it into the throwaway database
+        env:
+          PGPASSWORD: scratch
+        run: pg_restore --no-owner --no-privileges --exit-on-error -h localhost -U postgres -d postgres backup.dump
+
+      - name: Mask it and check the result
+        run: |
+          STAGING_PASSWORD=$(aws ssm get-parameter --name /riggstudio/staging/password --with-decryption --query Parameter.Value --output text)
+          echo "::add-mask::$STAGING_PASSWORD"
+          export STAGING_PASSWORD
+          SCRATCH_URL="postgres://postgres:scratch@localhost:5432/postgres" deploy/staging/mask-and-check.sh masked.dump
+          rm backup.dump
+
+      - name: Replace the staging branch's data
+        run: |
+          STAGING_URL=$(aws ssm get-parameter --name /riggstudio/staging/database-url --with-decryption --query Parameter.Value --output text)
+          echo "::add-mask::$STAGING_URL"
+          case "$STAGING_URL" in *"$PROD_ENDPOINT"*) echo "Refusing: the staging address points at production." >&2; exit 1 ;; esac
+          psql "$STAGING_URL" -v ON_ERROR_STOP=1 -q -c "drop schema if exists drizzle cascade; drop schema if exists public cascade; create schema public;"
+          pg_restore --no-owner --no-privileges --exit-on-error -d "$STAGING_URL" masked.dump
+          echo "Staging now has $(psql "$STAGING_URL" -Atc 'select count(*) from users') accounts and $(psql "$STAGING_URL" -Atc 'select count(*) from projects') projects (masked)."

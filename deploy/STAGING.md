@@ -1,0 +1,134 @@
+# Staging: a masked copy of production
+
+Staging runs the same code as production against a copy of the production
+database in which every personal field has been replaced. It exists so that
+testing, debugging and Claude sessions work on realistic data without anyone
+outside Rigg (Anthropic included) processing customers' personal data.
+
+**Rule: Claude sessions use staging, not production.** Anything that needs real
+customer data (a support case about one team's project) is done by Aditya, or
+by Claude with read access he grants for that one task.
+
+## What runs where
+
+| Piece | Where | Notes |
+| --- | --- | --- |
+| Database | Neon project `riggstudio-production`, branch **`staging`** (`br-weathered-water-biajx1rk`), compute `ep-weathered-moon-bil6n6za` | Created **schema-only**, so it never held unmasked rows. Its `neondb_owner` password is its own (reset on creation), so the staging address can't be used to reach production. Connection string in AWS SSM `/riggstudio/staging/database-url`. |
+| Refresh | GitHub Actions `.github/workflows/staging-refresh.yml` | Mondays 03:30 India time, by hand from the Actions tab, and whenever `deploy/staging/**` changes on `main`. |
+| API | Cloud 66 app **RiggStudio API Staging**, `api-staging.rigg.design` (see "Setting up the API") | Deploys from the git branch `staging`. |
+| Web | Vercel project `signal-survey-demo`, custom environment **`staging`**, `staging.rigg.design` | Deploys from the git branch `staging`; `API_ORIGIN=https://api-staging.rigg.design`. |
+| Media | S3 bucket `riggstudio-media-staging` | Empty at first. Staging can't read production's bucket, and masked records point at `staging/removed`, so old photos, floor plans, logos and covers show as missing. New uploads in staging work. |
+
+## How the refresh works
+
+1. Takes last night's backup from `s3://riggstudio-db-backups/daily/` (made by
+   `db-backup.yml`). It never connects to production.
+2. Restores it into a throwaway Postgres inside the GitHub job.
+3. `deploy/staging/mask-and-check.sh`:
+   - stops if the database has a text/jsonb column that isn't listed in
+     `deploy/staging/columns.txt` (so a new column can't leak unreviewed);
+   - notes every email, IP, client and person name in the copy (in the job only);
+   - runs `deploy/staging/mask.sql`;
+   - dumps the result and searches it for every one of those values, and stops
+     if any is left or any account isn't on `@example.com`.
+4. Only then empties the `staging` branch and loads the masked copy into it.
+
+If any step fails, staging keeps last week's data and GitHub emails the repo owner.
+
+### What gets masked
+
+| Data | Becomes |
+| --- | --- |
+| Account names and emails | `User 7`, `user-<tag>@example.com` (the same person gets the same address everywhere, so shares and invites still line up) |
+| Passwords, Google/Apple links, avatars | Every account gets the one staging password (SSM `/riggstudio/staging/password`); Google/Apple sign-in is unlinked |
+| Sessions, email tokens, sign-in codes, API keys, webhooks, webhook deliveries, Paddle event ids | Deleted |
+| Team names, logos, company block (legal name, address, phone, email, tax number, bank details), allowed domains, Paddle ids | `Team 3`, removed or `masked` |
+| Project names, clients, sites, descriptions, covers | `Project 12`, `Client <tag>`, `Site <tag>`, placeholder text |
+| Client approvals and proposal acceptances | Names, emails, initials, signatures, IPs and browsers replaced; link tokens re-randomised |
+| Invoices | Bill-to replaced; line descriptions, references and notes replaced |
+| Free text inside designs and documents (comments, notes, annotations, text pages, terms, revision notes, cover titles) | `Lorem ipsum dolor sit amet (masked for staging).` |
+| People named inside designs (comment authors, "by" fields) | `Person <tag>` |
+| Media keys inside designs (photos, voice notes, floor plans, pictures) | `staging/removed` |
+| Audit log | Actor and target replaced; every string in its details replaced |
+
+Kept as is: ids, plans, roles, seats, dates, numbers, product and price data,
+room, flowmap, BOM and template names, and the shape of every design. Room and
+file names are kept because they are what testing needs; they are usually like
+"Boardroom" or "FHR Flowmap 01". If a team ever names rooms after people, add
+`rooms.name` to `mask.sql`.
+
+### Changing the masking
+
+- **New column** (a migration adds a text or jsonb column): the refresh stops
+  until it is listed in `deploy/staging/columns.txt` as `mask` or `keep`. If it
+  holds anything about a person or a client, mask it in `mask.sql` too.
+- **New JSON field** in a design or document: `mask.sql` masks by key name
+  (`staging_mask.scrub`). Add the key to the right list there if it is free
+  text, a person, an email, contact details, an IP or a media key.
+- Test locally before merging (needs Postgres and Node):
+
+  ```bash
+  createdb scratch && pg_restore --no-owner -d scratch <a dump of test data>
+  SCRATCH_URL=postgres://localhost/scratch STAGING_PASSWORD=anything-15-chars-long \
+    deploy/staging/mask-and-check.sh /tmp/masked.dump
+  ```
+
+  Never point `SCRATCH_URL` at a hosted database: the script rewrites it (it
+  refuses `neon.tech` and `rigg.design` addresses).
+
+## Using staging
+
+- Sign in at `https://staging.rigg.design` with any masked account's email and
+  the staging password. To find an account: Neon console > `staging` branch >
+  SQL editor > `select u.email, t.name from users u join team_members m on m.user_id = u.id join teams t on t.id = m.team_id;`
+- No email is sent (no Postmark token), so "Forgot password" is hidden; sign-in
+  with Google and Apple is off; billing is Paddle sandbox or off.
+- **Testing a change before it ships**: push the PR's branch to `staging`
+  (`git push origin <branch>:staging --force`). Cloud 66 and Vercel deploy it;
+  the API runs any new migrations on the staging branch when it starts. When done,
+  put `staging` back to `main` (`git push origin main:staging --force`).
+- After a refresh, redeploy the staging API (Cloud 66 > Deploy) so it drops old
+  connections and re-applies migrations that are newer than production's.
+
+## Setting up the API (one-off)
+
+Costs money (an EC2 server), so it waits for Aditya's OK. Steps once agreed:
+
+1. Cloud 66 > New application > Docker (v2), name **RiggStudio API Staging**, repo
+   `fort-testing`, branch **`staging`**, the same `deploy/cloud66/service.yml`.
+   New server in AWS Singapore (`ap-southeast-1`).
+2. S3 bucket `riggstudio-media-staging` (private, SSE-S3, CORS from
+   `staging.rigg.design`), and an instance profile `riggstudio-api-media-staging`
+   with access to **that bucket only**; attach it to the new server and set the
+   metadata hop limit to 2. The production instance profile must not be used.
+3. Cloud 66 > Settings > Variables:
+
+   | Variable | Value |
+   | --- | --- |
+   | `DATABASE_URL` | SSM `/riggstudio/staging/database-url` |
+   | `PUBLIC_API_URL` | `https://staging.rigg.design/api` |
+   | `APP_URL` | `https://staging.rigg.design` |
+   | `MEDIA_BUCKET` | `riggstudio-media-staging` |
+   | `AWS_REGION` | `ap-southeast-1` |
+   | `SEED` | `false` |
+   | `MEDIA_SWEEP` | `off` |
+   | `SENTRY_ENVIRONMENT` | `staging` |
+
+   Leave out `POSTMARK_SERVER_TOKEN`, `GOOGLE_CLIENT_*`, `APPLE_*`, production
+   `PADDLE_*` and `ADMIN_EMAILS`. Continuous deployment on, for branch `staging`.
+4. GoDaddy: CNAME `api-staging` > the new server's Cloud 66 host; Let's Encrypt in Cloud 66.
+5. Vercel > `signal-survey-demo` > Settings > Environments > New **staging**,
+   branch `staging`, variable `API_ORIGIN=https://api-staging.rigg.design`, domain
+   `staging.rigg.design` (GoDaddy CNAME `staging` > Vercel). No GA, Clarity or
+   Sentry ids: `scripts/vercel-build.mjs` only adds them to production builds.
+
+## Claude's access
+
+| Service | Production | Staging |
+| --- | --- | --- |
+| Neon | None, or read-only with Aditya's OK for one task | Full (the `staging` branch) |
+| AWS | No reading of `riggstudio-media-prod` or the backups | Staging bucket, staging server |
+| Cloud 66 / Vercel | Deploy and settings only, no data | Full |
+| Sentry | Errors only (no bodies, user id only) | Full |
+
+Proposed 2026-12-21, waiting for Aditya's decision; update this table once it is agreed.
