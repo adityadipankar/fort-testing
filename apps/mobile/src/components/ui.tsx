@@ -36,6 +36,9 @@ export function ContextPill({ icon, label, onPress }: { icon: IconName; label: s
   );
 }
 
+/** Sheets open over the sketch canvas, which can be turned to landscape; elsewhere the app stays portrait. */
+const SHEET_ORIENTATIONS = ["portrait", "landscape-left", "landscape-right"] as const;
+
 /** Bottom sheet built on Modal, with a grab bar, title and close button. */
 export function Sheet({
   visible,
@@ -62,7 +65,7 @@ export function Sheet({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={SHEET_ORIENTATIONS}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
         <View style={[s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]} onLayout={onTop && ((e) => onTop(e.nativeEvent.layout.y))}>

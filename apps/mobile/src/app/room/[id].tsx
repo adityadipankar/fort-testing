@@ -25,6 +25,7 @@ import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../c
 import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
 import { useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
+import { useLandscapeAllowed } from "../../lib/orientation";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { lerpViewport, revealViewport } from "../../lib/reveal";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
@@ -76,6 +77,8 @@ export default function RoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  // The sketch is the one screen that turns to landscape; the notch then sits at a side.
+  useLandscapeAllowed();
   const store = useStoreApi();
   // Recent, as on the dashboard: this sketch moves to the top.
   useEffect(() => { store.opened("survey", id); }, [store, id]);
@@ -367,7 +370,7 @@ export default function RoomScreen() {
       )}
 
       {/* Top chrome */}
-      <View style={[st.top, { top: insets.top + 6 }]} pointerEvents="box-none">
+      <View style={[st.top, { top: insets.top + 6, left: space[5] + insets.left, right: space[5] + insets.right }]} pointerEvents="box-none">
         <CircleButton icon="back" label="Back" onPress={() => router.back()} />
         <View style={{ flex: 1, alignItems: "center", gap: space[3] }} pointerEvents="box-none">
           <ContextPill icon="pencil" label={local.meta.name} />
@@ -376,7 +379,7 @@ export default function RoomScreen() {
       </View>
 
       {/* Undo / redo / fit */}
-      <View style={[st.undo, { top: insets.top + 64 }]}>
+      <View style={[st.undo, { top: insets.top + 64, left: space[5] + insets.left }]}>
         <Pressable disabled={!history?.past.length} onPress={() => step(undo)} style={st.undoBtn} accessibilityLabel="Undo">
           <Icon name="undo" size={18} color={history?.past.length ? colors.text : colors.textFaint} />
         </Pressable>
@@ -417,10 +420,10 @@ export default function RoomScreen() {
       )}
 
       {/* Scale bar, bottom left; the tool palette sits to the right of it. */}
-      <ScaleBar scale={viewport.scale} bottom={Math.max(insets.bottom, 12)} />
+      <ScaleBar scale={viewport.scale} bottom={Math.max(insets.bottom, 12)} left={space[6] + insets.left} />
 
       {/* Tool palette */}
-      <View style={[st.palette, { bottom: Math.max(insets.bottom, 12) }]}>
+      <View style={[st.palette, { bottom: Math.max(insets.bottom, 12), right: space[5] + insets.right }]}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
@@ -580,10 +583,10 @@ const st = themed(() => StyleSheet.create({
 const SCALE_MAX_PT = space[9] * 2;
 
 /** A map-style scale bar: the longest round length that fits, and what it measures. */
-function ScaleBar({ scale, bottom }: { scale: number; bottom: number }) {
+function ScaleBar({ scale, bottom, left }: { scale: number; bottom: number; left: number }) {
   const { length, label } = scaleBar(scale, SCALE_MAX_PT);
   return (
-    <View style={[st.scale, { bottom }]} pointerEvents="none" accessibilityLabel={`Scale: bar is ${label}`}>
+    <View style={[st.scale, { bottom, left }]} pointerEvents="none" accessibilityLabel={`Scale: bar is ${label}`}>
       <Text style={st.scaleText}>{label}</Text>
       <View style={[st.scaleBar, { width: Math.max(space[3], length) }]} />
     </View>
