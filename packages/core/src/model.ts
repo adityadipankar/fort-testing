@@ -519,6 +519,11 @@ export const RoomDesign = z.object({
   products: z.record(z.string(), Product).default({}),
   /** Pictures placed on the flowmap, in map pixels. Absent: none (or a build that doesn't know them). */
   mapImages: z.array(CanvasImage).optional(),
+  /**
+   * This flowmap's linked BOM, once someone creates it (a flowmap starts with none, Aditya 2026-12-21).
+   * Null: removed or unlinked (kept apart from absent so older apps, which drop the field, don't remove it).
+   */
+  bom: z.object({ name: z.string().max(200), createdAt: z.string() }).nullable().optional(),
   /** Extra lines on this flowmap's BOM that aren't on the map (shipping, labour, services). Absent: none. */
   bomExtras: z.array(BomItem).max(500).optional(),
   /** Edits a re-linked BOM asked of this flowmap, shown as warnings until done or dismissed. Absent: none. */

@@ -2097,6 +2097,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     // An app from before products lived in the design drops them on save: keep the stored ones.
     let design = keepProducts(current.design, input.design);
     // Nor do they know a BOM's extra lines or the warnings a re-linked BOM left: keep those too.
+    if (design.bom === undefined && current.design.bom) design = { ...design, bom: current.design.bom };
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
     if (design.bomFlags === undefined && current.design.bomFlags) design = { ...design, bomFlags: current.design.bomFlags };
     // People who can view may add and answer comments, and change nothing else.
@@ -2285,7 +2286,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (option.status === "approved") throw new HTTPException(409, { message: "Its flowmap is approved. Reopen it before linking the BOM back." });
     const mapBom = generateBom(option.design, productLookup(catalog), pricing);
     const rows = relinkDiff(sheet.doc, mapBom);
-    const next = applyRelink(option.design, mapBom, rows, choices, newId);
+    const relinked = applyRelink(option.design, mapBom, rows, choices, newId);
+    // The flowmap has a linked BOM again (keeping its name if it already had one).
+    const next = { ...relinked, bom: option.design.bom ?? { name: sheet.name, createdAt: new Date().toISOString() } };
     const saved = await saveDesign(db, option.id, option.version, next);
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, null);
     // Proposals that showed this sheet show the flowmap's BOM from now on.
