@@ -468,7 +468,7 @@ export function TeamTracker() {
                       const label = t.stage === "invoiced" && at && p.paid ? "Paid" : at ? shortDate(at) : "";
                       return (
                         <td key={t.stage} className="tracker-cell" title={at ? `${t.label}: ${new Date(at).toLocaleDateString()}${t.stage === "invoiced" ? (p.paid ? " · paid in full" : " · not paid in full yet") : ""}` : `No ${t.label.toLowerCase()} yet`}>
-                          <span className={`tracker-mark ${at ? "done" : ""} ${current ? "current" : ""}`}>{at ? <Icon name="check" size="sm" /> : null}</span>
+                          <span className={`tracker-mark ${at ? "done" : ""} ${current ? "current" : ""}`}>{at ? <Icon name="check" size="2xs" weight="bold" /> : null}</span>
                           <span className={`tracker-date ${at ? "" : "faint"}`}>{label || "–"}</span>
                         </td>
                       );

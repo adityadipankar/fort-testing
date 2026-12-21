@@ -186,7 +186,7 @@ export function TeamPage({ section = "overview" }: { section?: TeamSection }) {
         </a>
       </aside>
       <main className="main">
-        <div className="admin-main">
+        <div className={`admin-main ${current.section === "tracker" ? "full" : ""}`}>
           <div className="main-head row admin-head">
             <h1 className="text-h4 grow ellipsis">{current.label}</h1>
           </div>

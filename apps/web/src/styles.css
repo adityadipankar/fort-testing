@@ -1504,6 +1504,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 
 /* Staff admin dashboard (/admin): sign-ups, paying teams, revenue. */
 .admin-main { max-width: var(--size-page-wide-w); margin: 0 auto; }
+/* The project tracker is a wide table: it takes the full width. */
+.admin-main.full { max-width: none; }
 .admin-head { gap: var(--gap-md); }
 .admin-back { color: var(--text-secondary); text-decoration: none; }
 .admin-filters { gap: var(--gap-md); margin-bottom: var(--gap-lg); flex-wrap: wrap; }
@@ -1600,7 +1602,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .tracker-step-label { font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .tracker-step-count { font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; color: var(--text-primary); }
 .tracker-table th.tracker-cell, .tracker-table td.tracker-cell { text-align: center; white-space: nowrap; }
-.tracker-mark { display: inline-grid; place-items: center; width: var(--size-icon-md); height: var(--size-icon-md); border-radius: var(--radius-full); border: 1px solid var(--border-default); color: var(--icon-on-stage); vertical-align: middle; }
+/* The tick takes the surface colour, like the arrows on connections, so it reads in both themes. */
+.tracker-mark { display: inline-grid; place-items: center; width: var(--size-icon-sm); height: var(--size-icon-sm); border-radius: var(--radius-full); border: 1px solid var(--border-default); color: var(--bg-surface); vertical-align: middle; }
 .tracker-mark.done { background: var(--success-500); border-color: var(--success-500); }
 .tracker-mark.current { box-shadow: 0 0 0 2px var(--border-selected); }
 .tracker-date { display: block; margin-top: var(--gap-xs); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-variant-numeric: tabular-nums; }
