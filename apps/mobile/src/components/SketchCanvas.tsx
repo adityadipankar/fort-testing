@@ -67,10 +67,15 @@ interface Gesture {
   angleTap?: NonNullable<Selection>;
 }
 
-/** The angle label beside a rotate handle: fixed size on screen at every zoom. */
+/**
+ * The angle label by a rotate handle: fixed size on screen at every zoom, up and to the right of the
+ * handle at 45°, so the finger turning it never covers it (Aditya, 2026-12-21).
+ */
 function anglePill(handle: Point, label: string) {
   const w = label.length * 7 + 12;
-  return { x: handle.x + ROTATE_HANDLE_R + 6, y: handle.y - 11, w, h: 22 };
+  const h = 22;
+  const d = (ROTATE_HANDLE_R + space[5]) * Math.SQRT1_2;
+  return { x: handle.x + d, y: handle.y - d - h, w, h };
 }
 
 /** An area's rotate handle sits straight below its middle, under its bottom edge, clear of its menu above. */
@@ -89,8 +94,8 @@ function polar(c: Point, reach: number, deg: number): Point {
 
 /** The rotate handle sits this far out from the selection ring, on the side the object faces. */
 const ROTATE_HANDLE_GAP = 22;
-/** How far an object's rotate handle sits out from its selection ring: twice an area's (Aditya, 2026-12-21). */
-const OBJECT_HANDLE_GAP = ROTATE_HANDLE_GAP * 2;
+/** How far an object's rotate handle sits out from its selection ring: three times an area's (Aditya, 2026-12-21). */
+const OBJECT_HANDLE_GAP = ROTATE_HANDLE_GAP * 3;
 const ROTATE_HANDLE_R = 14;
 /** How much room above a selection its rotate handle takes, for menus placed over it. */
 export const ROTATE_HANDLE_CLEARANCE = OBJECT_HANDLE_GAP + ROTATE_HANDLE_R * 2 + space[3];
