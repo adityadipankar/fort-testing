@@ -1,13 +1,16 @@
 import { Stack } from "expo-router";
-import { useEffect } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useEffect, useRef } from "react";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LoginScreen } from "../components/LoginScreen";
 import { Splash } from "../components/Splash";
+import { Tour } from "../components/Tour";
 import { UpdateBanner } from "../components/UpdateBanner";
 import { setErrorUser, startErrorTracking, withErrorTracking } from "../lib/sentry";
 import { StoreProvider, useStore } from "../lib/StoreContext";
 import { ThemeProvider, useTheme } from "../lib/ThemeContext";
+import { startTour, useTourOpen } from "../lib/tour";
 import { colors } from "../theme";
 
 startErrorTracking();
@@ -21,6 +24,7 @@ function RootLayout() {
         <StoreProvider>
           <Bars />
           <Gate />
+          <TourGate />
           <SplashGate />
           <UpdateBanner />
         </StoreProvider>
@@ -54,4 +58,22 @@ function Gate() {
 
 function SplashGate() {
   return <Splash ready={useStore((s) => s.loaded)} />;
+}
+
+/**
+ * The first-launch tour, over the first screen and under the splash, so the
+ * splash fades straight into it. It opens once per install (see lib/tour.ts),
+ * and again from Account > Replay tour.
+ */
+function TourGate() {
+  const loaded = useStore((s) => s.loaded);
+  const signedIn = useStore((s) => s.auth !== null);
+  const open = useTourOpen();
+  const decided = useRef(false);
+  useEffect(() => {
+    if (!loaded || decided.current) return;
+    decided.current = true;
+    void startTour(AsyncStorage, signedIn);
+  }, [loaded, signedIn]);
+  return open ? <Tour /> : null;
 }

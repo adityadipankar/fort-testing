@@ -8,6 +8,7 @@ import { createApi } from "../../lib/api";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
 import { colors, opacity, radius, size, space, themed, type, weight } from "../../theme";
 import { useTheme, type Preference } from "../../lib/ThemeContext";
+import { showTour } from "../../lib/tour";
 
 /** Account, as the dashboard's account menu: who is signed in, settings, and Recently Deleted. */
 export default function AccountScreen() {
@@ -107,6 +108,11 @@ export default function AccountScreen() {
         <Icon name="chevron" size={size["icon-sm"]} color={colors.textFaint} />
       </Pressable>
       <Text style={st.caption}>Items are deleted permanently 30 days after you delete them.</Text>
+      <Pressable style={[st.row, { marginTop: space[7] }]} onPress={showTour} accessibilityRole="button" accessibilityLabel="Replay tour">
+        <Icon name="play" size={size["icon-md"]} color={colors.textMuted} />
+        <Text style={st.rowText}>Replay tour</Text>
+        <Icon name="chevron" size={size["icon-sm"]} color={colors.textFaint} />
+      </Pressable>
     </ScrollView>
     </View>
   );
