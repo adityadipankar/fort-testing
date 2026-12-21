@@ -653,14 +653,17 @@ function ScaleBar({ scale, bottom, left }: { scale: number; bottom: number; left
  */
 /**
  * The empty-sketch coach (Aditya, 2026-12-21): the ring flashes twice and stops, and the tip
- * fades in, stays a few seconds, then fades out. Under reduced motion nothing flashes; the tip
+ * fades in, stays a few seconds, then fades out, once per visit. Under reduced motion nothing flashes; the tip
  * still shows for the same time.
  */
 function useCoach(on: boolean): { ring: Animated.Value; tip: Animated.Value } {
   const [ring] = useState(() => new Animated.Value(0));
   const [tip] = useState(() => new Animated.Value(0));
+  // Once per visit: closing a sheet or pop-up doesn't play it again.
+  const played = useRef(false);
   useEffect(() => {
-    if (!on) return;
+    if (!on || played.current) return;
+    played.current = true;
     let anim: Animated.CompositeAnimation | undefined;
     let cancelled = false;
     void AccessibilityInfo.isReduceMotionEnabled()
