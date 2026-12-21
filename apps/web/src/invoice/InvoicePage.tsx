@@ -63,9 +63,6 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           </span>
         )}
         <AccountMenu />
-        <button className="btn" onClick={() => void printHtml(invoiceHtml(inv).html)} title="Save the invoice as a PDF (opens the print dialog: choose Save as PDF)">
-          <Icon name="pdf" size="sm" /> Download PDF
-        </button>
         {canEdit && <SendButton inv={inv} onChange={setInv} />}
       </header>
       <div className="workspace no-left inv-workspace">
@@ -156,7 +153,8 @@ function SendButton({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
           onClose={() => setAt(null)}
           items={[
             { label: inv.billTo.email ? `Email to ${inv.billTo.email}` : "Email (add the client's email first)", disabled: !inv.billTo.email, onSelect: () => void send(true) },
-            { label: draft ? "Mark as sent and copy the link" : "Copy the client link", onSelect: () => (draft ? void send(false) : void navigator.clipboard?.writeText(inv.url).then(() => toast("Link copied"))) },
+            // Once sent, copying the link is in the invoice's name menu.
+            ...(draft ? [{ label: "Mark as sent and copy the link", onSelect: () => void send(false) }] : []),
           ]}
         />
       )}
