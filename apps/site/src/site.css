@@ -475,7 +475,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .products::after { bottom: 0; transform: translateY(1px); }
 .products-band .step {
   box-sizing: border-box; height: calc(var(--grid-12) - var(--grid-1)); padding: var(--grid-half); border-radius: 0; box-shadow: none;
-  background: color-mix(in srgb, var(--logo-tile) calc(var(--opacity-faint) * 100%), transparent);
   border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide);
   transition: background var(--motion-fast) var(--ease-standard);
 }
@@ -495,7 +494,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .download-band .downloads::after { bottom: 0; transform: translateY(1px); }
 .download-band li {
   box-sizing: border-box; height: var(--grid-6); padding: var(--grid-half); display: flex; flex-direction: column; align-items: flex-start;
-  background: color-mix(in srgb, var(--logo-tile) calc(var(--opacity-faint) * 100%), transparent);
   border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide);
 }
 .download-band .platforms { display: flex; height: var(--grid-1); align-items: center; color: var(--icon-muted); }
@@ -511,7 +509,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .why-band .why li {
   position: relative; box-sizing: border-box; height: var(--grid-8); padding: 0 var(--grid-half) var(--grid-half); border-radius: 0; box-shadow: none;
   display: flex; flex-direction: column;
-  background: color-mix(in srgb, var(--logo-tile) calc(var(--opacity-faint) * 100%), transparent);
   border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide);
 }
 .why-shot { flex: none; height: var(--grid-5); margin: 0 calc(-1 * var(--grid-half)) var(--grid-half); border-bottom: 1px solid var(--site-guide); }
@@ -649,7 +646,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .story-chapters::before, .story-chapters::after { content: ""; position: absolute; left: calc(-1 * var(--bleed)); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
 .story-chapters::before { top: 0; }
 .story-chapters::after { bottom: 0; transform: translateY(1px); }
-.story-chapters li { box-sizing: border-box; height: calc(var(--grid-1) * 9); padding: 0 var(--grid-half) var(--grid-half); background: color-mix(in srgb, var(--logo-tile) calc(var(--opacity-faint) * 100%), transparent); border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide); }
+.story-chapters li { box-sizing: border-box; height: calc(var(--grid-1) * 9); padding: 0 var(--grid-half) var(--grid-half); border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide); }
 .chapter-shot { height: var(--grid-6); margin: 0 calc(-1 * var(--grid-half)) var(--grid-half); overflow: hidden; border-bottom: 1px solid var(--site-guide); background-color: var(--bg-surface); background-repeat: no-repeat; background-size: var(--zoom) auto; display: grid; justify-items: center; }
 .story-chapters li.is-phone .chapter-shot { background: none; }
 /* Proposal pages are shown whole, as paper on the canvas. */
@@ -696,3 +693,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 /* Landing pages (solutions.tsx): the quick answer, then its buttons. */
 .quick .ctas { margin-top: var(--space-6); }
 .prose .ticks { margin: var(--space-4) 0; }
+
+/* Cards below the hero have no fill: they sit on the dot grid, edged by guide lines (Aditya, 2026-12-21). */
+.products-band .step, .why-band .why li, .download-band li, .story-chapters li { background: none; }
