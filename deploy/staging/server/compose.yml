@@ -1,0 +1,23 @@
+# Staging API on the Lightsail server (riggstudio-api-staging, Singapore, 1 GB).
+# Copied to /opt/rigg by .github/workflows/staging-deploy.yml with the image and .env.
+services:
+  api:
+    image: riggstudio-api:staging
+    env_file: .env
+    restart: unless-stopped
+    mem_limit: 700m
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+volumes:
+  caddy_data: {}
+  caddy_config: {}

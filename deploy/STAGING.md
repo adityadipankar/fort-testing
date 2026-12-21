@@ -15,7 +15,7 @@ by Claude with read access he grants for that one task.
 | --- | --- | --- |
 | Database | Neon project `riggstudio-production`, branch **`staging`** (`br-weathered-water-biajx1rk`), compute `ep-weathered-moon-bil6n6za` | Created **schema-only**, so it never held unmasked rows. Its `neondb_owner` password is its own (reset on creation), so the staging address can't be used to reach production. Connection string in AWS SSM `/riggstudio/staging/database-url`. |
 | Refresh | GitHub Actions `.github/workflows/staging-refresh.yml` | Mondays 03:30 India time, by hand from the Actions tab, and whenever `deploy/staging/**` changes on `main`. |
-| API | Cloud 66 app **RiggStudio API Staging**, `api-staging.rigg.design` (see "Setting up the API") | Deploys from the git branch `staging`. |
+| API | AWS Lightsail `riggstudio-api-staging` (Singapore, 1 GB, $7/month), static IP `riggstudio-api-staging-ip`, `api-staging.rigg.design` | Docker + Caddy (TLS). `.github/workflows/staging-deploy.yml` builds and ships the API on every push to the git branch `staging`. See "The staging server". |
 | Web | Vercel project `signal-survey-demo`, custom environment **`staging`**, `staging.rigg.design` | Deploys from the git branch `staging`; `API_ORIGIN=https://api-staging.rigg.design`. |
 | Media | S3 bucket `riggstudio-media-staging` | Empty at first. Staging can't read production's bucket, and masked records point at `staging/removed`, so old photos, floor plans, logos and covers show as missing. New uploads in staging work. |
 
@@ -84,43 +84,36 @@ file names are kept because they are what testing needs; they are usually like
 - No email is sent (no Postmark token), so "Forgot password" is hidden; sign-in
   with Google and Apple is off; billing is Paddle sandbox or off.
 - **Testing a change before it ships**: push the PR's branch to `staging`
-  (`git push origin <branch>:staging --force`). Cloud 66 and Vercel deploy it;
+  (`git push origin <branch>:staging --force`). The deploy workflow and Vercel deploy it;
   the API runs any new migrations on the staging branch when it starts. When done,
   put `staging` back to `main` (`git push origin main:staging --force`).
-- After a refresh, redeploy the staging API (Cloud 66 > Deploy) so it drops old
-  connections and re-applies migrations that are newer than production's.
+- After a refresh, re-run "Deploy staging API" from the Actions tab so the API
+  re-applies migrations that are newer than production's.
 
-## Setting up the API (one-off)
+## The staging server
 
-Costs money (an EC2 server), so it waits for Aditya's OK. Steps once agreed:
+- Lightsail instance `riggstudio-api-staging` (Ubuntu 24.04, `micro_3_0`: 1 GB RAM
+  + 2 GB swap, 40 GB disk, IPv4 included, $7/month flat). Ports 22, 80, 443.
+  First boot installs Docker; the app lives in `/opt/rigg` (`compose.yml`,
+  `Caddyfile`, `.env`), from `deploy/staging/server/`.
+- Deploys: `.github/workflows/staging-deploy.yml`, on push to `staging` or by hand.
+  It assumes the AWS role `riggstudio-staging-deploy` (GitHub OIDC, branch
+  `staging` only), which can read just these SSM parameters:
 
-1. Cloud 66 > New application > Docker (v2), name **RiggStudio API Staging**, repo
-   `fort-testing`, branch **`staging`**, the same `deploy/cloud66/service.yml`.
-   New server in AWS Singapore (`ap-southeast-1`).
-2. S3 bucket `riggstudio-media-staging` (private, SSE-S3, CORS from
-   `staging.rigg.design`), and an instance profile `riggstudio-api-media-staging`
-   with access to **that bucket only**; attach it to the new server and set the
-   metadata hop limit to 2. The production instance profile must not be used.
-3. Cloud 66 > Settings > Variables:
+  | Parameter | What |
+  | --- | --- |
+  | `/riggstudio/staging/ssh-key` | SSH key for `ubuntu@` (Lightsail key pair `riggstudio-staging-deploy`) |
+  | `/riggstudio/staging/api-env` | The API's `.env`: staging `DATABASE_URL`, `PUBLIC_API_URL`/`APP_URL` = staging.rigg.design, `LIVE_URL`, `MEDIA_BUCKET=riggstudio-media-staging` + keys of IAM user `riggstudio-api-staging` (that bucket only), `SEED=false`, `MEDIA_SWEEP=off`, `SENTRY_ENVIRONMENT=staging` |
+  | `/riggstudio/staging/api-host` | The static IP |
 
-   | Variable | Value |
-   | --- | --- |
-   | `DATABASE_URL` | SSM `/riggstudio/staging/database-url` |
-   | `PUBLIC_API_URL` | `https://staging.rigg.design/api` |
-   | `APP_URL` | `https://staging.rigg.design` |
-   | `MEDIA_BUCKET` | `riggstudio-media-staging` |
-   | `AWS_REGION` | `ap-southeast-1` |
-   | `SEED` | `false` |
-   | `MEDIA_SWEEP` | `off` |
-   | `SENTRY_ENVIRONMENT` | `staging` |
-
-   Leave out `POSTMARK_SERVER_TOKEN`, `GOOGLE_CLIENT_*`, `APPLE_*`, production
-   `PADDLE_*` and `ADMIN_EMAILS`. Continuous deployment on, for branch `staging`.
-4. GoDaddy: CNAME `api-staging` > the new server's Cloud 66 host; Let's Encrypt in Cloud 66.
-5. Vercel > `signal-survey-demo` > Settings > Environments > New **staging**,
-   branch `staging`, variable `API_ORIGIN=https://api-staging.rigg.design`, domain
-   `staging.rigg.design` (GoDaddy CNAME `staging` > Vercel). No GA, Clarity or
-   Sentry ids: `scripts/vercel-build.mjs` only adds them to production builds.
+  To change an API variable, edit `/riggstudio/staging/api-env` and re-run the
+  workflow. No Postmark, Google, Apple, Paddle or admin variables on purpose.
+- DNS: GoDaddy A `api-staging` > the static IP; CNAME `staging` > Vercel.
+- Web: Vercel > `signal-survey-demo` > Environments > **staging**, branch
+  `staging`, `API_ORIGIN=https://api-staging.rigg.design`, domain
+  `staging.rigg.design`. No GA, Clarity or Sentry ids: `scripts/vercel-build.mjs`
+  only adds them to production builds.
+- Shell on the server: Lightsail console > instance > Connect.
 
 ## Claude's access
 
@@ -128,7 +121,11 @@ Costs money (an EC2 server), so it waits for Aditya's OK. Steps once agreed:
 | --- | --- | --- |
 | Neon | None, or read-only with Aditya's OK for one task | Full (the `staging` branch) |
 | AWS | No reading of `riggstudio-media-prod` or the backups | Staging bucket, staging server |
-| Cloud 66 / Vercel | Deploy and settings only, no data | Full |
+| Cloud 66 / Vercel | Deploy and settings only, no data | Full (Lightsail server via AWS) |
 | Sentry | Errors only (no bodies, user id only) | Full |
 
-Proposed 2026-12-21, waiting for Aditya's decision; update this table once it is agreed.
+Agreed with Aditya 2026-12-21: Claude's AWS connector runs as IAM user
+`claude-ops` (permission boundary `claude-ops-boundary` blocks the production
+media and backup buckets, the backup SSM parameters and the production roles);
+staging moves to its own Neon project `riggstudio-staging` and the Neon connector
+is scoped to it; the production database password is rotated by Aditya.

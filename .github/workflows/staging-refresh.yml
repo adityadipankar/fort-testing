@@ -20,7 +20,7 @@ on:
   # Also runs when the masking changes on main, so staging never keeps data masked the old way.
   push:
     branches: [main]
-    paths: ["deploy/staging/**", ".github/workflows/staging-refresh.yml"]
+    paths: ["deploy/staging/**", "!deploy/staging/server/**", ".github/workflows/staging-refresh.yml"]
 
 permissions:
   id-token: write

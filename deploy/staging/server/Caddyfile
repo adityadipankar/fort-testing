@@ -1,0 +1,5 @@
+# TLS (Let's Encrypt) for the staging API; WebSockets (/live) pass through.
+api-staging.rigg.design {
+	encode gzip
+	reverse_proxy api:8787
+}
