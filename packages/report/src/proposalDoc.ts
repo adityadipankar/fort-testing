@@ -146,6 +146,12 @@ const sumBoms = sumBomTotals;
 const moneyList = (totals: Map<string, number>, locale: string) =>
   [...totals].map(([currency, amount]) => formatMoney({ currency, amount }, locale)).join(" + ") || "—";
 
+/** The app's sketch and flowmap glyphs (Phosphor Scribble and TreeStructure, regular), without their tile, for drawing page titles. */
+export const DRAWING_GLYPH = {
+  sketch: "M205.67,189.66a14.61,14.61,0,0,0,0,20.68,8,8,0,0,1-11.32,11.32,30.64,30.64,0,0,1,0-43.32l9.38-9.37A14.63,14.63,0,0,0,183,148.28L116.28,215A30.63,30.63,0,0,1,73,171.72L171.72,73A14.63,14.63,0,0,0,151,52.28L84.28,119A30.63,30.63,0,0,1,41,75.72L82.34,34.34A8,8,0,0,1,93.65,45.66L52.27,87A14.63,14.63,0,0,0,73,107.72L139.72,41A30.63,30.63,0,0,1,183,84.28L84.28,183A14.63,14.63,0,0,0,105,203.72L171.72,137A30.63,30.63,0,0,1,215,180.28Z",
+  flowmap: "M160,112h48a16,16,0,0,0,16-16V48a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16V64H128a24,24,0,0,0-24,24v32H72v-8A16,16,0,0,0,56,96H24A16,16,0,0,0,8,112v32a16,16,0,0,0,16,16H56a16,16,0,0,0,16-16v-8h32v32a24,24,0,0,0,24,24h16v16a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V160a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16v16H128a8,8,0,0,1-8-8V88a8,8,0,0,1,8-8h16V96A16,16,0,0,0,160,112ZM56,144H24V112H56v32Zm104,16h48v48H160Zm0-112h48V96H160Z",
+};
+
 /** Display type grows a little on big paper and shrinks on small paper; body type stays put. */
 const displayScale = (W: number, H: number) => Math.min(1.35, Math.max(0.8, Math.min(W, H) / 210));
 
@@ -544,17 +550,12 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const LINE = (print.type.caption * print.line.loose * 25.4) / 72; // one caption line in mm
   const NOTE_RESERVE = 24; // room kept under the legend for the short note
   const COL_W = Math.min(50, Math.max(36, W * 0.2)); // one legend column
-  // The app's sketch and flowmap glyphs (Phosphor Scribble and TreeStructure, regular), without their tile.
-  const GLYPH = {
-    sketch: "M205.67,189.66a14.61,14.61,0,0,0,0,20.68,8,8,0,0,1-11.32,11.32,30.64,30.64,0,0,1,0-43.32l9.38-9.37A14.63,14.63,0,0,0,183,148.28L116.28,215A30.63,30.63,0,0,1,73,171.72L171.72,73A14.63,14.63,0,0,0,151,52.28L84.28,119A30.63,30.63,0,0,1,41,75.72L82.34,34.34A8,8,0,0,1,93.65,45.66L52.27,87A14.63,14.63,0,0,0,73,107.72L139.72,41A30.63,30.63,0,0,1,183,84.28L84.28,183A14.63,14.63,0,0,0,105,203.72L171.72,137A30.63,30.63,0,0,1,215,180.28Z",
-    flowmap: "M160,112h48a16,16,0,0,0,16-16V48a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16V64H128a24,24,0,0,0-24,24v32H72v-8A16,16,0,0,0,56,96H24A16,16,0,0,0,8,112v32a16,16,0,0,0,16,16H56a16,16,0,0,0,16-16v-8h32v32a24,24,0,0,0,24,24h16v16a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V160a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16v16H128a8,8,0,0,1-8-8V88a8,8,0,0,1,8-8h16V96A16,16,0,0,0,160,112ZM56,144H24V112H56v32Zm104,16h48v48H160Zm0-112h48V96H160Z",
-  };
   // The room's name on one line, and under it, smaller, the drawing's kind with its glyph.
   // Leaving the kind line off moves everything under the title up by its height.
   const KIND_LINE = 7;
-  const drawingTitle = (name: string, kind: keyof typeof GLYPH, label: string | null) =>
+  const drawingTitle = (name: string, kind: keyof typeof DRAWING_GLYPH, label: string | null) =>
     `<div class="abs dtitle" style="left:7mm;right:7mm;top:12mm"><h2 class="mid-title">${esc(name)}</h2>${
-      label === null ? "" : `<div class="dkind"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="${GLYPH[kind]}"/></svg><span>${esc(label)}</span></div>`
+      label === null ? "" : `<div class="dkind"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="${DRAWING_GLYPH[kind]}"/></svg><span>${esc(label)}</span></div>`
     }</div>`;
   // A column down the left, under the title, its top level with the drawing's; the drawing fills the rest.
   // In portrait the page is too narrow for that, so the same text runs as a band across the

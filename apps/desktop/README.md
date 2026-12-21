@@ -54,3 +54,16 @@ Then set `MAC_APP_NOTARIZED = true` and bump the version.
 ## Installer window
 
 The dmg opens a window with RiggStudio on the left, an Applications shortcut on the right and an arrow between them (`dmg` in `electron-builder.yml`). Its background is `build/dmg-background.svg`; after changing it, re-render `build/background.png` and `background@2x.png` with `node scripts/dmg-background.mjs` (needs Playwright).
+
+## Trackpad haptics
+
+When something snaps into place in the web app (a door or window onto a wall
+in the sketch), the page calls `window.riggDesktop.haptic()`, which
+`src/preload.ts` exposes, and the Mac taps the Force Touch trackpad
+(`NSHapticFeedbackManager`, the "alignment" pattern). The tap comes from
+`native/haptic.m`, a tiny Node-API module that `scripts/build.mjs` compiles
+with clang into a universal `dist/haptic.node` on macOS only; it is unpacked
+from app.asar (`asarUnpack`) and marked as already universal (`x64ArchFiles`).
+Only the app's own pages may ask for a tap, and taps are throttled
+(`src/haptic.ts`). macOS plays it only while a finger is on the trackpad; with a
+mouse, or off macOS, nothing happens.

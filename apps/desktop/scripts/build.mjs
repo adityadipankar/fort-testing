@@ -1,5 +1,6 @@
 // Bundles the main process into dist/main.js and writes dist/offline.html and
 // dist/splash.html with the design tokens inlined. Run from apps/desktop.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
@@ -14,6 +15,28 @@ await build({
   outfile: "dist/main.js",
   logLevel: "warning",
 });
+
+// The preload script: the page's only window into the shell (window.riggDesktop).
+await build({
+  entryPoints: ["src/preload.ts"],
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node22",
+  external: ["electron"],
+  outfile: "dist/preload.js",
+  logLevel: "warning",
+});
+
+// Trackpad haptics (native/haptic.m): a universal Node-API module, built with the Mac's own clang.
+if (process.platform === "darwin") {
+  execFileSync("clang", [
+    "-arch", "arm64", "-arch", "x86_64", "-mmacosx-version-min=12.0", "-O2", "-fobjc-arc",
+    "-bundle", "-undefined", "dynamic_lookup", "-framework", "AppKit",
+    "-I", "node_modules/node-api-headers/include",
+    "native/haptic.m", "-o", "dist/haptic.node",
+  ], { stdio: "inherit" });
+}
 
 // The tokens package is TypeScript; bundle it to read tokensCss().
 const tokens = await build({

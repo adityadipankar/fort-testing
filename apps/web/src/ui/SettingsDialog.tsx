@@ -639,6 +639,16 @@ function NotificationsTab() {
           <Radios name="desktop-comments" label="File comments" options={COMMENT_OPTIONS} value={prefs.desktopComments} disabled={!prefs.desktop} onChange={(v) => void set({ desktopComments: v })} />
         </div>
       </Section>
+      <Section title="Phone notifications">
+        <label className="check-label settings-choice">
+          <input type="checkbox" checked={prefs.push} onChange={(e) => void set({ push: e.target.checked })} />
+          <span>Send notifications to my phone</span>
+        </label>
+        <p className="faint text-caption settings-indent">On phones signed in to Rigg Survey that allow its notifications.</p>
+        <div className="settings-indent">
+          <Radios name="push-comments" label="File comments" options={COMMENT_OPTIONS} value={prefs.pushComments} disabled={!prefs.push} onChange={(v) => void set({ pushComments: v })} />
+        </div>
+      </Section>
       <Section title="Email notifications">
         <label className="check-label settings-choice">
           <input type="checkbox" checked={prefs.email} onChange={(e) => void set({ email: e.target.checked })} />

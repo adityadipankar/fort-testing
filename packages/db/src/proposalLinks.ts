@@ -151,7 +151,7 @@ export async function acceptProposalLink(
     snapshot: PricedSnapshot;
     again?: boolean;
   },
-): Promise<{ id: string; proposalId: string; accepted: NonNullable<ProposalLinkSummary["accepted"]>; record: ProposalAcceptanceRecord }> {
+): Promise<{ id: string; proposalId: string; sentBy: string | null; accepted: NonNullable<ProposalLinkSummary["accepted"]>; record: ProposalAcceptanceRecord }> {
   const link = await proposalLinkByToken(db, token);
   if (!link) throw new NotFoundError("This link is invalid or has been withdrawn.");
   if (link.accepted && !input.again) throw new ProposalAlreadyAcceptedError();
@@ -186,7 +186,7 @@ export async function acceptProposalLink(
         acceptedAt: now,
       })
       .returning();
-    return { id: r.id, proposalId: r.proposalId, accepted: summary(r).accepted!, record: record(a!) };
+    return { id: r.id, proposalId: r.proposalId, sentBy: r.createdBy, accepted: summary(r).accepted!, record: record(a!) };
   });
 }
 

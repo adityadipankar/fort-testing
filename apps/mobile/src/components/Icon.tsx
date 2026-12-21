@@ -47,10 +47,34 @@ const PATHS: Record<string, string> = {
   unlock: "M6 11h12v9H6zM9 11V8a3 3 0 015.8-1",
 };
 
+/**
+ * Filled versions of line icons that have an on state (the sketch toolbar's selected tool,
+ * Aditya 2026-12-21): `solid` is filled, `cut` is drawn over it in the background colour.
+ */
+const FILLED: Record<string, { solid: string; cut?: string }> = {
+  select: { solid: "M5 3l14 7-6 2-2 6z" },
+  pencil: { solid: "M4 20l4-1 11-11-3-3L5 16l-1 4z", cut: "M14 6l3 3" },
+  cube: { solid: "M12 3l8 4.5v9L12 21l-8-4.5v-9z", cut: "M12 12l8-4.5M12 12v9M12 12L4 7.5" },
+};
+
 export type IconName = keyof typeof PATHS | PhosphorName | "wallObj" | "ceilingObj" | "floorObj" | "duplex" | "quad" | "clock";
 
-/** `filled` draws a Phosphor icon's fill weight (a starred star). */
-export function Icon({ name, size = 20, color = colors.text, strokeWidth = 1.7, filled = false }: { name: IconName; size?: number; color?: string; strokeWidth?: number; filled?: boolean }) {
+/** `filled` draws a Phosphor icon's fill weight (a starred star), or a line icon's filled version; `cutColor` is the colour behind it. */
+export function Icon({
+  name,
+  size = 20,
+  color = colors.text,
+  strokeWidth = 1.7,
+  filled = false,
+  cutColor = colors.surface,
+}: {
+  name: IconName;
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+  filled?: boolean;
+  cutColor?: string;
+}) {
   if (name in PHOSPHOR) {
     const fill = `${name}Fill`;
     const d = filled && fill in PHOSPHOR ? PHOSPHOR[fill as PhosphorName] : PHOSPHOR[name as PhosphorName];
@@ -61,6 +85,15 @@ export function Icon({ name, size = 20, color = colors.text, strokeWidth = 1.7, 
     );
   }
   const common = { stroke: color, strokeWidth, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const solid = filled ? FILLED[name] : undefined;
+  if (solid) {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Path d={solid.solid} {...common} fill={color} />
+        {solid.cut && <Path d={solid.cut} {...common} stroke={cutColor} />}
+      </Svg>
+    );
+  }
   if (name === "wallObj" || name === "ceilingObj") {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24">

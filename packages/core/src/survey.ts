@@ -719,6 +719,49 @@ export function fixtureOnEdge(d: RoomDesign, kind: Fixture["kind"], p: Point, wi
 }
 
 /**
+ * Move a door or window so its middle sits at `centre`, snapping onto the
+ * nearest wall (an outline's edge) within `tolMm` and turning to run along it.
+ * A fixture keeps the way it faces when the wall runs the other way, so a door
+ * doesn't flip its swing as it slides. Away from every wall it just moves.
+ * `wall` names the edge it snapped to ("shapeId:index"), or null.
+ */
+export function moveFixtureSnapped(d: RoomDesign, id: string, centre: Point, tolMm: number): { design: RoomDesign; wall: string | null } {
+  const f = d.sketch.fixtures.find((x) => x.id === id);
+  if (!f) return { design: d, wall: null };
+  const w = f.widthMm ?? 900;
+  let best: { dist: number; a: Point; b: Point; key: string } | null = null;
+  for (const s of d.sketch.shapes) {
+    if (s.kind === "circle") continue;
+    shapeEdges(s).forEach(([a, b], i) => {
+      const dist = distanceToSegment(centre, a, b);
+      if (dist <= tolMm && (!best || dist < best.dist)) best = { dist, a, b, key: `${s.id}:${i}` };
+    });
+  }
+  let mid = centre;
+  let deg = f.rotationDeg;
+  const found = best as { a: Point; b: Point; key: string } | null;
+  if (found) {
+    const { a, b } = found;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    // Keep the whole opening on the wall where it fits.
+    const half = Math.min(w / 2, len / 2);
+    const t = Math.max(half, Math.min(len - half, (centre.x - a.x) * u.x + (centre.y - a.y) * u.y));
+    mid = { x: a.x + u.x * t, y: a.y + u.y * t };
+    deg = Math.round(normaliseDeg((Math.atan2(u.y, u.x) * 180) / Math.PI) * 1000) / 1000;
+    if (Math.abs(((deg - f.rotationDeg + 540) % 360) - 180) > 90) deg = normaliseDeg(deg + 180);
+  }
+  const r = (deg * Math.PI) / 180;
+  const round = (n: number) => Math.round(n * 1000) / 1000 + 0;
+  const at = f.kind === "door" ? { x: mid.x - (Math.cos(r) * w) / 2, y: mid.y - (Math.sin(r) * w) / 2 } : mid;
+  const position = { x: round(at.x), y: round(at.y) };
+  return {
+    design: { ...d, sketch: { ...d.sketch, fixtures: d.sketch.fixtures.map((x) => (x.id === id ? { ...x, position, rotationDeg: deg } : x)) } },
+    wall: found ? found.key : null,
+  };
+}
+
+/**
  * Where an object that was never placed on the plan (added from a list, or on
  * mobile) starts when it is first moved: the middle of its area.
  */

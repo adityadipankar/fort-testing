@@ -867,6 +867,32 @@ export const notifications = pgTable(
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
 );
 
+/**
+ * Phones that get push notifications: one row per Rigg Survey install that
+ * allowed them, with the native token Apple (APNs) or Google (FCM) gave it.
+ * A token moves to whoever signs in on that phone last. It belongs to the
+ * session that registered it, so signing out (or a revoked or expired
+ * session) stops the pushes.
+ */
+export const pushDevices = pgTable(
+  "push_devices",
+  {
+    token: text("token").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** "ios" tokens go to APNs, "android" ones to FCM. */
+    platform: text("platform").$type<"ios" | "android">().notNull(),
+    /** Debug builds on iOS get sandbox APNs tokens. */
+    sandbox: boolean("sandbox").notNull().default(false),
+    ...timestamps,
+  },
+  (t) => [index("push_devices_user_idx").on(t.userId)],
+);
+
 // --------------------------------------------------------------- invoices
 
 /**

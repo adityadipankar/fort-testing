@@ -33,3 +33,16 @@ describe("comment notifications", () => {
     expect(wantsDesktop({ ...p, desktopComments: "none" }, "seat_request")).toBe(true);
   });
 });
+
+describe("phone pushes", () => {
+  it("follow the push switch and comment level; invites, requests and client answers come through while push is on", async () => {
+    const { wantsPush, pushText, DEFAULT_NOTIFICATION_PREFS: d } = await import("../src/notifications");
+    expect(wantsPush(d, "mention")).toBe(true);
+    expect(wantsPush(d, "comment")).toBe(false);
+    expect(wantsPush({ ...d, pushComments: "all" }, "comment")).toBe(true);
+    expect(wantsPush({ ...d, pushComments: "none" }, "reply")).toBe(false);
+    expect(wantsPush({ ...d, pushComments: "none" }, "client_approved")).toBe(true);
+    expect(wantsPush({ ...d, push: false }, "seat_request")).toBe(false);
+    expect(pushText({ reason: "client_changes", actorName: "Dana", title: "Lobby flowmap", body: "Move the TV" })).toEqual({ title: "Dana asked for changes to Lobby flowmap", body: "Move the TV" });
+  });
+});

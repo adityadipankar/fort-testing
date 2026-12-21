@@ -13,6 +13,7 @@ import {
   getObjectType,
   isClosedShape,
   moveFixture,
+  moveFixtureSnapped,
   moveObject,
   moveShape,
   scaleShape,
@@ -96,6 +97,10 @@ export interface SurveyCanvasProps {
   snapObjects?: boolean;
   /** Show rulers along the top and left, and the guides dragged out of them. */
   rulers?: boolean;
+  /** A wall ("shapeId:index") a door or window just snapped onto: it lights up briefly. `n` restarts the flash. */
+  wallFlash?: { wall: string; n: number } | null;
+  /** A dragged door or window snapped onto a new wall (the web's stand-in for Rigg Survey's haptic tick). */
+  onWallSnap?: (wall: string) => void;
 }
 
 const CLICK_SLOP = 4;
@@ -104,6 +109,8 @@ const SNAP_PX = 6;
 const HIT = 14;
 /** How near a wall a door must sit, in screen px, for the wall to break under it. */
 const DOOR_ON_EDGE_PX = 8;
+/** A dragged door or window this near a wall (screen px) snaps onto it and slides along it, as in Rigg Survey. */
+export const WALL_SNAP_PX = 32;
 /** How thick a door leaf is drawn, in screen px (a window is drawn 8 px deep). */
 const DOOR_LEAF_PX = 4;
 /** Half the wall thickness a door's or window's jambs cross, in screen px. */
@@ -137,6 +144,8 @@ interface Gesture {
   item?: SurveySelection;
   vertex?: { shapeId: string; index: number };
   fixtureEnd?: { id: string; end: 0 | 1 };
+  /** The wall a dragged door or window is on, so a new wall flashes once. */
+  wall?: string | null;
   scale?: ScaleHandle;
   guide?: { id: string; axis: "x" | "y"; isNew: boolean };
 }
@@ -618,6 +627,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     cur.last = pt;
     let dx = (pt.x - cur.start.x) / view.scale;
     let dy = (pt.y - cur.start.y) / view.scale;
+    const rawDx = dx;
+    const rawDy = dy;
     const d = props.design;
     // Things line up with the edges and centres of the rest of the sketch; hold ⌘/Ctrl to move freely.
     const free = e.metaKey || e.ctrlKey;
@@ -652,7 +663,15 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
                 if (at) setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
         } else if (it.kind === "fixture") {
           const f = d.sketch.fixtures.find((x) => x.id === it.id)!;
-          setLive(moveFixture(d, it.id, { x: f.position.x + dx, y: f.position.y + dy }));
+          // Near a wall a door or window snaps onto it and slides along it, keeping its swing side (as in Rigg Survey); ⌘/Ctrl moves it freely.
+          const [a, b] = fixtureOpening(f);
+          const r = free ? null : moveFixtureSnapped(d, it.id, { x: (a.x + b.x) / 2 + rawDx, y: (a.y + b.y) / 2 + rawDy }, WALL_SNAP_PX / view.scale);
+          if (r?.wall) {
+            setGuides([]);
+            setLive(r.design);
+            if (r.wall !== cur.wall) props.onWallSnap?.(r.wall);
+          } else setLive(moveFixture(d, it.id, { x: f.position.x + dx, y: f.position.y + dy }));
+          cur.wall = r?.wall ?? null;
         } else if (it.kind === "background") {
           const bg = d.sketch.background;
           if (bg) setLive(updateBackground(d, { origin: { x: bg.origin.x + dx, y: bg.origin.y + dy } }));
@@ -1072,6 +1091,17 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const c = toScreen(p.pendingNote, vp);
           return <circle cx={c.x} cy={c.y} r={10} className="sk-pending" />;
         })()}
+        {p.wallFlash &&
+          (() => {
+            // The wall a door or window just snapped onto lights up for a moment.
+            const [sid, i] = p.wallFlash.wall.split(":");
+            const shape = shown.sketch.shapes.find((x) => x.id === sid);
+            const edge = shape && shapeEdges(shape)[Number(i)];
+            if (!edge) return null;
+            const a = toScreen(edge[0], vp);
+            const b = toScreen(edge[1], vp);
+            return <line key={p.wallFlash.n} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="sk-wall-flash" />;
+          })()}
         {guides.map((gd, i) => {
           const a = toScreen(gd.axis === "x" ? { x: gd.at, y: gd.from } : { x: gd.from, y: gd.at }, vp);
           const b = toScreen(gd.axis === "x" ? { x: gd.at, y: gd.to } : { x: gd.to, y: gd.at }, vp);

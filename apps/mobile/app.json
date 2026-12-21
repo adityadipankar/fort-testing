@@ -3,13 +3,13 @@
     "name": "Rigg Survey",
     "slug": "site-survey",
     "version": "1.0.0",
-    "orientation": "default",
+    "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.signalmapping.sitesurvey",
-      "buildNumber": "15",
+      "buildNumber": "16",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -108,6 +108,14 @@
               }
             ]
           }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#0a7f58",
+          "enableBackgroundRemoteNotifications": false
         }
       ]
     ],

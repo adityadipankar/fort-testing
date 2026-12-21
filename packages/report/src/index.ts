@@ -1,4 +1,5 @@
 export * from "./report";
+export * from "./surveyReport";
 export * from "./docFont";
 export * from "./svg";
 export * from "./flow";

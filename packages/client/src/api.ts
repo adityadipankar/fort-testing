@@ -139,6 +139,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     notifications: (after?: string) => call<InboxItem[]>("GET", `/me/notifications${after ? `?after=${encodeURIComponent(after)}` : ""}`),
     notificationCounts: () => call<{ unread: number; requests: number }>("GET", "/me/notifications/counts"),
     markNotificationsRead: (ids?: string[]) => call<{ ok: true }>("POST", "/me/notifications/read", { ids }),
+    // Rigg Survey's push notifications: this phone's APNs/FCM token
+    registerPushDevice: (d: { token: string; platform: "ios" | "android"; sandbox?: boolean }) => call<{ ok: true }>("POST", "/me/push-devices", d),
+    removePushDevice: (token: string) => call<{ ok: true }>("POST", "/me/push-devices/remove", { token }),
     // Settings > Security
     sessions: () => call<SessionSummary[]>("GET", "/me/sessions"),
     endSession: (id: string | "others") => call<{ ended: number }>("DELETE", `/me/sessions/${encodeURIComponent(id)}`),

@@ -188,7 +188,7 @@ export async function decideApproval(
   db: Db,
   token: string,
   input: DecisionInput,
-): Promise<{ link: ApprovalLinkSummary; optionId: string; statusBefore: string; sender: { email: string; name: string } | null }> {
+): Promise<{ link: ApprovalLinkSummary; optionId: string; statusBefore: string; sender: { id: string; email: string; name: string } | null }> {
   const done = await db.transaction(async (tx) => {
     const row = await linkByToken(tx as unknown as Db, token);
     if (!row) throw new NotFoundError("This link doesn't exist.");
@@ -221,6 +221,6 @@ export async function decideApproval(
     }
     return { link: summary(link, row.option), optionId: link.optionId, statusBefore: row.option.status, createdBy: link.createdBy };
   });
-  const [sender] = done.createdBy ? await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, done.createdBy)) : [];
+  const [sender] = done.createdBy ? await db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(users.id, done.createdBy)) : [];
   return { link: done.link, optionId: done.optionId, statusBefore: done.statusBefore, sender: sender ?? null };
 }

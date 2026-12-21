@@ -1,4 +1,5 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
+import * as Notifications from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useRef } from "react";
 import { StatusBar } from "expo-status-bar";
@@ -10,7 +11,8 @@ import { Tour } from "../components/Tour";
 import { UpdateBanner } from "../components/UpdateBanner";
 import { setErrorUser, startErrorTracking, withErrorTracking } from "../lib/sentry";
 import { Toast } from "../components/Toast";
-import { StoreProvider, useStore } from "../lib/StoreContext";
+import { StoreProvider, useStore, useStoreApi } from "../lib/StoreContext";
+import { enablePush, routeFor, supported as pushSupported, watchTokenChanges, type PushData } from "../lib/push";
 import { ThemeProvider, useTheme } from "../lib/ThemeContext";
 import { startTour, useTourOpen } from "../lib/tour";
 import { colors } from "../theme";
@@ -27,6 +29,7 @@ function RootLayout() {
           <Bars />
           <Gate />
           <TourGate />
+          <PushGate />
           <SplashGate />
           <UpdateBanner />
           <Toast />
@@ -57,13 +60,13 @@ function Gate() {
       </ScreenStack>
     );
   return (
-    // Every screen is locked to portrait except the sketch canvas, which is locked to landscape
-    // either way round (Aditya, 2026-12-21). The native stack turns the phone on the way in and out.
+    // Every screen, the sketch included, is locked to portrait (Aditya tried a landscape sketch
+    // on 2026-12-21 and went back to portrait).
     <Stack screenOptions={{ headerShown: false, orientation: "portrait_up", statusBarStyle: scheme === "dark" ? "light" : "dark", contentStyle: { backgroundColor: colors.canvas } }}>
       {/* On the sketch canvas a drag to the right moves an object or the plan. iOS would
           read it as "swipe back" (from the edge, and from anywhere on iOS 26), so the
           back gesture is off there; the Back button stays. */}
-      <Stack.Screen name="room/[id]" options={{ gestureEnabled: false, orientation: "landscape" }} />
+      <Stack.Screen name="room/[id]" options={{ gestureEnabled: false }} />
       <Stack.Screen name="new-survey" options={{ presentation: "modal" }} />
     </Stack>
   );
@@ -89,4 +92,38 @@ function TourGate() {
     void startTour(AsyncStorage, signedIn);
   }, [loaded, signedIn]);
   return open ? <Tour /> : null;
+}
+
+/**
+ * Push notifications: once someone is signed in and the tour is out of the
+ * way, ask the phone for permission (once per install) when their settings
+ * want pushes, and register this phone. A tapped notification opens what
+ * it's about and marks it read.
+ */
+function PushGate() {
+  const store = useStoreApi();
+  const loaded = useStore((s) => s.loaded);
+  const userId = useStore((s) => s.auth?.session.user.id ?? null);
+  const tourOpen = useTourOpen();
+  useEffect(() => {
+    if (!pushSupported || !loaded || !userId || tourOpen) return;
+    const api = store.api();
+    void api
+      .notificationPrefs()
+      .then((p) => (p.push ? enablePush(api) : null))
+      .catch(() => {}); // offline: try again next launch
+  }, [store, loaded, userId, tourOpen]);
+  useEffect(() => watchTokenChanges(() => (store.getState().auth ? store.api() : null)), [store]);
+  const response = Notifications.useLastNotificationResponse();
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!response || !userId || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const id = response.notification.request.identifier;
+    if (handled.current === id) return;
+    handled.current = id;
+    const data = (response.notification.request.content.data ?? {}) as PushData;
+    if (data.notificationId) void store.api().markNotificationsRead([data.notificationId]).catch(() => {});
+    router.push(routeFor(data) as never);
+  }, [response, userId, store]);
+  return null;
 }
