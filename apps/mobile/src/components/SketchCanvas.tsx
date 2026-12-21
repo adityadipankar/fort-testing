@@ -116,6 +116,9 @@ function tick(strong: boolean) {
   }
 }
 
+/** The selected object's dashed outline: the same 4 / 2.5 dash as an area's outline. */
+const SELECTION_DASH = [4, 2.5];
+
 /** An object's rotate handle hangs below it, like an area's (Aditya, 2026-12-21). */
 const OBJECT_HANDLE_DEG = 180;
 
@@ -699,7 +702,8 @@ export function SketchCanvas(p: SketchCanvasProps) {
                   strokeDasharray={[6, 4]}
                 />
               )}
-              {sel && <Circle cx={c.x} cy={c.y} r={ring} fill="none" stroke={colors.brand} strokeWidth={1.5} />}
+              {/* Dashed like an area's outline (Aditya, 2026-12-21), and so is the line to the rotate handle. */}
+              {sel && <Circle cx={c.x} cy={c.y} r={ring} fill="none" stroke={colors.brand} strokeWidth={1.5} strokeDasharray={SELECTION_DASH} />}
               {/* A soft shadow under the symbol: the shadow token's offset, spread in a few faint layers. */}
               <G transform={`translate(0 ${space[1] * k})${deg ? ` rotate(${deg} ${c.x} ${c.y})` : ""}`} pointerEvents="none">
                 {SHADOW_LAYERS.map((grow) =>
@@ -722,7 +726,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
               </G>
               {handle && (
                 <G>
-                  <Line x1={c.x + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.x - c.x)} y1={c.y + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.y - c.y)} x2={handle.x} y2={handle.y} stroke={colors.brand} strokeWidth={1} />
+                  <Line x1={c.x + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.x - c.x)} y1={c.y + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.y - c.y)} x2={handle.x} y2={handle.y} stroke={colors.brand} strokeWidth={1} strokeDasharray={SELECTION_DASH} />
                   <RotateHandle at={handle} />
                 </G>
               )}
