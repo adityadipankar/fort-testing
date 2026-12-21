@@ -266,6 +266,8 @@ export const size = {
   "popover-w": 360,
   "popover-max-h": 560,
   "modal-w": 720,
+  /** A starter template card (picture, name, counts) in the dashboard's template strip. */
+  "template-card-w": 180,
   /** The Share dialog: a list of people, narrower than other modals. */
   "share-modal-w": 540,
   /** The Settings dialog (Account, Notifications, Security tabs): fixed height so tabs don't jump. */
