@@ -58,7 +58,7 @@ import {
   updateObject,
   type History,
 } from "../../lib/surveyOps";
-import { colors, line, mono, motion, radius, sans, shadow, size, space, themed, type, weight } from "../../theme";
+import { colors, line, mono, motion, radius, sans, shadow, size, space, themed, type } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
 function designBounds(d: RoomDesign) {
@@ -575,11 +575,24 @@ export default function RoomScreen() {
   );
 }
 
+/** Icons only (Aditya, 2026-12-21); a long press shows the tool's name above it. */
 function PaletteButton({ icon, label, active, onPress }: { icon: IconName; label: string; active: boolean; onPress: () => void }) {
+  const [named, setNamed] = useState(false);
   return (
-    <Pressable onPress={onPress} style={[st.paletteBtn, active && { backgroundColor: colors.brandSoft }]} accessibilityLabel={label} accessibilityState={{ selected: active }}>
+    <Pressable
+      onPress={onPress}
+      onLongPress={() => (setNamed(true), void Haptics.selectionAsync().catch(() => {}))}
+      onPressOut={() => setNamed(false)}
+      style={[st.paletteBtn, active && { backgroundColor: colors.brandSoft }]}
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
+    >
       <Icon name={icon} size={20} color={active ? colors.brand : colors.textMuted} />
-      <Text style={[st.paletteText, active && { color: colors.brand, fontWeight: weight.semibold }]}>{label}</Text>
+      {named ? (
+        <View style={st.paletteTip} pointerEvents="none">
+          <Text style={st.hintText} numberOfLines={1}>{label}</Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -598,8 +611,9 @@ const st = themed(() => StyleSheet.create({
   scale: { position: "absolute", left: space[6], justifyContent: "flex-end", gap: space[2] },
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
   scaleBar: { height: space[3], borderLeftWidth: StyleSheet.hairlineWidth * 3, borderRightWidth: StyleSheet.hairlineWidth * 3, borderBottomWidth: StyleSheet.hairlineWidth * 3, borderColor: colors.text },
-  paletteBtn: { width: size["m-palette-btn"], height: size["m-cta"], borderRadius: radius.lg, alignItems: "center", justifyContent: "center", gap: 3 },
-  paletteText: { fontFamily: sans, fontSize: type.caption2, color: colors.textMuted },
+  paletteBtn: { width: size["m-cta"], height: size["m-cta"], borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
+  /** The long-press name, a dark pill above the button like the "Tap to place" hint. */
+  paletteTip: { position: "absolute", bottom: size["m-cta"] + space[5], alignSelf: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
   hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
   hintText: { color: colors.onBrand, fontSize: type.caption, fontFamily: mono },
   actions: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[2], ...shadow },
