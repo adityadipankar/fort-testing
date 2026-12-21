@@ -157,6 +157,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", "/team/logo/upload", { contentType }),
     /** Save an uploaded logo's key, or null to remove the logo. */
     setTeamLogo: (key: string | null) => call<{ logoUrl: string | null }>("PUT", "/team/logo", { key }),
+    /** An SVG logo: the server cleans it (no scripts, links or outside references) and keeps that. */
+    setTeamSvgLogo: (svg: string) => call<{ logoUrl: string | null }>("POST", "/team/logo/svg", { svg }),
     /** Change team preferences (owners and admins); null puts a field back to its default. */
     updateTeamSettings: (patch: { [K in keyof TeamSettings]?: TeamSettings[K] | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
     createInvite: (input: { role?: TeamRole; seat?: TeamSeat; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),

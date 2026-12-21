@@ -10,8 +10,10 @@ const media: MediaStore = {
   uploadForm: async (key, contentType, maxBytes) => ({ url: "https://bucket.test/", fields: { key, "Content-Type": contentType, max: String(maxBytes) } }),
   exists: async (key) => stored.has(key),
   readUrl: async (key) => `https://bucket.test/${key}?signed`,
+  put: async (key, body) => void (stored.add(key), puts.set(key, new TextDecoder().decode(body))),
   remove: async (key) => void (stored.delete(key), removed.push(key)),
 };
+const puts = new Map<string, string>();
 
 let h: DbHandle;
 let app: ReturnType<typeof createApp>;
@@ -147,6 +149,19 @@ describe("team logo", () => {
     const { link } = await (await req("POST", `/proposals/${prop.id}/client-link`, owner)).json();
     const page = await (await app.request(`/p/${link.token}`)).json();
     expect(page.html).toContain(`<img class="abs logo" src="https://bucket.test/${form.key}?signed"`);
+
+    // An SVG goes through the API and only its cleaned drawing is stored.
+    expect((await req("POST", "/team/logo/svg", member, { svg: "<svg/>" })).status).toBe(403);
+    expect((await req("POST", "/team/logo/svg", owner, { svg: "<html/>" })).status).toBe(400);
+    const svgSaved = await (
+      await req("POST", "/team/logo/svg", owner, { svg: '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script><rect width="4" height="4"/></svg>' })
+    ).json();
+    const svgKey = [...puts.keys()].find((k) => k.endsWith(".svg"))!;
+    expect(svgKey).toMatch(/^teams\/[^/]+\/logo-.+\.svg$/);
+    expect(svgSaved.logoUrl).toBe(`https://bucket.test/${svgKey}?signed`);
+    expect(puts.get(svgKey)).toContain("<rect");
+    expect(puts.get(svgKey)).not.toMatch(/script|onload/);
+    expect(removed).toContain(form.key);
 
     const cleared = await (await req("PUT", "/team/logo", owner, { key: null })).json();
     expect(cleared.logoUrl).toBeNull();
