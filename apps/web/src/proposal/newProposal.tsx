@@ -4,7 +4,7 @@ import { defaultFlowmapOf, PAPER_SIZE_IDS, PAPER_SIZES, type PaperSize } from "@
 import { Select } from "../ui/Select";
 import { api } from "../api";
 import { navigate } from "../router";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { useExitAnimation } from "../ui/useExitAnimation";
 
@@ -42,12 +42,15 @@ function defaults(tree: ProjectTree): Set<string> {
   return on;
 }
 
-function Check({ label, checked, mixed, onChange, hint, className }: { label: string; checked: boolean; mixed?: boolean; onChange: (on: boolean) => void; hint?: string; className?: string }) {
+function Check({ label, icon, checked, mixed, onChange, hint, className }: { label: string; icon: IconName; checked: boolean; mixed?: boolean; onChange: (on: boolean) => void; hint?: string; className?: string }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => void (ref.current && (ref.current.indeterminate = !!mixed)), [mixed]);
   return (
     <label className={`check-label ${className ?? ""}`}>
       <input ref={ref} type="checkbox" checked={checked} aria-checked={mixed ? "mixed" : checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="np-icon" aria-hidden="true">
+        <Icon name={icon} size="sm" />
+      </span>
       <span className="ellipsis">{label}</span>
       {hint && <span className="muted text-caption ellipsis">{hint}</span>}
     </label>
@@ -152,17 +155,22 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
                   return (
                     <li key={r.id} className="proposal-room">
                       {keys.length ? (
-                        <Check className="proposal-room-name" label={r.name} checked={n === keys.length} mixed={n > 0 && n < keys.length} onChange={(v) => set(keys, v)} />
+                        <Check className="proposal-room-name" icon="area" label={r.name} checked={n === keys.length} mixed={n > 0 && n < keys.length} onChange={(v) => set(keys, v)} />
                       ) : (
-                        <span className="proposal-room-name">{r.name}</span>
+                        <span className="proposal-room-name np-plain">
+                          <span className="np-icon" aria-hidden="true">
+                            <Icon name="area" size="sm" />
+                          </span>
+                          {r.name}
+                        </span>
                       )}
                       <div className="np-items">
-                        {hasSketch(r) && <Check label="Sketch" checked={on.has(`s:${r.id}`)} onChange={(v) => set([`s:${r.id}`], v)} />}
+                        {hasSketch(r) && <Check icon="sketch" label="Sketch" checked={on.has(`s:${r.id}`)} onChange={(v) => set([`s:${r.id}`], v)} />}
                         {r.options.map((o) => (
                           <div key={o.id} className="np-flowmap">
                             {/* A flowmap's BOM follows it, and can still be left out on its own. */}
-                            <Check label={o.name} hint={`Flowmap · ${STATUS[o.status]} · v${o.version}`} checked={on.has(`f:${o.id}`)} onChange={(v) => set([`f:${o.id}`, `b:${o.id}`], v)} />
-                            <Check className="np-bom" label="Bill of materials" checked={on.has(`b:${o.id}`)} onChange={(v) => set([`b:${o.id}`], v)} />
+                            <Check icon="flow" label={o.name} hint={`Flowmap · ${STATUS[o.status]} · v${o.version}`} checked={on.has(`f:${o.id}`)} onChange={(v) => set([`f:${o.id}`, `b:${o.id}`], v)} />
+                            <Check className="np-bom" icon="bom" label="Bill of materials" checked={on.has(`b:${o.id}`)} onChange={(v) => set([`b:${o.id}`], v)} />
                           </div>
                         ))}
                         {!keys.length && <span className="muted text-caption">Nothing drawn yet</span>}
@@ -175,9 +183,9 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
             <div className="np-pages">
               <span className="text-label">Also include</span>
               <div className="proposal-checks">
-                <Check label="Contents & Summary" checked={pages.contents} onChange={(v) => setPages({ ...pages, contents: v })} />
-                <Check label="Investment" checked={pages.investment} onChange={(v) => setPages({ ...pages, investment: v })} />
-                <Check label="Acceptance" checked={pages.acceptance} onChange={(v) => setPages({ ...pages, acceptance: v })} />
+                <Check icon="list" label="Contents & Summary" checked={pages.contents} onChange={(v) => setPages({ ...pages, contents: v })} />
+                <Check icon="coins" label="Investment" checked={pages.investment} onChange={(v) => setPages({ ...pages, investment: v })} />
+                <Check icon="pen" label="Acceptance" checked={pages.acceptance} onChange={(v) => setPages({ ...pages, acceptance: v })} />
               </div>
             </div>
           </>

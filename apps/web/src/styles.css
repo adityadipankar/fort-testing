@@ -1329,6 +1329,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .np-items { display: flex; flex-direction: column; gap: var(--gap-xs); padding-left: var(--inset-lg); max-width: 100%; }
 .np-flowmap { display: flex; flex-direction: column; gap: var(--gap-xs); }
 .np-bom { padding-left: var(--inset-lg); }
+.np-icon { display: inline-flex; color: var(--icon-muted); flex: none; }
+.np-plain { display: inline-flex; align-items: center; gap: var(--gap-xs); }
 .np-pages { display: flex; flex-direction: column; gap: var(--gap-sm); }
 /* Hidden frame the proposal prints from. */
 .print-frame { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; }
