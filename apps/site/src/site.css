@@ -167,7 +167,7 @@ p { margin: 0; }
 .hero-grid > .is-taller { margin-top: 0; }
 .hero-copy { display: flex; flex-direction: column; align-items: flex-start; position: relative; z-index: var(--layer-raised); }
 /* The splash mark: its R spans three pitches and its edges sit on lines of dots (the mark's box starts half a pitch out). */
-.hero-logo { position: relative; z-index: var(--layer-raised); display: flex; align-items: flex-end; gap: var(--grid-half); margin: calc(-1 * var(--grid-half)) 0 calc(var(--grid-half) + var(--grid-1)) calc(-1 * var(--grid-half)); }
+.hero-logo { position: relative; z-index: var(--layer-above); display: flex; align-items: flex-end; gap: var(--grid-half); margin: calc(-1 * var(--grid-half)) 0 calc(var(--grid-half) + var(--grid-1)) calc(-1 * var(--grid-half)); }
 /* Guide line two: along the bottom edge of the R, across the whole page. The wordmark stands on it. */
 .hero-logo > svg { position: relative; }
 .hero-logo::before { content: ""; position: absolute; top: calc(100% - var(--grid-half)); left: calc(var(--grid-half) - var(--bleed)); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
@@ -182,6 +182,10 @@ p { margin: 0; }
 .hero h1 { font-size: var(--text-display-xl-size); line-height: var(--text-display-xl-line); letter-spacing: var(--tracking-tightest); max-width: var(--size-measure-lg); margin-bottom: var(--space-7); }
 .hero .lede { line-height: var(--text-lede-line); margin-bottom: var(--grid-1); }
 .hero .ctas { gap: 0 var(--space-4); }
+/* Homepage: the main links stand at the right end of the big logo row, on the logo line (Aditya, 2026-12-21); the top bar keeps only Log in and Get started. */
+.hero-nav { flex: none; margin: 0 0 var(--grid-half) auto; height: var(--grid-1); align-items: center; }
+.site-head.is-home .site-brand, .site-head.is-home .site-nav { visibility: hidden; }
+.hero-nav .nav-panel { left: auto; right: calc(-1 * var(--size-popover-w) / 2); }
 .hero .ctas > * { margin-block: calc((var(--grid-2) - var(--size-control-xl)) / 2); }
 
 /* The headline: set tight (display-xl's own line height); home-client pads its bottom so the next line starts on a grid step. */

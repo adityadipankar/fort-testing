@@ -68,20 +68,10 @@ const NAV = [
 export const href = (c: SiteConfig, path: string) => (path === "/" ? `${c.base}/` : `${c.base}${path}`);
 export const app = (c: SiteConfig, path = "/") => `${c.appUrl}${path}`;
 
-function Header({ c, current }: { c: SiteConfig; current: string }) {
+/** The main links (Products menu + NAV). The header shows them; on the homepage they sit on the hero's logo row instead. */
+function MainNav({ c, current, className = "", label = "Main" }: { c: SiteConfig; current: string; className?: string; label?: string }) {
   return (
-    <header className="site-head">
-      <div className="wrap site-head-row">
-        <a href={href(c, "/")} className="site-brand" aria-label="RiggStudio home">
-          <BrandMark />
-          {/* The same wordmark as the hero: Aditya's "Rigg" and "Studio" in Outfit ExtraLight. */}
-          <svg className="site-word" viewBox={STUDIO_WORDMARK.viewBox} aria-hidden="true">
-            {STUDIO_WORDMARK.paths.map((d) => (
-              <path key={d} d={d} />
-            ))}
-          </svg>
-        </a>
-        <nav className="site-nav" aria-label="Main">
+        <nav className={`site-nav ${className}`} aria-label={label}>
           {/* Products: opens on hover or focus, no script needed. */}
           <div className="nav-products">
             <a href={href(c, `/products/${PRODUCTS[0]!.slug}`)} aria-current={current.startsWith("/products/") ? "page" : undefined} aria-haspopup="true">
@@ -107,6 +97,23 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
             </a>
           ))}
         </nav>
+  );
+}
+
+function Header({ c, current }: { c: SiteConfig; current: string }) {
+  return (
+    <header className={current === "/" ? "site-head is-home" : "site-head"}>
+      <div className="wrap site-head-row">
+        <a href={href(c, "/")} className="site-brand" aria-label="RiggStudio home">
+          <BrandMark />
+          {/* The same wordmark as the hero: Aditya's "Rigg" and "Studio" in Outfit ExtraLight. */}
+          <svg className="site-word" viewBox={STUDIO_WORDMARK.viewBox} aria-hidden="true">
+            {STUDIO_WORDMARK.paths.map((d) => (
+              <path key={d} d={d} />
+            ))}
+          </svg>
+        </a>
+        <MainNav c={c} current={current} />
         <div className="site-head-ctas">
           <a className="btn btn-quiet btn-head" href={app(c, "/login")}>
             Log in
@@ -601,7 +608,7 @@ function Home(c: SiteConfig) {
         {/* The splash, played once on the page's own dot grid: dots, guides, the R traced and filled, then the name. */}
         <svg className="hero-stage" aria-hidden="true" />
         {/* The abstract hero: blocks drawn on the dot grid behind everything, kept clear of the copy and logo (src/blocks.ts). */}
-        <canvas className="hero-blocks" data-blocks="" data-avoid=".hero-logo > svg, .hero-copy > *" aria-hidden="true" />
+        <canvas className="hero-blocks" data-blocks="" data-avoid=".hero-logo > svg, .hero-nav, .hero-copy > *" aria-hidden="true" />
         <div className="wrap">
           <div className="hero-logo">
             <svg className="hero-mark" viewBox="0 0 24 24" aria-hidden="true">
@@ -613,6 +620,7 @@ function Home(c: SiteConfig) {
                 <path key={d} d={d} />
               ))}
             </svg>
+            <MainNav c={c} current="/" className="hero-nav" label="Products and pages" />
           </div>
         </div>
         <div className="wrap hero-grid">
