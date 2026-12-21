@@ -1,6 +1,6 @@
 import type { NotificationPrefs, NotificationReason } from "@signal/core";
 import type { BillTo, BillingSchedule, CompanyDetails, InvoiceKindId, InvoiceLine, InvoiceSettings, InvoiceState, InvoiceStatus, PaymentTermsId, StageSplit } from "@signal/core";
-import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, ProjectStage, RoomType, SeatKind, SeatRights, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
+import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, ProjectStage, RoomType, SeatKind, TrackStep, SeatRights, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
 /** Shapes of the API's JSON responses (dates arrive as ISO strings). */
 
@@ -417,7 +417,15 @@ export interface OverviewProject {
   name: string;
   client: string;
   ownerName: string;
+  /** The furthest step it has reached. */
   stage: ProjectStage;
+  /** When each step was first reached (ISO); missing = not yet. */
+  track: Partial<Record<TrackStep, string>>;
+  /** Invoices sent, and whether they're all paid in full. */
+  invoices: number;
+  paid: boolean;
+  /** A flowmap approval link is waiting on the client. */
+  awaitingApproval: boolean;
   rooms: number;
   flowmaps: number;
   /** BOM grand total in the team's currency, minor units (furthest-along flowmap per room); null with no priced BOM. */

@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
-import { exchangeRate, generateBom, resolvePricing, stageRank, type OptionStatus, type ProductLookup, type ProjectStage } from "@signal/core";
+import { exchangeRate, generateBom, resolvePricing, stageOf, type OptionStatus, type ProductLookup, type TrackStep } from "@signal/core";
 import type { Db } from "./client";
-import { approvalLinks, projectLinkVisits, projects, roomOptions, rooms, teams, users } from "./schema";
+import { approvalLinks, bomSheets, invoicePayments, invoices, projectLinkVisits, projects, proposalLinks, proposals, roomOptions, rooms, teams, users } from "./schema";
 
 /**
  * The team admin's Overview: every live project with the stage it has reached
@@ -12,7 +12,17 @@ import { approvalLinks, projectLinkVisits, projects, roomOptions, rooms, teams, 
  */
 
 const OPTION_RANK: Record<OptionStatus, number> = { mapping: 0, bom_review: 1, approved: 2 };
-const OPTION_STAGE: Record<OptionStatus, ProjectStage> = { mapping: "design", bom_review: "bom_review", approved: "approved" };
+
+/** Earliest of some dates, as ISO; undefined with none. */
+function first(dates: (Date | string | null | undefined)[]): string | undefined {
+  let best: number | undefined;
+  for (const d of dates) {
+    if (!d) continue;
+    const t = typeof d === "string" ? Date.parse(d) : d.getTime();
+    if (!Number.isNaN(t) && (best === undefined || t < best)) best = t;
+  }
+  return best === undefined ? undefined : new Date(best).toISOString();
+}
 
 export async function teamOverview(db: Db, teamId: string, lookup: ProductLookup) {
   const [team] = await db.select({ settings: teams.settings }).from(teams).where(eq(teams.id, teamId));
@@ -40,14 +50,14 @@ export async function teamOverview(db: Db, teamId: string, lookup: ProductLookup
 
   const roomRows = ids.length
     ? await db
-        .select({ id: rooms.id, projectId: rooms.projectId, updatedAt: rooms.updatedAt })
+        .select({ id: rooms.id, projectId: rooms.projectId, survey: rooms.survey, createdAt: rooms.createdAt, updatedAt: rooms.updatedAt })
         .from(rooms)
         .where(and(inArray(rooms.projectId, ids), isNull(rooms.deletedAt)))
     : [];
   const roomIds = roomRows.map((r) => r.id);
   const optionRows = roomIds.length
     ? await db
-        .select({ id: roomOptions.id, roomId: roomOptions.roomId, name: roomOptions.name, status: roomOptions.status, version: roomOptions.version, design: roomOptions.design, updatedAt: roomOptions.updatedAt })
+        .select({ id: roomOptions.id, roomId: roomOptions.roomId, name: roomOptions.name, status: roomOptions.status, version: roomOptions.version, design: roomOptions.design, createdAt: roomOptions.createdAt, updatedAt: roomOptions.updatedAt })
         .from(roomOptions)
         .where(and(inArray(roomOptions.roomId, roomIds), isNull(roomOptions.deletedAt)))
     : [];
@@ -71,24 +81,65 @@ export async function teamOverview(db: Db, teamId: string, lookup: ProductLookup
         .orderBy(desc(approvalLinks.createdAt))
     : [];
 
+  // The later steps: BOM sheets, proposals and their client links, invoices and what's been paid on them.
+  const sheetRows = ids.length ? await db.select({ projectId: bomSheets.projectId, createdAt: bomSheets.createdAt }).from(bomSheets).where(inArray(bomSheets.projectId, ids)) : [];
+  const proposalRows = ids.length ? await db.select({ id: proposals.id, projectId: proposals.projectId, createdAt: proposals.createdAt }).from(proposals).where(inArray(proposals.projectId, ids)) : [];
+  const proposalIds = proposalRows.map((p) => p.id);
+  const sentRows = proposalIds.length
+    ? await db
+        .select({ proposalId: proposalLinks.proposalId, createdAt: proposalLinks.createdAt, revokedAt: proposalLinks.revokedAt, acceptedAt: proposalLinks.acceptedAt })
+        .from(proposalLinks)
+        .where(inArray(proposalLinks.proposalId, proposalIds))
+    : [];
+  const invoiceRows = ids.length
+    ? await db
+        .select({ id: invoices.id, projectId: invoices.projectId, state: invoices.state, total: invoices.total, sentAt: invoices.sentAt })
+        .from(invoices)
+        .where(and(eq(invoices.teamId, teamId), inArray(invoices.projectId, ids)))
+    : [];
+  const sentInvoices = invoiceRows.filter((i) => i.state === "sent" && i.sentAt);
+  const paymentRows = sentInvoices.length
+    ? await db
+        .select({ invoiceId: invoicePayments.invoiceId, amount: invoicePayments.amount })
+        .from(invoicePayments)
+        .where(
+          inArray(
+            invoicePayments.invoiceId,
+            sentInvoices.map((i) => i.id),
+          ),
+        )
+    : [];
+  const paidOn = new Map<string, number>();
+  for (const r of paymentRows) paidOn.set(r.invoiceId, (paidOn.get(r.invoiceId) ?? 0) + r.amount);
+  const proposalProject = new Map(proposalRows.map((p) => [p.id, p.projectId]));
+
   const roomProject = new Map(roomRows.map((r) => [r.id, r.projectId]));
   const optionById = new Map(optionRows.map((o) => [o.id, o]));
   const projectById = new Map(live.map((p) => [p.id, p]));
   // A link still waiting on the client: not revoked, no decision, and the flowmap hasn't changed since.
   const isOpen = (l: (typeof linkRows)[number]) => !l.revokedAt && !l.decision && optionById.get(l.optionId)!.version === l.version;
   const waiting = new Set(linkRows.filter(isOpen).map((l) => roomProject.get(optionById.get(l.optionId)!.roomId)));
-  const clientApproved = new Set(linkRows.filter((l) => l.decision === "approved").map((l) => l.optionId));
 
   const out = live.map((p) => {
     const myRooms = roomRows.filter((r) => r.projectId === p.id);
     const myOptions = optionRows.filter((o) => roomProject.get(o.roomId) === p.id);
-    // The furthest-along stage of any of its flowmaps.
-    let stage: ProjectStage = "survey";
-    for (const o of myOptions) {
-      const s: ProjectStage = clientApproved.has(o.id) ? "approved" : OPTION_STAGE[o.status];
-      if (stageRank(s) > stageRank(stage)) stage = s;
-    }
-    if (waiting.has(p.id) && stageRank("with_client") > stageRank(stage)) stage = "with_client";
+    // When each step was first reached. A survey counts once something is drawn in it.
+    const drawn = myRooms.filter((r) => (r.survey?.areas?.length ?? 0) > 0 || (r.survey?.objects?.length ?? 0) > 0);
+    const myProposals = proposalRows.filter((x) => x.projectId === p.id);
+    const myLinks = sentRows.filter((l) => proposalProject.get(l.proposalId) === p.id);
+    const myInvoices = sentInvoices.filter((i) => i.projectId === p.id);
+    const track: Partial<Record<TrackStep, string>> = {};
+    const set = (step: TrackStep, at: string | undefined) => at && (track[step] = at);
+    set("survey", first(drawn.map((r) => r.createdAt)));
+    set("flowmap", first(myOptions.map((o) => o.createdAt)));
+    set("bom", first([...myOptions.map((o) => o.design.bom?.createdAt), ...sheetRows.filter((x) => x.projectId === p.id).map((x) => x.createdAt)]));
+    set("proposal", first(myProposals.map((x) => x.createdAt)));
+    set("sent", first(myLinks.filter((l) => !l.revokedAt || l.acceptedAt).map((l) => l.createdAt)));
+    set("accepted", first(myLinks.map((l) => l.acceptedAt)));
+    set("invoiced", first(myInvoices.map((i) => i.sentAt)));
+    const invoiced = myInvoices.reduce((sum, i) => sum + i.total, 0);
+    const paid = myInvoices.reduce((sum, i) => sum + Math.min(i.total, paidOn.get(i.id) ?? 0), 0);
+    const stage = stageOf(track);
 
     // Value: per room, the BOM of its furthest-along flowmap (alternatives aren't added up).
     const pricing = resolvePricing(team?.settings, p.pricing);
@@ -100,7 +151,7 @@ export async function teamOverview(db: Db, teamId: string, lookup: ProductLookup
         .sort((a, b) => OPTION_RANK[b.status] - OPTION_RANK[a.status] || b.updatedAt.getTime() - a.updatedAt.getTime())[0];
       if (!best) continue;
       const total = generateBom(best.design, lookup, pricing).grandTotal;
-      if (!total) continue;
+      if (!total || !total.amount) continue;
       const rate = exchangeRate(teamPricing, total.currency, teamPricing.currency);
       if (rate === null) {
         valuePartial = true;
@@ -115,6 +166,12 @@ export async function teamOverview(db: Db, teamId: string, lookup: ProductLookup
       client: p.client,
       ownerName: p.ownerId ? p.ownerName || p.ownerEmail || "" : "",
       stage,
+      track,
+      /** Sent invoices: how many, and whether all are paid in full. */
+      invoices: myInvoices.length,
+      paid: myInvoices.length > 0 && paid >= invoiced,
+      /** The flowmap approval links waiting on the client. */
+      awaitingApproval: waiting.has(p.id),
       rooms: myRooms.length,
       flowmaps: myOptions.length,
       value,

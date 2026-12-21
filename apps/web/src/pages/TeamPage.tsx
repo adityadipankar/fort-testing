@@ -11,7 +11,7 @@ import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { RemoveMemberDialog, TeamActivity, TeamProjects } from "./TeamAdmin";
 import { TeamIntegrations } from "./TeamIntegrations";
-import { SecurityPanel, TeamOverviewPanel, TeamReports } from "./TeamOverview";
+import { SecurityPanel, TeamOverviewPanel, TeamReports, TeamTracker } from "./TeamOverview";
 import { timeAgo } from "../editor/Comments";
 import { PricingBlock } from "./TeamPricing";
 import { InvoicingBlock } from "../invoice/InvoicingBlock";
@@ -36,9 +36,10 @@ const seatOf = (m: Member): TeamSeat => (m.role === "member" && m.seat === "view
 export const inviteUrl = (code: string) => `${location.origin}/join?invite=${encodeURIComponent(code)}`;
 
 /** The team admin area's sections, in the left menu's order. Members see only the plain team page. */
-export type TeamSection = "overview" | "people" | "projects" | "activity" | "reports" | "settings" | "security" | "integrations";
-const SECTIONS: { section: TeamSection; label: string; icon: "chart" | "users" | "folder" | "history" | "download" | "settings" | "lock" | "plugs" }[] = [
+export type TeamSection = "overview" | "tracker" | "people" | "projects" | "activity" | "reports" | "settings" | "security" | "integrations";
+const SECTIONS: { section: TeamSection; label: string; icon: "chart" | "list" | "users" | "folder" | "history" | "download" | "settings" | "lock" | "plugs" }[] = [
   { section: "overview", label: "Overview", icon: "chart" },
+  { section: "tracker", label: "Project tracker", icon: "list" },
   { section: "people", label: "People", icon: "users" },
   { section: "projects", label: "Projects", icon: "folder" },
   { section: "activity", label: "Activity log", icon: "history" },
@@ -193,6 +194,7 @@ export function TeamPage({ section = "overview" }: { section?: TeamSection }) {
           {!info && !error && <div className="empty">Loading…</div>}
           {removeDialog}
           {info && current.section === "overview" && <TeamOverviewPanel info={info} billing={billing} run={run} />}
+          {info && current.section === "tracker" && <TeamTracker />}
           {info && current.section === "people" && (
             <>
               <SeatsBlock members={info.members} billing={billing} run={run} />

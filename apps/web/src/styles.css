@@ -1585,14 +1585,25 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .audit-list.compact .audit-row { gap: var(--gap-sm); }
 .pipeline-value { text-align: right; font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-variant-numeric: tabular-nums; }
 .stage-chip { padding: 0 var(--inset-xs); white-space: nowrap; }
-.stage-chip.design { background: var(--bg-selected); color: var(--text-selected); }
-.stage-chip.bom_review { background: var(--bg-warning-subtle); color: var(--text-warning); }
-.stage-chip.with_client { background: var(--bg-info-subtle); color: var(--text-info); }
-.stage-chip.approved { background: var(--bg-success-subtle); color: var(--text-success); }
-.admin-hbar.stage-bar.survey { background: var(--border-strong); }
-.admin-hbar.stage-bar.bom_review { background: var(--warning-500); }
-.admin-hbar.stage-bar.with_client { background: var(--info-500); }
-.admin-hbar.stage-bar.approved { background: var(--success-500); }
+.stage-chip.stage-is-flowmap, .stage-chip.stage-is-bom, .stage-chip.stage-is-proposal { background: var(--bg-selected); color: var(--text-selected); }
+.stage-chip.stage-is-sent { background: var(--bg-info-subtle); color: var(--text-info); }
+.stage-chip.stage-is-accepted, .stage-chip.stage-is-invoiced { background: var(--bg-success-subtle); color: var(--text-success); }
+.admin-hbar.stage-bar.stage-is-new, .admin-hbar.stage-bar.stage-is-survey { background: var(--border-strong); }
+.admin-hbar.stage-bar.stage-is-sent { background: var(--info-500); }
+.admin-hbar.stage-bar.stage-is-accepted, .admin-hbar.stage-bar.stage-is-invoiced { background: var(--success-500); }
+.pipeline-link { color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
+.pipeline-link:hover .grow { color: var(--text-link); }
+.tracker-steps { display: flex; flex-wrap: wrap; gap: var(--gap-xs); margin-bottom: var(--gap-md); }
+.tracker-step { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-xs); min-width: var(--size-control-lg); padding: var(--inset-xs) var(--inset-sm); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-secondary); cursor: pointer; }
+.tracker-step:hover { border-color: var(--border-strong); }
+.tracker-step.on { border-color: var(--border-selected); background: var(--bg-selected); color: var(--text-selected); }
+.tracker-step-label { font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.tracker-step-count { font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.tracker-table th.tracker-cell, .tracker-table td.tracker-cell { text-align: center; white-space: nowrap; }
+.tracker-mark { display: inline-grid; place-items: center; width: var(--size-icon-md); height: var(--size-icon-md); border-radius: var(--radius-full); border: 1px solid var(--border-default); color: var(--icon-on-stage); vertical-align: middle; }
+.tracker-mark.done { background: var(--success-500); border-color: var(--success-500); }
+.tracker-mark.current { box-shadow: 0 0 0 2px var(--border-selected); }
+.tracker-date { display: block; margin-top: var(--gap-xs); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-variant-numeric: tabular-nums; }
 .active-people { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap-md); margin-top: var(--gap-sm); }
 .active-person { display: flex; align-items: center; gap: var(--gap-sm); min-width: 0; }
 .active-person.idle { opacity: var(--opacity-disabled); }
@@ -1605,6 +1616,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .rights-field { display: flex; flex-direction: column; gap: var(--gap-xs); margin: 0; }
 .rights-actions { gap: var(--gap-sm); flex: 1 1 100%; }
 .team-admin .card-block + .card-block, .team-admin .admin-stats + .card-block { margin-top: var(--gap-lg); }
+.team-admin .admin-grid > .card-block + .card-block { margin-top: 0; }
 .team-admin .card-block > .row + .text-caption, .team-admin .card-block > .text-caption + .row { margin-top: var(--gap-sm); }
 @media (max-width: 960px) {
   .admin-stats, .admin-breakdowns { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -38,12 +38,29 @@ export const MAX_ALLOWED_DOMAINS = 20;
  * Where a project is, by its furthest-along flowmap: still being surveyed, being
  * designed, its BOM under review, waiting on the client, or approved.
  */
-export type ProjectStage = "survey" | "design" | "bom_review" | "with_client" | "approved";
+/**
+ * Where a project has got to, step by step from first survey to invoice
+ * (Aditya 2026-12-21: the admin's tracker). A project is at the furthest step
+ * it has reached; "new" has nothing yet.
+ */
+export type ProjectStage = "new" | "survey" | "flowmap" | "bom" | "proposal" | "sent" | "accepted" | "invoiced";
+/** The steps a project goes through, in order ("new" is before the first). */
+export type TrackStep = Exclude<ProjectStage, "new">;
 export const PROJECT_STAGES: { stage: ProjectStage; label: string; help: string }[] = [
-  { stage: "survey", label: "Surveying", help: "No flowmap yet" },
-  { stage: "design", label: "Designing", help: "Flowmaps being drawn" },
-  { stage: "bom_review", label: "BOM review", help: "A flowmap's BOM is in review" },
-  { stage: "with_client", label: "With client", help: "An approval link is waiting on the client" },
-  { stage: "approved", label: "Approved", help: "A flowmap is approved" },
+  { stage: "new", label: "Not started", help: "No survey drawn yet" },
+  { stage: "survey", label: "Survey", help: "A room's site survey has been drawn" },
+  { stage: "flowmap", label: "Flowmap", help: "A flowmap has been started" },
+  { stage: "bom", label: "BOM", help: "A bill of materials has been made" },
+  { stage: "proposal", label: "Proposal", help: "A proposal has been written" },
+  { stage: "sent", label: "Sent", help: "A proposal has been sent to the client" },
+  { stage: "accepted", label: "Accepted", help: "The client accepted a proposal" },
+  { stage: "invoiced", label: "Invoiced", help: "An invoice has been sent" },
 ];
+export const TRACK_STEPS = PROJECT_STAGES.filter((s) => s.stage !== "new") as { stage: TrackStep; label: string; help: string }[];
 export const stageRank = (s: ProjectStage) => PROJECT_STAGES.findIndex((x) => x.stage === s);
+/** The furthest step reached, from when each step was first reached (ISO dates). */
+export function stageOf(track: Partial<Record<TrackStep, string>>): ProjectStage {
+  let stage: ProjectStage = "new";
+  for (const s of TRACK_STEPS) if (track[s.stage]) stage = s.stage;
+  return stage;
+}

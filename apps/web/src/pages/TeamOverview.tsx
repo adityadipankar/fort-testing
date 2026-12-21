@@ -1,10 +1,10 @@
 import type { AuditEvent, BillingInfo, OverviewApproval, OverviewProject, TeamInfo, TeamOverview } from "@signal/client";
-import { MAX_ALLOWED_DOMAINS, PLANS, PROJECT_STAGES, cleanDomain, domainAllowed, formatMoney, isDomain, type ProjectStage } from "@signal/core";
+import { MAX_ALLOWED_DOMAINS, PLANS, PROJECT_STAGES, TRACK_STEPS, cleanDomain, domainAllowed, formatMoney, isDomain, stageRank, type ProjectStage } from "@signal/core";
 import type { SheetTable } from "@signal/report";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { timeAgo } from "../editor/Comments";
-import { linkProps } from "../router";
+import { linkProps, navigate, useLocation } from "../router";
 import { useSession } from "../session";
 import { Avatar } from "../ui/Avatar";
 import { confirmDialog } from "../ui/Dialog";
@@ -52,7 +52,7 @@ function Stat({ label, value, children }: { label: string; value: string; childr
 }
 
 function StageChip({ stage }: { stage: ProjectStage }) {
-  return <span className={`chip stage-chip ${stage}`}>{STAGE_LABEL[stage]}</span>;
+  return <span className={`chip stage-chip stage-is-${stage}`}>{STAGE_LABEL[stage]}</span>;
 }
 
 // ------------------------------------------------------------------ Overview
@@ -144,9 +144,9 @@ export function TeamOverviewPanel({ info, billing, run }: { info: TeamInfo; bill
 
   const live = data?.projects ?? [];
   const created30 = live.filter((p) => Date.now() - new Date(p.createdAt).getTime() <= 30 * DAY).length;
-  const open = live.filter((p) => p.stage !== "approved");
+  const won = live.filter((p) => stageRank(p.stage) >= stageRank("accepted"));
+  const open = live.filter((p) => stageRank(p.stage) < stageRank("accepted"));
   const openValue = open.reduce((s, p) => s + (p.value ?? 0), 0);
-  const won = live.filter((p) => p.stage === "approved");
   const wonValue = won.reduce((s, p) => s + (p.value ?? 0), 0);
   const partial = live.some((p) => p.valuePartial);
 
@@ -167,7 +167,7 @@ export function TeamOverviewPanel({ info, billing, run }: { info: TeamInfo; bill
           <span className="faint">{data ? `${created30} started in the last 30 days` : ""}</span>
         </Stat>
         <Stat label="Open pipeline" value={data ? money(openValue, data.currency) : "…"}>
-          <span className="faint">{data ? `${plural(open.length, "project")} not yet approved${partial ? " · some left out" : ""}` : ""}</span>
+          <span className="faint">{data ? `${plural(open.length, "project")} not yet accepted${partial ? " · some left out" : ""}` : ""}</span>
         </Stat>
       </div>
 
@@ -200,10 +200,15 @@ export function TeamOverviewPanel({ info, billing, run }: { info: TeamInfo; bill
           )}
         </section>
         <section className="card-block">
-          <h3>Pipeline</h3>
-          <p className="text-caption">Projects by their furthest-along flowmap, with BOM totals in {data?.currency ?? "the team currency"}.</p>
+          <div className="row admin-table-head">
+            <h3 className="grow">Pipeline</h3>
+            <a className="link-btn text-caption" {...linkProps("/team/tracker")}>
+              Project tracker
+            </a>
+          </div>
+          <p className="text-caption">Projects by the furthest step they've reached, with BOM totals in {data?.currency ?? "the team currency"}. Pick a step to see its projects.</p>
           {data ? <Pipeline projects={live} currency={data.currency} /> : <div className="empty compact">Loading…</div>}
-          {data && won.length > 0 && <p className="text-caption mt-sm">{plural(won.length, "project")} approved, worth {money(wonValue, data.currency)}.</p>}
+          {data && won.length > 0 && <p className="text-caption mt-sm">{plural(won.length, "project")} accepted, worth {money(wonValue, data.currency)}.</p>}
         </section>
       </div>
 
@@ -211,8 +216,8 @@ export function TeamOverviewPanel({ info, billing, run }: { info: TeamInfo; bill
         <section className="card-block admin-span-2">
           <div className="row admin-table-head">
             <h3 className="grow">Recently worked on</h3>
-            <a className="link-btn text-caption" {...linkProps("/team/projects")}>
-              All projects
+            <a className="link-btn text-caption" {...linkProps("/team/tracker")}>
+              Project tracker
             </a>
           </div>
           {!data ? (
@@ -278,16 +283,16 @@ function Pipeline({ projects, currency }: { projects: OverviewProject[]; currenc
   return (
     <div className="admin-funnel">
       {rows.map((r) => (
-        <div key={r.stage} className="admin-funnel-step" title={r.help}>
+        <a key={r.stage} className="admin-funnel-step pipeline-link" title={r.help} {...linkProps(`/team/tracker?stage=${r.stage}`)}>
           <div className="row">
             <span className="grow">{r.label}</span>
             <span className="admin-legend-value">{r.n.toLocaleString()}</span>
             <span className="faint pipeline-value">{r.value === null ? "" : money(r.value, currency)}</span>
           </div>
           <span className="admin-hbar-track">
-            <span className={`admin-hbar stage-bar ${r.stage}`} style={{ width: `${(r.n / top) * 100}%` }} />
+            <span className={`admin-hbar stage-bar stage-is-${r.stage}`} style={{ width: `${(r.n / top) * 100}%` }} />
           </span>
-        </div>
+        </a>
       ))}
     </div>
   );
@@ -350,6 +355,123 @@ function ActivePeople({ members }: { members: Member[] }) {
   );
 }
 
+// ------------------------------------------------------------------- Tracker
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+/**
+ * Every project in the team and how far it has got: survey, flowmap, BOM,
+ * proposal, sent, accepted, invoiced, each with the day it was first reached.
+ * Filter by step (?stage=), owner or name.
+ */
+export function TeamTracker() {
+  const { data, error } = useOverview();
+  const { query } = useLocation();
+  const stageParam = query.get("stage");
+  const stage = PROJECT_STAGES.some((s) => s.stage === stageParam) ? (stageParam as ProjectStage) : null;
+  const [owner, setOwner] = useState("");
+  const [q, setQ] = useState("");
+  const projects = data?.projects ?? [];
+  const owners = useMemo(() => [...new Set(projects.map((p) => p.ownerName).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [projects]);
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return projects.filter((p) => (!stage || p.stage === stage) && (!owner || p.ownerName === owner) && (!t || `${p.name} ${p.client}`.toLowerCase().includes(t)));
+  }, [projects, stage, owner, q]);
+  const count = (s: ProjectStage) => projects.filter((p) => p.stage === s).length;
+  const pick = (s: ProjectStage | null) => navigate(s ? `/team/tracker?stage=${s}` : "/team/tracker", { replace: true });
+
+  return (
+    <>
+      {error && (
+        <div className="auth-error" role="alert">
+          <Icon name="alert" />
+          <span>{error}</span>
+        </div>
+      )}
+      <section className="card-block">
+        <div className="tracker-steps" role="group" aria-label="Filter by step">
+          <button className={`tracker-step ${stage === null ? "on" : ""}`} aria-pressed={stage === null} onClick={() => pick(null)}>
+            <span className="tracker-step-label">All</span>
+            <span className="tracker-step-count">{data ? projects.length.toLocaleString() : "…"}</span>
+          </button>
+          {PROJECT_STAGES.map((s) => (
+            <button key={s.stage} className={`tracker-step ${stage === s.stage ? "on" : ""}`} aria-pressed={stage === s.stage} title={s.help} onClick={() => pick(stage === s.stage ? null : s.stage)}>
+              <span className="tracker-step-label">{s.label}</span>
+              <span className="tracker-step-count">{data ? count(s.stage).toLocaleString() : "…"}</span>
+            </button>
+          ))}
+        </div>
+        <div className="row admin-table-head">
+          <p className="text-caption grow">Each project sits at the furthest step it has reached. The dates are when it first got there.</p>
+          {owners.length > 1 && (
+            <select className="input auto" aria-label="Owner" value={owner} onChange={(e) => setOwner(e.target.value)}>
+              <option value="">Every owner</option>
+              {owners.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          )}
+          <input className="input admin-search" type="search" placeholder="Search project or client" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search projects" />
+        </div>
+        {!data ? (
+          <div className="empty compact">Loading…</div>
+        ) : !shown.length ? (
+          <div className="empty compact">{projects.length ? "No projects match." : "No projects yet."}</div>
+        ) : (
+          <div className="admin-table-wrap">
+            <table className="admin-table tracker-table">
+              <thead>
+                <tr>
+                  <th>Project</th>
+                  <th>Owner</th>
+                  {TRACK_STEPS.map((t) => (
+                    <th key={t.stage} className="tracker-cell" title={t.help}>
+                      {t.label}
+                    </th>
+                  ))}
+                  <th className="num">Value</th>
+                  <th className="num">Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <a className="link-btn ellipsis" {...linkProps(`/projects/${p.id}`)}>
+                        {p.name}
+                      </a>
+                      {p.client && <div className="faint text-caption ellipsis">{p.client}</div>}
+                    </td>
+                    <td className="ellipsis">{p.ownerName || <span className="faint">No owner</span>}</td>
+                    {TRACK_STEPS.map((t) => {
+                      const at = p.track[t.stage];
+                      const current = p.stage === t.stage;
+                      const label = t.stage === "invoiced" && at && p.paid ? "Paid" : at ? shortDate(at) : "";
+                      return (
+                        <td key={t.stage} className="tracker-cell" title={at ? `${t.label}: ${new Date(at).toLocaleDateString()}${t.stage === "invoiced" ? (p.paid ? " · paid in full" : " · not paid in full yet") : ""}` : `No ${t.label.toLowerCase()} yet`}>
+                          <span className={`tracker-mark ${at ? "done" : ""} ${current ? "current" : ""}`}>{at ? <Icon name="check" size="sm" /> : null}</span>
+                          <span className={`tracker-date ${at ? "" : "faint"}`}>{label || "–"}</span>
+                        </td>
+                      );
+                    })}
+                    <td className="num" title={p.valuePartial ? "Some BOMs are in a currency with no exchange rate (Settings > Pricing)" : undefined}>
+                      {money(p.value, data.currency)}
+                      {p.valuePartial && "*"}
+                    </td>
+                    <td className="num faint">{timeAgo(p.updatedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
 // ------------------------------------------------------------------- Reports
 
 const REPORT_RANGES: { days: number | null; label: string }[] = [
@@ -399,14 +521,26 @@ export function TeamReports({ info }: { info: TeamInfo }) {
       {
         id: "projects",
         title: "Projects",
-        about: `Projects worked on in the range, with their stage and BOM value in ${data.currency}.`,
+        about: `Projects worked on in the range, with their stage, when they reached each step, and BOM value in ${data.currency}.`,
         count: data.projects.filter((p) => inRange(p.updatedAt)).length,
         table: () => ({
           name: "Projects",
-          header: ["Project", "Client", "Owner", "Stage", "Rooms", "Flowmaps", `Value (${data.currency})`, "Started", "Last updated"],
+          header: ["Project", "Client", "Owner", "Stage", "Rooms", "Flowmaps", `Value (${data.currency})`, "Started", ...TRACK_STEPS.map((t) => t.label), "Paid", "Last updated"],
           rows: data.projects
             .filter((p) => inRange(p.updatedAt))
-            .map((p) => [p.name, p.client, p.ownerName, STAGE_LABEL[p.stage], p.rooms, p.flowmaps, p.value === null ? null : p.value / 100, day(p.createdAt), day(p.updatedAt)]),
+            .map((p) => [
+              p.name,
+              p.client,
+              p.ownerName,
+              STAGE_LABEL[p.stage],
+              p.rooms,
+              p.flowmaps,
+              p.value === null ? null : p.value / 100,
+              day(p.createdAt),
+              ...TRACK_STEPS.map((t) => day(p.track[t.stage])),
+              p.invoices ? (p.paid ? "Yes" : "No") : "",
+              day(p.updatedAt),
+            ]),
         }),
       },
       {

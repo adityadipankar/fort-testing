@@ -38,14 +38,38 @@ describe("team overview", () => {
     expect(map.id).toBeTruthy();
 
     const o = await json("GET", "/team/overview", owner);
-    const stage = (id: string) => o.projects.find((p: { id: string }) => p.id === id)?.stage;
-    expect(stage(surveyed.id)).toBe("survey");
-    expect(stage(designed.id)).toBe("design");
+    const row = (id: string) => (o.projects as { id: string; stage: string; track: Record<string, string> }[]).find((p) => p.id === id)!;
+    expect(row(surveyed.id).stage).toBe("new");
+    expect(row(designed.id).stage).toBe("flowmap");
+    expect(Object.keys(row(designed.id).track)).toEqual(["flowmap"]);
     expect(o.currency).toBe("USD");
     expect(o.approvals).toEqual([]);
 
-    expect((await json("POST", `/options/${map.id}/status`, owner, { status: "bom_review" })).status).toBe("bom_review");
-    expect((await json("GET", "/team/overview", owner)).projects.find((p: { id: string }) => p.id === designed.id).stage).toBe("bom_review");
+    // Then each step in turn: survey drawn, BOM, proposal, sent, accepted, invoiced and paid.
+    const track = async () => (await json("GET", "/team/overview", owner)).projects.find((p: { id: string }) => p.id === designed.id);
+    const r = await json("GET", `/rooms/${room.id}`, owner);
+    const survey = r.survey ?? r.room?.survey;
+    const version = r.surveyVersion ?? r.room?.surveyVersion ?? 1;
+    expect((await req("PUT", `/rooms/${room.id}/survey`, owner, { baseVersion: version, survey: { ...survey, areas: [{ id: "ar1", name: "Front", kind: "wall", notes: "" }] } })).status).toBe(200);
+    expect(Object.keys((await track()).track)).toEqual(["survey", "flowmap"]);
+    expect((await req("POST", `/projects/${designed.id}/bom-sheets`, owner, {})).status).toBeLessThan(300);
+    expect((await track()).stage).toBe("bom");
+    const prop = await json("POST", `/projects/${designed.id}/proposals`, owner, {});
+    expect((await track()).stage).toBe("proposal");
+    const { link } = await json("POST", `/proposals/${prop.id}/client-link`, owner);
+    expect((await track()).stage).toBe("sent");
+    const accept = await app.request(`/p/${link.token}/accept`, { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.9" }, body: JSON.stringify({ name: "Dana Reyes" }) });
+    expect(accept.status).toBe(200);
+    expect((await track()).stage).toBe("accepted");
+    const inv = await json("POST", `/projects/${designed.id}/invoices`, owner, { lines: [{ id: "l1", description: "Install", quantity: 1, unitAmount: 10_000 }] });
+    expect((await track()).stage).toBe("accepted"); // a draft isn't invoiced yet
+    const sent = await json("POST", `/invoices/${inv.id}/send`, owner, {});
+    let t = await track();
+    expect(t).toMatchObject({ stage: "invoiced", invoices: 1, paid: false });
+    expect(Object.keys(t.track)).toEqual(["survey", "flowmap", "bom", "proposal", "sent", "accepted", "invoiced"]);
+    expect((await req("POST", `/invoices/${inv.id}/payments`, owner, { amount: sent.total, date: "2026-12-22", method: "bank" })).status).toBeLessThan(300);
+    t = await track();
+    expect(t.paid).toBe(true);
 
     // Members get neither the overview nor when people were last active.
     const { code } = await json("POST", "/team/invites", owner, { role: "member" });
