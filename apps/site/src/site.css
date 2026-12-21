@@ -446,7 +446,8 @@ a.store:hover { opacity: var(--opacity-soft); }
   transition: background var(--motion-fast) var(--ease-standard);
 }
 .products-band .step:hover { box-shadow: none; background: color-mix(in srgb, var(--logo-tile) calc(var(--opacity-faint) * 100%), transparent); }
-.products-band .step-n { margin-bottom: var(--grid-half); }
+/* The step number as a tile, like the icon tiles on the "Why Rigg" cards. */
+.products-band .step-n { display: inline-grid; place-items: center; width: var(--size-control-lg); height: var(--size-control-lg); padding: 0; border-radius: var(--radius-md); background: var(--bg-surface-raised); color: var(--text-link); margin-bottom: var(--grid-half); }
 /* Ports on a dot row, one grid step down; the cable fills the one-step gap. */
 .products-band .step:not(:last-child)::after { top: var(--grid-1); left: calc(100% + 1px); }
 .products-band .step:not(:last-child)::before, .products-band .step:not(:first-child) .step-n::before { top: calc(var(--grid-1) - var(--size-map-dot) / 2 + 0.75px); background: var(--bg-canvas); }
