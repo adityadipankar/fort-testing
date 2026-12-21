@@ -62,7 +62,8 @@ import { CABLE_MODES, nextCableMode } from "../editor/cableView";
 import { sketchUnit, UnitProvider } from "../survey/unit";
 import { sketchSvg } from "@signal/report";
 import { size as sizes } from "@signal/tokens";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
 import { MentionPeople, NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
@@ -151,6 +152,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   // The right panel's tabs: Overview (or what is selected), Checks, and Sketch, the sketch this
   // flowmap was made from (also opened by /options/:id/sketch). Version history takes the panel over.
   const [rightTab, setRightTab] = useState<"main" | "checks" | "sketch" | "history">(site ? "sketch" : "main");
+  const wideRight = rightTab === "sketch" || rightTab === "history";
+  const rightSide = wideRight ? "site" : "right";
   useEffect(() => void (site && setRightTab("sketch")), [site]);
   const [siteInfo, setSiteInfo] = useState<OptionSite | null>(null);
   useEffect(() => void api.optionSite(optionId).then(setSiteInfo, () => {}), [optionId]);
@@ -194,6 +197,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const [spacePan, setSpacePan] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [panels, setPanelsState] = useState<Panels>(readPanels);
+  const panelW = usePanelWidths();
   const setPanels = useCallback((next: Panels) => {
     setPanelsState(next);
     try {
@@ -889,7 +893,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         onHistory={openHistory}
       />
       {view === "map" ? (
-        <div className={`workspace${panels.layers ? "" : " no-left"}${!panels.props ? " no-right" : rightTab === "sketch" || rightTab === "history" ? " with-site" : ""}`}>
+        <div className={`workspace${panels.layers ? "" : " no-left"}${!panels.props ? " no-right" : wideRight ? " with-site" : ""}`} style={{ "--left-w": `${panelW.width("left")}px`, "--right-w": `${panelW.width(rightSide)}px` } as CSSProperties}>
+          {panels.layers && <PanelHandle side="left" width={panelW.width("left")} other={panels.props ? panelW.width(rightSide) : 0} onResize={(w) => panelW.set("left", w)} />}
+          {panels.props && <PanelHandle side={rightSide} width={panelW.width(rightSide)} other={panels.layers ? panelW.width("left") : 0} onResize={(w) => panelW.set(rightSide, w)} />}
           {panels.layers && (
             <LayersPanel
               design={design}
