@@ -9,7 +9,8 @@
 import { grid, motion as ramp } from "@signal/tokens";
 
 type Fill = "wash" | "hatch" | "dots" | "solid";
-type Block = { x: number; y: number; w: number; h: number; fill: Fill; at: number; hold: number };
+type Dir = "right" | "left" | "down" | "up";
+type Block = { x: number; y: number; w: number; h: number; fill: Fill; dir: Dir; at: number; hold: number };
 
 const PITCH = grid[1];
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
@@ -21,6 +22,7 @@ const DENSITY = 1.3;
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const span = (now: number, from: number, dur: number) => ease((now - from) / dur);
 const rnd = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
+const DIRS: readonly Dir[] = ["right", "left", "down", "up"];
 const FILLS: readonly Fill[] = ["wash", "wash", "hatch", "hatch", "hatch", "dots"];
 
 export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
@@ -80,7 +82,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
       const clear = blocks.every((o) => x + w + 1 <= o.x || o.x + o.w + 1 <= x || y + h + 1 <= o.y || o.y + o.h + 1 <= y);
       if (!clear) continue;
       const fill = w * h <= 2 && Math.random() < 0.5 ? "solid" : FILLS[Math.floor(Math.random() * FILLS.length)]!;
-      return { x, y, w, h, fill, at, hold: LINGER * (0.5 + Math.random()) };
+      return { x, y, w, h, fill, dir: DIRS[Math.floor(Math.random() * DIRS.length)]!, at, hold: LINGER * (0.5 + Math.random()) };
     }
     return null;
   };
@@ -120,14 +122,17 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
   };
 
   const fillIn = (b: Block, k: number) => {
-    // The fill sweeps in from the left edge.
+    // The fill sweeps in from one edge: left, right, top or bottom.
     const x0 = X(b.x);
     const y0 = Y(b.y);
     const w = px(b.w * PITCH);
     const h = px(b.h * PITCH);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(x0, y0, w * k, h);
+    if (b.dir === "right") ctx.rect(x0, y0, w * k, h);
+    else if (b.dir === "left") ctx.rect(x0 + w * (1 - k), y0, w * k, h);
+    else if (b.dir === "down") ctx.rect(x0, y0, w, h * k);
+    else ctx.rect(x0, y0 + h * (1 - k), w, h * k);
     ctx.clip();
     if (b.fill === "wash" || b.fill === "solid") {
       ctx.globalAlpha *= b.fill === "solid" ? 0.35 : 0.12;
