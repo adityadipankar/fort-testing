@@ -5,6 +5,7 @@ import { api, ApiError } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
 import { setSession, useSession } from "../session";
 import { AccountMenu } from "../ui/AccountMenu";
+import { Avatar } from "../ui/Avatar";
 import { AuthLayout } from "./AuthPage";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
@@ -263,7 +264,7 @@ export function TeamPage() {
               const me = m.id === session.user.id;
               return (
                 <div key={m.id} className="member-row">
-                  <span className="avatar">{initials(m.name || m.email)}</span>
+                  <Avatar id={m.id} name={m.name || m.email} avatar={m.avatar} />
                   <div className="grow" style={{ minWidth: 0 }}>
                     <div className="ellipsis">
                       {m.name || m.email} {me && <span className="faint">(you)</span>}
@@ -495,7 +496,7 @@ function SeatsBlock({ members, billing, run }: { members: Member[]; billing: Bil
           <div className="muted text-caption">Asking for an editor seat</div>
           {requests.map((m) => (
             <div key={m.id} className="member-row">
-              <span className="avatar">{initials(m.name || m.email)}</span>
+              <Avatar id={m.id} name={m.name || m.email} avatar={m.avatar} />
               <div className="grow" style={{ minWidth: 0 }}>
                 <div className="ellipsis">{m.name || m.email}</div>
                 <div className="faint ellipsis text-caption">asked {new Date(m.seatRequestedAt!).toLocaleDateString()}</div>
