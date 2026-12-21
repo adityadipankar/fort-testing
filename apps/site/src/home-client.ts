@@ -251,12 +251,12 @@ const SNAP_BOX = ".hero .btn, .hero-nav .nav-login, .download-band .btn, .downlo
 
 function snapToGrid() {
   const run = () => {
-    for (const el of document.querySelectorAll<HTMLElement>(SNAP_BOX)) {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>(SNAP_BOX))) {
       el.style.removeProperty("width");
       const w = el.getBoundingClientRect().width;
       el.style.width = `${Math.ceil(w / PITCH - 0.01) * PITCH}px`;
     }
-    for (const el of document.querySelectorAll<HTMLElement>(SNAP_TEXT)) {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>(SNAP_TEXT))) {
       el.style.removeProperty("translate");
       if (!el.offsetParent) continue;
       // A zero-size inline-block sits on the first line's baseline.
