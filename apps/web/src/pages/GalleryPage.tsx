@@ -1,4 +1,5 @@
 import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
+import { ProjectInvoices } from "../invoice/ProjectInvoices";
 import { DEFAULT_ROOM_TYPE, ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type RoomType } from "@signal/core";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { api, newId } from "../api";
@@ -428,6 +429,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             </div>
           </section>
         )}
+        {!roomFilter && <ProjectInvoices projectId={tree.id} canEdit={canEdit} />}
         {!roomFilter && sheets.length > 0 && (
           <section className="room" aria-label="Bills of materials">
             <div className="room-head">
