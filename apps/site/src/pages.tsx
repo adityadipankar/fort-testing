@@ -612,20 +612,20 @@ function Home(c: SiteConfig) {
                 <path key={d} d={d} />
               ))}
             </svg>
+              <div className="ctas hero-ctas">
+                <a className="btn btn-primary" href={app(c, "/?signup")}>
+                  Get started free <Arrow />
+                </a>
+                <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
+                  <Apple /> Download for Mac
+                </a>
+              </div>
           </div>
         </div>
         <div className="wrap hero-grid">
           <div className="hero-copy">
             <h1 className="hero-title">{HERO_TITLE}</h1>
             <p className="lede">{HERO_LEDE}</p>
-            <div className="ctas">
-              <a className="btn btn-primary" href={app(c, "/?signup")}>
-                Get started free <Arrow />
-              </a>
-              <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
-                <Apple /> Download for Mac
-              </a>
-            </div>
             <div className="hero-apps">
               <span>Rigg Survey for phones</span>
               <StoreBadges />
