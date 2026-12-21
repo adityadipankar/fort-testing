@@ -64,7 +64,23 @@ Only when production as a whole is broken (bad migration, mass delete).
 4. Maintenance mode off. Check sign-in, the dashboard, and opening a flowmap.
 5. Tell affected teams what window of work was lost.
 
-### C. Migrations
+### C. From the nightly copy in S3 (Neon itself is gone or the window has passed)
+
+`.github/workflows/db-backup.yml` runs every night at 02:00 India time: it dumps the
+database with the read-only role `backup_reader`, restores the dump into a scratch
+Postgres to prove it works, and stores it at `s3://riggstudio-db-backups/daily/<date>.dump`
+(kept 35 days). A red run emails the repo owner. Run it by hand from the Actions tab.
+
+1. Download the dump: AWS console > S3 > `riggstudio-db-backups` > `daily/` > pick a date.
+2. Make an empty database (a new Neon branch or project, or any Postgres 18).
+3. `pg_restore --no-owner --no-privileges -d "<new database url>" <date>.dump`
+4. Point the API at it: Cloud 66 > RiggStudio API > Settings > Variables > `DATABASE_URL`,
+   then Deploy.
+
+The connection string the job uses is in AWS SSM `/riggstudio/backup/database-url`
+(SecureString). If `backup_reader`'s password changes in Neon, update it there.
+
+### D. Migrations
 
 Migrations run when the API starts (`MIGRATIONS_DIR`, Drizzle). A failing migration stops
 the API from starting, so the old process keeps serving until the new one is healthy. To
