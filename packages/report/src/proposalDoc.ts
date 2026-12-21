@@ -824,3 +824,9 @@ export function textPageCount(body: RichNode, doc: Pick<ProposalDoc, "paper" | "
   const FIRST_TOP = portrait ? 30 + 14 * k + 6 : 16;
   return paginateRich(body, portrait ? W - 14 : W / 2 - 7, H - FIRST_TOP - 14, H - 30).length;
 }
+
+/** The proposal's paper CSS (fonts not included), for other documents drawn in the same style, such as invoices. */
+export function paperCss(doc: Pick<ProposalDoc, "paper" | "orientation">, opts: { preview?: boolean } = {}): string {
+  const { widthMm: W, heightMm: H } = paperMm(doc.paper, doc.orientation);
+  return css(W, H, doc.orientation === "portrait", displayScale(W, H), !!opts.preview, false);
+}

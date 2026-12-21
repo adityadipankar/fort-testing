@@ -12,6 +12,7 @@ import { toast } from "../ui/Toast";
 import { RemoveMemberDialog, TeamActivity, TeamProjects } from "./TeamAdmin";
 import { TeamIntegrations } from "./TeamIntegrations";
 import { PricingBlock } from "./TeamPricing";
+import { InvoicingBlock } from "../invoice/InvoicingBlock";
 import { confirmDialog } from "../ui/Dialog";
 
 const ROLE_LABEL: Record<TeamRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
@@ -161,6 +162,7 @@ export function TeamPage() {
 
           <CableIdBlock current={info.settings?.cableIdPattern} canEdit={isAdmin} run={run} />
           <PricingBlock settings={info.settings} canEdit={isAdmin} run={run} />
+          <InvoicingBlock canEdit={isAdmin} run={run} />
 
           {isAdmin && (
             <div className="card-block">

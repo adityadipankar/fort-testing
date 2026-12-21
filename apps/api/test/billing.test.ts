@@ -314,6 +314,10 @@ describe("billing", () => {
     const imported = await req("POST", "/library/import", owner, { source: "Supplier", items: [] });
     expect(imported.status).toBe(402);
     expect(await imported.json()).toMatchObject({ limit: "priceListImport", upgrade: true });
+    // And invoicing.
+    const invoice = await req("POST", `/projects/${project}/invoices`, owner, {});
+    expect(invoice.status).toBe(402);
+    expect(await invoice.json()).toMatchObject({ limit: "invoicing", upgrade: true });
   });
 
   it("refuses unsigned webhooks", async () => {
