@@ -25,7 +25,7 @@ import { canScanRoom, scanRoom } from "../../../modules/rigg-room-scan";
 import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
-import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectSelectionRadius, type Selection, type Tool } from "../../components/SketchCanvas";
+import { FIXTURE_SNAP_PX, ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectSelectionRadius, type Selection, type Tool } from "../../components/SketchCanvas";
 import { SyncBar, useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
@@ -35,6 +35,7 @@ import {
   addAnnotation,
   addAreaForShape,
   addFixture,
+  moveFixtureSnapped,
   addShape,
   areaForShape,
   commit,
@@ -298,7 +299,7 @@ export default function RoomScreen() {
     showToast(`Added ${area.name}. Tap Area to rename it.`);
   };
 
-  const onPlace = (w: Point, placing: Placing | null = placingState) => {
+  const onPlace = (w: Point, placing: Placing | null = placingState, snapAnyWall = false) => {
     if (!placing) return;
     if (placing.kind === "object") {
       const r = placeObject(design, placing.objectType, w, () => newId("ob"));
@@ -306,8 +307,14 @@ export default function RoomScreen() {
       apply(r.design);
       setSelection({ kind: "object", id: r.object.id });
     } else if (placing.kind === "fixture") {
+      // Straight onto the nearest wall, running along it, with a tick (Aditya, 2026-12-21). From the
+      // Objects pop-up any wall will do; a tap on the plan snaps only when it lands near one.
       const fid = newId("fx");
-      apply(addFixture(design, { id: fid, kind: placing.fixture, position: w, rotationDeg: 0, widthMm: placing.fixture === "door" ? 900 : 1200 }));
+      const widthMm = placing.fixture === "door" ? 900 : 1200;
+      const added = addFixture(design, { id: fid, kind: placing.fixture, position: w, rotationDeg: 0, widthMm });
+      const snapped = moveFixtureSnapped(added, fid, w, snapAnyWall ? Infinity : FIXTURE_SNAP_PX / viewport.scale);
+      if (snapped.wall) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      apply(snapped.design);
       setSelection({ kind: "fixture", id: fid });
     } else {
       setPendingNote({ position: w, kind: placing.annotation });
@@ -529,7 +536,7 @@ export default function RoomScreen() {
             design.sketch.fixtures.some((f) => Math.hypot(f.position.x - q.x, f.position.y - q.y) < step / 2) ||
             design.sketch.annotations.some((a) => Math.hypot(a.position.x - q.x, a.position.y - q.y) < step / 2);
           for (let i = 0; i < 20 && taken(w); i++) w = { x: w.x + step, y: w.y + step };
-          onPlace(w, p);
+          onPlace(w, p, true);
         }}
         anchor={popAnchor}
       />

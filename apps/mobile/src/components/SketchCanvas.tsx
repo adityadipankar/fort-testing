@@ -1,8 +1,8 @@
-import { clampObjectStroke, doorGaps, fixtureTransform, angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
+import { clampObjectStroke, doorGaps, fixtureOpening, fixtureTransform, angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, G, Line, Mask, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
-import { fitAreaCorner, formatRotation, formatTurn, moveFixture, moveObject, moveShape, rotateShape, setObjectRotation, shapePivot, snapRotation } from "../lib/surveyOps";
+import { fitAreaCorner, formatRotation, formatTurn, moveFixture, moveFixtureSnapped, moveObject, moveShape, rotateShape, setObjectRotation, shapePivot, snapRotation } from "../lib/surveyOps";
 import { colors, mono, opacity, sans, space, tracking, type, weight } from "../theme";
 import { PHOSPHOR } from "./phosphor";
 
@@ -11,6 +11,8 @@ export type Tool = "select" | "draw" | "place";
 
 /** Two taps on the same handle within this long make a double-tap. */
 const DOUBLE_TAP_MS = 350;
+/** How near (screen px) a dragged or placed door or window has to come to a wall to snap onto it. */
+export const FIXTURE_SNAP_PX = space[8];
 
 export interface SketchCanvasProps {
   design: RoomDesign;
@@ -66,6 +68,8 @@ interface Gesture {
   turn?: { from: RoomDesign; pivot: Point; reach: number };
   /** A touch that began on the angle label: a tap on it edits the angle. */
   angleTap?: NonNullable<Selection>;
+  /** The wall a dragged door or window is snapped to, so a new snap ticks once. */
+  wall?: string | null;
 }
 
 /**
@@ -108,7 +112,7 @@ const SHADOW_OPACITY = opacity.faint / 15;
 /** Snap ticks. Loaded lazily so a build without the haptics module still runs (it just doesn't tick). */
 type HapticsModule = typeof import("expo-haptics");
 let haptics: HapticsModule | null | undefined;
-function tick(strong: boolean) {
+function tick(strong: boolean | "medium") {
   if (haptics === undefined) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -118,7 +122,8 @@ function tick(strong: boolean) {
     }
   }
   try {
-    if (strong) void haptics?.impactAsync(haptics.ImpactFeedbackStyle.Light);
+    if (strong === "medium") void haptics?.impactAsync(haptics.ImpactFeedbackStyle.Medium);
+    else if (strong) void haptics?.impactAsync(haptics.ImpactFeedbackStyle.Light);
     else void haptics?.selectionAsync();
   } catch {
     haptics = null;
@@ -436,8 +441,13 @@ export function SketchCanvas(p: SketchCanvasProps) {
                 if (at)
                   setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
               } else if (it.kind === "fixture") {
+                // Doors and windows snap onto the nearest wall and run along it (Aditya, 2026-12-21).
                 const f = d.sketch.fixtures.find((x) => x.id === it.id)!;
-                setLive(moveFixture(d, it.id, { x: f.position.x + dx, y: f.position.y + dy }));
+                const [oa, ob] = fixtureOpening(f);
+                const r = moveFixtureSnapped(d, it.id, { x: (oa.x + ob.x) / 2 + dx, y: (oa.y + ob.y) / 2 + dy }, FIXTURE_SNAP_PX / view.scale);
+                if (r.wall && r.wall !== cur.wall) tick("medium"); // Medium, Aditya 2026-12-21
+                cur.wall = r.wall;
+                setLive(r.design);
               } else if (it.kind === "annotation") {
                 const a = d.sketch.annotations.find((x) => x.id === it.id)!;
                 setLive({

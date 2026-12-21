@@ -20,6 +20,7 @@ export {
   historyOf,
   isDefaultName,
   moveFixture,
+  moveFixtureSnapped,
   moveObject,
   moveShape,
   nextName,
