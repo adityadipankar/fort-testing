@@ -153,7 +153,7 @@ function snapHero() {
       const hero = g.closest<HTMLElement>(".hero");
       const logo = document.querySelector<HTMLElement>(".hero-logo");
       if (!hero || !logo) return;
-      a.style.removeProperty("--copy-top");
+      a.style.setProperty("--copy-top", "0px");
       const line = logo.getBoundingClientRect().bottom - pitch / 2;
       const end = hero.getBoundingClientRect().bottom;
       const top = a.getBoundingClientRect().top;
