@@ -107,6 +107,18 @@ describe("planPriceListImport", () => {
     expect(plan(rows, false).items).toHaveLength(0);
   });
 
+  it("prices a new item from its cost and the team's markup when the list has no sell price", () => {
+    const rows = [
+      ["Brand", "Model", "Cost"],
+      ["Sony", "SRG-A40", "2000"],
+    ];
+    const { entries } = readPriceList(rows, 0, guessMapping(rows[0]!), defaults);
+    const p = planPriceListImport(library, entries, { source: "X", at, newId, defaults, markupPercent: 25 });
+    expect(p.items[0]!.item.unitPrice).toEqual({ amount: 250000, currency: "USD" });
+    const none = planPriceListImport(library, entries, { source: "X", at, newId, defaults });
+    expect(none.items[0]!.item.unitPrice.amount).toBe(0);
+  });
+
   it("matches by SKU, model alone when unique, and refuses an ambiguous model", () => {
     const p = plan([
       ["Model", "SKU", "Price"],

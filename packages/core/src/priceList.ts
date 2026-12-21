@@ -263,6 +263,8 @@ export interface PlanOptions {
   /** New ids for new items, e.g. newId("pd"). */
   newId: (prefix: string) => string;
   defaults: PriceListDefaults;
+  /** The team's markup on cost, in percent: a new item with a cost and no sell price is priced at cost plus this. */
+  markupPercent?: number;
 }
 
 /** The library key an item or row is matched on: brand + model, ignoring case and punctuation. */
@@ -277,6 +279,9 @@ const productHas = (field: string) => field in Product.shape;
 type CostFields = { unitCost?: { amount: number; currency: string }; labourHours?: number };
 const costOf = (p: Product) => (p as Product & CostFields).unitCost;
 const hoursOf = (p: Product) => (p as Product & CostFields).labourHours;
+
+/** Sell price from cost and the team's markup; 0 (no price yet) without either. */
+const fromCost = (cost: number | null, markup?: number) => (cost && markup !== undefined && markup >= 0 ? Math.round(cost * (1 + markup / 100)) : 0);
 
 /** What importing these entries would do to the library, item by item. Nothing is saved here. */
 export function planPriceListImport(library: Product[], entries: PriceListEntry[], opts: PlanOptions): PriceListPlan {
@@ -333,7 +338,8 @@ export function planPriceListImport(library: Product[], entries: PriceListEntry[
       if (e.cost !== null && productHas("unitCost")) {
         const old = costOf(match);
         if (!old || old.amount !== e.cost || old.currency !== e.currency) {
-          changes.push({ field: "cost", from: old ? money(old.amount, old.currency) : "none", to: money(e.cost, e.currency) });
+          // A cleared cost is stored as 0, not removed.
+          changes.push({ field: "cost", from: old?.amount ? money(old.amount, old.currency) : "none", to: money(e.cost, e.currency) });
           next.unitCost = { amount: e.cost, currency: e.currency };
         }
       }
@@ -374,7 +380,7 @@ export function planPriceListImport(library: Product[], entries: PriceListEntry[
       name,
       description: e.description || undefined,
       category: e.category ?? opts.defaults.category,
-      unitPrice: { amount: e.price ?? 0, currency: e.currency },
+      unitPrice: { amount: e.price ?? fromCost(e.cost, opts.markupPercent), currency: e.currency },
       priceUnit: e.priceUnit ?? (e.category === "cable" ? "meter" : "each"),
       ...stamp,
     };

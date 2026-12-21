@@ -60,9 +60,18 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [markup, setMarkup] = useState<number | undefined>(undefined);
 
   useEffect(() => {
-    api.team().then((t) => t.settings.currency && setCurrency(t.settings.currency), () => {});
+    api.team().then(
+      (t) => {
+        if (t.settings.currency) setCurrency(t.settings.currency);
+        // The team's markup on cost (cost/margin settings); missing on servers without it.
+        const m = (t.settings as { markupPercent?: number }).markupPercent;
+        if (typeof m === "number") setMarkup(m);
+      },
+      () => {},
+    );
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
@@ -129,9 +138,9 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
   const plan = useMemo(
     () =>
       read
-        ? planPriceListImport(library, read.entries, { source: source.trim() || fileName, at: new Date().toISOString(), addNew: true, newId, defaults: { currency, category } })
+        ? planPriceListImport(library, read.entries, { source: source.trim() || fileName, at: new Date().toISOString(), addNew: true, newId, defaults: { currency, category }, markupPercent: markup })
         : null,
-    [read, library, source, fileName, currency, category],
+    [read, library, source, fileName, currency, category, markup],
   );
   const skipped = useMemo(() => [...(read?.skipped ?? []), ...(plan?.skipped ?? [])].sort((a, b) => a.row - b.row), [read, plan]);
   const toSave = plan ? plan.items.filter((i) => i.kind !== "new" || addNew) : [];
@@ -265,7 +274,10 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
                 </Select>
               </label>
             </div>
-            <p className="faint text-caption">The currency and category are used when a row doesn't give its own.</p>
+            <p className="faint text-caption">
+              The currency and category are used when a row doesn't give its own.
+              {mapping.price === undefined && mapping.cost !== undefined && markup !== undefined && ` With no sell price column, new items are priced at cost plus your team's ${markup}% markup.`}
+            </p>
             <div className="pl-columns admin-table-wrap">
               <table className="admin-table pl-map">
                 <thead>
