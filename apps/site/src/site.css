@@ -73,6 +73,8 @@ p { margin: 0; }
 }
 .site-head-row { display: flex; align-items: center; gap: var(--grid-1); height: calc(var(--grid-2) - 1px); } /* the border makes it a whole two grid steps */
 .site-brand { display: inline-flex; align-items: center; gap: var(--space-3); text-decoration: none; font-weight: var(--weight-semibold); font-size: var(--text-body-size); letter-spacing: var(--tracking-tight); }
+/* Header wordmark: its capitals one small-icon size tall (the wordmark's caps are 14.12 of its 18.78 height). */
+.site-word { height: calc(var(--size-icon-sm) * 18.78 / 14.12); width: auto; aspect-ratio: 97.23 / 18.78; fill: var(--text-primary); }
 .brand-mark-tile { fill: var(--logo-tile); }
 .brand-mark-lines { fill: var(--logo-lines); }
 .site-nav { display: flex; gap: var(--space-2); flex: 1; }

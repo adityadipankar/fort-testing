@@ -76,7 +76,12 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
       <div className="wrap site-head-row">
         <a href={href(c, "/")} className="site-brand" aria-label="RiggStudio home">
           <BrandMark />
-          <span>RiggStudio</span>
+          {/* The same wordmark as the hero: Aditya's "Rigg" and "Studio" in Outfit ExtraLight. */}
+          <svg className="site-word" viewBox={STUDIO_WORDMARK.viewBox} aria-hidden="true">
+            {STUDIO_WORDMARK.paths.map((d) => (
+              <path key={d} d={d} />
+            ))}
+          </svg>
         </a>
         <nav className="site-nav" aria-label="Main">
           {/* Products: opens on hover or focus, no script needed. */}
@@ -144,7 +149,11 @@ function Footer({ c }: { c: SiteConfig }) {
         <div className="site-foot-brand">
           <a href={href(c, "/")} className="site-brand" aria-label="RiggStudio home">
             <BrandMark size={24} />
-            <span>RiggStudio</span>
+            <svg className="site-word" viewBox={STUDIO_WORDMARK.viewBox} aria-hidden="true">
+              {STUDIO_WORDMARK.paths.map((d) => (
+                <path key={d} d={d} />
+              ))}
+            </svg>
           </a>
           <p>Site survey, signal flow and BOM for AV teams.</p>
           <StoreBadges />
