@@ -8,6 +8,7 @@ const media: MediaStore = {
   uploadForm: async (key, contentType, maxBytes) => ({ url: "https://bucket.test/", fields: { key, "Content-Type": contentType, max: String(maxBytes) } }),
   exists: async () => true,
   readUrl: async (key) => `https://bucket.test/${key}?signed`,
+  put: async () => {},
   remove: async () => undefined,
 };
 

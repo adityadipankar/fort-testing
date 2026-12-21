@@ -1,6 +1,6 @@
-import { rm, stat } from "node:fs/promises";
-import { join } from "node:path";
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -31,6 +31,8 @@ export interface MediaStore {
   exists(key: string): Promise<boolean>;
   /** A link that reads the object for about an hour. */
   readUrl(key: string): Promise<string>;
+  /** Store a file the server made itself (a cleaned SVG logo). */
+  put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   remove(key: string): Promise<void>;
 }
 
@@ -60,6 +62,9 @@ export function s3Media(bucket: string, region: string): MediaStore {
       }
     },
     readUrl: (key) => getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 3600 }),
+    async put(key, body, contentType) {
+      await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }));
+    },
     async remove(key) {
       await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     },
@@ -93,6 +98,10 @@ export function diskMedia(dir: string, base: string): DiskMediaStore {
       );
     },
     readUrl: async (key) => `${base}/dev-media/${key.split("/").map(encodeURIComponent).join("/")}`,
+    async put(key, body) {
+      await mkdir(dirname(file(key)), { recursive: true });
+      await writeFile(file(key), body);
+    },
     async remove(key) {
       await rm(file(key), { force: true });
     },

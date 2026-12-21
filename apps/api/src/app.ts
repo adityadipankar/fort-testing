@@ -57,6 +57,7 @@ import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./
 import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, safeMediaKey, type DiskMediaStore, type FontFormat, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
+import { sanitizeSvg } from "./svgSanitize";
 import { invoiceRoutes, toDocFont, type AcceptedForBilling, type DocFontInfo } from "./invoices";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
@@ -1444,6 +1445,22 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
     const key = `teams/${c.var.session.team.id}/logo-${randomUUID()}.${IMAGE_TYPES[contentType]}`;
     return c.json({ key, maxBytes: MAX_IMAGE_BYTES, ...(await media.uploadForm(key, contentType, MAX_IMAGE_BYTES)) });
+  });
+  // An SVG logo comes through the API, not straight to storage: it's cleaned
+  // first (svgSanitize.ts), and only the cleaned drawing is kept.
+  app.post("/team/logo/svg", async (c) => {
+    requireAdmin(c);
+    if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+    const teamId = c.var.session.team.id;
+    const { svg } = await body(c, z.object({ svg: z.string().min(1).max(1_000_000, "SVG logos can be up to 1 MB.") }));
+    const clean = sanitizeSvg(svg);
+    if (!clean) throw new HTTPException(400, { message: "That SVG couldn't be read, or has nothing to draw. Export it again as a plain SVG, or use a PNG." });
+    const key = `teams/${teamId}/logo-${randomUUID()}.svg`;
+    await media.put(key, new TextEncoder().encode(clean), "image/svg+xml");
+    const previous = await setTeamLogo(db, teamId, key);
+    if (previous && previous !== key) await media.remove(previous).catch((e) => console.error("media", e));
+    await audit.team(teamId, c.var.session.user, "team.logo_changed", { kind: "team", id: teamId, name: c.var.session.team.name }, { removed: false, svg: true });
+    return c.json({ logoUrl: await logoUrlOf(teamId) });
   });
   app.put("/team/logo", async (c) => {
     requireAdmin(c);
