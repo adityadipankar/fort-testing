@@ -8,16 +8,25 @@ import { api } from "../api";
  * again if a link has run out). Files still on the surveyor's phone are
  * counted, not shown.
  */
-export function SurveyMedia({ on, id, media, objectName }: { on: "rooms" | "options"; id: string; media: MediaRef[]; objectName: string }) {
+export function SurveyMedia({ on, id, media, objectName, headed = false }: { on: "rooms" | "options"; id: string; media: MediaRef[]; objectName: string; /** Each kind under its own row (Photos 2, Voice notes 0, Video 1) with its files right below it. */ headed?: boolean }) {
   const stored = media.filter(isStoredMedia);
   const urls = useMediaUrls(on, id, stored.map((m) => m.key));
   const waiting = media.length - stored.length;
-  if (media.length === 0) return null;
+  if (media.length === 0 && !headed) return null;
+  const count = (kind: MediaRef["kind"]) => media.filter((m) => m.kind === kind).length;
   const photos = stored.filter((m) => m.kind === "photo");
   const videos = stored.filter((m) => m.kind === "video");
   const audio = stored.filter((m) => m.kind === "audio");
+  const head = (label: string, kind: MediaRef["kind"]) =>
+    headed && (
+      <div className="kv">
+        <span>{label}</span>
+        <span>{count(kind)}</span>
+      </div>
+    );
   return (
     <div className="survey-media">
+      {head("Photos", "photo")}
       {photos.length > 0 && (
         <div className="site-photos">
           {photos.map((m) =>
@@ -31,6 +40,17 @@ export function SurveyMedia({ on, id, media, objectName }: { on: "rooms" | "opti
           )}
         </div>
       )}
+      {head("Voice notes", "audio")}
+      {audio.map((m) => (
+        <figure key={m.id} className="survey-media-file">
+          <figcaption className="faint">
+            {m.name || "Voice note"}
+            {fmt(m.durationS)}
+          </figcaption>
+          {urls.get(m.key) && <audio controls preload="metadata" src={urls.get(m.key)!} onError={() => urls.retry(m.key)} />}
+        </figure>
+      ))}
+      {head("Video", "video")}
       {videos.map((m) => (
         <figure key={m.id} className="survey-media-file">
           {urls.get(m.key) && <video controls preload="metadata" src={urls.get(m.key)!} onError={() => urls.retry(m.key)} />}
@@ -46,15 +66,6 @@ export function SurveyMedia({ on, id, media, objectName }: { on: "rooms" | "opti
               </>
             )}
           </figcaption>
-        </figure>
-      ))}
-      {audio.map((m) => (
-        <figure key={m.id} className="survey-media-file">
-          <figcaption className="faint">
-            {m.name || "Voice note"}
-            {fmt(m.durationS)}
-          </figcaption>
-          {urls.get(m.key) && <audio controls preload="metadata" src={urls.get(m.key)!} onError={() => urls.retry(m.key)} />}
         </figure>
       ))}
       {waiting > 0 && (

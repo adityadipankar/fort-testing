@@ -139,9 +139,6 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
   const set = (patch: Partial<DeviceObject>) => apply(updateObject(design, o.id, patch));
   const type = getObjectType(o.objectType);
   const area = o.placement.kind === "area" ? design.areas.find((a) => a.id === (o.placement as { areaId: string }).areaId) : undefined;
-  const photos = o.media.filter((m) => m.kind === "photo").length;
-  const audio = o.media.filter((m) => m.kind === "audio").length;
-  const videos = o.media.filter((m) => m.kind === "video").length;
   const ctx = techContext(o.mount ?? "floor");
   return (
     <aside className="panel right">
@@ -220,19 +217,8 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
       <CoverageSection object={o} design={design} apply={apply} />
       <div className="section">
         <h3>Media</h3>
-        <div className="kv">
-          <span>Photos</span>
-          <span>{photos}</span>
-        </div>
-        <div className="kv">
-          <span>Voice notes</span>
-          <span>{audio}</span>
-        </div>
-        <div className="kv">
-          <span>Video</span>
-          <span>{videos}</span>
-        </div>
-        <SurveyMedia on="rooms" id={p.roomId} media={o.media} objectName={o.name} />
+        {/* Each kind's files sit right under its own row, so a photo never looks like it belongs to Video. */}
+        <SurveyMedia on="rooms" id={p.roomId} media={o.media} objectName={o.name} headed />
         <p className="hint">Photos, voice notes and video are captured on site with the Rigg Survey app.</p>
       </div>
       <div className="section">
