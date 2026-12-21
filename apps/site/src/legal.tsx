@@ -11,8 +11,8 @@ export const LEGAL_UPDATED = "21 December 2026";
 export const CONTACT = "hey@rigg.design";
 /** Who runs RiggStudio, as named in the terms and refund policy. */
 export const LEGAL_NAME = "Aditya Dipankar, trading as RiggStudio";
-/** Postal address for the privacy policy and DPA. Empty until Aditya gives one; nothing is shown then. */
-export const LEGAL_ADDRESS = "";
+/** Postal address of the controller, shown in the privacy policy (who we are, contact) and the DPA. */
+export const LEGAL_ADDRESS = "2523 Prestige Kew Gardens, Yamlur, Bangalore 560037, Karnataka, India";
 const PADDLE_HELP = "https://paddle.net";
 
 export const LEGAL_TITLES = {
