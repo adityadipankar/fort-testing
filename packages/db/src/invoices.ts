@@ -393,3 +393,16 @@ export async function raisedStages(db: Db, proposalId: string): Promise<Map<stri
     .where(and(eq(invoices.proposalId, proposalId), eq(invoices.kind, "stage"), isNull(invoices.voidedAt)));
   return new Map(rows.filter((r) => r.stageId).map((r) => [r.stageId!, r.id]));
 }
+
+/** The project an invoice belongs to, for access checks. */
+export async function projectOfInvoice(db: Db, id: string): Promise<string | null> {
+  const [r] = await db.select({ projectId: invoices.projectId }).from(invoices).where(eq(invoices.id, id));
+  return r?.projectId ?? null;
+}
+
+/** Billing details a new invoice for a project starts from: the project's client name. */
+export async function projectBillingInfo(db: Db, projectId: string): Promise<{ teamId: string | null; name: string; client: string; site: string }> {
+  const [r] = await db.select({ teamId: projects.teamId, name: projects.name, client: projects.client, site: projects.site }).from(projects).where(eq(projects.id, projectId));
+  if (!r) throw new NotFoundError("Project not found");
+  return r;
+}
