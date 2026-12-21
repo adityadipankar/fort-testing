@@ -141,6 +141,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
     ...inv,
     token: editable ? inv.token : null,
     url: editable && inv.token ? `${deps.appUrl(c)}/i/${inv.token}` : "",
+    canEdit: editable,
   });
   const editable = (c: Authed) => c.var.access?.role === "edit";
   const who = (c: Authed): Who => c.var.session.user;

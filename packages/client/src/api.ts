@@ -1,6 +1,6 @@
 import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, ClientInvoice, ProposalBilling, TeamInvoicing } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -338,6 +338,33 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** Public: a proposal by its client link (no account). */
     clientProposal: (token: string) => call<ClientProposal>("GET", `/p/${encodeURIComponent(token)}`),
     acceptProposal: (token: string, input: { name: string; email?: string }) => call<ClientProposal>("POST", `/p/${encodeURIComponent(token)}/accept`, input),
+    // Invoices
+    invoices: (q: { projectId?: string; proposalId?: string } = {}) => {
+      const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();
+      return call<InvoiceList>("GET", `/invoices${qs ? `?${qs}` : ""}`);
+    },
+    invoice: (id: string) => call<Invoice>("GET", `/invoices/${encodeURIComponent(id)}`),
+    createInvoice: (projectId: string, input: Partial<Pick<Invoice, "lines" | "billTo" | "terms" | "reference" | "notes" | "currency">> & { taxes?: { name: string; percent: number }[]; proposalId?: string; acceptanceId?: string } = {}) =>
+      call<Invoice>("POST", `/projects/${encodeURIComponent(projectId)}/invoices`, input),
+    updateInvoice: (id: string, patch: Partial<Pick<Invoice, "lines" | "billTo" | "terms" | "reference" | "notes" | "currency" | "issueDate" | "dueDate">> & { taxes?: { name: string; percent: number; amount?: number }[] }) =>
+      call<Invoice>("PATCH", `/invoices/${encodeURIComponent(id)}`, patch),
+    deleteInvoice: (id: string) => call<null>("DELETE", `/invoices/${encodeURIComponent(id)}`),
+    sendInvoice: (id: string, input: { email?: boolean; message?: string } = {}) => call<Invoice>("POST", `/invoices/${encodeURIComponent(id)}/send`, input),
+    voidInvoice: (id: string) => call<Invoice>("POST", `/invoices/${encodeURIComponent(id)}/void`),
+    addInvoicePayment: (id: string, p: { amount: number; date: string; method: string; reference?: string; note?: string }) =>
+      call<Invoice>("POST", `/invoices/${encodeURIComponent(id)}/payments`, p),
+    removeInvoicePayment: (id: string, paymentId: string) => call<Invoice>("DELETE", `/invoices/${encodeURIComponent(id)}/payments/${encodeURIComponent(paymentId)}`),
+    /** CSV for Xero or QuickBooks Online; marks the invoices exported. */
+    invoiceExport: (format: "xero" | "quickbooks", ids: string[] = [], dates?: "DMY" | "MDY") =>
+      call<string>("GET", `/invoice-export?format=${format}${ids.length ? `&ids=${ids.map(encodeURIComponent).join(",")}` : ""}${dates ? `&dates=${dates}` : ""}`, undefined, true),
+    proposalBilling: (id: string) => call<ProposalBilling>("GET", `/proposals/${encodeURIComponent(id)}/billing`),
+    setProposalBilling: (id: string, schedule: ProposalBilling["schedule"]) => call<ProposalBilling>("PUT", `/proposals/${encodeURIComponent(id)}/billing`, schedule),
+    raiseStageInvoice: (id: string, stageId: string) => call<Invoice>("POST", `/proposals/${encodeURIComponent(id)}/billing/${encodeURIComponent(stageId)}/invoice`),
+    teamInvoicing: () => call<TeamInvoicing>("GET", "/team/invoicing"),
+    updateTeamInvoicing: (patch: { invoicing?: TeamInvoicing["invoicing"] | null; company?: TeamInvoicing["company"] | null; nextNumber?: number }) =>
+      call<TeamInvoicing>("PATCH", "/team/invoicing", patch),
+    /** Public: an invoice by its client link (no account). */
+    clientInvoice: (token: string) => call<ClientInvoice>("GET", `/i/${encodeURIComponent(token)}`),
     bomCsv: (id: string) => call<string>("GET", `/options/${id}/bom?format=csv`, undefined, true),
   };
 }

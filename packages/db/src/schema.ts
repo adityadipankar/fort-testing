@@ -816,7 +816,7 @@ export const billingSchedules = pgTable("billing_schedules", {
 });
 
 /** What an invoice bills: a stage of an accepted proposal, an accepted change order, or anything (manual). */
-export type InvoiceKind = "stage" | "change_order" | "manual";
+export type InvoiceKind = import("@signal/core").InvoiceKindId;
 
 /**
  * An invoice. Amounts are frozen when it's raised (minor units, in

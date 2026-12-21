@@ -183,6 +183,9 @@ export function invoiceTotals(lines: Pick<InvoiceLine, "quantity" | "unitAmount"
 // Status
 // ---------------------------------------------------------------------------
 
+/** What an invoice bills: a stage of an accepted proposal, an accepted change order, or anything (manual). */
+export type InvoiceKindId = "stage" | "change_order" | "manual";
+
 /** What is stored. Part-paid, paid and overdue follow from payments and dates. */
 export type InvoiceState = "draft" | "sent" | "void";
 export type InvoiceStatus = "draft" | "sent" | "part_paid" | "paid" | "overdue" | "void";

@@ -57,7 +57,7 @@ describe("invoices", () => {
     expect(view.splits.map((s: { subtotal: number }) => s.subtotal)).toEqual([500_001, 400_000, 100_000]);
     expect(view.changeOrders).toHaveLength(1);
 
-    const made = [];
+    const made: { id: string; total: number }[] = [];
     for (const stage of ["deposit", "progress", "final"]) {
       const r = await req("POST", `/proposals/${prop.id}/billing/${stage}/invoice`, me);
       expect(r.status).toBe(201);
@@ -72,20 +72,20 @@ describe("invoices", () => {
     expect(co).toMatchObject({ kind: "change_order", subtotal: 100_000, total: 119_000 });
 
     // Send: numbered, emailed, client link works; drafts and payments behave.
-    const sent = await json("POST", `/invoices/${made[0].id}/send`, me, { email: true, message: "Thanks!" });
+    const sent = await json("POST", `/invoices/${made[0]!.id}/send`, me, { email: true, message: "Thanks!" });
     expect(sent).toMatchObject({ state: "sent", number: "INV-0001", emailed: true });
     expect(mails.at(-1)).toMatchObject({ to: "anna@acme.test", subject: "Invoice INV-0001 from inv-stages@studio.test" });
     expect(sent.url).toMatch(/^https:\/\/app\.rigg\.test\/i\//);
     const pub = await (await app.request(`/i/${sent.token}`)).json();
-    expect(pub).toMatchObject({ number: "INV-0001", total: made[0].total, print: { company: { name: "inv-stages@studio.test" } } });
+    expect(pub).toMatchObject({ number: "INV-0001", total: made[0]!.total, print: { company: { name: "inv-stages@studio.test" } } });
     expect(pub.token).toBeUndefined();
     expect((await app.request(`/i/not-a-real-token-at-all-xx`)).status).toBe(404);
 
-    const paid = await json("POST", `/invoices/${made[0].id}/payments`, me, { amount: 100_000, date: "2026-12-22", method: "bank" });
+    const paid = await json("POST", `/invoices/${made[0]!.id}/payments`, me, { amount: 100_000, date: "2026-12-22", method: "bank" });
     expect(paid.status).toBe("part_paid");
-    expect((await req("PATCH", `/invoices/${made[0].id}`, me, { notes: "x" })).status).toBe(409);
-    expect((await req("DELETE", `/invoices/${made[0].id}`, me)).status).toBe(409);
-    expect((await req("DELETE", `/invoices/${made[1].id}`, me)).status).toBe(204);
+    expect((await req("PATCH", `/invoices/${made[0]!.id}`, me, { notes: "x" })).status).toBe(409);
+    expect((await req("DELETE", `/invoices/${made[0]!.id}`, me)).status).toBe(409);
+    expect((await req("DELETE", `/invoices/${made[1]!.id}`, me)).status).toBe(204);
 
     // Exports only sent invoices, in the asked-for format.
     const x = await req("GET", "/invoice-export?format=xero", me);
@@ -94,7 +94,7 @@ describe("invoices", () => {
     expect(csv).toContain("INV-0001");
     expect(csv.trim().split("\r\n")).toHaveLength(2);
     const list = await json("GET", "/invoices", me);
-    expect(list.invoices.find((i: { id: string }) => i.id === made[0].id).exportedAt).toBeTruthy();
+    expect(list.invoices.find((i: { id: string }) => i.id === made[0]!.id).exportedAt).toBeTruthy();
   });
 
   it("makes manual invoices with the project's currency and taxes, and keeps other teams out", async () => {
