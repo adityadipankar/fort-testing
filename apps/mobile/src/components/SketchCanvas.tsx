@@ -576,7 +576,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
           <Pattern id="hatch" width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <Line x1={0} y1={0} x2={0} y2={7} stroke={colors.hatch} strokeWidth={1} />
           </Pattern>
+          {/* The dot grid behind the plan, the same as the web canvases: fixed to the screen. */}
+          <Pattern id="dots" width={space[5]} height={space[5]} patternUnits="userSpaceOnUse">
+            <Circle cx={space[5] / 2} cy={space[5] / 2} r={1} fill={colors.mapGrid} />
+          </Pattern>
         </Defs>
+        <Rect x={0} y={0} width="100%" height="100%" fill="url(#dots)" />
 
         {shown.sketch.shapes.map((s) => (
           <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} />
