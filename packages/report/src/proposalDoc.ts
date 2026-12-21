@@ -496,7 +496,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           `<h3>Legend</h3><div class="legend${cols === 2 ? " two" : ""}">${legend || `<span></span><span>No objects</span>`}</div><p class="dnote" data-note>${esc(note)}</p>`,
           cols,
         );
-        const plan = isBlankSketch(s) ? `<p>No sketch drawn for this room yet.</p>` : sketchSvg(s, { width: Math.round(col.drawW * 5), height: Math.round(DRAW_H * 5), tone: "print" });
+        const plan = isBlankSketch(s) ? `<p>No sketch drawn for this room yet.</p>` : sketchSvg(s, { width: Math.round(col.drawW * 5), height: Math.round(DRAW_H * 5), tone: "print", page: { objectScale: 1.5 } });
         drafts.push({
           blockId: b.id,
           kind: "sketch",
