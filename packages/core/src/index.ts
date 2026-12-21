@@ -36,6 +36,8 @@ export * from "./templateMerge";
 export * from "./bomSheet";
 export * from "./priceList";
 export * from "./roomTypes";
+export * from "./teamPolicy";
+export * from "./seatRights";
 export * from "./changeOrder";
 export * from "./invoice";
 export * from "./idLock";

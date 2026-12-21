@@ -1,6 +1,6 @@
 import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
-import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing } from "./types";
+import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -139,6 +139,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     invite: (code: string) => call<{ teamName: string; email: string; role: TeamRole }>("GET", `/auth/invites/${encodeURIComponent(code)}`),
     acceptInvite: (code: string) => call<Session>("POST", `/auth/invites/${encodeURIComponent(code)}/accept`, {}),
     team: () => call<TeamInfo>("GET", "/team"),
+    /** Owners and admins: every project's stage and value, and client approvals. */
+    teamOverview: () => call<TeamOverview>("GET", "/team/overview"),
     // RiggStudio staff only (404 for everyone else)
     insights: (days: InsightRange, includeInternal = false) =>
       call<Insights>("GET", `/admin/insights?days=${days}${includeInternal ? "&internal=include" : ""}`),
@@ -161,9 +163,11 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     setTeamSvgLogo: (svg: string) => call<{ logoUrl: string | null }>("POST", "/team/logo/svg", { svg }),
     /** Change team preferences (owners and admins); null puts a field back to its default. */
     updateTeamSettings: (patch: { [K in keyof TeamSettings]?: TeamSettings[K] | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
-    createInvite: (input: { role?: TeamRole; seat?: TeamSeat; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
+    createInvite: (input: { role?: TeamRole; seat?: TeamSeat; rights?: SeatRights; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
     /** Owners and admins: move a member to an editor or a viewer seat (closes any seat request). */
     setSeat: (userId: string, seat: TeamSeat) => call<unknown>("PUT", `/team/members/${userId}/seat`, { seat }),
+    /** Owners and admins: a member's seat type (rights per kind of file); the seat follows. */
+    setRights: (userId: string, rights: SeatRights) => call<unknown>("PUT", `/team/members/${userId}/rights`, { rights }),
     /** A viewer asks the team's admins for an editor seat, or withdraws the request. Returns the session. */
     requestSeat: (asked = true) => call<Session>("POST", "/team/seat-request", { asked }),
     /** Owners and admins: turn a seat request down. */

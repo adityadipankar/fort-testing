@@ -1,4 +1,4 @@
-import type { NotificationPrefs, NotificationReason, PricedSnapshot, RoomType } from "@signal/core";
+import type { NotificationPrefs, NotificationReason, PricedSnapshot, RoomType, SeatRights } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
   bigint,
@@ -136,6 +136,10 @@ export const billingEvents = pgTable("billing_events", {
 export interface TeamSettings extends TeamPricing {
   /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
   cableIdPattern?: string;
+  /** Security: only people with an email at one of these domains can join (e.g. ["acme.com"]). Missing = anyone with an invite. */
+  allowedDomains?: string[];
+  /** Security: false turns "Anyone with the link" off for every project in the team. Missing = allowed. */
+  linkSharing?: boolean;
   /** Legal name, address, contacts and tax number: printed beside the logo on proposals and invoices. */
   company?: CompanyDetails;
   /** Invoice numbering, terms, payment instructions, accounting export codes. */
@@ -156,6 +160,12 @@ export const teamMembers = pgTable(
     role: text("role").$type<TeamRole>().notNull().default("member"),
     /** Editor (billed) or viewer (free). Owners and admins always have an editor seat. */
     seat: text("seat").$type<TeamSeat>().notNull().default("editor"),
+    /**
+     * What they may do with each kind of file (seat type: Design, Finance…).
+     * Null = follow the seat: editor edits everything, viewer views everything.
+     * `seat` is kept in step: editor when any right is "edit" (a paid seat).
+     */
+    rights: jsonb("rights").$type<SeatRights>(),
     /** A viewer asked an admin for an editor seat (null = no open request). */
     seatRequestedAt: timestamp("seat_requested_at", { withTimezone: true }),
     ...timestamps,
@@ -243,6 +253,8 @@ export const invites = pgTable(
     role: text("role").$type<TeamRole>().notNull().default("member"),
     /** The seat the person gets on joining. */
     seat: text("seat").$type<TeamSeat>().notNull().default("editor"),
+    /** The seat type's rights they get on joining (null = follow the seat). */
+    rights: jsonb("rights").$type<SeatRights>(),
     /** Optional: who it is for (shown in the team page; any email may accept). */
     email: text("email").notNull().default(""),
     createdBy: text("created_by").references(() => users.id, {

@@ -75,6 +75,7 @@ export type AuditAction =
   | "team.template_deleted"
   | "team.font_added"
   | "team.font_removed"
+  | "team.security_changed"
   | "team.price_list_imported"
   | "team.library_merged";
 
@@ -103,7 +104,7 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "flowmap.bom_unlinked", "flowmap.bom_relinked", "team.renamed", "team.logo_changed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.seat_changed",
       "team.seat_requested", "team.seat_request_declined", "team.member_removed",
       "team.member_left", "team.api_key_created", "team.api_key_revoked", "team.webhook_created", "team.webhook_updated",
-      "team.webhook_deleted", "team.template_saved", "team.template_deleted", "team.font_added", "team.font_removed",
+      "team.webhook_deleted", "team.template_saved", "team.template_deleted", "team.font_added", "team.font_removed", "team.security_changed",
     ] as AuditAction[]
   ).filter((a) => auditCategory(a) === c);
 

@@ -30,6 +30,15 @@ import {
   PASSWORD_MAX,
   OnboardingAnswers,
   isCableIdPattern,
+  capRight,
+  isPaidRights,
+  seatTypeOf,
+  type FileKind,
+  type FileRight,
+  cleanDomain,
+  domainAllowed,
+  isDomain,
+  MAX_ALLOWED_DOMAINS,
   CABLE_ID_PATTERN_MAX,
   DEFAULT_CABLE_ID_PATTERN,
   CurrencyCode,
@@ -273,6 +282,9 @@ import {
   type Db,
   demoSignIn,
   getTeamBilling,
+  teamOverview,
+  endLinkSharing,
+  setMemberRights,
 } from "@signal/db";
 import { webhookUrlProblem } from "./webhooks";
 import { proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "@signal/report";
@@ -365,7 +377,9 @@ const VerifyInput = z.object({ token: z.string().min(1).max(200) });
 const SwitchTeamInput = z.object({ teamId: z.string().min(1) });
 const OnboardingInput = OnboardingAnswers.extend({ skipped: z.boolean().optional() });
 const Seat = z.enum(["editor", "viewer"]);
-const InviteInput = z.object({ role: Role.default("member"), seat: Seat.default("editor"), email: z.union([Email, z.literal("")]).optional() });
+const Right = z.enum(["edit", "view", "none"]);
+const RightsInput = z.object({ sketch: Right, flowmap: Right, bom: Right, proposal: Right });
+const InviteInput = z.object({ role: Role.default("member"), seat: Seat.default("editor"), rights: RightsInput.optional(), email: z.union([Email, z.literal("")]).optional() });
 const SeatInput = z.object({ seat: Seat });
 const SeatRequestInput = z.object({ asked: z.boolean() });
 const RoleInput = z.object({ role: Role });
@@ -388,6 +402,13 @@ const WebhookUpdateInput = z.object({
   active: z.boolean().optional(),
 });
 const TeamSettingsInput = z.object({
+  allowedDomains: z
+    .array(z.string().transform(cleanDomain).refine(isDomain, "Enter a domain like acme.com"))
+    .max(MAX_ALLOWED_DOMAINS, `Up to ${MAX_ALLOWED_DOMAINS} domains`)
+    .transform((d) => [...new Set(d)])
+    .nullable()
+    .optional(),
+  linkSharing: z.boolean().nullable().optional(),
   documentFont: z.string().trim().max(80).nullable().optional(),
   cableIdPattern: z
     .string()
@@ -431,7 +452,24 @@ const WEBHOOK_FOR_AUDIT: Partial<Record<AuditAction, (d: Record<string, unknown>
   "flowmap.renamed": () => "flowmap.changed",
 };
 
-type Env = { Variables: { session: SessionInfo; token: string; access: ProjectAccess } };
+type Env = { Variables: { session: SessionInfo; token: string; access: ProjectAccess; baseRole?: "edit" | "view" } };
+
+/**
+ * Which kind of file a request is about, for seat types (see capRight): BOM
+ * sheets and a flowmap's BOM are "bom"; a flowmap's document, saved from its
+ * editor and from its linked BOM page alike, is either; rooms are sketches.
+ * null: the project itself (tree, sharing, cover…), which seat types don't limit.
+ */
+function fileKindOf(method: string, path: string): FileKind | "flowmap_or_bom" | null {
+  if (/^\/bom-sheets\//.test(path) || /^\/projects\/[^/]+\/bom-sheets$/.test(path) || /^\/options\/[^/]+\/bom$/.test(path)) return "bom";
+  if (/^\/proposals\//.test(path) || /^\/projects\/[^/]+\/proposals$/.test(path)) return "proposal";
+  if (/^\/options\/[^/]+\/(design|live|people)$/.test(path) || (method === "GET" && /^\/options\/[^/]+$/.test(path))) return "flowmap_or_bom";
+  if (/^\/options\//.test(path) || /^\/rooms\/[^/]+\/options$/.test(path)) return "flowmap";
+  if (/^\/rooms\//.test(path) || /^\/projects\/[^/]+\/rooms(\/from-template)?$/.test(path)) return "sketch";
+  return null;
+}
+const RIGHT_RANK: Record<FileRight, number> = { none: 0, view: 1, edit: 2 };
+const betterRight = (a: FileRight, b: FileRight): FileRight => (RIGHT_RANK[a] >= RIGHT_RANK[b] ? a : b);
 
 /** A small fixed-window limiter for sign-in attempts (per instance; good enough to slow guessing). */
 function limiter(max: number, windowMs: number) {
@@ -991,7 +1029,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (st.invite) await limitJoin(st.invite);
       account = await googleAccount(db, profile, st.invite);
     } catch (e) {
-      if (e instanceof AuthError || e instanceof PlanLimitError) return fail(e.message);
+      if (e instanceof AuthError || e instanceof PlanLimitError || e instanceof ForbiddenError) return fail(e.message);
       throw e;
     }
     if (joining) await billing.syncSeats(joining);
@@ -1237,8 +1275,20 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const guard = (what: string, projectOf: (id: string) => Promise<string | null>) => async (c: Context<Env>, next: () => Promise<void>) => {
     const projectId = await projectOf(c.req.param("id")!);
     // Having the address is what "anyone with the link" means, so any visit counts as opening the link.
-    const access = projectId ? await projectAccess(db, viewer(c), projectId, true) : null;
+    let access = projectId ? await projectAccess(db, viewer(c), projectId, true) : null;
     if (!access) throw new NotFoundError(`${what} not found`);
+    // A member's seat type caps what they may do with this kind of file; "none" hides it.
+    const kind = fileKindOf(c.req.method, c.req.path);
+    if (kind && access.rights) {
+      const r = kind === "flowmap_or_bom" ? betterRight(capRight(access.role, access.rights.flowmap), capRight(access.role, access.rights.bom)) : capRight(access.role, access.rights[kind]);
+      if (r === "none") {
+        // A project's list of proposals or BOMs is just empty for a seat that can't see them.
+        if (c.req.method === "GET" && /^\/projects\/[^/]+\/(proposals|bom-sheets)$/.test(c.req.path)) return c.json([]);
+        throw new NotFoundError(`${what} not found`);
+      }
+      c.set("baseRole", access.role);
+      access = { ...access, role: r };
+    }
     if (c.req.method !== "GET" && !VIEWER_WRITES.test(c.req.path) && access.role !== "edit")
       throw new ForbiddenError("You can view this project but not edit it. Ask someone who can edit to give you edit access.");
     c.set("access", access);
@@ -1274,7 +1324,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const allowedIds = async (c: Context<Env>, edit = false) =>
     new Set([...(await accessibleProjects(db, viewer(c))).values()].filter((a) => !edit || a.role === "edit").map((a) => a.projectId));
   /** What the client needs to know about its own access, sent with a project, room or flowmap. */
-  const accessOf = (c: Context<Env>) => ({ role: c.var.access.role, canShare: c.var.access.canShare });
+  const accessOf = (c: Context<Env>) => ({ role: c.var.access.role, canShare: c.var.access.canShare, ...(c.var.access.rights ? { rights: c.var.access.rights } : {}) });
 
   billing.routes((c) => c.var.session.role !== "member");
   invoicing.routes();
@@ -1508,10 +1558,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // ------------------------------------------------------------------ team
   app.get("/team", async (c) => {
     const teamId = c.var.session.team.id;
+    const members = await listMembers(db, teamId);
     return c.json({
       team: c.var.session.team,
       role: c.var.session.role,
-      members: await listMembers(db, teamId),
+      // When someone was last active is for the team's owners and admins.
+      members: isAdmin(c) ? members : members.map(({ lastActiveAt: _, ...m }) => m),
       invites: isAdmin(c) ? await listInvites(db, teamId) : [],
       settings: await getTeamSettings(db, teamId),
       logoUrl: await logoUrlOf(teamId),
@@ -1563,7 +1615,26 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.patch("/team/settings", async (c) => {
     requireAdmin(c);
     const input = await body(c, TeamSettingsInput);
-    return c.json(await updateTeamSettings(db, c.var.session.team.id, input));
+    const teamId = c.var.session.team.id;
+    const before = await getTeamSettings(db, teamId);
+    // Defaults are stored as "missing": every domain allowed, link sharing on.
+    const patch = { ...input, ...(input.allowedDomains?.length === 0 ? { allowedDomains: null } : {}), ...(input.linkSharing === true ? { linkSharing: null } : {}) };
+    const after = await updateTeamSettings(db, teamId, patch);
+    // Turning links off ends them on every project now, not just new ones.
+    const linksEnded = after.linkSharing === false && before.linkSharing !== false ? await endLinkSharing(db, teamId) : 0;
+    const domains = (s: typeof before) => (s.allowedDomains ?? []).join(", ");
+    if (domains(before) !== domains(after) || (before.linkSharing !== false) !== (after.linkSharing !== false))
+      await audit.team(teamId, c.var.session.user, "team.security_changed", { kind: "team", id: teamId, name: c.var.session.team.name }, {
+        allowedDomains: { from: before.allowedDomains ?? [], to: after.allowedDomains ?? [] },
+        linkSharing: { from: before.linkSharing !== false, to: after.linkSharing !== false },
+        linksEnded: linksEnded || undefined,
+      });
+    return c.json(after);
+  });
+  // The team admin's Overview: every project's stage and value, client approvals.
+  app.get("/team/overview", async (c) => {
+    requireAdmin(c);
+    return c.json(await teamOverview(db, c.var.session.team.id, productLookup(await listProducts(db))));
   });
   app.patch("/team", async (c) => {
     requireAdmin(c);
@@ -1577,10 +1648,19 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     requireAdmin(c);
     const input = await body(c, InviteInput);
     if (input.role === "owner" && c.var.session.role !== "owner") throw new ForbiddenError("Only owners can invite owners.");
-    const seat = input.role === "member" ? input.seat : "editor";
+    const seat = input.role === "member" ? (input.rights ? (isPaidRights(input.rights) ? "editor" : "viewer") : input.seat) : "editor";
+    if (input.email) {
+      const { allowedDomains } = await getTeamSettings(db, c.var.session.team.id);
+      if (!domainAllowed(allowedDomains, input.email))
+        throw new HTTPException(400, { message: `Only ${allowedDomains!.map((d) => `@${d}`).join(" or ")} addresses can join this team. Change it in Team > Security.` });
+    }
     if (seat === "editor") await limit(c.var.session.team.id, "editors");
-    const made = await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, seat, email: input.email || undefined });
-    await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_created", { kind: "invite", id: made.invite.id, name: made.invite.email }, { role: made.invite.role, seat: made.invite.seat });
+    const made = await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, seat, rights: input.role === "member" ? input.rights : undefined, email: input.email || undefined });
+    await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_created", { kind: "invite", id: made.invite.id, name: made.invite.email }, {
+      role: made.invite.role,
+      seat: made.invite.seat,
+      seatType: made.invite.role === "member" && input.rights ? seatTypeOf(input.rights) : undefined,
+    });
     return c.json(made, 201);
   });
   app.delete("/team/invites/:id", async (c) => {
@@ -1625,6 +1705,24 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       await audit.team(teamId, c.var.session.user, "team.seat_request_declined", { kind: "member", id: target.id, name: target.name || target.email }, { email: target.email });
     }
     return c.json(row);
+  });
+  // Seat types: what a member may do with each kind of file. Any right to edit takes an editor seat.
+  app.put("/team/members/:userId/rights", async (c) => {
+    requireAdmin(c);
+    const { rights } = await body(c, z.object({ rights: RightsInput }));
+    const teamId = c.var.session.team.id;
+    const target = (await listMembers(db, teamId)).find((m) => m.id === c.req.param("userId"));
+    if (!target) throw new NotFoundError("Member not found");
+    const seatBefore = target.role !== "member" ? "editor" : target.seat;
+    const seatAfter = isPaidRights(rights) ? "editor" : "viewer";
+    if (seatAfter === "editor" && seatBefore !== "editor") await limit(teamId, "editors");
+    await setMemberRights(db, teamId, target.id, rights);
+    const from = seatTypeOf(target.rights);
+    const to = seatTypeOf(rights);
+    if (from !== to || from === "custom")
+      await audit.team(teamId, c.var.session.user, "team.seat_changed", { kind: "member", id: target.id, name: target.name || target.email }, { email: target.email, from: seatBefore, to: seatAfter, seatType: { from, to }, rights });
+    if (seatBefore !== seatAfter) await billing.syncSeats(teamId);
+    return c.json({ ok: true });
   });
   // A member on a viewer seat asks the admins for an editor seat (asked: false withdraws it).
   app.post("/team/seat-request", async (c) => {
@@ -2119,12 +2217,27 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
 
   // The signed-in person's dashboard: files they opened lately, and what they starred.
-  app.get("/me/files", async (c) => c.json(await listMyFiles(db, c.var.session.user.id, c.var.session.team.id, await allowedIds(c))));
+  // A seat type that hides sketches or flowmaps hides them here too.
+  const seesKind = (c: Context<Env>, kind: "survey" | "option" | "flowmap" | "project" | "object", source?: string) => {
+    const r = c.var.session.rights;
+    if (kind === "survey" || (kind === "object" && source === "survey")) return r.sketch !== "none";
+    if (kind === "option" || kind === "flowmap" || kind === "object") return r.flowmap !== "none";
+    return true;
+  };
+  app.get("/me/files", async (c) => {
+    const files = await listMyFiles(db, c.var.session.user.id, c.var.session.team.id, await allowedIds(c));
+    return c.json({ ...files, recent: files.recent.filter((f) => seesKind(c, f.kind)), favorites: files.favorites.filter((f) => seesKind(c, f.kind)) });
+  });
   // Dashboard search across the team's projects, surveys, flowmaps and what's drawn in them.
   app.get("/search", async (c) => {
     const q = c.req.query("q") ?? "";
     const limit = Math.min(Math.max(Number(c.req.query("limit")) || 8, 1), 500);
-    return c.json(await searchTeam(db, c.var.session.team.id, q, await listProducts(db), limit, await allowedIds(c)));
+    const found = await searchTeam(db, c.var.session.team.id, q, await listProducts(db), limit, await allowedIds(c));
+    const hits = found.hits.filter((h) => seesKind(c, h.kind, h.source));
+    if (hits.length === found.hits.length) return c.json(found);
+    const counts = { ...found.counts };
+    for (const h of found.hits) if (!hits.includes(h)) counts[h.kind] = Math.max(0, counts[h.kind] - 1);
+    return c.json({ ...found, hits, total: hits.length, counts });
   });
   // The Trash: what's in it is purged for good after 30 days. Purging runs at
   // most once an hour, on the back of ordinary requests (no timer, so it works serverless too).
@@ -2348,6 +2461,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.put("/projects/:id/share", async (c) => {
     const { generalAccess, generalRole } = await body(c, GeneralAccessInput);
     const before = await getSharing(db, c.req.param("id"));
+    if (generalAccess === "link" && before.generalAccess !== "link" && !before.linkSharing)
+      throw new HTTPException(400, { message: `${before.teamName}'s admins have turned off sharing by link. Invite people by email instead.` });
     await setGeneralAccess(db, c.req.param("id"), generalAccess, generalRole);
     if (before.generalAccess !== generalAccess || before.generalRole !== generalRole)
       await audit.item(c.var.session.user, "project", c.req.param("id"), "project.access_changed", {
@@ -2552,9 +2667,15 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (design.revisions === undefined && current.design.revisions) design = { ...design, revisions: current.design.revisions };
     // Locked cable and device IDs stay as issued; IDs of deleted things are retired (core idLock.ts).
     design = keepLockedIds(current.design, design);
-    // People who can view may add and answer comments, and change nothing else.
-    if (c.var.access.role === "view") {
-      const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined });
+    // People who can view may add and answer comments, and change nothing else. A seat
+    // that edits BOMs but not flowmaps (Finance) may change the BOM's own parts too.
+    const { rights } = c.var.access;
+    const base = c.var.baseRole ?? c.var.access.role;
+    const flowmapRole = rights ? capRight(base, rights.flowmap) : c.var.access.role;
+    const bomRole = rights ? capRight(base, rights.bom) : c.var.access.role;
+    if (flowmapRole !== "edit") {
+      const bomOnly = bomRole === "edit" ? { bom: undefined, bomExtras: undefined, bomFlags: undefined } : {};
+      const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined, ...bomOnly });
       if (!sameJson(strip(current.design), strip(design)))
         throw new ForbiddenError("You can view and comment on this flowmap but not edit it. Ask someone who can edit to give you edit access.");
     }
