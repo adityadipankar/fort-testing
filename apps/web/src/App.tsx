@@ -1,3 +1,4 @@
+import { AppLoading } from "./ui/EditorLoading";
 import { useEffect } from "react";
 import { identifySession, pageView, track } from "./analytics";
 import { api } from "./api";
@@ -91,7 +92,7 @@ export function App() {
   // An invoice's client link: read it and download it, no account needed.
   const clientInvoice = match("/i/:token", path);
   if (clientInvoice) return <ClientInvoicePage token={clientInvoice.token!} />;
-  if (session === undefined) return <div className="empty">Loading…</div>;
+  if (session === undefined) return <AppLoading />;
   if (session === null) return <AuthPage />;
   // New accounts answer a few questions first (once; "Skip for now" counts).
   // Not on /join: accepting a teammate's invite skips the questions.
@@ -137,6 +138,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/search") return <HomePage view="search" />;
   if (path === "/trash") return <HomePage view="trash" />;
   if (path === "/library") return <HomePage view="library" />;
+  if (path === "/templates") return <HomePage view="templates" />;
   if (path === "/shared") return <HomePage view="shared" />;
   return <HomePage view="recent" />;
 }

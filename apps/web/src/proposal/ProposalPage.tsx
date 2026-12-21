@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
+import { docFont } from "../ui/docFont";
 import { ClientLinkDialog } from "./ClientLinkDialog";
 import {
   COVER_PRESETS,
@@ -189,10 +190,11 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       pricing: tree.resolvedPricing,
       images: { ...PRESET_IMAGES, ...images },
       madeWith: proposal?.madeWith ?? false,
+      font: docFont(proposal?.font),
       accepted: clientStatus?.accepted ?? undefined,
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, clientStatus?.accepted]);
+  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, proposal?.font, clientStatus?.accepted]);
   const render = drawn?.render;
 
   // ── Downloads ───────────────────────────────────────────────────────────

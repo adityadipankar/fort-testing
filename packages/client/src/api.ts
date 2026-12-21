@@ -157,6 +157,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", "/team/logo/upload", { contentType }),
     /** Save an uploaded logo's key, or null to remove the logo. */
     setTeamLogo: (key: string | null) => call<{ logoUrl: string | null }>("PUT", "/team/logo", { key }),
+    /** An SVG logo: the server cleans it (no scripts, links or outside references) and keeps that. */
+    setTeamSvgLogo: (svg: string) => call<{ logoUrl: string | null }>("POST", "/team/logo/svg", { svg }),
     /** Change team preferences (owners and admins); null puts a field back to its default. */
     updateTeamSettings: (patch: { [K in keyof TeamSettings]?: TeamSettings[K] | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
     createInvite: (input: { role?: TeamRole; seat?: TeamSeat; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
@@ -238,9 +240,6 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveRoomAsTemplate: (roomId: string, name: string) => call<RoomTemplate>("POST", `/rooms/${encodeURIComponent(roomId)}/template`, { name }),
     roomFromTemplate: (projectId: string, templateId: string, name?: string) =>
       call<Room>("POST", `/projects/${encodeURIComponent(projectId)}/rooms/from-template`, { templateId, name }),
-    /** A new project with one room made from a template (built-in or the team's), to open its flowmap at once. */
-    projectFromTemplate: (templateId: string, name?: string) =>
-      call<{ projectId: string; roomId: string; optionId: string | null }>("POST", "/templates/new-project", { templateId, name }),
     renameTemplate: (id: string, name: string) => call<RoomTemplate>("PATCH", `/templates/${encodeURIComponent(id)}`, { name }),
     deleteTemplate: (id: string) => call<{ ok: true }>("DELETE", `/templates/${encodeURIComponent(id)}`),
     /** A project's proposals; a new one starts from its rooms' sketches and default flowmaps. */

@@ -311,6 +311,8 @@ export interface Proposal extends ProposalSummary {
   madeWith?: boolean;
   /** A signed link to the owning team's logo, for the acceptance page. */
   logoUrl?: string | null;
+  /** The team's typeface for proposals, when it chose one. */
+  font?: DocFontInfo | null;
   access?: { role: ProjectRole; canShare: boolean };
 }
 
@@ -394,6 +396,14 @@ export interface TeamSettings extends TeamPricing {
   /** Printed beside the logo on proposals and invoices. */
   company?: CompanyDetails;
   invoicing?: InvoiceSettings;
+  /** Family of an uploaded team font used on proposals and invoices; unset = Merriweather Sans. */
+  documentFont?: string;
+}
+
+/** The team's typeface on proposals and invoices: its files, by id (read from /team/fonts/:id/file) or inlined. */
+export interface DocFontInfo {
+  family: string;
+  faces: { id: string; weight: number; style: "normal" | "italic"; format: "woff2" | "woff" | "ttf" | "otf"; url?: string }[];
 }
 
 export type { Product };
@@ -725,6 +735,7 @@ export interface InvoicePrint {
   paymentInstructions: string;
   footer: string;
   madeWith: boolean;
+  font?: DocFontInfo | null;
 }
 
 export interface Invoice extends InvoiceSummary {

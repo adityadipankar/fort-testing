@@ -29,28 +29,24 @@ async function signUp(email: string) {
 }
 
 describe("built-in starter templates", () => {
-  it("starts a project, a room or a flowmap from one", async () => {
+  it("starts a room or a flowmap from one", async () => {
     const token = await signUp("starter@studio.test");
 
-    // A new project from the dashboard: one room, its sketch and the flowmap.
-    const res = await req("POST", "/templates/new-project", token, { templateId: "starter:meeting-room" });
-    expect(res.status).toBe(201);
-    const made = await res.json();
-    const tree = await json("GET", `/projects/${made.projectId}`, token);
-    expect(tree.name).toBe("Meeting room");
-    expect(tree.rooms).toHaveLength(1);
-    const flowmap = await json("GET", `/options/${made.optionId}`, token);
+    // A room from a starter inside a project (templates live in projects, not on the dashboard):
+    // its sketch and a ready flowmap.
+    const p = await json("POST", "/projects", token, { name: "Campus" });
+    const r = await req("POST", `/projects/${p.id}/rooms/from-template`, token, { templateId: "starter:meeting-room", name: "Room 101" });
+    expect(r.status).toBe(201);
+    const made = await r.json();
+    expect(made.name).toBe("Room 101");
+    const tree = await json("GET", `/projects/${p.id}`, token);
+    const optionId = tree.rooms.find((x: { id: string }) => x.id === made.id).options[0].id;
+    const flowmap = await json("GET", `/options/${optionId}`, token);
     expect(flowmap.design.connections.length).toBeGreaterThan(10);
     expect(flowmap.design.racks).toHaveLength(1);
-    const room = await json("GET", `/rooms/${made.roomId}`, token);
+    const room = await json("GET", `/rooms/${made.id}`, token);
     expect(room.survey.areas.length).toBe(flowmap.design.areas.length);
     expect(room.survey.connections).toHaveLength(0);
-
-    // A room from a starter in an existing project.
-    const p = await json("POST", "/projects", token, { name: "Campus" });
-    const r = await req("POST", `/projects/${p.id}/rooms/from-template`, token, { templateId: "starter:classroom", name: "Room 101" });
-    expect(r.status).toBe(201);
-    expect((await r.json()).name).toBe("Room 101");
 
     // New Flowmap in a blank room: the flowmap comes from the starter and the sketch is filled in to match.
     const blank = await json("POST", `/projects/${p.id}/rooms`, token, { name: "Hall" });
@@ -61,10 +57,10 @@ describe("built-in starter templates", () => {
     expect(hall.survey.areas.length).toBeGreaterThan(0);
 
     // In a room already sketched, the sketch is left alone.
-    const drawn = await json("GET", `/rooms/${made.roomId}`, token);
-    await json("POST", `/rooms/${made.roomId}/options`, token, { id: "opt_starter2", name: "Option B", templateId: "starter:video-wall" });
-    expect((await json("GET", `/rooms/${made.roomId}`, token)).survey.areas).toEqual(drawn.survey.areas);
+    const drawn = await json("GET", `/rooms/${made.id}`, token);
+    await json("POST", `/rooms/${made.id}/options`, token, { id: "opt_starter2", name: "Option B", templateId: "starter:video-wall" });
+    expect((await json("GET", `/rooms/${made.id}`, token)).survey.areas).toEqual(drawn.survey.areas);
 
-    expect((await req("POST", "/templates/new-project", token, { templateId: "starter:nope" })).status).toBe(404);
+    expect((await req("POST", `/projects/${p.id}/rooms/from-template`, token, { templateId: "starter:nope" })).status).toBe(404);
   });
 });

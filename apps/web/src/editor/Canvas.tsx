@@ -364,7 +364,16 @@ export function Canvas(p: Props) {
     setSize((prev) => (prev.w === c.offsetWidth && prev.h === c.offsetHeight ? prev : { w: c.offsetWidth, h: c.offsetHeight }));
   }, []);
 
+  // Re-measure after every render. Measuring can change what's drawn (card
+  // heights stack areas, port points move cables), and on some machines' fonts
+  // a layout can flip between two sizes forever, which React stops with
+  // "Maximum update depth exceeded" and a blank page. Cap the measures in one
+  // burst of renders; measuring resumes after a short pause (a resize still measures at once).
+  const measureBurst = useRef(0);
   useLayoutEffect(() => {
+    if (measureBurst.current === 0) requestAnimationFrame(() => measureBurst.current <= 12 && (measureBurst.current = 0));
+    if (++measureBurst.current === 13) setTimeout(() => (measureBurst.current = 0), 250); // capped: wait a moment, so a flip-flopping layout can't spin every frame
+    if (measureBurst.current > 12) return;
     measure();
   });
   useEffect(() => {
