@@ -98,6 +98,7 @@ describe("survey media upload on sync", () => {
     await store.sync();
     expect(store.getState().sync.state).toBe("idle");
     expect(sent.map((s) => s.contentType)).toEqual(["image/jpeg", "audio/mp4"]);
+    expect(store.getState().sync.message).toMatch(/didn't upload \(connection dropped\)/);
     expect(sent[0]!.key).toMatch(new RegExp(`^survey-media/${projectId}/${roomId}/.+\\.jpg$`));
 
     const remote = await createApi(url, { token: () => token }).room(roomId);

@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from "expo-file-system";
+import { FileSystemUploadType, uploadAsync } from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 import { Platform } from "react-native";
 import { isSurveyMediaType, type MediaRef } from "@signal/core";
@@ -90,11 +91,24 @@ export const mediaFiles: MediaFiles = {
     }
   },
   async upload(form, file) {
+    if (Platform.OS !== "web") {
+      // Expo's fetch rejects React Native's { uri, name, type } form parts, so the
+      // phone streams the file from disk with the native multipart uploader
+      // (signed fields first, file last, as storage expects).
+      const res = await uploadAsync(form.url, file.uri, {
+        httpMethod: "POST",
+        uploadType: FileSystemUploadType.MULTIPART,
+        fieldName: "file",
+        mimeType: file.contentType,
+        parameters: form.fields,
+      });
+      if (res.status < 200 || res.status >= 300) throw new Error(`Upload failed (${res.status})`);
+      return;
+    }
     const data = new FormData();
     for (const [k, v] of Object.entries(form.fields)) data.append(k, v);
     // The file goes last: storage ignores fields after it.
-    if (Platform.OS === "web") data.append("file", await (await fetch(file.uri)).blob(), file.name);
-    else data.append("file", { uri: file.uri, name: file.name, type: file.contentType } as unknown as Blob);
+    data.append("file", await (await fetch(file.uri)).blob(), file.name);
     const res = await fetch(form.url, { method: "POST", body: data });
     if (!res.ok) throw new Error(`Upload failed (${res.status})`);
   },
