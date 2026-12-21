@@ -741,3 +741,37 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .step { padding-bottom: var(--grid-half); }
 .products-band .platforms { height: var(--grid-1); }
 .download-band li { height: var(--grid-7); }
+
+/*
+ * The Products menu, full width (Aditya, 2026-12-21): it drops from the
+ * header's bottom line across the whole window, on its own copy of the dot
+ * grid, with the four products laid out like the cards below (the site's
+ * width, four across, every edge on a dot) and a guide line along its foot.
+ */
+.nav-products, .hero-nav { position: static; }
+.nav-panel, .hero-nav .nav-panel {
+  --gap: calc(var(--grid-2) * (1 + sign(mod(var(--wrap-w) - var(--grid-6), var(--grid-4)))));
+  --card-w: calc((var(--wrap-w) - var(--gap) * 3) / 4);
+  top: 100%; left: 0; right: auto; width: 100vw; box-sizing: border-box;
+  grid-template-columns: repeat(4, var(--card-w)); gap: var(--gap);
+  padding: var(--grid-1) var(--bleed); border-radius: 0;
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(circle at center, var(--site-dot) 0 1.5px, transparent 2px);
+  background-size: var(--grid-1) var(--grid-1);
+  background-position: 50% calc(-1 * var(--grid-half));
+  box-shadow: var(--elevation-1);
+}
+.hero-nav .nav-panel { top: calc(100% - var(--grid-half)); left: calc(var(--grid-half) - var(--bleed)); }
+.nav-panel::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; border-top: 1px solid var(--site-guide); pointer-events: none; }
+.site-nav .nav-panel a { height: var(--grid-2); padding: 0; gap: 0; border-radius: 0; align-items: flex-start; }
+.site-nav .nav-panel a:hover { background: none; box-shadow: inset 0 0 0 1px var(--border-selected); }
+.nav-panel .feature-icon { width: var(--grid-1); height: var(--grid-1); background: none; }
+.nav-panel b, .nav-panel small { line-height: var(--grid-1); }
+/* Headline in the light weight, its strokes closer to the grid's guide lines (Aditya, 2026-12-21); the second sentence stays a step lighter in colour. */
+.hero h1.hero-title { font-weight: var(--weight-light); }
+/* The wordmark's descenders hang over the header line: keep them above the open menu. */
+.nav-panel, .hero-nav .nav-panel { z-index: var(--layer-popover); }
+.hero-word { position: relative; z-index: var(--layer-modal); }
+.hero .ctas { align-items: center; gap: 0 var(--grid-1); }
+/* Menu icons stand on the name's baseline row, like the text beside them. */
+.nav-panel .feature-icon { place-items: end center; }

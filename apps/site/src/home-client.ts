@@ -238,7 +238,6 @@ startLiving();
  */
 const SNAP_TEXT = [
   ".hero-title",
-  ".hero-note",
   ".grid-band .section-title",
   ".grid-band .body-lg",
   ".products-band .step h3",
@@ -246,6 +245,8 @@ const SNAP_TEXT = [
   ".why-band .why h3",
   ".download-band li h3",
   ".download-band li p",
+  ".nav-panel b",
+  ".nav-panel small",
 ].join(", ");
 const SNAP_BOX = ".hero .btn, .hero-nav .nav-login, .download-band .btn, .download-band .store";
 
@@ -280,6 +281,13 @@ function snapToGrid() {
   addEventListener("resize", run);
   addEventListener("load", run);
   document.fonts?.ready.then(run);
+  // The Products menu is hidden until hovered or focused: place its text as it opens.
+  for (const m of Array.from(document.querySelectorAll(".nav-products"))) {
+    for (const ev of ["pointerenter", "focusin"]) m.addEventListener(ev, () => requestAnimationFrame(run));
+  }
+  document.addEventListener("animationend", (e) => {
+    if ((e.target as HTMLElement).classList?.contains("nav-panel")) run();
+  });
   // Stories unfold in whole steps, but re-run after one opens or closes in case.
   document.addEventListener("transitionend", (e) => {
     if ((e.target as HTMLElement).closest?.(".story")) run();

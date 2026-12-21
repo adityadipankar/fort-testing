@@ -632,10 +632,11 @@ function Home(c: SiteConfig) {
               <a className="btn btn-primary" href={app(c, "/?signup")}>
                 Get started free <Arrow />
               </a>
+              {/* The trial line beside the button, centred on it (Aditya, 2026-12-21). */}
+              <p className="hero-note">
+                <Tick /> Try Pro free for 14 days, no card needed.
+              </p>
             </div>
-            <p className="hero-note">
-              <Tick /> Try Pro free for 14 days, no card needed.
-            </p>
           </div>
           <div className="hero-scene hero-living">
             <canvas data-living="hero" aria-hidden="true" />
