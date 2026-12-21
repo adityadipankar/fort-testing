@@ -552,7 +552,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
     liveViewportRef.current = liveViewport;
   });
 
-  const onLayout = (_: LayoutChangeEvent) => {
+  // The drawing is sized in numbers, not "100%": on iOS a percentage kept the first (portrait)
+  // size after the sketch turned to landscape, so the dot grid stopped halfway across.
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width: w, height: h } = e.nativeEvent.layout;
+    setBox((b) => (b && b.w === w && b.h === h ? b : { w, h }));
     viewRef.current?.measureInWindow((x, y) => (origin.current = { x, y }));
   };
 
@@ -571,7 +576,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
 
   return (
     <View ref={viewRef} style={StyleSheet.absoluteFill} onLayout={onLayout} {...responder.panHandlers} {...webProps}>
-      <Svg width="100%" height="100%">
+      <Svg width={box?.w ?? "100%"} height={box?.h ?? "100%"}>
         <Defs>
           <Pattern id="hatch" width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <Line x1={0} y1={0} x2={0} y2={7} stroke={colors.hatch} strokeWidth={1} />
@@ -581,7 +586,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
             <Circle cx={space[5] / 2} cy={space[5] / 2} r={1} fill={colors.mapGrid} />
           </Pattern>
         </Defs>
-        <Rect x={0} y={0} width="100%" height="100%" fill="url(#dots)" />
+        <Rect x={0} y={0} width={box?.w ?? "100%"} height={box?.h ?? "100%"} fill="url(#dots)" />
 
         {shown.sketch.shapes.map((s) => (
           <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} />

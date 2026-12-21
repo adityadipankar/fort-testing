@@ -286,7 +286,7 @@ export default function RoomScreen() {
       { icon: "trash", label: "Delete", danger: true, onPress: () => (apply(deleteObject(design, selection.id)), setSelection(null)) },
     );
   } else if (selection?.kind === "shape") {
-    if (selectedArea) actions.push({ icon: "gear", label: "Area details", text: "Area", onPress: () => setSheet("areaEdit") });
+    if (selectedArea) actions.push({ icon: "pencil", label: "Area details", text: "Area", onPress: () => setSheet("areaEdit") });
     else if (selectedShape?.kind !== "line") actions.push({ icon: "plus", label: "Make area", text: "Make area", onPress: () => makeArea(design, selectedShape!.id) });
     actions.push({
       icon: "trash",
@@ -425,14 +425,16 @@ export default function RoomScreen() {
         </Animated.View>
       )}
 
-      {/* Scale bar, bottom left; the tool palette sits to the right of it. */}
+      {/* Scale bar, bottom left. */}
       <ScaleBar scale={viewport.scale} bottom={Math.max(insets.bottom, 12)} left={space[6] + insets.left} />
 
-      {/* Tool palette */}
-      <View style={[st.palette, { bottom: Math.max(insets.bottom, 12), right: space[5] + insets.right }]}>
+      {/* Tool palette, docked on the right edge (the sketch is always landscape), under the menu button. */}
+      <View style={[st.paletteDock, { right: space[5] + insets.right }]} pointerEvents="box-none">
+      <View style={st.palette}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
+      </View>
       </View>
 
       <DrawSheet
@@ -572,7 +574,8 @@ const st = themed(() => StyleSheet.create({
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   empty: { position: "absolute", top: 0, bottom: 0, left: space[9], right: space[9], alignItems: "center", justifyContent: "center" },
   emptyText: { fontFamily: sans, fontSize: type.label, color: colors.markFaint, textAlign: "center", lineHeight: line.label },
-  palette: { position: "absolute", right: space[5], flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
+  paletteDock: { position: "absolute", top: 0, bottom: 0, justifyContent: "center" },
+  palette: { flexDirection: "column", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
   scale: { position: "absolute", left: space[6], height: size["m-cta"] + space[3] * 2, justifyContent: "center", gap: space[2] },
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
   scaleBar: { height: space[3], borderLeftWidth: StyleSheet.hairlineWidth * 3, borderRightWidth: StyleSheet.hairlineWidth * 3, borderBottomWidth: StyleSheet.hairlineWidth * 3, borderColor: colors.text },
