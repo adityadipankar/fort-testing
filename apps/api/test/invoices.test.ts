@@ -116,4 +116,55 @@ describe("invoices", () => {
     expect(full.print).toMatchObject({ company: { details: { legalName: "Me Ltd", taxNumber: "GB1" } }, paymentInstructions: "Sort 00-00-00" });
     expect((await json("POST", `/invoices/${inv.id}/void`, me)).status).toBe("void");
   });
+
+  it("fills a manual draft's lines from a standalone BOM or a flowmap", async () => {
+    const me = await signUp("inv-fill@studio.test");
+    const other = await signUp("inv-fill-other@studio.test");
+    const p = await json("POST", "/projects", me, { name: "Fill HQ", client: "Fill GmbH" });
+    const usd = (amount: number) => ({ amount, currency: "USD" });
+    const sheet = await json("POST", `/projects/${p.id}/bom-sheets`, me, {
+      name: "Boardroom kit",
+      doc: {
+        sections: [
+          { id: "s1", name: "Boardroom", items: [
+            { id: "a", name: "Display", brand: "Sony", model: "FW-85", quantity: 2, unitPrice: usd(250_000), unitCost: usd(180_000) },
+            { id: "b", name: "Cable", quantity: 12.5, priceUnit: "meter", unitPrice: usd(333) },
+            { id: "c", name: "Freebie", quantity: 1, unitPrice: usd(0) },
+          ] },
+          { id: "s2", name: "Install", items: [{ id: "d", name: "Labour", quantity: 4, unitPrice: usd(9_000) }] },
+        ],
+      },
+    });
+    const sources = await json("GET", `/projects/${p.id}/invoice-sources`, me);
+    expect(sources.sheets).toEqual([{ id: sheet.id, name: "Boardroom kit", lineCount: expect.any(Number) }]);
+
+    const draft = await json("POST", `/projects/${p.id}/invoices`, me, {});
+    const filled = await json("POST", `/invoices/${draft.id}/fill`, me, { kind: "sheet", id: sheet.id, detail: "lines" });
+    expect(filled.skipped).toBe(1);
+    expect(filled.lines).toHaveLength(3);
+    expect(filled.lines[0]).toMatchObject({ description: "Display (Sony FW-85) · Boardroom", quantity: 2, unitAmount: 250_000 });
+    // Never the team's cost.
+    expect(JSON.stringify(filled.lines)).not.toContain("180000");
+    expect(filled.subtotal).toBe(500_000 + Math.round(12.5 * 333) + 36_000);
+    expect(filled.reference).toBe("Boardroom kit");
+
+    const byArea = await json("POST", `/invoices/${draft.id}/fill`, me, { kind: "sheet", id: sheet.id, detail: "areas" });
+    expect(byArea.lines.map((l: { description: string }) => l.description)).toEqual(["Boardroom kit · Boardroom", "Boardroom kit · Install"]);
+    const one = await json("POST", `/invoices/${draft.id}/fill`, me, { kind: "sheet", id: sheet.id, detail: "total" });
+    expect(one.lines).toHaveLength(1);
+    expect(one.subtotal).toBe(filled.subtotal);
+
+    // A flowmap with nothing priced says so; other teams can't fill from it or see the sources.
+    const room = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Boardroom" });
+    const opt = await json("POST", `/rooms/${room.id}/options`, me, { name: "Option A" });
+    expect((await json("GET", `/projects/${p.id}/invoice-sources`, me)).flowmaps).toMatchObject([{ id: opt.id, name: "Option A", room: "Boardroom", bomName: null }]);
+    expect((await req("POST", `/invoices/${draft.id}/fill`, me, { kind: "flowmap", id: opt.id })).status).toBe(409);
+    expect((await req("POST", `/invoices/${draft.id}/fill`, me, { kind: "sheet", id: "nope" })).status).toBe(404);
+    expect((await req("GET", `/projects/${p.id}/invoice-sources`, other)).status).toBeGreaterThanOrEqual(403);
+    expect((await req("POST", `/invoices/${draft.id}/fill`, other, { kind: "sheet", id: sheet.id })).status).toBeGreaterThanOrEqual(403);
+
+    // Sent invoices are locked.
+    await json("POST", `/invoices/${draft.id}/send`, me, { email: false });
+    expect((await req("POST", `/invoices/${draft.id}/fill`, me, { kind: "sheet", id: sheet.id })).status).toBe(409);
+  });
 });

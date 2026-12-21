@@ -1,6 +1,6 @@
 import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, ClientInvoice, ProposalBilling, TeamInvoicing } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -352,6 +352,10 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Invoice>("POST", `/projects/${encodeURIComponent(projectId)}/invoices`, input),
     updateInvoice: (id: string, patch: Partial<Pick<Invoice, "lines" | "billTo" | "terms" | "reference" | "notes" | "currency" | "issueDate" | "dueDate">> & { taxes?: { name: string; percent: number; amount?: number }[] }) =>
       call<Invoice>("PATCH", `/invoices/${encodeURIComponent(id)}`, patch),
+    invoiceSources: (projectId: string) => call<InvoiceSources>("GET", `/projects/${encodeURIComponent(projectId)}/invoice-sources`),
+    /** Replace a draft's lines (and taxes, currency) with a flowmap's BOM or a standalone BOM, at client prices. */
+    fillInvoice: (id: string, input: { kind: InvoiceSourceKind; id: string; detail: "lines" | "areas" | "total" }) =>
+      call<Invoice & { skipped: number }>("POST", `/invoices/${encodeURIComponent(id)}/fill`, input),
     deleteInvoice: (id: string) => call<null>("DELETE", `/invoices/${encodeURIComponent(id)}`),
     sendInvoice: (id: string, input: { email?: boolean; message?: string } = {}) => call<Invoice>("POST", `/invoices/${encodeURIComponent(id)}/send`, input),
     voidInvoice: (id: string) => call<Invoice>("POST", `/invoices/${encodeURIComponent(id)}/void`),

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   defaultBillingSchedule,
+  invoiceFromBom,
+  type Bom,
   dueDateFor,
   formatInvoiceNumber,
   invoiceStatus,
@@ -80,5 +82,47 @@ describe("status and totals", () => {
     expect(planHasInvoicing("free")).toBe(false);
     expect(planHasInvoicing("pro")).toBe(true);
     expect(planHasInvoicing("team")).toBe(true);
+  });
+});
+
+describe("invoiceFromBom", () => {
+  const line = (location: string, quantity: number, unit: number, total = Math.round(quantity * unit)) =>
+    ({ key: `${location}${unit}`, productId: "p", brand: "", model: "", name: "Thing", category: "accessory", location, quantity, priceUnit: "each", unitPrice: { amount: unit, currency: "EUR" }, total: { amount: total, currency: "EUR" }, refs: [], sourceIds: [] }) as Bom["lines"][number];
+  const bom = (lines: Bom["lines"], over: Partial<Bom> = {}): Bom => ({
+    lines,
+    gaps: [],
+    subtotal: { amount: lines.reduce((a, l) => a + l.total.amount, 0), currency: "EUR" },
+    taxes: [{ id: "vat", name: "VAT", percent: 19, amount: { amount: 0, currency: "EUR" } }],
+    grandTotal: null,
+    currencies: ["EUR"],
+    missingRates: [],
+    cost: null,
+    margin: null,
+    marginPercent: null,
+    uncosted: 0,
+    labourHours: 0,
+    ...over,
+  });
+
+  it("bills every priced line, per area, or as one total", () => {
+    const b = bom([line("Room", 2, 1000), line("Room", 1, 0), line("Rack", 3, 500)]);
+    const all = invoiceFromBom(b, "Boardroom", "lines");
+    expect(all).toMatchObject({ ok: true, currency: "EUR", skipped: 1, taxes: [{ name: "VAT", percent: 19 }] });
+    if (!all.ok) throw new Error();
+    expect(all.lines.map((l) => [l.description, l.quantity, l.unitAmount])).toEqual([["Thing · Room", 2, 1000], ["Thing · Rack", 3, 500]]);
+    const areas = invoiceFromBom(b, "Boardroom", "areas");
+    expect(areas.ok && areas.lines.map((l) => [l.description, l.unitAmount])).toEqual([["Boardroom · Room", 2000], ["Boardroom · Rack", 1500]]);
+    const total = invoiceFromBom(b, "Boardroom", "total");
+    expect(total.ok && total.lines).toEqual([{ id: "l1", description: "Boardroom", quantity: 1, unitAmount: 3500 }]);
+  });
+
+  it("keeps the BOM's total when quantity × price wouldn't round to it", () => {
+    const r = invoiceFromBom(bom([line("Cabling", 12.345, 333, 4329)]), "X", "lines");
+    expect(r.ok && r.lines[0]).toMatchObject({ quantity: 1, unitAmount: 4329 });
+  });
+
+  it("refuses BOMs it can't total, or with nothing priced", () => {
+    expect(invoiceFromBom(bom([line("Room", 1, 100)], { subtotal: null, currencies: ["EUR", "USD"] }), "X", "lines").ok).toBe(false);
+    expect(invoiceFromBom(bom([line("Room", 1, 0)]), "X", "lines").ok).toBe(false);
   });
 });

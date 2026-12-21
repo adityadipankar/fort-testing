@@ -19,6 +19,7 @@ import {
   keepProducts,
   bomToCsv,
   generateBom,
+  sheetBom,
   productLookup,
   COVER_PRESETS,
   emptyDesign,
@@ -727,6 +728,26 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     enforcePlans: !!(paddle && paddle.enforceLimits),
     acceptances: opts.acceptances ?? (async () => []),
     allowedProjects: (c, edit) => allowedIds(c as unknown as Context<Env>, edit),
+    invoiceSources: async (projectId) => {
+      const [tree, sheets] = await Promise.all([getProjectTree(db, projectId, productLookup(await listProducts(db))), listBomSheets(db, projectId)]);
+      return {
+        flowmaps: tree.rooms.flatMap((r) => r.options.map((o) => ({ id: o.id, name: o.name, room: r.name, bomName: o.bomName, total: o.grandTotal }))),
+        sheets: sheets.map((s) => ({ id: s.id, name: s.name, lineCount: s.lineCount })),
+      };
+    },
+    sourceBom: async (projectId, kind, id) => {
+      const pricing = await projectPricing(db, projectId);
+      if (kind === "sheet") {
+        const sheet = await getBomSheet(db, id).catch(() => null);
+        return sheet && sheet.projectId === projectId ? { title: sheet.name, bom: sheetBom(sheet.doc, pricing) } : null;
+      }
+      if ((await projectOfOption(db, id)) !== projectId) return null;
+      const option = await getOption(db, id).catch(() => null);
+      if (!option || option.deletedAt) return null;
+      const room = (await getProjectTree(db, projectId)).rooms.find((r) => r.id === option.roomId)?.name;
+      const name = kind === "bom" && option.design.bom?.name ? option.design.bom.name : option.name;
+      return { title: room ? `${room} · ${name}` : name, bom: generateBom(option.design, productLookup(await listProducts(db)), pricing) };
+    },
   });
 
   // ------------------------------------------------------------------ auth

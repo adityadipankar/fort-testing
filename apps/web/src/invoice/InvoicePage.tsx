@@ -1,5 +1,5 @@
-import type { Invoice } from "@signal/client";
-import { PAYMENT_METHODS, PAYMENT_TERMS, dueDateFor, invoiceTotals, lineAmount, taxLabel, type InvoiceLine, type PaymentTermsId } from "@signal/core";
+import type { Invoice, InvoiceSourceKind, InvoiceSources } from "@signal/client";
+import { BOM_INVOICE_DETAILS, PAYMENT_METHODS, PAYMENT_TERMS, dueDateFor, formatMoney, type BomInvoiceDetail, invoiceTotals, lineAmount, taxLabel, type InvoiceLine, type PaymentTermsId } from "@signal/core";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, newId } from "../api";
 import { linkProps, navigate } from "../router";
@@ -34,6 +34,9 @@ const fromDraft = (l: LineDraft): InvoiceLine | null => {
 export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const [inv, setInv] = useState<Invoice | null>(null);
   const [error, setError] = useState("");
+  const [source, setSource] = useState<LineSource>("manual");
+  // Bumped when the lines are filled from a flowmap or BOM, so the draft's fields start again from them.
+  const [filled, setFilled] = useState(0);
   useEffect(() => {
     api.invoice(invoiceId).then(setInv, (e) => setError(errText(e)));
   }, [invoiceId]);
@@ -70,7 +73,27 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           <InvoicePaper inv={inv} />
         </main>
         <aside className="panel right inv-inspector" aria-label="Invoice">
-          {inv.state === "draft" && canEdit ? <DraftPanel inv={inv} onChange={setInv} /> : <SentPanel inv={inv} canEdit={canEdit} onChange={setInv} />}
+          {inv.state === "draft" && canEdit ? (
+            <>
+              {inv.kind === "manual" ? (
+                <div className="panel-tabs" role="tablist" aria-label="Lines from">
+                  {LINE_SOURCES.map((t) => (
+                    <button key={t.id} type="button" role="tab" aria-selected={source === t.id} className={`panel-tab${source === t.id ? " on" : ""}`} onClick={() => setSource(t.id)}>
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="panel-head">
+                  <span className="grow">Draft</span>
+                </div>
+              )}
+              {inv.kind === "manual" && source !== "manual" && <SourcePicker key={source} inv={inv} from={source} onFilled={(n) => (setInv({ ...n, print: inv.print }), setFilled((k) => k + 1))} />}
+              <DraftPanel key={filled} inv={inv} onChange={setInv} />
+            </>
+          ) : (
+            <SentPanel inv={inv} canEdit={canEdit} onChange={setInv} />
+          )}
         </aside>
       </div>
     </div>
@@ -162,6 +185,112 @@ function SendButton({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
   );
 }
 
+type LineSource = "manual" | "flowmap" | "bom";
+const LINE_SOURCES: { id: LineSource; label: string }[] = [
+  { id: "manual", label: "Manual" },
+  { id: "flowmap", label: "From flowmap" },
+  { id: "bom", label: "From BOM" },
+];
+
+/**
+ * Fill a manual draft's lines from one of the project's flowmaps, a flowmap's
+ * linked BOM, or a standalone BOM, at the client's prices. The lines stay
+ * editable afterwards; bill-to, dates and notes are kept.
+ */
+function SourcePicker({ inv, from, onFilled }: { inv: Invoice; from: "flowmap" | "bom"; onFilled: (i: Invoice) => void }) {
+  const [sources, setSources] = useState<InvoiceSources | null>(null);
+  const [pick, setPick] = useState("");
+  const [detail, setDetail] = useState<BomInvoiceDetail>("lines");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.invoiceSources(inv.projectId).then(setSources, () => setSources({ flowmaps: [], sheets: [] }));
+  }, [inv.projectId]);
+
+  const groups = (() => {
+    if (!sources) return [];
+    const total = (t: InvoiceSources["flowmaps"][number]["total"]) => (t && t.amount > 0 ? ` · ${formatMoney(t)}` : "");
+    if (from === "flowmap") {
+      const rooms = [...new Set(sources.flowmaps.map((f) => f.room))];
+      return rooms.map((room) => ({ label: room, items: sources.flowmaps.filter((f) => f.room === room).map((f) => ({ value: `flowmap:${f.id}`, label: `${f.name}${total(f.total)}` })) }));
+    }
+    const linked = sources.flowmaps.filter((f) => f.bomName);
+    return [
+      { label: "Linked to a flowmap", items: linked.map((f) => ({ value: `bom:${f.id}`, label: `${f.bomName} (${f.room} · ${f.name})` })) },
+      { label: "Standalone", items: sources.sheets.map((sh) => ({ value: `sheet:${sh.id}`, label: `${sh.name} · ${sh.lineCount} ${sh.lineCount === 1 ? "line" : "lines"}` })) },
+    ].filter((g) => g.items.length);
+  })();
+  const first = groups[0]?.items[0]?.value ?? "";
+  const chosen = pick && groups.some((g) => g.items.some((i) => i.value === pick)) ? pick : first;
+
+  const fill = async () => {
+    const [kind, id] = chosen.split(":") as [InvoiceSourceKind, string];
+    const hasLines = inv.lines.some((l) => l.description || l.unitAmount);
+    if (
+      hasLines &&
+      !(await confirmDialog({
+        title: "Replace the lines?",
+        body: `This draft's ${inv.lines.length === 1 ? "line is" : `${inv.lines.length} lines are`} replaced, with the taxes and currency of the ${from === "flowmap" ? "flowmap's BOM" : "BOM"}. Bill to, dates and notes stay.`,
+        action: "Replace",
+      }))
+    )
+      return;
+    setBusy(true);
+    try {
+      const n = await api.fillInvoice(inv.id, { kind, id, detail });
+      onFilled(n);
+      toast(n.skipped ? `${n.lines.length} ${n.lines.length === 1 ? "line" : "lines"} added. ${n.skipped} without a price left out.` : `${n.lines.length} ${n.lines.length === 1 ? "line" : "lines"} added`);
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!sources) return <div className="section"><p className="hint">Loading…</p></div>;
+  return (
+    <div className="section">
+      {groups.length === 0 ? (
+        <p className="hint">
+          {from === "flowmap"
+            ? "This project has no flowmaps yet. Add one to a room, then bill from it here."
+            : "This project has no BOMs yet. Create one from a flowmap, or add a standalone BOM on the project page."}
+        </p>
+      ) : (
+        <>
+          <div className="field">
+            <label htmlFor="inv-source">{from === "flowmap" ? "Flowmap" : "BOM"}</label>
+            <Select id="inv-source" value={chosen} onChange={(e) => setPick(e.target.value)}>
+              {groups.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.items.map((i) => (
+                    <option key={i.value} value={i.value}>
+                      {i.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </Select>
+          </div>
+          <div className="field">
+            <label htmlFor="inv-detail">Show</label>
+            <Select id="inv-detail" value={detail} onChange={(e) => setDetail(e.target.value as BomInvoiceDetail)}>
+              {BOM_INVOICE_DETAILS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <button className="btn primary" disabled={busy || !chosen} onClick={() => void fill()}>
+            {busy ? "Filling…" : "Fill the lines"}
+          </button>
+          <p className="hint">Uses the client prices from the BOM, never your costs. You can still change any line below.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Everything about a draft, saved as you type. */
 function DraftPanel({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) => void }) {
   const [lines, setLines] = useState<LineDraft[]>(() => inv.lines.map(toDraft));
@@ -197,9 +326,6 @@ function DraftPanel({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
 
   return (
     <>
-      <div className="panel-head">
-        <span className="grow">Draft</span>
-      </div>
       <div className="section">
         <h3>Bill to</h3>
         <input className="input" placeholder="Client name" value={billTo.name} maxLength={200} aria-label="Client name" onChange={(e) => (setBillTo({ ...billTo, name: e.target.value }), save({ billTo: { ...billTo, name: e.target.value } }))} />

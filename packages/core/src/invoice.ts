@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Bom } from "./bom";
 import { CurrencyCode, taxAmount } from "./pricing";
 
 /**
@@ -177,6 +178,57 @@ export function invoiceTotals(lines: Pick<InvoiceLine, "quantity" | "unitAmount"
   const subtotal = lines.reduce((a, l) => a + lineAmount(l), 0);
   const t = taxes.map((x) => ({ name: x.name, percent: x.percent, amount: x.amount ?? taxAmount(subtotal, x.percent) }));
   return { subtotal, taxes: t, total: subtotal + t.reduce((a, x) => a + x.amount, 0) };
+}
+
+// ---------------------------------------------------------------------------
+// Invoice from a BOM
+// ---------------------------------------------------------------------------
+
+/** How much of a BOM shows on the invoice: every line, one line per area/section, or one line for the lot. */
+export const BomInvoiceDetail = z.enum(["lines", "areas", "total"]);
+export type BomInvoiceDetail = z.infer<typeof BomInvoiceDetail>;
+export const BOM_INVOICE_DETAILS: { id: BomInvoiceDetail; label: string }[] = [
+  { id: "lines", label: "Every line" },
+  { id: "areas", label: "One line per area" },
+  { id: "total", label: "One line for the total" },
+];
+
+export type BomInvoice = { ok: true; currency: string; lines: InvoiceLine[]; taxes: InvoiceTax[]; skipped: number } | { ok: false; problem: string };
+
+const clip = (s: string) => (s.length > 500 ? `${s.slice(0, 499)}…` : s);
+
+/**
+ * Invoice lines and taxes from a flowmap's BOM or a standalone BOM, at the
+ * client's prices (never costs). Lines with no price are left out and counted.
+ */
+export function invoiceFromBom(bom: Bom, title: string, detail: BomInvoiceDetail): BomInvoice {
+  if (bom.subtotal === null || bom.currencies.length > 1 || bom.missingRates.length)
+    return { ok: false, problem: "This BOM mixes currencies without an exchange rate, so it can't be totalled. Add the rate in Settings, then try again." };
+  const priced = bom.lines.filter((l) => l.total.amount > 0);
+  if (!priced.length) return { ok: false, problem: "This BOM has no priced lines yet. Add prices to its products first." };
+  const currency = bom.subtotal.currency;
+  const skipped = bom.lines.length - priced.length;
+  const taxes = bom.taxes.map(({ name, percent }) => ({ name, percent }));
+  if (detail === "total") return { ok: true, currency, taxes, skipped, lines: [{ id: "l1", description: clip(title), quantity: 1, unitAmount: bom.subtotal.amount }] };
+  if (detail === "areas") {
+    const by = new Map<string, number>();
+    for (const l of priced) by.set(l.location, (by.get(l.location) ?? 0) + l.total.amount);
+    return { ok: true, currency, taxes, skipped, lines: [...by].map(([loc, amount], i) => ({ id: `l${i + 1}`, description: clip(`${title} · ${loc}`), quantity: 1, unitAmount: amount })) };
+  }
+  const lines = priced.slice(0, 500).map((l, i) => {
+    const what = [l.brand, l.model].filter(Boolean).join(" ");
+    const name = what && what !== l.name ? `${l.name} (${what})` : l.name || what || "Item";
+    const unit = l.priceUnit === "meter" ? ", per metre" : l.priceUnit === "hour" ? ", per hour" : "";
+    // A line whose rounded quantity × price wouldn't match the BOM's total is billed as one lot.
+    const exact = Math.round(l.quantity * l.unitPrice.amount) === l.total.amount;
+    return {
+      id: `l${i + 1}`,
+      description: clip(`${name} · ${l.location}${exact ? unit : ` · ${l.quantity}${l.priceUnit === "meter" ? " m" : ""}`}`),
+      quantity: exact ? l.quantity : 1,
+      unitAmount: exact ? l.unitPrice.amount : l.total.amount,
+    };
+  });
+  return { ok: true, currency, taxes, skipped, lines };
 }
 
 // ---------------------------------------------------------------------------
