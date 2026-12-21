@@ -237,10 +237,11 @@ export default function RoomScreen() {
       : item.kind === "fixture" ? deleteFixture(design, item.id)
       : item.kind === "annotation" ? deleteAnnotation(design, item.id)
       : deleteShape(design, item.id);
+    const inside = item.kind === "shape" ? design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === areaForShape(design, item.id)?.id).length : 0;
     apply(next);
     setSelection(null);
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    showToast("Deleted. Undo brings it back");
+    showToast(inside ? `Deleted the area and ${inside} object${inside === 1 ? "" : "s"} in it. Undo brings them back` : "Deleted. Undo brings it back");
     return true;
   };
 
@@ -336,22 +337,10 @@ export default function RoomScreen() {
       // No Delete here: drag the object onto the bin at the bottom (Aditya, 2026-12-21).
     );
   } else if (selection?.kind === "shape") {
-    if (selectedArea) actions.push({ icon: "pencil", label: "Area details", text: "Area", onPress: () => setSheet("areaEdit") });
-    else if (selectedShape?.kind !== "line") actions.push({ icon: "plus", label: "Make area", text: "Make area", onPress: () => makeArea(design, selectedShape!.id) });
-    actions.push({
-      icon: "trash",
-      label: "Delete",
-      danger: true,
-      onPress: () => {
-        const n = design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === selectedArea?.id).length;
-        const doDelete = () => (apply(deleteShape(design, selection.id)), setSelection(null));
-        if (n === 0) return doDelete();
-        Alert.alert("Delete area?", `This also deletes the ${n} object${n === 1 ? "" : "s"} in it.`, [
-          { text: "Cancel", style: "cancel" },
-          { text: "Delete", style: "destructive", onPress: doDelete },
-        ]);
-      },
-    });
+    // Icons only, like the object menu (Aditya, 2026-12-21); the label is kept for VoiceOver.
+    if (selectedArea) actions.push({ icon: "pencil", label: "Area details", onPress: () => setSheet("areaEdit") });
+    else if (selectedShape?.kind !== "line") actions.push({ icon: "plus", label: "Make area", onPress: () => makeArea(design, selectedShape!.id) });
+    // No Delete here: drag the area onto the bin at the bottom, as with objects (Aditya, 2026-12-21).
   } else if (selection?.kind === "fixture") {
     actions.push(
       { icon: "rotate", label: "Rotate", onPress: () => apply(rotateFixture(design, selection.id)) },
@@ -392,8 +381,8 @@ export default function RoomScreen() {
   // The menu sits clear of the selection and of the rotate handle, which can turn to any side.
   const handleRoom = selection?.kind === "object" ? (selectedObject?.locked ? 0 : ROTATE_HANDLE_CLEARANCE) : 0;
   // The handle hangs below an unturned object, so it only pushes the menu up once turned past 90°.
-  // An object's menu sits space[3] (8 pt) above its dashed selection ring (Aditya, 2026-12-21).
-  const symbolReach = selection?.kind === "object" ? objectSelectionRadius(viewport.scale) - space[4] + space[3] : 0;
+  // The menu sits space[3] (8 pt) above the dashed selection outline, an object's ring or an area's top edge (Aditya, 2026-12-21).
+  const symbolReach = selection?.kind === "object" ? objectSelectionRadius(viewport.scale) : 0;
   const turnedDeg = ((selectedObject?.rotationDeg ?? 0) % 360 + 360) % 360;
   const handleUp = turnedDeg > 90 && turnedDeg < 270;
   const reachUp = symbolReach + (handleUp ? handleRoom : 0);
@@ -461,7 +450,7 @@ export default function RoomScreen() {
           pointerEvents={busy ? "none" : "auto"}
           onLayout={(e) => (setMenuW(e.nativeEvent.layout.width), setMenuH(e.nativeEvent.layout.height))}
           // Centred on the selected item (Aditya, 2026-12-21), kept on screen.
-          style={[{ opacity: menuOpacity }, st.actions, { left: Math.max(space[3], Math.min(width - menuW - space[3], anchor.x - menuW / 2)), top: anchor.y - reachUp - menuH - space[4] < insets.top + 180 ? anchor.y + reachDown + space[7] : anchor.y - reachUp - menuH - space[4] }]}>
+          style={[{ opacity: menuOpacity }, st.actions, { left: Math.max(space[3], Math.min(width - menuW - space[3], anchor.x - menuW / 2)), top: anchor.y - reachUp - menuH - space[3] < insets.top + 180 ? anchor.y + reachDown + space[7] : anchor.y - reachUp - menuH - space[3] }]}>
           {actions.map((a, i) => (
             <View key={a.label} style={{ flexDirection: "row", alignItems: "center" }}>
               {a.danger && i > 0 && <View style={st.actionDivider} />}
