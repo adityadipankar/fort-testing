@@ -316,6 +316,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** A short-lived link to a picture the saved sketch or flowmap shows. */
     imageUrl: (on: "rooms" | "options", id: string, key: string) =>
       call<{ url: string }>("GET", `/${on}/${encodeURIComponent(id)}/image?key=${encodeURIComponent(key)}`),
+    /** A signed form to upload a survey photo, video or voice note straight to storage. */
+    surveyMediaUpload: (roomId: string, kind: "photo" | "video" | "audio", contentType: string) =>
+      call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/rooms/${encodeURIComponent(roomId)}/media/upload`, { kind, contentType }),
+    /** A short-lived link to an uploaded survey photo, video or voice note, read through a sketch ("rooms") or a flowmap ("options"). */
+    surveyMediaUrl: (on: "rooms" | "options", id: string, key: string) =>
+      call<{ url: string }>("GET", `/${on}/${encodeURIComponent(id)}/media?key=${encodeURIComponent(key)}`),
     renameRoom: (id: string, name: string) => call<Room>("PATCH", `/rooms/${id}`, { name }),
     /** Move a room, with its sketch and flowmaps, to another project of the team. */
     /** What happened to a flowmap and the sketch it was made from, newest first. */

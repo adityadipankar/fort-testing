@@ -3,6 +3,7 @@ import { randomUUID } from "expo-crypto";
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import * as SecureStore from "expo-secure-store";
 import { AppState, Platform } from "react-native";
+import { mediaFiles } from "./media";
 import { createStore, type State, type Store } from "./store";
 
 /** Release builds talk to production; dev builds to a local API unless EXPO_PUBLIC_API_URL says otherwise. */
@@ -24,7 +25,7 @@ const StoreContext = createContext<Store | null>(null);
 export const newId = (prefix = "id") => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const store = useMemo(() => createStore(AsyncStorage, { apiUrl: DEFAULT_API_URL, userName: "" }, undefined, secrets, !__DEV__), []);
+  const store = useMemo(() => createStore(AsyncStorage, { apiUrl: DEFAULT_API_URL, userName: "" }, undefined, secrets, !__DEV__, mediaFiles), []);
   useEffect(() => {
     let cancelled = false;
     void store.load().then(() => {

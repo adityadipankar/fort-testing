@@ -37,7 +37,8 @@ export function PrivacyContent() {
         </li>
         <li>
           <strong>Your team's work:</strong> projects, rooms, surveys, maps, products and bills of materials you or your teammates create. Photos,
-          audio and video taken in the survey app stay on your device unless a later version says otherwise.
+          voice notes and video taken in Rigg Survey are uploaded to private storage when the phone syncs, so your team can see them in RiggStudio;
+          they're read only through links that expire within an hour.
         </li>
         <li>
           <strong>How the website and web app are used:</strong> with your consent where the law asks for it, Google Analytics and Microsoft
@@ -228,7 +229,10 @@ export function DeleteAccountContent() {
           Projects, surveys, maps and bills of materials that belong to a team stay with that team, because other members rely on them. Your projects in a team pass to its owner. If
           you're the only member of a team, the team and its work are deleted too.
         </li>
-        <li>Photos, audio and video you took in Rigg Survey were never uploaded; delete them by removing the app from your phone.</li>
+        <li>
+          Photos, voice notes and video you took in Rigg Survey are part of the team's surveys and stay with them. The phone's own copies go when you
+          remove the app.
+        </li>
         <li>Server backups that contain your data are overwritten within 30 days.</li>
       </ul>
 

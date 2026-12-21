@@ -1,4 +1,4 @@
-import { RoomDesign, emptyDesign, type Product, type RoomType, type SurveyStatus } from "@signal/core";
+import { RoomDesign, emptyDesign, markMediaUploaded, pendingMedia, surveyMediaContentType, type MediaRef, type Product, type RoomType, type SurveyStatus } from "@signal/core";
 import { ApiError, createApi, type Api, type ApiOptions } from "./api";
 import { mergeDesigns } from "./merge";
 import type { ItemKind, MyFile, MyFiles, Option, Project, ProjectSummary, ProjectTree, Room, RoomMeta, RoomSummary, Session, TrashItem } from "./types";
@@ -41,6 +41,21 @@ export interface LocalOption {
 }
 
 export type SyncState = "idle" | "syncing" | "offline" | "error";
+
+/**
+ * How the phone hands survey media to storage: `has` says whether a file is on
+ * this device (media taken on another phone isn't), `upload` sends it with the
+ * signed form the server gave.
+ */
+export interface MediaFiles {
+  has(uri: string): boolean;
+  upload(form: { url: string; fields: Record<string, string> }, file: { uri: string; name: string; contentType: string }): Promise<void>;
+}
+
+/** A file extension from a local file URI ("" if none). */
+const extOf = (uri: string) => /\.([a-z0-9]{2,5})(?:[?#]|$)/i.exec(uri)?.[1]?.toLowerCase() ?? "";
+/** The MIME type to upload a media file as, or null if the server won't take it. */
+export const uploadTypeOf = (m: MediaRef) => m.contentType ?? surveyMediaContentType(m.kind, extOf(m.uri));
 
 /** The signed-in account, kept on the device so the app opens offline. */
 export interface Auth {
@@ -88,6 +103,8 @@ export function createStore(
   secrets: Pick<KeyValue, "getItem" | "setItem" | "removeItem"> = kv,
   /** Release builds: always use defaults.apiUrl, even if another server was saved before (that setting is development-only). */
   fixedApiUrl = false,
+  /** Uploads survey photos, videos and voice notes; without it they stay on the device. */
+  mediaFiles?: MediaFiles,
 ) {
   let state: State = {
     loaded: false,
@@ -171,9 +188,12 @@ export function createStore(
     });
   }
 
+  /** Media in a room taken on this phone and not uploaded yet. */
+  const toUpload = (r: LocalRoom) => (mediaFiles ? pendingMedia(r.survey).filter(({ media }) => uploadTypeOf(media) && mediaFiles.has(media.uri)) : []);
+
   function pendingCount(): number {
     return (
-      Object.values(state.rooms).filter((r) => r.dirty || r.pendingCreate || r.pendingStatus).length +
+      Object.values(state.rooms).filter((r) => r.dirty || r.pendingCreate || r.pendingStatus || toUpload(r).length > 0).length +
       Object.values(state.options).filter((o) => o.dirty).length
     );
   }
@@ -258,6 +278,7 @@ export function createStore(
       }
       putRoom(r);
     }
+    r = await uploadMedia(client, r);
     if (r.dirty) {
       try {
         storeServerRoom(await client.saveSurvey(r.meta.id, r.meta.surveyVersion, r.survey), r);
@@ -274,6 +295,30 @@ export function createStore(
     } else if (r.pendingStatus) {
       putRoom({ ...r, pendingStatus: null });
     }
+  }
+
+  /**
+   * Upload the room's photos, videos and voice notes taken on this phone, one
+   * file at a time, marking each in the survey as it lands (on the survey as it
+   * is then, so edits made meanwhile are kept). A file that fails stays pending
+   * for the next sync and doesn't hold up the survey itself.
+   */
+  async function uploadMedia(client: Api, r: LocalRoom): Promise<LocalRoom> {
+    const id = r.meta.id;
+    for (const { objectId, media } of toUpload(r)) {
+      const contentType = uploadTypeOf(media)!;
+      try {
+        const form = await client.surveyMediaUpload(id, media.kind, contentType);
+        await mediaFiles!.upload(form, { uri: media.uri, name: form.key.split("/").pop()!, contentType });
+        const cur = state.rooms[id]!;
+        putRoom({ ...cur, survey: markMediaUploaded(cur.survey, objectId, media.id, form.key, contentType), dirty: true });
+      } catch (e) {
+        // No storage on this server, or the phone went offline: try again next sync.
+        if (e instanceof TypeError || (e instanceof ApiError && e.status === 503)) break;
+        console.warn("media upload", e);
+      }
+    }
+    return state.rooms[id]!;
   }
 
   async function pushOption(client: Api, o: LocalOption) {
@@ -299,7 +344,7 @@ export function createStore(
       set({ sync: { ...state.sync, state: "syncing", message: "" } });
       const client = api();
       try {
-        for (const r of Object.values(state.rooms)) if (r.dirty || r.pendingCreate || r.pendingStatus) await pushRoom(client, r);
+        for (const r of Object.values(state.rooms)) if (r.dirty || r.pendingCreate || r.pendingStatus || toUpload(r).length > 0) await pushRoom(client, r);
         for (const o of Object.values(state.options)) if (o.dirty) await pushOption(client, o);
 
         const [projects, shared, catalog, files] = await Promise.all([client.projects(), client.sharedProjects(), client.products(), client.myFiles()]);

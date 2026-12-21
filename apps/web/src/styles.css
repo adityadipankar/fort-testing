@@ -206,6 +206,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .site-obj-detail p { margin: 0; }
 .site-photos { display: flex; flex-wrap: wrap; gap: var(--gap-xs); }
 .site-photos img { display: block; width: var(--size-control-lg); height: var(--size-control-lg); object-fit: cover; border-radius: var(--radius-sm); }
+.survey-media { display: flex; flex-direction: column; gap: var(--gap-sm); }
+.section > .survey-media { margin-block: var(--gap-sm); }
+.survey-media-slot { display: block; width: var(--size-control-lg); height: var(--size-control-lg); border-radius: var(--radius-sm); background: var(--bg-surface-subtle); }
+.survey-media-file { display: flex; flex-direction: column; gap: var(--gap-xs); margin: 0; }
+.survey-media-file video { display: block; width: 100%; border-radius: var(--radius-sm); background: var(--bg-surface-subtle); }
+.survey-media-file audio { display: block; width: 100%; }
 .site-edit { align-self: flex-start; }
 .site-btn.on { background: var(--bg-selected); color: var(--text-selected); box-shadow: 0 0 0 1px var(--border-selected) inset; }
 .site-dot { width: var(--gap-sm); height: var(--gap-sm); border-radius: var(--radius-full); background: var(--icon-warning); }
