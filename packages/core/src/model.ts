@@ -342,6 +342,8 @@ export const Area = z.object({
   /** The sketch shape that outlines this area, if any. */
   shapeId: Id.optional(),
   notes: z.string().default(""),
+  /** Locked on the flowmap: it can't be moved, resized or deleted there, and neither can what's in it. */
+  mapLocked: z.boolean().optional(),
 });
 export type Area = z.infer<typeof Area>;
 
@@ -393,6 +395,8 @@ export const DeviceObject = z.object({
   ports: z.array(Port).default([]),
   /** Pinned in place on the survey sketch: a drag on it pans instead of moving it. */
   locked: z.boolean().optional(),
+  /** Locked on the flowmap: it can't be moved or deleted there (the sketch's `locked` is separate). */
+  mapLocked: z.boolean().optional(),
   /** Which way it faces on the plan, in degrees clockwise from up. Absent = 0. */
   rotationDeg: z.number().optional(),
   /** Coverage drawn on the sketch for speakers and cameras (see coverage.ts); absent = defaults. */
@@ -419,6 +423,8 @@ export const Rack = z.object({
   location: z.string().default(""),
   /** Units split into two half-width bays (left and right), each holding its own device. */
   splitUs: z.array(z.number().int().positive()).default([]),
+  /** Locked on the flowmap: it can't be moved, resized or deleted there, and neither can its devices. */
+  mapLocked: z.boolean().optional(),
 });
 export type Rack = z.infer<typeof Rack>;
 export type RackBay = "left" | "right";

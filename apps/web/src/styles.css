@@ -282,6 +282,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .tree-row .map-name-input { flex: 1; width: 100%; height: var(--size-control-sm); }
 .tree-row .area-add { opacity: 0; }
 .tree-row:hover .area-add { opacity: 1; }
+/* Lock toggle (Figma layers): shows on hover; stays when locked; faint when an area or rack above it is locked. */
+.tree-row .lock-btn { opacity: 0; }
+.tree-row:hover .lock-btn, .tree-row .lock-btn.on, .tree-row .lock-btn:focus-visible { opacity: 1; }
+.tree-row .lock-btn.inherited { opacity: var(--opacity-muted); }
+.tree-row:hover .lock-btn.inherited { opacity: 1; }
 .obj-icon-wrap { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--size-icon-md); height: var(--size-icon-md); color: var(--icon-default); }
 
 /* --------------------------------------------------------------- Canvas */
@@ -302,6 +307,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .area-label { position: absolute; bottom: 100%; left: 0; transform-origin: 0 100%; display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-row-sm); padding: 0 var(--inset-sm) 0 0; border-radius: var(--radius-none); background: none; font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-semibold); text-transform: uppercase; color: var(--bg-inverse); white-space: nowrap; cursor: var(--cursor-arrow); }
 .area-label svg { flex: none; color: inherit; }
 .area-label .map-name { overflow: hidden; text-overflow: ellipsis; }
+.lock-mark { flex: none; display: inline-flex; color: var(--icon-muted); }
+.area-label .lock-mark { color: inherit; }
 .area-label:hover { background: none; }
 .area.sel .area-label, .area.hover .area-label, .area-label:hover { color: var(--border-focus); }
 .map-name { min-width: 0; }

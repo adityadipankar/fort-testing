@@ -276,3 +276,39 @@ export function withoutCosts(design: RoomDesign): RoomDesign {
   const products = Object.fromEntries(Object.entries(design.products ?? {}).map(([id, { unitCost: _c, ...p }]) => [id, p as Product]));
   return { ...design, products, ...(design.bomExtras ? { bomExtras: design.bomExtras.map(({ unitCost: _c, ...e }) => e) } : {}) };
 }
+
+/**
+ * Whether an area, rack or object is locked on the flowmap: locked itself, or inside a locked
+ * area or rack (as a locked Figma frame locks what's in it). "self" when its own lock is on,
+ * "parent" when only its area or rack is locked, false when it can move.
+ */
+export function mapLockOf(design: RoomDesign, id: string): "self" | "parent" | false {
+  const area = design.areas.find((a) => a.id === id);
+  if (area) return area.mapLocked ? "self" : false;
+  const rack = design.racks.find((r) => r.id === id);
+  if (rack) return rack.mapLocked ? "self" : false;
+  const o = design.objects.find((x) => x.id === id);
+  if (!o) return false;
+  if (o.mapLocked) return "self";
+  const p = o.placement;
+  if (p.kind === "area" && design.areas.find((a) => a.id === p.areaId)?.mapLocked) return "parent";
+  if (p.kind === "rack" && design.racks.find((r) => r.id === p.rackId)?.mapLocked) return "parent";
+  return false;
+}
+
+/** True when an area, rack or object can't be moved on the flowmap (see mapLockOf). */
+export const isMapLocked = (design: RoomDesign, id: string): boolean => mapLockOf(design, id) !== false;
+
+/** Lock or unlock areas, racks and objects on the flowmap. Unchanged design when nothing changes. */
+export function setMapLocked(design: RoomDesign, ids: Iterable<string>, locked: boolean): RoomDesign {
+  const set = new Set(ids);
+  let changed = false;
+  const flip = <T extends { id: string; mapLocked?: boolean }>(x: T): T => {
+    if (!set.has(x.id) || !!x.mapLocked === locked) return x;
+    changed = true;
+    const { mapLocked: _, ...rest } = x;
+    return (locked ? { ...rest, mapLocked: true } : rest) as T;
+  };
+  const next = { ...design, areas: design.areas.map(flip), racks: design.racks.map(flip), objects: design.objects.map(flip) };
+  return changed ? next : design;
+}
