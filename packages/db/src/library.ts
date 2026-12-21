@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { Product } from "@signal/core";
 import type { Db } from "./client";
 import { libraryItems } from "./schema";
@@ -19,9 +19,10 @@ export async function listLibrary(db: Db, teamId: string): Promise<Product[]> {
 
 /** Add an item to the team's library, or replace the team's item with the same id. */
 export async function saveLibraryItem(db: Db, teamId: string, item: Product, userId?: string): Promise<Product> {
-  const data = Product.parse(item);
-  const [existing] = await db.select({ teamId: libraryItems.teamId }).from(libraryItems).where(eq(libraryItems.id, data.id));
+  let data = Product.parse(item);
+  const [existing] = await db.select({ teamId: libraryItems.teamId, data: libraryItems.data }).from(libraryItems).where(eq(libraryItems.id, data.id));
   if (existing && existing.teamId !== teamId) throw new NotFoundError(`Library item ${data.id} not found`);
+  data = stampHandPrice(existing?.data, data);
   if (existing) {
     await db
       .update(libraryItems)
@@ -39,4 +40,56 @@ export async function deleteLibraryItem(db: Db, teamId: string, id: string): Pro
     .where(and(eq(libraryItems.id, id), eq(libraryItems.teamId, teamId)))
     .returning({ id: libraryItems.id });
   if (!deleted.length) throw new NotFoundError(`Library item ${id} not found`);
+}
+
+const samePrice = (a: Product["unitPrice"], b: Product["unitPrice"]) => a.amount === b.amount && a.currency === b.currency;
+
+/**
+ * A price typed in by hand is dated too, so the library can tell how old it
+ * is: when the price changes and the caller didn't send a new date (an
+ * import does), it's stamped now, "Edited by hand".
+ */
+export function stampHandPrice(before: Product | undefined, after: Product, now = new Date()): Product {
+  const priced = after.unitPrice.amount > 0;
+  const changed = before ? !samePrice(before.unitPrice, after.unitPrice) : priced;
+  const dateSent = after.priceUpdatedAt && after.priceUpdatedAt !== before?.priceUpdatedAt;
+  if (!changed || !priced || dateSent) return after;
+  return { ...after, priceUpdatedAt: now.toISOString(), priceSource: "Edited by hand" };
+}
+
+/** Most items one price-list import may save. */
+export const IMPORT_LIMIT = 5000;
+
+/**
+ * Save a supplier price-list import in one go: new items are added, matched
+ * ones replaced. All or nothing; ids that belong to another team fail it.
+ */
+export async function importLibraryItems(db: Db, teamId: string, items: Product[], userId?: string): Promise<{ added: number; updated: number }> {
+  if (items.length > IMPORT_LIMIT) throw new Error(`At most ${IMPORT_LIMIT} items per import`);
+  const parsed = items.map((i) => Product.parse(i));
+  const ids = parsed.map((p) => p.id);
+  if (new Set(ids).size !== ids.length) throw new Error("The same item is in the import twice");
+  return db.transaction(async (tx) => {
+    const existing = ids.length
+      ? await tx.select({ id: libraryItems.id, teamId: libraryItems.teamId }).from(libraryItems).where(inArray(libraryItems.id, ids))
+      : [];
+    const owner = new Map(existing.map((r) => [r.id, r.teamId]));
+    let added = 0;
+    let updated = 0;
+    for (const data of parsed) {
+      const team = owner.get(data.id);
+      if (team && team !== teamId) throw new NotFoundError(`Library item ${data.id} not found`);
+      if (team) {
+        await tx
+          .update(libraryItems)
+          .set({ data, category: data.category, updatedAt: new Date() })
+          .where(and(eq(libraryItems.id, data.id), eq(libraryItems.teamId, teamId)));
+        updated++;
+      } else {
+        await tx.insert(libraryItems).values({ id: data.id, teamId, category: data.category, data, createdBy: userId ?? null });
+        added++;
+      }
+    }
+    return { added, updated };
+  });
 }

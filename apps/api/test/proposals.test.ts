@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SAMPLE_PRODUCTS, embedProducts, productLookup, sampleDesign } from "@signal/core";
 import { openDb, seed, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
+import { acceptancesForBilling } from "../src/invoices";
 
 let h: DbHandle;
 let app: ReturnType<typeof createApp>;
@@ -249,5 +250,34 @@ describe("proposal client links", () => {
     expect(after.acceptances[1].id).toBe(rec.id);
     expect(after.acceptances[0].snapshot.total.amount).toBeLessThan(rec.snapshot.total.amount);
     expect((await (await app.request(`/p/${link.token}`)).json()).changedSinceAccepted).toBe(false);
+
+    // Invoicing reads the same acceptances: the first is what's billed in stages, the second a change order.
+    const first = after.acceptances[1];
+    const second = after.acceptances[0];
+    const billing = await json("GET", `/proposals/${prop.id}/billing`, me);
+    expect(billing.accepted).toMatchObject({ id: first.id, total: first.snapshot.total.amount, currency: first.snapshot.total.currency });
+    expect(billing.changeOrders).toHaveLength(1);
+    expect(billing.changeOrders[0]).toMatchObject({ id: second.id, index: 1, delta: { total: second.snapshot.total.amount - first.snapshot.total.amount } });
+    const deposit = await req("POST", `/proposals/${prop.id}/billing/${billing.schedule.stages[0].id}/invoice`, me);
+    expect(deposit.status).toBe(201);
+    expect(await deposit.json()).toMatchObject({ kind: "stage", acceptanceId: first.id });
+    const co = await req("POST", `/projects/${p.id}/invoices`, me, { proposalId: prop.id, acceptanceId: second.id });
+    expect(co.status).toBe(201);
+    expect(await co.json()).toMatchObject({ kind: "change_order", acceptanceId: second.id, total: second.snapshot.total.amount - first.snapshot.total.amount });
+    // The original acceptance isn't a change order.
+    expect((await req("POST", `/projects/${p.id}/invoices`, me, { proposalId: prop.id, acceptanceId: first.id })).status).toBe(409);
+  });
+
+  it("turn stored acceptances into billing entries: oldest first, change orders with their difference", () => {
+    const usd = (amount: number) => ({ amount, currency: "USD" });
+    const snap = (sub: number) => ({ groups: [], subtotal: usd(sub), taxes: [{ name: "Tax", percent: 10, amount: usd(sub / 10) }], total: usd(sub + sub / 10) });
+    const rows = acceptancesForBilling([
+      { id: "b", at: "2026-12-22T00:00:00Z", name: "B", email: "", snapshot: snap(12_000) },
+      { id: "a", at: "2026-12-21T00:00:00Z", name: "A", email: "a@x.test", snapshot: snap(10_000) },
+    ]);
+    expect(rows.map((r) => [r.id, r.index])).toEqual([["a", 0], ["b", 1]]);
+    expect(rows[0]).toMatchObject({ currency: "USD", subtotal: 10_000, total: 11_000, taxes: [{ name: "Tax", percent: 10, amount: 1_000 }] });
+    expect(rows[0]!.delta).toBeUndefined();
+    expect(rows[1]!.delta).toEqual({ subtotal: 2_000, taxes: [{ name: "Tax", percent: 10, amount: 200 }], total: 2_200 });
   });
 });

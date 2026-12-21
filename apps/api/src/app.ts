@@ -13,6 +13,7 @@ import {
   RoomDesign,
   ITEM_TYPES,
   CABLE_TYPES,
+  keepCosting,
   keepProducts,
   bomToCsv,
   generateBom,
@@ -29,6 +30,9 @@ import {
   CurrencyCode,
   DEFAULT_CURRENCY,
   TaxRate,
+  LabourRate,
+  withoutCosts,
+  clientPricing,
   ProjectPricing,
   designImageKeys,
   ProposalDoc,
@@ -55,6 +59,7 @@ import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./
 import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type FontFormat, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
+import { acceptancesForBilling, invoiceRoutes, type AcceptedForBilling } from "./invoices";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import { AppleTokenError, appleFromEnv, verifyAppleToken, yes, type AppleConfig } from "./apple";
@@ -168,6 +173,7 @@ import {
   teamNameOfProject,
   teamBrandOfProject,
   teamLogoKey,
+  projectOfInvoice,
   setTeamLogo,
   getProjectTree,
   getRoom,
@@ -177,6 +183,8 @@ import {
   setSurveyStatus,
   listProducts,
   listLibrary,
+  importLibraryItems,
+  IMPORT_LIMIT,
   saveLibraryItem,
   deleteLibraryItem,
   listRoomTemplates,
@@ -283,6 +291,11 @@ const RoomInput = z.object({
   assignedTo: z.string().optional(),
 });
 const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
+const LibraryImportInput = z.object({
+  source: z.string().trim().min(1).max(120),
+  fileName: z.string().trim().max(200).optional(),
+  items: z.array(Product).max(IMPORT_LIMIT),
+});
 const MoveInput = z.object({ projectId: z.string().min(1).max(100) });
 /** A built-in starter template's name, by its id ("starter:<id>"). */
 const templateName = (id: string) => STARTER_TEMPLATES.find((t) => t.id === id)?.name;
@@ -385,6 +398,14 @@ const TeamSettingsInput = z.object({
     .refine((ts) => new Set(ts.map((t) => t.id)).size === ts.length, "Each tax rate needs its own id")
     .nullable()
     .optional(),
+  markupPercent: z.number().min(0).max(1000).nullable().optional(),
+  minMarginPercent: z.number().min(0).max(99).nullable().optional(),
+  labourRates: z
+    .array(LabourRate)
+    .max(20)
+    .refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, "Each labour rate needs its own id")
+    .nullable()
+    .optional(),
 });
 
 export const SESSION_COOKIE = "signal_session";
@@ -440,6 +461,8 @@ export function previewDemoLogin(env: Record<string, string | undefined>): boole
 }
 
 export interface AppOptions {
+  /** Acceptances of a proposal with their priced snapshots, for invoicing (tests). Defaults to the stored acceptances. */
+  acceptances?: (proposalId: string) => Promise<AcceptedForBilling[]>;
   /**
    * Sign visitors in as the demo account with POST /auth/demo (preview builds
    * only; see previewDemoLogin). Off unless set, and off whenever
@@ -624,6 +647,21 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (inv?.editor) await limit(inv.teamId, "editors");
   };
   const billing: BillingHooks = billingRoutes(app, db, paddle || null);
+  // Invoicing (invoices.ts): stages of accepted proposals, change orders, payments recorded by hand, accounting export.
+  const invoicing = invoiceRoutes(app, {
+    db,
+    body,
+    audit,
+    send: (m) => send(m),
+    appUrl: (c) => appUrl(c),
+    logoUrl: async (teamId) => {
+      const key = await teamLogoKey(db, teamId);
+      return key && media ? await media.readUrl(key).catch(() => null) : null;
+    },
+    enforcePlans: !!(paddle && paddle.enforceLimits),
+    acceptances: opts.acceptances ?? (async (proposalId) => acceptancesForBilling(await proposalAcceptanceHistory(db, proposalId))),
+    allowedProjects: (c, edit) => allowedIds(c as unknown as Context<Env>, edit),
+  });
 
   // ------------------------------------------------------------------ auth
   const tokenOf = (c: Context) => {
@@ -917,7 +955,17 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/review/:token", async (c) => {
     const review = await getApprovalReview(db, c.req.param("token"));
     if (!review) return c.json({ error: "This link is invalid. Check you copied all of it, or ask the team for a new one." }, 404);
-    return c.json(review);
+    // Clients see prices, never what things cost the team or its margins.
+    const s = review.snapshot;
+    return c.json({
+      ...review,
+      snapshot: {
+        ...s,
+        room: { ...s.room, survey: withoutCosts(s.room.survey) },
+        flowmap: { ...s.flowmap, design: withoutCosts(s.flowmap.design) },
+        ...(s.pricing ? { pricing: clientPricing(s.pricing) } : {}),
+      },
+    });
   });
   app.post("/review/:token/decision", async (c) => {
     const ip = clientIp(c);
@@ -1023,6 +1071,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json((await proposalForClient(c, done.proposalId)).out);
   });
 
+  invoicing.publicRoutes();
+
   // ------------------------------------------------------------ public API
   // Read-only, for a team's own tools: an API key made on the Team page
   // (Authorization: Bearer rigg_…) sees every project of its team that isn't
@@ -1103,6 +1153,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/options/:id", ownOption);
   app.use("/proposals/:id/*", ownProposal);
   app.use("/proposals/:id", ownProposal);
+  const ownInvoice = guard("Invoice", (id) => projectOfInvoice(db, id));
+  app.use("/invoices/:id/*", ownInvoice);
+  app.use("/invoices/:id", ownInvoice);
   const ownBomSheet = guard("BOM", (id) => projectOfBomSheet(db, id));
   app.use("/bom-sheets/:id/*", ownBomSheet);
   app.use("/bom-sheets/:id", ownBomSheet);
@@ -1121,6 +1174,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const accessOf = (c: Context<Env>) => ({ role: c.var.access.role, canShare: c.var.access.canShare });
 
   billing.routes((c) => c.var.session.role !== "member");
+  invoicing.routes();
 
   // RiggStudio staff: the admin dashboard of sign-ups and paid accounts.
   const emailList = (v: string | undefined) => (v ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
@@ -1667,6 +1721,19 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const item = await body(c, Product);
     if (item.id !== c.req.param("id")) throw new HTTPException(400, { message: "Item id does not match the address" });
     return c.json(await saveLibraryItem(db, c.var.session.team.id, item, c.var.session.user.id));
+  });
+  // A supplier price list, read and matched in the browser (core priceList.ts):
+  // the new and changed items, saved together, with one line in the audit log.
+  app.post("/library/import", async (c) => {
+    const input = await body(c, LibraryImportInput);
+    const teamId = c.var.session.team.id;
+    const result = await importLibraryItems(db, teamId, input.items, c.var.session.user.id);
+    await audit.team(teamId, c.var.session.user, "team.price_list_imported", { kind: "team", name: input.source }, {
+      added: result.added,
+      updated: result.updated,
+      ...(input.fileName ? { fileName: input.fileName } : {}),
+    });
+    return c.json(result);
   });
   app.delete("/library/:id", async (c) => {
     await deleteLibraryItem(db, c.var.session.team.id, c.req.param("id"));
@@ -2324,6 +2391,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const current = await getOption(db, c.req.param("id"));
     // An app from before products lived in the design drops them on save: keep the stored ones.
     let design = keepProducts(current.design, input.design);
+    // Nor costs and install hours, which older apps drop when they parse a design.
+    design = keepCosting(current.design, design);
     // Nor do they know a BOM's extra lines or the warnings a re-linked BOM left: keep those too.
     if (design.bom === undefined && current.design.bom) design = { ...design, bom: current.design.bom };
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };

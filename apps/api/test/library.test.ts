@@ -62,6 +62,32 @@ describe("team library", () => {
     expect(await (await a("/library")).json()).toEqual([]);
   });
 
+  it("dates hand-typed prices and imports a price list in one go", async () => {
+    const a = await signUp("import-a@one.test");
+    const b = await signUp("import-b@two.test");
+    const saved = await (await a("/library/imp_spk", "PUT", { ...speaker, id: "imp_spk" })).json();
+    expect(saved.priceSource).toBe("Edited by hand");
+    expect(Date.parse(saved.priceUpdatedAt)).toBeGreaterThan(Date.now() - 60_000);
+    // Saving again without a price change keeps the date.
+    const again = await (await a("/library/imp_spk", "PUT", { ...saved, name: "Renamed" })).json();
+    expect(again.priceUpdatedAt).toBe(saved.priceUpdatedAt);
+
+    const at = "2026-12-01T00:00:00.000Z";
+    const items = [
+      { ...saved, unitPrice: { amount: 19000, currency: "USD" }, priceUpdatedAt: at, priceSource: "Acme AV" },
+      { id: "imp_new", name: "Acme CS-8", brand: "Acme", model: "CS-8", category: "speaker", unitPrice: { amount: 25000, currency: "USD" }, priceUpdatedAt: at, priceSource: "Acme AV" },
+    ];
+    const res = await a("/library/import", "POST", { source: "Acme AV", fileName: "acme.xlsx", items });
+    expect(await res.json()).toEqual({ added: 1, updated: 1 });
+    const listed = await (await a("/library")).json();
+    expect(listed.find((p: { id: string }) => p.id === "imp_spk")).toMatchObject({ unitPrice: { amount: 19000 }, priceUpdatedAt: at, priceSource: "Acme AV" });
+    expect(listed).toHaveLength(2);
+
+    // Another team can't overwrite the first team's items through an import.
+    expect((await b("/library/import", "POST", { source: "X", items: [items[0]] })).status).toBe(404);
+    expect(await (await b("/library")).json()).toEqual([]);
+  });
+
   it("serves brand-free item types with typical ports", async () => {
     const a = await signUp("types@one.test");
     const { devices, cables } = await (await a("/catalog/item-types")).json();

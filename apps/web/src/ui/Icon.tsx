@@ -1,5 +1,7 @@
 import { forwardRef, type ComponentProps, type ReactElement } from "react";
 import {
+  Books,
+  UploadSimple,
   TextB,
   TextItalic,
   TextUnderline,
@@ -13,6 +15,7 @@ import {
   TextAlignJustify,
   DotsSixVertical,
   FileText,
+  Receipt,
   BookOpen,
   Question,
   Keyboard,
@@ -256,6 +259,7 @@ const ICONS = {
   grip: DotsSixVertical,
   /** A proposal: a document of pages. */
   proposal: FileText,
+  invoice: Receipt,
   /** Booklet printing. */
   booklet: BookOpen,
   /** Notifications inbox. */
@@ -266,6 +270,9 @@ const ICONS = {
   /** An @mention. */
   at: At,
   userPlus: UserPlus,
+  /** The team library: devices, racks and cables the team keeps for reuse. */
+  library: Books,
+  upload: UploadSimple,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;
