@@ -1973,6 +1973,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .inv-figures strong { font-size: var(--text-h4-size); line-height: var(--text-h4-line); font-weight: var(--weight-semibold); }
 .inv-toolbar { gap: var(--gap-sm); }
 .inv-table .num { text-align: right; }
+.inv-table .num + td, .inv-table .num + th { padding-left: var(--gap-xl); }
 .inv-row { cursor: pointer; }
 .inv-row:hover td { background: var(--bg-hover); }
 .inv-stages { display: flex; flex-direction: column; gap: var(--gap-sm); }
