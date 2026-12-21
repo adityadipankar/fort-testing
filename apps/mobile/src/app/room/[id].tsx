@@ -99,6 +99,8 @@ export default function RoomScreen() {
   const barShift = barAnim.interpolate({ inputRange: [0, 1], outputRange: [0, size["control-lg"]] });
   /** The same gap above the top row (Back, name, menu) as below the palette and scale bar (Aditya, 2026-12-21). */
   const rim = Math.max(insets.top, insets.bottom) + space[3];
+  /** The palette sits right in the bottom-right corner, just inside the safe area (Aditya, 2026-12-21). */
+  const corner = { bottom: insets.bottom + space[2], right: insets.right + space[2] };
 
   // Start editing from the stored survey once it is available, and pick up a
   // newer survey pulled by sync while nothing has been edited here yet.
@@ -434,10 +436,10 @@ export default function RoomScreen() {
       )}
 
       {/* Scale bar, bottom left, level with the bottom of the tool palette. */}
-      <ScaleBar scale={viewport.scale} bottom={rim} left={space[6] + insets.left} />
+      <ScaleBar scale={viewport.scale} bottom={corner.bottom} left={space[6] + insets.left} />
 
-      {/* Tool palette, docked in the bottom-right corner on the scale bar's line. */}
-      <View style={[st.palette, { bottom: rim, right: space[5] + insets.right }]}>
+      {/* Tool palette, in the bottom-right corner; the scale bar shares its bottom line. */}
+      <View style={[st.palette, corner]}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
