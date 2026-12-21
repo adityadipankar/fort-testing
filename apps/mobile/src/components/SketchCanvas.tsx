@@ -71,9 +71,10 @@ interface Gesture {
  * The angle label by a rotate handle: fixed size on screen at every zoom, up and to the right of the
  * handle at 45°, so the finger turning it never covers it (Aditya, 2026-12-21).
  */
-function anglePill(handle: Point, label: string) {
-  const w = label.length * 7 + 12;
-  const h = 22;
+function anglePill(handle: Point, label: string, big = false) {
+  // While turning it grows (Aditya, 2026-12-21): bigger type, taller pill.
+  const w = big ? label.length * 10 + 20 : label.length * 7 + 12;
+  const h = big ? 32 : 22;
   const d = (ROTATE_HANDLE_R + space[5]) * Math.SQRT1_2;
   return { x: handle.x + d, y: handle.y - d - h, w, h };
 }
@@ -890,13 +891,14 @@ function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
   );
 }
 
-/** The angle beside a rotate handle; dark while turning, light (and tappable to type an angle) otherwise. */
+/** The angle beside a rotate handle; big and green while turning, light (and tappable to type an angle) otherwise. */
 function AnglePill({ at, label, active }: { at: Point; label: string; active: boolean }) {
-  const r = anglePill(at, label);
+  const r = anglePill(at, label, active);
   return (
     <G pointerEvents="none">
-      <Rect x={r.x} y={r.y} width={r.w} height={r.h} rx={r.h / 2} fill={active ? colors.text : colors.surface} stroke={active ? colors.text : colors.border} strokeWidth={1} />
-      <SvgText x={r.x + r.w / 2} y={r.y + r.h / 2 + 4} fontSize={12} fontFamily={mono} textAnchor="middle" fill={active ? colors.surface : colors.text}>
+      {/* While turning: green, bigger, so it stands out above the finger. */}
+      <Rect x={r.x} y={r.y} width={r.w} height={r.h} rx={r.h / 2} fill={active ? colors.brand : colors.surface} stroke={active ? colors.brand : colors.border} strokeWidth={1} />
+      <SvgText x={r.x + r.w / 2} y={r.y + r.h / 2 + (active ? 6 : 4)} fontSize={active ? 17 : 12} fontWeight={active ? "600" : undefined} fontFamily={mono} textAnchor="middle" fill={active ? colors.onBrand : colors.text}>
         {label}
       </SvgText>
     </G>
