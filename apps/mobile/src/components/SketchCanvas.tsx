@@ -737,7 +737,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
                 ) : (
                   <Circle cx={c.x} cy={c.y} r={r} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={sw} />
                 )}
-                {wall && <Path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} stroke={colors.text} strokeWidth={sw} />}
+                {wall && <Path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} stroke={sel ? colors.brand : colors.text} strokeWidth={sw} />}
                 {/* Which way it faces, once turned. */}
                 {!!deg && !wall && <Path d={`M${c.x - 3 * k},${c.y - r - 1} L${c.x},${c.y - r - 5 * k} L${c.x + 3 * k},${c.y - r - 1} Z`} fill={sel ? colors.brand : colors.text} />}
               </G>
