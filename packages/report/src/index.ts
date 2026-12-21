@@ -10,3 +10,4 @@ export * from "./vsdx";
 export * from "./formats";
 export * from "./richText";
 export * from "./proposalDoc";
+export * from "./sheetRead";

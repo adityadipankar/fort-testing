@@ -151,6 +151,10 @@ export const Product = z.object({
   /** Shipping weight of one unit in kilograms. */
   weightKg: z.number().positive().optional(),
   source: ProductSource.optional(),
+  /** When the price was last confirmed: a supplier price list import, or someone typing it in the team library. ISO date-time. */
+  priceUpdatedAt: z.string().max(40).optional(),
+  /** Where that price came from: the supplier or file name of the price list, or "Edited by hand". */
+  priceSource: z.string().max(120).optional(),
 });
 export type Product = z.infer<typeof Product>;
 export type ProductInput = z.input<typeof Product>;

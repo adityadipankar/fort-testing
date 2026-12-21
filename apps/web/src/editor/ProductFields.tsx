@@ -1,4 +1,4 @@
-import { formatMoney, productUseCount, type Product, type RoomDesign } from "@signal/core";
+import { formatMoney, priceAge, priceAgeText, productUseCount, type Product, type RoomDesign } from "@signal/core";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { Field, TextField } from "./PropertiesPanel";
@@ -77,6 +77,9 @@ export function ProductFields({
                     currency: !product.unitPrice.amount && currency ? currency : product.unitPrice.currency,
                     amount: Math.round((Number(v) || 0) * 100),
                   },
+                  // A price typed here is dated, like one from a supplier price list.
+                  priceUpdatedAt: new Date().toISOString(),
+                  priceSource: "Edited by hand",
                 });
             }}
           />
@@ -88,6 +91,7 @@ export function ProductFields({
             onChange={(code) => onChange({ unitPrice: { ...product.unitPrice, currency: code } })}
           />
         </div>
+        <PriceDate product={product} />
       </Field>
       {priceUnit && (
         <Field label="Sold">
@@ -178,4 +182,20 @@ export function productTitle(p: Product): string {
 /** Price for display, or "No price" while it is zero. */
 export function productPrice(p: Product): string {
   return p.unitPrice.amount ? formatMoney(p.unitPrice).replace(/\.00$/, "") + (p.priceUnit === "meter" ? "/m" : "") : "No price";
+}
+
+/** Under a price: where it came from and how old it is, in the warning colour once it's stale. */
+export function PriceDate({ product }: { product: Product }) {
+  const age = product.unitPrice.amount ? priceAge(product) : null;
+  if (!age) return null;
+  const when = age.days < 1 ? "dated today" : priceAgeText(age.days);
+  return (
+    <div className={`price-date text-caption ${age.stale ? "stale" : "faint"}`} title={new Date(product.priceUpdatedAt!).toLocaleString()}>
+      {age.stale && <Icon name="alert" size="xs" />}
+      <span className="ellipsis">
+        {product.priceSource ? `${product.priceSource} · ` : ""}
+        {when}
+      </span>
+    </div>
+  );
 }
