@@ -377,13 +377,13 @@ export function TeamTracker() {
   const projects = data?.projects ?? [];
   const owners = useMemo(() => [...new Set(projects.map((p) => p.ownerName).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [projects]);
   const clients = useMemo(() => [...new Set(projects.map((p) => p.client.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [projects]);
-  const shown = useMemo(() => {
+  // The step counts follow the owner, client and search filters; the step filter then picks from them.
+  const matching = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return projects.filter(
-      (p) => (!stage || p.stage === stage) && (!owner || p.ownerName === owner) && (!client || (client === NO_CLIENT ? !p.client.trim() : p.client.trim() === client)) && (!t || `${p.name} ${p.client}`.toLowerCase().includes(t)),
-    );
-  }, [projects, stage, owner, client, q]);
-  const count = (s: ProjectStage) => projects.filter((p) => p.stage === s).length;
+    return projects.filter((p) => (!owner || p.ownerName === owner) && (!client || (client === NO_CLIENT ? !p.client.trim() : p.client.trim() === client)) && (!t || `${p.name} ${p.client}`.toLowerCase().includes(t)));
+  }, [projects, owner, client, q]);
+  const shown = useMemo(() => matching.filter((p) => !stage || p.stage === stage), [matching, stage]);
+  const count = (s: ProjectStage) => matching.filter((p) => p.stage === s).length;
   const pick = (s: ProjectStage | null) => navigate(s ? `/team/tracker?stage=${s}` : "/team/tracker", { replace: true });
 
   return (
@@ -398,7 +398,7 @@ export function TeamTracker() {
         <div className="tracker-steps" role="group" aria-label="Filter by step">
           <button className={`tracker-step ${stage === null ? "on" : ""}`} aria-pressed={stage === null} onClick={() => pick(null)}>
             <span className="tracker-step-label">All</span>
-            <span className="tracker-step-count">{data ? projects.length.toLocaleString() : "…"}</span>
+            <span className="tracker-step-count">{data ? matching.length.toLocaleString() : "…"}</span>
           </button>
           {PROJECT_STAGES.map((s) => (
             <button key={s.stage} className={`tracker-step ${stage === s.stage ? "on" : ""}`} aria-pressed={stage === s.stage} title={s.help} onClick={() => pick(stage === s.stage ? null : s.stage)}>
