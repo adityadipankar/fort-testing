@@ -155,6 +155,50 @@ export const Product = z.object({
 export type Product = z.infer<typeof Product>;
 export type ProductInput = z.input<typeof Product>;
 
+/**
+ * A line typed straight into a bill of materials rather than counted from a
+ * flowmap: an extra line on a flowmap's (linked) BOM, such as shipping,
+ * labour or services, or any row of an independent BOM sheet.
+ */
+export const BomItem = z.object({
+  id: Id,
+  name: z.string().max(300).default(""),
+  brand: z.string().max(120).default(""),
+  model: z.string().max(120).default(""),
+  /** Decimal for per-metre lines. */
+  quantity: z.number().nonnegative().max(10_000_000).default(1),
+  priceUnit: PriceUnit.default("each"),
+  unitPrice: Money.default({ amount: 0, currency: "USD" }),
+  category: ProductCategory.default("accessory"),
+  notes: z.string().max(1000).default(""),
+  /**
+   * On a sheet unlinked from a flowmap: the flowmap line it started as
+   * (BomLine.key). Lines without it were added by hand; they survive a re-link.
+   */
+  from: z.string().max(200).optional(),
+});
+export type BomItem = z.infer<typeof BomItem>;
+
+/**
+ * A difference found when a BOM sheet was linked back to its flowmap, left on
+ * the flowmap as a reminder: the BOM said something the map doesn't (yet).
+ * Not blocking; cleared when someone fixes the map or dismisses it.
+ */
+export const BomFlag = z.object({
+  id: Id,
+  kind: z.enum(["added", "removed", "changed"]),
+  /** The product, e.g. "Shure MXA920". */
+  label: z.string().max(300),
+  /** What the map has ("2 × at Ceiling"), empty when it has nothing. */
+  map: z.string().max(300).default(""),
+  /** What the BOM had. */
+  bom: z.string().max(300).default(""),
+  /** What's left to do on the map, when the BOM's change was partly made there ("2 added in no area: place and wire them"). */
+  todo: z.string().max(300).optional(),
+  at: z.string().max(40).optional(),
+});
+export type BomFlag = z.infer<typeof BomFlag>;
+
 // ---------------------------------------------------------------------------
 // Sketch (drawn by the survey engineer)
 // ---------------------------------------------------------------------------
@@ -475,6 +519,10 @@ export const RoomDesign = z.object({
   products: z.record(z.string(), Product).default({}),
   /** Pictures placed on the flowmap, in map pixels. Absent: none (or a build that doesn't know them). */
   mapImages: z.array(CanvasImage).optional(),
+  /** Extra lines on this flowmap's BOM that aren't on the map (shipping, labour, services). Absent: none. */
+  bomExtras: z.array(BomItem).max(500).optional(),
+  /** Edits a re-linked BOM asked of this flowmap, shown as warnings until done or dismissed. Absent: none. */
+  bomFlags: z.array(BomFlag).max(500).optional(),
 });
 export type RoomDesign = z.infer<typeof RoomDesign>;
 export type RoomDesignInput = z.input<typeof RoomDesign>;

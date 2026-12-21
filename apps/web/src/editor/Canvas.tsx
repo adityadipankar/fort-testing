@@ -99,7 +99,7 @@ interface Props extends CanvasActions {
   checks: CanvasChecks;
   zoomRef: React.RefObject<CanvasControls | null>;
   onZoomChange?: (z: number) => void;
-  /** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted. */
+  /** select: click and drag things; hand: drag pans everywhere; comment: a click drops a pin. */
   tool: Tool;
   /** Save new map positions and sizes; `moveTo` re-homes an object into another area, or out of every area (`null`). */
   onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }) => void;
@@ -141,8 +141,8 @@ export interface PinProps {
   move: (id: string, target: PinTarget) => void;
 }
 
-/** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted; comment: a click drops a pin. */
-export type Tool = "select" | "hand" | "connect" | "comment";
+/** select: click and drag things (drag from a port to draw a cable); hand: drag pans everywhere; comment: a click drops a pin. */
+export type Tool = "select" | "hand" | "comment";
 export type Point = { x: number; y: number };
 /** My cursor chat: an input until done (Enter, Esc, click away); fades out when I go idle. */
 export interface MyChat {

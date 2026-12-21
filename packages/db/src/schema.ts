@@ -22,6 +22,7 @@ import type {
   TeamPricing,
   RoomTemplateContent,
   ProposalDoc,
+  BomSheetDoc,
   SurveyStatus,
 } from "@signal/core";
 
@@ -553,6 +554,31 @@ export const proposals = pgTable(
     ...timestamps,
   },
   (t) => [index("proposals_project_idx").on(t.projectId)],
+);
+
+// ------------------------------------------------------------- BOM sheets
+
+/**
+ * Independent bills of materials: project-level sheets typed, pasted or
+ * looked up like a spreadsheet (core BomSheetDoc). A flowmap's own BOM is
+ * not stored here: it's counted from the map. `sourceOptionId` is the
+ * flowmap a sheet was unlinked from, so it can be linked back; null for one
+ * made from scratch (or when that flowmap is gone).
+ */
+export const bomSheets = pgTable(
+  "bom_sheets",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    doc: jsonb("doc").$type<BomSheetDoc>().notNull(),
+    sourceOptionId: text("source_option_id").references(() => roomOptions.id, { onDelete: "set null" }),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("bom_sheets_project_idx").on(t.projectId)],
 );
 
 // ------------------------------------------------------------- audit log

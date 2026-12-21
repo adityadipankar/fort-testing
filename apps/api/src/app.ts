@@ -32,6 +32,10 @@ import {
   ProposalDoc,
   defaultProposalDoc,
   proposalImageKeys,
+  BomSheetDoc,
+  applyRelink,
+  emptyBomSheet,
+  relinkDiff,
   NotificationPrefs,
   wantsEmail,
   type Comment,
@@ -160,6 +164,12 @@ import {
   updateProposal,
   deleteProposal,
   projectOfProposal,
+  listBomSheets,
+  getBomSheet,
+  createBomSheet,
+  updateBomSheet,
+  deleteBomSheet,
+  projectOfBomSheet,
   saveRoomAsTemplate,
   createRoomFromTemplate,
   renameRoomTemplate,
@@ -1002,6 +1012,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/options/:id", ownOption);
   app.use("/proposals/:id/*", ownProposal);
   app.use("/proposals/:id", ownProposal);
+  const ownBomSheet = guard("BOM", (id) => projectOfBomSheet(db, id));
+  app.use("/bom-sheets/:id/*", ownBomSheet);
+  app.use("/bom-sheets/:id", ownBomSheet);
   // A viewer seat opens and comments; making projects or changing the team's
   // library and templates needs an editor seat (project writes are capped in sharing.ts).
   const VIEWER_SEAT_BLOCKED = /^\/(projects|sample-project|library\/[^/]+|templates\/[^/]+)$/;
@@ -2059,7 +2072,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { baseVersion, liveId } = input;
     const current = await getOption(db, c.req.param("id"));
     // An app from before products lived in the design drops them on save: keep the stored ones.
-    const design = keepProducts(current.design, input.design);
+    let design = keepProducts(current.design, input.design);
+    // Nor do they know a BOM's extra lines or the warnings a re-linked BOM left: keep those too.
+    if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
+    if (design.bomFlags === undefined && current.design.bomFlags) design = { ...design, bomFlags: current.design.bomFlags };
     // People who can view may add and answer comments, and change nothing else.
     if (c.var.access.role === "view") {
       const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined });
@@ -2187,6 +2203,80 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!link) throw new NotFoundError("No open link to withdraw.");
     await audit.item(c.var.session.user, "flowmap", c.req.param("id"), "flowmap.approval_link_revoked", { version: link.version, linkId: link.id });
     return c.json(link);
+  });
+
+  // Independent BOMs: project-level sheets (core BomSheetDoc), typed like a
+  // spreadsheet, made from scratch or by unlinking a flowmap's BOM. A sheet
+  // that came from a flowmap can be linked back to it (relink).
+  const BomSheetInput = z.object({
+    name: z.string().trim().min(1).max(200).optional(),
+    doc: BomSheetDoc.optional(),
+    sourceOptionId: z.string().max(64).nullable().optional(),
+  });
+  app.get("/projects/:id/bom-sheets", async (c) => c.json(await listBomSheets(db, c.req.param("id"))));
+  app.post("/projects/:id/bom-sheets", async (c) => {
+    const projectId = c.req.param("id");
+    const input = await body(c, BomSheetInput);
+    let sourceOptionId: string | null = null;
+    if (input.sourceOptionId) {
+      if ((await projectOfOption(db, input.sourceOptionId)) !== projectId) throw new NotFoundError("Flowmap not found");
+      sourceOptionId = input.sourceOptionId;
+    }
+    const pricing = await projectPricing(db, projectId);
+    const existing = await listBomSheets(db, projectId);
+    const name = input.name ?? (existing.length ? `BOM ${existing.length + 1}` : "BOM");
+    const doc = input.doc ?? emptyBomSheet(newId, pricing.currency);
+    const b = await createBomSheet(db, { id: newId("bm"), projectId, name, doc, sourceOptionId, userId: c.var.session.user.id });
+    if (sourceOptionId) await audit.item(c.var.session.user, "flowmap", sourceOptionId, "flowmap.bom_unlinked", { bomSheetId: b.id, name: b.name });
+    return c.json(b, 201);
+  });
+  app.get("/bom-sheets/:id", async (c) => c.json({ ...(await getBomSheet(db, c.req.param("id"))), access: accessOf(c), pricing: await projectPricing(db, c.var.access.projectId) }));
+  app.patch("/bom-sheets/:id", async (c) => {
+    const input = await body(c, BomSheetInput.omit({ sourceOptionId: true }));
+    return c.json(await updateBomSheet(db, c.req.param("id"), { name: input.name, doc: input.doc }));
+  });
+  app.post("/bom-sheets/:id/duplicate", async (c) => {
+    const src = await getBomSheet(db, c.req.param("id"));
+    const b = await createBomSheet(db, { id: newId("bm"), projectId: src.projectId, name: `${src.name} copy`, doc: src.doc, sourceOptionId: src.sourceOptionId, userId: c.var.session.user.id });
+    return c.json(b, 201);
+  });
+  app.delete("/bom-sheets/:id", async (c) => {
+    await deleteBomSheet(db, c.var.access.projectId, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  /**
+   * Link a sheet back to the flowmap it was unlinked from: each difference is
+   * made on the map, kept as an extra line, flagged on the map, or dropped
+   * (per `choices`, by RelinkRow id; core defaults for the rest). The sheet
+   * is then deleted, and proposals that showed it show the flowmap's BOM.
+   */
+  const RelinkInput = z.object({ choices: z.record(z.string(), z.enum(["map", "extra", "flag", "drop"])).default({}) });
+  app.post("/bom-sheets/:id/relink", async (c) => {
+    const { choices } = await body(c, RelinkInput);
+    const sheet = await getBomSheet(db, c.req.param("id"));
+    const projectId = c.var.access.projectId;
+    if (!sheet.sourceOptionId || (await projectOfOption(db, sheet.sourceOptionId)) !== projectId)
+      throw new HTTPException(409, { message: "This BOM wasn't made from a flowmap in this project, so there's nothing to link it back to." });
+    const [option, catalog, pricing] = await Promise.all([getOption(db, sheet.sourceOptionId), listProducts(db), projectPricing(db, projectId)]);
+    if (option.deletedAt) throw new HTTPException(409, { message: "Its flowmap is in Recently Deleted. Restore it first." });
+    if (option.status === "approved") throw new HTTPException(409, { message: "Its flowmap is approved. Reopen it before linking the BOM back." });
+    const mapBom = generateBom(option.design, productLookup(catalog), pricing);
+    const rows = relinkDiff(sheet.doc, mapBom);
+    const next = applyRelink(option.design, mapBom, rows, choices, newId);
+    const saved = await saveDesign(db, option.id, option.version, next);
+    opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, null);
+    // Proposals that showed this sheet show the flowmap's BOM from now on.
+    for (const p of await listProposals(db, projectId)) {
+      const full = await getProposal(db, p.id);
+      const raw = full.doc as unknown as { blocks: { id: string; kind: string; sheetId?: string }[] };
+      if (!raw.blocks.some((b) => b.kind === "bomSheet" && b.sheetId === sheet.id)) continue;
+      const blocks = raw.blocks.map((b) => (b.kind === "bomSheet" && b.sheetId === sheet.id ? { id: b.id, kind: "bom", optionId: option.id } : b));
+      await updateProposal(db, p.id, { doc: ProposalDoc.parse({ ...full.doc, blocks }) });
+    }
+    await deleteBomSheet(db, projectId, sheet.id);
+    await audit.item(c.var.session.user, "flowmap", option.id, "flowmap.bom_relinked", { bomSheetId: sheet.id, name: sheet.name, differences: rows.length });
+    await emit("flowmap", saved.id, "flowmap.changed", c.var.session.user);
+    return c.json({ optionId: option.id, option: saved, differences: rows.length });
   });
 
   // Derived views
