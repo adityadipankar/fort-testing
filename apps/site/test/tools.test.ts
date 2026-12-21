@@ -70,12 +70,12 @@ describe("calculator pages", () => {
       expect(h).toContain('"@type":"FAQPage"');
       expect(h).toContain("Design this in Rigg");
       expect(h).toContain('href="https://app.rigg.design/?signup"');
-      expect(h.match(/<script>/g)?.length).toBe(2); // theme + calculator
+      expect(h.match(/<script>/g)?.length).toBe(1); // calculator (the site is always light, no theme script)
     }
   });
   it("leave the script off pages that don't need it", () => {
-    // The homepage has its own: the theme, the hero's "is playing" flag and the splash animation, but not the calculators.
-    expect(html("index").match(/<script>/g)?.length).toBe(3);
-    expect(html("tools").match(/<script>/g)?.length).toBe(1);
+    // The homepage has its own: the hero's "is playing" flag and the splash animation, but not the calculators.
+    expect(html("index").match(/<script>/g)?.length).toBe(2);
+    expect(html("tools").match(/<script>/g)).toBeNull();
   });
 });

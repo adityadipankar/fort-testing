@@ -208,7 +208,6 @@ export function Shot({ name, alt, wide = false, eager = false, w = 1440, h = 900
         <i />
       </div>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcSet={`${ASSETS}/shot-${name}-dark.webp`} />
         <img
           src={`${ASSETS}/shot-${name}-light.webp`}
           alt={alt}
@@ -353,7 +352,6 @@ function IPhone({ name, alt }: { name: string; alt: string }) {
 function Screen({ name, alt, w, h, eager = false, phone = false }: { name: string; alt: string; w: number; h: number; eager?: boolean; phone?: boolean }) {
   return (
     <picture className={phone ? "screen screen-phone" : "screen"}>
-      {!phone && <source media="(prefers-color-scheme: dark)" srcSet={`${ASSETS}/shot-${name}-dark.webp`} />}
       <img
         src={`${ASSETS}/shot-${name}${phone ? "" : "-light"}.webp`}
         alt={alt}
@@ -559,7 +557,6 @@ function Home(c: SiteConfig) {
           {PRODUCTS.map((p) => (
             <li key={p.slug} className="step">
               <picture className="product-shot">
-                {p.shot.dark && <source media="(prefers-color-scheme: dark)" srcSet={`${ASSETS}/${p.shot.dark}`} />}
                 <img src={`${ASSETS}/${p.shot.src}`} alt="" loading="lazy" style={{ objectPosition: p.shot.at }} />
               </picture>
               <h3>
@@ -1154,7 +1151,6 @@ export function pageJsonLd(page: Page, c: SiteConfig): object[] {
 }
 
 // Pick light or dark before first paint, with the same stored choice as the web app.
-const THEME_SCRIPT = `try{var t=localStorage.getItem("riggstudio-theme");var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}`;
 
 /** The whole HTML document for one page. */
 export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteConfig; css: string; scripts?: Record<string, string> }) {
@@ -1162,7 +1158,7 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
   const script = page.script && scripts[page.script];
   const url = `${c.origin}${page.path === "/" ? "/" : page.path}`;
   return (
-    <html lang="en">
+    <html lang="en" data-theme="light">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -1189,7 +1185,6 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
         <meta name="twitter:description" content={page.description} />
         <meta name="twitter:image" content={`${c.origin}${ASSETS}/og.png`} />
         <link rel="preload" href={`${ASSETS}/geist-latin-wght-normal.woff2`} as="font" type="font/woff2" crossOrigin="" />
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <style dangerouslySetInnerHTML={{ __html: css }} />
         {ld.length > 0 && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
       </head>
