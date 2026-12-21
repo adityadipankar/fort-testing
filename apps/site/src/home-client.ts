@@ -248,6 +248,15 @@ const SNAP_TEXT = [
   ".nav-panel b",
   ".nav-panel small",
 ].join(", ");
+/** Blocks whose baselines stand on a row; the rest are centred between rows. */
+const SNAP_BASELINE = ".hero-title";
+const capCtx = document.createElement("canvas").getContext("2d");
+/** The height of a capital in the element's font (measured, not guessed). */
+function capHeight(cs: CSSStyleDeclaration) {
+  if (!capCtx) return parseFloat(cs.fontSize) * 0.7;
+  capCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  return capCtx.measureText("H").actualBoundingBoxAscent;
+}
 const SNAP_BOX = ".hero .btn, .hero-nav .nav-login, .download-band .btn, .download-band .store";
 
 function snapToGrid() {
@@ -273,7 +282,13 @@ function snapToGrid() {
       const top = el.getBoundingClientRect().top + scrollY + parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth);
       // A box starting halfway between rows takes the row above (ties round up the page).
       const want = Math.round((top + Math.max(PITCH, lh - PITCH) - 1) / PITCH) * PITCH;
-      const shift = want - y;
+      let shift = want - y;
+      if (!el.matches(SNAP_BASELINE)) {
+        // Below the hero (Aditya, 2026-12-21): each line's capitals sit centred
+        // between two rows of dots instead of standing on one.
+        const mid = y - capHeight(cs) / 2;
+        shift = Math.round((mid - PITCH / 2) / PITCH) * PITCH + PITCH / 2 - mid;
+      }
       if (Math.abs(shift) > 0.25) el.style.translate = `0 ${shift.toFixed(2)}px`;
     }
   };
