@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { RoomDesign, deriveOptionDesign, isStarterTemplateId, starterTemplateContent, surveyOnly, templateDesign, toRoomType, type RoomTemplateContent } from "@signal/core";
 import type { Db } from "./client";
-import { NotFoundError, createOption, createProject, createRoom, getRoom, saveSurvey, type RoomRow } from "./repo";
+import { NotFoundError, createOption, createRoom, getRoom, saveSurvey, type RoomRow } from "./repo";
 import { roomOptions, roomTemplates, users } from "./schema";
 
 /**
@@ -137,17 +137,6 @@ export async function createOptionFromTemplate(
   const room = await getRoom(db, input.roomId);
   if (blankSketch(room.survey)) await saveSurvey(db, room.id, room.surveyVersion, surveyOnly(RoomDesign.parse(design)));
   return createOption(db, { id: input.newId("opt"), roomId: room.id, name: input.name, design: RoomDesign.parse(design) }, input.by);
-}
-
-/** A new project holding one room made from a template, for starting from the dashboard. */
-export async function createProjectFromTemplate(
-  db: Db,
-  input: { templateId: string; teamId: string; ownerId: string; name?: string; newId: (prefix: string) => string },
-): Promise<{ projectId: string; roomId: string; optionId: string | null }> {
-  const t = await templateContent(db, input.teamId, input.templateId, input.newId);
-  const project = await createProject(db, { id: input.newId("prj"), teamId: input.teamId, ownerId: input.ownerId, name: input.name?.trim() || t.name });
-  const room = await createRoomFromTemplate(db, { templateId: input.templateId, teamId: input.teamId, projectId: project.id, name: t.name, newId: input.newId });
-  return { projectId: project.id, roomId: room.id, optionId: room.optionIds[0] ?? null };
 }
 
 export async function renameRoomTemplate(db: Db, teamId: string, id: string, name: string): Promise<RoomTemplateSummary> {

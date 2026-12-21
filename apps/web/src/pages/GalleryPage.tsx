@@ -21,7 +21,7 @@ import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
 import { CardFoot, type FileKind } from "../ui/KindTile";
 import { Popover, type Anchor } from "../ui/Popover";
-import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
+import { TemplateStrip, TemplatesDialog, type TemplatePick } from "../ui/Templates";
 import { ago } from "./HomePage";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
@@ -402,6 +402,8 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             <Icon name="history" />
           </button>
         </div>
+        {/* Starter templates live inside a project (Aditya): picking one adds a room with its sketch and flowmap. */}
+        {canEdit && !roomFilter && <TemplateStrip busy={busy} onPick={(t) => void fromTemplate({ kind: "starter", id: t.id, name: t.name })} onSeeAll={() => setRoomTemplates(true)} />}
         {rooms.length === 0 && <div className="empty">No rooms yet. Add one with Room or Sketch above, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
         {!roomFilter && proposals.length > 0 && (
           <section className="room" aria-label="Proposals">

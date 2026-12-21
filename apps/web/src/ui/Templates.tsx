@@ -50,7 +50,7 @@ export function TemplateStrip({ onPick, onSeeAll, busy }: { onPick: (t: StarterT
         <h2 id="template-strip-title" className="text-body-sm w-semibold grow">
           Start a flowmap from a template
         </h2>
-        <button type="button" className="icon-btn" title="Hide templates (the Templates button still opens them)" aria-label="Hide templates" onClick={hide}>
+        <button type="button" className="icon-btn" title="Hide templates (From Template still opens them)" aria-label="Hide templates" onClick={hide}>
           <Icon name="close" />
         </button>
       </div>

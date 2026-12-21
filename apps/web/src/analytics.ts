@@ -160,7 +160,6 @@ export const API_EVENTS: Record<string, Mapper> = {
   setProjectPricing: () => ["project_pricing_set"],
   createRoom: () => ["room_create", { from: "blank" }],
   roomFromTemplate: (args) => ["room_create", { from: "template", template: a<string>(args, 1) }],
-  projectFromTemplate: (args) => ["project_create", { from: "template", template: a<string>(args, 0) }],
   saveRoomAsTemplate: () => ["template_save"],
   deleteTemplate: () => ["template_delete"],
   planUpload: () => ["floor_plan_upload"],
