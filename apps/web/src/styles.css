@@ -214,6 +214,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .field { display: grid; grid-template-columns: var(--space-12) 1fr; align-items: center; gap: var(--gap-sm); margin-bottom: var(--gap-sm); }
 .field:last-child { margin-bottom: 0; }
 .field > label { color: var(--text-secondary); }
+.field-note { display: block; margin-top: var(--gap-xs); color: var(--text-error); }
 .empty { padding: var(--inset-xl) var(--inset-lg); color: var(--text-secondary); text-align: center; }
 .empty.page { padding: var(--inset-2xl) var(--inset-xl); }
 .hint { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); margin-top: var(--gap-sm); }
@@ -1719,6 +1720,17 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .bom-grid .col-price { width: 11%; }
 .bom-grid .col-total { width: 11%; }
 .bom-grid .col-notes { width: 16%; }
+/* With cost, margin and install hours (the team's view). */
+.bom-grid.costs .col-item { width: 16%; }
+.bom-grid.costs .col-brand { width: 8%; }
+.bom-grid.costs .col-model { width: 9%; }
+.bom-grid.costs .col-qty { width: 6%; }
+.bom-grid.costs .col-unit { width: 4%; }
+.bom-grid.costs .col-cost, .bom-grid.costs .col-price, .bom-grid.costs .col-total { width: 10%; }
+.bom-grid.costs .col-margin { width: 7%; }
+.bom-grid.costs .col-hours { width: 7%; }
+.bom-grid.costs .col-notes { width: 9%; }
+.bom tfoot tr.cost td:first-child, .bom tfoot tr.margin td:first-child { color: var(--text-secondary); }
 .bom-grid td.cell { position: relative; padding: 0; cursor: cell; user-select: none; }
 .bom-grid .cell-text { padding: var(--inset-sm) var(--inset-md); min-height: var(--size-row-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bom-grid .cell-text .row { gap: var(--gap-sm); }
@@ -1837,3 +1849,6 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .inbox-unread { position: absolute; right: var(--inset-sm); top: 50%; width: var(--size-status-dot); height: var(--size-status-dot); margin-top: calc(var(--size-status-dot) / -2); border-radius: var(--radius-full); background: var(--bg-action-primary); }
 .settings-value .input.auto { width: auto; flex: none; }
 .settings-row > .seg { justify-self: start; }
+/* A margin under the team's minimum, on any BOM row (after the row colours above). */
+.bom-grid tr td.cell.low-margin, .bom-grid tr.counted td.cell.mono.low-margin, .bom tfoot tr.low-margin td { color: var(--text-error); }
+.check-label input { accent-color: var(--bg-action-primary); }

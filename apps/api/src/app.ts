@@ -13,6 +13,7 @@ import {
   RoomDesign,
   ITEM_TYPES,
   CABLE_TYPES,
+  keepCosting,
   keepProducts,
   bomToCsv,
   generateBom,
@@ -27,6 +28,9 @@ import {
   CurrencyCode,
   DEFAULT_CURRENCY,
   TaxRate,
+  LabourRate,
+  withoutCosts,
+  clientPricing,
   ProjectPricing,
   designImageKeys,
   ProposalDoc,
@@ -362,6 +366,14 @@ const TeamSettingsInput = z.object({
     .array(TaxRate)
     .max(20)
     .refine((ts) => new Set(ts.map((t) => t.id)).size === ts.length, "Each tax rate needs its own id")
+    .nullable()
+    .optional(),
+  markupPercent: z.number().min(0).max(1000).nullable().optional(),
+  minMarginPercent: z.number().min(0).max(99).nullable().optional(),
+  labourRates: z
+    .array(LabourRate)
+    .max(20)
+    .refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, "Each labour rate needs its own id")
     .nullable()
     .optional(),
 });
@@ -896,7 +908,17 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/review/:token", async (c) => {
     const review = await getApprovalReview(db, c.req.param("token"));
     if (!review) return c.json({ error: "This link is invalid. Check you copied all of it, or ask the team for a new one." }, 404);
-    return c.json(review);
+    // Clients see prices, never what things cost the team or its margins.
+    const s = review.snapshot;
+    return c.json({
+      ...review,
+      snapshot: {
+        ...s,
+        room: { ...s.room, survey: withoutCosts(s.room.survey) },
+        flowmap: { ...s.flowmap, design: withoutCosts(s.flowmap.design) },
+        ...(s.pricing ? { pricing: clientPricing(s.pricing) } : {}),
+      },
+    });
   });
   app.post("/review/:token/decision", async (c) => {
     const ip = clientIp(c);
@@ -2096,6 +2118,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const current = await getOption(db, c.req.param("id"));
     // An app from before products lived in the design drops them on save: keep the stored ones.
     let design = keepProducts(current.design, input.design);
+    // Nor costs and install hours, which older apps drop when they parse a design.
+    design = keepCosting(current.design, design);
     // Nor do they know a BOM's extra lines or the warnings a re-linked BOM left: keep those too.
     if (design.bom === undefined && current.design.bom) design = { ...design, bom: current.design.bom };
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
