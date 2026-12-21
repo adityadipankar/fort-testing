@@ -59,7 +59,7 @@ export function ProjectInvoices({ projectId, canEdit }: { projectId: string; can
               : "No invoices yet."}
         </div>
       ) : (
-        <table className="admin-table inv-table">
+        <table className="admin-table inv-table compact">
           <thead>
             <tr>
               <th>Number</th>
