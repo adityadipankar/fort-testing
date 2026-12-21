@@ -151,64 +151,48 @@ function snapHero() {
 snapHero();
 
 /**
- * Product cards that open into a story (Stripe-style): the panel grows out of
- * the card's rectangle to the full window, and shrinks back into it on close
- * (the close button, Escape, or the browser's Back).
+ * Product cards that open into a story (Stripe-style): the story unfolds in
+ * the products section, under the cards, pushing the rest of the page down.
+ * The card stays selected while it is open; clicking it again, the close
+ * button or Escape folds it away.
  */
 function productStories() {
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const after = (el: HTMLElement, done: () => void) => {
-    if (reduce) return done();
-    let ran = false;
-    const end = () => {
-      if (ran) return;
-      ran = true;
-      done();
-    };
-    el.addEventListener("transitionend", end, { once: true });
-    setTimeout(end, ms(ramp.slow) + ms(ramp.normal));
-  };
-  const insetOf = (card: Element) => {
-    const r = card.getBoundingClientRect();
-    return `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px)`;
-  };
-  let open: { panel: HTMLElement; card: HTMLElement; button: HTMLButtonElement } | null = null;
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".step-open"));
+  const panelOf = (b: HTMLButtonElement) => document.getElementById(b.getAttribute("aria-controls") ?? "");
+  let current: HTMLButtonElement | null = null;
 
-  const close = (fromHistory = false) => {
-    if (!open) return;
-    const { panel, card, button } = open;
-    open = null;
-    panel.style.setProperty("--from", insetOf(card));
-    panel.classList.add("is-card");
-    after(panel, () => {
-      panel.hidden = true;
-      document.documentElement.classList.remove("is-story");
-      button.focus({ preventScroll: true });
-    });
-    if (!fromHistory && history.state?.story) history.back();
+  const set = (b: HTMLButtonElement, open: boolean) => {
+    const panel = panelOf(b);
+    if (!panel) return;
+    b.setAttribute("aria-expanded", String(open));
+    b.closest(".step")?.classList.toggle("is-open", open);
+    panel.classList.toggle("is-open", open);
+    panel.inert = !open;
   };
-
-  for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>(".step-open"))) {
-    const panel = document.getElementById(button.getAttribute("aria-controls") ?? "");
-    const card = button.closest<HTMLElement>(".step");
-    if (!panel || !card) continue;
-    panel.querySelector(".story-close")?.addEventListener("click", () => close());
-    button.addEventListener("click", () => {
-      open = { panel, card, button };
-      panel.style.setProperty("--from", insetOf(card));
-      panel.classList.add("is-card");
-      panel.hidden = false;
-      panel.scrollTop = 0;
-      document.documentElement.classList.add("is-story");
-      void panel.offsetWidth; // start from the card's rectangle
-      panel.classList.remove("is-card");
-      panel.querySelector<HTMLElement>(".story-close")?.focus({ preventScroll: true });
-      history.pushState({ story: panel.id }, "");
+  const close = () => {
+    if (!current) return;
+    const b = current;
+    current = null;
+    set(b, false);
+    b.focus({ preventScroll: true });
+  };
+  for (const b of buttons) {
+    panelOf(b)?.querySelector(".story-close")?.addEventListener("click", close);
+    b.addEventListener("click", () => {
+      if (current === b) return close();
+      if (current) set(current, false);
+      current = b;
+      set(b, true);
+      const panel = panelOf(b);
+      // Once it has unfolded, bring its top into view if it opened below the fold.
+      setTimeout(() => {
+        const top = panel?.getBoundingClientRect().top ?? 0;
+        if (panel && top > innerHeight * 0.6) panel.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      }, ms(ramp.slow));
     });
   }
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && open) close();
+    if (e.key === "Escape") close();
   });
-  addEventListener("popstate", () => close(true));
 }
 productStories();

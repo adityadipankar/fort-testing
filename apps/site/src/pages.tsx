@@ -380,18 +380,19 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
   const st = p.story!;
   const group = FEATURE_GROUPS.find((g) => g.id === p.group);
   return (
-    <div className="story" id={`story-${p.slug}`} role="dialog" aria-modal="true" aria-labelledby={`story-${p.slug}-title`} hidden>
-      <div className="story-bar wrap">
+    <div className="story" id={`story-${p.slug}`} role="region" aria-labelledby={`story-${p.slug}-title`} inert>
+      <div className="story-inner">
+      <div className="story-bar">
         <span className="story-name">
           <Icon name={p.icon} />
           {p.name}
           <PlatformIcons platforms={p.platforms} />
         </span>
-        <button type="button" className="story-close" aria-label="Close">
+        <button type="button" className="story-close" aria-label={`Close ${p.name}`}>
           <Icon name="close" />
         </button>
       </div>
-      <div className="wrap story-body">
+      <div className="story-body">
         <div className="story-head">
           <div className="story-copy">
             <p className="eyebrow">{p.kind}</p>
@@ -431,6 +432,7 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
             More about {p.name} <Arrow />
           </a>
         </p>
+      </div>
       </div>
     </div>
   );
@@ -649,7 +651,7 @@ function Home(c: SiteConfig) {
               </picture>
               <h3>
                 {p.story ? (
-                  <button type="button" className="step-open" aria-haspopup="dialog" aria-controls={`story-${p.slug}`}>
+                  <button type="button" className="step-open" aria-expanded="false" aria-controls={`story-${p.slug}`}>
                     {p.name}
                   </button>
                 ) : (

@@ -469,11 +469,8 @@ a.store:hover { opacity: var(--opacity-soft); }
 .products-band .step h3 { line-height: var(--grid-1); margin: 0; }
 .products-band .step p { flex: none; margin: 0 0 var(--grid-half); }
 .products-band .platforms { margin-top: auto; }
-/* Ports on a dot row, one grid step down; the cable fills the one-step gap. */
-.products-band .step:not(:last-child)::after { top: var(--grid-1); left: calc(100% + 1px); width: calc(var(--gap) - 2px); }
-.products-band .step:not(:last-child)::before, .products-band .step:not(:first-child) h3::before { top: calc(var(--grid-1) - var(--size-map-dot) / 2 + 0.75px); background: var(--bg-canvas); }
-.products-band .step:not(:last-child)::before { right: calc(-1 * var(--size-map-dot) / 2 - 1px); }
-.products-band .step:not(:first-child) h3::before { content: ""; position: absolute; left: calc(-1 * var(--size-map-dot) / 2 - 1px); width: var(--size-map-dot); height: var(--size-map-dot); border-radius: 50%; border: 1.5px solid var(--map-cable-rest); box-sizing: border-box; z-index: var(--layer-raised); }
+/* No ports or cables between the product cards (Aditya, 2026-12-21). */
+.products-band .step::before, .products-band .step::after { content: none; }
 /*
  * "Why Rigg" cards, the same way: three across filling the content width,
  * dot to dot, a faint wash, and guide lines along the top and bottom of each
@@ -579,37 +576,22 @@ a.store:hover { opacity: var(--opacity-soft); }
  */
 .products-band .step.can-open { cursor: pointer; }
 .step-open { all: unset; cursor: pointer; }
+.products-band .products + .story .story-inner { margin-top: 1px; }
 .step-open::after { content: ""; position: absolute; inset: 0; z-index: var(--layer-above); }
 .step-open:focus-visible { outline: none; }
 .products-band .step.can-open:has(.step-open:focus-visible) { box-shadow: inset 0 0 0 2px var(--border-selected); }
-.story {
-  position: fixed; inset: 0; z-index: var(--layer-modal); overflow-y: auto; overscroll-behavior: contain;
-  background-color: var(--bg-canvas);
-  background-image:
-    linear-gradient(90deg, transparent calc(var(--bleed) - 0.5px), var(--site-guide) 0 calc(var(--bleed) + 0.5px), transparent 0),
-    radial-gradient(circle at center, var(--site-dot) 0 1.5px, transparent 2px);
-  background-size: 100% 100%, var(--grid-1) var(--grid-1);
-  background-repeat: no-repeat, repeat;
-  background-position: 0 0, 50% calc(-1 * var(--grid-half));
-  background-attachment: local;
-  --from: inset(0);
-  clip-path: inset(0);
-  transition: clip-path var(--motion-slow) var(--ease-out);
-}
-.story[hidden] { display: none; }
-.story.is-card { clip-path: var(--from); }
-.story > * { transition: opacity var(--motion-normal) var(--ease-standard); }
-.story.is-card > * { opacity: 0; }
-html.is-story { overflow: hidden; }
-.story-bar { position: sticky; top: 0; z-index: var(--layer-raised); display: flex; align-items: center; justify-content: space-between; height: calc(var(--grid-2) - 1px); }
-.story-bar::before { content: ""; position: absolute; inset: 0 auto 0 calc(-1 * var(--bleed)); width: 100vw; background: color-mix(in srgb, var(--bg-canvas) 80%, transparent); backdrop-filter: blur(var(--space-4)); border-bottom: 1px solid var(--site-guide); }
-.story-bar > * { position: relative; }
+.story { scroll-margin-top: var(--grid-2); display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--motion-slow) var(--ease-out); }
+.story.is-open { grid-template-rows: 1fr; }
+.story-inner { min-height: 0; overflow: hidden; opacity: 0; transition: opacity var(--motion-normal) var(--ease-standard); }
+.story.is-open .story-inner { opacity: 1; }
+.products-band .step.is-open { box-shadow: inset 0 0 0 2px var(--border-selected); }
+.story-bar { position: relative; display: flex; align-items: center; justify-content: space-between; height: var(--grid-2); }
 .story-name { display: inline-flex; align-items: center; gap: var(--space-3); font-weight: var(--weight-semibold); }
 .story-name .platforms { margin-left: var(--space-3); color: var(--icon-muted); }
 .story-close { all: unset; position: relative; cursor: pointer; display: grid; place-items: center; width: var(--size-control-lg); height: var(--size-control-lg); border-radius: var(--radius-full); color: var(--icon-default); }
 .story-close:hover { background: var(--bg-pressed); }
 .story-close:focus-visible { box-shadow: 0 0 0 2px var(--border-selected); }
-.story-body { padding: var(--grid-1) 0 var(--grid-3); }
+.story-body { padding: 0 0 var(--grid-1); }
 .story-head { display: grid; grid-template-columns: round(down, (var(--wrap-w) - var(--grid-2)) * 5 / 12, var(--grid-1)) minmax(0, 1fr); column-gap: var(--grid-2); align-items: center; }
 .story-copy .eyebrow { line-height: var(--grid-half); margin-bottom: var(--grid-half); }
 .story-copy .section-title { line-height: var(--grid-1); margin: 0 0 var(--grid-half); }
