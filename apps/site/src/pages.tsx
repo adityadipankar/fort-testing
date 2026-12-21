@@ -574,9 +574,6 @@ function Home(c: SiteConfig) {
         <h2 id="why" className="section-title">
           Design AV like it's 2026
         </h2>
-        <p className="body-lg measure">
-          Most AV projects still live in a site walk on paper, a drawing in CAD or Visio, a spreadsheet for the BOM and a Word file for the proposal. Rigg makes them one thing.
-        </p>
         <ul className="why">
           {WHY.map((w) => (
             <li key={w.title}>
@@ -584,7 +581,6 @@ function Home(c: SiteConfig) {
                 <Icon name={w.icon} />
               </span>
               <h3>{w.title}</h3>
-              <p>{w.text}</p>
             </li>
           ))}
         </ul>
