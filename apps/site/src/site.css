@@ -768,7 +768,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .nav-panel .feature-icon { width: var(--grid-1); height: var(--grid-1); background: none; }
 .nav-panel b, .nav-panel small { line-height: var(--grid-1); }
 /* Headline in the light weight, its strokes closer to the grid's guide lines (Aditya, 2026-12-21); the second sentence stays a step lighter in colour. */
-.hero h1.hero-title { font-weight: var(--weight-light); }
+.hero h1.hero-title { font-weight: var(--weight-extralight); }
 /* The wordmark's descenders hang over the header line: keep them above the open menu. */
 .nav-panel, .hero-nav .nav-panel { z-index: var(--layer-popover); }
 .hero-word { position: relative; z-index: var(--layer-modal); }

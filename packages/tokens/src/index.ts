@@ -412,7 +412,7 @@ export const fontFamily = {
   mono: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace',
 } as const;
 
-export const fontWeight = { light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800 } as const;
+export const fontWeight = { extralight: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800 } as const;
 export type FontWeightToken = keyof typeof fontWeight;
 
 /** Figma text styles: size and line height in px. Weight is chosen separately. */
