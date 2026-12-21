@@ -99,6 +99,8 @@ export default function RoomScreen() {
   const barShift = barAnim.interpolate({ inputRange: [0, 1], outputRange: [0, size["control-lg"]] });
   /** The same gap above the top row (Back, name, menu) as below the palette and scale bar (Aditya, 2026-12-21). */
   const rim = Math.max(insets.top, insets.bottom) + space[3];
+  /** The palette and scale bar sit just above the home indicator (Aditya, 2026-12-21: 42 pt on iPhone 16). */
+  const floor = insets.bottom + space[3];
 
   // Start editing from the stored survey once it is available, and pick up a
   // newer survey pulled by sync while nothing has been edited here yet.
@@ -420,7 +422,7 @@ export default function RoomScreen() {
 
       {(hint || toast) && (
         <Animated.View
-          style={[st.hint, { bottom: rim + size["m-cta"] + space[5], transform: [{ translateX: nudge }] }]}
+          style={[st.hint, { bottom: floor + size["m-cta"] + space[5], transform: [{ translateX: nudge }] }]}
           pointerEvents={toast ? "none" : "box-none"}
         >
           <Text style={st.hintText}>{toast ?? hint}</Text>
@@ -433,10 +435,10 @@ export default function RoomScreen() {
       )}
 
       {/* Scale bar, bottom left, level with the bottom of the tool palette. */}
-      <ScaleBar scale={viewport.scale} bottom={rim} left={space[6] + insets.left} />
+      <ScaleBar scale={viewport.scale} bottom={floor} left={space[6] + insets.left} />
 
       {/* Tool palette, bottom right; the scale bar shares its bottom line. */}
-      <View style={[st.palette, { bottom: rim, right: space[5] + insets.right }]}>
+      <View style={[st.palette, { bottom: floor, right: space[5] + insets.right }]}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
