@@ -4,6 +4,7 @@ import {
   fitViewport,
   boundsOf,
   shapeBounds,
+  sketchHasContent,
   toScreen,
   type AreaKind,
   type Bounds,
@@ -228,6 +229,10 @@ export default function RoomScreen() {
   }, [design, viewport, selection, selectedShape]);
 
   // Shakes the "Tap to place" pill each time an object is picked.
+  // An empty sketch points at the toolbar: a soft pulsing ring and a "Draw an area or add an
+  // object" tip above it, until something is drawn or placed (Aditya, 2026-12-21).
+  const coach = !!design && !sketchHasContent(design) && tool === "select" && sheet === null;
+  const coachPulse = useCoachPulse(coach);
   const nudge = useHintNudge(tool === "place" && placing ? placing.label : null);
 
   if (!local || !design || !viewport) {
@@ -434,7 +439,13 @@ export default function RoomScreen() {
 
       {/* Tool palette, bottom right; the scale bar shares its bottom line. While Draw or Objects
           is popped up, its button is the highlighted one. */}
+      {coach && (
+        <View style={[st.coachTip, { bottom: popAnchor.bottom, right: popAnchor.right }]} pointerEvents="none">
+          <Text style={st.hintText}>Draw an area or add an object</Text>
+        </View>
+      )}
       <View style={[st.palette, { bottom: floor, right: space[5] + insets.right }]}>
+        {coach && <Animated.View style={[st.coachRing, { opacity: coachPulse }]} pointerEvents="none" />}
         <PaletteButton icon="select" label="Select" active={tool === "select" && !popOpen} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={sheet === "draw" || (tool === "draw" && !popOpen)} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={sheet === "add" || (tool === "place" && !popOpen)} onPress={() => setSheet("add")} />
@@ -608,6 +619,8 @@ const st = themed(() => StyleSheet.create({
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
   scaleBar: { height: space[3], borderLeftWidth: StyleSheet.hairlineWidth * 3, borderRightWidth: StyleSheet.hairlineWidth * 3, borderBottomWidth: StyleSheet.hairlineWidth * 3, borderColor: colors.text },
   paletteBtn: { width: size["m-cta"], height: size["m-cta"], borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
+  coachTip: { position: "absolute", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
+  coachRing: { position: "absolute", top: -space[1], bottom: -space[1], left: -space[1], right: -space[1], borderRadius: radius.xl + space[1], borderWidth: space[1] / 2, borderColor: colors.brand },
   /** The long-press name, a dark pill above the button like the "Tap to place" hint. */
   paletteTip: { position: "absolute", bottom: size["m-cta"] + space[5], alignSelf: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
   hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
@@ -637,6 +650,32 @@ function ScaleBar({ scale, bottom, left }: { scale: number; bottom: number; left
  * object is picked, so it is clear the next step is a tap on the sketch. Still when the phone
  * asks for reduced motion.
  */
+/** A slow, soft pulse (0 to 1 and back) while `on`; held half-lit under reduced motion. */
+function useCoachPulse(on: boolean): Animated.Value {
+  const [v] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!on) return;
+    let anim: Animated.CompositeAnimation | undefined;
+    let cancelled = false;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduce) => {
+        if (cancelled) return;
+        if (reduce) return v.setValue(0.5);
+        const to = (x: number) => Animated.timing(v, { toValue: x, duration: motion.draw / 2, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+        v.setValue(0);
+        anim = Animated.loop(Animated.sequence([to(1), to(0.15)]));
+        anim.start();
+      });
+    return () => {
+      cancelled = true;
+      anim?.stop();
+      v.setValue(0);
+    };
+  }, [on, v]);
+  return v;
+}
+
 function useHintNudge(key: string | null): Animated.Value {
   const [x] = useState(() => new Animated.Value(0));
   useEffect(() => {
