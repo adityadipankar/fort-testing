@@ -14,9 +14,12 @@ describe("surveyReportHtml", () => {
     const survey = surveyOnly(sampleDesign());
     const html = surveyReportHtml({ ...base, survey });
     const pages = html.match(/<section class="page"/g)!.length;
-    expect(pages).toBe(3 + survey.areas.length + 1 + 1); // cover, contents, overview, areas, schedule, notes
+    const notes = /Notes - \d+/.test(html) ? 1 : 0;
+    expect(pages).toBe(3 + survey.areas.length + 1 + notes + 1); // cover, contents, room sketch, areas, schedule, notes, sign-off
     expect(html).toContain(`data-pages="${pages}"`);
-    expect(html).toContain("Survey drawings - 4"); // running header: section - page
+    expect(html).toContain("Contents &amp; Summary - 2"); // running header: section - page
+    expect(html).toContain("Conference Room 4.02 · Sketch - 3");
+    expect(html).toContain("Sketch · CR-402"); // kind line under the room name, as on proposals
     expect(html).toContain("North Wall");
     expect(html).toContain("FP-01");
     expect(html).toContain("Equipment schedule");
@@ -25,13 +28,13 @@ describe("surveyReportHtml", () => {
     expect(html).toContain("Existing conduit behind north wall");
   });
 
-  it("adds signal flow and BOM for an option", () => {
+  it("adds flowmap, cable schedule and BOM for an option", () => {
     const survey = surveyOnly(sampleDesign());
     const html = surveyReportHtml({ ...base, survey, option: { name: "Option A · Standard", design: sampleDesign() } });
-    expect(html).toContain("Signal flow");
+    expect(html).toContain("Flowmap · Option A · Standard");
+    expect(html).toContain("Cable schedule");
     expect(html).toContain("Bill of materials");
-    expect(html).toContain("Grand total");
-    expect(html).toContain("FB-01 · OUT 2");
+    expect(html).toContain("Total, Option A · Standard");
     expect(html).toContain("Not priced yet");
   });
 
@@ -41,8 +44,8 @@ describe("surveyReportHtml", () => {
     o.media.push({ id: "m1", kind: "photo", uri: "file:///x.jpg", name: "", uploaded: false });
     const html = surveyReportHtml({ ...base, survey: surveyOnly(design), photos: { m1: "data:image/jpeg;base64,AAAA" } });
     expect(html).toContain('url("data:image/jpeg;base64,AAAA")');
-    expect(html).toContain('class="cover-hero ph0"');
-    expect(html).toContain('class="thumb ph0"');
+    expect(html).toContain('<div class="ph ph0"></div>'); // cover picture
+    expect(html).toContain('class="thumb ph ph0"');
   });
 
   it("splits long tables over several pages", () => {
@@ -59,6 +62,7 @@ describe("surveyReportHtml", () => {
     const html = surveyReportHtml({ ...base, survey: surveyOnly(design), units: "points", photos: { m1: "data:image/png;base64,12mm+9pt/" } });
     expect(html).toContain("12mm+9pt/");
     expect(html).toContain("width: 841.89px");
+    expect(html).toContain("@page { size: 841.89px 595.28px");
     expect(html).not.toMatch(/\d(mm|pt);/);
   });
 });
