@@ -157,7 +157,7 @@ export const FAQ = [
   },
   {
     q: "How much does it cost?",
-    a: "There is a free plan for one editor and three projects. Pro is $29 and Team $49 per editor a month, billed yearly. Viewers, surveyors and clients are always free. Paid plans open soon; until then every feature is free.",
+    a: "There is a free plan for one editor and three projects. Pro is $29 and Team $49 per editor a month, billed yearly. Viewers and clients are always free. Paid plans open soon; until then every feature is free.",
   },
 ] as const;
 
@@ -324,7 +324,7 @@ export const WHY = [
   { art: "chain", title: "One source of truth per job", text: "Survey, design, quote and proposal stay in step. Nothing is retyped." },
   { art: "survey", title: "Get it right on site", text: "The survey is part of the project, even with no signal." },
   { art: "team", title: "Your whole team on it", text: "Engineers, sales and PMs in one file, live." },
-  { art: "seats", title: "Only designers pay", text: "Reviewers and clients are free." },
+  { art: "seats", title: "Only editors pay", text: "Reviewers and clients are free." },
   { art: "bom", title: "Your gear, your prices", text: "No stale catalog in charge of your quotes." },
   { art: "flowmap", title: "No CAD specialist needed", text: "Drawings that route and check themselves." },
   { art: "proposals", title: "Win more work", text: "Proposals in minutes, signed from a link." },

@@ -805,7 +805,7 @@ function Pricing(c: SiteConfig) {
       <PageHero
         eyebrow="Pricing"
         title="Pay for the people who design. Everyone else is free."
-        intro="Only editors need a paid seat. Surveyors, viewers and clients you share projects with never do. Paid plans open soon; until then every feature is free."
+        intro="Only editors need a paid seat. Viewers and clients you share projects with never do; anyone who edits, surveyors included, takes an editor seat. Paid plans open soon; until then every feature is free."
       />
       <section className="section wrap pricing pricing-4">
         <div className="plan">
@@ -886,7 +886,7 @@ function Pricing(c: SiteConfig) {
           </div>
           <div>
             <dt>Who counts as an editor?</dt>
-            <dd>Everyone in your team. People you share a single project with, such as clients, consultants and outside surveyors, are free. Add or remove a teammate and the bill follows, prorated.</dd>
+            <dd>Everyone in your team. People you share a single project with, such as clients and consultants with view access, are free. Add or remove a teammate and the bill follows, prorated.</dd>
           </div>
           <div>
             <dt>Where is my data stored?</dt>
@@ -1127,7 +1127,7 @@ export const PAGES: Page[] = [
     file: "pricing",
     title: "Pricing: free plan, Pro and Team per editor | RiggStudio",
     crumb: "Pricing",
-    description: "RiggStudio pricing: Free for 1 editor, Pro from $29 and Team from $49 per editor a month. Viewers, surveyors and clients are always free.",
+    description: "RiggStudio pricing: Free for 1 editor, Pro from $29 and Team from $49 per editor a month. Viewers and clients are always free.",
     render: Pricing,
   },
   {
