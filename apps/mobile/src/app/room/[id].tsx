@@ -25,7 +25,7 @@ import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
 import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
 import { SyncBar, useSyncStatus } from "../../components/SyncBadge";
-import { CircleButton, ContextPill, LandscapeAllowed, PromptSheet } from "../../components/ui";
+import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { lerpViewport, revealViewport } from "../../lib/reveal";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
@@ -352,7 +352,6 @@ export default function RoomScreen() {
   const editingNote = pendingNote?.id ? design.sketch.annotations.find((a) => a.id === pendingNote.id) : undefined;
 
   return (
-    <LandscapeAllowed.Provider value>
     <View style={st.root}>
       <SketchCanvas
         design={design}
@@ -421,7 +420,7 @@ export default function RoomScreen() {
 
       {(hint || toast) && (
         <Animated.View
-          style={[st.hint, { bottom: rim + space[5], transform: [{ translateX: nudge }] }]}
+          style={[st.hint, { bottom: rim + size["m-cta"] + space[5], transform: [{ translateX: nudge }] }]}
           pointerEvents={toast ? "none" : "box-none"}
         >
           <Text style={st.hintText}>{toast ?? hint}</Text>
@@ -436,13 +435,11 @@ export default function RoomScreen() {
       {/* Scale bar, bottom left, level with the bottom of the tool palette. */}
       <ScaleBar scale={viewport.scale} bottom={rim} left={space[6] + insets.left} />
 
-      {/* Tool palette: a vertical rail flush with the right edge, centred (Aditya, 2026-12-21). */}
-      <View style={st.paletteDock} pointerEvents="box-none">
-      <View style={st.palette}>
+      {/* Tool palette, bottom right; the scale bar shares its bottom line. */}
+      <View style={[st.palette, { bottom: rim, right: space[5] + insets.right }]}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
-      </View>
       </View>
 
       <DrawSheet
@@ -573,7 +570,6 @@ export default function RoomScreen() {
         ]}
       />
     </View>
-    </LandscapeAllowed.Provider>
   );
 }
 
@@ -595,8 +591,7 @@ const st = themed(() => StyleSheet.create({
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   empty: { position: "absolute", top: 0, bottom: 0, left: space[9], right: space[9], alignItems: "center", justifyContent: "center" },
   emptyText: { fontFamily: sans, fontSize: type.label, color: colors.markFaint, textAlign: "center", lineHeight: line.label },
-  paletteDock: { position: "absolute", top: 0, bottom: 0, right: 0, justifyContent: "center" },
-  palette: { flexDirection: "column", gap: space[2], backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderBottomLeftRadius: radius.xl, padding: space[3], ...shadow },
+  palette: { position: "absolute", flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
   /** Its bar sits on the same bottom line as the tool palette. */
   scale: { position: "absolute", left: space[6], justifyContent: "flex-end", gap: space[2] },
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },

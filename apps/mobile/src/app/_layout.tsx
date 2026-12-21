@@ -57,13 +57,13 @@ function Gate() {
       </ScreenStack>
     );
   return (
-    // Every screen is locked to portrait except the sketch canvas, which is locked to landscape
-    // either way round (Aditya, 2026-12-21). The native stack turns the phone on the way in and out.
+    // Every screen, the sketch included, is locked to portrait (Aditya tried a landscape sketch
+    // on 2026-12-21 and went back to portrait).
     <Stack screenOptions={{ headerShown: false, orientation: "portrait_up", statusBarStyle: scheme === "dark" ? "light" : "dark", contentStyle: { backgroundColor: colors.canvas } }}>
       {/* On the sketch canvas a drag to the right moves an object or the plan. iOS would
           read it as "swipe back" (from the edge, and from anywhere on iOS 26), so the
           back gesture is off there; the Back button stays. */}
-      <Stack.Screen name="room/[id]" options={{ gestureEnabled: false, orientation: "landscape" }} />
+      <Stack.Screen name="room/[id]" options={{ gestureEnabled: false }} />
       <Stack.Screen name="new-survey" options={{ presentation: "modal" }} />
     </Stack>
   );
