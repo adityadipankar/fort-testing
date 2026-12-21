@@ -17,7 +17,7 @@ export type Placing =
 /** The "Add" sheet from the mockups: technical objects, power outlets, architectural, annotations. */
 export function AddSheet({ visible, onClose, onPick, anchor }: { visible: boolean; onClose: () => void; onPick: (p: Placing) => void; anchor: Anchor }) {
   return (
-    <Popover visible={visible} onClose={onClose} {...anchor}>
+    <Popover visible={visible} onClose={onClose} width={size["popover-md"]} {...anchor}>
       <Eyebrow first>Technical object</Eyebrow>
       <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="wallObj" label="Wall" onPress={() => onPick({ kind: "object", objectType: "wall_object", label: "wall object" })} />
@@ -46,7 +46,7 @@ export function AddSheet({ visible, onClose, onPick, anchor }: { visible: boolea
 
 export function DrawSheet({ visible, onClose, onPick, onScan, anchor }: { visible: boolean; onClose: () => void; onPick: (k: ShapeKind) => void; onScan?: () => void; anchor: Anchor }) {
   return (
-    <Popover visible={visible} onClose={onClose} {...anchor}>
+    <Popover visible={visible} onClose={onClose} width={size["popover-md"]} {...anchor}>
       <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="rect" label="Rectangle" onPress={() => onPick("rectangle")} />
         <Tile icon="polygon" label="Polygon" onPress={() => onPick("polygon")} />
@@ -139,35 +139,22 @@ export function MenuSheet({
   visible,
   onClose,
   items,
-  status,
   anchor,
 }: {
   visible: boolean;
   onClose: () => void;
   items: { label: string; icon: IconName; onPress: () => void }[];
-  /** Short status lines shown above the actions, each with a coloured dot. */
-  status?: { label: string; tone: string }[];
   /** A pop-up under the ⋯ button, like the toolbar's Draw and Objects (Aditya, 2026-12-21). */
   anchor: { top: number; right: number };
 }) {
   return (
     <Popover visible={visible} onClose={onClose} {...anchor}>
-      {status && status.length > 0 && (
-        <View style={{ gap: space[3], paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: space[3] }}>
-          {status.map((s) => (
-            <View key={s.label} style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
-              <View style={{ width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full, backgroundColor: s.tone }} />
-              <Text style={{ fontFamily: sans, fontSize: type.footnote, color: colors.textMuted }}>{s.label}</Text>
-            </View>
-          ))}
-        </View>
-      )}
       {items.map((i) => (
         <Pressable
           key={i.label}
           onPress={i.onPress}
           accessibilityRole="button"
-          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space[4], height: size["control-xl"], paddingHorizontal: space[3], borderRadius: radius.lg, backgroundColor: pressed ? colors.surfaceSubtle : undefined })}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space[4], height: size["control-xl"], paddingLeft: space[3], paddingRight: space[6], borderRadius: radius.lg, backgroundColor: pressed ? colors.surfaceSubtle : undefined })}
         >
           <Icon name={i.icon} size={20} color={colors.text} />
           <Text style={{ fontFamily: sans, fontSize: type.subhead, color: colors.text }}>{i.label}</Text>

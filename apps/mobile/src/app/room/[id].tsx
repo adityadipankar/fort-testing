@@ -564,7 +564,6 @@ export default function RoomScreen() {
       <MenuSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
-        status={[syncStatus]}
         anchor={{ top: rim + size["control-xl"] + space[3] + (syncStatus.attention ? size["control-lg"] : 0), right: space[5] + insets.right }}
         items={[
           {
@@ -578,7 +577,8 @@ export default function RoomScreen() {
             },
           },
           ...(canScan ? [{ label: "Scan room", icon: "scan" as const, onPress: startScan }] : []),
-          { label: "Sync now", icon: "sync" as const, onPress: () => (setSheet(null), void store.sync()) },
+          // Only when something is waiting or the last sync failed (Aditya, 2026-12-21).
+          ...(syncStatus.attention ? [{ label: "Sync now", icon: "sync" as const, onPress: () => (setSheet(null), void store.sync()) }] : []),
         ]}
       />
     </View>

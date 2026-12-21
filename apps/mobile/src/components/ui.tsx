@@ -115,6 +115,7 @@ export function Popover({
   bottom,
   top,
   right,
+  width,
   children,
 }: {
   visible: boolean;
@@ -124,12 +125,14 @@ export function Popover({
   bottom?: number;
   top?: number;
   right: number;
+  /** Fixed width for a grid of tiles; leave out to fit the content (a menu). */
+  width?: number;
   children: ReactNode;
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={PORTRAIT_ONLY}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-      <View style={[s.popover, { bottom, top, right, maxHeight: size["popover-max-h"] }]}>
+      <View style={[s.popover, { bottom, top, right, width, maxHeight: size["popover-max-h"] }]}>
         {title ? <Text style={s.popoverTitle}>{title}</Text> : null}
         <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: space[1] }} bounces={false}>
           {children}
@@ -342,7 +345,7 @@ export const s = themed(() => StyleSheet.create({
   pill: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surface, borderRadius: radius.full, paddingHorizontal: space[4], height: size["m-pill"], maxWidth: size["m-pill-max"], ...shadow },
   pillText: { fontFamily: sans, fontSize: type.footnote, color: colors.text, fontWeight: weight.medium },
   modalRoot: { flex: 1, justifyContent: "flex-end" },
-  popover: { position: "absolute", width: size["popover-md"], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[4], ...shadow },
+  popover: { position: "absolute", backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[4], ...shadow },
   popoverTitle: { fontFamily: sans, fontSize: type.label, fontWeight: weight.semibold, color: colors.text, marginBottom: space[1] },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   /** Landscape: the panel sits on the right half; the drawing on the left stays clear (no dimming). */
