@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
+import { BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
 import { bookletOrder, paginateRich, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "../src";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
@@ -10,13 +10,15 @@ const base = defaultProposalDoc(
   newId,
 );
 const para = (text: string): RichNode => ({ type: "paragraph", content: [{ type: "text", text }] });
+/** The sample flowmap with its BOM created (a flowmap starts with none). */
+const withBom = (d = sampleDesign()) => ({ ...d, bom: { name: "Option A BOM", createdAt: "2026-12-01T00:00:00Z" } });
 const input = (doc: Partial<ProposalDoc> = {}): ProposalDocInput => ({
   doc: ProposalDoc.parse({ ...base, ...doc }),
   companyName: "Acme AV",
   preparedBy: "Priya",
   project: { name: "Frankfurt HQ Refit", client: "Demo client", site: "Level 4" },
   rooms: { r1: { name: "Conference Room", code: "CR-402", survey: surveyOnly(sampleDesign()) } },
-  flowmaps: { o1: { name: "Option A", roomId: "r1", status: "Approved", version: 3, design: sampleDesign() } },
+  flowmaps: { o1: { name: "Option A", roomId: "r1", status: "Approved", version: 3, design: withBom() } },
   lookup,
   date: "2026-12-19T08:00:00Z",
 });
@@ -242,7 +244,7 @@ describe("signed acceptance and change orders", () => {
   it("draws a change order page against the accepted prices", () => {
     const accepted = proposalPricedSnapshot(input());
     // After acceptance: one line doubled, one dropped.
-    const design = sampleDesign();
+    const design = withBom();
     const first = accepted.groups[0]!.lines[0]!;
     const drop = accepted.groups[0]!.lines.find((l) => l.productId !== first.productId)!;
     design.objects = design.objects.filter((o) => o.productId !== drop.productId);
@@ -279,5 +281,67 @@ describe("proposal revisions", () => {
     expect(contents).toContain("Revisions");
     expect(contents.indexOf("Second issue")).toBeLessThan(contents.indexOf("First issue"));
     expect(renderProposal(input()).pages.find((p) => p.kind === "contents")!.html).not.toContain("prevs");
+  });
+});
+
+describe("BOMs as the proposal's source", () => {
+  const sheet = {
+    name: "Cabling and services",
+    doc: BomSheetDoc.parse({
+      sections: [
+        {
+          id: "bs1",
+          name: "Services",
+          items: [
+            { id: "bi1", name: "Programming", quantity: 2, unitPrice: { amount: 50_000, currency: "USD" } },
+            { id: "bi2", name: "Shipping", quantity: 1, unitPrice: { amount: 12_500, currency: "USD" } },
+          ],
+        },
+      ],
+    }),
+  };
+  const withSheet = (blocks: ProposalDoc["blocks"]) => ({ ...input({ blocks }), bomSheets: { sh1: sheet } });
+
+  it("draws a BOM sheet like a flowmap's BOM and prices it with the rest", () => {
+    const blocks = [...base.blocks.filter((b) => b.kind !== "acceptance"), { id: "s1", kind: "bomSheet" as const, sheetId: "sh1" }];
+    const r = renderProposal(withSheet(blocks));
+    const page = r.pages.find((p) => p.kind === "bomSheet")!;
+    expect(page.label).toBe("Bill of materials · Cabling and services");
+    expect(page.html).toContain("Programming");
+    expect(page.html).toContain("Total, Cabling and services");
+    expect(page.html).toContain("$1,125.00");
+    const investment = r.pages.find((p) => p.kind === "investment")!.html;
+    expect(investment).toContain("Cabling and services");
+    const snap = proposalPricedSnapshot(withSheet(blocks));
+    expect(snap.groups.map((g) => g.optionId)).toEqual(["o1", "sh1"]);
+    const flowOnly = proposalPricedSnapshot(input());
+    expect(snap.total!.amount - flowOnly.total!.amount).toBe(112_500);
+    // A sheet that's gone (deleted, or linked back to its flowmap) is left out.
+    expect(renderProposal({ ...withSheet(blocks), bomSheets: {} }).pages.some((p) => p.kind === "bomSheet")).toBe(false);
+  });
+
+  it("keeps a BOM page priced from the flowmap when it has no linked BOM", () => {
+    const linked = renderProposal(input());
+    const noBom = input();
+    noBom.flowmaps.o1!.design = { ...noBom.flowmaps.o1!.design, bom: null };
+    const r = renderProposal(noBom);
+    const page = r.pages.find((p) => p.kind === "bom")!;
+    expect(page.label).toMatch(/^Bill of materials · Conference Room · Option A/);
+    expect(page.html).not.toContain("No BOM");
+    // Same table, same prices: existing proposals don't change.
+    expect(page.html).toBe(linked.pages.find((p) => p.kind === "bom")!.html);
+    expect(proposalPricedSnapshot(noBom)).toEqual(proposalPricedSnapshot(input()));
+    expect(r.pages.find((p) => p.kind === "investment")!.html).not.toContain("No bills of materials in this proposal.");
+  });
+
+  it("draws a flowmap's cable schedule and rack layout", () => {
+    const r = renderProposal(input({ blocks: [{ id: "c1", kind: "cables", optionId: "o1" }, { id: "k1", kind: "racks", optionId: "o1" }] }));
+    const cables = r.pages.find((p) => p.kind === "cables")!;
+    expect(cables.label).toBe("Cable schedule · Conference Room · Option A");
+    expect(cables.html).toContain("C-001");
+    const racks = r.pages.find((p) => p.kind === "racks")!;
+    expect(racks.label).toBe("Rack layout · Conference Room · Option A");
+    expect(racks.html).toContain("RK-01 Main Rack");
+    expect(racks.html).toContain("<svg");
   });
 });

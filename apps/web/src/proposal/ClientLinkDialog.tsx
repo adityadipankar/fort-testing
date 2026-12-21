@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ProposalAcceptanceRecord, ProposalClientLinkStatus } from "@signal/client";
 import { formatMoney } from "@signal/core";
 import { api } from "../api";
+import { linkProps } from "../router";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
@@ -93,6 +94,15 @@ export function ClientLinkDialog({
                 </button>
               )}
             </div>
+            {(status.bomWarnings ?? []).map((w) => (
+              <div key={w.optionId} className="pp-warn" role="status">
+                <Icon name="alert" size="sm" />
+                <span className="grow">
+                  The BOM for {w.name} has {w.count} unresolved {w.count === 1 ? "difference" : "differences"} from its flowmap.{" "}
+                  <a {...linkProps(`/options/${w.optionId}/bom`)}>Open it</a>
+                </span>
+              </div>
+            ))}
             {record && <AcceptanceRecord record={record} latest={record.id === history[0]?.id} onClose={() => setRecord(null)} />}
             {history.length > 1 && !record && (
               <div className="cl-history">
