@@ -40,7 +40,23 @@ export type IconName =
   | "lock"
   | "eye"
   | "cursor"
-  | "close";
+  | "close"
+  | "receipt"
+  | "currency"
+  | "scan"
+  | "code"
+  | "copy"
+  | "image"
+  | "type"
+  | "bell"
+  | "seat"
+  | "signature"
+  | "table"
+  | "upload"
+  | "desktop"
+  | "ruler"
+  | "route"
+  | "webhook";
 
 export const STEPS = [
   {
@@ -71,14 +87,26 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     eyebrow: "Rigg Survey",
     title: "Site surveys that start on site",
     intro:
-      "Rigg Survey is the phone app for the person walking the room. Draw the space, drop in what it needs, and send it to engineering when you're done.",
+      "Rigg Survey is the phone app for the person walking the room. Capture the space, drop in what it needs, and it lands in the project for engineering.",
     features: [
-      { icon: "pencil", title: "Sketch the room", text: "Draw walls, floors, ceilings and furniture as rectangles, shapes, lines and circles, with measurements." },
-      { icon: "plug", title: "Place AV objects", text: "Wall, ceiling and floor devices, power outlets, doors, windows, text and info notes, each with a default name you can change." },
+      { icon: "pencil", title: "Sketch the room", text: "Draw walls, areas and furniture with measurements, and place doors, windows, notes and AV objects on wall, ceiling or floor." },
+      { icon: "scan", title: "Scan a room on iPhone", text: "Walk the room with Apple RoomPlan and get its walls, doors and windows as sketch areas, ready to measure and mark up." },
       { icon: "wifiSlash", title: "Works offline", text: "Basements and new builds rarely have signal. Everything saves on the phone and syncs when you're back online." },
       { icon: "camera", title: "Photos, audio and video", text: "Attach site photos, voice notes and clips to any object, so engineering sees what you saw." },
       { icon: "filePdf", title: "Survey report PDF", text: "Turn a survey into a clean PDF report with the room plan, the object list and your photos." },
-      { icon: "stack", title: "Survey versions", text: "Each time a flowmap is made from a survey, that sketch is kept as a version, and the flowmap remembers which one it was drawn from." },
+      { icon: "stack", title: "Sketch versions", text: "A version of the sketch is kept whenever a flowmap is made from it, and the flowmap remembers which one it was drawn from." },
+    ],
+  },
+  {
+    id: "drawing",
+    eyebrow: "Sketches and plans",
+    title: "Drawings to scale, in the units you work in",
+    intro: "The same sketch opens in the browser with a full drawing toolset, on top of the client's own floor plan.",
+    features: [
+      { icon: "image", title: "Floor plans and coverage", text: "Import a floor plan, set its scale, and see speaker and camera coverage as you place devices." },
+      { icon: "ruler", title: "Units and typed lengths", text: "Millimetres, centimetres, metres, feet and inches or decimal feet. Type a length or angle while you draw." },
+      { icon: "cursor", title: "Rulers, guides and snapping", text: "Figma-style rulers and guides saved with the sketch, snapping to grid and objects, and arrow-key nudging." },
+      { icon: "stack", title: "Rooms with types", text: "Stage, venue, meeting room, outdoor: every room has a type, and each project groups its sketches, flowmaps and BOMs by room." },
     ],
   },
   {
@@ -88,24 +116,51 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     intro:
       "The flowmap is where the engineering happens. Each device from the survey becomes a card with real ports, and cables run between them and back to the rack.",
     features: [
-      { icon: "flow", title: "Signal flow editor", text: "Drag from one port to another to connect them. Pick the cable type, see its label on the line, and rearrange freely." },
-      { icon: "rack", title: "Equipment racks", text: "Lay out racks unit by unit. Add DSPs, switchers and network gear, and see how many U are left." },
-      { icon: "tag", title: "Your product library", text: "Give every object a real brand, model, ports and price, and keep the products you use in your team's private library." },
-      { icon: "checks", title: "Built-in checks", text: "RiggStudio lists what is still missing, such as an object with no product or a connection with no cable." },
-      { icon: "stack", title: "Options per room", text: "Draw a Standard and a Premium option for the same room and let the client choose." },
-      { icon: "eye", title: "Site panel", text: "Keep the survey sketch, notes and photos open beside the flowmap while you work." },
+      { icon: "flow", title: "Signal flow editor", text: "Drag from port to port to connect, pick the cable type, then align, group and arrange with snapping and multi-select." },
+      { icon: "route", title: "Automatic cable routing", text: "Cables route themselves around devices. Pin a route by dragging, or tidy them all at once." },
+      { icon: "rack", title: "Racks and totals", text: "Lay out racks unit by unit and see space, power, heat, weight and PoE totals for each rack and room." },
+      { icon: "checks", title: "Built-in checks", text: "Signal, port, power and cable-type checks, marked on the map where the problem is." },
+      { icon: "tag", title: "Cable IDs, schedule and labels", text: "Every cable gets an ID. Export the cable schedule to CSV or Excel and print label sheets for the install." },
+      { icon: "copy", title: "Templates", text: "Start from a built-in flowmap template, or save any room as your team's own template and reuse it." },
+      { icon: "eye", title: "Site panel and options", text: "Keep the survey beside the flowmap while you work, and draw several options for the same room." },
     ],
   },
   {
     id: "bom",
     eyebrow: "Bill of materials",
     title: "A BOM that is always up to date",
-    intro: "There is no separate spreadsheet to keep in step. The BOM is the flowmap, counted and priced.",
+    intro: "Link a BOM to its flowmap and it counts and prices the design for you. Or start an independent one and use it like a spreadsheet.",
     features: [
-      { icon: "list", title: "Automatic line items", text: "Products, cables and rack hardware become BOM lines with quantity, unit price and total." },
-      { icon: "stack", title: "By area or by product", text: "Group lines by wall, floor, ceiling and rack for installers, or by product for purchasing." },
-      { icon: "checks", title: "Know what's unpriced", text: "Anything that can't be priced yet is listed at the top, so nothing slips into a quote by accident." },
-      { icon: "export", title: "Export to CSV", text: "Take the BOM into your quoting or ERP system with one click." },
+      { icon: "table", title: "Linked or independent BOMs", text: "Linked BOMs follow the flowmap and take extra lines like labour and shipping. Independent ones take typing and pasting from Excel." },
+      { icon: "currency", title: "Cost, margin and labour", text: "Cost, sell price and install hours per product, team labour rates and markup, with margin shown to your team and never to clients." },
+      { icon: "upload", title: "Supplier price lists", text: "Import a distributor's CSV or Excel price list into your team library. Every price carries its date, and stale ones are flagged." },
+      { icon: "stack", title: "Currency and tax", text: "Set a team currency, exchange rates and tax rates, and quote each project in the client's currency." },
+      { icon: "export", title: "Export to CSV and Excel", text: "Group by area or by product and take the BOM into purchasing or your ERP." },
+    ],
+  },
+  {
+    id: "proposals",
+    eyebrow: "Proposals",
+    title: "Proposals built from the live design",
+    intro: "A proposal is a document in the project, drawn from the sketch, the flowmap and the BOM, so it never goes out of date.",
+    features: [
+      { icon: "filePdf", title: "Proposal editor", text: "Paper sizes, a cover, Contents and Summary, text pages and full-width drawing pages, with booklet printing." },
+      { icon: "image", title: "Covers and templates", text: "Built-in cover pictures and cover templates, or your own image." },
+      { icon: "type", title: "Your logo and typeface", text: "Proposals and invoices carry your team's logo and your own licensed font." },
+      { icon: "share", title: "Client link", text: "Send the proposal as a link the client opens without an account." },
+      { icon: "signature", title: "Client approval", text: "Clients approve a flowmap version by link. The version freezes, and the approval is recorded." },
+    ],
+  },
+  {
+    id: "invoicing",
+    eyebrow: "Invoicing",
+    title: "From the accepted job to the invoice",
+    intro: "Bill the job from the same project, then hand the numbers to your accounts.",
+    features: [
+      { icon: "receipt", title: "Invoices by stage", text: "Deposit, progress and final invoices, or one written by hand, numbered in your own pattern with no gaps." },
+      { icon: "checks", title: "Payments and overdue", text: "Record payments as they come in. Outstanding, overdue and paid this month at a glance." },
+      { icon: "share", title: "Client invoice page", text: "Each invoice has a link and a PDF in your branding, stamped PAID or VOID." },
+      { icon: "export", title: "Xero and QuickBooks", text: "Export invoices for Xero or QuickBooks with accounts, tax types and items already mapped." },
     ],
   },
   {
@@ -115,21 +170,23 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     intro: "Surveyors, engineers, project managers and clients work on the same drawings, at the same time.",
     features: [
       { icon: "cursor", title: "Live co-editing", text: "See teammates' cursors and selections as they work, follow their view, and chat right on the canvas." },
-      { icon: "chat", title: "Comments on the drawing", text: "Pin a comment to an object or a spot on the map, reply in threads, and resolve when it's done." },
-      { icon: "share", title: "Share with view or edit access", text: "Invite people by email, open a project to your whole team, or share a link. Viewers can still comment." },
-      { icon: "users", title: "Teams and invites", text: "Owners and admins invite teammates with one-use links and decide who can do what." },
+      { icon: "chat", title: "Comments and @mentions", text: "Pin a comment to a spot on the drawing, mention a teammate, reply in threads and resolve." },
+      { icon: "bell", title: "Notifications", text: "An inbox for mentions, replies, invites and requests, with your choice of email and desktop alerts." },
+      { icon: "users", title: "Share with view or edit access", text: "Invite people by email, open a project to your team, or share a link. Viewers can still comment." },
     ],
   },
   {
     id: "workspace",
-    eyebrow: "Workspace",
-    title: "Find any project in seconds",
-    intro: "A calm home for every job your team is running.",
+    eyebrow: "Team and workspace",
+    title: "Run the team, find any project in seconds",
+    intro: "A calm home for every job, with the controls an owner needs.",
     features: [
-      { icon: "clock", title: "Recent, projects and favorites", text: "Pick up where you left off, star what matters, and browse projects room by room." },
-      { icon: "search", title: "Search everything", text: "Search projects, rooms, sketches, flowmaps and the objects inside them." },
-      { icon: "moon", title: "Light and dark", text: "Every screen, in the web app and on the phone, follows your system theme or your choice." },
-      { icon: "lock", title: "Secure sign-in", text: "Sign in with Google or with a password checked against known breaches. Sessions can be ended any time." },
+      { icon: "seat", title: "Editor and viewer seats", text: "Admins give each person an editor or a free viewer seat, and handle seat requests." },
+      { icon: "lock", title: "Admins and activity log", text: "Project owners, hand-over when someone leaves, every team project in one list, and a log of who did what." },
+      { icon: "search", title: "Recent, favorites and search", text: "Pick up where you left off, star what matters, and search projects, rooms, drawings and the objects inside them." },
+      { icon: "export", title: "Exports", text: "Drawings as PDF, PNG, JPEG, SVG, DXF, Visio, HTML or XML." },
+      { icon: "webhook", title: "API and webhooks", text: "Team API keys, a read API and signed webhooks, so your CRM and tools stay in step." },
+      { icon: "desktop", title: "Web, Mac and phone", text: "RiggStudio in the browser or as a Mac app, Rigg Survey on iPhone and Android, in light or dark." },
     ],
   },
 ];
@@ -347,3 +404,24 @@ export const HERO_NOTES = [
   { on: "flowmap", x: 46, y: 80, flip: false, who: "3 people here", text: "Engineer, sales and PM in one flowmap, live. No file called final-v7." },
   { on: "phone", x: 74, y: 22, flip: false, who: "Site walk", text: "Sketched on site, already on the engineer's screen." },
 ] as const;
+
+/**
+ * Rigg next to XTEN-AV and D-Tools Cloud, on the Features page (Aditya,
+ * 2026-12-21). Facts from their public sites and help pages, checked December
+ * 2026 (the competitor studies in the project). Keep it factual and dated, show
+ * where they lead too, and re-check prices before changing anything.
+ */
+export const COMPARE_CHECKED = "December 2026";
+export const COMPARE: { area: string; rigg: string; xten: string; dtools: string }[] = [
+  { area: "Site survey app", rigg: "Rigg Survey on iPhone and Android, works offline, room scanning on iPhone", xten: "Mobile app for viewing and field updates, no survey drawing", dtools: "Photo quotes and markup, no survey drawing" },
+  { area: "Signal flow", rigg: "Ports and cables, automatic routing, built-in checks", xten: "Signal flow with cable IDs (X-DRAW)", dtools: "Interconnect diagrams, added November 2025" },
+  { area: "Racks", rigg: "Rack layouts with space, power, heat, weight and PoE totals", xten: "Rack layouts", dtools: "No rack elevations in Cloud" },
+  { area: "Working together", rigg: "Live co-editing, comments and @mentions on the drawing", xten: "Version history", dtools: "—" },
+  { area: "Drawing exports", rigg: "PDF, PNG, JPEG, SVG, DXF, Visio, HTML, XML", xten: "PDF, AutoCAD DWG", dtools: "PNG and PDF" },
+  { area: "Product data", rigg: "Your team's own library, with supplier price-list import", xten: "About 1.5 million products, licensed", dtools: "1.6 million products, dealer prices, live supplier feeds" },
+  { area: "Proposals", rigg: "Built from the live design, sent as a client link", xten: "100+ templates, e-signature", dtools: "Proposals with signature and deposit" },
+  { area: "Invoicing", rigg: "Invoices by stage, export for Xero and QuickBooks", xten: "QuickBooks integration, Xero listed", dtools: "QuickBooks and Xero sync, a $50 a month add-on" },
+  { area: "Who pays", rigg: "Editors only. Viewers and clients are free", xten: "Every user", dtools: "Office users, plus $12 to $25 a month per field user" },
+  { area: "Price", rigg: "Free plan. Pro $29 per editor a month, billed yearly", xten: "$139 per user a month (Basic), 15-day trial", dtools: "From $99 a month plus a $250 to $2,500 setup fee" },
+  { area: "Runs on", rigg: "Browser, Mac app, iPhone and Android", xten: "Browser, with iOS and Android apps", dtools: "Browser, with iOS and Android field apps" },
+];

@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { COMPARE, COMPARE_CHECKED, DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
@@ -270,10 +270,10 @@ export function FeatureGrid({ group }: { group: FeatureGroup }) {
   );
 }
 
-export function PageHero({ eyebrow, title, intro }: { eyebrow: string; title: string; intro: ReactNode }) {
+export function PageHero({ title, intro }: { eyebrow?: string; title: string; intro: ReactNode }) {
   return (
     <section className="page-hero wrap">
-      <p className="eyebrow">{eyebrow}</p>
+      {/* No eyebrow above the title, as on the homepage (Aditya, 2026-12-21). */}
       <h1>{title}</h1>
       <p className="lede">{intro}</p>
     </section>
@@ -513,9 +513,6 @@ function ProductPage(p: Product) {
         <section className="hero product-hero">
           <div className="wrap hero-grid">
             <div className="hero-copy">
-              <p className="eyebrow">
-                {p.name} · {p.kind}
-              </p>
               <h1>{p.title}</h1>
               <p className="lede">{p.intro}</p>
               {p.slug === "rigg-survey" ? (
@@ -540,7 +537,6 @@ function ProductPage(p: Product) {
           </div>
         </section>
         <section className="section wrap" aria-labelledby="what">
-          <p className="eyebrow">What's in {p.name}</p>
           <h2 id="what" className="section-title">
             {group?.intro ?? "Everything you need to win and hand over the job"}
           </h2>
@@ -557,7 +553,6 @@ function ProductPage(p: Product) {
           </ul>
         </section>
         <section className="section wrap" aria-labelledby="flow">
-          <p className="eyebrow">Part of one project</p>
           <h2 id="flow" className="section-title">
             {i === 0 ? "Where the project starts" : i === PRODUCTS.length - 1 ? "Where the project lands" : "Picks up where the last step stopped"}
           </h2>
@@ -725,29 +720,6 @@ function Home(c: SiteConfig) {
         </ul>
       </section>
 
-      <section className="section wrap grid-band" aria-labelledby="all">
-        <h2 id="all" className="section-title">
-          All the features, at a glance
-        </h2>
-        <div className="all-features">
-          {FEATURE_GROUPS.map((g) => (
-            <div key={g.id} className="all-group">
-              <h3>
-                <a href={href(c, `/features#${g.id}`)}>{g.eyebrow}</a>
-              </h3>
-              <ul>
-                {g.features.map((f) => (
-                  <li key={f.title}>
-                    <Icon name={f.icon} size={16} />
-                    {f.title}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </section>
-
       <section className="section wrap grid-band" aria-labelledby="faq">
         <h2 id="faq" className="section-title">
           Frequently asked
@@ -772,19 +744,66 @@ function Features(c: SiteConfig) {
     <>
       <PageHero
         eyebrow="Features"
-        title="Everything an AV project needs, from the first walk-through to the approved BOM"
+        title="Everything an AV project needs, from the first site walk to the final invoice"
         intro="Rigg Survey on the phone and RiggStudio in the browser share one project, so every survey object becomes a device on the flowmap and a line on the BOM."
       />
-      <nav className="wrap jump" aria-label="Feature sections">
-        {FEATURE_GROUPS.map((g) => (
-          <a key={g.id} href={`#${g.id}`}>
-            {g.eyebrow}
-          </a>
-        ))}
-      </nav>
+      {/* Every feature at a glance, moved here from the homepage (Aditya, 2026-12-21); each group jumps to its section below. */}
+      <section className="section wrap grid-band" aria-labelledby="all">
+        <h2 id="all" className="section-title">
+          All the features, at a glance
+        </h2>
+        <div className="all-features">
+          {FEATURE_GROUPS.map((g) => (
+            <div key={g.id} className="all-group">
+              <h3>
+                <a href={`#${g.id}`}>{g.eyebrow}</a>
+              </h3>
+              <ul>
+                {g.features.map((f) => (
+                  <li key={f.title}>
+                    <Icon name={f.icon} size={16} />
+                    {f.title}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+      {/* Rigg next to XTEN-AV and D-Tools Cloud (Aditya, 2026-12-21): facts from their public pages, dated. */}
+      <section className="section wrap grid-band compare-band" aria-labelledby="compare">
+        <h2 id="compare" className="section-title">
+          How Rigg compares
+        </h2>
+        <div className="table-scroll">
+          <table className="compare">
+            <thead>
+              <tr>
+                <th scope="col"><span className="sr-only">Area</span></th>
+                <th scope="col">Rigg</th>
+                <th scope="col">XTEN-AV</th>
+                <th scope="col">D-Tools Cloud</th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARE.map((r) => (
+                <tr key={r.area}>
+                  <th scope="row">{r.area}</th>
+                  <td>{r.rigg}</td>
+                  <td>{r.xten}</td>
+                  <td>{r.dtools}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="compare-note">
+          From each company's public website and help pages, checked {COMPARE_CHECKED}. Prices in US dollars and subject to change. A dash means we found no
+          public mention. XTEN-AV and D-Tools are trademarks of their owners.
+        </p>
+      </section>
       {FEATURE_GROUPS.map((g) => (
         <section key={g.id} id={g.id} className="section wrap feature-section" aria-labelledby={`h-${g.id}`}>
-          <p className="eyebrow">{g.eyebrow}</p>
           <h2 id={`h-${g.id}`} className="section-title">
             {g.title}
           </h2>
@@ -1012,7 +1031,6 @@ function Download(c: SiteConfig) {
   return (
     <>
       <section className="page-hero wrap download-start">
-        <p className="eyebrow">Download</p>
         <h1>RiggStudio for Mac</h1>
         <p className="lede">
           All of RiggStudio in its own window, with a Dock icon, a proper menu bar and the shortcuts you expect. It runs the same RiggStudio as your
@@ -1030,7 +1048,6 @@ function Download(c: SiteConfig) {
       </section>
       {/* Shown by src/download-client.ts once the download starts. */}
       <section className="page-hero wrap download-next" id="next-steps" hidden>
-        <p className="eyebrow">Downloading</p>
         <h2 className="page-title">Almost there</h2>
         <p className="lede">RiggStudio is on its way to your Downloads. Three steps and you're in.</p>
         <ol className="steps install-steps">
@@ -1329,6 +1346,8 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
         <main id="main">{page.render(c)}</main>
         <Footer c={c} />
         {script && <script dangerouslySetInnerHTML={{ __html: script }} />}
+        {/* Every other page puts its text and buttons on the dot grid too (the homepage's script includes this). */}
+        {page.script !== "home" && scripts.grid && <script data-grid="" dangerouslySetInnerHTML={{ __html: scripts.grid }} />}
         {c.analytics && scripts.analytics && (
           <script dangerouslySetInnerHTML={{ __html: `window.__RIGG_ANALYTICS__=${JSON.stringify(c.analytics).replace(/</g, "\\u003c")};${scripts.analytics}` }} />
         )}

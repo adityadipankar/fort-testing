@@ -781,3 +781,70 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .grid-band .section-title { max-width: none; }
 /* "All the features" and the FAQ take the same section heads as the bands above (Aditya, 2026-12-21), with a step before their content. */
 .grid-band .section-title + .all-features, .grid-band .section-title + .faq { margin-top: var(--grid-1); }
+
+/*
+ * Every page's headings as on the homepage (Aditya, 2026-12-21): page titles
+ * like the hero headline (ExtraLight, display-xl on two-step lines, standing on
+ * rows of dots) and section heads like the homepage's (ExtraLight, one-step
+ * lines, centred between rows). grid-client.ts does the snapping.
+ */
+.page-hero h1, .page-hero .page-title, .product-hero h1 {
+  font-size: var(--text-display-xl-size); line-height: var(--grid-2); font-weight: var(--weight-extralight); letter-spacing: var(--tracking-tightest);
+}
+.section-title { font-weight: var(--weight-extralight); line-height: var(--grid-1); }
+
+/* The page you're on is marked in the header (Aditya, 2026-12-21): the pressed fill, held. */
+.site-nav a[aria-current="page"], .nav-products:has(> a[aria-current="page"]) > a { background: var(--bg-pressed); }
+.site-nav .nav-panel a[aria-current="page"] { background: none; box-shadow: inset 0 0 0 1px var(--border-selected); }
+@media (max-width: 720px) {
+  .page-hero h1, .page-hero .page-title, .product-hero h1 { font-size: var(--text-h1-size); line-height: var(--grid-1); }
+  .section-title { font-size: var(--text-h3-size); }
+}
+/* Features at a glance: four groups across on the card rule, one line per grid step. */
+@media not all and (max-width: 960px) {
+  .all-features {
+    --gap: calc(var(--grid-2) * (1 + sign(mod(var(--wrap-w) - var(--grid-6), var(--grid-4)))));
+    --card-w: calc((var(--wrap-w) - var(--gap) * 3) / 4);
+    grid-template-columns: repeat(4, var(--card-w)); gap: var(--grid-1) var(--gap);
+  }
+}
+.all-group h3 { line-height: var(--grid-1); margin-bottom: 0; }
+.all-group ul { gap: 0; }
+.all-group li { line-height: var(--grid-1); align-items: center; }
+.all-group li svg { margin-top: 0; }
+/*
+ * Products, two by two on desktop (Aditya, 2026-12-21), so each card's visual
+ * can be large: two columns of whole steps with a two-step gap, a step between
+ * the rows, and guide lines along every row's top and bottom.
+ */
+@media not all and (max-width: 960px) {
+  .products-band .products { --card-w: calc((var(--wrap-w) - var(--grid-2)) / 2); grid-template-columns: repeat(2, var(--card-w)); gap: var(--grid-1) var(--grid-2); }
+  .products-band .products::before, .products-band .products::after { content: none; }
+  .products-band .step { position: relative; height: calc(var(--grid-1) * 14); }
+  .products-band .product-shot { height: calc(var(--grid-1) * 10); }
+  .products-band .step:nth-child(2n + 1)::before, .products-band .step:nth-child(2n + 1)::after {
+    content: ""; position: absolute; left: calc(-1 * var(--bleed) - 1px); right: auto; width: 100vw; height: 0;
+    border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
+  }
+  .products-band .step:nth-child(2n + 1)::before { top: 0; }
+  .products-band .step:nth-child(2n + 1)::after { top: 100%; }
+}
+
+/* Square buttons on the site, so their corners sit on the dots (Aditya, 2026-12-21). The app keeps its own radii. */
+.btn, .btn-head, .site-head-ctas .btn-head, .store, .nav-login, .hero-nav .nav-login, .consent-btn { border-radius: var(--radius-none); }
+
+/*
+ * How Rigg compares (Features page): four columns on the card rule, rows in
+ * whole grid steps (one-step lines, half a step above and below), guide lines
+ * between rows across the page, Rigg's column in the primary text colour.
+ */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.compare-band .table-scroll { margin-top: var(--grid-1); }
+.compare { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--text-body-sm-size); line-height: var(--grid-1); }
+.compare th, .compare td { text-align: left; vertical-align: top; padding: var(--grid-half) var(--grid-1) var(--grid-half) 0; border-bottom: 1px solid var(--site-guide); }
+.compare thead th { font-size: var(--text-body-size); font-weight: var(--weight-semibold); color: var(--text-primary); }
+.compare tbody th { font-weight: var(--weight-medium); color: var(--text-primary); }
+.compare td { color: var(--text-secondary); }
+.compare td:nth-child(2) { color: var(--text-primary); }
+.compare-note { margin-top: var(--grid-1); max-width: var(--size-measure); font-size: var(--text-caption-size); line-height: var(--grid-1); color: var(--text-tertiary); }
+.compare thead th:first-child { width: calc(var(--grid-1) * 9); }
