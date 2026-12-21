@@ -6,6 +6,13 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 export const IMAGE_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
 export type ImageType = keyof typeof IMAGE_TYPES;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/** Profile pictures. */
+export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+/** Team fonts (Settings > Fonts). */
+export const FONT_FORMATS = ["woff2", "woff", "ttf", "otf"] as const;
+export type FontFormat = (typeof FONT_FORMATS)[number];
+export const FONT_TYPES: Record<FontFormat, string> = { woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", otf: "font/otf" };
+export const MAX_FONT_BYTES = 10 * 1024 * 1024;
 /** Floor plans under a sketch: a PDF page rendered large, or a big scan. */
 export const MAX_PLAN_BYTES = 15 * 1024 * 1024;
 /** Pictures dropped or pasted on a sketch or flowmap. */

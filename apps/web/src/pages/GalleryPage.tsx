@@ -1,4 +1,4 @@
-import { ApiError, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
+import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
 import { formatMoney } from "@signal/core";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { api, newId } from "../api";
@@ -13,6 +13,7 @@ import { toast } from "../ui/Toast";
 import { EditableName } from "../ui/EditableName";
 import { shareProject } from "../ui/ShareDialog";
 import { newProposal } from "../proposal/newProposal";
+import { newBomSheet } from "../bom/newBomSheet";
 import { PAPER_SIZES, type PaperSize } from "@signal/core";
 import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { HistoryArrows } from "../ui/HistoryArrows";
@@ -43,12 +44,20 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const [proposals, setProposals] = useState<ProposalSummary[]>([]);
   const [proposalMenu, setProposalMenu] = useState<{ at: { x: number; y: number }; p: ProposalSummary } | null>(null);
   const [selProposal, setSelProposal] = useState<string | null>(null);
+  const [sheets, setSheets] = useState<BomSheetSummary[]>([]);
+  const [sheetMenu, setSheetMenu] = useState<{ at: { x: number; y: number }; b: BomSheetSummary } | null>(null);
+  const [linkedMenu, setLinkedMenu] = useState<{ at: { x: number; y: number }; optionId: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [t, props] = await Promise.all([api.project(projectId), api.proposals(projectId).catch(() => [] as ProposalSummary[])]);
+      const [t, props, bs] = await Promise.all([
+        api.project(projectId),
+        api.proposals(projectId).catch(() => [] as ProposalSummary[]),
+        api.bomSheets(projectId).catch(() => [] as BomSheetSummary[]),
+      ]);
       setTree(t);
       setProposals(props);
+      setSheets(bs);
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError && e.status === 404 ? (e.message.includes("Recently Deleted") ? e.message : "This project doesn't exist.") : "Couldn't reach the server.");
@@ -325,6 +334,11 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             <Icon name="coins" size="sm" /> {tree.resolvedPricing ? pricingText(tree.resolvedPricing) : "Currency and tax"}
           </button>
           {canEdit && (
+            <button className="btn" onClick={() => void newBomSheet(tree.id)} title="A new bill of materials on its own, not linked to a flowmap: type, paste from Excel or look up products like a spreadsheet">
+              <Icon name="bom" size="sm" /> New BOM
+            </button>
+          )}
+          {canEdit && (
             <button className="btn" onClick={() => void newProposal(tree.id)} title="A new proposal: a PDF document of the project's sketches, flowmaps and bills of materials, with your own pages">
               <Icon name="proposal" size="sm" /> New Proposal
             </button>
@@ -356,6 +370,31 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                       <ProposalThumb name={p.name} project={tree.name} portrait={p.orientation === "portrait"} />
                     </div>
                     <CardFoot kind="proposal" name={p.name} sub={`${tree.name} · Edited ${ago(p.updatedAt)}`} />
+                  </SelectCard>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+        {!roomFilter && sheets.length > 0 && (
+          <section className="room" aria-label="Bills of materials">
+            <div className="room-head">
+              <strong className="room-name grow">Bills of materials</strong>
+            </div>
+            <div className="sheets">
+              {sheets.map((b) => (
+                <div key={b.id} className="project-card">
+                  <SelectCard
+                    selected={selProposal === b.id}
+                    onSelect={() => setSelProposal(b.id)}
+                    onOpen={() => navigate(`/boms/${b.id}`)}
+                    onMenu={(e) => setSheetMenu({ at: { x: e.clientX, y: e.clientY }, b })}
+                    title={`${plural(b.lineCount, "line")}${b.sourceOptionId ? " · Unlinked from a flowmap" : ""}${b.createdByName ? ` · by ${b.createdByName}` : ""}`}
+                  >
+                    <div className="sheet proposal-sheet">
+                      <BomThumb eyebrow={b.sourceOptionId ? "Unlinked" : "Independent"} lines={b.lineCount} />
+                    </div>
+                    <CardFoot kind="bom" name={b.name} sub={`${tree.name} · Edited ${ago(b.updatedAt)}`} />
                   </SelectCard>
                 </div>
               ))}
@@ -404,16 +443,69 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   project={tree.name}
                   edited={o.updatedAt}
                   detail={flowmapDetail(o)}
-                  bom={`/options/${o.id}/bom`}
                 >
                   <FlowThumb optionId={o.id} version={o.version} title={room.name} />
                 </SheetCard>
+              ))}
+              {/* Each flowmap's BOM, a file of its own beside it, linked to the map. */}
+              {room.options.map((o) => (
+                <div key={`bom:${o.id}`} className="project-card">
+                  <SelectCard
+                    selected={selProposal === `bom:${o.id}`}
+                    onSelect={() => setSelProposal(`bom:${o.id}`)}
+                    onOpen={() => navigate(`/options/${o.id}/bom`)}
+                    onMenu={(e) => setLinkedMenu({ at: { x: e.clientX, y: e.clientY }, optionId: o.id })}
+                    title={`Linked to ${o.name}: lines are counted from the flowmap\nBOM total ${o.grandTotal ? formatMoney(o.grandTotal) : "—"}`}
+                  >
+                    <div className="sheet proposal-sheet">
+                      <BomThumb eyebrow={`Linked · ${o.name}`} total={o.grandTotal ? formatMoney(o.grandTotal) : undefined} />
+                    </div>
+                    <CardFoot kind="bom" name={`${o.name} BOM`} sub={`${tree.name} · Edited ${ago(o.updatedAt)}`} />
+                  </SelectCard>
+                </div>
               ))}
             </div>
           </section>
         ))}
       </main>
 
+      {sheetMenu && (
+        <ContextMenu
+          at={sheetMenu.at}
+          label="BOM"
+          onClose={() => setSheetMenu(null)}
+          items={[
+            { label: "Open", onSelect: () => navigate(`/boms/${sheetMenu.b.id}`) },
+            {
+              label: "Duplicate",
+              disabled: !canEdit,
+              onSelect: () => void api.duplicateBomSheet(sheetMenu.b.id).then(() => load(), () => toast("Couldn't duplicate the BOM.")),
+            },
+            "separator",
+            {
+              label: "Delete BOM",
+              danger: true,
+              disabled: !canEdit,
+              onSelect: async () => {
+                const b = sheetMenu.b;
+                if (!(await confirmDialog({ title: `Delete ${b.name}?`, body: "Its rows are deleted. Flowmaps and their BOMs stay as they are.", action: "Delete BOM", danger: true }))) return;
+                await api.deleteBomSheet(b.id).then(() => load(), () => toast("Couldn't delete the BOM."));
+              },
+            },
+          ]}
+        />
+      )}
+      {linkedMenu && (
+        <ContextMenu
+          at={linkedMenu.at}
+          label="BOM"
+          onClose={() => setLinkedMenu(null)}
+          items={[
+            { label: "Open", onSelect: () => navigate(`/options/${linkedMenu.optionId}/bom`) },
+            { label: "Open flowmap", onSelect: () => navigate(`/options/${linkedMenu.optionId}`) },
+          ]}
+        />
+      )}
       {proposalMenu && (
         <ContextMenu
           at={proposalMenu.at}
@@ -571,6 +663,17 @@ function flowmapDetail(o: OptionSummary): string {
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** A BOM card's picture: a small sheet with ruled lines and its total. */
+function BomThumb({ eyebrow, total, lines }: { eyebrow: string; total?: string; lines?: number }) {
+  return (
+    <div className="proposal-thumb bom-thumb" aria-hidden="true">
+      <span className="proposal-thumb-eyebrow ellipsis">{eyebrow}</span>
+      <span className="bom-thumb-rules" />
+      <span className="proposal-thumb-title mono">{total ?? (lines !== undefined ? plural(lines, "line") : "")}</span>
+    </div>
+  );
+}
 
 /** A proposal card's picture: a small printed cover with its name. */
 function ProposalThumb({ name, project, portrait }: { name: string; project: string; portrait: boolean }) {

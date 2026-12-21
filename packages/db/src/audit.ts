@@ -40,6 +40,8 @@ export type AuditAction =
   | "flowmap.approval_link_revoked"
   | "flowmap.client_approved"
   | "flowmap.client_changes_requested"
+  | "flowmap.bom_unlinked"
+  | "flowmap.bom_relinked"
   | "team.renamed"
   | "team.invite_created"
   | "team.invite_revoked"
@@ -56,7 +58,9 @@ export type AuditAction =
   | "team.webhook_updated"
   | "team.webhook_deleted"
   | "team.template_saved"
-  | "team.template_deleted";
+  | "team.template_deleted"
+  | "team.font_added"
+  | "team.font_removed";
 
 export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exported" | "team" | "other";
 
@@ -78,14 +82,14 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "sketch.restored", "sketch.submitted", "sketch.version_created", "sketch.reopened", "sketch.moved", "sketch.exported", "flowmap.created", "flowmap.renamed",
       "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
-      "team.renamed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.seat_changed",
+      "flowmap.bom_unlinked", "flowmap.bom_relinked", "team.renamed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.seat_changed",
       "team.seat_requested", "team.seat_request_declined", "team.member_removed",
       "team.member_left", "team.api_key_created", "team.api_key_revoked", "team.webhook_created", "team.webhook_updated",
-      "team.webhook_deleted", "team.template_saved", "team.template_deleted",
+      "team.webhook_deleted", "team.template_saved", "team.template_deleted", "team.font_added", "team.font_removed",
     ] as AuditAction[]
   ).filter((a) => auditCategory(a) === c);
 
-export type AuditTargetKind = "project" | "sketch" | "flowmap" | "member" | "invite" | "team" | "api_key" | "webhook" | "template";
+export type AuditTargetKind = "project" | "sketch" | "flowmap" | "member" | "invite" | "team" | "api_key" | "webhook" | "template" | "font";
 
 export interface AuditActor {
   id: string;

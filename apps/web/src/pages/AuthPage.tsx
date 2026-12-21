@@ -105,7 +105,9 @@ export function AuthPage() {
         // Already have an account: join the team from the link.
         setSession(await api.acceptInvite(inviteCode).catch(() => out.session));
       } else setSession(out.session);
-      navigate(location.pathname === "/join" ? "/" : location.pathname + location.search.replace(/[?&]invite=[^&]*/, ""), { replace: true });
+      // Logging in lands on Recent (Aditya, 2026-12-21), unless a link brought them to one file.
+      const fileLink = /^\/(projects|options|rooms|proposals)\//.test(location.pathname);
+      navigate(fileLink ? location.pathname + location.search.replace(/[?&]invite=[^&]*/, "") : "/", { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't reach the server. Check your connection and try again.");
     } finally {

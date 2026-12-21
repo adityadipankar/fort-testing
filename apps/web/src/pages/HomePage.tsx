@@ -6,6 +6,7 @@ import { linkProps, navigate, useLocation } from "../router";
 import { useSession } from "../session";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { AccountMenu } from "../ui/AccountMenu";
+import { InboxButton } from "../ui/Inbox";
 import { BrandMark, OrgName } from "../ui/Brand";
 import { SelectCard, useCardSelection } from "../ui/SelectCard";
 import { useCardMenu, type CardTarget } from "../ui/CardMenu";
@@ -217,6 +218,7 @@ export function HomePage({ view }: { view: HomeView }) {
             <BrandMark size={28} />
           </span>
           <OrgName />
+          <InboxButton />
           <AccountMenu />
         </div>
         <DashboardSearch initial={q} />

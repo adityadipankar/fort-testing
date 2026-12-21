@@ -1,4 +1,4 @@
-import { bomTable, cableSchedule, cableScheduleTable, generateBom, productLookup, type Pricing, type ProductLookup, type RoomDesign } from "@signal/core";
+import { bomTable, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, productLookup, type Pricing, type ProductLookup, type RoomDesign } from "@signal/core";
 import type { ItemKind } from "@signal/client";
 import {
   designXml,
@@ -135,6 +135,15 @@ export function exportBom(format: "csv" | "xlsx", design: RoomDesign, lookup: Pr
       })),
     );
   logged("option", ctx.optionId, format, "bom");
+}
+
+/** An independent BOM sheet as CSV or Excel, by section (as it's laid out). */
+export function exportBomSheet(format: "csv" | "xlsx", doc: BomSheetDoc, ctx: { project?: string; name: string; pricing?: Pricing }) {
+  const table = bomTable(sheetBom(doc, ctx.pricing), "area");
+  table.header[3] = "Section";
+  const name = fileName([ctx.project, ctx.name].filter((x): x is string => !!x), format);
+  if (format === "csv") downloadCsv(name, { name: "BOM", ...table });
+  else downloadXlsx(name, [{ name: "BOM", ...table }]);
 }
 
 /** Tell the activity log (fails quietly: the file is already saved). */

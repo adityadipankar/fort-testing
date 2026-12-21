@@ -1,4 +1,4 @@
-import { ProductCategory, type Money, type PriceUnit, type Product, type RoomDesign } from "./model";
+import { ProductCategory, type BomItem, type Money, type PriceUnit, type Product, type RoomDesign } from "./model";
 import { designLookup, type ProductLookup } from "./ops";
 import { convertMoney, taxAmount, taxLabel, type Pricing } from "./pricing";
 
@@ -22,6 +22,10 @@ export interface BomLine {
   refs: string[];
   /** Ids of the objects, racks or connections behind this line. */
   sourceIds: string[];
+  /** A line typed in rather than counted from the map (a BomItem's id): editable in place. */
+  itemId?: string;
+  /** Free text typed on an item line. */
+  notes?: string;
 }
 
 export interface BomGap {
@@ -53,6 +57,8 @@ export interface BomTax {
 }
 
 export const CABLING_LOCATION = "Cabling";
+/** Where a flowmap BOM's extra lines (shipping, labour, services) are listed. */
+export const EXTRAS_LOCATION = "Other items";
 
 /** Cable length rounded up to the next 0.5 m, the usual cut length. */
 export function billableLength(lengthM: number): number {
@@ -85,7 +91,7 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup, pricing
   for (const a of design.areas) locationOrder.push(a.name);
   locationOrder.push(ROOM_LOCATION);
   for (const r of design.racks) locationOrder.push(`${r.ref} ${r.name}`);
-  locationOrder.push(CABLING_LOCATION);
+  locationOrder.push(CABLING_LOCATION, EXTRAS_LOCATION);
 
   const addTo = (product: Product, location: string, qty: number, ref: string | undefined, sourceId: string) => {
     const key = `${product.id}@${location}`;
@@ -165,6 +171,45 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup, pricing
     }
   }
 
+  const extras = (design.bomExtras ?? []).filter(itemHasContent).map((it) => itemLine(it, EXTRAS_LOCATION));
+  return finishBom([...lines.values(), ...extras], gaps, locationOrder, pricing);
+}
+
+/** Whether a typed line says anything (empty rows left in a sheet aren't BOM lines). */
+export function itemHasContent(it: BomItem): boolean {
+  return !!(it.name.trim() || it.brand.trim() || it.model.trim() || it.unitPrice.amount);
+}
+
+/** A typed line (BomItem) as a BOM line under `location`. */
+export function itemLine(it: BomItem, location: string): BomLine {
+  return {
+    key: it.id,
+    productId: it.id,
+    itemId: it.id,
+    brand: it.brand,
+    model: it.model,
+    name: it.name || [it.brand, it.model].filter(Boolean).join(" ") || "Untitled item",
+    category: it.category,
+    location,
+    quantity: it.quantity,
+    priceUnit: it.priceUnit,
+    unitPrice: it.unitPrice,
+    total: { amount: 0, currency: it.unitPrice.currency },
+    refs: [],
+    sourceIds: [it.id],
+    notes: it.notes || undefined,
+  };
+}
+
+/**
+ * Shared end of every BOM: unpriced products listed as gaps, prices
+ * converted into the project's currency, lines ordered by location (in
+ * `locationOrder`, unknown locations after, in first-seen order), totals and taxes.
+ */
+export function finishBom(raw: BomLine[], gaps: BomGap[], locationOrder: string[], pricing?: Pricing): Bom {
+  const lines = new Map(raw.map((l) => [l.key, l]));
+  const order = [...locationOrder];
+  for (const l of raw) if (!order.includes(l.location)) order.push(l.location);
   // A product nobody has priced yet: listed once, so the total isn't read as complete.
   const unpriced = new Set<string>();
   for (const l of lines.values())
@@ -182,12 +227,15 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup, pricing
     return { ...l, unitPrice: unit, sourceUnitPrice: l.unitPrice };
   };
 
+  // Typed lines keep the order they were typed in; counted ones sort by brand and model.
+  const typed = new Map(raw.map((l, i) => [l.key, i]));
   const ordered = [...lines.values()]
     .map(convert)
     .map((l) => ({ ...l, total: lineTotal(l.unitPrice, l.quantity) }))
     .sort((a, b) => {
-      const byLoc = locationOrder.indexOf(a.location) - locationOrder.indexOf(b.location);
+      const byLoc = order.indexOf(a.location) - order.indexOf(b.location);
       if (byLoc !== 0) return byLoc;
+      if (a.itemId || b.itemId) return a.itemId && b.itemId ? typed.get(a.key)! - typed.get(b.key)! : a.itemId ? 1 : -1;
       return `${a.brand} ${a.model}`.localeCompare(`${b.brand} ${b.model}`);
     });
 
@@ -294,7 +342,10 @@ export const CATEGORY_LABEL: Record<ProductCategory, string> = {
  */
 export function bomByProduct(lines: BomLine[]): { category: ProductCategory; label: string; lines: BomLine[] }[] {
   const merged = new Map<string, BomLine>();
+  // Lines typed in (shipping, labour…) keep their own group at the end, as typed.
+  const typed = lines.filter((l) => l.itemId);
   for (const l of lines) {
+    if (l.itemId) continue;
     const m = merged.get(l.productId);
     if (!m) merged.set(l.productId, { ...l, key: l.productId, location: "", refs: [...l.refs], sourceIds: [...l.sourceIds] });
     else {
@@ -309,5 +360,6 @@ export function bomByProduct(lines: BomLine[]): { category: ProductCategory; lab
   for (const l of merged.values()) groups.set(l.category, [...(groups.get(l.category) ?? []), l]);
   return [...groups.entries()]
     .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
-    .map(([category, ls]) => ({ category, label: CATEGORY_LABEL[category], lines: ls.sort((a, b) => a.name.localeCompare(b.name)) }));
+    .map(([category, ls]) => ({ category, label: CATEGORY_LABEL[category], lines: ls.sort((a, b) => a.name.localeCompare(b.name)) }))
+    .concat(typed.length ? [{ category: "accessory" as ProductCategory, label: EXTRAS_LOCATION, lines: typed }] : []);
 }

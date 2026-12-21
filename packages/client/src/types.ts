@@ -1,3 +1,4 @@
+import type { NotificationPrefs, NotificationReason } from "@signal/core";
 import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
 /** Shapes of the API's JSON responses (dates arrive as ISO strings). */
@@ -306,6 +307,26 @@ export interface Proposal extends ProposalSummary {
   access?: { role: ProjectRole; canShare: boolean };
 }
 
+/** An independent BOM (a project-level sheet) as the gallery lists it. */
+export interface BomSheetSummary {
+  id: string;
+  projectId: string;
+  name: string;
+  /** The flowmap it was unlinked from, so it can be linked back; null when made from scratch. */
+  sourceOptionId: string | null;
+  lineCount: number;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** An independent BOM to edit, with the project's currency and taxes and the viewer's access. */
+export interface BomSheet extends BomSheetSummary {
+  doc: import("@signal/core").BomSheetDoc;
+  pricing?: import("@signal/core").Pricing;
+  access?: { role: ProjectRole; canShare: boolean };
+}
+
 export type TeamRole = "owner" | "admin" | "member";
 /** Editor seats (paid) change designs; viewer seats (free) open and comment. Owners and admins always have an editor seat. */
 export type TeamSeat = "editor" | "viewer";
@@ -313,7 +334,11 @@ export type TeamSeat = "editor" | "viewer";
 export interface Session {
   user: { id: string; email: string; name: string; /** False until they open the link in the sign-up email (or sign in with Google). */ emailVerified?: boolean;
     /** False until they answer (or skip) the questions shown after sign-up. Older servers leave it out. */
-    onboarded?: boolean };
+    onboarded?: boolean;
+    /** Changes with the profile picture; null or absent = initials. Shown from /users/:id/avatar. */
+    avatar?: string | null;
+    /** False for accounts that sign in with Google or Apple only. */
+    hasPassword?: boolean };
   team: { id: string; name: string };
   role: TeamRole;
   /** This person's seat in the current team. Older servers leave it out (= editor). */
@@ -342,6 +367,7 @@ export interface TeamInfo {
     id: string;
     email: string;
     name: string;
+    avatar?: string | null;
     role: TeamRole;
     seat?: TeamSeat;
     /** When a viewer asked for an editor seat (null = no open request). */
@@ -560,4 +586,53 @@ export interface Insights {
   onboarding: { organization: InsightCount[]; teamSize: InsightCount[]; explore: InsightCount[] };
   signups: InsightUser[];
   subscriptions: InsightSubscription[];
+}
+
+/** A font the team uploaded (Settings > Account > Team fonts). */
+export interface TeamFont {
+  id: string;
+  family: string;
+  weight: number;
+  style: "normal" | "italic";
+  format: "woff2" | "woff" | "ttf" | "otf";
+  fileName: string;
+  licenceNote: string;
+  licenceConfirmedAt: string;
+  licenceConfirmedBy: { id: string; name: string; email: string } | null;
+}
+
+/** One signed-in browser or app (Settings > Security). */
+export interface SessionSummary {
+  id: string;
+  userAgent: string;
+  ip: string;
+  location: string;
+  lastSeenAt: string;
+  createdAt: string;
+  current: boolean;
+}
+
+/** One inbox entry. */
+export interface InboxItem {
+  id: string;
+  reason: NotificationReason;
+  actorId: string | null;
+  actorName: string;
+  actorEmail: string;
+  actorAvatar: string | null;
+  projectId: string | null;
+  optionId: string | null;
+  commentId: string | null;
+  title: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+/** Someone who can open a project (to @mention). */
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string | null;
 }

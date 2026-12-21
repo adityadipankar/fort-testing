@@ -1,3 +1,4 @@
+import type { NotificationPrefs, NotificationReason } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
   boolean,
@@ -21,6 +22,7 @@ import type {
   TeamPricing,
   RoomTemplateContent,
   ProposalDoc,
+  BomSheetDoc,
   SurveyStatus,
 } from "@signal/core";
 
@@ -73,6 +75,10 @@ export const users = pgTable(
     onboarding: jsonb("onboarding").$type<OnboardingAnswers>(),
     /** When they finished or skipped those questions. Null = ask on next visit to RiggStudio. */
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+    /** Profile picture in the media store (avatars/<userId>/…). Null = initials. */
+    avatarKey: text("avatar_key"),
+    /** Settings > Notifications. Missing keys take the defaults in @signal/core (notifications.ts). */
+    notificationPrefs: jsonb("notification_prefs").$type<Partial<NotificationPrefs>>().notNull().default({}),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_idx").on(t.email), uniqueIndex("users_google_id_idx").on(t.googleId), uniqueIndex("users_apple_id_idx").on(t.appleId)],
@@ -197,6 +203,11 @@ export const sessions = pgTable(
       .references(() => teams.id, { onDelete: "cascade" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     userAgent: text("user_agent").notNull().default(""),
+    /** Where it was last used from (Settings > Security). */
+    ip: text("ip").notNull().default(""),
+    /** "City, Country" from the edge's geo headers, when it sends them. */
+    location: text("location").notNull().default(""),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
     ...timestamps,
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
@@ -545,6 +556,31 @@ export const proposals = pgTable(
   (t) => [index("proposals_project_idx").on(t.projectId)],
 );
 
+// ------------------------------------------------------------- BOM sheets
+
+/**
+ * Independent bills of materials: project-level sheets typed, pasted or
+ * looked up like a spreadsheet (core BomSheetDoc). A flowmap's own BOM is
+ * not stored here: it's counted from the map. `sourceOptionId` is the
+ * flowmap a sheet was unlinked from, so it can be linked back; null for one
+ * made from scratch (or when that flowmap is gone).
+ */
+export const bomSheets = pgTable(
+  "bom_sheets",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    doc: jsonb("doc").$type<BomSheetDoc>().notNull(),
+    sourceOptionId: text("source_option_id").references(() => roomOptions.id, { onDelete: "set null" }),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("bom_sheets_project_idx").on(t.projectId)],
+);
+
 // ------------------------------------------------------------- audit log
 
 /**
@@ -658,4 +694,63 @@ export const webhookDeliveries = pgTable(
     index("webhook_deliveries_due_idx").on(t.state, t.nextAttemptAt),
     index("webhook_deliveries_hook_idx").on(t.webhookId, t.createdAt),
   ],
+);
+
+/**
+ * Fonts a team uploaded (Settings > Fonts), e.g. their brand typeface for
+ * proposals. Someone must confirm the team holds a licence for each one; who
+ * and when is kept with the file.
+ */
+export const teamFonts = pgTable(
+  "team_fonts",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** The family name people pick it by, e.g. "Söhne". */
+    family: text("family").notNull(),
+    /** 100–900. */
+    weight: integer("weight").notNull().default(400),
+    style: text("style").$type<"normal" | "italic">().notNull().default("normal"),
+    /** In the media store: fonts/<teamId>/<id>.<ext>. */
+    fileKey: text("file_key").notNull(),
+    format: text("format").$type<"woff2" | "woff" | "ttf" | "otf">().notNull(),
+    fileName: text("file_name").notNull().default(""),
+    /** Free text: where the licence came from (foundry, order number). */
+    licenceNote: text("licence_note").notNull().default(""),
+    licenceConfirmedBy: text("licence_confirmed_by").references(() => users.id, { onDelete: "set null" }),
+    licenceConfirmedAt: timestamp("licence_confirmed_at", { withTimezone: true }).notNull().defaultNow(),
+    ...timestamps,
+  },
+  (t) => [index("team_fonts_team_idx").on(t.teamId)],
+);
+
+/**
+ * Things that happened for one person: comments on files they can open,
+ * @mentions and replies. The web app polls these to show desktop
+ * notifications; emails go out when they are made. Prefs decide which exist.
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Why they got it: a @mention, a reply in their thread, or any comment on a file they can open. */
+    reason: text("reason").$type<NotificationReason>().notNull(),
+    actorId: text("actor_id"),
+    actorName: text("actor_name").notNull().default(""),
+    projectId: text("project_id"),
+    /** The flowmap commented on. */
+    optionId: text("option_id"),
+    commentId: text("comment_id"),
+    /** What to show: e.g. "Lobby flowmap", and the comment's first words. */
+    title: text("title").notNull().default(""),
+    body: text("body").notNull().default(""),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
 );
