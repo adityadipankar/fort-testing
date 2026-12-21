@@ -2,6 +2,9 @@ import {
   AreaKind,
   latestRevision,
   lockIds,
+  isMapLocked,
+  mapLockOf,
+  setMapLocked,
   OBJECT_TYPES,
   SignalType,
   addAreaObject,
@@ -430,8 +433,12 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const removeSelected = useCallback(() => {
     if (design && liveMulti.length > 1 && !readOnly) {
       let next = design;
+      // Locked things (and what's in a locked area or rack) stay.
+      const free = liveMulti.filter((i) => !isMapLocked(design, i.id));
+      if (!free.length) return flash(`Locked. Unlock to delete ${hint("Mod", "Shift", "L")}`);
+      if (free.length < liveMulti.length) flash(`Kept ${liveMulti.length - free.length} locked`);
       // Objects first, then the areas and racks (which take their own contents along).
-      for (const i of [...liveMulti].sort((a, b) => (a.kind === "object" ? 0 : 1) - (b.kind === "object" ? 0 : 1))) {
+      for (const i of [...free].sort((a, b) => (a.kind === "object" ? 0 : 1) - (b.kind === "object" ? 0 : 1))) {
         if (i.kind === "object" && next.objects.some((o) => o.id === i.id)) next = removeObject(next, i.id);
         if (i.kind === "area" && next.areas.some((a) => a.id === i.id)) next = removeArea(next, i.id);
         if (i.kind === "rack" && next.racks.some((r) => r.id === i.id)) next = removeRack(next, i.id);
@@ -441,6 +448,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       return;
     }
     if (!design || !liveSelection || readOnly) return;
+    if (liveSelection.kind !== "connection" && isMapLocked(design, liveSelection.id)) return flash(`Locked. Unlock to delete ${hint("Mod", "Shift", "L")}`);
     if (liveSelection.kind === "object") apply(removeObject(design, liveSelection.id));
     if (liveSelection.kind === "connection") apply(disconnect(design, liveSelection.id));
     if (liveSelection.kind === "rack") apply(removeRack(design, liveSelection.id));
@@ -618,6 +626,43 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     apply({ ...design, groups: (design.groups ?? []).filter((g) => !hit.includes(g.id)) });
     flash("Ungrouped");
   }
+  /**
+   * Lock or unlock (⇧⌘L, the menus, the layers panel). Locked things don't move, resize or get
+   * deleted on the map; what's in a locked area or rack is held with it.
+   */
+  function lockNow(ids: string[], locked: boolean) {
+    if (!design || !canEditNow() || !ids.length) return;
+    const next = setMapLocked(design, ids, locked);
+    if (next === design) return;
+    apply(next);
+    const one = ids.length === 1 ? (design.areas.find((a) => a.id === ids[0])?.name ?? design.racks.find((r) => r.id === ids[0])?.name ?? design.objects.find((o) => o.id === ids[0])?.name) : undefined;
+    flash(`${locked ? "Locked" : "Unlocked"} ${one ?? `${ids.length} items`}`);
+  }
+  /** ⇧⌘L on the selection: lock it, or unlock it when it's all locked already. */
+  function toggleLockSelected() {
+    if (!design) return;
+    const ids = liveMulti.length > 1 ? liveMulti.map((i) => i.id) : liveSelection && liveSelection.kind !== "connection" ? [liveSelection.id] : [];
+    if (!ids.length) return flash("Select something to lock it");
+    // Something held only by its area or rack: unlock that instead.
+    if (ids.length === 1 && mapLockOf(design, ids[0]!) === "parent") return lockNow([parentOf(ids[0]!)!], false);
+    lockNow(ids, !ids.every((id) => mapLockOf(design, id) === "self"));
+  }
+  /** The area or rack an object sits in. */
+  const parentOf = (id: string) => {
+    const p = design?.objects.find((o) => o.id === id)?.placement;
+    return p?.kind === "area" ? p.areaId : p?.kind === "rack" ? p.rackId : undefined;
+  };
+  /** The Lock / Unlock menu item for one or more things. */
+  function lockItem(ids: string[], edit: boolean): MenuItem {
+    const k = hint("Mod", "Shift", "L").slice(1, -1);
+    if (ids.length === 1 && mapLockOf(design!, ids[0]!) === "parent") {
+      const pid = parentOf(ids[0]!)!;
+      const pname = design!.areas.find((a) => a.id === pid)?.name ?? design!.racks.find((r) => r.id === pid)?.name ?? "";
+      return { label: `Unlock ${pname}`, hint: k, disabled: !edit, onSelect: () => lockNow([pid], false) };
+    }
+    const all = ids.every((id) => mapLockOf(design!, id) === "self");
+    return { label: all ? "Unlock" : "Lock", hint: k, disabled: !edit, onSelect: () => lockNow(ids, !all) };
+  }
   const arrangeSelected = (op: ArrangeOp) => !readOnly && liveMulti.length > 1 && controls.current?.arrange(liveMulti, op);
 
   const canEditNow = () => {
@@ -709,8 +754,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         group && (!inMulti || selectedGroup)
           ? { label: "Ungroup", hint: k("Mod", "Shift", "G"), disabled: !edit, onSelect: ungroupSelected }
           : { label: "Group selection", hint: k("Mod", "G"), disabled: !edit, onSelect: groupSelected },
+        lockItem(many.map((i) => i.id), edit),
         "separator",
-        { label: `Delete ${many.length} items`, hint: k("Delete"), danger: true, disabled: !edit, onSelect: removeSelected },
+        { label: `Delete ${many.length} items`, hint: k("Delete"), danger: true, disabled: !edit || many.every((i) => isMapLocked(design, i.id)), onSelect: removeSelected },
       );
       return setMapMenu({ at, items, label: "Selection" });
     }
@@ -727,7 +773,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       { label: "Comment", hint: "C", onSelect: () => (setSelection(target), setTool("comment")) },
       { label: "Zoom to", hint: k("Shift", "2"), onSelect: () => controls.current?.zoomToItem(target.id) },
       "separator",
-      { label: "Delete", hint: k("Delete"), danger: true, disabled: !edit, onSelect: () => {
+      lockItem([target.id], edit),
+      { label: "Delete", hint: k("Delete"), danger: true, disabled: !edit || isMapLocked(design, target.id), onSelect: () => {
         if (target.kind === "object") apply(removeObject(design, target.id));
         if (target.kind === "rack") apply(removeRack(design, target.id));
         if (target.kind === "area") apply(removeArea(design, target.id));
@@ -784,6 +831,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
           ...design.racks.map((r): MapItem => ({ kind: "rack", id: r.id })),
           ...design.objects.filter((o) => o.placement.kind === "room").map((o): MapItem => ({ kind: "object", id: o.id })),
         ]);
+      } else if (key === "l" && e.shiftKey) {
+        stop();
+        toggleLockSelected();
       } else if (key === "g") {
         stop();
         if (!canEdit()) return;
@@ -946,6 +996,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               onFreeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
               onHover={setHoverId}
               onRename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : kind === "rack" ? updateRack(design, id, { name }) : updateObject(design, id, { name }))}
+              onMenu={openMapMenu}
+              onLock={(id, locked) => lockNow([id], locked)}
             />
           )}
           <div className="stage" onMouseDownCapture={followed ? stopFollowing : undefined} onWheelCapture={followed ? stopFollowing : undefined}>

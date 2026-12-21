@@ -64,6 +64,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { label: "Select several: drag a box on empty map (Shift inside an area)", keys: [["Drag"]] },
       { label: "Group", keys: [["Mod", "G"]] },
       { label: "Ungroup", keys: [["Mod", "Shift", "G"]] },
+      { label: "Lock / unlock (can't be moved or deleted)", keys: [["Mod", "Shift", "L"]] },
       { label: "Align left / right", keys: [["Alt", "A"], ["Alt", "D"]] },
       { label: "Align top / bottom", keys: [["Alt", "W"], ["Alt", "S"]] },
       { label: "Align horizontal / vertical centres", keys: [["Alt", "H"], ["Alt", "V"]] },

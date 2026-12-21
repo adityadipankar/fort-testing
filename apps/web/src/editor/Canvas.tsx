@@ -1,5 +1,6 @@
 import {
   areaKindLabel,
+  isMapLocked,
   cableLabel,
   candidatePorts,
   connectionsAt,
@@ -521,7 +522,9 @@ export function Canvas(p: Props) {
   const onDown = (e: RMouseEvent) => {
     if (e.button !== 0 && e.button !== 1) return;
     const t = e.target as HTMLElement;
-    const handle = p.tool === "select" && !readOnly && e.button === 0 ? t.closest<HTMLElement>("[data-drag]") : null;
+    const grabbed = p.tool === "select" && !readOnly && e.button === 0 ? t.closest<HTMLElement>("[data-drag]") : null;
+    // A locked thing doesn't move: a drag on it pans the map instead (a click still selects it).
+    const handle = grabbed && !isMapLocked(design, grabbed.dataset.drag!.split("|")[1]!) ? grabbed : null;
     // A drag box: from empty map, or with shift from inside an area (to pick cards in it).
     const onAreaBody = !!t.closest('[data-drag^="area|"]') && !t.closest("[data-card], .area-label, .resize-handle");
     if (p.tool === "select" && e.button === 0 && p.selectMany && !t.closest("button, input, select, textarea") && (!t.closest("[data-hit]") || (e.shiftKey && onAreaBody))) {
@@ -600,7 +603,8 @@ export function Canvas(p: Props) {
   /** What moves when `id` is dragged: the whole selection if it's in it, else its group, else just it. Only things placed on the map (not rack devices), and not cards riding along with a moving area. */
   function movable(ids: string[]): string[] {
     const boxes = mapBoxes();
-    const set = new Set(ids.filter((i) => boxes.has(i)));
+    // Locked things (or things in a locked area or rack) stay put.
+    const set = new Set(ids.filter((i) => boxes.has(i) && !isMapLocked(design, i)));
     return [...set].filter((i) => {
       const a = areaOfCard(i);
       return !(a && set.has(a));
@@ -651,10 +655,11 @@ export function Canvas(p: Props) {
     const boxes = mapBoxes();
     const out: MapItem[] = [];
     const picked = new Set<string>();
-    for (const f of layout.frames) if (boxInside(boxes.get(f.id)!, r)) (out.push({ kind: "area", id: f.id }), picked.add(f.id));
-    for (const f of layout.racks) if (boxesTouch(boxes.get(f.id)!, r)) out.push({ kind: "rack", id: f.id });
+    // As in Figma, a drag box passes over locked things.
+    for (const f of layout.frames) if (boxInside(boxes.get(f.id)!, r)) (picked.add(f.id), isMapLocked(design, f.id) || out.push({ kind: "area", id: f.id }));
+    for (const f of layout.racks) if (!isMapLocked(design, f.id) && boxesTouch(boxes.get(f.id)!, r)) out.push({ kind: "rack", id: f.id });
     for (const [id, b] of boxes) {
-      if (!design.objects.some((o) => o.id === id)) continue;
+      if (!design.objects.some((o) => o.id === id) || isMapLocked(design, id)) continue;
       const a = areaOfCard(id);
       if ((!a || !picked.has(a)) && boxesTouch(b, r)) out.push({ kind: "object", id });
     }
@@ -1015,7 +1020,7 @@ export function Canvas(p: Props) {
   }
 
   function nudge(sel: NonNullable<Selection>, dx: number, dy: number) {
-    if (readOnly || sel.kind === "connection") return;
+    if (readOnly || sel.kind === "connection" || isMapLocked(design, sel.id)) return;
     const L = design.layout ?? {};
     if (sel.kind === "area" || sel.kind === "rack") {
       const f = [...layout.frames, ...layout.racks].find((x) => x.id === sel.id);
@@ -1325,10 +1330,11 @@ export function Canvas(p: Props) {
           const { w, h } = sizeOf(f);
           const sel = (selection?.kind === "area" && selection.id === a.id) || multiIds.has(a.id);
           const drop = dropArea?.target?.id === a.id && dropArea.homeId !== a.id;
+          const locked = isMapLocked(design, a.id);
           return (
             <div
               key={a.id}
-              className={`area ${sel ? "sel" : ""} ${p.hoverId === a.id && !sel ? "hover" : ""} ${drop ? "drop" : ""}`}
+              className={`area ${sel ? "sel" : ""} ${p.hoverId === a.id && !sel ? "hover" : ""} ${drop ? "drop" : ""} ${locked ? "locked" : ""}`}
               data-id={a.id}
               data-hit
               data-drag={`area|${a.id}`}
@@ -1336,12 +1342,13 @@ export function Canvas(p: Props) {
               onClick={(e) => (e.stopPropagation(), pick({ kind: "area", id: a.id }))}
             >
               <AreaOutline w={w} h={h} zoom={view.z} />
-              <span className="area-label" onMouseEnter={(e) => peekArea(a.id, a.label, e.currentTarget)} onMouseLeave={() => peekArea(null)} onMouseDown={() => peekArea(null)} data-route-box={`label:${a.id}`} data-route-fixed="1" style={labelStyle(w)} title={readOnly || p.areaSketch?.(a.id) ? undefined : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
+              <span className="area-label" onMouseEnter={(e) => peekArea(a.id, a.label, e.currentTarget)} onMouseLeave={() => peekArea(null)} onMouseDown={() => peekArea(null)} data-route-box={`label:${a.id}`} data-route-fixed="1" style={labelStyle(w)} title={readOnly || p.areaSketch?.(a.id) ? undefined : locked ? "Locked · unlock it to move or resize · double-click to rename" : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
                 <Icon name="area" size="sm" />
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
+                {locked && <span className="lock-mark"><Icon name="lock" size="xs" /></span>}
               </span>
               {a.objects.length === 0 && <div className="area-empty" style={{ left: PAD_X, top: HEAD }}>No objects here yet.</div>}
-              {!readOnly && (
+              {!readOnly && !locked && (
                 <span
                   className="resize-handle"
                   data-drag={`resize|${a.id}`}
@@ -1690,6 +1697,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
             <Icon name="comment" size="xs" /> {comments}
           </span>
         )}
+        {object.mapLocked && <span className="lock-mark" title="Locked"><Icon name="lock" size="xs" /></span>}
         <span className="ref">{object.ref}</span>
       </div>
       <ProductBlock object={object} c={c} />
@@ -2037,12 +2045,13 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
       data-hit
       onClick={(e) => (e.stopPropagation(), c.actions.select({ kind: "rack", id: rack.id }))}
     >
-      <div className="rack-head" data-drag={`rack|${rack.id}`} title="Drag to move this rack">
+      <div className="rack-head" data-drag={`rack|${rack.id}`} title={rack.mapLocked ? "Locked · unlock it to move" : "Drag to move this rack"}>
         <div className="rack-title">
           <Icon name="rack" size="sm" />
           <span className="ellipsis">
             {rack.ref} - {rack.name}
           </span>
+          {rack.mapLocked && <span className="lock-mark" title="Locked"><Icon name="lock" size="xs" /></span>}
           <span className="size">{rack.sizeU}U</span>
         </div>
         <div className="rack-meta ellipsis">{product ? [product.brand, product.model].filter(Boolean).join(" ") || product.name : "Rack type not set"}</div>
@@ -2076,7 +2085,7 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
           {drop && <div className={`rack-drop ${drop.bay ?? ""} ${drop.valid ? "" : "bad"}`} style={{ top: drop.top, height: drop.height }} />}
         </div>
       </div>
-      {!c.readOnly && <span className="rack-wgrip" data-drag={`rackw|${rack.id}`} aria-label="Drag to change the rack's width" />}
+      {!c.readOnly && !rack.mapLocked && <span className="rack-wgrip" data-drag={`rackw|${rack.id}`} aria-label="Drag to change the rack's width" />}
     </div>
   );
 }
