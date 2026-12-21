@@ -1,6 +1,6 @@
 {
-  "id": "302e6d41-f195-4f72-9d76-6ccc7707bbd7",
-  "prevId": "9b8f1090-5bd4-4643-ae2d-15d871315331",
+  "id": "a462beb5-bc7d-4052-83b9-c3fb1880088a",
+  "prevId": "a1e509a1-2c25-4a28-983b-eb61519e95b5",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -818,6 +818,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'editor'"
+        },
+        "rights": {
+          "name": "rights",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "email": {
           "name": "email",
@@ -3269,6 +3275,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'editor'"
+        },
+        "rights": {
+          "name": "rights",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "seat_requested_at": {
           "name": "seat_requested_at",

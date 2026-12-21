@@ -238,7 +238,9 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
                   >
                     <option value="invited">Only people invited</option>
                     <option value="team">Anyone in {sharing.teamName}</option>
-                    <option value="link">Anyone with the link</option>
+                    <option value="link" disabled={sharing.linkSharing === false && sharing.generalAccess !== "link"}>
+                      Anyone with the link{sharing.linkSharing === false ? " (turned off by your team)" : ""}
+                    </option>
                   </Select>
                 ) : (
                   <strong>{sharing.generalAccess === "invited" ? "Only people invited" : sharing.generalAccess === "team" ? `Anyone in ${sharing.teamName}` : "Anyone with the link"}</strong>

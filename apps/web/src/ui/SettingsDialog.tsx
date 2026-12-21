@@ -840,7 +840,7 @@ function SecurityTab({ onClose }: { onClose: () => void }) {
         <p className="muted settings-note">
           Rigg's API uses team API keys rather than personal tokens, so a key keeps working when someone leaves the team.{" "}
           {session.role !== "member" ? (
-            <a className="link-btn" {...linkProps("/team?tab=integrations")} onClick={(e) => (onClose(), linkProps("/team?tab=integrations").onClick(e))}>
+            <a className="link-btn" {...linkProps("/team/integrations")} onClick={(e) => (onClose(), linkProps("/team/integrations").onClick(e))}>
               Manage API keys
             </a>
           ) : (

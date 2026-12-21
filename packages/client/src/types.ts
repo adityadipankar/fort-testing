@@ -1,6 +1,6 @@
 import type { NotificationPrefs, NotificationReason, PaidFeature } from "@signal/core";
 import type { BillTo, BillingSchedule, CompanyDetails, InvoiceKindId, InvoiceLine, InvoiceSettings, InvoiceState, InvoiceStatus, PaymentTermsId, StageSplit } from "@signal/core";
-import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, RoomType, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
+import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, ProjectStage, RoomType, SeatKind, TrackStep, SeatRights, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
 /** Shapes of the API's JSON responses (dates arrive as ISO strings). */
 
@@ -30,6 +30,8 @@ export interface Access {
   role: ProjectRole;
   /** May change who has access (anyone who can edit). */
   canShare: boolean;
+  /** A team member's seat type rights, which `role` is already capped by for this file. Absent for owners, admins and people outside the team. */
+  rights?: SeatRights;
 }
 
 /** One person in a project's Share dialog. */
@@ -47,6 +49,8 @@ export interface ProjectSharing {
   projectId: string;
   projectName: string;
   teamName: string;
+  /** False when the team's admins turned off "Anyone with the link" (Team > Security). Older servers leave it out. */
+  linkSharing?: boolean;
   /** invited: only invited people; team: anyone in the team; link: also anyone signed in with the link. */
   generalAccess: GeneralAccess;
   generalRole: ProjectRole;
@@ -352,6 +356,8 @@ export interface Session {
   role: TeamRole;
   /** This person's seat in the current team. Older servers leave it out (= editor). */
   seat?: TeamSeat;
+  /** What they may do with each kind of file in this team (seat type). Older servers leave it out (= follow the seat). */
+  rights?: SeatRights;
   teams: { id: string; name: string; role: TeamRole }[];
   expiresAt: string;
   /** RiggStudio staff (the server's ADMIN_EMAILS): may open the admin dashboard. */
@@ -382,6 +388,11 @@ export interface TeamInfo {
     /** When a viewer asked for an editor seat (null = no open request). */
     seatRequestedAt?: string | null;
     joinedAt: string;
+    /** Last time they used RiggStudio (owners and admins only; null = not since signing out everywhere). */
+    lastActiveAt?: string | null;
+    /** Their seat type's rights per kind of file (owners and admins: all edit). Older servers leave it out. */
+    rights?: SeatRights;
+    seatType?: SeatKind;
   }[];
   invites: Invite[];
   settings: TeamSettings;
@@ -398,6 +409,67 @@ export interface TeamSettings extends TeamPricing {
   invoicing?: InvoiceSettings;
   /** Family of an uploaded team font used on proposals and invoices; unset = Merriweather Sans. */
   documentFont?: string;
+  /** Only people with an email at one of these domains can join the team. Missing = anyone with an invite. */
+  allowedDomains?: string[];
+  /** false: "Anyone with the link" is turned off for the team's projects. Missing = allowed. */
+  linkSharing?: boolean;
+}
+
+/** A project on the team admin's Overview: where it is and what it's worth. */
+export interface OverviewProject {
+  id: string;
+  name: string;
+  client: string;
+  ownerName: string;
+  /** The furthest step it has reached. */
+  stage: ProjectStage;
+  /** When each step was first reached (ISO); missing = not yet. */
+  track: Partial<Record<TrackStep, string>>;
+  /** Invoices sent, and whether they're all paid in full. */
+  invoices: number;
+  paid: boolean;
+  /** A flowmap approval link is waiting on the client. */
+  awaitingApproval: boolean;
+  rooms: number;
+  flowmaps: number;
+  /** BOM grand total in the team's currency, minor units (furthest-along flowmap per room); null with no priced BOM. */
+  value: number | null;
+  /** Some flowmaps' totals couldn't be converted to the team's currency (no exchange rate). */
+  valuePartial: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A client approval link, for the Overview and reports. */
+export interface OverviewApproval {
+  id: string;
+  projectId: string;
+  projectName: string;
+  flowmapName: string;
+  version: number;
+  clientName: string;
+  sentBy: string;
+  sentAt: string;
+  decision: ApprovalDecision | null;
+  decidedName: string;
+  decidedAt: string | null;
+  revoked: boolean;
+  /** Undecided, but the flowmap changed since the link was made. */
+  superseded: boolean;
+}
+
+/** Everything a team owner or admin sees on the Overview (GET /team/overview). */
+export interface TeamOverview {
+  generatedAt: string;
+  currency: string;
+  projects: OverviewProject[];
+  /** Projects in the Trash (left out of `projects`). */
+  trashed: number;
+  approvals: OverviewApproval[];
+  /** Projects with no owner (their owner's account was deleted). */
+  unowned: { id: string; name: string }[];
+  /** Link-shared projects: how many, so Security can say what turning links off changes. */
+  linkShared: number;
 }
 
 /** The team's typeface on proposals and invoices: its files, by id (read from /team/fonts/:id/file) or inlined. */

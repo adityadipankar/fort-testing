@@ -1,6 +1,6 @@
 import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
 import { ProjectInvoices } from "../invoice/ProjectInvoices";
-import { ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type RoomType } from "@signal/core";
+import { ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type FileKind as SeatFileKind, type RoomType } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, isPlanLimit, newId } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
@@ -47,6 +47,10 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const [tree, setTree] = useState<ProjectTree | null>(null);
   /** Viewers read the project; only editors add, rename, copy or trash things. */
   const canEdit = tree?.access?.role !== "view";
+  /** A member's seat type (Finance, Survey…) decides which kinds of file they see and edit here. */
+  const rights = tree?.access?.rights;
+  const sees = (k: SeatFileKind) => !rights || rights[k] !== "none";
+  const edits = (k: SeatFileKind) => canEdit && (!rights || rights[k] === "edit");
   const [error, setError] = useState<string | null>(null);
   const [roomFilter, setRoomFilter] = useState<string | null>(null);
   // Rooms (sketches, flowmaps, BOMs) · Proposals · Invoices, in the address so a link or Back keeps the tab.
@@ -288,7 +292,10 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       : tab === "invoices" ? ["invoice", "proposal", "room", "sketch", "flowmap", "bom"]
       : roomFilter ? ["flowmap", "bom", "sketch", "room", "proposal", "invoice"]
       : ["room", "sketch", "flowmap", "bom", "proposal", "invoice"];
-    const list = order.map((k) => all[k]!);
+    // A seat type that can't edit a kind of file doesn't get to add one (rooms and sketches go together).
+    const kindOf: Record<string, SeatFileKind | null> = { room: "sketch", sketch: "sketch", flowmap: "flowmap", bom: "bom", proposal: "proposal", invoice: null };
+    const allowed = order.filter((k) => { const kind = kindOf[k]; return !kind || edits(kind); });
+    const list = (allowed.length ? allowed : order).map((k) => all[k]!);
     // The room's own files, then the project's: a line between the two groups.
     const roomish = new Set(["sketch", "flowmap", "bom"]);
     const menu: MenuItem[] = [];
@@ -296,7 +303,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       if (i > 0 && roomFilter && tab === "rooms" && roomish.has(list[i - 1]!.id) !== roomish.has(it.id)) menu.push("separator");
       menu.push({ label: it.label, icon: it.icon, disabled: it.disabled, onSelect: () => it.run(newMenu ?? { x: 0, y: 0 }) });
     });
-    menu.push("separator", { label: "From Template…", icon: "template", onSelect: () => setRoomTemplates(true) });
+    if (edits("sketch")) menu.push("separator", { label: "From Template…", icon: "template", onSelect: () => setRoomTemplates(true) });
     return { main: list[0]!, menu };
   })();
 
@@ -464,7 +471,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           </button>
         </div>
         <div className="seg project-tabs" role="tablist" aria-label="Show">
-          {PROJECT_TABS.map((t) => (
+          {PROJECT_TABS.filter((t) => t.id !== "proposals" || sees("proposal")).map((t) => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
               <Icon name={t.icon} size="sm" /> {t.label}
               {t.id === "proposals" && proposals.length > 0 && <span className="faint">{proposals.length}</span>}
@@ -476,9 +483,9 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           <div className="empty">No proposals yet.{canEdit ? " Make one with Proposal above: the project's sketches, flowmaps and BOMs in a document your client can accept." : ""}</div>
         )}
         {/* Starter templates live inside a project (Aditya): picking one adds a room with its sketch and flowmap. */}
-        {tab === "rooms" && canEdit && !roomFilter && <TemplateStrip busy={busy} onPick={(t) => void fromTemplate({ kind: "starter", id: t.id, name: t.name })} onSeeAll={() => setRoomTemplates(true)} />}
+        {tab === "rooms" && edits("sketch") && !roomFilter && <TemplateStrip busy={busy} onPick={(t) => void fromTemplate({ kind: "starter", id: t.id, name: t.name })} onSeeAll={() => setRoomTemplates(true)} />}
         {tab === "rooms" && rooms.length === 0 && <div className="empty">No rooms yet. Add one with New above, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
-        {tab === "proposals" && proposals.length > 0 && (
+        {tab === "proposals" && sees("proposal") && proposals.length > 0 && (
           <section className="room" aria-label="Proposals">
             <div className="sheets">
               {proposals.map((p) => (
@@ -500,7 +507,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             </div>
           </section>
         )}
-        {tab === "rooms" && !roomFilter && sheets.length > 0 && (
+        {tab === "rooms" && !roomFilter && sees("bom") && sheets.length > 0 && (
           <section className="room" aria-label="Bills of materials">
             <div className="room-head">
               <strong className="room-name grow">Bills of materials</strong>
@@ -525,11 +532,11 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             </div>
           </section>
         )}
-        {tab === "rooms" && rooms.map((room) => (
+        {tab === "rooms" && rooms.filter((room) => sees("sketch") || (sees("flowmap") && room.options.length) || (sees("bom") && room.options.some((o) => o.bomName))).map((room) => (
           <section key={room.id} id={`room-${room.id}`} className="room">
-            <div className="room-head" onContextMenu={(e) => (e.preventDefault(), canEdit && setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
+            <div className="room-head" onContextMenu={(e) => (e.preventDefault(), edits("sketch") && setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
               <strong className="room-name">
-                <EditableName value={room.name} readOnly={!canEdit} onRename={(name) => void renameRoom(room, name)} editKey={editKey(`room:${room.id}`)} />
+                <EditableName value={room.name} readOnly={!edits("sketch")} onRename={(name) => void renameRoom(room, name)} editKey={editKey(`room:${room.id}`)} />
                 {room.code && <span className="faint mono w-regular">{room.code}</span>}
               </strong>
               <span className="room-type-tag" title="Room type">{roomTypeLabel(room.type)}</span>
@@ -553,13 +560,14 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               )}
             </div>
             <div className="sheets">
+              {sees("sketch") && (
               <SheetCard
                 selected={sel?.kind === "survey" && sel.roomId === room.id}
                 onSelect={() => setSel({ kind: "survey", roomId: room.id })}
                 onOpen={() => navigate(`/rooms/${room.id}/survey`)}
                 kind="survey"
                 name={room.sketchName || "Sketch"}
-                onRename={canEdit ? (n) => void renameSketch(room, n) : undefined}
+                onRename={edits("sketch") ? (n) => void renameSketch(room, n) : undefined}
                 editKey={editKey(`survey:${room.id}`)}
                 onMenu={(e) =>
                   menu.open(e, target("survey", room.id, room.sketchName || "Sketch", `/rooms/${room.id}/survey`))
@@ -571,7 +579,8 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               >
                 <SurveyThumb roomId={room.id} stamp={room.updatedAt} title={room.name} />
               </SheetCard>
-              {room.options.map((o, i) => (
+              )}
+              {room.options.filter(() => sees("flowmap")).map((o, i) => (
                 <SheetCard
                   key={o.id}
                   selected={sel?.kind === "option" && sel.optionId === o.id}
@@ -579,7 +588,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   onOpen={() => navigate(`/options/${o.id}`)}
                   kind="flowmap"
                   name={o.name}
-                  onRename={canEdit ? (n) => void renameOption(o, n) : undefined}
+                  onRename={edits("flowmap") ? (n) => void renameOption(o, n) : undefined}
                   editKey={editKey(`option:${o.id}`)}
                   onMenu={(e) => menu.open(e, target("option", o.id, o.name, `/options/${o.id}`))}
                   star={star("option", o.id)}
@@ -591,7 +600,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 </SheetCard>
               ))}
               {/* A flowmap's linked BOM, once someone has made one: a file of its own beside it. */}
-              {room.options.filter((o) => o.bomName).map((o) => (
+              {room.options.filter((o) => o.bomName && sees("bom")).map((o) => (
                 <div key={`bom:${o.id}`} className="project-card">
                   <SelectCard
                     selected={selProposal === `bom:${o.id}`}
@@ -645,7 +654,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           onClose={() => setLinkedMenu(null)}
           items={[
             { label: "Open", onSelect: () => navigate(`/options/${linkedMenu.optionId}/bom`) },
-            { label: "Open flowmap", onSelect: () => navigate(`/options/${linkedMenu.optionId}`) },
+            ...(sees("flowmap") ? [{ label: "Open flowmap", onSelect: () => navigate(`/options/${linkedMenu.optionId}`) }] : []),
           ]}
         />
       )}

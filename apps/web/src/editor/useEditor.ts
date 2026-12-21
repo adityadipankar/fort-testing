@@ -51,7 +51,8 @@ function replay(from: RoomDesign, to: RoomDesign, present: RoomDesign): RoomDesi
  * when someone else saved in between. With a live room, teammates' saves
  * arrive as they happen and merge into what's on screen, item by item.
  */
-export function useEditor(optionId: string) {
+/** `kind`: which file the page shows. A flowmap's BOM page saves the same document, but a seat type may edit one and not the other. */
+export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap") {
   const [option, setOption] = useState<Option | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const [tree, setTree] = useState<ProjectTree | null>(null);
@@ -231,7 +232,8 @@ export function useEditor(optionId: string) {
   }, [save]);
 
   /** Shared with this person to view: they may look and comment, not edit. */
-  const viewOnly = option?.access?.role === "view";
+  const rights = option?.access?.rights;
+  const viewOnly = option?.access?.role === "view" || (!!rights && rights[kind] !== "edit");
   const readOnly = option?.status === "approved" || viewOnly;
 
   const apply = useCallback(
