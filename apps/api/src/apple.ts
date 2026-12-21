@@ -9,6 +9,11 @@ import { createHash, createPublicKey, verify, type JsonWebKey } from "node:crypt
  * APPLE_BUNDLE_IDS (comma-separated) lists the accepted audiences; it
  * defaults to the store app and the development build. APPLE_SIGN_IN=off
  * hides the button.
+ *
+ * RiggStudio on the web signs in with Apple's JS popup under a Services ID:
+ * APPLE_WEB_CLIENT_ID (the Services ID, also accepted as an audience) and
+ * APPLE_WEB_REDIRECT_URI (a return URL registered for it; the popup flow
+ * never visits it). Without the Services ID the web shows no Apple button.
  */
 
 export const APPLE_ISSUER = "https://appleid.apple.com";
@@ -17,6 +22,8 @@ const DEFAULT_BUNDLE_IDS = ["com.signalmapping.sitesurvey", "com.signalmapping.s
 
 export interface AppleConfig {
   audiences: string[];
+  /** Sign in with Apple on the web, when a Services ID is set up. */
+  web?: { clientId: string; redirectUri: string };
   /** Apple's signing keys (tests replace this). */
   keys?: () => Promise<AppleKey[]>;
   now?: () => number;
@@ -42,7 +49,11 @@ export interface AppleClaims {
 export function appleFromEnv(): AppleConfig | false {
   if (process.env.APPLE_SIGN_IN === "off") return false;
   const ids = process.env.APPLE_BUNDLE_IDS?.split(",").map((s) => s.trim()).filter(Boolean);
-  return { audiences: ids?.length ? ids : DEFAULT_BUNDLE_IDS };
+  const audiences = ids?.length ? ids : DEFAULT_BUNDLE_IDS;
+  const clientId = process.env.APPLE_WEB_CLIENT_ID?.trim();
+  const redirectUri = process.env.APPLE_WEB_REDIRECT_URI?.trim();
+  if (!clientId || !redirectUri) return { audiences };
+  return { audiences: [...audiences, clientId], web: { clientId, redirectUri } };
 }
 
 let cache: { keys: AppleKey[]; at: number } | null = null;

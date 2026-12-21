@@ -82,7 +82,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveOnboarding: (answers: OnboardingAnswers & { skipped?: boolean }) =>
       call<{ session: Session; next: string }>("POST", "/me/onboarding", answers),
     providers: () =>
-      call<{ google: boolean; apple?: boolean; passwordReset?: boolean; uploads?: boolean }>("GET", "/auth/providers").catch(() => ({ google: false, apple: false, passwordReset: false, uploads: false })),
+      call<{ google: boolean; apple?: boolean; appleWeb?: { clientId: string; redirectUri: string }; passwordReset?: boolean; uploads?: boolean }>("GET", "/auth/providers").catch(() => ({ google: false, apple: false, appleWeb: undefined, passwordReset: false, uploads: false })),
     /** Email a password reset link (answers the same whether or not the account exists). */
     forgotPassword: (email: string) => call<{ ok: true }>("POST", "/auth/password/forgot", { email }),
     /** Who a reset link is for; 404 when it has expired. */

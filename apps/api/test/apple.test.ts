@@ -97,3 +97,21 @@ describe("Sign in with Apple", () => {
     for (const identityToken of tries) expect((await post("/auth/apple", { identityToken, nonce })).status).toBe(401);
   });
 });
+
+describe("Sign in with Apple on the web", () => {
+  it("offers the popup only with a Services ID, and accepts tokens issued to it", async () => {
+    const web = createApp(h.db, {
+      sampleProject: false,
+      apple: { ...apple, audiences: [...apple.audiences, "design.rigg.web"], web: { clientId: "design.rigg.web", redirectUri: "https://app.rigg.design/login" } },
+    });
+    expect(await (await web.request("/auth/providers")).json()).toMatchObject({ appleWeb: { clientId: "design.rigg.web", redirectUri: "https://app.rigg.design/login" } });
+    expect(await (await app.request("/auth/providers")).json()).not.toHaveProperty("appleWeb");
+    const nonce = randomBytes(16).toString("hex");
+    const res = await web.request("https://rigg.test/auth/apple", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identityToken: token({ aud: "design.rigg.web", sub: "web-user-1", email: "web1@privaterelay.appleid.com", nonce: hashNonce(nonce) }), nonce }),
+    });
+    expect(res.status).toBe(200);
+  });
+});

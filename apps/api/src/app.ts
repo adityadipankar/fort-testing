@@ -978,7 +978,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!demoLogin) throw new NotFoundError("Not found");
     return signedIn(c, await demoSignIn(db, c.req.header("User-Agent")), false);
   });
-  app.get("/auth/providers", (c) => c.json({ google: !!google, apple: !!apple, passwordReset: !!mailer, uploads: !!media, demo: demoLogin }));
+  app.get("/auth/providers", (c) => c.json({ google: !!google, apple: !!apple, ...(apple && apple.web ? { appleWeb: apple.web } : {}), passwordReset: !!mailer, uploads: !!media, demo: demoLogin }));
 
   // Password reset by email. The answer is the same whether or not the email
   // has an account, so this can't be used to find out who has one.
