@@ -22,6 +22,7 @@ import { DialogHost } from "./ui/Dialog";
 import { ExportHost } from "./ui/ExportDialog";
 import { ReviewPage } from "./pages/ReviewPage";
 import { ProposalPage } from "./proposal/ProposalPage";
+import { BomSheetPage } from "./bom/BomSheetPage";
 import { ApprovalHost } from "./ui/ApprovalDialog";
 
 /** Pages anyone can open, signed in or not. */
@@ -101,6 +102,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/projects/:id", path))) return <GalleryPage projectId={m.id!} />;
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
   if ((m = match("/proposals/:id", path))) return <ProposalPage key={m.id} proposalId={m.id!} />;
+  if ((m = match("/boms/:id", path))) return <BomSheetPage key={m.id} sheetId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
   if ((m = match("/options/:id/cables", path))) return <OptionPage optionId={m.id!} view="cables" />;

@@ -249,6 +249,10 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "asked for changes to", target: t, rest: `${typeof d.version === "number" ? ` v${d.version}` : ""} by client link${d.ip ? ` from ${str(d.ip)}` : ""}${d.comment ? `: "${str(d.comment)}"` : ""}` };
     case "flowmap.status_changed":
       return { verb: "moved", target: t, rest: ` to ${STATUS_WORD[str(d.to)] ?? str(d.to)}` };
+    case "flowmap.bom_unlinked":
+      return { verb: "unlinked the BOM of", target: t, rest: d.name ? ` into "${str(d.name)}"` : "" };
+    case "flowmap.bom_relinked":
+      return { verb: "linked a BOM back to", target: t, rest: `${d.name ? ` ("${str(d.name)}")` : ""}${typeof d.differences === "number" ? `, ${d.differences} difference${d.differences === 1 ? "" : "s"}` : ""}` };
     case "team.renamed":
       return { verb: "renamed the team to", target: t, rest: d.from ? ` (was ${str(d.from)})` : "" };
     case "team.invite_created":

@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, Proposal, ProposalSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -217,6 +217,17 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveProposal: (id: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc }) => call<Proposal>("PATCH", `/proposals/${encodeURIComponent(id)}`, input),
     duplicateProposal: (id: string) => call<Proposal>("POST", `/proposals/${encodeURIComponent(id)}/duplicate`),
     deleteProposal: (id: string) => call<{ ok: true }>("DELETE", `/proposals/${encodeURIComponent(id)}`),
+    /** A project's independent BOMs (a flowmap's own BOM is its BOM tab). */
+    bomSheets: (projectId: string) => call<BomSheetSummary[]>("GET", `/projects/${encodeURIComponent(projectId)}/bom-sheets`),
+    createBomSheet: (projectId: string, input: { name?: string; doc?: import("@signal/core").BomSheetDoc; sourceOptionId?: string } = {}) =>
+      call<BomSheet>("POST", `/projects/${encodeURIComponent(projectId)}/bom-sheets`, input),
+    bomSheet: (id: string) => call<BomSheet>("GET", `/bom-sheets/${encodeURIComponent(id)}`),
+    saveBomSheet: (id: string, input: { name?: string; doc?: import("@signal/core").BomSheetDoc }) => call<BomSheet>("PATCH", `/bom-sheets/${encodeURIComponent(id)}`, input),
+    duplicateBomSheet: (id: string) => call<BomSheet>("POST", `/bom-sheets/${encodeURIComponent(id)}/duplicate`),
+    deleteBomSheet: (id: string) => call<{ ok: true }>("DELETE", `/bom-sheets/${encodeURIComponent(id)}`),
+    /** Link a sheet back to the flowmap it came from; `choices` by RelinkRow id (core relinkDiff). */
+    relinkBomSheet: (id: string, choices: Record<string, import("@signal/core").RelinkChoice>) =>
+      call<{ optionId: string; option: Option; differences: number }>("POST", `/bom-sheets/${encodeURIComponent(id)}/relink`, { choices }),
     proposalImageUpload: (id: string, contentType: string) =>
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/proposals/${encodeURIComponent(id)}/images/upload`, { contentType }),
     proposalImage: (id: string, key: string) => call<{ url: string }>("GET", `/proposals/${encodeURIComponent(id)}/image?key=${encodeURIComponent(key)}`),

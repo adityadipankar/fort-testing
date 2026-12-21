@@ -306,6 +306,26 @@ export interface Proposal extends ProposalSummary {
   access?: { role: ProjectRole; canShare: boolean };
 }
 
+/** An independent BOM (a project-level sheet) as the gallery lists it. */
+export interface BomSheetSummary {
+  id: string;
+  projectId: string;
+  name: string;
+  /** The flowmap it was unlinked from, so it can be linked back; null when made from scratch. */
+  sourceOptionId: string | null;
+  lineCount: number;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** An independent BOM to edit, with the project's currency and taxes and the viewer's access. */
+export interface BomSheet extends BomSheetSummary {
+  doc: import("@signal/core").BomSheetDoc;
+  pricing?: import("@signal/core").Pricing;
+  access?: { role: ProjectRole; canShare: boolean };
+}
+
 export type TeamRole = "owner" | "admin" | "member";
 /** Editor seats (paid) change designs; viewer seats (free) open and comment. Owners and admins always have an editor seat. */
 export type TeamSeat = "editor" | "viewer";
