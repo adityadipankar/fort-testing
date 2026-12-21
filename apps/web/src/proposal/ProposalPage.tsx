@@ -1018,6 +1018,34 @@ function BlockSettings({
         </div>
       )}
       {(block.kind === "sketch" || block.kind === "flowmap") && (
+        <div className="section pp-stack">
+          <h3>Show on page</h3>
+          {(
+            [
+              ["kind", block.kind === "sketch" ? "Sketch line under the room's name" : "Flowmap line under the room's name"],
+              [block.kind === "sketch" ? "legend" : "details", block.kind === "sketch" ? "Legend" : "Racks and counts"],
+              ["note", "Page note"],
+            ] as const
+          ).map(([item, label]) => {
+            const shown = !block.hide?.includes(item);
+            return (
+              <label key={item} className="check-label">
+                <input
+                  type="checkbox"
+                  checked={shown}
+                  disabled={!canEdit}
+                  onChange={(e) => {
+                    const rest = (block.hide ?? []).filter((h) => h !== item);
+                    patch({ hide: e.target.checked ? rest : [...rest, item] });
+                  }}
+                />
+                {label}
+              </label>
+            );
+          })}
+        </div>
+      )}
+      {(block.kind === "sketch" || block.kind === "flowmap") && !block.hide?.includes("note") && (
         <div className="section">
           <div className="field stacked">
             <label htmlFor="pp-page-note">Page note</label>

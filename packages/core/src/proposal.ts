@@ -51,6 +51,13 @@ const RichNodeSchema: z.ZodType<RichNode> = z.lazy(() =>
 const id = z.string().min(1).max(100);
 
 /** One part of a proposal, in reading order. */
+/**
+ * Text items on a drawing page that can be left off: the page note, the legend
+ * (sketch) or racks and counts (flowmap), and the drawing's kind line under the room's name.
+ */
+export const ProposalPageText = z.enum(["note", "legend", "details", "kind"]);
+export type ProposalPageText = z.infer<typeof ProposalPageText>;
+
 export const ProposalBlock = z.discriminatedUnion("kind", [
   /** The contents list, with page numbers. */
   z.object({ id, kind: z.literal("contents") }),
@@ -65,6 +72,8 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
     roomId: id,
     /** The paragraph beside the drawing; unset, the room's description or the "not to scale" line. */
     note: z.string().max(2000).optional(),
+    /** Text items left off the page; everything shows unless named here. */
+    hide: z.array(ProposalPageText).max(8).optional(),
   }),
   /** A flowmap's signal flow drawing. */
   z.object({
@@ -73,6 +82,8 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
     optionId: id,
     /** The paragraph beside the drawing; unset, how to read the drawing. */
     note: z.string().max(2000).optional(),
+    /** Text items left off the page; everything shows unless named here. */
+    hide: z.array(ProposalPageText).max(8).optional(),
   }),
   /** A flowmap's bill of materials. */
   z.object({ id, kind: z.literal("bom"), optionId: id }),

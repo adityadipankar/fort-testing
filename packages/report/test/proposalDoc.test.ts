@@ -116,6 +116,17 @@ describe("renderProposal", () => {
     expect(plain).toContain("<p class=\"dnote\" data-note>Each area is a column of devices");
   });
 
+  it("leaves hidden text off a drawing page and gives the drawing the room", () => {
+    const blocks = base.blocks.map((b) => (b.kind === "sketch" || b.kind === "flowmap" ? { ...b, note: "Secret note", hide: ["note" as const] } : b));
+    const r = renderProposal(input({ blocks }));
+    for (const kind of ["sketch", "flowmap"] as const) expect(r.pages.find((p) => p.kind === kind)!.html).not.toContain("Secret note");
+    const bare = base.blocks.map((b) => (b.kind === "sketch" ? { ...b, hide: ["note" as const, "legend" as const, "kind" as const] } : b));
+    const sketch = renderProposal(input({ blocks: bare })).pages.find((p) => p.kind === "sketch")!.html;
+    expect(sketch).not.toContain("dcol");
+    expect(sketch).not.toContain('class="dkind"');
+    expect(sketch).toContain('class="fig" style="left:7mm;');
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));

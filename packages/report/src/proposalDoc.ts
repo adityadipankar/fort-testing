@@ -187,6 +187,7 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .dcol p.ink { color: ${palette.print.ink}; }
 .dcol p + p { margin-top: ${print.space[2]}mm; }
 .dcol .dnote { margin-top: ${print.space[8]}mm; white-space: pre-line; }
+.dcol > :first-child { margin-top: 0; }
 .dcol .legend { grid-template-columns: ${print.space[11]}mm 1fr; }
 .dcol .legend.two { grid-template-columns: ${print.space[11]}mm 1fr ${print.space[11]}mm 1fr; }
 .legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: ${print.space[3]}mm; }
@@ -385,7 +386,6 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   // column on the left with the legend and a short note, and the drawing across the rest.
   const DRAW_TOP = 32;
   const LINE = (print.type.caption * print.line.loose * 25.4) / 72; // one caption line in mm
-  const DRAW_H = H - DRAW_TOP - 10;
   const NOTE_RESERVE = 24; // room kept under the legend for the short note
   const COL_W = Math.min(50, Math.max(36, W * 0.2)); // one legend column
   // The app's sketch and flowmap glyphs (Phosphor Scribble and TreeStructure, regular), without their tile.
@@ -394,17 +394,22 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     flowmap: "M160,112h48a16,16,0,0,0,16-16V48a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16V64H128a24,24,0,0,0-24,24v32H72v-8A16,16,0,0,0,56,96H24A16,16,0,0,0,8,112v32a16,16,0,0,0,16,16H56a16,16,0,0,0,16-16v-8h32v32a24,24,0,0,0,24,24h16v16a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V160a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16v16H128a8,8,0,0,1-8-8V88a8,8,0,0,1,8-8h16V96A16,16,0,0,0,160,112ZM56,144H24V112H56v32Zm104,16h48v48H160Zm0-112h48V96H160Z",
   };
   // The room's name on one line, and under it, smaller, the drawing's kind with its glyph.
-  const drawingTitle = (name: string, kind: keyof typeof GLYPH, label: string) =>
-    `<div class="abs dtitle" style="left:7mm;right:7mm;top:12mm"><h2 class="mid-title">${esc(name)}</h2>
-       <div class="dkind"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="${GLYPH[kind]}"/></svg><span>${esc(label)}</span></div></div>`;
+  // Leaving the kind line off moves everything under the title up by its height.
+  const KIND_LINE = 7;
+  const drawingTitle = (name: string, kind: keyof typeof GLYPH, label: string | null) =>
+    `<div class="abs dtitle" style="left:7mm;right:7mm;top:12mm"><h2 class="mid-title">${esc(name)}</h2>${
+      label === null ? "" : `<div class="dkind"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="${GLYPH[kind]}"/></svg><span>${esc(label)}</span></div>`
+    }</div>`;
   // A column down the left, under the title, its top level with the drawing's; the drawing fills the rest.
-  const drawingColumn = (body: string, cols: number) => {
-    const w = COL_W * cols;
-    const drawLeft = 7 + w + print.space[10];
+  // With nothing in the column, the drawing takes the full width.
+  const drawingColumn = (body: string, cols: number, top: number) => {
+    const w = body ? COL_W * cols : 0;
+    const drawLeft = body ? 7 + w + print.space[10] : 7;
     return {
       drawLeft,
       drawW: W - drawLeft - 7,
-      html: `<div class="abs side dcol" style="left:7mm;width:${mm(w)};top:${DRAW_TOP}mm;bottom:10mm">${body}</div>`,
+      drawH: H - top - 10,
+      html: body ? `<div class="abs side dcol" style="left:7mm;width:${mm(w)};top:${top}mm;bottom:10mm">${body}</div>` : "",
     };
   };
   const statsHtml = (cls = "stats") => {
@@ -492,19 +497,23 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const legend =
           shown.map((o) => `<span class="ref">${esc(o.ref)}</span><span>${esc(clip(o.name, 24))}</span>`).join("") +
           (objs.length > shown.length ? `<span></span><span>+${objs.length - shown.length} more</span>` : "");
+        const hide = new Set(b.hide ?? []);
+        const top = hide.has("kind") ? DRAW_TOP - KIND_LINE : DRAW_TOP;
         const col = drawingColumn(
-          `<h3>Legend</h3><div class="legend${cols === 2 ? " two" : ""}">${legend || `<span></span><span>No objects</span>`}</div><p class="dnote" data-note>${esc(note)}</p>`,
-          cols,
+          (hide.has("legend") ? "" : `<h3>Legend</h3><div class="legend${cols === 2 ? " two" : ""}">${legend || `<span></span><span>No objects</span>`}</div>`) +
+            (hide.has("note") ? "" : `<p class="dnote" data-note>${esc(note)}</p>`),
+          hide.has("legend") ? 1 : cols,
+          top,
         );
-        const plan = isBlankSketch(s) ? `<p>No sketch drawn for this room yet.</p>` : sketchSvg(s, { width: Math.round(col.drawW * 5), height: Math.round(DRAW_H * 5), tone: "print" });
+        const plan = isBlankSketch(s) ? `<p>No sketch drawn for this room yet.</p>` : sketchSvg(s, { width: Math.round(col.drawW * 5), height: Math.round(col.drawH * 5), tone: "print" });
         drafts.push({
           blockId: b.id,
           kind: "sketch",
           label: `Sketch · ${room.name}`,
           section: `${room.name} · Sketch`,
           toc: { title: `${room.name} · Sketch` },
-          html: `${drawingTitle(room.name, "sketch", room.code ? `Sketch · ${room.code}` : "Sketch")}${col.html}
-               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${DRAW_TOP}mm;height:${mm(DRAW_H)}">${plan}</div>`,
+          html: `${drawingTitle(room.name, "sketch", hide.has("kind") ? null : room.code ? `Sketch · ${room.code}` : "Sketch")}${col.html}
+               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${top}mm;height:${mm(col.drawH)}">${plan}</div>`,
         });
         break;
       }
@@ -519,10 +528,15 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           `${d.connections.length} ${d.connections.length === 1 ? "cable run" : "cable runs"}`,
           [f.status, f.version ? `v${f.version}` : ""].filter(Boolean).join(" "),
         ].filter(Boolean);
+        const hide = new Set(b.hide ?? []);
+        const top = hide.has("kind") ? DRAW_TOP - KIND_LINE : DRAW_TOP;
         const col = drawingColumn(
-          `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(facts.join(" · "))}</p>
-           <p class="dnote" data-note>${esc(b.note?.trim() ? b.note : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.")}</p>`,
+          (hide.has("details") ? "" : `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(facts.join(" · "))}</p>`) +
+            (hide.has("note")
+              ? ""
+              : `<p class="dnote" data-note>${esc(b.note?.trim() ? b.note : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.")}</p>`),
           1,
+          top,
         );
         drafts.push({
           blockId: b.id,
@@ -530,8 +544,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           label: `Flowmap · ${room} · ${f.name}`,
           section: `${room} · Flowmap`,
           toc: { title: `${room} · ${f.name}` },
-          html: `${drawingTitle(room, "flowmap", `Flowmap · ${f.name}`)}${col.html}
-               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${DRAW_TOP}mm;height:${mm(DRAW_H)}">${flowSvg(d, lookup, { aspect: col.drawW / DRAW_H })}</div>`,
+          html: `${drawingTitle(room, "flowmap", hide.has("kind") ? null : `Flowmap · ${f.name}`)}${col.html}
+               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${top}mm;height:${mm(col.drawH)}">${flowSvg(d, lookup, { aspect: col.drawW / col.drawH })}</div>`,
         });
         break;
       }
