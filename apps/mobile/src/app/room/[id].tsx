@@ -14,9 +14,10 @@ import {
   type Viewport,
   scaleBar,
 } from "@signal/core";
+import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Alert, Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { canScanRoom, scanRoom } from "../../../modules/rigg-room-scan";
 import { Icon, type IconName } from "../../components/Icon";
@@ -219,6 +220,9 @@ export default function RoomScreen() {
     return w ? toScreen(w, viewport) : null;
   }, [design, viewport, selection, selectedShape]);
 
+  // Shakes the "Tap to place" pill each time an object is picked.
+  const nudge = useHintNudge(tool === "place" && placing ? placing.label : null);
+
   if (!local || !design || !viewport) {
     return (
       <View style={[st.root, { alignItems: "center", justifyContent: "center" }]}>
@@ -409,14 +413,17 @@ export default function RoomScreen() {
       )}
 
       {(hint || toast) && (
-        <View style={[st.hint, { bottom: Math.max(insets.bottom, 12) + 72 }]} pointerEvents={toast ? "none" : "box-none"}>
+        <Animated.View
+          style={[st.hint, { bottom: Math.max(insets.bottom, 12) + 72, transform: [{ translateX: nudge }] }]}
+          pointerEvents={toast ? "none" : "box-none"}
+        >
           <Text style={st.hintText}>{toast ?? hint}</Text>
           {!toast && (tool === "place" || tool === "draw") && (
             <Pressable onPress={() => (setTool("select"), setPlacing(null))} accessibilityLabel="Cancel" style={{ paddingLeft: space[4] }}>
               <Text style={[st.hintText, { color: colors.onDarkAccent }]}>Cancel</Text>
             </Pressable>
           )}
-        </View>
+        </Animated.View>
       )}
 
       {/* Scale bar, bottom left; the tool palette sits to the right of it. */}
@@ -591,4 +598,43 @@ function ScaleBar({ scale, bottom, left }: { scale: number; bottom: number; left
       <View style={[st.scaleBar, { width: Math.max(space[3], length) }]} />
     </View>
   );
+}
+
+/**
+ * Shakes the "Tap to place …" pill side to side, with a light tap on the phone, each time an
+ * object is picked, so it is clear the next step is a tap on the sketch. Still when the phone
+ * asks for reduced motion.
+ */
+function useHintNudge(key: string | null): Animated.Value {
+  const [x] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!key) return;
+    let anim: Animated.CompositeAnimation | undefined;
+    let cancelled = false;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduce) => {
+        if (cancelled) return;
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        if (reduce) return;
+        const step = (to: number) => Animated.timing(x, { toValue: to, duration: motion.fast, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+        x.setValue(0);
+        anim = Animated.sequence([
+          Animated.delay(motion.normal),
+          step(space[3]),
+          step(-space[3]),
+          step(space[2]),
+          step(-space[2]),
+          step(space[1]),
+          step(0),
+        ]);
+        anim.start();
+      });
+    return () => {
+      cancelled = true;
+      anim?.stop();
+      x.setValue(0);
+    };
+  }, [key, x]);
+  return x;
 }
