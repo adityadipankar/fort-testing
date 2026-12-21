@@ -383,7 +383,13 @@ export default function RoomScreen() {
         <SyncBar floating anim={barAnim} />
       </View>
       <Animated.View style={[st.top, { top: rim, left: space[5] + insets.left, right: space[5] + insets.right, transform: [{ translateY: barShift }] }]} pointerEvents="box-none">
-        <CircleButton icon="back" label="Back" onPress={() => router.back()} />
+        <CircleButton
+          icon="back"
+          label="Back"
+          // Opened straight onto the sketch (a link, or a fresh launch) there is nothing to go back
+          // to: land on the room's project instead.
+          onPress={() => (router.canGoBack() ? router.back() : router.replace(`/project/${local.meta.projectId}`))}
+        />
         <View style={{ flex: 1, alignItems: "center", gap: space[3] }} pointerEvents="box-none">
           <ContextPill icon="pencil" label={local.meta.name} onPress={() => setSheet("rename")} />
         </View>
