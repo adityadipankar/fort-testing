@@ -44,7 +44,6 @@ import {
   duplicateObject,
   historyOf,
   objectPosition,
-  sketchHasContent,
   placeObject,
   redo,
   rotateFixture,
@@ -58,7 +57,7 @@ import {
   updateObject,
   type History,
 } from "../../lib/surveyOps";
-import { colors, line, mono, motion, radius, sans, shadow, size, space, themed, type } from "../../theme";
+import { colors, mono, motion, radius, sans, shadow, size, space, themed, type } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
 function designBounds(d: RoomDesign) {
@@ -348,7 +347,6 @@ export default function RoomScreen() {
   const POINT_PAD = 72;
   const objectPos = selectedObject && objectPosition(selectedObject);
 
-  const empty = !sketchHasContent(design) && tool === "select";
   // How far a selected object's symbol reaches past its default 12 px size, so its toolbar clears it.
   // The menu sits clear of the selection and of an object's rotate handle (an area's handle is below it).
   const handleRoom = selection?.kind === "object" ? (selectedObject?.locked ? 0 : ROTATE_HANDLE_CLEARANCE) : 0;
@@ -374,12 +372,6 @@ export default function RoomScreen() {
         onBusy={onBusy}
         onAngleTap={(sel) => (setAngleFor(sel), setSheet("angle"))}
       />
-
-      {empty && (
-        <View style={st.empty} pointerEvents="none">
-          <Text style={st.emptyText}>Draw an area for a wall, floor or ceiling, or drop objects and markers straight onto the room.</Text>
-        </View>
-      )}
 
       {/* Top chrome */}
       <View style={[st.syncBar, { top: insets.top, left: insets.left, right: insets.right }]} pointerEvents="box-none">
@@ -610,8 +602,6 @@ const st = themed(() => StyleSheet.create({
   undo: { position: "absolute", left: space[5], backgroundColor: colors.surface, borderRadius: radius.full, width: size["control-xl"], alignItems: "center", ...shadow },
   undoBtn: { width: size["control-xl"], height: size["m-undo-btn"], alignItems: "center", justifyContent: "center" },
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  empty: { position: "absolute", top: 0, bottom: 0, left: space[9], right: space[9], alignItems: "center", justifyContent: "center" },
-  emptyText: { fontFamily: sans, fontSize: type.label, color: colors.markFaint, textAlign: "center", lineHeight: line.label },
   palette: { position: "absolute", flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
   /** Its bar sits on the same bottom line as the tool palette. */
   scale: { position: "absolute", left: space[6], justifyContent: "flex-end", gap: space[2] },
