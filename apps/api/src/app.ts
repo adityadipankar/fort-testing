@@ -127,6 +127,9 @@ import {
   acceptProposalLink,
   ProposalAlreadyAcceptedError,
   teamNameOfProject,
+  teamBrandOfProject,
+  teamLogoKey,
+  setTeamLogo,
   getProjectTree,
   getRoom,
   renameRoom,
@@ -1091,7 +1094,35 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       members: await listMembers(db, teamId),
       invites: isAdmin(c) ? await listInvites(db, teamId) : [],
       settings: await getTeamSettings(db, teamId),
+      logoUrl: await logoUrlOf(teamId),
     });
+  });
+  const logoUrlOf = async (teamId: string) => {
+    const key = await teamLogoKey(db, teamId);
+    return key && media ? await media.readUrl(key).catch(() => null) : null;
+  };
+  // The team's logo, shown on its proposals: the browser asks for a signed upload
+  // form, sends the file straight to storage, then saves the key here (null removes it).
+  app.post("/team/logo/upload", async (c) => {
+    requireAdmin(c);
+    if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
+    const key = `teams/${c.var.session.team.id}/logo-${randomUUID()}.${IMAGE_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_IMAGE_BYTES, ...(await media.uploadForm(key, contentType, MAX_IMAGE_BYTES)) });
+  });
+  app.put("/team/logo", async (c) => {
+    requireAdmin(c);
+    const teamId = c.var.session.team.id;
+    const { key } = await body(c, z.object({ key: z.string().max(300).nullable() }));
+    if (key !== null) {
+      if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+      if (!key.startsWith(`teams/${teamId}/logo-`) || key.includes("..")) throw new HTTPException(400, { message: "That image doesn't belong to this team." });
+      if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
+    }
+    const previous = await setTeamLogo(db, teamId, key);
+    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    await audit.team(teamId, c.var.session.user, "team.logo_changed", { kind: "team", id: teamId, name: c.var.session.team.name }, { removed: key === null });
+    return c.json({ logoUrl: await logoUrlOf(teamId) });
   });
   app.patch("/team/settings", async (c) => {
     requireAdmin(c);
@@ -1340,7 +1371,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     // decides, not the viewer's; with no billing record (sample project) it counts as free.
     const owner = await teamOfProject(db, p.projectId);
     const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
-    return { ...p, images, madeWith, access: accessOf(c) };
+    // The owning team's logo, for the acceptance page.
+    const { logoKey } = await teamBrandOfProject(db, p.projectId);
+    const logoUrl = logoKey && media ? await media.readUrl(logoKey).catch(() => null) : null;
+    return { ...p, images, madeWith, logoUrl, access: accessOf(c) };
   };
   const ProposalInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: ProposalDoc.optional() });
   const NewProposalInput = ProposalInput.extend({
@@ -1441,11 +1475,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
     const owner = await teamOfProject(db, p.projectId);
     const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
-    const companyName = await teamNameOfProject(db, p.projectId);
+    const { name: companyName, logoKey } = await teamBrandOfProject(db, p.projectId);
+    const companyLogo = logoKey && media ? await media.readUrl(logoKey).catch(() => "") : "";
     const render = renderProposal({
       doc: { ...p.doc, blocks: p.doc.blocks.filter((_, i) => keep[i]) },
       name: p.name,
       companyName: companyName || undefined,
+      companyLogo: companyLogo || undefined,
       preparedBy: p.createdByName || undefined,
       project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
       rooms,

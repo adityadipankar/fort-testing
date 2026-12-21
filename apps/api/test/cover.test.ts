@@ -115,3 +115,41 @@ describe("caching", () => {
       expect(res.headers.get("Cache-Control")).toBe("private, no-store");
   });
 });
+
+describe("team logo", () => {
+  it("lets owners and admins upload and remove it, not members, and puts it on proposals", async () => {
+    const { token: owner, id: projectId } = await teamWithProject("logo-owner@acme.test");
+    const { code } = await (await req("POST", "/team/invites", owner, { role: "member" })).json();
+    const joined = await app.request("/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "logo-member" },
+      body: JSON.stringify({ email: "logo-member@acme.test", password: "plum kettle orbit 42", name: "Mo", client: "app", inviteCode: code }),
+    });
+    const member = ((await joined.json()) as { token: string }).token;
+
+    expect((await req("POST", "/team/logo/upload", member, { contentType: "image/png" })).status).toBe(403);
+    expect((await req("PUT", "/team/logo", member, { key: null })).status).toBe(403);
+    expect((await req("POST", "/team/logo/upload", owner, { contentType: "image/svg+xml" })).status).toBe(400);
+
+    const form = await (await req("POST", "/team/logo/upload", owner, { contentType: "image/png" })).json();
+    expect(form.key).toMatch(/^teams\/[^/]+\/logo-.+\.png$/);
+    expect((await req("PUT", "/team/logo", owner, { key: form.key })).status).toBe(400); // not uploaded yet
+    expect((await req("PUT", "/team/logo", owner, { key: "teams/someone-else/logo-x.png" })).status).toBe(400);
+    stored.add(form.key);
+    const saved = await (await req("PUT", "/team/logo", owner, { key: form.key })).json();
+    expect(saved.logoUrl).toBe(`https://bucket.test/${form.key}?signed`);
+    expect((await (await req("GET", "/team", member)).json()).logoUrl).toBe(saved.logoUrl);
+
+    // A proposal of the team carries it, for the acceptance page.
+    const prop = await (await req("POST", `/projects/${projectId}/proposals`, owner, {})).json();
+    expect(prop.logoUrl).toBe(saved.logoUrl);
+    // So does the page a client opens from the proposal's link.
+    const { link } = await (await req("POST", `/proposals/${prop.id}/client-link`, owner)).json();
+    const page = await (await app.request(`/p/${link.token}`)).json();
+    expect(page.html).toContain(`<img class="abs logo" src="https://bucket.test/${form.key}?signed"`);
+
+    const cleared = await (await req("PUT", "/team/logo", owner, { key: null })).json();
+    expect(cleared.logoUrl).toBeNull();
+    expect(removed).toContain(form.key);
+  });
+});

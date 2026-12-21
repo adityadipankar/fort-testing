@@ -44,6 +44,7 @@ export type AuditAction =
   | "project.proposal_link_revoked"
   | "project.proposal_accepted"
   | "team.renamed"
+  | "team.logo_changed"
   | "team.invite_created"
   | "team.invite_revoked"
   | "team.member_joined"
@@ -79,7 +80,7 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
       "project.proposal_link_created", "project.proposal_link_revoked", "project.proposal_accepted",
-      "team.renamed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.member_removed",
+      "team.renamed", "team.logo_changed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.member_removed",
       "team.member_left", "team.api_key_created", "team.api_key_revoked", "team.webhook_created", "team.webhook_updated",
       "team.webhook_deleted", "team.template_saved", "team.template_deleted",
     ] as AuditAction[]

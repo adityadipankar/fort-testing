@@ -119,6 +119,10 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** Paddle.js settings for the public payment page (no session needed). */
     paddleJs: () => call<{ environment: "sandbox" | "production"; clientToken: string } | null>("GET", "/billing/paddle-js"),
     renameTeam: (name: string) => call<{ id: string; name: string }>("PATCH", "/team", { name }),
+    teamLogoUpload: (contentType: string) =>
+      call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", "/team/logo/upload", { contentType }),
+    /** Save an uploaded logo's key, or null to remove the logo. */
+    setTeamLogo: (key: string | null) => call<{ logoUrl: string | null }>("PUT", "/team/logo", { key }),
     /** Change team preferences (owners and admins); null puts a field back to its default. */
     updateTeamSettings: (patch: { [K in keyof TeamSettings]?: TeamSettings[K] | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
     createInvite: (input: { role?: TeamRole; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),

@@ -153,6 +153,19 @@ describe("renderProposal", () => {
     expect(noClient).toContain("Accepted for the client");
   });
 
+  it("shows the team's logo bottom right of the acceptance page in place of its name, and who accepted online", () => {
+    const page = renderProposal({
+      ...input(),
+      companyName: "Northlight AV",
+      companyLogo: "https://bucket.test/teams/t1/logo-1.png?signed&x=1",
+      accepted: { name: "Dana Reyes", at: "2026-12-21T02:00:00Z" },
+    }).pages.at(-1)!.html;
+    expect(page).toContain('<img class="abs logo" src="https://bucket.test/teams/t1/logo-1.png?signed&amp;x=1" alt="Northlight AV"');
+    expect(page).not.toContain('class="abs wordmark"');
+    expect(page).toContain("Dana Reyes");
+    expect(page).toContain("Accepted online");
+  });
+
   it("gives drawings the full width in portrait, with the legend and note in a band underneath", () => {
     const r = renderProposal(input({ orientation: "portrait" }));
     for (const kind of ["sketch", "flowmap"]) {

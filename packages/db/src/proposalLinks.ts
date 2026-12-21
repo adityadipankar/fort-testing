@@ -115,6 +115,10 @@ export async function acceptProposalLink(
 
 /** The name of the team a project belongs to ("" when it has none). */
 export async function teamNameOfProject(db: Db, projectId: string): Promise<string> {
-  const [r] = await db.select({ name: teams.name }).from(projects).leftJoin(teams, eq(teams.id, projects.teamId)).where(eq(projects.id, projectId));
-  return r?.name ?? "";
+  return (await teamBrandOfProject(db, projectId)).name;
+}
+/** The name and logo key of the team that owns a project, for its proposals. */
+export async function teamBrandOfProject(db: Db, projectId: string): Promise<{ name: string; logoKey: string | null }> {
+  const [r] = await db.select({ name: teams.name, logoKey: teams.logoKey }).from(projects).leftJoin(teams, eq(teams.id, projects.teamId)).where(eq(projects.id, projectId));
+  return { name: r?.name ?? "", logoKey: r?.logoKey ?? null };
 }

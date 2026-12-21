@@ -178,6 +178,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       doc: ready,
       name,
       companyName: session?.team.name,
+      companyLogo: proposal?.logoUrl ?? undefined,
       preparedBy: session?.user.name,
       project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
       rooms: roomMap,
@@ -189,7 +190,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       accepted: clientStatus?.accepted ?? undefined,
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, clientStatus?.accepted]);
+  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, clientStatus?.accepted]);
   const render = drawn?.render;
 
   // ── Downloads ───────────────────────────────────────────────────────────

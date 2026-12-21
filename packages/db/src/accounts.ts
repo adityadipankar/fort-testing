@@ -420,6 +420,18 @@ export async function renameTeam(db: Db, teamId: string, name: string) {
   return row!;
 }
 
+/** A team's logo key in media storage, or null. */
+export async function teamLogoKey(db: Db, teamId: string): Promise<string | null> {
+  const [row] = await db.select({ logoKey: teams.logoKey }).from(teams).where(eq(teams.id, teamId));
+  return row?.logoKey ?? null;
+}
+/** Set or clear the team's logo; returns the key it replaced, to delete from storage. */
+export async function setTeamLogo(db: Db, teamId: string, key: string | null): Promise<string | null> {
+  const previous = await teamLogoKey(db, teamId);
+  await db.update(teams).set({ logoKey: key, updatedAt: new Date() }).where(eq(teams.id, teamId));
+  return previous;
+}
+
 /** A team's preferences (cable ID pattern…); {} for a team that set none. */
 export async function getTeamSettings(db: Db, teamId: string): Promise<TeamSettings> {
   const [row] = await db.select({ settings: teams.settings }).from(teams).where(eq(teams.id, teamId));

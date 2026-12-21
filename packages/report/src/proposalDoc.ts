@@ -50,6 +50,8 @@ export interface ProposalDocInput {
   /** The proposal's own name, used as the document title when the cover has none. */
   name?: string;
   companyName?: string;
+  /** A link to the team's logo; the acceptance page shows it in place of the team's name. */
+  companyLogo?: string;
   preparedBy?: string;
   project: { name: string; client?: string; site?: string; description?: string };
   rooms: Record<string, ProposalDocRoom>;
@@ -242,6 +244,7 @@ tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bot
 .sign .name { font-size: ${print.type["subtitle"]}pt; margin: ${print.space[3]}mm 0 ${print.space[13]}mm; }
 .sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; }
 .sign .lines span { border-top: ${print.rule}pt solid ${palette.print.ink}; padding-top: ${print.space[2]}mm; }
+.logo { max-height: ${print.space[13]}mm; max-width: ${print.space[13] * 4}mm; object-fit: contain; object-position: right bottom; }
 .wordmark { font-size: ${print.type["subtitle-lg"]}pt; font-weight: ${fontWeight.semibold}; letter-spacing: ${print.tracking.display}; color: ${palette.print.ink}; }
 `;
 }
@@ -705,7 +708,11 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
               <p>${esc(intro)}</p>
               <div class="signs">${sign(client ? `Accepted for ${client}` : "Accepted for the client", acc?.name ?? "", acc ? formatDate(acc.at, locale).date : "")}${sign("Prepared by", input.preparedBy || company)}</div>
             </div>
-            <div class="abs wordmark" style="right:7mm;bottom:12mm">${esc(company)}</div>`,
+            ${
+              input.companyLogo
+                ? `<img class="abs logo" src="${esc(input.companyLogo)}" alt="${esc(company)}" style="right:7mm;bottom:12mm">`
+                : `<div class="abs wordmark" style="right:7mm;bottom:12mm">${esc(company)}</div>`
+            }`,
         });
         break;
       }

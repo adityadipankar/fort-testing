@@ -169,6 +169,13 @@
       "when": 1797819609382,
       "tag": "0025_proposal_links",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797821071182,
+      "tag": "0026_team_logo",
+      "breakpoints": true
     }
   ]
 }

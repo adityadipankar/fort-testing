@@ -82,6 +82,8 @@ export const teams = pgTable("teams", {
   name: text("name").notNull(),
   /** Team-wide preferences, e.g. the cable ID pattern. See TeamSettings. */
   settings: jsonb("settings").$type<TeamSettings>().notNull().default({}),
+  /** The team's logo in media storage (teams/<id>/logo-…); shown on its proposals. Null for none. */
+  logoKey: text("logo_key"),
   // Billing (Paddle). A team with no subscription is on the Free plan.
   /** What the team pays for: "free" | "pro" | "team". See effectivePlan in core for what it gets. */
   plan: text("plan").notNull().default("free"),

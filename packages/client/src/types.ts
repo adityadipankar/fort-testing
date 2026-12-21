@@ -303,6 +303,8 @@ export interface Proposal extends ProposalSummary {
   images: Record<string, string>;
   /** The project's team is on the free plan: pages carry a "Made with RiggStudio" footer. Older servers leave it out. */
   madeWith?: boolean;
+  /** A signed link to the owning team's logo, for the acceptance page. */
+  logoUrl?: string | null;
   access?: { role: ProjectRole; canShare: boolean };
 }
 
@@ -335,6 +337,8 @@ export interface TeamInfo {
   members: { id: string; email: string; name: string; role: TeamRole; joinedAt: string }[];
   invites: Invite[];
   settings: TeamSettings;
+  /** A signed link to the team's logo, or null. */
+  logoUrl: string | null;
 }
 
 /** Team-wide preferences. Missing fields use the app's defaults. */
