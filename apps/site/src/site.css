@@ -698,12 +698,13 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .step, .why-band .why li, .download-band li, .story-chapters li { background: none; }
 
 /*
- * Centred hero (Aditya, 2026-12-21): headline, button and trial line centred on
- * the page, the blocks playing all around them. The living-system column is
+ * Single-column hero (Aditya, 2026-12-21): headline, button and trial line on
+ * the content edge, the blocks playing all around them. The living-system column is
  * gone from the layout (?hero=system still draws it, behind).
  */
 .hero-grid { grid-template-columns: minmax(0, 1fr); min-height: calc(var(--grid-1) * 12); padding-top: var(--grid-2); }
 .hero-grid .hero-living { display: none; }
-.hero-copy { align-items: center; text-align: center; }
+.hero-copy { align-items: flex-start; text-align: left; } /* left again for the longer headline (Aditya, 2026-12-21) */
 .hero h1.hero-title { max-width: var(--size-measure-lg); }
 .hero h1.hero-title { margin-bottom: 0; } /* one grid step closer to the button (Aditya, 2026-12-21) */
+.hero-title-rest { color: var(--text-secondary); }

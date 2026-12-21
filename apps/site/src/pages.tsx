@@ -626,7 +626,8 @@ function Home(c: SiteConfig) {
         <div className="wrap hero-grid">
           <div className="hero-copy">
             <h1 className="hero-title">
-              {HERO_TITLE}
+              {/* The part after the comma a step lighter (Aditya, 2026-12-21). */}
+              {HERO_TITLE.split(", ")[0]},<span className="hero-title-rest"> {HERO_TITLE.split(", ").slice(1).join(", ")}</span>
             </h1>
             <div className="ctas">
               <a className="btn btn-primary" href={app(c, "/?signup")}>
