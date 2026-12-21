@@ -183,12 +183,13 @@ p { margin: 0; }
 .hero .lede { line-height: var(--text-lede-line); margin-bottom: var(--grid-1); }
 .hero .ctas { gap: 0 var(--space-4); }
 /* Homepage: the main links stand at the right end of the big logo row, on the logo line (Aditya, 2026-12-21); the top bar keeps only Log in and Get started. */
-.hero-nav { flex: none; margin: 0 0 var(--grid-half) auto; height: var(--grid-1); align-items: center; }
+.hero-nav { flex: none; margin: 0 0 calc(var(--grid-half) + var(--space-2)) auto; align-items: center; }
 /*
  * Homepage: no header at the top, only the big one (logo row + links). The
  * mini header slides in once the big one has scrolled away, and slides back
  * out when it returns (home-client.ts toggles is-shown).
  */
+.hero-nav .nav-login { margin-left: var(--space-4); }
 .site-head.is-home { position: fixed; left: 0; right: 0; transform: translateY(-100%); transition: transform var(--motion-slow) var(--ease-out); }
 .site-head.is-home.is-shown { transform: none; }
 .hero-nav .nav-panel { left: auto; right: calc(-1 * var(--size-popover-w) / 2); }

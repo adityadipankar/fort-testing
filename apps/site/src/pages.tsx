@@ -70,7 +70,7 @@ export const href = (c: SiteConfig, path: string) => (path === "/" ? `${c.base}/
 export const app = (c: SiteConfig, path = "/") => `${c.appUrl}${path}`;
 
 /** The main links (Products menu + NAV). The header shows them; on the homepage they sit on the hero's logo row instead. */
-function MainNav({ c, current, className = "", label = "Main" }: { c: SiteConfig; current: string; className?: string; label?: string }) {
+function MainNav({ c, current, className = "", label = "Main", login = false }: { c: SiteConfig; current: string; className?: string; label?: string; login?: boolean }) {
   return (
         <nav className={`site-nav ${className}`} aria-label={label}>
           {/* Products: opens on hover or focus, no script needed. */}
@@ -97,6 +97,11 @@ function MainNav({ c, current, className = "", label = "Main" }: { c: SiteConfig
               {n.label}
             </a>
           ))}
+        {login && (
+          <a className="btn btn-quiet btn-head nav-login" href={app(c, "/login")}>
+            Log in
+          </a>
+        )}
         </nav>
   );
 }
@@ -615,7 +620,7 @@ function Home(c: SiteConfig) {
                 <path key={d} d={d} />
               ))}
             </svg>
-            <MainNav c={c} current="/" className="hero-nav" label="Products and pages" />
+            <MainNav c={c} current="/" className="hero-nav" label="Products and pages" login />
           </div>
         </div>
         <div className="wrap hero-grid">
