@@ -507,6 +507,14 @@ export function createStore(
     await setAuth(null);
   }
 
+  /** Delete the account on the server for good, then everything of it on this phone. */
+  async function deleteAccount() {
+    await api().deleteAccount();
+    await clearData();
+    await kv.removeItem(K.session);
+    await setAuth(null);
+  }
+
   return {
     getState: () => state,
     logIn,
@@ -516,6 +524,7 @@ export function createStore(
     /** The current server's client, for sign-in screens (providers, Google URL). */
     api,
     logOut,
+    deleteAccount,
     subscribe: (l: () => void) => {
       listeners.add(l);
       return () => listeners.delete(l);

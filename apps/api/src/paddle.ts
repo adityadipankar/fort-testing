@@ -132,6 +132,9 @@ export function paddleApi(cfg: PaddleConfig) {
       if (!link) throw new PaddleError("Paddle didn't return a checkout link");
       return link;
     },
+    /** Cancels a subscription now (when the team that pays for it is deleted). */
+    cancelNow: (subscriptionId: string) =>
+      request("POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, { effective_from: "immediately" }) as Promise<PaddleSubscription>,
     /** A signed link to Paddle's customer portal: invoices, payment method, cancel. */
     portalUrl: async (customerId: string, subscriptionId?: string | null) => {
       const data = (await request("POST", `/customers/${encodeURIComponent(customerId)}/portal-sessions`, {
