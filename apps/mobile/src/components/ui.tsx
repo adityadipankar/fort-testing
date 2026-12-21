@@ -73,11 +73,20 @@ export function Sheet({
   const landscape = useContext(LandscapeAllowed);
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={landscape ? LANDSCAPE_ONLY : PORTRAIT_ONLY}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
-        <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]} onLayout={onTop && ((e) => onTop(e.nativeEvent.layout.y))}>
-          <View style={s.grab} />
+    // On the landscape sketch the sheet is a panel on the right half, full height, so the drawing
+    // stays in view on the left (Aditya, 2026-12-21); elsewhere it rises from the bottom.
+    <Modal visible={visible} transparent animationType={landscape ? "fade" : "slide"} onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={landscape ? LANDSCAPE_ONLY : PORTRAIT_ONLY}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[s.modalRoot, landscape && s.modalRootSide]}>
+        <Pressable style={[s.scrim, landscape && s.scrimSide]} onPress={onClose} accessibilityLabel="Close" />
+        <View
+          style={
+            landscape
+              ? [s.sheet, s.sheetSide, { paddingTop: insets.top, paddingRight: insets.right, paddingBottom: footer ? 0 : insets.bottom + 12 }]
+              : [s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]
+          }
+          onLayout={!landscape && onTop ? (e) => onTop(e.nativeEvent.layout.y) : undefined}
+        >
+          {!landscape && <View style={s.grab} />}
           <View style={s.sheetHeader}>
             {header ?? <Text style={s.sheetTitle}>{title}</Text>}
             <Pressable onPress={onClose} style={s.close} accessibilityLabel="Close">
@@ -298,6 +307,10 @@ export const s = themed(() => StyleSheet.create({
   pillText: { fontFamily: sans, fontSize: type.footnote, color: colors.text, fontWeight: weight.medium },
   modalRoot: { flex: 1, justifyContent: "flex-end" },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  /** Landscape: the panel sits on the right half; the drawing on the left stays clear (no dimming). */
+  modalRootSide: { flexDirection: "row", justifyContent: "flex-end", alignItems: "stretch" },
+  scrimSide: { backgroundColor: undefined },
+  sheetSide: { width: "50%", borderTopRightRadius: radius.none, borderTopLeftRadius: radius.xl, borderBottomLeftRadius: radius.xl, ...shadow },
   sheet: { backgroundColor: colors.sheet, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, overflow: "hidden" },
   grab: { alignSelf: "center", width: size["dock-btn"], height: space[2], borderRadius: radius.xs, backgroundColor: colors.grab, marginTop: space[3] },
   sheetHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: space[6], paddingTop: space[4], paddingBottom: space[3] },
