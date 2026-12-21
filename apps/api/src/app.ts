@@ -536,6 +536,21 @@ const GoogleExchangeInput = z.object({ code: z.string().min(1).max(200), verifie
  * except /health and /auth/* needs a signed-in session, and data is scoped
  * to the session's team.
  */
+/** Content types for local /dev-media files, by extension (browsers won't draw an SVG served as text). */
+const DEV_MEDIA_TYPES: Record<string, string> = {
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  pdf: "application/pdf",
+  woff2: "font/woff2",
+  woff: "font/woff",
+  ttf: "font/ttf",
+  otf: "font/otf",
+};
+
 export function createApp(db: Db, opts: AppOptions = {}) {
   const app = new Hono<Env>();
   // Browser clients. Cookies are SameSite=Lax and CORS sends no credentials, so
@@ -566,7 +581,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       const key = decodeURIComponent(c.req.path.replace(/^.*?\/dev-media\//, ""));
       if (!safeMediaKey(key)) return c.json({ error: "Not found" }, 404);
       const data = await readFile(join(dir, key)).catch(() => null);
-      return data ? c.body(data, 200) : c.json({ error: "Not found" }, 404);
+      if (!data) return c.json({ error: "Not found" }, 404);
+      const ext = key.slice(key.lastIndexOf(".") + 1).toLowerCase();
+      const type = DEV_MEDIA_TYPES[ext] ?? "application/octet-stream";
+      return c.body(data, 200, { "content-type": type, "x-content-type-options": "nosniff" });
     });
   }
   /** Projects as listed, with a short-lived link to any uploaded cover image. */
