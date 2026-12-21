@@ -81,7 +81,7 @@ export function Sheet({
         <View
           style={
             landscape
-              ? [s.sheet, s.sheetSide, { paddingTop: insets.top, paddingRight: insets.right, paddingBottom: footer ? 0 : insets.bottom + 12 }]
+              ? [s.sheet, s.sheetSide, { paddingTop: insets.top, paddingBottom: footer ? 0 : insets.bottom + 12 }]
               : [s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]
           }
           onLayout={!landscape && onTop ? (e) => onTop(e.nativeEvent.layout.y) : undefined}
