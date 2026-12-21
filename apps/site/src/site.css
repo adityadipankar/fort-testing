@@ -423,6 +423,35 @@ a.store:hover { opacity: var(--opacity-soft); }
 .products .step h3 a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .products .step:hover { box-shadow: var(--elevation-2); }
 .products .step.is-current { box-shadow: inset 0 0 0 1.5px var(--border-selected); }
+/*
+ * The homepage's four products sit on the dot grid: each card runs dot to dot
+ * (whole grid steps wide and tall, square corners on dots), filled with a faint
+ * wash, with guide lines along their top and bottom edges across the page.
+ * The section head above is built in grid steps so the cards land on dot rows.
+ */
+.products-band .eyebrow { line-height: var(--grid-half); margin-bottom: var(--grid-half); }
+.products-band .section-title { line-height: var(--grid-1); margin-bottom: 0; }
+.products-band .body-lg { line-height: var(--grid-1); }
+.products-band .products {
+  --card-w: round(down, (var(--wrap-w) - var(--grid-1) * 3) / 4, var(--grid-1));
+  position: relative; grid-template-columns: repeat(4, var(--card-w)); gap: var(--grid-1); margin-top: var(--grid-1);
+}
+.products-band .products::before, .products-band .products::after { content: ""; position: absolute; left: calc(-1 * var(--bleed)); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
+.products-band .products::before { top: 0; }
+.products-band .products::after { bottom: 0; transform: translateY(1px); }
+.products-band .step {
+  box-sizing: border-box; height: var(--grid-7); padding: var(--grid-half); border-radius: 0; box-shadow: none;
+  background: color-mix(in srgb, var(--logo-tile) calc(var(--opacity-wash) * 100%), transparent);
+  border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide);
+  transition: background var(--motion-fast) var(--ease-standard);
+}
+.products-band .step:hover { box-shadow: none; background: color-mix(in srgb, var(--logo-tile) calc(var(--opacity-faint) * 100%), transparent); }
+.products-band .step-n { margin-bottom: var(--grid-half); }
+/* Ports on a dot row, one grid step down; the cable fills the one-step gap. */
+.products-band .step:not(:last-child)::after { top: var(--grid-1); left: calc(100% + 1px); }
+.products-band .step:not(:last-child)::before, .products-band .step:not(:first-child) .step-n::before { top: calc(var(--grid-1) - var(--size-map-dot) / 2 + 0.75px); background: var(--bg-canvas); }
+.products-band .step:not(:last-child)::before { right: calc(-1 * var(--size-map-dot) / 2 - 1px); }
+.products-band .step:not(:first-child) .step-n::before { left: calc(-1 * var(--size-map-dot) / 2 - 1px); }
 .product-kind { display: block; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); margin-bottom: var(--space-2); }
 .why { list-style: none; margin: var(--grid-1) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--grid-1); }
 .why li { padding: var(--space-8); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); }
@@ -454,6 +483,8 @@ a.store:hover { opacity: var(--opacity-soft); }
   .showcase.flip .showcase-frame .screen { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
   .showcase.flip .showcase-frame .frame-name { left: 0; }
   .steps, .why { grid-template-columns: 1fr 1fr; }
+  .products-band .products { grid-template-columns: 1fr 1fr; }
+  .products-band .step { height: auto; min-height: var(--grid-7); }
   .nav-panel { grid-template-columns: 1fr; width: var(--size-popover-w); }
   .step::after { display: none; }
   .showcase, .showcase.flip { grid-template-columns: 1fr; gap: var(--space-9); }
@@ -482,6 +513,7 @@ a.store:hover { opacity: var(--opacity-soft); }
   .section { padding-top: var(--space-11); padding-bottom: var(--space-11); }
   .section-title, .cta-band h2 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
   .steps, .why, .feature-grid, .faq, .pricing, .contact-grid { grid-template-columns: 1fr; }
+  .products-band .products { grid-template-columns: 1fr; }
   .download-pointer { display: none; }
   .all-features { grid-template-columns: 1fr; }
   .plan { padding: var(--space-8) var(--space-7); }
