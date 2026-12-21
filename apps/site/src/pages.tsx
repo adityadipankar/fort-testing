@@ -646,7 +646,7 @@ function Home(c: SiteConfig) {
 
       <section className="section wrap grid-band products-band" aria-labelledby="products">
         <h2 id="products" className="section-title">
-          Every stage of the job, from site walk to sign-off
+          Survey sites, draw systems, build BOMs, win proposals, invoice jobs.
         </h2>
         <ol className="steps products">
           {PRODUCTS.map((p) => (

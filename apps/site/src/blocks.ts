@@ -11,7 +11,14 @@ import { clear } from "./living";
 
 type Fill = "wash" | "hatch" | "dots" | "solid";
 type Dir = "right" | "left" | "down" | "up";
-type Block = { x: number; y: number; w: number; h: number; fill: Fill; dir: Dir; at: number; hold: number; lead: number };
+/** A corner cut out of a block, in grid steps: a wide, b tall. */
+type Notch = { a: number; b: number } | null;
+/**
+ * A block is a rectangle, or a room-like plan with corners cut out of it (L, T,
+ * stepped and cross shapes, all right angles; Aditya, 2026-12-21). Corners in
+ * order: top-left, top-right, bottom-right, bottom-left.
+ */
+type Block = { x: number; y: number; w: number; h: number; cut: [Notch, Notch, Notch, Notch]; fill: Fill; dir: Dir; at: number; hold: number; lead: number };
 
 const PITCH = grid[1];
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
@@ -25,6 +32,54 @@ const span = (now: number, from: number, dur: number) => ease((now - from) / dur
 const rnd = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
 const DIRS: readonly Dir[] = ["right", "left", "down", "up"];
 const FILLS: readonly Fill[] = ["wash", "wash", "hatch", "hatch", "hatch", "dots"];
+const NONE: [Notch, Notch, Notch, Notch] = [null, null, null, null];
+
+/** Cut one to three corners out of a w x h block, so the cut-outs never meet. */
+function cuts(w: number, h: number): [Notch, Notch, Notch, Notch] {
+  const c: [Notch, Notch, Notch, Notch] = [null, null, null, null];
+  const n = rnd(1, 3);
+  const order = [0, 1, 2, 3].sort(() => Math.random() - 0.5).slice(0, n);
+  for (const i of order) {
+    // Room left along this corner's top/bottom edge and its left/right edge.
+    const across = c[i ^ 1]?.a ?? 0; // the other corner on the same horizontal edge (0<->1, 2<->3)
+    const along = c[3 - i]?.b ?? 0; // the other corner on the same vertical edge (0<->3, 1<->2)
+    const maxA = w - 1 - across;
+    const maxB = h - 1 - along;
+    if (maxA < 1 || maxB < 1) continue;
+    c[i] = { a: rnd(1, Math.min(maxA, Math.ceil(w / 2))), b: rnd(1, Math.min(maxB, Math.ceil(h / 2))) };
+  }
+  return c;
+}
+
+/** The block's outline, clockwise from its top-left, in grid steps. */
+function plan(b: Block): [number, number][] {
+  const { x, y, w, h } = b;
+  const [tl, tr, br, bl] = b.cut;
+  const p: [number, number][] = [];
+  if (tl) p.push([x, y + tl.b], [x + tl.a, y + tl.b], [x + tl.a, y]);
+  else p.push([x, y]);
+  if (tr) p.push([x + w - tr.a, y], [x + w - tr.a, y + tr.b], [x + w, y + tr.b]);
+  else p.push([x + w, y]);
+  if (br) p.push([x + w, y + h - br.b], [x + w - br.a, y + h - br.b], [x + w - br.a, y + h]);
+  else p.push([x + w, y + h]);
+  if (bl) p.push([x + bl.a, y + h], [x + bl.a, y + h - bl.b], [x, y + h - bl.b]);
+  else p.push([x, y + h]);
+  p.push(p[0]!);
+  return p;
+}
+
+/** Whether the grid cell at (cx, cy) is part of the block (inside it and not cut out). */
+function inside(b: Block, cx: number, cy: number) {
+  if (cx < b.x || cy < b.y || cx >= b.x + b.w || cy >= b.y + b.h) return false;
+  const [tl, tr, br, bl] = b.cut;
+  const dx = cx - b.x;
+  const dy = cy - b.y;
+  if (tl && dx < tl.a && dy < tl.b) return false;
+  if (tr && dx >= b.w - tr.a && dy < tr.b) return false;
+  if (br && dx >= b.w - br.a && dy >= b.h - br.b) return false;
+  if (bl && dx < bl.a && dy >= b.h - bl.b) return false;
+  return true;
+}
 
 export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
   const ctx = canvas.getContext("2d");
@@ -124,8 +179,10 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
   /** A new block somewhere free (a step of clear grid around it), or null. */
   const spawn = (at: number): Block | null => {
     for (let tries = 0; tries < 40; tries++) {
-      const w = rnd(1, Math.min(6, Math.max(1, cols - 1)));
-      const h = rnd(1, Math.min(4, Math.max(1, rows - 1)));
+      // About a third are rooms with corners cut out; those run a little larger.
+      const room = Math.random() < 0.35;
+      const w = room ? rnd(3, Math.min(8, Math.max(3, cols - 1))) : rnd(1, Math.min(6, Math.max(1, cols - 1)));
+      const h = room ? rnd(3, Math.min(5, Math.max(3, rows - 1))) : rnd(1, Math.min(4, Math.max(1, rows - 1)));
       const x = rnd(0, Math.max(0, cols - w));
       const y = rnd(0, Math.max(0, rows - h));
       const free = avoid.every((o) => x + w <= o.x || o.x + o.w <= x || y + h <= o.y || o.y + o.h <= y);
@@ -133,7 +190,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
       const clear = blocks.every((o) => x + w + 1 <= o.x || o.x + o.w + 1 <= x || y + h + 1 <= o.y || o.y + o.h + 1 <= y);
       if (!clear) continue;
       const fill = w * h <= 2 && Math.random() < 0.5 ? "solid" : FILLS[Math.floor(Math.random() * FILLS.length)]!;
-      return { x, y, w, h, fill, dir: DIRS[Math.floor(Math.random() * DIRS.length)]!, at, hold: LINGER * (0.5 + Math.random()), lead: Math.random() < 0.25 ? DRAW : 0 };
+      return { x, y, w, h, cut: room ? cuts(w, h) : NONE, fill, dir: DIRS[Math.floor(Math.random() * DIRS.length)]!, at, hold: LINGER * (0.5 + Math.random()), lead: Math.random() < 0.25 ? DRAW : 0 };
     }
     return null;
   };
@@ -150,17 +207,12 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
 
   const outline = (b: Block, k: number) => {
     // Traced from the top-left corner, clockwise, dot to dot.
-    const pts = [
-      [b.x, b.y],
-      [b.x + b.w, b.y],
-      [b.x + b.w, b.y + b.h],
-      [b.x, b.y + b.h],
-      [b.x, b.y],
-    ] as const;
-    const total = (b.w + b.h) * 2;
+    const pts = plan(b);
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += Math.abs(pts[i]![0] - pts[i - 1]![0]) + Math.abs(pts[i]![1] - pts[i - 1]![1]);
     let left = k * total;
     ctx.beginPath();
-    ctx.moveTo(X(pts[0][0]), Y(pts[0][1]));
+    ctx.moveTo(X(pts[0]![0]), Y(pts[0]![1]));
     for (let i = 1; i < pts.length && left > 0; i++) {
       const [ax, ay] = pts[i - 1]!;
       const [bx, by] = pts[i]!;
@@ -170,6 +222,15 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
       left -= len;
     }
     ctx.stroke();
+  };
+
+  /** Trace the block's plan as the current path (for clipping its fill). */
+  const shape = (c: CanvasRenderingContext2D, b: Block) => {
+    const pts = plan(b);
+    c.beginPath();
+    c.moveTo(X(pts[0]![0]), Y(pts[0]![1]));
+    for (const [gx, gy] of pts.slice(1)) c.lineTo(X(gx), Y(gy));
+    c.closePath();
   };
 
   /** The part of a block its fill covers so far, in canvas px. */
@@ -205,6 +266,8 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
       octx.beginPath();
       octx.rect(fx, fy, fw, fh);
       octx.clip();
+      shape(octx, b);
+      octx.clip();
       for (const w of hit) {
         octx.font = w.font.replace(/(\d+(\.\d+)?)px/, (_, n) => `${parseFloat(n) * dpr}px`);
         octx.letterSpacing = w.spacing === "normal" ? "0px" : w.spacing.replace(/(-?\d+(\.\d+)?)px/, (_, n) => `${parseFloat(n) * dpr}px`);
@@ -224,6 +287,10 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
     const w = px(b.w * PITCH);
     const h = px(b.h * PITCH);
     ctx.save();
+    if (b.fill !== "dots") {
+      shape(ctx, b);
+      ctx.clip();
+    }
     ctx.beginPath();
     if (b.dir === "right") ctx.rect(x0, y0, w * k, h);
     else if (b.dir === "left") ctx.rect(x0 + w * (1 - k), y0, w * k, h);
@@ -249,6 +316,8 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
       ctx.fillStyle = col.made;
       for (let gx = b.x; gx <= b.x + b.w; gx++)
         for (let gy = b.y; gy <= b.y + b.h; gy++) {
+          // Only the dots on or inside the plan: a dot belongs if any cell around it does.
+          if (!inside(b, gx, gy) && !inside(b, gx - 1, gy) && !inside(b, gx, gy - 1) && !inside(b, gx - 1, gy - 1)) continue;
           ctx.beginPath();
           ctx.arc(X(gx), Y(gy), px(2), 0, Math.PI * 2);
           ctx.fill();
