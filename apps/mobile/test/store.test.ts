@@ -84,6 +84,10 @@ describe("store sync", () => {
     await store.sync();
     expect(store.getState().sync.state).toBe("offline");
     expect(store.pendingCount()).toBe(1);
+    // Failures are counted so the app only asks for attention once syncing keeps failing.
+    expect(store.getState().sync.failures).toBe(1);
+    await store.sync();
+    expect(store.getState().sync.failures).toBe(2);
 
     // Reload from storage (app restart), point at the server, sync.
     const again = createStore(kv, { apiUrl: url, userName: "Asha" });
@@ -91,6 +95,7 @@ describe("store sync", () => {
     await again.updateSettings({ apiUrl: url });
     await again.sync();
     expect(again.getState().sync.state).toBe("idle");
+    expect(again.getState().sync.failures).toBe(0);
     expect(again.pendingCount()).toBe(0);
     const server = await remoteApi.room(roomId);
     expect(server.survey.objects[0]!.ref).toBe("FP-01");

@@ -43,6 +43,8 @@ export interface LocalOption {
 }
 
 export type SyncState = "idle" | "syncing" | "offline" | "error";
+/** Syncs failed in a row before the app shows "Not synced" and a Sync button (Aditya, 2026-12-21). */
+export const SYNC_STRUGGLING = 3;
 
 /**
  * How the phone hands survey media to storage: `has` says whether a file is on
@@ -79,7 +81,8 @@ export interface State {
   catalog: Product[];
   /** null: signed out (show the login screen). */
   auth: Auth | null;
-  sync: { state: SyncState; message: string; lastSyncedAt: string | null };
+  /** `failures`: syncs failed in a row (offline included); the app only asks for attention after a few. */
+  sync: { state: SyncState; message: string; lastSyncedAt: string | null; failures?: number };
 }
 
 const K = {
@@ -399,15 +402,18 @@ export function createStore(
             }
         }
         const message = mediaError ? `A photo or voice note didn't upload (${mediaError}). It will try again on the next sync.` : "";
-        set({ sync: { state: "idle", message, lastSyncedAt: new Date().toISOString() } });
+        set({ sync: { state: "idle", message, lastSyncedAt: new Date().toISOString(), failures: 0 } });
         // Keep the cached session fresh (name, team, role changes).
         const session = await client.me().catch(() => null);
         if (session && state.auth) await setAuth({ token: state.auth.token, session });
       } catch (e) {
         const offline = e instanceof TypeError || (e instanceof Error && e.name === "AbortError");
+        const relogin = e instanceof ApiError && e.status === 401;
         set({
           sync: {
             ...state.sync,
+            // Signed out needs the person now; anything else is retried quietly first.
+            failures: relogin ? SYNC_STRUGGLING : (state.sync.failures ?? 0) + 1,
             state: offline ? "offline" : "error",
             message: offline
               ? "Offline. Changes are saved on this device."

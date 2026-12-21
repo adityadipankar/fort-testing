@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { describeSync, pickChecking, pickNothingNew } from "../lib/labels";
-import type { Store } from "../lib/store";
+import { SYNC_STRUGGLING, type Store } from "../lib/store";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import { colors, motion, opacity, radius, sans, shadow, size, space, themed, type, weight } from "../theme";
 import { Icon } from "./Icon";
@@ -14,10 +14,12 @@ export function useSyncStatus() {
   const tone = sync.state === "error" ? colors.danger : sync.state === "offline" || pending ? colors.warning : colors.brand;
   const words = describeSync({ state: sync.state, pending, lastSyncedAt: sync.lastSyncedAt });
   /**
-   * Work is not on RiggStudio yet (waiting, offline or syncing) or the last
-   * sync failed. Offline with nothing waiting is not news: all is synced.
+   * Syncing keeps happening quietly in the background; only when it keeps failing
+   * (SYNC_STRUGGLING in a row, or signed out) with work not on RiggStudio does the
+   * app say "Not synced" and offer Sync (Aditya, 2026-12-21).
    */
-  const attention = pending > 0 || sync.state === "error";
+  const struggling = (sync.failures ?? 0) >= SYNC_STRUGGLING;
+  const attention = struggling && (pending > 0 || sync.state === "error");
   return { label: words.pill, short: words.short, title: words.title, detail: words.detail, action: words.action, tone, attention, pending, failed: sync.state === "error", syncing: sync.state === "syncing", offline: sync.state === "offline" };
 }
 
