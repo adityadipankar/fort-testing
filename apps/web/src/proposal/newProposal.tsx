@@ -173,7 +173,7 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
                             <Check className="np-bom" icon="bom" label="Bill of materials" checked={on.has(`b:${o.id}`)} onChange={(v) => set([`b:${o.id}`], v)} />
                           </div>
                         ))}
-                        {!keys.length && <span className="muted text-caption">Nothing drawn yet</span>}
+                        {!keys.length && <span className="muted text-caption np-none">Nothing drawn yet</span>}
                       </div>
                     </li>
                   );

@@ -210,6 +210,18 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .empty { padding: var(--inset-xl) var(--inset-lg); color: var(--text-secondary); text-align: center; }
 .empty.page { padding: var(--inset-2xl) var(--inset-xl); }
 .hint { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); margin-top: var(--gap-sm); }
+/*
+ * Panel sections flow: whatever follows something sits a full step below it, so a
+ * note and the button after it never touch. A note or hint hangs closer under what it
+ * describes, and a run of fields or checkboxes keeps the field gap. Sections laid out
+ * as rows or columns with their own gap are left alone.
+ */
+.section:where(:not(.row, .col, .pp-text-section, .pp-stack)) > * + * { margin-top: var(--gap-md); }
+.section:where(:not(.row, .col, .pp-text-section, .pp-stack)) > * + :is(.hint, .pp-note, .faint) { margin-top: var(--gap-sm); }
+.section:where(:not(.row, .col, .pp-text-section, .pp-stack)) > :is(.field, .check-label) + :is(.field, .check-label) { margin-top: var(--gap-sm); }
+.section:where(:not(.row, .col, .pp-text-section, .pp-stack)) > h3 + *, .section:where(:not(.row, .col, .pp-text-section, .pp-stack)) > .section-head + * { margin-top: 0; }
+/* Lists of rows (a device's connections) stay packed. */
+.section:where(:not(.row, .col, .pp-text-section, .pp-stack)) > .conn-row { margin-top: 0; }
 
 /* ---------------------------------------------------------- Layers tree */
 /* Layers tree: Figma "Layers Panel" (8888:10611), "Layer Row" (7850:15671) and "Tree Add Row" (8638:4961). */
@@ -1303,9 +1315,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sketch-empty .sketch-empty-btn { pointer-events: auto; margin-top: var(--gap-sm); }
 /* Device details typed in by the team (no catalog): shared-product note and library button. */
 .product-shared { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-xs); margin: var(--gap-sm) 0; }
-.panel .section > .btn.ghost { margin-top: var(--gap-sm); }
-/* The floor-plan button sits a full step below the hint above it, as the hint sits below its heading. */
-.panel .section > .plan-btn { margin-top: var(--gap-md); }
+.panel .section:not(.row) > * + .btn.ghost { margin-top: var(--gap-sm); }
 
 /* ------------------------------------------------------ Proposal dialog */
 .proposal-modal { width: min(var(--size-share-modal-w), 92vw); display: flex; flex-direction: column; gap: var(--gap-lg); }
@@ -1336,6 +1346,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .np-flowmap { display: flex; flex-direction: column; gap: var(--gap-xs); }
 .proposal-modal:has(.np-rooms) { gap: var(--gap-xl); }
 .np-bom { padding-left: var(--inset-lg); }
+/* A room with nothing to pick: its note lines up under the room's name, past the icon. */
+.np-items:has(> .np-none) { padding-left: calc(var(--size-icon-sm) + var(--gap-sm)); }
 .np-icon { display: inline-flex; color: var(--icon-muted); flex: none; }
 .np-plain { display: inline-flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-control-sm); }
 .np-pages { display: flex; flex-direction: column; gap: var(--gap-md); }
@@ -1634,8 +1646,6 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pp-stage { background: var(--bg-canvas); }
 .pp-preview { display: block; width: 100%; height: 100%; border: 0; }
 .pp-inspector { display: flex; flex-direction: column; }
-.pp-note { margin-top: var(--gap-sm); }
-.pp-note:first-child { margin-top: 0; }
 /*
  * Cover panel sections: one rhythm for every row. The heading keeps its usual
  * space below it, and each row after that (picture, buttons, Layout, the
@@ -1670,9 +1680,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pp-preset.on { color: var(--text-selected); }
 .pp-preset.on img { box-shadow: 0 0 0 2px var(--border-selected); }
 .pp-preset:disabled { cursor: default; }
-.pp-cover-img { display: block; width: 100%; max-height: calc(var(--space-12) * 3); object-fit: cover; border-radius: var(--radius-md); margin-bottom: var(--gap-md); }
-.pp-cover-note { margin-bottom: var(--gap-md); }
-.pp-inspector .section .check-label { display: flex; margin-bottom: var(--gap-sm); }
+.pp-cover-img { display: block; width: 100%; max-height: calc(var(--space-12) * 3); object-fit: cover; border-radius: var(--radius-md); }
+.pp-stack > :is(.pp-cover-img, .pp-cover-note) + * { margin-top: var(--gap-md); }
+.pp-inspector .section .check-label { display: flex; }
 .pp-text-section { display: flex; flex-direction: column; gap: var(--gap-md); flex: 1; min-height: 0; }
 .pp-text-section .field { margin-bottom: 0; }
 
