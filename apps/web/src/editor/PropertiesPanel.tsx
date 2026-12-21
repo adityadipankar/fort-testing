@@ -47,7 +47,7 @@ import { ProductFields, productTitle } from "./ProductFields";
 import { LoadRows } from "./Loads";
 import type { Anchor } from "../ui/Popover";
 import type { MapItem, Selection } from "./Canvas";
-import type { ArrangeOp } from "@signal/core";
+import type { ArrangeOp, Pricing } from "@signal/core";
 import { hint } from "./shortcuts";
 
 type CommentTargetT = Comment["target"];
@@ -65,6 +65,8 @@ interface Props {
   readOnly: boolean;
   /** The project's BOM currency, for products priced for the first time. */
   currency?: string;
+  /** The project's pricing: markup, minimum margin and labour rates for product fields. */
+  pricing?: Pricing;
   issues: Issue[];
   /** Open the Checks panel, which lists every issue and marks them on the map. */
   openChecks?: () => void;
@@ -382,6 +384,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             design={design}
             readOnly={readOnly}
             currency={p.currency}
+            pricing={p.pricing}
             rackUnits={o.placement.kind === "rack"}
             loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
@@ -526,6 +529,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             design={design}
             readOnly={readOnly}
             currency={p.currency}
+            pricing={p.pricing}
             priceUnit
             onChange={(patch) => apply(updateProduct(design, cable.id, patch, lookup))}
             inLibrary={p.library.some((x) => x.id === cable.id)}
@@ -623,6 +627,7 @@ function RackProps(p: Props & { rack: Rack }) {
             design={design}
             readOnly={readOnly}
             currency={p.currency}
+            pricing={p.pricing}
             loads="rack"
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
             inLibrary={p.library.some((x) => x.id === product.id)}

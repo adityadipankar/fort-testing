@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BomSheet, Option } from "@signal/client";
 import {
+  BOM_COST_FIELDS,
+  BOM_FIELDS,
+  LABOUR_LOCATION,
   formatMoney,
   generateBom,
+  itemHasContent,
   productLookup,
   relinkChoices,
   relinkDiff,
@@ -19,7 +23,7 @@ import {
 import { api, newId } from "../api";
 import { exportBomSheet } from "../editor/exports";
 import type { SaveState } from "../editor/useEditor";
-import { BomSums } from "../pages/OptionPage";
+import { BomSums, CostsToggle, useBomCosts } from "../pages/OptionPage";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark } from "../ui/Brand";
@@ -144,15 +148,24 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
   };
 
   const bom = useMemo(() => (doc ? sheetBom(doc, pricing) : null), [doc, pricing]);
+  const [showCosts, toggleCosts] = useBomCosts();
+  const fields = showCosts ? BOM_COST_FIELDS : BOM_FIELDS;
   const groups = useMemo((): GridGroup[] => {
     if (!doc || !bom) return [];
-    return doc.sections.map((s) => {
+    // Install hours typed on rows add up to labour lines, listed after the sections.
+    const labour = bom.lines.filter((l) => l.labour);
+    const sum = (ls: typeof labour) => {
+      const cur = ls[0]?.total.currency;
+      return cur && ls.every((l) => l.total.currency === cur) ? formatMoney({ amount: ls.reduce((n, l) => n + l.total.amount, 0), currency: cur }) : "";
+    };
+    const labourGroup: GridGroup[] = labour.length ? [{ id: "labour", label: LABOUR_LOCATION, kind: "lines", lines: labour, subtotal: sum(labour) }] : [];
+    return doc.sections.map((s): GridGroup => {
       const label = sectionLabel(s, doc);
       const ls = bom.lines.filter((l) => l.location === label);
       const cur = ls[0]?.total.currency;
       const subtotal = cur && ls.every((l) => l.total.currency === cur) ? formatMoney({ amount: ls.reduce((n, l) => n + l.total.amount, 0), currency: cur }) : "";
       return { id: s.id, label, kind: "items", section: true, items: s.items, lineOf: new Map(ls.map((l) => [l.itemId!, l])), subtotal };
-    });
+    }).concat(labourGroup);
   }, [doc, bom]);
 
   if (error)
@@ -169,7 +182,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
   const removeSection = async (id: string) => {
     const s = doc.sections.find((x) => x.id === id);
     if (!s) return;
-    const filled = s.items.filter((i) => i.name || i.brand || i.model || i.unitPrice.amount).length;
+    const filled = s.items.filter(itemHasContent).length;
     if (filled && !(await confirmDialog({ title: `Remove ${sectionLabel(s, doc)}?`, body: `Its ${filled} row${filled === 1 ? "" : "s"} go with it. Undo (⌘Z) brings them back.`, action: "Remove section", danger: true }))) return;
     update((d) => ({ ...d, sections: d.sections.filter((x) => x.id !== id) }));
   };
@@ -242,6 +255,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
           <button className="btn" onClick={() => editProjectPricing(sheet.projectId, canEdit, setPricing)} title="The currency this project's BOMs are shown in, and the taxes added">
             <Icon name="coins" /> {pricingText(pricing)}
           </button>
+          <CostsToggle on={showCosts} onToggle={toggleCosts} />
           <button className="btn" onClick={() => download("csv")} title="Download the BOM as CSV">
             <Icon name="download" /> CSV
           </button>
@@ -267,7 +281,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
           groups={groups}
           readOnly={!canEdit}
           currency={pricing.currency}
-          lockedHint="The total is the quantity times the unit price."
+          lockedHint="Labour lines add up the hours typed on each row, at the team's labour rate."
           newItemId={() => newId("bi")}
           onEdit={(edit) => update((d) => ({ ...d, sections: d.sections.map((s) => (edit[s.id] ? { ...s, items: edit[s.id]! } : s)) }))}
           onRenameGroup={(id, n) => update((d) => ({ ...d, sections: d.sections.map((s) => (s.id === id ? { ...s, name: n } : s)) }))}
@@ -276,7 +290,9 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
           onUndo={undo}
           onRedo={redo}
           products={products}
-          foot={<BomSums bom={bom} cols={9} />}
+          fields={fields}
+          minMargin={pricing.minMarginPercent}
+          foot={<BomSums bom={bom} fields={fields} minMargin={pricing.minMarginPercent} />}
         />
         <div className="bom-foot">
           <span className="muted text-caption">

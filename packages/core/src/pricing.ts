@@ -60,12 +60,34 @@ export const TaxRate = z.object({
 });
 export type TaxRate = z.infer<typeof TaxRate>;
 
-/** The team's side: home currency, rates into it, tax rates. */
+/**
+ * What an hour of a kind of work costs the team and what it charges for it,
+ * e.g. "Installation" at 95.00 an hour, costing 55.00. Minor units, in the
+ * team's currency. Products say how many hours one unit takes to install.
+ */
+export const LabourRate = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().trim().min(1).max(40),
+  /** What the client pays for an hour, in minor units of the team's currency. */
+  rate: z.number().int().min(0).max(1e9),
+  /** What an hour costs the team (wages, overheads), in minor units; missing = not known. */
+  cost: z.number().int().min(0).max(1e9).optional(),
+  /** Used for products that don't pick a rate. */
+  default: z.boolean().optional(),
+});
+export type LabourRate = z.infer<typeof LabourRate>;
+
+/** The team's side: home currency, rates into it, tax rates, markup and labour rates. */
 export const TeamPricing = z.object({
   currency: CurrencyCode.optional(),
   /** How much one unit of each currency is worth in the team's currency: { EUR: 1.08 } for a USD team. */
   exchangeRates: z.record(z.string(), z.number().positive()).optional(),
   taxRates: z.array(TaxRate).max(20).optional(),
+  /** Added to a cost to suggest a sell price, e.g. 35 turns a cost of 100 into a price of 135. */
+  markupPercent: z.number().min(0).max(1000).optional(),
+  /** BOM lines whose margin falls below this are marked for the team. */
+  minMarginPercent: z.number().min(0).max(99).optional(),
+  labourRates: z.array(LabourRate).max(20).optional(),
 });
 export type TeamPricing = z.infer<typeof TeamPricing>;
 
@@ -86,6 +108,10 @@ export interface Pricing {
   /** One unit of a currency in `base`. */
   rates: Record<string, number>;
   taxes: { id: string; name: string; percent: number }[];
+  /** The team's labour rates (minor units of `base`). Missing on BOMs shown to clients. */
+  labourRates?: LabourRate[];
+  markupPercent?: number;
+  minMarginPercent?: number;
 }
 
 /** The project's pricing, filled in from the team's. */
@@ -94,7 +120,50 @@ export function resolvePricing(team: TeamPricing | undefined, project?: ProjectP
   const all = team?.taxRates ?? [];
   const taxIds = project?.taxIds;
   const taxes = (taxIds ? all.filter((t) => taxIds.includes(t.id)) : all.filter((t) => t.default)).map(({ id, name, percent }) => ({ id, name, percent }));
-  return { currency: project?.currency ?? base, base, rates: { ...(team?.exchangeRates ?? {}), [base]: 1 }, taxes };
+  return {
+    currency: project?.currency ?? base,
+    base,
+    rates: { ...(team?.exchangeRates ?? {}), [base]: 1 },
+    taxes,
+    ...(team?.labourRates?.length ? { labourRates: team.labourRates } : {}),
+    ...(team?.markupPercent !== undefined ? { markupPercent: team.markupPercent } : {}),
+    ...(team?.minMarginPercent !== undefined ? { minMarginPercent: team.minMarginPercent } : {}),
+  };
+}
+
+/** The labour rate a product's hours are charged at: its own, else the team's default, else the first. */
+export function labourRateFor(pricing: Pick<Pricing, "labourRates"> | undefined, rateId?: string): LabourRate | undefined {
+  const rates = pricing?.labourRates ?? [];
+  return (rateId && rates.find((r) => r.id === rateId)) || rates.find((r) => r.default) || rates[0];
+}
+
+/**
+ * Pricing as a client may see it: currency and taxes, and what labour is
+ * charged at, but not what anything costs the team, its markup or margins.
+ */
+export function clientPricing(p: Pricing): Pricing {
+  const { labourRates, markupPercent: _m, minMarginPercent: _n, ...rest } = p;
+  return labourRates ? { ...rest, labourRates: labourRates.map(({ cost: _c, ...r }) => r) } : rest;
+}
+
+/** Margin as a percentage of the sell price: (price − cost) / price. Null without a price. */
+export function marginPercent(price: number, cost: number): number | null {
+  return price > 0 ? ((price - cost) / price) * 100 : null;
+}
+
+/** The sell price that gives a margin (percent of the price) on a cost. Minor units, rounded. */
+export function priceForMargin(cost: number, margin: number): number {
+  return margin >= 100 ? cost : Math.round(cost / (1 - margin / 100));
+}
+
+/** A cost with the team's markup added: 100 at 35% → 135. Minor units, rounded. */
+export function priceWithMarkup(cost: number, markup: number): number {
+  return Math.round(cost * (1 + markup / 100));
+}
+
+/** "32.5%", "-4%": a margin to one decimal place, trimmed. */
+export function percentText(p: number): string {
+  return `${Number(p.toFixed(1))}%`;
 }
 
 /** How many `to` one `from` is worth under these rates, or null without a rate. */

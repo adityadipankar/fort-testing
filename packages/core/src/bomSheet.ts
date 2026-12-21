@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { finishBom, itemHasContent, itemLine, type Bom, type BomLine } from "./bom";
+import { finishBom, itemHasContent, itemLine, lineMargin, unitShort, type Bom, type BomLine } from "./bom";
 import { BomItem, Id, Product as ProductSchema, type BomFlag, type DeviceObject, type Money, type PriceUnit, type Product, type RoomDesign } from "./model";
 import { removeObject } from "./mapping";
 import { OBJECT_TYPES } from "./objectTypes";
 import { nextName, nextRef, putProduct } from "./ops";
-import type { Pricing } from "./pricing";
+import { marginPercent, percentText, priceForMargin, type Pricing } from "./pricing";
 
 /**
  * Bills of materials edited like a spreadsheet.
@@ -68,6 +68,8 @@ export function sectionLabel(s: BomSection, doc: BomSheetDoc): string {
 export function sheetFromBom(bom: Bom, newId: (prefix: string) => string): BomSheetDoc {
   const sections: BomSection[] = [];
   for (const l of bom.lines) {
+    // Labour lines are worked out from each row's hours, so the sheet adds them up again itself.
+    if (l.labour) continue;
     let s = sections.find((x) => x.name === l.location);
     if (!s) sections.push((s = { id: newId("bs"), name: l.location, items: [] }));
     s.items.push(
@@ -77,8 +79,11 @@ export function sheetFromBom(bom: Bom, newId: (prefix: string) => string): BomSh
         brand: l.brand,
         model: l.model,
         quantity: l.quantity,
-        priceUnit: l.priceUnit,
+        priceUnit: l.priceUnit === "hour" ? "each" : l.priceUnit,
         unitPrice: l.unitPrice,
+        ...(l.unitCost ? { unitCost: l.unitCost } : {}),
+        ...(l.unitLabourHours ? { labourHours: l.unitLabourHours } : {}),
+        ...(l.labourRateId ? { labourRateId: l.labourRateId } : {}),
         category: l.category,
         notes: l.itemId ? (l.notes ?? "") : l.refs.join(", "),
         from: l.itemId ? undefined : l.key,
@@ -122,9 +127,9 @@ export function relinkChoices(r: RelinkRow): RelinkChoice[] {
 }
 
 const lineLabel = (x: { brand: string; model: string; name: string }) => (x.model ? [x.brand, x.model] : [x.brand, x.name]).filter(Boolean).join(" ") || x.name || "Untitled item";
-const qtyText = (q: number, u: PriceUnit) => (u === "meter" ? `${q} m` : `${q} ×`);
+const qtyText = (q: number, u: PriceUnit | "hour") => (u === "meter" ? `${q} m` : u === "hour" ? `${q} h` : `${q} ×`);
 const moneyText = (m: Money) => (m.amount ? `${(m.amount / 100).toFixed(2)} ${m.currency}` : "no price");
-const describe = (x: { quantity: number; priceUnit: PriceUnit; unitPrice: Money; brand: string; model: string; name: string }, where: string) =>
+const describe = (x: { quantity: number; priceUnit: PriceUnit | "hour"; unitPrice: Money; brand: string; model: string; name: string }, where: string) =>
   `${qtyText(x.quantity, x.priceUnit)} ${lineLabel(x)} · ${moneyText(x.unitPrice)}${where ? ` · ${where}` : ""}`;
 
 /**
@@ -133,7 +138,7 @@ const describe = (x: { quantity: number; priceUnit: PriceUnit; unitPrice: Money;
  */
 export function relinkDiff(doc: BomSheetDoc, mapBom: Bom): RelinkRow[] {
   const rows: RelinkRow[] = [];
-  const lines = new Map(mapBom.lines.filter((l) => !l.itemId).map((l) => [l.key, l]));
+  const lines = new Map(mapBom.lines.filter((l) => !l.itemId && !l.labour).map((l) => [l.key, l]));
   const seen = new Set<string>();
   for (const s of doc.sections)
     for (const it of s.items) {
@@ -339,17 +344,25 @@ const sameMoney = (a: Money, b: Money) => a.amount === b.amount && a.currency ==
 
 // ─── Typing and pasting ──────────────────────────────────────────────────────
 
+/** Every column a BOM grid can show. */
+export type BomField = "name" | "brand" | "model" | "quantity" | "priceUnit" | "unitCost" | "unitPrice" | "total" | "margin" | "labourHours" | "notes";
 /** The columns a BOM grid edits, in order (Total sits between price and notes, read-only). */
-export const BOM_FIELDS = ["name", "brand", "model", "quantity", "priceUnit", "unitPrice", "total", "notes"] as const;
-export type BomField = (typeof BOM_FIELDS)[number];
+export const BOM_FIELDS: readonly BomField[] = ["name", "brand", "model", "quantity", "priceUnit", "unitPrice", "total", "notes"];
+/** The same with what the team pays, the margin and install hours: for the team, never for clients. */
+export const BOM_COST_FIELDS: readonly BomField[] = ["name", "brand", "model", "quantity", "priceUnit", "unitCost", "unitPrice", "total", "margin", "labourHours", "notes"];
+/** Columns worked out from others: typing in them is refused (margin is typed only where there's a cost). */
+export const BOM_COMPUTED = new Set<BomField>(["total"]);
 export const BOM_FIELD_LABEL: Record<BomField, string> = {
   name: "Item",
   brand: "Brand",
   model: "Model",
   quantity: "Qty",
   priceUnit: "Unit",
+  unitCost: "Unit cost",
   unitPrice: "Unit price",
   total: "Total",
+  margin: "Margin",
+  labourHours: "Hrs/unit",
   notes: "Notes",
 };
 
@@ -360,7 +373,10 @@ const HEADER_WORDS: Record<Exclude<BomField, "total">, RegExp> = {
   model: /^(model|model no\.?|model number|part|part no\.?|part number|p\/n|sku|mpn)$/i,
   quantity: /^(qty\.?|quantity|qnty|nos\.?|count|units)$/i,
   priceUnit: /^(unit|uom|u\/m|unit of measure)$/i,
-  unitPrice: /^(unit price|price|rate|unit cost|cost|unit rate|each|price each|list price)$/i,
+  unitCost: /^(unit cost|cost|cost each|cost price|buy price|net price|net|dealer price|dealer)$/i,
+  unitPrice: /^(unit price|price|rate|sell|sell price|unit rate|each|price each|list price|msrp)$/i,
+  margin: /^(margin|margin %|gp|gp %|gross margin)$/i,
+  labourHours: /^(labou?r|labou?r hours|labou?r hrs|hours|hrs|install hours|hrs\/unit|hours each)$/i,
   notes: /^(notes?|remarks?|comments?|references?|refs?)$/i,
 };
 
@@ -429,12 +445,14 @@ export function tableToClipboard(rows: string[][]): string {
 }
 
 /** When the first pasted row is a header (two or more known column names): which field each column fills. */
-export function pastedHeader(row: string[]): (BomField | null)[] | null {
+export function pastedHeader(row: string[], visible: readonly BomField[] = BOM_FIELDS): (BomField | null)[] | null {
   const fields = row.map((c) => {
     const f = (Object.keys(HEADER_WORDS) as Exclude<BomField, "total">[]).find((k) => HEADER_WORDS[k].test(c.trim()));
     return f ?? (/^(total|amount|ext\.? price|extended|line total|subtotal)$/i.test(c.trim()) ? "total" : null);
   });
   const known = new Set(fields.filter((f): f is BomField => !!f));
+  // A grid without cost columns reads a lone "Cost" column as the price, as before.
+  if (!visible.includes("unitCost") && !known.has("unitPrice")) return known.size >= 2 ? fields.map((f) => (f === "unitCost" ? "unitPrice" : f)) : null;
   return known.size >= 2 ? fields : null;
 }
 
@@ -473,20 +491,65 @@ export function parsePriceUnitText(text: string): PriceUnit {
   return /^(m|mtr|mtrs|metre|metres|meter|meters|lm|rm|per m|\/m)$/i.test(text.trim()) ? "meter" : "each";
 }
 
+/** An item's margin (percent of its price), or null without both a price and a cost. */
+export function itemMargin(it: BomItem): number | null {
+  return it.unitCost?.amount && it.unitPrice.amount ? marginPercent(it.unitPrice.amount, it.unitCost.amount) : null;
+}
+
 /** What a cell shows, as text to edit or copy. */
 export function itemCellText(it: BomItem, f: BomField): string {
   switch (f) {
     case "quantity":
       return String(it.quantity);
     case "priceUnit":
-      return it.priceUnit === "meter" ? "m" : "ea";
+      return unitShort(it.priceUnit);
     case "unitPrice":
       return it.unitPrice.amount ? (it.unitPrice.amount / 100).toFixed(2) : "";
+    case "unitCost":
+      return it.unitCost?.amount ? (it.unitCost.amount / 100).toFixed(2) : "";
     case "total":
       return ((Math.round(it.unitPrice.amount * it.quantity) || 0) / 100).toFixed(2);
+    case "margin": {
+      const m = itemMargin(it);
+      return m === null ? "" : percentText(m);
+    }
+    case "labourHours":
+      return it.labourHours ? String(it.labourHours) : "";
     default:
       return it[f];
   }
+}
+
+/** What a counted line's cell shows, as text to copy. */
+export function lineCellText(l: BomLine, f: BomField): string {
+  switch (f) {
+    case "quantity":
+      return l.priceUnit === "meter" ? l.quantity.toFixed(1) : String(l.quantity);
+    case "priceUnit":
+      return unitShort(l.priceUnit);
+    case "unitPrice":
+      return l.unitPrice.amount ? (l.unitPrice.amount / 100).toFixed(2) : "";
+    case "unitCost":
+      return l.unitCost?.amount ? (l.unitCost.amount / 100).toFixed(2) : "";
+    case "total":
+      return (l.total.amount / 100).toFixed(2);
+    case "margin": {
+      const m = lineMargin(l);
+      return m === null ? "" : percentText(m);
+    }
+    case "labourHours":
+      return l.unitLabourHours ? String(l.unitLabourHours) : "";
+    case "notes":
+      return l.notes ?? l.refs.join(", ");
+    default:
+      return l[f];
+  }
+}
+
+/** Hours typed or pasted ("1.5", "1,5 h", "2 hrs"). Null when it isn't a number. */
+function parseHoursText(text: string): number | null {
+  const q = parseQuantityText(text);
+  return q === null ? null : Math.min(1000, Math.round(q * 100) / 100);
 }
 
 /**
@@ -511,6 +574,23 @@ export function setItemCell(it: BomItem, f: BomField, text: string): BomItem {
       const a = parseMoneyText(t);
       return a === null ? it : { ...it, unitPrice: { ...it.unitPrice, amount: a } };
     }
+    case "unitCost": {
+      // A cleared cost stays as zero (not removed), like a product's.
+      if (!t) return it.unitCost ? { ...it, unitCost: { ...it.unitCost, amount: 0 } } : it;
+      const a = parseMoneyText(t);
+      return a === null ? it : { ...it, unitCost: { currency: it.unitCost?.currency ?? it.unitPrice.currency, amount: a } };
+    }
+    case "margin": {
+      // Typing a margin sets the price from the cost; without a cost there's nothing to work from.
+      const n = Number(t.replace(/[%\s]/g, "").replace(",", "."));
+      if (!t || !it.unitCost?.amount || !Number.isFinite(n) || n >= 100) return it;
+      return { ...it, unitPrice: { ...it.unitPrice, amount: priceForMargin(it.unitCost.amount, n), currency: it.unitCost.currency } };
+    }
+    case "labourHours": {
+      if (!t) return it.labourHours ? { ...it, labourHours: 0 } : it;
+      const h = parseHoursText(t);
+      return h === null ? it : { ...it, labourHours: h };
+    }
     case "name":
       return { ...it, name: t.slice(0, 300) };
     case "brand":
@@ -526,18 +606,18 @@ export function setItemCell(it: BomItem, f: BomField, text: string): BomItem {
  * matched by name, wherever the cursor is; without one they fill across from
  * the column the cursor is in (`startCol`, an index into BOM_FIELDS).
  */
-export function pastedRows(table: string[][], startCol: number): Partial<Record<BomField, string>>[] {
+export function pastedRows(table: string[][], startCol: number, visible: readonly BomField[] = BOM_FIELDS): Partial<Record<BomField, string>>[] {
   if (!table.length) return [];
-  const header = pastedHeader(table[0]!);
+  const header = pastedHeader(table[0]!, visible);
   const body = header ? table.slice(1) : table;
-  const fields = header ?? table[0]!.map((_, i) => BOM_FIELDS[startCol + i] ?? null);
+  const fields = header ?? table[0]!.map((_, i) => visible[startCol + i] ?? null);
   return body
     .filter((r) => r.some((c) => c.trim()))
     .map((r) => {
       const out: Partial<Record<BomField, string>> = {};
       r.forEach((c, i) => {
         const f = fields[i];
-        if (f && f !== "total") out[f] = c;
+        if (f && !BOM_COMPUTED.has(f)) out[f] = c;
       });
       return out;
     });
