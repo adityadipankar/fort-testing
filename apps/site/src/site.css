@@ -427,11 +427,11 @@ a.store:hover { opacity: var(--opacity-soft); }
  * The homepage's four products sit on the dot grid: each card runs dot to dot
  * (whole grid steps wide and tall, square corners on dots), filled with a faint
  * wash, with guide lines along their top and bottom edges across the page.
- * The section head above is built in grid steps so the cards land on dot rows.
+ * The section head above (.grid-band) is built in grid steps so the cards land on dot rows.
  */
-.products-band .eyebrow { line-height: var(--grid-half); margin-bottom: var(--grid-half); }
-.products-band .section-title { line-height: var(--grid-1); margin-bottom: 0; }
-.products-band .body-lg { line-height: var(--grid-1); }
+.grid-band .eyebrow { line-height: var(--grid-half); margin-bottom: var(--grid-half); }
+.grid-band .section-title { line-height: var(--grid-1); margin-bottom: 0; }
+.grid-band .body-lg { line-height: var(--grid-1); }
 .products-band .products {
   /*
    * The cards fill the content width exactly, edges on dots: four cards and
@@ -459,6 +459,26 @@ a.store:hover { opacity: var(--opacity-soft); }
 .products-band .step:not(:last-child)::before, .products-band .step:not(:first-child) .step-n::before { top: calc(var(--grid-1) - var(--size-map-dot) / 2 + 0.75px); background: var(--bg-canvas); }
 .products-band .step:not(:last-child)::before { right: calc(-1 * var(--size-map-dot) / 2 - 1px); }
 .products-band .step:not(:first-child) .step-n::before { left: calc(-1 * var(--size-map-dot) / 2 - 1px); }
+/*
+ * "Why Rigg" cards, the same way: three across filling the content width,
+ * dot to dot, a faint wash, and guide lines along the top and bottom of each
+ * row. Three cards and two gaps fill it exactly when the gap is three steps
+ * less the width's remainder in threes (so one, two or three steps).
+ */
+.why-band .why {
+  --gap: calc(var(--grid-3) - mod(var(--wrap-w), var(--grid-3)));
+  --card-w: calc((var(--wrap-w) - var(--gap) * 2) / 3);
+  grid-template-columns: repeat(3, var(--card-w)); column-gap: var(--gap); row-gap: var(--grid-1);
+}
+.why-band .why li {
+  position: relative; box-sizing: border-box; height: var(--grid-7); padding: var(--grid-half); border-radius: 0; box-shadow: none;
+  background: color-mix(in srgb, var(--logo-tile) calc(var(--opacity-faint) * 100%), transparent);
+  border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide);
+}
+.why-band .why li:nth-child(3n + 1)::before, .why-band .why li:nth-child(3n + 1)::after { content: ""; position: absolute; left: calc(-1 * var(--bleed) - 1px); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
+.why-band .why li:nth-child(3n + 1)::before { top: 0; }
+.why-band .why li:nth-child(3n + 1)::after { bottom: 0; transform: translateY(1px); }
+.why-band .feature-icon { background: var(--bg-surface-raised); margin-bottom: var(--grid-half); }
 .platforms { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); }
 .product-kind { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); margin-bottom: var(--space-2); }
 .why { list-style: none; margin: var(--grid-1) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--grid-1); }
@@ -493,6 +513,9 @@ a.store:hover { opacity: var(--opacity-soft); }
   .steps, .why { grid-template-columns: 1fr 1fr; }
   .products-band .products { grid-template-columns: 1fr 1fr; }
   .products-band .step { height: auto; min-height: var(--grid-7); }
+  .why-band .why { grid-template-columns: 1fr 1fr; column-gap: var(--grid-1); }
+  .why-band .why li { height: auto; min-height: var(--grid-7); }
+  .why-band .why li::before, .why-band .why li::after { display: none; }
   .nav-panel { grid-template-columns: 1fr; width: var(--size-popover-w); }
   .step::after { display: none; }
   .showcase, .showcase.flip { grid-template-columns: 1fr; gap: var(--space-9); }
@@ -522,6 +545,7 @@ a.store:hover { opacity: var(--opacity-soft); }
   .section-title, .cta-band h2 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
   .steps, .why, .feature-grid, .faq, .pricing, .contact-grid { grid-template-columns: 1fr; }
   .products-band .products { grid-template-columns: 1fr; }
+  .why-band .why { grid-template-columns: 1fr; }
   .download-pointer { display: none; }
   .all-features { grid-template-columns: 1fr; }
   .plan { padding: var(--space-8) var(--space-7); }

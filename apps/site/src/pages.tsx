@@ -550,7 +550,7 @@ function Home(c: SiteConfig) {
         </div>
       </section>
 
-      <section className="section wrap products-band" aria-labelledby="products">
+      <section className="section wrap grid-band products-band" aria-labelledby="products">
         <p className="eyebrow">Four products, one project</p>
         <h2 id="products" className="section-title">
           From the first site walk to the client's signature
@@ -578,7 +578,7 @@ function Home(c: SiteConfig) {
         </ol>
       </section>
 
-      <section className="section wrap" aria-labelledby="why">
+      <section className="section wrap grid-band why-band" aria-labelledby="why">
         <p className="eyebrow">Why Rigg</p>
         <h2 id="why" className="section-title">
           Design AV like it's 2026
