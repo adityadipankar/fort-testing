@@ -1,5 +1,5 @@
 import { inset, space } from "@signal/tokens";
-import { connectionsAt, freeRuns, getObjectType, otherEnd, type DeviceObject, type Port, type PortRef, type Product, type RoomDesign } from "@signal/core";
+import { connectionsAt, freeRuns, getObjectType, mapLockOf, otherEnd, type DeviceObject, type Port, type PortRef, type Product, type RoomDesign } from "@signal/core";
 import { useEffect, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { ConnectionGlyph } from "../ui/Glyph";
 import { EditableName } from "../ui/EditableName";
@@ -34,6 +34,7 @@ function Row({
   meta,
   title,
   onClick,
+  onMenu,
   onHover,
 }: {
   depth: number;
@@ -48,6 +49,8 @@ function Row({
   meta?: ReactNode;
   title?: string;
   onClick?: (e: RMouseEvent) => void;
+  /** Right-click: the same menu the thing gets on the canvas. */
+  onMenu?: (e: RMouseEvent) => void;
   /** Called with true / false as the pointer enters and leaves the row. */
   onHover?: (on: boolean) => void;
 }) {
@@ -57,6 +60,14 @@ function Row({
       style={indent(depth)}
       title={title}
       onClick={onClick}
+      onContextMenu={
+        onMenu &&
+        ((e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onMenu(e);
+        })
+      }
       onMouseEnter={onHover && (() => onHover(true))}
       onMouseLeave={onHover && (() => onHover(false))}
     >
@@ -92,6 +103,8 @@ export function LayersPanel({
   onFreeSlot,
   onHover,
   onRename,
+  onMenu,
+  onLock,
 }: {
   design: RoomDesign;
   lookup: (id: string) => Product | undefined;
@@ -108,6 +121,10 @@ export function LayersPanel({
   onHover?: (id: string | null) => void;
   /** Rename an area, rack or object (double-click its name). */
   onRename?: (kind: "area" | "rack" | "object", id: string, name: string) => void;
+  /** Right-click on a row: the same menu as right-clicking that thing on the canvas. */
+  onMenu?: (target: Selection, at: Anchor) => void;
+  /** Lock or unlock an area, rack or object on the map. */
+  onLock?: (id: string, locked: boolean) => void;
 }) {
   const nameOf = (kind: "area" | "rack" | "object", id: string, value: string) => (
     <EditableName value={value} readOnly={readOnly || !onRename} className="name ellipsis" onRename={(name) => onRename?.(kind, id, name)} />
@@ -126,6 +143,25 @@ export function LayersPanel({
     const t = setTimeout(() => setHeld(null), 500);
     return () => clearTimeout(t);
   }, [held]);
+  const menuOf = (target: NonNullable<Selection>) => onMenu && ((e: RMouseEvent) => onMenu(target, { x: e.clientX, y: e.clientY }));
+  /** Figma's layer lock: shows on hover, stays while locked, faint when the area or rack it's in is locked. */
+  const lockBtn = (id: string, name: string) => {
+    const lock = mapLockOf(design, id);
+    if (!onLock || (readOnly && !lock)) return null;
+    const title = lock === "parent" ? "Locked with the area or rack it's in" : lock ? `Unlock ${name}` : `Lock ${name}`;
+    return (
+      <button
+        className={`icon-btn small lock-btn ${lock === "self" ? "on" : lock ? "inherited" : ""}`}
+        title={title}
+        aria-label={title}
+        aria-pressed={!!lock}
+        disabled={readOnly || lock === "parent"}
+        onClick={(e) => (e.stopPropagation(), onLock(id, !lock))}
+      >
+        <Icon name={lock ? "lock" : "unlock"} size="xs" />
+      </button>
+    );
+  };
   const hoverOf = (id: string) => onHover && ((on: boolean) => onHover(on ? id : null));
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
@@ -177,6 +213,7 @@ export function LayersPanel({
           compact
           sel={csel}
           onClick={(e) => (e.stopPropagation(), onSelect({ kind: "connection", id: c.id }))}
+          onMenu={menuOf({ kind: "connection", id: c.id })}
           children={
             <>
               <span className="port-name">{port.name}</span>
@@ -215,6 +252,7 @@ export function LayersPanel({
           icon={inRack ? <Icon name="device" size="sm" /> : <ObjectIcon object={o} size="sm" />}
           title={getObjectType(o.objectType)?.label ?? o.objectType}
           onClick={() => onSelect({ kind: "object", id: o.id })}
+          onMenu={menuOf({ kind: "object", id: o.id })}
           children={
             <>
               {nameOf("object", o.id, o.name)}
@@ -225,6 +263,7 @@ export function LayersPanel({
             <>
               {!p && !readOnly && <span className="chip warn">no device</span>}
               {inRack && p?.rackUnits ? <span className="size">{p.rackUnits}U</span> : null}
+              {lockBtn(o.id, o.name)}
             </>
           }
         />
@@ -311,11 +350,13 @@ export function LayersPanel({
                 caret={open(a.id) ? "open" : "closed"}
                 onCaret={() => toggle(a.id)}
                 onClick={() => (onSelect({ kind: "area", id: a.id }), open(a.id) || toggle(a.id))}
+                onMenu={menuOf({ kind: "area", id: a.id })}
                 onHover={hoverOf(a.id)}
                 icon={<Icon name="area" size="sm" />}
                 children={nameOf("area", a.id, a.name)}
                 meta={
                   <>
+                    {lockBtn(a.id, a.name)}
                     {!readOnly && (
                       <button className="icon-btn small area-add" title={`Add object to ${a.name}`} onClick={(e) => (e.stopPropagation(), onAddObject(a.id, at(e)))}>
                         <Icon name="plus" size="xs" />
@@ -360,6 +401,7 @@ export function LayersPanel({
                 caret={open(r.id) ? "open" : "closed"}
                 onCaret={() => toggle(r.id)}
                 onClick={() => onSelect({ kind: "rack", id: r.id })}
+                onMenu={menuOf({ kind: "rack", id: r.id })}
                 onHover={hoverOf(r.id)}
                 icon={<Icon name="rack" size="sm" />}
                 children={
@@ -368,7 +410,12 @@ export function LayersPanel({
                     {nameOf("rack", r.id, r.name)}
                   </>
                 }
-                meta={<span className="size">{r.sizeU}U</span>}
+                meta={
+                  <>
+                    {lockBtn(r.id, r.name)}
+                    <span className="size">{r.sizeU}U</span>
+                  </>
+                }
               />
               {open(r.id) && objs.map((o) => objectRows(o, 1, true))}
               {open(r.id) && !readOnly && !q && top && onFreeSlot && (

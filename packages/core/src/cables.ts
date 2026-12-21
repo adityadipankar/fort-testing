@@ -49,12 +49,14 @@ export function cableIdNumber(pattern: string, id: string): number | null {
  */
 export function assignCableIds(design: RoomDesign, pattern: string = DEFAULT_CABLE_ID_PATTERN): RoomDesign {
   if (design.connections.every((c) => c.cable.tag)) return design;
+  // IDs retired while the IDs are locked (idLock.ts) count as used: never given again.
+  const retired = (design.idLock?.retired ?? []).map((r) => r.id);
   let next = 1;
-  for (const c of design.connections) {
-    const n = c.cable.tag ? cableIdNumber(pattern, c.cable.tag) : null;
+  for (const tag of [...design.connections.map((c) => c.cable.tag), ...retired]) {
+    const n = tag ? cableIdNumber(pattern, tag) : null;
     if (n !== null && n >= next) next = n + 1;
   }
-  const taken = new Set(design.connections.map((c) => c.cable.tag).filter(Boolean));
+  const taken = new Set([...design.connections.map((c) => c.cable.tag).filter(Boolean), ...retired]);
   const connections = design.connections.map((c): Connection => {
     if (c.cable.tag) return c;
     let tag = formatCableId(pattern, next++);

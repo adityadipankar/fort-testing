@@ -213,10 +213,10 @@
       "breakpoints": true
     },
     {
-      "idx": 33,
+      "idx": 32,
       "version": "7",
       "when": 1797837877837,
-      "tag": "0033_proposal_acceptances",
+      "tag": "0032_proposal_acceptances",
       "breakpoints": true
     }
   ]

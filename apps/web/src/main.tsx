@@ -11,10 +11,13 @@ import { UpdateBanner } from "./ui/UpdateBanner";
 import "./styles.css";
 
 // Design tokens as CSS custom properties, ahead of the app's own styles.
-const tokens = document.createElement("style");
-tokens.id = "signal-tokens";
-tokens.textContent = tokensCss();
-document.head.prepend(tokens);
+// The build already puts them in index.html (vite.config.ts); this covers pages without them.
+if (!document.getElementById("signal-tokens")) {
+  const tokens = document.createElement("style");
+  tokens.id = "signal-tokens";
+  tokens.textContent = tokensCss();
+  document.head.prepend(tokens);
+}
 initTheme();
 startAnalytics();
 

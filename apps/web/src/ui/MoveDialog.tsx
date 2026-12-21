@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 import { toast } from "./Toast";
 import { useExitAnimation } from "./useExitAnimation";
 
-type Request = { roomId: string; fromProjectId: string; noun: "sketch" | "flowmap"; onMoved?: () => void };
+type Request = { roomId: string; fromProjectId: string; noun: "sketch" | "flowmap" | "room"; onMoved?: () => void };
 let open: ((r: Request) => void) | null = null;
 
 /** Pick another project of the team and move a room there, with its sketch and flowmaps. */
@@ -63,7 +63,7 @@ function MoveDialog({ roomId, fromProjectId, noun, onMoved, onClose }: Request &
               Move to project
             </h2>
             <span className="muted text-caption">
-              {noun === "flowmap" ? "The flowmap moves with the sketch it was made from and that sketch's other flowmaps." : "The sketch moves with its flowmaps."}
+              {noun === "flowmap" ? "The flowmap moves with the sketch it was made from and that sketch's other flowmaps." : noun === "room" ? "The room moves with its sketch and flowmaps." : "The sketch moves with its flowmaps."}
             </span>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} title="Close (Esc)" aria-label="Close">

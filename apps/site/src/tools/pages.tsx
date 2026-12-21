@@ -6,7 +6,7 @@
  * search engines and AI answers.
  */
 import type { ReactNode } from "react";
-import { Arrow } from "../icons";
+import { Arrow, FieldIcon, type FieldIconName } from "../icons";
 import { app, CtaBand, href, type Page, PageHero, type SiteConfig } from "../pages";
 import { ASPECTS, AWG, CIRCUITS, gaugeLabel, LAYOUTS, MM2, VIEWING_TASKS } from "./calc";
 import { DISPLAY, DROP, fromRecord, type Outputs, SPEAKERS, type ToolView } from "./views";
@@ -26,11 +26,12 @@ type ToolMeta = {
 
 // ------------------------------------------------------------------ form pieces
 
-function NumberField({ name, label, value, unit, lengthUnit = false, hint, step = "any" }: { name: string; label: string; value: string; unit?: string; lengthUnit?: boolean; hint?: string; step?: string }) {
+function NumberField({ name, label, value, unit, lengthUnit = false, hint, step = "any", icon }: { name: string; label: string; value: string; unit?: string; lengthUnit?: boolean; hint?: string; step?: string; icon: FieldIconName }) {
   return (
     <label className="fld">
       <span className="fld-label">{label}</span>
       <span className="fld-input">
+        <FieldIcon name={icon} />
         <input type="number" name={name} defaultValue={value} min="0" step={step} inputMode="decimal" required />
         {lengthUnit ? (
           <span className="fld-unit" data-unit="">
@@ -78,11 +79,12 @@ function Choices({ name, legend, value, options }: { name: string; legend: strin
   );
 }
 
-function Select({ name, label, value, children }: { name: string; label: string; value: string; children: ReactNode }) {
+function Select({ name, label, value, icon, children }: { name: string; label: string; value: string; icon: FieldIconName; children: ReactNode }) {
   return (
     <label className="fld">
       <span className="fld-label">{label}</span>
       <span className="fld-input fld-select">
+        <FieldIcon name={icon} />
         <select name={name} defaultValue={value}>
           {children}
         </select>
@@ -206,14 +208,14 @@ function DisplayPage(c: SiteConfig) {
         view={DISPLAY}
         form={
           <>
-            <NumberField name="farthest" label="Farthest viewer from the screen" value={d.farthest!} lengthUnit />
+            <NumberField name="farthest" icon="distance" label="Farthest viewer from the screen" value={d.farthest!} lengthUnit />
             <Choices
               name="task"
               legend="What will people look at?"
               value={d.task!}
               options={Object.fromEntries(Object.entries(VIEWING_TASKS).map(([k, t]) => [k, { label: t.label, hint: `${t.hint}. Smallest text ${t.pct}% of screen height.` }]))}
             />
-            <Select name="aspect" label="Aspect ratio" value={d.aspect!}>
+            <Select name="aspect" icon="screen" label="Aspect ratio" value={d.aspect!}>
               {Object.keys(ASPECTS).map((a) => (
                 <option key={a} value={a}>
                   {a}
@@ -322,18 +324,18 @@ function SpeakerPage(c: SiteConfig) {
         form={
           <>
             <div className="fld-row">
-              <NumberField name="length" label="Room length" value={d.length!} lengthUnit />
-              <NumberField name="width" label="Room width" value={d.width!} lengthUnit />
+              <NumberField name="length" icon="length" label="Room length" value={d.length!} lengthUnit />
+              <NumberField name="width" icon="width" label="Room width" value={d.width!} lengthUnit />
             </div>
             <div className="fld-row">
-              <NumberField name="ceiling" label="Ceiling height" value={d.ceiling!} lengthUnit />
-              <NumberField name="ear" label="Ear height" value={d.ear!} lengthUnit hint="Seated 1.2 m (4 ft), standing 1.7 m (5.5 ft)" />
+              <NumberField name="ceiling" icon="height" label="Ceiling height" value={d.ceiling!} lengthUnit />
+              <NumberField name="ear" icon="ear" label="Ear height" value={d.ear!} lengthUnit hint="Seated 1.2 m (4 ft), standing 1.7 m (5.5 ft)" />
             </div>
             <Choices name="layout" legend="Coverage" value={d.layout!} options={LAYOUTS} />
             <div className="fld-row fld-row-3">
-              <NumberField name="angle" label="Coverage angle" value={d.angle!} unit="°" />
-              <NumberField name="sensitivity" label="Sensitivity" value={d.sensitivity!} unit="dB" hint="1 W / 1 m" />
-              <NumberField name="tap" label="Tap power" value={d.tap!} unit="W" />
+              <NumberField name="angle" icon="angle" label="Coverage angle" value={d.angle!} unit="°" />
+              <NumberField name="sensitivity" icon="sensitivity" label="Sensitivity" value={d.sensitivity!} unit="dB" hint="1 W / 1 m" />
+              <NumberField name="tap" icon="power" label="Tap power" value={d.tap!} unit="W" />
             </div>
           </>
         }
@@ -419,18 +421,18 @@ function DropPage(c: SiteConfig) {
           <>
             <Choices name="circuit" legend="What is the cable for?" value={d.circuit!} options={CIRCUITS} />
             <div className="fld-row" data-show-when="circuit=dc">
-              <NumberField name="volts" label="Supply voltage" value={d.volts!} unit="V" />
-              <NumberField name="watts" label="Load" value={d.watts!} unit="W" />
+              <NumberField name="volts" icon="power" label="Supply voltage" value={d.volts!} unit="V" />
+              <NumberField name="watts" icon="load" label="Load" value={d.watts!} unit="W" />
             </div>
             <div className="fld-row" data-show-when="circuit=cv" hidden>
-              <Select name="line" label="Line voltage" value={d.line!}>
+              <Select name="line" icon="power" label="Line voltage" value={d.line!}>
                 <option value="70.7">70 V</option>
                 <option value="100">100 V</option>
               </Select>
-              <NumberField name="lineWatts" label="Total tap power" value={d.lineWatts!} unit="W" />
+              <NumberField name="lineWatts" icon="power" label="Total tap power" value={d.lineWatts!} unit="W" />
             </div>
             <div className="fld-row" data-show-when="circuit=lowz" hidden>
-              <Select name="ohms" label="Speaker impedance" value={d.ohms!}>
+              <Select name="ohms" icon="sensitivity" label="Speaker impedance" value={d.ohms!}>
                 <option value="8">8 Ω</option>
                 <option value="6">6 Ω</option>
                 <option value="4">4 Ω</option>
@@ -438,8 +440,8 @@ function DropPage(c: SiteConfig) {
               </Select>
             </div>
             <div className="fld-row fld-row-3">
-              <NumberField name="length" label="Run length (one way)" value={d.length!} lengthUnit />
-              <Select name="gauge" label="Wire size" value={d.gauge!}>
+              <NumberField name="length" icon="run" label="Run length (one way)" value={d.length!} lengthUnit />
+              <Select name="gauge" icon="run" label="Wire size" value={d.gauge!}>
                 <optgroup label="Metric">
                   {MM2.map((m) => (
                     <option key={m} value={`mm2:${m}`}>
@@ -455,7 +457,7 @@ function DropPage(c: SiteConfig) {
                   ))}
                 </optgroup>
               </Select>
-              <NumberField name="maxPct" label="Allowed drop" value={d.maxPct!} unit="%" />
+              <NumberField name="maxPct" icon="percent" label="Allowed drop" value={d.maxPct!} unit="%" />
             </div>
           </>
         }

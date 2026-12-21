@@ -1,8 +1,10 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
+import { docFont } from "../ui/docFont";
 import { ClientLinkDialog } from "./ClientLinkDialog";
 import {
+  latestRevision,
   COVER_PRESETS,
   PAPER_SIZES,
   PAPER_SIZE_IDS,
@@ -39,6 +41,7 @@ import { Select } from "../ui/Select";
 import { shareProject } from "../ui/ShareDialog";
 import { toast } from "../ui/Toast";
 import { RichTextEditor } from "./RichTextEditor";
+import { revisionsDialog } from "../ui/RevisionsDialog";
 
 const PX_PER_MM = 96 / 25.4;
 const THUMB_W = 132;
@@ -191,11 +194,12 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       pricing: tree.resolvedPricing,
       images: { ...PRESET_IMAGES, ...images },
       madeWith: proposal?.madeWith ?? false,
+      font: docFont(proposal?.font),
       accepted: clientStatus?.accepted ?? undefined,
       acceptances: [...(clientStatus?.acceptances ?? [])].reverse().map((a) => ({ id: a.id, name: a.name, at: a.at, snapshot: a.snapshot })),
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, clientStatus?.accepted, clientStatus?.acceptances]);
+  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances]);
   // Changed since the client accepted: the priced lines now against the accepted ones.
   const baseline = clientStatus?.acceptances?.[0];
   const sinceAccepted = useMemo(() => {
@@ -346,6 +350,11 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       label: "Duplicate",
       onSelect: () => void api.duplicateProposal(proposalId).then((c) => navigate(`/proposals/${c.id}`), () => toast("Couldn't duplicate the proposal.")),
       disabled: !canEdit,
+    },
+    {
+      label: "Revisions…",
+      detail: latestRevision(doc.revisions)?.rev,
+      onSelect: () => revisionsDialog({ what: "Proposal", revisions: doc.revisions ?? [], readOnly: !canEdit, onSave: (revisions) => update((d) => ({ ...d, revisions })) }),
     },
     "separator",
     { label: "Open project", onSelect: () => navigate(`/projects/${proposal.projectId}`) },

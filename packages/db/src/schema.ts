@@ -140,6 +140,8 @@ export interface TeamSettings extends TeamPricing {
   company?: CompanyDetails;
   /** Invoice numbering, terms, payment instructions, accounting export codes. */
   invoicing?: InvoiceSettings;
+  /** Family name of an uploaded team font used on proposals and invoices; unset = Merriweather Sans. */
+  documentFont?: string;
 }
 
 export const teamMembers = pgTable(

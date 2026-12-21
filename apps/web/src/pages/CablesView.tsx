@@ -1,9 +1,12 @@
-import { cableSchedule, cableScheduleTable, duplicateCableIds, signalName, updateConnection, type CableRow, type RoomDesign } from "@signal/core";
+import { cableSchedule, cableScheduleTable, duplicateCableIds, lockIds, signalName, unlockIds, updateConnection, type CableRow, type RoomDesign } from "@signal/core";
 import { LABEL_STOCKS, labelSheetCount, labelSheetHtml } from "@signal/report";
 import { useMemo, useState } from "react";
 import { TextField } from "../editor/PropertiesPanel";
 import type { Editor } from "../editor/useEditor";
 import { Icon } from "../ui/Icon";
+import { confirmDialog } from "../ui/Dialog";
+import { useSession } from "../session";
+import { ID_LOCKED } from "../editor/PropertiesPanel";
 import { Popover, type Anchor } from "../ui/Popover";
 import { Select } from "../ui/Select";
 import { downloadCsv, downloadXlsx, fileName, printHtml } from "../ui/download";
@@ -27,6 +30,21 @@ export function CablesView({ editor: ed, design, onShow }: { editor: Editor; des
     const c = design.connections.find((x) => x.id === id);
     if (c) ed.apply(updateConnection(design, id, { cable: { ...c.cable, ...cable } }));
   };
+  const me = useSession()?.user.name || "";
+  const lock = design.idLock;
+  /** Labels went out: from now on the IDs on them can't change (core idLock.ts). */
+  const lockAfterPrint = () => {
+    if (!lock && !ed.viewOnly) ed.updateRecords({ idLock: lockIds(design, me ? `${me}, printing cable labels` : "Printing cable labels").idLock });
+  };
+  const toggleLock = async () => {
+    if (!lock) return ed.updateRecords({ idLock: lockIds(design, me).idLock });
+    const ok = await confirmDialog({
+      title: "Unlock cable and device IDs?",
+      body: "Anyone who can edit this flowmap can then change IDs that may already be on printed labels and drawings. Deleted IDs stay out of use until you unlock.",
+      action: "Unlock IDs",
+    });
+    if (ok) ed.updateRecords({ idLock: unlockIds(design).idLock });
+  };
   const noCable = rows.filter((r) => !r.productId).length;
   const noLength = rows.filter((r) => r.lengthM === undefined).length;
   const totalM = rows.reduce((n, r) => n + (r.lengthM ?? 0), 0);
@@ -40,6 +58,11 @@ export function CablesView({ editor: ed, design, onShow }: { editor: Editor; des
             {ed.room?.name} · {option.name} · {rows.length} cable{rows.length === 1 ? "" : "s"}
           </div>
         </div>
+        {!ed.viewOnly && (
+          <button className="btn" onClick={() => void toggleLock()} title={lock ? "Let people change cable and device IDs again" : "Stop cable and device IDs from changing, and keep deleted IDs out of use"}>
+            <Icon name={lock ? "unlock" : "lock"} /> {lock ? "Unlock IDs" : "Lock IDs"}
+          </button>
+        )}
         <button className="btn" onClick={() => (downloadCsv(fileName([...baseName, "Cables"], "csv"), table()), logged("option", option.id, "csv", "cables"))} disabled={!rows.length} title="Download the schedule as CSV">
           <Icon name="download" /> CSV
         </button>
@@ -58,6 +81,15 @@ export function CablesView({ editor: ed, design, onShow }: { editor: Editor; des
           <Icon name="pdf" /> Labels
         </button>
       </div>
+      {lock && (
+        <div className="id-lock-note muted text-caption">
+          <Icon name="lock" size="xs" />
+          <span>
+            IDs locked {new Date(lock.at).toLocaleDateString()}
+            {lock.by ? ` by ${lock.by}` : ""}. They can't be changed, and IDs of deleted cables and devices aren't given again.
+          </span>
+        </div>
+      )}
       {(dups.size > 0 || noCable > 0 || noLength > 0) && (
         <div className="gaps">
           <strong>Before you print</strong>
@@ -90,7 +122,7 @@ export function CablesView({ editor: ed, design, onShow }: { editor: Editor; des
         </thead>
         <tbody>
           {rows.map((r) => (
-            <Row key={r.connectionId} row={r} dup={dups.has(r.id)} readOnly={ed.readOnly} set={set} onShow={onShow} />
+            <Row key={r.connectionId} row={r} dup={dups.has(r.id)} readOnly={ed.readOnly} idLocked={!!lock} set={set} onShow={onShow} />
           ))}
           {rows.length === 0 && (
             <tr>
@@ -111,12 +143,12 @@ export function CablesView({ editor: ed, design, onShow }: { editor: Editor; des
           <strong>{totalM ? `${Number(totalM.toFixed(1))} m` : "–"}</strong>
         </div>
       </div>
-      {labels && <LabelsPopover anchor={labels} rows={rows} caption={ed.room?.code ?? ""} title={fileName([...baseName, "Cable labels"], "pdf").replace(/\.pdf$/, "")} optionId={option.id} onClose={() => setLabels(null)} />}
+      {labels && <LabelsPopover anchor={labels} rows={rows} caption={ed.room?.code ?? ""} title={fileName([...baseName, "Cable labels"], "pdf").replace(/\.pdf$/, "")} optionId={option.id} locks={!lock && !ed.viewOnly} onPrinted={lockAfterPrint} onClose={() => setLabels(null)} />}
     </div>
   );
 }
 
-function Row({ row: r, dup, readOnly, set, onShow }: { row: CableRow; dup: boolean; readOnly: boolean; set: (id: string, cable: { tag?: string; lengthM?: number }) => void; onShow: (id: string) => void }) {
+function Row({ row: r, dup, readOnly, idLocked, set, onShow }: { row: CableRow; dup: boolean; readOnly: boolean; idLocked: boolean; set: (id: string, cable: { tag?: string; lengthM?: number }) => void; onShow: (id: string) => void }) {
   const end = (e: CableRow["from"]) => (
     <div className="cable-end">
       <div>
@@ -131,7 +163,7 @@ function Row({ row: r, dup, readOnly, set, onShow }: { row: CableRow; dup: boole
   return (
     <tr className={dup ? "dup" : ""}>
       <td>
-        <TextField value={r.id} mono disabled={readOnly} placeholder="Auto" onCommit={(v) => set(r.connectionId, { tag: v.trim().slice(0, 40) || undefined })} />
+        <TextField value={r.id} mono disabled={readOnly || idLocked} title={idLocked ? ID_LOCKED : undefined} placeholder="Auto" onCommit={(v) => set(r.connectionId, { tag: v.trim().slice(0, 40) || undefined })} />
       </td>
       <td>{end(r.from)}</td>
       <td>{end(r.to)}</td>
@@ -161,7 +193,7 @@ function Row({ row: r, dup, readOnly, set, onShow }: { row: CableRow; dup: boole
   );
 }
 
-function LabelsPopover({ anchor, rows, caption, title, optionId, onClose }: { anchor: Anchor; rows: CableRow[]; caption: string; title: string; optionId: string; onClose: () => void }) {
+function LabelsPopover({ anchor, rows, caption, title, optionId, locks, onPrinted, onClose }: { anchor: Anchor; rows: CableRow[]; caption: string; title: string; optionId: string; locks: boolean; onPrinted: () => void; onClose: () => void }) {
   const [stock, setStockState] = useState(() => localStorage.getItem(STOCK_KEY) ?? LABEL_STOCKS[0]!.id);
   const setStock = (id: string) => (setStockState(id), localStorage.setItem(STOCK_KEY, id));
   const [perCable, setPerCable] = useState<1 | 2>(2);
@@ -199,11 +231,13 @@ function LabelsPopover({ anchor, rows, caption, title, optionId, onClose }: { an
         <div className="muted text-caption">
           {count.labels} labels on {count.pages} sheet{count.pages === 1 ? "" : "s"}. Print at 100% (actual size), not “fit to page”.
         </div>
+        {locks && <div className="muted text-caption">Printing locks the cable and device IDs, so the labels stay right.</div>}
         <button
           className="btn primary"
           onClick={() => {
             printHtml(labelSheetHtml(input), title);
             logged("option", optionId, "pdf", "cable-labels");
+            onPrinted();
             onClose();
           }}
         >

@@ -88,7 +88,7 @@ export const SOLUTIONS: Solution[] = [
       },
       {
         q: "Is there a free plan?",
-        a: "Yes. The free plan covers one editor and three projects. Viewers, surveyors and clients never need a paid seat.",
+        a: "Yes. The free plan covers one editor and three projects. Viewers and clients never need a paid seat.",
       },
     ],
   },
@@ -98,7 +98,7 @@ export const SOLUTIONS: Solution[] = [
     name: "AV site survey app",
     title: "AV site survey app that works offline | Rigg Survey",
     description:
-      "Rigg Survey is a site survey app for AV integrators: sketch the room with measurements, place wall, floor and ceiling devices, add photos and voice notes, and work offline. Free for surveyors.",
+      "Rigg Survey is a site survey app for AV integrators: sketch the room with measurements, place wall, floor and ceiling devices, add photos and voice notes, and work offline.",
     eyebrow: "AV site survey app",
     h1: "The AV site survey app for the person walking the room",
     lede: "Rigg Survey runs on iPhone and Android. Sketch the space, mark what it needs, and send it straight to the engineers designing it.",
@@ -145,7 +145,7 @@ export const SOLUTIONS: Solution[] = [
       },
       {
         q: "Do surveyors need a paid seat?",
-        a: "No. Surveyors, viewers and clients are always free. Only people who edit designs count as editors.",
+        a: "Yes. Anyone who edits, surveyors included, takes an editor seat. Viewers and clients are always free.",
       },
       {
         q: "Can I give the client a survey report?",

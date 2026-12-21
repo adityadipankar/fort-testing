@@ -1,6 +1,6 @@
 import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, ClientInvoice, ProposalBilling, TeamInvoicing } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -157,6 +157,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", "/team/logo/upload", { contentType }),
     /** Save an uploaded logo's key, or null to remove the logo. */
     setTeamLogo: (key: string | null) => call<{ logoUrl: string | null }>("PUT", "/team/logo", { key }),
+    /** An SVG logo: the server cleans it (no scripts, links or outside references) and keeps that. */
+    setTeamSvgLogo: (svg: string) => call<{ logoUrl: string | null }>("POST", "/team/logo/svg", { svg }),
     /** Change team preferences (owners and admins); null puts a field back to its default. */
     updateTeamSettings: (patch: { [K in keyof TeamSettings]?: TeamSettings[K] | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
     createInvite: (input: { role?: TeamRole; seat?: TeamSeat; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
@@ -231,6 +233,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     library: () => call<Product[]>("GET", "/library"),
     saveLibraryItem: (item: Product) => call<Product>("PUT", `/library/${encodeURIComponent(item.id)}`, item),
     deleteLibraryItem: (id: string) => call<{ ok: true }>("DELETE", `/library/${encodeURIComponent(id)}`),
+    /** Merge duplicates into `keepId`, which takes what it lacks from the others; they are removed. */
+    mergeLibrary: (keepId: string, ids: string[]) => call<Product>("POST", "/library/merge", { keepId, ids }),
     /** Save the new and changed items of a supplier price list together (see core planPriceListImport). */
     importLibrary: (input: { source: string; fileName?: string; items: Product[] }) => call<{ added: number; updated: number }>("POST", "/library/import", input),
     /** The team's room templates: a room's sketch and flowmaps, saved to start new rooms from. */
@@ -238,9 +242,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveRoomAsTemplate: (roomId: string, name: string) => call<RoomTemplate>("POST", `/rooms/${encodeURIComponent(roomId)}/template`, { name }),
     roomFromTemplate: (projectId: string, templateId: string, name?: string) =>
       call<Room>("POST", `/projects/${encodeURIComponent(projectId)}/rooms/from-template`, { templateId, name }),
-    /** A new project with one room made from a template (built-in or the team's), to open its flowmap at once. */
-    projectFromTemplate: (templateId: string, name?: string) =>
-      call<{ projectId: string; roomId: string; optionId: string | null }>("POST", "/templates/new-project", { templateId, name }),
+    /** The flowmap a template (starter or the team's) brings, to add into an open flowmap. */
+    templateDesign: (id: string) => call<RoomDesign>("GET", `/templates/${encodeURIComponent(id)}/design`),
     renameTemplate: (id: string, name: string) => call<RoomTemplate>("PATCH", `/templates/${encodeURIComponent(id)}`, { name }),
     deleteTemplate: (id: string) => call<{ ok: true }>("DELETE", `/templates/${encodeURIComponent(id)}`),
     /** A project's proposals; a new one starts from its rooms' sketches and default flowmaps. */
@@ -350,6 +353,10 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Invoice>("POST", `/projects/${encodeURIComponent(projectId)}/invoices`, input),
     updateInvoice: (id: string, patch: Partial<Pick<Invoice, "lines" | "billTo" | "terms" | "reference" | "notes" | "currency" | "issueDate" | "dueDate">> & { taxes?: { name: string; percent: number; amount?: number }[] }) =>
       call<Invoice>("PATCH", `/invoices/${encodeURIComponent(id)}`, patch),
+    invoiceSources: (projectId: string) => call<InvoiceSources>("GET", `/projects/${encodeURIComponent(projectId)}/invoice-sources`),
+    /** Replace a draft's lines (and taxes, currency) with a flowmap's BOM or a standalone BOM, at client prices. */
+    fillInvoice: (id: string, input: { kind: InvoiceSourceKind; id: string; detail: "lines" | "areas" | "total" }) =>
+      call<Invoice & { skipped: number }>("POST", `/invoices/${encodeURIComponent(id)}/fill`, input),
     deleteInvoice: (id: string) => call<null>("DELETE", `/invoices/${encodeURIComponent(id)}`),
     sendInvoice: (id: string, input: { email?: boolean; message?: string } = {}) => call<Invoice>("POST", `/invoices/${encodeURIComponent(id)}/send`, input),
     voidInvoice: (id: string) => call<Invoice>("POST", `/invoices/${encodeURIComponent(id)}/void`),

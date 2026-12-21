@@ -1,11 +1,16 @@
-import { CATEGORY_LABEL, PRICE_STALE_DAYS, formatMoney, priceAge, priceAgeText, type Product } from "@signal/core";
+import { CATEGORY_LABEL, PRICE_STALE_DAYS, formatMoney, libraryDuplicates, priceAge, priceAgeText, type Product } from "@signal/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
+import { MergeLibraryDialog } from "./MergeLibraryDialog";
 import { api } from "../api";
 import { useSession } from "../session";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { PriceListImport } from "./PriceListImport";
+
+type Filter = "all" | "stale" | "duplicates" | "discontinued";
+const itemTitle = (p: Product) => (p.brand || p.model ? `${p.brand} ${p.model}`.trim() : p.name);
 
 const priceText = (p: Product) => (p.unitPrice.amount ? `${formatMoney(p.unitPrice)}${p.priceUnit === "meter" ? " / m" : ""}` : "No price");
 
@@ -20,19 +25,52 @@ export function LibraryView() {
   const [items, setItems] = useState<Product[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [q, setQ] = useState("");
-  const [staleOnly, setStaleOnly] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; item: Product } | null>(null);
+  const [merging, setMerging] = useState<Product[] | null>(null);
   const [importing, setImporting] = useState(false);
   const load = useCallback(() => api.library().then(setItems, () => setFailed(true)), []);
   useEffect(() => void load(), [load]);
 
   const now = useMemo(() => new Date(), [items]); // eslint-disable-line react-hooks/exhaustive-deps
   const stale = useMemo(() => (items ?? []).filter((p) => priceAge(p, now)?.stale), [items, now]);
+  const discontinued = useMemo(() => (items ?? []).filter((p) => p.discontinued), [items]);
+  // The same product saved more than once (by brand and model, or SKU): core libraryTidy.ts.
+  const dupGroups = useMemo(() => libraryDuplicates(items ?? []), [items]);
+  const groupOf = useMemo(() => new Map(dupGroups.flatMap((g, i) => g.map((p) => [p.id, i] as const))), [dupGroups]);
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase();
-    return (staleOnly ? stale : (items ?? []))
+    const pool = filter === "stale" ? stale : filter === "discontinued" ? discontinued : filter === "duplicates" ? dupGroups.flat() : (items ?? []);
+    const byName = (a: Product, b: Product) => a.brand.localeCompare(b.brand) || a.model.localeCompare(b.model) || a.name.localeCompare(b.name);
+    return pool
       .filter((p) => !words || `${p.brand} ${p.model} ${p.name} ${p.sku} ${p.priceSource ?? ""}`.toLowerCase().includes(words))
-      .sort((a, b) => a.brand.localeCompare(b.brand) || a.model.localeCompare(b.model) || a.name.localeCompare(b.name));
-  }, [items, stale, staleOnly, q]);
+      .sort((a, b) => (filter === "duplicates" ? groupOf.get(a.id)! - groupOf.get(b.id)! : 0) || byName(a, b));
+  }, [items, stale, discontinued, dupGroups, groupOf, filter, q]);
+  // A filter whose items are all gone goes back to everything.
+  useEffect(() => {
+    if ((filter === "stale" && !stale.length) || (filter === "discontinued" && !discontinued.length) || (filter === "duplicates" && !dupGroups.length)) setFilter("all");
+  }, [filter, stale.length, discontinued.length, dupGroups.length]);
+
+  const setDiscontinued = (p: Product, on: boolean) => {
+    const next: Product = { ...p, discontinued: on || undefined };
+    setItems((cur) => cur?.map((x) => (x.id === p.id ? next : x)) ?? null);
+    api.saveLibraryItem(next).then(
+      (saved) => setItems((cur) => cur?.map((x) => (x.id === saved.id ? saved : x)) ?? null),
+      () => {
+        setItems((cur) => cur?.map((x) => (x.id === p.id ? p : x)) ?? null);
+        toast("Couldn't save that. Check the connection and try again.");
+      },
+    );
+  };
+  const menuItems = (p: Product): MenuItem[] => {
+    const group = groupOf.has(p.id) ? dupGroups[groupOf.get(p.id)!]! : null;
+    return [
+      p.discontinued ? { label: "Mark as current", onSelect: () => setDiscontinued(p, false) } : { label: "Mark discontinued", icon: "discontinued", onSelect: () => setDiscontinued(p, true) },
+      { label: group ? `Merge with ${group.length - 1} duplicate${group.length === 2 ? "" : "s"}…` : "Merge with…", icon: "join", disabled: !group && (items?.length ?? 0) < 2, onSelect: () => setMerging(group ?? [p]) },
+      "separator",
+      { label: "Remove from the library", icon: "trash", danger: true, onSelect: () => void remove(p) },
+    ];
+  };
 
   const remove = async (p: Product) => {
     const ok = await confirmDialog({ title: `Remove ${p.brand ? `${p.brand} ${p.model}` : p.name} from the library?`, body: "Flowmaps that use it keep their own copy.", action: "Remove", danger: true });
@@ -88,9 +126,27 @@ export function LibraryView() {
           <input className="input" placeholder="Search the library…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the library" />
         </div>
         {stale.length > 0 && (
-          <button type="button" className={`filter-chip ${staleOnly ? "on" : ""}`} aria-pressed={staleOnly} onClick={() => setStaleOnly((s) => !s)} title={`Prices last confirmed more than ${PRICE_STALE_DAYS} days ago`}>
+          <button type="button" className={`filter-chip ${filter === "stale" ? "on" : ""}`} aria-pressed={filter === "stale"} onClick={() => setFilter((f) => (f === "stale" ? "all" : "stale"))} title={`Prices last confirmed more than ${PRICE_STALE_DAYS} days ago`}>
             <Icon name="alert" size="xs" />
             {stale.length} old price{stale.length === 1 ? "" : "s"}
+          </button>
+        )}
+        {dupGroups.length > 0 && (
+          <button
+            type="button"
+            className={`filter-chip ${filter === "duplicates" ? "on" : ""}`}
+            aria-pressed={filter === "duplicates"}
+            onClick={() => setFilter((f) => (f === "duplicates" ? "all" : "duplicates"))}
+            title="Items with the same brand and model, or the same SKU. Merge each set into one."
+          >
+            <Icon name="join" size="xs" />
+            {dupGroups.length} possible duplicate{dupGroups.length === 1 ? "" : "s"}
+          </button>
+        )}
+        {discontinued.length > 0 && (
+          <button type="button" className={`filter-chip plain ${filter === "discontinued" ? "on" : ""}`} aria-pressed={filter === "discontinued"} onClick={() => setFilter((f) => (f === "discontinued" ? "all" : "discontinued"))}>
+            <Icon name="discontinued" size="xs" />
+            {discontinued.length} discontinued
           </button>
         )}
         <span className="grow faint text-caption">
@@ -112,12 +168,22 @@ export function LibraryView() {
             </tr>
           </thead>
           <tbody>
-            {shown.map((p) => {
+            {shown.map((p, i) => {
               const age = priceAge(p, now);
+              const group = filter === "duplicates" ? groupOf.get(p.id)! : -1;
+              const firstOfGroup = group >= 0 && (i === 0 || groupOf.get(shown[i - 1]!.id) !== group);
               return (
-                <tr key={p.id}>
+                <tr key={p.id} className={`${p.discontinued ? "lib-discontinued" : ""} ${firstOfGroup && i > 0 ? "lib-group-start" : ""}`}>
                   <td>
-                    <div className="lib-model ellipsis">{p.brand || p.model ? `${p.brand} ${p.model}`.trim() : p.name}</div>
+                    <div className="lib-model ellipsis">
+                      {itemTitle(p)}
+                      {p.discontinued && (
+                        <span className="lib-tag">
+                          <Icon name="discontinued" size="2xs" />
+                          Discontinued
+                        </span>
+                      )}
+                    </div>
                     {(p.brand || p.model) && p.name !== `${p.brand} ${p.model}`.trim() && <div className="faint text-caption ellipsis">{p.name}</div>}
                   </td>
                   <td className="muted">{CATEGORY_LABEL[p.category]}</td>
@@ -136,8 +202,23 @@ export function LibraryView() {
                   <td className="muted ellipsis">{p.priceSource || "–"}</td>
                   {!viewerSeat && (
                     <td className="lib-actions">
-                      <button type="button" className="icon-btn" title="Remove from the library" aria-label={`Remove ${p.name}`} onClick={() => void remove(p)}>
-                        <Icon name="trash" size="sm" />
+                      {firstOfGroup && (
+                        <button type="button" className="btn small" title="Merge these into one item" onClick={() => setMerging(dupGroups[group]!)}>
+                          Merge {dupGroups[group]!.length}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        title="More"
+                        aria-label={`More for ${itemTitle(p)}`}
+                        aria-haspopup="menu"
+                        onClick={(e) => {
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setMenu({ at: { x: r.left, y: r.bottom }, item: p });
+                        }}
+                      >
+                        <Icon name="more" size="sm" />
                       </button>
                     </td>
                   )}
@@ -149,6 +230,19 @@ export function LibraryView() {
         {!shown.length && <div className="empty">Nothing matches.</div>}
       </div>
       {dialog}
+      {menu && <ContextMenu at={menu.at} items={menuItems(menu.item)} label={itemTitle(menu.item)} onClose={() => setMenu(null)} />}
+      {merging && (
+        <MergeLibraryDialog
+          items={merging}
+          library={items}
+          onClose={() => setMerging(null)}
+          onMerged={(kept, removed) => {
+            setMerging(null);
+            setItems((cur) => cur?.filter((x) => !removed.includes(x.id)).map((x) => (x.id === kept.id ? kept : x)) ?? null);
+            toast(`Merged into ${itemTitle(kept)}`);
+          }}
+        />
+      )}
     </div>
   );
 }
