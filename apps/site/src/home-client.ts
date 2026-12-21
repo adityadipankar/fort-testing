@@ -148,7 +148,19 @@ function snapHero() {
     g.style.removeProperty("--hero-shift");
     a.classList.remove("is-taller");
     b.classList.remove("is-taller");
-    if (getComputedStyle(g).gridTemplateColumns.split(" ").length < 2) return;
+    if (getComputedStyle(g).gridTemplateColumns.split(" ").length < 2) {
+      // One column: centre the copy block between the logo line and the hero's foot, snapped to the grid.
+      const hero = g.closest<HTMLElement>(".hero");
+      const logo = document.querySelector<HTMLElement>(".hero-logo");
+      if (!hero || !logo) return;
+      a.style.removeProperty("--copy-top");
+      const line = logo.getBoundingClientRect().bottom - pitch / 2;
+      const end = hero.getBoundingClientRect().bottom;
+      const top = a.getBoundingClientRect().top;
+      const want = line + Math.round((end - line - a.offsetHeight) / 2 / pitch) * pitch;
+      a.style.setProperty("--copy-top", `${Math.max(0, want - top)}px`);
+      return;
+    }
     const [ha, hb] = [a.offsetHeight, b.offsetHeight];
     (ha >= hb ? a : b).classList.add("is-taller");
     g.style.setProperty("--hero-shift", `${Math.max(0, Math.round(Math.abs(ha - hb) / 2 / pitch)) * pitch}px`);

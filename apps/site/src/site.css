@@ -702,9 +702,17 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
  * the content edge, the blocks playing all around them. The living-system column is
  * gone from the layout (?hero=system still draws it, behind).
  */
-.hero-grid { grid-template-columns: minmax(0, 1fr); min-height: calc(var(--grid-1) * 12); padding-top: var(--grid-2); }
+.hero-grid { grid-template-columns: minmax(0, 1fr); height: calc(var(--grid-1) * 16); }
+/* home-client centres the copy block between the logo line and the hero's foot line, in whole grid steps (Aditya, 2026-12-21). */
+.hero-grid > .hero-copy { margin-top: var(--copy-top, 0px); }
 .hero-grid .hero-living { display: none; }
 .hero-copy { align-items: flex-start; text-align: left; } /* left again for the longer headline (Aditya, 2026-12-21) */
 .hero h1.hero-title { max-width: var(--size-measure-lg); }
 .hero h1.hero-title { margin-bottom: 0; } /* one grid step closer to the button (Aditya, 2026-12-21) */
 .hero-title-rest { color: var(--text-secondary); }
+/*
+ * Stripe-style: blocks pass behind the headline, and where a block's fill
+ * sits under a word, that part of the word turns brand green (blocks.ts
+ * redraws those letters on .hero-blocks-over, clipped to the fill).
+ */
+.hero-blocks-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: var(--layer-above); }

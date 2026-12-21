@@ -40,6 +40,49 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
   let raf = 0;
   let visible = true;
   let col = { line: "", tile: "", made: "", guide: "" };
+  /** The headline's words, for redrawing in green where a block passes under them. */
+  type Word = { text: string; x: number; y: number; w: number; h: number; font: string; spacing: string };
+  let words: Word[] = [];
+  let over: HTMLCanvasElement | null = null;
+  const target0 = canvas.dataset.over ? document.querySelector<HTMLElement>(canvas.dataset.over) : null;
+  if (target0) {
+    // Wrap each word of the headline in a span, so each can be measured.
+    const walk = document.createTreeWalker(target0, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walk.nextNode()) nodes.push(walk.currentNode as Text);
+    for (const n of nodes) {
+      const frag = document.createDocumentFragment();
+      for (const part of (n.textContent ?? "").split(/(\s+)/)) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) frag.append(part);
+        else {
+          const w = document.createElement("span");
+          w.className = "w";
+          w.textContent = part;
+          frag.append(w);
+        }
+      }
+      n.replaceWith(frag);
+    }
+    over = document.createElement("canvas");
+    over.className = "hero-blocks-over";
+    over.setAttribute("aria-hidden", "true");
+    canvas.parentElement?.append(over);
+  }
+  const octx = over?.getContext("2d") ?? null;
+  let wordsAt = 0;
+  /** Where each headline word is now (re-read every second: the copy can move after load). */
+  const measureWords = () => {
+    wordsAt = performance.now();
+    if (!target0) return;
+    const r = canvas.getBoundingClientRect();
+    words = Array.from(target0.querySelectorAll<HTMLElement>(".w")).map((el) => {
+      const e = el.getBoundingClientRect();
+      const c = getComputedStyle(el);
+      return { text: el.textContent ?? "", x: e.left - r.left, y: e.top - r.top, w: e.width, h: e.height, font: `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`, spacing: c.letterSpacing };
+    });
+  };
+
   /** Grid cells kept clear: the elements named by data-avoid (the hero's copy and logo), plus a step around them. */
   let avoid: { x: number; y: number; w: number; h: number }[] = [];
 
@@ -56,6 +99,11 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
     const cs = getComputedStyle(canvas);
     const v = (n: string) => cs.getPropertyValue(`--${n}`).trim();
     col = { line: v("text-tertiary"), tile: v("logo-tile"), made: v("map-port-made"), guide: v("site-guide") };
+    if (over) {
+      over.width = canvas.width;
+      over.height = canvas.height;
+    }
+    measureWords();
     const sel = canvas.dataset.avoid;
     avoid = sel
       ? Array.from(document.querySelectorAll(sel)).map((el) => {
@@ -122,6 +170,51 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
       left -= len;
     }
     ctx.stroke();
+  };
+
+  /** The part of a block its fill covers so far, in canvas px. */
+  const fillRect = (b: Block, k: number) => {
+    const x0 = X(b.x);
+    const y0 = Y(b.y);
+    const w = px(b.w * PITCH);
+    const h = px(b.h * PITCH);
+    if (b.dir === "right") return [x0, y0, w * k, h] as const;
+    if (b.dir === "left") return [x0 + w * (1 - k), y0, w * k, h] as const;
+    if (b.dir === "down") return [x0, y0, w, h * k] as const;
+    return [x0, y0 + h * (1 - k), w, h * k] as const;
+  };
+
+  /** Redraw the headline's letters in green inside the filled part of each block. */
+  const tintWords = (now: number) => {
+    if (!octx || !over) return;
+    if (now - wordsAt > 1000) measureWords();
+    octx.clearRect(0, 0, over.width, over.height);
+    if (!words.length) return;
+    octx.fillStyle = col.tile;
+    octx.textBaseline = "alphabetic";
+    for (const b of blocks) {
+      const at = b.at + b.lead;
+      const fill = span(now, at + DRAW * 0.8, DRAW);
+      const gone = span(now, at + DRAW * 2 + b.hold, DRAW);
+      if (fill <= 0 || gone >= 1) continue;
+      const [fx, fy, fw, fh] = fillRect(b, fill);
+      const hit = words.filter((w) => px(w.x) < fx + fw && px(w.x + w.w) > fx && px(w.y) < fy + fh && px(w.y + w.h) > fy);
+      if (!hit.length) continue;
+      octx.save();
+      octx.globalAlpha = 1 - gone;
+      octx.beginPath();
+      octx.rect(fx, fy, fw, fh);
+      octx.clip();
+      for (const w of hit) {
+        octx.font = w.font.replace(/(\d+(\.\d+)?)px/, (_, n) => `${parseFloat(n) * dpr}px`);
+        octx.letterSpacing = w.spacing === "normal" ? "0px" : w.spacing.replace(/(-?\d+(\.\d+)?)px/, (_, n) => `${parseFloat(n) * dpr}px`);
+        const m = octx.measureText(w.text);
+        const asc = m.fontBoundingBoxAscent;
+        const desc = m.fontBoundingBoxDescent;
+        octx.fillText(w.text, px(w.x), px(w.y) + (px(w.h) - asc - desc) / 2 + asc);
+      }
+      octx.restore();
+    }
   };
 
   const fillIn = (b: Block, k: number) => {
@@ -244,6 +337,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
       if (fill > 0) fillIn(b, fill);
     }
     ctx.globalAlpha = 1;
+    tintWords(now);
     if (!still && visible) raf = requestAnimationFrame(frame);
   };
 
