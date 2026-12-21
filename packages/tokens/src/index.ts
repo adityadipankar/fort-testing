@@ -64,7 +64,7 @@ const semanticRefs = {
   "logo-tile": ["primary.800", "primary.800"], // the Rigg mark: the brand green of the primary action (code only)
   "logo-lines": ["logo.white", "logo.white"],
   "device-bezel": ["neutral.900", "neutral.950"], // the phone frame around Rigg Survey screens on the website (code only)
-  "site-guide": ["neutral.350", "neutral.750"], // the website's guide lines: the lines that have content on them (code only)
+  "site-guide": ["neutral.300", "neutral.800"], // the website's guide lines: the lines that have content on them (code only)
   "site-dot": ["neutral.200", "neutral.850"], // the website's dot grid, quieter than the editors' (code only)
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
@@ -320,7 +320,7 @@ export const size = {
   "measure-lg": 880,
   /** Marketing site: header height and page width. */
   "site-head": 64,
-  "site-w": 1152,
+  "site-w": 1512,
   /** Marketing site: the mobile menu button and its dropdown. */
   "site-menu-btn": 36,
   "site-menu-w": 200,
@@ -427,7 +427,7 @@ export const fontFamily = {
   mono: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace',
 } as const;
 
-export const fontWeight = { light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800 } as const;
+export const fontWeight = { extralight: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800 } as const;
 export type FontWeightToken = keyof typeof fontWeight;
 
 /** Figma text styles: size and line height in px. Weight is chosen separately. */
