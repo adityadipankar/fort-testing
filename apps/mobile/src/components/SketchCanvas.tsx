@@ -121,13 +121,18 @@ function tick(strong: boolean) {
 /** The selected object's dashed outline: the same 4 / 2.5 dash as an area's outline. */
 const SELECTION_DASH = [4, 2.5];
 
+/** The radius of a selected object's dashed ring: clear of the symbol by a few points (Aditya, 2026-12-21). */
+function selectionRing(r: number): number {
+  return r + Math.max(4, 7 * (r / 12)) + space[3];
+}
+
 /** An object's rotate handle hangs below it, like an area's (Aditya, 2026-12-21). */
 const OBJECT_HANDLE_DEG = 180;
 
 /** Where a selected object's rotate handle is, on screen. */
 function rotateHandleAt(c: Point, scale: number, deg: number): Point {
   const r = objectRadiusPx(scale);
-  const reach = r + Math.max(4, 7 * (r / 12)) + OBJECT_HANDLE_GAP;
+  const reach = selectionRing(r) + OBJECT_HANDLE_GAP;
   const a = ((deg + OBJECT_HANDLE_DEG) * Math.PI) / 180;
   return { x: c.x + reach * Math.sin(a), y: c.y - reach * Math.cos(a) };
 }
@@ -688,7 +693,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const deg = o.rotationDeg ?? 0;
           const turning = rotating?.id === o.id;
           const handle = sel && !o.locked ? rotateHandleAt(c, vp.scale, deg) : null;
-          const ring = r + Math.max(4, 7 * k);
+          const ring = selectionRing(r);
           return (
             <G key={o.id}>
               {turning && (
@@ -750,7 +755,8 @@ export function SketchCanvas(p: SketchCanvasProps) {
                 </G>
               )}
               {sel && (
-                <SvgText x={c.x} y={c.y + r + Math.max(4, 7 * k) + 13} fontSize={10} fontFamily={mono} textAnchor="middle" fill={colors.brand}>
+                // The reference sits on the side away from the rotate handle (which hangs below until turned).
+                <SvgText x={c.x} y={handle && handle.y < c.y ? c.y + ring + 13 : c.y - ring - 6} fontSize={10} fontFamily={mono} textAnchor="middle" fill={colors.brand}>
                   {o.ref}
                 </SvgText>
               )}

@@ -199,6 +199,7 @@ export default function RoomScreen() {
   const [busy, setBusy] = useState(false);
   /** The object menu's measured width, to centre it on the selection. */
   const [menuW, setMenuW] = useState(0);
+  const [menuH, setMenuH] = useState(0);
   /** The object or area whose angle is being typed in. */
   const [angleFor, setAngleFor] = useState<NonNullable<Selection> | null>(null);
   const [menuOpacity] = useState(() => new Animated.Value(1));
@@ -387,7 +388,12 @@ export default function RoomScreen() {
   // How far a selected object's symbol reaches past its default 12 px size, so its toolbar clears it.
   // The menu sits clear of the selection and of the rotate handle, which can turn to any side.
   const handleRoom = selection?.kind === "object" ? (selectedObject?.locked ? 0 : ROTATE_HANDLE_CLEARANCE) : 0;
-  const reach = (selection?.kind === "object" ? Math.max(0, objectRadiusPx(viewport.scale) * 1.6 - 19) : 0) + handleRoom;
+  // The handle hangs below an unturned object, so it only pushes the menu up once turned past 90°.
+  const symbolReach = selection?.kind === "object" ? Math.max(0, objectRadiusPx(viewport.scale) * 1.6 - 19) : 0;
+  const turnedDeg = ((selectedObject?.rotationDeg ?? 0) % 360 + 360) % 360;
+  const handleUp = turnedDeg > 90 && turnedDeg < 270;
+  const reachUp = symbolReach + (handleUp ? handleRoom : 0);
+  const reachDown = symbolReach + (handleUp ? 0 : handleRoom);
   const edgeShape = edge ? design.sketch.shapes.find((s) => s.id === edge.shapeId) : undefined;
   const editingNote = pendingNote?.id ? design.sketch.annotations.find((a) => a.id === pendingNote.id) : undefined;
 
@@ -449,9 +455,9 @@ export default function RoomScreen() {
       {anchor && actions.length > 0 && (
         <Animated.View
           pointerEvents={busy ? "none" : "auto"}
-          onLayout={(e) => setMenuW(e.nativeEvent.layout.width)}
+          onLayout={(e) => (setMenuW(e.nativeEvent.layout.width), setMenuH(e.nativeEvent.layout.height))}
           // Centred on the selected item (Aditya, 2026-12-21), kept on screen.
-          style={[{ opacity: menuOpacity }, st.actions, { left: Math.max(space[3], Math.min(width - menuW - space[3], anchor.x - menuW / 2)), top: anchor.y - reach < insets.top + 180 ? anchor.y + reach + 30 : anchor.y - reach - 72 }]}>
+          style={[{ opacity: menuOpacity }, st.actions, { left: Math.max(space[3], Math.min(width - menuW - space[3], anchor.x - menuW / 2)), top: anchor.y - reachUp - menuH - space[4] < insets.top + 180 ? anchor.y + reachDown + space[7] : anchor.y - reachUp - menuH - space[4] }]}>
           {actions.map((a, i) => (
             <View key={a.label} style={{ flexDirection: "row", alignItems: "center" }}>
               {a.danger && i > 0 && <View style={st.actionDivider} />}
