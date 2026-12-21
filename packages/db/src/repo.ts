@@ -21,7 +21,7 @@ import {
   type RoomType,
 } from "@signal/core";
 import type { Db } from "./client";
-import { products, projects, roomOptions, rooms, sketchRevisions, teams } from "./schema";
+import { bomSheets, products, projects, proposals, roomOptions, rooms, sketchRevisions, teams } from "./schema";
 
 export type ProjectRow = typeof projects.$inferSelect;
 export type RoomRow = typeof rooms.$inferSelect;
@@ -210,7 +210,35 @@ export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup)
   return result;
 }
 
+/**
+ * A short fingerprint of everything a project shows (its rooms, sketches,
+ * flowmaps, BOMs and proposals): it changes whenever any of them is saved,
+ * added or deleted. Open RiggStudio tabs poll it to offer "New updates · Sync"
+ * when someone else (the phone on site, a teammate) has changed the project.
+ */
+export async function projectStamp(db: Db, id: string): Promise<string> {
+  const res = await db.execute(sql`
+    select
+      (select updated_at from ${projects} where id = ${id})::text as p,
+      (select coalesce(max(updated_at)::text, '') || '/' || count(*) from ${rooms} where project_id = ${id} and deleted_at is null) as r,
+      (select coalesce(max(o.updated_at)::text, '') || '/' || count(*) from ${roomOptions} o join ${rooms} r on r.id = o.room_id
+        where r.project_id = ${id} and r.deleted_at is null and o.deleted_at is null) as o,
+      (select coalesce(max(updated_at)::text, '') || '/' || count(*) from ${bomSheets} where project_id = ${id}) as b,
+      (select coalesce(max(updated_at)::text, '') || '/' || count(*) from ${proposals} where project_id = ${id}) as q`);
+  const rows = ((res as { rows?: unknown[] }).rows ?? (res as unknown as unknown[])) as { p: string | null; r: string; o: string; b: string; q: string }[];
+  const row = rows[0];
+  if (!row?.p) throw new NotFoundError(`Project ${id} not found`);
+  return [row.p, row.r, row.o, row.b, row.q].join("|");
+}
+
 // ------------------------------------------------------------------ rooms
+
+/** The sketch's saved version, without the sketch itself (open tabs poll it). */
+export async function roomVersion(db: Db, id: string): Promise<number> {
+  const [row] = await db.select({ v: rooms.surveyVersion, deletedAt: rooms.deletedAt }).from(rooms).where(eq(rooms.id, id));
+  if (!row || row.deletedAt) throw new NotFoundError(`Room ${id} not found`);
+  return row.v;
+}
 
 export async function createRoom(
   db: Db,

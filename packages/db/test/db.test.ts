@@ -16,6 +16,7 @@ import {
   saveSurvey,
   createOption,
   DEMO_PROJECT_ID,
+  projectStamp,
   type DbHandle,
 } from "../src";
 
@@ -46,6 +47,16 @@ describe("db", () => {
     expect(cr.options[0]).not.toHaveProperty("design");
     expect(cr.options[0]!.grandTotal!.amount).toBeGreaterThan(0);
     expect(cr.options[1]!.connectionCount).toBe(0); // derived from the survey
+  });
+
+  it("changes the project stamp when a sketch is saved, so open tabs can offer Sync", async () => {
+    const before = await projectStamp(h.db, DEMO_PROJECT_ID);
+    expect(await projectStamp(h.db, DEMO_PROJECT_ID)).toBe(before);
+    const room = await getRoom(h.db, "rm_cr402");
+    await new Promise((r) => setTimeout(r, 5));
+    await saveSurvey(h.db, room.id, room.surveyVersion, room.survey);
+    expect(await projectStamp(h.db, DEMO_PROJECT_ID)).not.toBe(before);
+    await expect(projectStamp(h.db, "prj_missing")).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("saves the survey and derives new options from it", async () => {

@@ -5,6 +5,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, useWi
 import { sketchSvg } from "@signal/report";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
+import { SyncBadge } from "../../components/SyncBadge";
 import { Field, Input, PromptSheet } from "../../components/ui";
 import { ago, FileCard, SKETCH_THUMB } from "../../components/FileCard";
 import { STATUS_LABEL } from "../../lib/labels";
@@ -87,6 +88,7 @@ export default function ProjectScreen() {
           <Text style={st.backText}>{from ?? "Projects"}</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
+        <SyncBadge />
         <Pressable onPress={openNewRoom} style={st.add} accessibilityLabel="Add room">
           <Icon name="plus" size={size["icon-lg"]} color={colors.brand} />
         </Pressable>

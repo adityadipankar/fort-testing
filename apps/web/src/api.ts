@@ -2,6 +2,7 @@ import { ApiError, createApi } from "@signal/client";
 import { track, withTracking } from "./analytics";
 import { navigate } from "./router";
 import { getSession, setSession } from "./session";
+import { noteWrite } from "./ui/RemoteUpdates";
 import { toast } from "./ui/Toast";
 
 /**
@@ -10,6 +11,8 @@ import { toast } from "./ui/Toast";
  */
 export const api = withTracking(createApi(import.meta.env.VITE_API_URL ?? "/api", {
   onUnauthorized: () => setSession(null),
+  // Our own saves and renames move the server's fingerprints too: not "New updates".
+  onWrite: noteWrite,
   // Something the team's plan doesn't include: offer the plans page.
   // The server's message says what the limit is and what upgrading gives.
   onPlanLimit: ({ limit, error }) => (

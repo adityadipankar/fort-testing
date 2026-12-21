@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { describeSync } from "../lib/labels";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors, opacity, radius, size, space, themed, type, weight } from "../theme";
+import { colors, opacity, radius, shadow, size, space, themed, type, weight } from "../theme";
 import { Icon } from "./Icon";
 
 /** Whether changes are synced to RiggStudio, as words (see describeSync) and a colour. */
@@ -12,25 +12,60 @@ export function useSyncStatus() {
   const pending = useStore(() => store.pendingCount());
   const tone = sync.state === "error" ? colors.danger : sync.state === "offline" || pending ? colors.warning : colors.brand;
   const words = describeSync({ state: sync.state, pending, lastSyncedAt: sync.lastSyncedAt });
-  /** Something the surveyor should know: work not on the server yet, or a failed sync. */
-  const attention = sync.state === "offline" || sync.state === "error" || pending > 0;
-  return { label: words.pill, title: words.title, detail: words.detail, action: words.action, tone, attention, pending, failed: sync.state === "error", syncing: sync.state === "syncing" };
+  /**
+   * Work is not on RiggStudio yet (waiting, offline or syncing) or the last
+   * sync failed. Offline with nothing waiting is not news: all is synced.
+   */
+  const attention = pending > 0 || sync.state === "error";
+  return { label: words.pill, short: words.short, title: words.title, detail: words.detail, action: words.action, tone, attention, pending, failed: sync.state === "error", syncing: sync.state === "syncing", offline: sync.state === "offline" };
 }
 
 /**
- * Shows whether changes are on the server; tap to sync now. `quiet` hides it
- * while all is synced (or a sync is just running), so it only appears when
- * there is something to act on.
+ * The top-right "Not synced · Sync" button on every Rigg Survey screen. It
+ * shows only while work is on this phone and not on RiggStudio yet (or the
+ * last sync failed), and disappears once everything has synced. Tap syncs
+ * now; long press says why. `floating` gives it a card background and shadow
+ * for the sketch canvas; `compact` shows only the round sync icon with a dot.
  */
-export function SyncBadge({ quiet = false }: { quiet?: boolean }) {
+export function SyncBadge({ floating = false, compact = false }: { floating?: boolean; compact?: boolean }) {
   const store = useStoreApi();
-  const { label, tone, attention } = useSyncStatus();
-  if (quiet && !attention) return null;
+  const s = useSyncStatus();
+  if (!s.attention) return null;
+  const verb = s.syncing ? "" : s.failed ? "Retry" : "Sync";
+  const a11y = s.syncing ? "Syncing" : `${[s.short, s.title, s.detail].filter(Boolean).join(". ")}. Sync now`;
+  const press = () => void store.sync();
+  const why = () => Alert.alert(s.title, s.detail || undefined);
+  if (compact) {
+    return (
+      <Pressable onPress={press} onLongPress={why} disabled={s.syncing} hitSlop={space[3]} style={({ pressed }) => [st.round, floating && st.floating, (pressed || s.syncing) && { opacity: opacity.muted }]} accessibilityRole="button" accessibilityLabel={a11y}>
+        <Icon name="sync" size={size["icon-md"]} color={s.failed ? colors.danger : colors.text} />
+        <View style={[st.roundDot, { backgroundColor: s.tone }]} />
+      </Pressable>
+    );
+  }
   return (
-    <Pressable onPress={() => void store.sync()} style={st.badge} accessibilityLabel={`${label}. Sync now`}>
-      <View style={[st.dot, { backgroundColor: tone }]} />
-      <Text style={st.text}>{label}</Text>
-      <Icon name="sync" size={13} color={colors.textMuted} />
+    <Pressable
+      onPress={press}
+      onLongPress={why}
+      disabled={s.syncing}
+      hitSlop={space[2]}
+      style={({ pressed }) => [st.badge, floating && st.floating, pressed && { opacity: opacity.muted }]}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+    >
+      <View style={[st.dot, { backgroundColor: s.tone }]} />
+      <Text style={st.text} numberOfLines={1}>
+        {s.short}
+      </Text>
+      {s.syncing ? (
+        <ActivityIndicator size="small" color={colors.textMuted} />
+      ) : (
+        <>
+          <View style={st.divider} />
+          <Icon name="sync" size={size["icon-sm"]} color={s.failed ? colors.danger : colors.brand} />
+          <Text style={[st.verb, s.failed && { color: colors.danger }]}>{verb}</Text>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -82,9 +117,13 @@ export function SyncStatusButton() {
 }
 
 const st = themed(() => StyleSheet.create({
-  badge: { flexDirection: "row", alignItems: "center", gap: space[3], paddingHorizontal: space[4], height: size["control-md"], borderRadius: radius.full, backgroundColor: colors.surface },
+  badge: { flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: space[4], height: size["control-md"], borderRadius: radius.full, backgroundColor: colors.surface },
+  floating: { backgroundColor: colors.surface, ...shadow },
   dot: { width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full },
   text: { fontSize: type.caption, color: colors.textMuted },
+  divider: { width: StyleSheet.hairlineWidth, alignSelf: "stretch", marginVertical: space[2], marginHorizontal: space[1], backgroundColor: colors.border },
+  verb: { fontSize: type.caption, fontWeight: weight.semibold, color: colors.brand },
+  roundDot: { position: "absolute", top: space[2], right: space[2], width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full },
   done: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-xl"] },
   doneText: { fontSize: type.subhead, color: colors.textMuted },
   round: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },

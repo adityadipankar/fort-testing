@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, typ
 import { api, isPlanLimit, newId } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
+import { NewUpdates, useRemoteUpdates } from "../ui/RemoteUpdates";
 import { getSession } from "../session";
 import { BrandMark, OrgName } from "../ui/Brand";
 import { SelectCard, useCardSelection } from "../ui/SelectCard";
@@ -66,6 +67,8 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const [sheetMenu, setSheetMenu] = useState<{ at: { x: number; y: number }; b: BomSheetSummary } | null>(null);
   const [linkedMenu, setLinkedMenu] = useState<{ at: { x: number; y: number }; optionId: string } | null>(null);
 
+  // Something in the project changed elsewhere (Rigg Survey on site, a teammate): offer "New updates · Sync".
+  const remote = useRemoteUpdates({ poll: () => api.projectStamp(projectId).then((r) => r.stamp) });
   const load = useCallback(async () => {
     try {
       const [t, props, bs] = await Promise.all([
@@ -77,10 +80,11 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       setProposals(props);
       setSheets(bs);
       setError(null);
+      remote.rebase();
     } catch (e) {
       setError(e instanceof ApiError && e.status === 404 ? (e.message.includes("Recently Deleted") ? e.message : "This project doesn't exist.") : "Couldn't reach the server.");
     }
-  }, [projectId]);
+  }, [projectId, remote.rebase]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -466,6 +470,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           <button className="btn primary" onClick={() => shareProject({ projectId: tree.id })} title="Who has access to this project">
             <Icon name="share" size="sm" /> Share
           </button>
+          <NewUpdates show={remote.updates} onSync={load} what="this project" />
           <button className="icon-btn" title="Refresh" onClick={() => void load()}>
             <Icon name="history" />
           </button>

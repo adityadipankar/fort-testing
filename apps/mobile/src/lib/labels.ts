@@ -26,6 +26,8 @@ export function ago(iso: string): string {
  */
 export function describeSync(s: { state: "idle" | "syncing" | "offline" | "error"; pending: number; lastSyncedAt: string | null }): {
   pill: string;
+  /** What the top-right sync button says while work is not on RiggStudio. */
+  short: string;
   title: string;
   detail: string;
   action: boolean;
@@ -34,14 +36,14 @@ export function describeSync(s: { state: "idle" | "syncing" | "offline" | "error
   const changes = `${n} change${n === 1 ? "" : "s"}`;
   const when = s.lastSyncedAt ? ago(s.lastSyncedAt) : "";
   if (s.state === "syncing")
-    return { pill: n ? `Syncing ${n}…` : "Syncing…", title: "Syncing…", detail: n ? changes : "", action: false };
+    return { pill: n ? `Syncing ${n}…` : "Syncing…", short: "Syncing…", title: "Syncing…", detail: n ? changes : "", action: false };
   if (s.state === "error")
-    return { pill: "Sync failed", title: n ? `Couldn't sync ${changes}` : "Couldn't sync", detail: "Tap to try again", action: true };
+    return { pill: "Sync failed", short: "Sync failed", title: n ? `Couldn't sync ${changes}` : "Couldn't sync", detail: "Tap to try again", action: true };
   if (s.state === "offline")
     return n
-      ? { pill: `Offline · ${n} on this phone`, title: `${changes} to sync`, detail: "Syncs when you're online", action: true }
-      : { pill: "Offline", title: "Offline", detail: when ? `Synced ${when}` : "", action: true };
-  if (n) return { pill: `${n} to sync`, title: `${changes} to sync`, detail: "Syncs in a moment", action: true };
-  if (!s.lastSyncedAt) return { pill: "Not synced yet", title: "Not synced yet", detail: "", action: true };
-  return { pill: "Synced", title: "Synced", detail: when, action: false };
+      ? { pill: `Offline · ${n} on this phone`, short: "Not synced", title: `${changes} to sync`, detail: "Syncs when you're online", action: true }
+      : { pill: "Offline", short: "Offline", title: "Offline", detail: when ? `Synced ${when}` : "", action: true };
+  if (n) return { pill: `${n} to sync`, short: "Not synced", title: `${changes} to sync`, detail: "Syncs in a moment", action: true };
+  if (!s.lastSyncedAt) return { pill: "Not synced yet", short: "Not synced", title: "Not synced yet", detail: "", action: true };
+  return { pill: "Synced", short: "Synced", title: "Synced", detail: when, action: false };
 }

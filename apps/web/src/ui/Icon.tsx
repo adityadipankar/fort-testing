@@ -113,6 +113,7 @@ import {
   DeviceMobile,
   At,
   UserPlus,
+  ArrowsClockwise,
 } from "@phosphor-icons/react";
 import { size } from "@signal/tokens";
 
@@ -214,6 +215,8 @@ const ICONS = {
   /** A room template: a saved room setup, stacked ready to reuse. */
   template: Stack,
   rotate: ArrowClockwise,
+  /** Pull in what changed elsewhere (New updates · Sync). */
+  sync: ArrowsClockwise,
   pdf: FilePdf,
   send: PaperPlaneTilt,
   star: Star,

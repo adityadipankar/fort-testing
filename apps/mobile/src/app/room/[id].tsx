@@ -23,7 +23,7 @@ import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
 import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
-import { useSyncStatus } from "../../components/SyncBadge";
+import { SyncBadge, useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { lerpViewport, revealViewport } from "../../lib/reveal";
@@ -380,7 +380,10 @@ export default function RoomScreen() {
         <View style={{ flex: 1, alignItems: "center", gap: space[3] }} pointerEvents="box-none">
           <ContextPill icon="pencil" label={local.meta.name} />
         </View>
-        <CircleButton icon="more" label="Survey menu" onPress={() => setSheet("menu")} />
+        <View style={st.topRight} pointerEvents="box-none">
+          <SyncBadge floating />
+          <CircleButton icon="more" label="Survey menu" onPress={() => setSheet("menu")} />
+        </View>
       </View>
 
       {/* Undo / redo / fit */}
@@ -565,6 +568,7 @@ function PaletteButton({ icon, label, active, onPress }: { icon: IconName; label
 const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   top: { position: "absolute", left: space[5], right: space[5], flexDirection: "row", alignItems: "flex-start" },
+  topRight: { flexDirection: "row", alignItems: "center", gap: space[3] },
   undo: { position: "absolute", left: space[5], backgroundColor: colors.surface, borderRadius: radius.full, width: size["control-xl"], alignItems: "center", ...shadow },
   undoBtn: { width: size["control-xl"], height: size["m-undo-btn"], alignItems: "center", justifyContent: "center" },
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },

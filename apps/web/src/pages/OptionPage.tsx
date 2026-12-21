@@ -103,6 +103,7 @@ import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
 import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { LiveBadge, Presence } from "../editor/Presence";
+import { NewUpdates, useRemoteUpdates } from "../ui/RemoteUpdates";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
@@ -174,6 +175,32 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const wideRight = rightTab === "sketch" || rightTab === "history";
   const rightSide = wideRight ? "site" : "right";
   useEffect(() => void (site && setRightTab("sketch")), [site]);
+  // The flowmap itself arrives live; the sketch it was made from (and its
+  // photos, video and voice notes from Rigg Survey) does not. When the sketch
+  // is saved elsewhere, the top bar offers "New updates · Sync".
+  const sketchSeen = useRef<number | null>(null);
+  const sketchRoomId = ed.option?.roomId;
+  const sketchWatch = useRemoteUpdates({
+    enabled: !!sketchRoomId,
+    poll: () => api.roomVersion(sketchRoomId!).then((r) => r.surveyVersion),
+    isNew: (v) => {
+      if (sketchSeen.current === null) sketchSeen.current = v;
+      return v > sketchSeen.current;
+    },
+  });
+  const [siteKey, setSiteKey] = useState(0);
+  const syncSketch = async () => {
+    try {
+      await Promise.all([api.optionSite(optionId).then(setSiteInfo), ed.refreshRoom()]);
+      sketchSeen.current = null;
+      setSiteKey((k) => k + 1);
+      toast("Synced the latest sketch");
+    } catch {
+      toast("Couldn't sync. Check your connection and try again.");
+    } finally {
+      sketchWatch.rebase();
+    }
+  };
   const [siteInfo, setSiteInfo] = useState<OptionSite | null>(null);
   useEffect(() => void api.optionSite(optionId).then(setSiteInfo, () => {}), [optionId]);
   const siteOutdated = !!siteInfo && !!siteInfo.base && siteInfo.changed;
@@ -983,6 +1010,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
         onHistory={openHistory}
         onAddTemplate={view === "map" && !readOnly ? () => setAddingTemplate(true) : undefined}
+        newUpdates={sketchWatch.updates}
+        onSync={syncSketch}
       />
       {view === "map" ? (
         <div className={`workspace${panels.layers ? "" : " no-left"}${!panels.props ? " no-right" : wideRight ? " with-site" : ""}`} style={{ "--left-w": `${panelW.width("left")}px`, "--right-w": `${panelW.width(rightSide)}px` } as CSSProperties}>
@@ -1126,7 +1155,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 </button>
               </div>
               {rightTab === "sketch" ? (
-                <SitePanel optionId={optionId} onSite={setSiteInfo} canEdit={!ed.viewOnly} embedded />
+                <SitePanel key={siteKey} optionId={optionId} onSite={setSiteInfo} canEdit={!ed.viewOnly} embedded />
               ) : checksOpen ? (
                 <ChecksPanel
                   issues={ed.issues}
@@ -1337,6 +1366,8 @@ function TopBar({
   onFollow,
   onHistory,
   onAddTemplate,
+  newUpdates = false,
+  onSync,
 }: {
   editor: Editor;
   view: EditorView;
@@ -1345,6 +1376,9 @@ function TopBar({
   onHistory: () => void;
   /** Open the template picker to add a template into this flowmap (map view, editors only). */
   onAddTemplate?: () => void;
+  /** The sketch changed elsewhere: show "New updates · Sync". */
+  newUpdates?: boolean;
+  onSync?: () => Promise<void>;
 }) {
   const option = ed.option!;
   const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
@@ -1494,6 +1528,7 @@ function TopBar({
         </a>
       )}
       <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
+      {onSync && <NewUpdates show={newUpdates} onSync={onSync} what="this flowmap's sketch" />}
       <LiveBadge status={ed.liveStatus} />
       <SaveStatus state={ed.saveState} />
       <AccountMenu />

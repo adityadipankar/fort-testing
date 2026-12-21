@@ -3,6 +3,7 @@ import { RoomDesign, commit, historyOf, redo as redoStep, undo as undoStep, type
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { SaveState } from "../editor/useEditor";
+import { useRemoteUpdates } from "../ui/RemoteUpdates";
 
 const SAVE_DELAY_MS = 600;
 
@@ -108,6 +109,39 @@ export function useSurvey(roomId: string) {
     return () => window.removeEventListener("beforeunload", onUnload);
   }, [save]);
 
+  /**
+   * Someone saved this sketch elsewhere (Rigg Survey on site, another tab):
+   * the top bar offers "New updates · Sync". Sync merges their version into
+   * what is on screen; edits not saved here yet are kept and saved after.
+   */
+  const remote = useRemoteUpdates({
+    enabled: !!room,
+    poll: () => api.roomVersion(roomId).then((r) => r.surveyVersion),
+    isNew: (v) => !saving.current && !!server.current && v > server.current.version,
+  });
+  const syncRemote = useCallback(async () => {
+    if (saving.current || !server.current) return;
+    try {
+      const r = await api.room(roomId);
+      const base = server.current;
+      if (r.surveyVersion > base.version) {
+        const theirs = RoomDesign.parse(r.survey);
+        const mine = latest.current ?? base.design;
+        const next = mine === base.design ? theirs : mergeDesigns(base.design, mine, theirs);
+        server.current = { version: r.surveyVersion, design: theirs };
+        latest.current = next;
+        setHistory((h) => (h ? { ...h, present: next } : h));
+        setRoom(r);
+        if (next !== theirs) schedule();
+      }
+      flash("Synced the latest changes");
+    } catch {
+      flash("Couldn't sync. Check your connection and try again.");
+    } finally {
+      remote.rebase();
+    }
+  }, [roomId, flash, schedule, remote.rebase]);
+
   /** Shared with this person to view: nothing they do changes the sketch. */
   const viewOnly = room?.access?.role === "view";
   const apply = useCallback(
@@ -153,6 +187,9 @@ export function useSurvey(roomId: string) {
   return {
     rename,
     room,
+    /** The server has a newer sketch than this tab: offer Sync. */
+    remoteUpdates: remote.updates,
+    syncRemote,
     tree,
     viewOnly,
     design: history?.present ?? null,
