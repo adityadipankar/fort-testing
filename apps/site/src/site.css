@@ -446,19 +446,23 @@ a.store:hover { opacity: var(--opacity-soft); }
 .products-band .products::before { top: 0; }
 .products-band .products::after { bottom: 0; transform: translateY(1px); }
 .products-band .step {
-  box-sizing: border-box; height: var(--grid-7); padding: var(--grid-half); border-radius: 0; box-shadow: none;
+  box-sizing: border-box; height: calc(var(--grid-12) - var(--grid-1)); padding: var(--grid-half); border-radius: 0; box-shadow: none;
   background: color-mix(in srgb, var(--logo-tile) calc(var(--opacity-faint) * 100%), transparent);
   border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide);
   transition: background var(--motion-fast) var(--ease-standard);
 }
 .products-band .step:hover { box-shadow: inset 0 0 0 1px var(--border-selected); }
-/* The step number as a tile, like the icon tiles on the "Why Rigg" cards. */
-.products-band .step-n { display: inline-grid; place-items: center; width: var(--size-control-lg); height: var(--size-control-lg); padding: 0; border-radius: var(--radius-md); background: var(--bg-surface-raised); color: var(--text-link); margin-bottom: var(--grid-half); }
+/* Each card leads with a picture of the product: seven grid steps tall, edge to edge. */
+.product-shot { display: block; align-self: stretch; height: var(--grid-7); margin: calc(-1 * var(--grid-half)) calc(-1 * var(--grid-half)) var(--grid-half); overflow: hidden; border-bottom: 1px solid var(--site-guide); background: var(--bg-surface-raised); }
+.product-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.products-band .step h3 { line-height: var(--grid-1); margin: 0; }
+.products-band .step p { flex: none; margin: 0 0 var(--grid-half); }
+.products-band .platforms { margin-top: auto; }
 /* Ports on a dot row, one grid step down; the cable fills the one-step gap. */
 .products-band .step:not(:last-child)::after { top: var(--grid-1); left: calc(100% + 1px); width: calc(var(--gap) - 2px); }
-.products-band .step:not(:last-child)::before, .products-band .step:not(:first-child) .step-n::before { top: calc(var(--grid-1) - var(--size-map-dot) / 2 + 0.75px); background: var(--bg-canvas); }
+.products-band .step:not(:last-child)::before, .products-band .step:not(:first-child) h3::before { top: calc(var(--grid-1) - var(--size-map-dot) / 2 + 0.75px); background: var(--bg-canvas); }
 .products-band .step:not(:last-child)::before { right: calc(-1 * var(--size-map-dot) / 2 - 1px); }
-.products-band .step:not(:first-child) .step-n::before { left: calc(-1 * var(--size-map-dot) / 2 - 1px); }
+.products-band .step:not(:first-child) h3::before { content: ""; position: absolute; left: calc(-1 * var(--size-map-dot) / 2 - 1px); width: var(--size-map-dot); height: var(--size-map-dot); border-radius: 50%; border: 1.5px solid var(--map-cable-rest); box-sizing: border-box; z-index: var(--layer-raised); }
 /*
  * "Why Rigg" cards, the same way: three across filling the content width,
  * dot to dot, a faint wash, and guide lines along the top and bottom of each

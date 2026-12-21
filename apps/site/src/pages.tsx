@@ -555,24 +555,18 @@ function Home(c: SiteConfig) {
         <h2 id="products" className="section-title">
           From the first site walk to the client's signature
         </h2>
-        <p className="body-lg measure">
-          Rigg follows an AV project the way your team runs it. Each step picks up where the last one stopped, so nothing is drawn twice or retyped.
-        </p>
         <ol className="steps products">
-          {PRODUCTS.map((p, i) => (
+          {PRODUCTS.map((p) => (
             <li key={p.slug} className="step">
-              <span className="step-n">{String(i + 1).padStart(2, "0")}</span>
-              <span className="product-kind">
-                <PlatformIcons platforms={p.platforms} />
-                {p.kind}
-              </span>
+              <picture className="product-shot">
+                {p.shot.dark && <source media="(prefers-color-scheme: dark)" srcSet={`${ASSETS}/${p.shot.dark}`} />}
+                <img src={`${ASSETS}/${p.shot.src}`} alt="" loading="lazy" style={{ objectPosition: p.shot.at }} />
+              </picture>
               <h3>
                 <a href={href(c, `/products/${p.slug}`)}>{p.name}</a>
               </h3>
-              <p>{p.line}</p>
-              <span className="text-link">
-                Explore <Arrow />
-              </span>
+              <p>{p.tag}</p>
+              <PlatformIcons platforms={p.platforms} />
             </li>
           ))}
         </ol>

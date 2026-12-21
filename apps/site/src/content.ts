@@ -182,8 +182,12 @@ export type Product = {
   kind: string;
   /** The same, as icons. */
   platforms: readonly Platform[];
-  /** One line for menus and cards. */
+  /** One line for menus and product pages. */
   line: string;
+  /** A few words under the picture on the homepage card. */
+  tag: string;
+  /** The homepage card's picture: a screen from public/, its dark version, and which part of it to show. */
+  shot: { src: string; dark?: string; at: string };
   title: string;
   intro: string;
   /** The FEATURE_GROUPS entry with its features, or its own list. */
@@ -195,6 +199,8 @@ export type Product = {
 export const PRODUCTS: Product[] = [
   {
     slug: "rigg-survey",
+    tag: "Sketch the room on site.",
+    shot: { src: "shot-phone-sketch.webp", at: "50% 30%" },
     name: "Rigg Survey",
     kind: "iPhone and Android app",
     platforms: ["iphone", "android"],
@@ -207,6 +213,8 @@ export const PRODUCTS: Product[] = [
   },
   {
     slug: "rigg-flowmap",
+    tag: "Wire every port.",
+    shot: { src: "shot-flowmapzoom-light.webp", dark: "shot-flowmapzoom-dark.webp", at: "30% 20%" },
     name: "Rigg Flowmap",
     kind: "Web and Mac",
     platforms: ["web", "mac"],
@@ -219,6 +227,8 @@ export const PRODUCTS: Product[] = [
   },
   {
     slug: "rigg-bom",
+    tag: "Priced from the drawing.",
+    shot: { src: "shot-bom-light.webp", dark: "shot-bom-dark.webp", at: "0% 0%" },
     name: "Rigg BOM",
     kind: "Web and Mac",
     platforms: ["web", "mac"],
@@ -231,6 +241,8 @@ export const PRODUCTS: Product[] = [
   },
   {
     slug: "rigg-proposals",
+    tag: "Signed off by link.",
+    shot: { src: "sheet-proposal-flow.webp", at: "50% 50%" },
     name: "Rigg Proposals",
     kind: "Web and Mac",
     platforms: ["web", "mac"],
