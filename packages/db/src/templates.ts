@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
-import { RoomDesign, templateDesign, type RoomTemplateContent } from "@signal/core";
+import { RoomDesign, deriveOptionDesign, isStarterTemplateId, starterTemplateContent, surveyOnly, templateDesign, type RoomTemplateContent } from "@signal/core";
 import type { Db } from "./client";
-import { NotFoundError, createOption, createRoom, getRoom, type RoomRow } from "./repo";
+import { NotFoundError, createOption, createProject, createRoom, getRoom, saveSurvey, type RoomRow } from "./repo";
 import { roomOptions, roomTemplates, users } from "./schema";
 
 /**
@@ -82,24 +82,70 @@ export async function saveRoomAsTemplate(
 }
 
 /**
- * A new room in a project from one of the team's templates: a fresh sketch
- * (not submitted yet) and a copy of each flowmap, each starting at the
- * beginning (mapping). Named after the template unless a name is given.
+ * What a template gives a new room, with fresh ids: a built-in starter
+ * ("starter:<id>", see starterTemplates.ts) or one of the team's own.
+ */
+async function templateContent(db: Db, teamId: string, templateId: string, newId: (prefix: string) => string): Promise<RoomTemplateContent & { name: string }> {
+  if (isStarterTemplateId(templateId)) {
+    const starter = starterTemplateContent(templateId, newId);
+    if (!starter) throw new NotFoundError(`Template ${templateId} not found`);
+    return starter;
+  }
+  const t = await ownTemplate(db, teamId, templateId);
+  return { ...t.data, name: t.name };
+}
+
+/** True while a room's sketch has nothing drawn or placed on it. */
+const blankSketch = (d: RoomDesign) => !d.areas.length && !d.objects.length && !d.sketch.shapes.length;
+
+/**
+ * A new room in a project from a template (built-in or the team's): a fresh
+ * sketch and a copy of each flowmap, each starting at the beginning
+ * (mapping). Named after the template unless a name is given.
  */
 export async function createRoomFromTemplate(
   db: Db,
   input: { templateId: string; teamId: string; projectId: string; name?: string; newId: (prefix: string) => string },
-): Promise<RoomRow> {
-  const t = await ownTemplate(db, input.teamId, input.templateId);
+): Promise<RoomRow & { optionIds: string[] }> {
+  const t = await templateContent(db, input.teamId, input.templateId, input.newId);
   const room = await createRoom(db, {
     id: input.newId("rm"),
     projectId: input.projectId,
     name: input.name?.trim() || t.name,
-    description: t.data.description,
-    survey: RoomDesign.parse(t.data.sketch),
+    description: t.description,
+    survey: RoomDesign.parse(t.sketch),
   });
-  for (const f of t.data.flowmaps) await createOption(db, { id: input.newId("opt"), roomId: room.id, name: f.name, design: RoomDesign.parse(f.design) });
-  return room;
+  const optionIds: string[] = [];
+  for (const f of t.flowmaps) optionIds.push((await createOption(db, { id: input.newId("opt"), roomId: room.id, name: f.name, design: RoomDesign.parse(f.design) })).id);
+  return { ...room, optionIds };
+}
+
+/**
+ * A new flowmap in a room, started from a template instead of the room's
+ * sketch: a built-in starter's design, or the first flowmap of one of the
+ * team's templates (its sketch when it has none). When the room's sketch is
+ * still blank it gets the template's sketch too, so the two match.
+ */
+export async function createOptionFromTemplate(
+  db: Db,
+  input: { templateId: string; teamId: string; roomId: string; name: string; newId: (prefix: string) => string; by?: string },
+) {
+  const t = await templateContent(db, input.teamId, input.templateId, input.newId);
+  const design = t.flowmaps[0]?.design ?? deriveOptionDesign(RoomDesign.parse(t.sketch), input.newId);
+  const room = await getRoom(db, input.roomId);
+  if (blankSketch(room.survey)) await saveSurvey(db, room.id, room.surveyVersion, surveyOnly(RoomDesign.parse(design)));
+  return createOption(db, { id: input.newId("opt"), roomId: room.id, name: input.name, design: RoomDesign.parse(design) }, input.by);
+}
+
+/** A new project holding one room made from a template, for starting from the dashboard. */
+export async function createProjectFromTemplate(
+  db: Db,
+  input: { templateId: string; teamId: string; ownerId: string; name?: string; newId: (prefix: string) => string },
+): Promise<{ projectId: string; roomId: string; optionId: string | null }> {
+  const t = await templateContent(db, input.teamId, input.templateId, input.newId);
+  const project = await createProject(db, { id: input.newId("prj"), teamId: input.teamId, ownerId: input.ownerId, name: input.name?.trim() || t.name });
+  const room = await createRoomFromTemplate(db, { templateId: input.templateId, teamId: input.teamId, projectId: project.id, name: t.name, newId: input.newId });
+  return { projectId: project.id, roomId: room.id, optionId: room.optionIds[0] ?? null };
 }
 
 export async function renameRoomTemplate(db: Db, teamId: string, id: string, name: string): Promise<RoomTemplateSummary> {
