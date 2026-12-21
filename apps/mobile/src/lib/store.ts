@@ -316,6 +316,7 @@ export function createStore(
         // No storage on this server, or the phone went offline: try again next sync.
         if (e instanceof TypeError || (e instanceof ApiError && e.status === 503)) break;
         console.warn("media upload", e);
+        mediaError = e instanceof Error ? e.message : String(e);
       }
     }
     return state.rooms[id]!;
@@ -335,12 +336,15 @@ export function createStore(
   }
 
   let running: Promise<void> | null = null;
+  /** Why a photo, video or voice note failed to upload in this sync, shown with the sync status. */
+  let mediaError = "";
 
   /** Push local changes, then pull projects, rooms and the catalog. */
   function sync(): Promise<void> {
     if (running) return running;
     if (!state.auth) return Promise.resolve();
     running = (async () => {
+      mediaError = "";
       set({ sync: { ...state.sync, state: "syncing", message: "" } });
       const client = api();
       try {
@@ -372,7 +376,8 @@ export function createStore(
               putOption({ option: opt, base: RoomDesign.parse(opt.design), dirty: false });
             }
         }
-        set({ sync: { state: "idle", message: "", lastSyncedAt: new Date().toISOString() } });
+        const message = mediaError ? `A photo or voice note didn't upload (${mediaError}). It will try again on the next sync.` : "";
+        set({ sync: { state: "idle", message, lastSyncedAt: new Date().toISOString() } });
         // Keep the cached session fresh (name, team, role changes).
         const session = await client.me().catch(() => null);
         if (session && state.auth) await setAuth({ token: state.auth.token, session });
