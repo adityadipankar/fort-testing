@@ -40,6 +40,7 @@ import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
+import { AppleTokenError, appleFromEnv, verifyAppleToken, yes, type AppleConfig } from "./apple";
 import {
   AuthError,
   ForbiddenError,
@@ -47,6 +48,7 @@ import {
   createInvite,
   createLoginCode,
   googleAccount,
+  appleAccount,
   openSession,
   redeemLoginCode,
   peekPasswordReset,
@@ -257,6 +259,12 @@ const SignUpInput = z.object({
   inviteCode: z.string().max(200).optional(),
   client: z.literal("app").optional(),
 });
+const AppleSignInInput = z.object({
+  identityToken: z.string().min(1).max(8000),
+  nonce: z.string().min(16).max(200),
+  name: z.string().trim().max(100).optional(),
+  inviteCode: z.string().max(200).optional(),
+});
 const LogInInput = z.object({ email: Email, password: z.string().min(1).max(200), client: z.literal("app").optional() });
 const ForgotInput = z.object({ email: Email });
 const ResetInput = z.object({ token: z.string().min(1).max(200), password: Password, client: z.literal("app").optional() });
@@ -377,6 +385,8 @@ export interface AppOptions {
   breachCheck?: BreachCheck | false;
   /** Sign in with Google. Defaults to GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET; off when unset. */
   google?: GoogleConfig | false;
+  /** Sign in with Apple (default: from APPLE_BUNDLE_IDS / APPLE_SIGN_IN). */
+  apple?: AppleConfig | false;
   /**
    * Sends password reset and verification emails. Defaults to Postmark when
    * POSTMARK_SERVER_TOKEN is set (console output in development); false turns email off.
@@ -613,6 +623,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // callback hands back a one-time code that /auth/google/exchange swaps for
   // a session token, given the matching verifier.
   const google = opts.google ?? googleFromEnv();
+  const apple = opts.apple ?? appleFromEnv();
   // PUBLIC_API_URL (e.g. https://app.rigg.design/api) fixes the public address
   // when the API sits behind a proxy that hides the original host.
   const publicApiUrl = process.env.PUBLIC_API_URL ? new URL(process.env.PUBLIC_API_URL) : null;
@@ -651,7 +662,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!demoLogin) throw new NotFoundError("Not found");
     return signedIn(c, await demoSignIn(db, c.req.header("User-Agent")), false);
   });
-  app.get("/auth/providers", (c) => c.json({ google: !!google, passwordReset: !!mailer, uploads: !!media, demo: demoLogin }));
+  app.get("/auth/providers", (c) => c.json({ google: !!google, apple: !!apple, passwordReset: !!mailer, uploads: !!media, demo: demoLogin }));
 
   // Password reset by email. The answer is the same whether or not the email
   // has an account, so this can't be used to find out who has one.
@@ -771,6 +782,29 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.redirect(withParams(webHome, { signed_in: account.created ? "google_signup" : "google" }));
   });
 
+  // Sign in with Apple (iOS app): the identity token Apple gave the app, the
+  // raw nonce it hashed into the request, and the name Apple shares only on
+  // the first sign-in. Same account rules as Google.
+  app.post("/auth/apple", async (c) => {
+    if (!apple) throw new HTTPException(404, { message: "Sign in with Apple isn't set up on this server." });
+    const input = await body(c, AppleSignInInput);
+    let claims;
+    try {
+      claims = await verifyAppleToken(apple, input.identityToken, input.nonce);
+    } catch (e) {
+      if (e instanceof AppleTokenError) throw new HTTPException(401, { message: "Couldn't sign in with Apple. Try again." });
+      throw e;
+    }
+    const joining = input.inviteCode ? await inviteTeamId(db, input.inviteCode) : null;
+    if (joining) await limit(joining, "editors");
+    const email = claims.email && yes(claims.email_verified ?? true) ? claims.email : undefined;
+    const account = await appleAccount(db, { sub: claims.sub, email, name: input.name ?? "" }, input.inviteCode);
+    if (joining) await billing.syncSeats(joining);
+    if (account.newTeam && opts.sampleProject === true)
+      await seedSampleProject(db, { teamId: account.teamId, ownerId: account.user.id, suffix: randomUUID().replace(/-/g, "").slice(0, 8) });
+    if (input.inviteCode) await audit.team(account.teamId, account.user, "team.member_joined", { kind: "member", id: account.user.id, name: account.user.name || account.user.email });
+    return signedIn(c, await openSession(db, account, c.req.header("User-Agent")), true);
+  });
   app.post("/auth/google/exchange", async (c) => {
     const input = await body(c, GoogleExchangeInput);
     return signedIn(c, await redeemLoginCode(db, input.code, input.verifier, c.req.header("User-Agent")), true);

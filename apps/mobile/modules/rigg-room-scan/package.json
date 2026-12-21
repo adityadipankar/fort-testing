@@ -1,0 +1,8 @@
+{
+  "name": "rigg-room-scan",
+  "version": "1.0.0",
+  "description": "Scan a room with Apple RoomPlan (LiDAR iPhone and iPad) for Rigg Survey",
+  "main": "index.ts",
+  "private": true,
+  "license": "UNLICENSED"
+}

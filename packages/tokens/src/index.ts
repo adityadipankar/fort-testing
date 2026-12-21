@@ -327,6 +327,8 @@ export const size = {
   "m-button": 46,
   "m-input": 50,
   "m-cta": 52,
+  /** The logo tile on Log in and Sign up. */
+  "m-logo": 60,
   "m-palette-btn": 70,
   "m-tile": 72,
   /** The Rigg mark on the Mac app's loading screen, as big as Rigg Survey's splash (code only). */

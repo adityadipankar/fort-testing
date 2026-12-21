@@ -40,7 +40,7 @@ export function AddSheet({ visible, onClose, onPick }: { visible: boolean; onClo
   );
 }
 
-export function DrawSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (k: ShapeKind) => void }) {
+export function DrawSheet({ visible, onClose, onPick, onScan }: { visible: boolean; onClose: () => void; onPick: (k: ShapeKind) => void; onScan?: () => void }) {
   return (
     <Sheet visible={visible} title="Draw" onClose={onClose}>
       <View style={{ flexDirection: "row", gap: space[3], marginTop: space[2] }}>
@@ -51,6 +51,12 @@ export function DrawSheet({ visible, onClose, onPick }: { visible: boolean; onCl
         <Tile icon="line" label="Line" onPress={() => onPick("line")} />
         <Tile icon="circle" label="Circle" onPress={() => onPick("circle")} />
       </View>
+      {onScan && (
+        // LiDAR iPhones and iPads only: RoomPlan draws the floor, ceiling, walls, doors and windows.
+        <View style={{ flexDirection: "row", gap: space[3], marginTop: space[3] }}>
+          <Tile icon="scan" label="Scan room" onPress={onScan} />
+        </View>
+      )}
     </Sheet>
   );
 }

@@ -491,6 +491,12 @@ export function createStore(
     if (!state.settings.userName && out.session.user.name) await updateSettings({ userName: out.session.user.name });
   }
 
+  async function logInWithApple(p: { identityToken: string; nonce: string; name?: string; inviteCode?: string }) {
+    const out = await api().appleSignIn(p);
+    await signedIn(out);
+    if (!state.settings.userName && out.session.user.name) await updateSettings({ userName: out.session.user.name });
+  }
+
   /** Sign out and remove the team's data from this device. */
   async function logOut() {
     await api()
@@ -506,6 +512,7 @@ export function createStore(
     logIn,
     signUp,
     logInWithGoogle,
+    logInWithApple,
     /** The current server's client, for sign-in screens (providers, Google URL). */
     api,
     logOut,
