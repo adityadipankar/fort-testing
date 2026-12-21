@@ -64,6 +64,7 @@ import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./
 import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type FontFormat, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
+import { invoiceRoutes, type AcceptedForBilling } from "./invoices";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import { AppleTokenError, appleFromEnv, verifyAppleToken, yes, type AppleConfig } from "./apple";
@@ -176,6 +177,7 @@ import {
   teamNameOfProject,
   teamBrandOfProject,
   teamLogoKey,
+  projectOfInvoice,
   setTeamLogo,
   getProjectTree,
   getRoom,
@@ -492,6 +494,8 @@ export function previewDemoLogin(env: Record<string, string | undefined>): boole
 }
 
 export interface AppOptions {
+  /** Acceptances of a proposal with their priced snapshots, for invoicing (tests). Defaults to the stored acceptances. */
+  acceptances?: (proposalId: string) => Promise<AcceptedForBilling[]>;
   /**
    * Sign visitors in as the demo account with POST /auth/demo (preview builds
    * only; see previewDemoLogin). Off unless set, and off whenever
@@ -676,6 +680,21 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (inv?.editor) await limit(inv.teamId, "editors");
   };
   const billing: BillingHooks = billingRoutes(app, db, paddle || null);
+  // Invoicing (invoices.ts): stages of accepted proposals, change orders, payments recorded by hand, accounting export.
+  const invoicing = invoiceRoutes(app, {
+    db,
+    body,
+    audit,
+    send: (m) => send(m),
+    appUrl: (c) => appUrl(c),
+    logoUrl: async (teamId) => {
+      const key = await teamLogoKey(db, teamId);
+      return key && media ? await media.readUrl(key).catch(() => null) : null;
+    },
+    enforcePlans: !!(paddle && paddle.enforceLimits),
+    acceptances: opts.acceptances ?? (async () => []),
+    allowedProjects: (c, edit) => allowedIds(c as unknown as Context<Env>, edit),
+  });
 
   // ------------------------------------------------------------------ auth
   const tokenOf = (c: Context) => {
@@ -1056,6 +1075,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await proposalForClient(c, done.proposalId, done.accepted));
   });
 
+  invoicing.publicRoutes();
+
   // ------------------------------------------------------------ public API
   // Read-only, for a team's own tools: an API key made on the Team page
   // (Authorization: Bearer rigg_…) sees every project of its team that isn't
@@ -1148,6 +1169,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/options/:id", ownOption);
   app.use("/proposals/:id/*", ownProposal);
   app.use("/proposals/:id", ownProposal);
+  const ownInvoice = guard("Invoice", (id) => projectOfInvoice(db, id));
+  app.use("/invoices/:id/*", ownInvoice);
+  app.use("/invoices/:id", ownInvoice);
   const ownBomSheet = guard("BOM", (id) => projectOfBomSheet(db, id));
   app.use("/bom-sheets/:id/*", ownBomSheet);
   app.use("/bom-sheets/:id", ownBomSheet);
@@ -1166,6 +1190,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const accessOf = (c: Context<Env>) => ({ role: c.var.access.role, canShare: c.var.access.canShare, ...(c.var.access.rights ? { rights: c.var.access.rights } : {}) });
 
   billing.routes((c) => c.var.session.role !== "member");
+  invoicing.routes();
 
   // RiggStudio staff: the admin dashboard of sign-ups and paid accounts.
   const emailList = (v: string | undefined) => (v ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);

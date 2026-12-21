@@ -37,3 +37,4 @@ export * from "./priceList";
 export * from "./roomTypes";
 export * from "./teamPolicy";
 export * from "./seatRights";
+export * from "./invoice";

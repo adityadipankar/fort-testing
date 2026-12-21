@@ -1,4 +1,5 @@
 import type { NotificationPrefs, NotificationReason } from "@signal/core";
+import type { BillTo, BillingSchedule, CompanyDetails, InvoiceKindId, InvoiceLine, InvoiceSettings, InvoiceState, InvoiceStatus, PaymentTermsId, StageSplit } from "@signal/core";
 import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, ProjectStage, RoomType, SeatKind, SeatRights, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
 /** Shapes of the API's JSON responses (dates arrive as ISO strings). */
@@ -401,6 +402,9 @@ export interface TeamInfo {
 export interface TeamSettings extends TeamPricing {
   /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
   cableIdPattern?: string;
+  /** Printed beside the logo on proposals and invoices. */
+  company?: CompanyDetails;
+  invoicing?: InvoiceSettings;
   /** Only people with an email at one of these domains can join the team. Missing = anyone with an invite. */
   allowedDomains?: string[];
   /** false: "Anyone with the link" is turned off for the team's projects. Missing = allowed. */
@@ -733,4 +737,106 @@ export interface Person {
   name: string;
   email: string;
   avatar: string | null;
+}
+
+// ------------------------------------------------------------------ invoices
+
+export interface InvoiceSummary {
+  id: string;
+  teamId: string;
+  projectId: string;
+  projectName: string;
+  proposalId: string | null;
+  acceptanceId: string | null;
+  stageId: string | null;
+  kind: InvoiceKindId;
+  state: InvoiceState;
+  status: InvoiceStatus;
+  number: string | null;
+  issueDate: string | null;
+  dueDate: string | null;
+  terms: PaymentTermsId;
+  currency: string;
+  subtotal: number;
+  total: number;
+  paid: number;
+  billTo: BillTo;
+  reference: string;
+  createdByName: string;
+  sentAt: string | null;
+  voidedAt: string | null;
+  exportedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InvoicePayment {
+  id: string;
+  amount: number;
+  date: string;
+  method: string;
+  reference: string;
+  note: string;
+  recordedByName: string;
+  createdAt: string;
+}
+
+/** What the invoice page and PDF draw around the invoice itself. */
+export interface InvoicePrint {
+  company: { name: string; logo?: string; details: CompanyDetails };
+  project: { name: string; site: string };
+  terms: string;
+  paymentInstructions: string;
+  footer: string;
+  madeWith: boolean;
+}
+
+export interface Invoice extends InvoiceSummary {
+  lines: InvoiceLine[];
+  taxes: { name: string; percent: number; amount: number }[];
+  notes: string;
+  /** The client link's secret (editors only), null until sent. */
+  token: string | null;
+  url: string;
+  /** Whether this person can change it (edit access to its project). */
+  canEdit: boolean;
+  payments: InvoicePayment[];
+  print?: InvoicePrint;
+  emailed?: boolean;
+  overpaid?: boolean;
+}
+
+export interface InvoiceList {
+  invoices: InvoiceSummary[];
+  pricing: Pricing;
+  plan: PlanId;
+  /** Whether plan limits are enforced on this server. */
+  enforced: boolean;
+}
+
+/** An invoice by its client link (no account). */
+export interface ClientInvoice extends Omit<Invoice, "token" | "url" | "canEdit" | "createdByName" | "payments" | "print"> {
+  payments: { amount: number; date: string }[];
+  print: InvoicePrint;
+}
+
+export interface ProposalBilling {
+  proposalId: string;
+  accepted: { id: string; at: string; name: string; currency: string; subtotal: number; taxes: { name: string; percent: number; amount: number }[]; total: number } | null;
+  changeOrders: { id: string; index: number; at: string; delta: { subtotal: number; taxes: { name: string; percent: number; amount: number }[]; total: number } | null; invoiceId: string | null }[];
+  schedule: BillingSchedule;
+  splits: StageSplit[];
+  problem: { kind: "over" | "under"; by: number } | null;
+  /** Stage id → its invoice id. */
+  raised: Record<string, string>;
+  invoices: InvoiceSummary[];
+}
+
+export interface TeamInvoicing {
+  invoicing: InvoiceSettings;
+  company: CompanyDetails;
+  nextNumber: number;
+  nextPreview: string;
+  plan: PlanId;
+  enforced: boolean;
 }

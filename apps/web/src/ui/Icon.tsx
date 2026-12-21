@@ -15,6 +15,7 @@ import {
   TextAlignJustify,
   DotsSixVertical,
   FileText,
+  Receipt,
   BookOpen,
   Question,
   Keyboard,
@@ -258,6 +259,7 @@ const ICONS = {
   grip: DotsSixVertical,
   /** A proposal: a document of pages. */
   proposal: FileText,
+  invoice: Receipt,
   /** Booklet printing. */
   booklet: BookOpen,
   /** Notifications inbox. */

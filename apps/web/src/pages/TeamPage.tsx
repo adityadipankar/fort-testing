@@ -14,6 +14,7 @@ import { TeamIntegrations } from "./TeamIntegrations";
 import { SecurityPanel, TeamOverviewPanel, TeamReports } from "./TeamOverview";
 import { timeAgo } from "../editor/Comments";
 import { PricingBlock } from "./TeamPricing";
+import { InvoicingBlock } from "../invoice/InvoicingBlock";
 import { confirmDialog } from "../ui/Dialog";
 
 const ROLE_LABEL: Record<TeamRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
@@ -145,6 +146,7 @@ export function TeamPage({ section = "overview" }: { section?: TeamSection }) {
             {session.seat === "viewer" && <MySeatBlock requested={!!info.members.find((m) => m.id === session.user.id)?.seatRequestedAt} run={run} />}
             <CableIdBlock current={info.settings?.cableIdPattern} canEdit={false} run={run} />
             <PricingBlock settings={info.settings} canEdit={false} run={run} />
+            <InvoicingBlock canEdit={false} run={run} />
             <MembersList info={info} onRemove={setRemoving} run={run} />
           </>
         )}
@@ -207,6 +209,7 @@ export function TeamPage({ section = "overview" }: { section?: TeamSection }) {
               <TeamLogoBlock logoUrl={info.logoUrl} canEdit run={run} />
               <CableIdBlock current={info.settings?.cableIdPattern} canEdit run={run} />
               <PricingBlock settings={info.settings} canEdit run={run} />
+              <InvoicingBlock canEdit run={run} />
             </>
           )}
           {info && current.section === "security" && <SecurityPanel info={info} run={run} />}

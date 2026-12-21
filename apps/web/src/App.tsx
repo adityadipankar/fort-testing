@@ -19,6 +19,8 @@ import { ShareHost } from "./ui/ShareDialog";
 import { PricingHost } from "./ui/PricingDialog";
 import { MoveHost } from "./ui/MoveDialog";
 import { ClientProposalPage } from "./pages/ClientProposalPage";
+import { ClientInvoicePage } from "./invoice/ClientInvoicePage";
+import { InvoicePage } from "./invoice/InvoicePage";
 import { NewProposalHost } from "./proposal/newProposal";
 import { DialogHost } from "./ui/Dialog";
 import { ExportHost } from "./ui/ExportDialog";
@@ -54,9 +56,9 @@ export function App() {
     startInbox();
     loadTeamFonts();
   }, [signedIn]);
-  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" ? "Onboarding" : undefined;
+  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" ? "Onboarding" : undefined;
   useEffect(() => {
-    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/")) return;
+    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/")) return;
     pageView(path, screen);
   }, [path, screen, session === undefined]);
   // Back from Google sign-in: the API marks whether it was a sign-up.
@@ -86,6 +88,9 @@ export function App() {
   // A proposal's client link: read it and accept it, no account needed.
   const clientLink = match("/p/:token", path);
   if (clientLink) return <ClientProposalPage token={clientLink.token!} />;
+  // An invoice's client link: read it and download it, no account needed.
+  const clientInvoice = match("/i/:token", path);
+  if (clientInvoice) return <ClientInvoicePage token={clientInvoice.token!} />;
   if (session === undefined) return <div className="empty">Loading…</div>;
   if (session === null) return <AuthPage />;
   // New accounts answer a few questions first (once; "Skip for now" counts).
@@ -120,6 +125,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/projects/:id", path))) return <GalleryPage projectId={m.id!} />;
   if ((m = match("/rooms/:id/survey", path))) return <SurveyPage roomId={m.id!} />;
   if ((m = match("/proposals/:id", path))) return <ProposalPage key={m.id} proposalId={m.id!} />;
+  if ((m = match("/invoices/:id", path))) return <InvoicePage key={m.id} invoiceId={m.id!} />;
   if ((m = match("/boms/:id", path))) return <BomSheetPage key={m.id} sheetId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
@@ -128,6 +134,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/options/:id/sketch", path))) return <OptionPage optionId={m.id!} view="map" site />;
   if (path === "/projects") return <HomePage view="projects" />;
   if (path === "/favorites") return <HomePage view="favorites" />;
+  if (path === "/invoices") return <HomePage view="invoices" />;
   if (path === "/search") return <HomePage view="search" />;
   if (path === "/trash") return <HomePage view="trash" />;
   if (path === "/library") return <HomePage view="library" />;
