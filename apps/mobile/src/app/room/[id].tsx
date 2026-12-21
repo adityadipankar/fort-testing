@@ -102,6 +102,7 @@ export default function RoomScreen() {
   /** The palette and scale bar sit just above the home indicator (Aditya, 2026-12-21: 42 pt on iPhone 16). */
   const floor = insets.bottom + space[3];
   /** Draw and Objects pop up just above the tool palette, right-aligned with it (Aditya, 2026-12-21). */
+  const popOpen = sheet === "draw" || sheet === "add";
   const popAnchor = { bottom: floor + size["m-cta"] + space[3] * 2 + space[3], right: space[5] + insets.right };
 
   // Start editing from the stored survey once it is available, and pick up a
@@ -439,11 +440,12 @@ export default function RoomScreen() {
       {/* Scale bar, bottom left, level with the bottom of the tool palette. */}
       <ScaleBar scale={viewport.scale} bottom={floor} left={space[6] + insets.left} />
 
-      {/* Tool palette, bottom right; the scale bar shares its bottom line. */}
+      {/* Tool palette, bottom right; the scale bar shares its bottom line. While Draw or Objects
+          is popped up, its button is the highlighted one. */}
       <View style={[st.palette, { bottom: floor, right: space[5] + insets.right }]}>
-        <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
-        <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
-        <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
+        <PaletteButton icon="select" label="Select" active={tool === "select" && !popOpen} onPress={() => (setTool("select"), setPlacing(null))} />
+        <PaletteButton icon="pencil" label="Draw" active={sheet === "draw" || (tool === "draw" && !popOpen)} onPress={() => setSheet("draw")} />
+        <PaletteButton icon="cube" label="Objects" active={sheet === "add" || (tool === "place" && !popOpen)} onPress={() => setSheet("add")} />
       </View>
 
       <DrawSheet
