@@ -644,7 +644,6 @@ function Home(c: SiteConfig) {
       </section>
 
       <section className="section wrap grid-band products-band" aria-labelledby="products">
-        <p className="eyebrow">One foundation, four products</p>
         <h2 id="products" className="section-title">
           Every stage of the job, from site walk to sign-off
         </h2>
@@ -674,7 +673,6 @@ function Home(c: SiteConfig) {
       </section>
 
       <section className="section wrap grid-band why-band" aria-labelledby="why">
-        <p className="eyebrow">Why Rigg</p>
         <h2 id="why" className="section-title">
           Infrastructure for the whole job
         </h2>
@@ -691,7 +689,6 @@ function Home(c: SiteConfig) {
       </section>
 
       <section className="section wrap grid-band download-band" aria-labelledby="get">
-        <p className="eyebrow">Download</p>
         <h2 id="get" className="section-title">
           In the office, on the road, on site
         </h2>
@@ -728,7 +725,6 @@ function Home(c: SiteConfig) {
       </section>
 
       <section className="section wrap" aria-labelledby="all">
-        <p className="eyebrow">Everything in RiggStudio</p>
         <h2 id="all" className="section-title">
           All the features, at a glance
         </h2>
@@ -752,7 +748,6 @@ function Home(c: SiteConfig) {
       </section>
 
       <section className="section wrap" aria-labelledby="faq">
-        <p className="eyebrow">Questions</p>
         <h2 id="faq" className="section-title">
           Frequently asked
         </h2>
