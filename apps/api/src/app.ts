@@ -180,6 +180,8 @@ import {
   setSurveyStatus,
   listProducts,
   listLibrary,
+  importLibraryItems,
+  IMPORT_LIMIT,
   saveLibraryItem,
   deleteLibraryItem,
   listRoomTemplates,
@@ -290,6 +292,11 @@ const RoomInput = z.object({
   assignedTo: z.string().optional(),
 });
 const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
+const LibraryImportInput = z.object({
+  source: z.string().trim().min(1).max(120),
+  fileName: z.string().trim().max(200).optional(),
+  items: z.array(Product).max(IMPORT_LIMIT),
+});
 const MoveInput = z.object({ projectId: z.string().min(1).max(100) });
 /** A built-in starter template's name, by its id ("starter:<id>"). */
 const templateName = (id: string) => STARTER_TEMPLATES.find((t) => t.id === id)?.name;
@@ -1706,6 +1713,21 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const item = await body(c, Product);
     if (item.id !== c.req.param("id")) throw new HTTPException(400, { message: "Item id does not match the address" });
     return c.json(await saveLibraryItem(db, c.var.session.team.id, item, c.var.session.user.id));
+  });
+  // A supplier price list, read and matched in the browser (core priceList.ts):
+  // the new and changed items, saved together, with one line in the audit log.
+  app.post("/library/import", async (c) => {
+    const input = await body(c, LibraryImportInput);
+    const teamId = c.var.session.team.id;
+    // Supplier price lists are a paid feature; the library itself, and what's already in it, stay open on Free.
+    await limitFeature(teamId, "priceListImport");
+    const result = await importLibraryItems(db, teamId, input.items, c.var.session.user.id);
+    await audit.team(teamId, c.var.session.user, "team.price_list_imported", { kind: "team", name: input.source }, {
+      added: result.added,
+      updated: result.updated,
+      ...(input.fileName ? { fileName: input.fileName } : {}),
+    });
+    return c.json(result);
   });
   app.delete("/library/:id", async (c) => {
     await deleteLibraryItem(db, c.var.session.team.id, c.req.param("id"));

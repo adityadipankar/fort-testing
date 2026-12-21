@@ -310,6 +310,10 @@ describe("billing", () => {
     expect(refused.status).toBe(402);
     expect(await refused.json()).toMatchObject({ limit: "costMargin", upgrade: true, error: expect.stringMatching(/Cost and margin is on the Pro and Team plans/) });
     expect((await req("PATCH", "/team/settings", owner, { markupPercent: null })).status).toBe(200);
+    // Supplier price lists are a paid feature too.
+    const imported = await req("POST", "/library/import", owner, { source: "Supplier", items: [] });
+    expect(imported.status).toBe(402);
+    expect(await imported.json()).toMatchObject({ limit: "priceListImport", upgrade: true });
   });
 
   it("refuses unsigned webhooks", async () => {
