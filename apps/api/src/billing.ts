@@ -25,6 +25,8 @@ export interface BillingHooks {
   routes: (isAdmin: (c: Authed) => boolean) => void;
   /** Bills a paid team for exactly as many editors as it has (after someone joins or leaves). */
   syncSeats: (teamId: string) => Promise<void>;
+  /** Cancels a subscription at once, for a team about to be deleted. Throws if Paddle can't. */
+  cancelNow: (subscriptionId: string) => Promise<void>;
 }
 
 const ChangeInput = z.object({ plan: z.enum(["pro", "team"]), interval: z.enum(["month", "year"]) });
@@ -205,5 +207,9 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
     });
   };
 
-  return { routes, syncSeats };
+  const cancelNow = async (subscriptionId: string) => {
+    if (!api) throw new Error("Billing isn't set up on this server");
+    await api.cancelNow(subscriptionId);
+  };
+  return { routes, syncSeats, cancelNow };
 }

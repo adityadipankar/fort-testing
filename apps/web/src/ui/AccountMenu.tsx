@@ -5,6 +5,7 @@ import { initials } from "../pages/TeamPage";
 import { linkProps, navigate } from "../router";
 import { setSession, useSession } from "../session";
 import { setThemePreference, useThemePreference, type ThemePreference } from "../theme";
+import { noticeDialog, promptDialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { useExitAnimation } from "./useExitAnimation";
 
@@ -96,11 +97,48 @@ export function AccountMenu() {
             >
               Log out
             </button>
+            <button className="account-item faint" onClick={() => (setOpen(false), void deleteAccount())}>
+              Delete account…
+            </button>
           </AccountMenuPanel>
         </>
       )}
     </div>
   );
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/**
+ * Delete account: says what goes with it and what blocks it, asks for DELETE
+ * typed out, then deletes it for good (the same as in Rigg Survey's Profile).
+ */
+async function deleteAccount() {
+  try {
+    const plan = await api.deletionPlan();
+    if (plan.blockers.length) {
+      await noticeDialog({ title: "You can't delete your account yet", body: `${plan.blockers.join(" ")} Change roles in Team and invites.` });
+      return;
+    }
+    const lines = [
+      ...plan.teamsDeleted.map(
+        (t) => `${t.name} is deleted too, with ${plural(t.projects, "project")}.${t.subscriptionId ? " Its subscription is cancelled now, with no refund for the rest of the period." : ""}`,
+      ),
+      ...plan.teamsLeft.map((t) => `You leave ${t.name}.${t.projects ? ` Your ${plural(t.projects, "project")} there pass to its owner.` : ""}`),
+      "You can't undo this. Type DELETE to confirm.",
+    ];
+    const typed = await promptDialog({ title: "Delete your account?", body: lines.join(" "), label: "Type DELETE", action: "Delete account" });
+    if (typed === null) return;
+    if (typed.trim() !== "DELETE") {
+      await noticeDialog({ title: "Account not deleted", body: "Type DELETE exactly to delete your account." });
+      return;
+    }
+    await api.deleteAccount();
+    setSession(null);
+    navigate("/", { replace: true });
+  } catch (e) {
+    await noticeDialog({ title: "Couldn't delete your account", body: e instanceof Error ? e.message : String(e) });
+  }
 }
 
 /** The menu panel itself, kept separate so it can animate out after the menu closes. */

@@ -48,6 +48,8 @@ import {
   createInvite,
   createLoginCode,
   googleAccount,
+  planAccountDeletion,
+  deleteAccount,
   appleAccount,
   openSession,
   redeemLoginCode,
@@ -259,6 +261,7 @@ const SignUpInput = z.object({
   inviteCode: z.string().max(200).optional(),
   client: z.literal("app").optional(),
 });
+const DeleteAccountInput = z.object({ confirm: z.string().max(20) });
 const AppleSignInInput = z.object({
   identityToken: z.string().min(1).max(8000),
   nonce: z.string().min(16).max(200),
@@ -1392,6 +1395,33 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json((await listTrash(db, c.var.session.team.id)).filter((t) => editable.has(t.projectId)));
   });
   // Take a file off this person's Recent list.
+  // Delete my account. GET says what will happen (teams deleted, teams left,
+  // anything blocking it); POST, with { confirm: "DELETE" }, does it: paid
+  // subscriptions of teams that go with the account are cancelled first.
+  app.get("/me/deletion", async (c) => c.json(await planAccountDeletion(db, c.var.session.user.id)));
+  app.post("/me/delete", async (c) => {
+    const { confirm } = await body(c, DeleteAccountInput);
+    if (confirm !== "DELETE") throw new HTTPException(400, { message: 'Type DELETE to confirm.' });
+    const me = c.var.session.user;
+    const plan = await planAccountDeletion(db, me.id);
+    if (plan.blockers.length) throw new HTTPException(409, { message: plan.blockers.join(" ") });
+    for (const t of plan.teamsDeleted) {
+      if (!t.subscriptionId) continue;
+      try {
+        await billing.cancelNow(t.subscriptionId);
+      } catch (e) {
+        console.error("delete account: cancel subscription", t.id, e);
+        throw new HTTPException(409, { message: `Couldn't cancel ${t.name}'s subscription. Cancel it in Billing on the web, then delete your account.` });
+      }
+    }
+    for (const t of plan.teamsLeft)
+      await audit.team(t.id, me, "team.member_left", { kind: "member", id: me.id, name: me.name || me.email }, { email: me.email, accountDeleted: true, projectsMoved: t.projects });
+    await deleteAccount(db, me.id, plan);
+    for (const t of plan.teamsLeft) await billing.syncSeats(t.id);
+    console.info("account deleted", { user: me.id, teamsDeleted: plan.teamsDeleted.map((t) => t.id), teamsLeft: plan.teamsLeft.map((t) => t.id) });
+    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    return c.json({ ok: true, teamsDeleted: plan.teamsDeleted.length, teamsLeft: plan.teamsLeft.length });
+  });
   app.delete("/me/recent/:kind/:id", async (c) => {
     const kind = z.enum(["project", "survey", "option"]).parse(c.req.param("kind"));
     await clearOpened(db, c.var.session.user.id, kind, c.req.param("id"));
