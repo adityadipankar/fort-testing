@@ -418,8 +418,8 @@ a.store:hover { opacity: var(--opacity-soft); }
 .site-foot-brand p { margin-top: var(--space-4); color: var(--text-tertiary); font-size: var(--text-body-sm-size); max-width: var(--size-sidebar-w); }
 .site-foot h2 { font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-tertiary); font-weight: var(--weight-medium); margin-bottom: var(--space-5); }
 .site-foot-grid > div:not(.site-foot-brand) { display: flex; flex-direction: column; gap: var(--space-4); }
-.site-foot-grid a:not(.site-brand) { font-size: var(--text-body-sm-size); color: var(--text-secondary); text-decoration: none; width: fit-content; }
-.site-foot-grid a:not(.site-brand):hover { color: var(--text-primary); }
+.site-foot-grid a:not(.site-brand, .store) { font-size: var(--text-body-sm-size); color: var(--text-secondary); text-decoration: none; width: fit-content; }
+.site-foot-grid a:not(.site-brand, .store):hover { color: var(--text-primary); }
 /* Products as steps on the canvas, and the pitch. */
 .products .step { display: flex; flex-direction: column; align-items: flex-start; }
 .products .step p { align-self: stretch; }
