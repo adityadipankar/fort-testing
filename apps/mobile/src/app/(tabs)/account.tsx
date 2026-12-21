@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-nat
 import type { CommentLevel, NotificationPrefs } from "@signal/core";
 import { Icon, type IconName } from "../../components/Icon";
 import { TabHeader } from "../../components/TabHeader";
-import { Button, Field, Input } from "../../components/ui";
+import { Button, Field, Input, Select } from "../../components/ui";
 import { createApi } from "../../lib/api";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
 import { colors, opacity, radius, sans, size, space, themed, type, weight } from "../../theme";
@@ -170,15 +170,18 @@ function PushSettings() {
       <View style={st.row}>
         <Icon name="phBell" size={size["icon-md"]} color={colors.textMuted} />
         <Text style={st.rowText}>Push notifications</Text>
-        <Switch
-          value={on}
-          disabled={!prefs}
-          onValueChange={(v) => void toggle(v)}
-          trackColor={{ true: colors.brand, false: colors.fieldFill }}
-          thumbColor={colors.onBrand}
-          ios_backgroundColor={colors.fieldFill}
-          accessibilityLabel="Push notifications"
-        />
+        {/* The switch sits in its own full-height box, centred: left alone, iOS can pin it to the top of the row. */}
+        <View style={st.switchBox}>
+          <Switch
+            value={on}
+            disabled={!prefs}
+            onValueChange={(v) => void toggle(v)}
+            trackColor={{ true: colors.brand, false: colors.fieldFill }}
+            thumbColor={colors.onBrand}
+            ios_backgroundColor={colors.fieldFill}
+            accessibilityLabel="Push notifications"
+          />
+        </View>
       </View>
       {error ? (
         <Text style={st.caption}>{error}</Text>
@@ -194,18 +197,7 @@ function PushSettings() {
       {on && (
         <>
           <Text style={st.subLabel}>File comments</Text>
-          <View style={st.segments} accessibilityRole="radiogroup">
-            {COMMENTS.map((o) => {
-              const picked = prefs?.pushComments === o.value;
-              return (
-                <Pressable key={o.value} onPress={() => void set({ pushComments: o.value })} style={[st.segment, picked && st.segmentOn]} accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ selected: picked }}>
-                  <Text style={[st.segmentText, picked && st.segmentTextOn]} numberOfLines={1}>
-                    {o.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Select title="File comments" value={prefs?.pushComments} options={COMMENTS} onChange={(v) => void set({ pushComments: v })} />
         </>
       )}
     </Field>
@@ -236,8 +228,7 @@ const st = themed(() => StyleSheet.create({
   segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1] },
   segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.segmentOn },
-  segmentText: { fontFamily: sans, fontSize: type.label, color: colors.textMuted },
-  segmentTextOn: { color: colors.text, fontWeight: weight.semibold },
   link: { color: colors.brand, fontWeight: weight.semibold },
+  switchBox: { alignSelf: "stretch", justifyContent: "center" },
   subLabel: { fontFamily: sans, fontSize: type.caption2, color: colors.textMuted, marginTop: space[5], marginBottom: space[2], paddingHorizontal: space[2] },
 }));
