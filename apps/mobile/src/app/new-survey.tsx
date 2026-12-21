@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
+import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input, Select } from "../components/ui";
 import { newId, useStore, useStoreApi } from "../lib/StoreContext";
 import { nextName } from "../lib/surveyOps";
@@ -91,6 +92,7 @@ export default function NewSurveyScreen() {
         <Text style={st.headTitle}>{choosing ? "Choose project" : "New sketch"}</Text>
         <View style={st.headBtn} />
       </View>
+      <SyncBar />
 
       {choosing ? (
         <FlatList
@@ -134,7 +136,10 @@ export default function NewSurveyScreen() {
             </Pressable>
           </Field>
           <Field label="Room">
-            <Input value={name} onChangeText={(v) => (setName(v), setNameEdited(true))} placeholder="e.g. Conference Room 4.02" selectTextOnFocus />
+            <View style={st.picker}>
+              <Icon name="room" size={size["icon-md"]} color={colors.textMuted} />
+              <Input value={name} onChangeText={(v) => (setName(v), setNameEdited(true))} placeholder="e.g. Conference Room 4.02" selectTextOnFocus style={st.inlineInput} accessibilityLabel="Room" />
+            </View>
           </Field>
           {!existing && (
             <Field label="Room code">
@@ -173,6 +178,8 @@ const st = themed(() => StyleSheet.create({
   headBtnText: { fontSize: type.callout, color: colors.brand },
   headTitle: { flex: 1, textAlign: "center", fontSize: type.headline, fontWeight: weight.semibold, color: colors.text },
   picker: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space[4], minHeight: size["control-xl"] },
+  /** The Room name typed straight into a picker-style row, after the room icon. */
+  inlineInput: { flex: 1, backgroundColor: colors.surface, paddingHorizontal: space[0], fontWeight: weight.semibold, fontSize: type.body },
   pickerText: { flex: 1, fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
   change: { fontSize: type.subhead, color: colors.brand },
   summary: { fontSize: type.subhead, lineHeight: type.subhead * 1.4, color: colors.textMuted, marginTop: space[4] },

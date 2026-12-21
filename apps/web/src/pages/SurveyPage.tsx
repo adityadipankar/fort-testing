@@ -67,6 +67,7 @@ import { advancedExport } from "../ui/ExportDialog";
 import { revisionsDialog } from "../ui/RevisionsDialog";
 import { BrandMark } from "../ui/Brand";
 import { AccountMenu } from "../ui/AccountMenu";
+import { NewUpdates } from "../ui/RemoteUpdates";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Icon, type IconName } from "../ui/Icon";
 import { TechIcon, type TechContext, type TechMark } from "../ui/TechIcon";
@@ -735,6 +736,7 @@ function SurveyTopBar({
         <FileName name={room.sketchName || "Sketch"} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Sketch" />
       </nav>
       <div className="grow" />
+      <NewUpdates show={ed.remoteUpdates} onSync={ed.syncRemote} what="this sketch" />
       {ed.viewOnly ? (
         <span className="chip" title="You can open and read this sketch, but not change it.">
           <Icon name="eye" size="sm" /> View only

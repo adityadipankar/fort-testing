@@ -56,11 +56,11 @@ export default function AccountScreen() {
         <Pressable style={[st.account, st.syncRow, st.profile]} onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel={`${auth.session.user.name}. Profile`}>
           <View style={{ flex: 1 }}>
             <Text style={st.accountName}>{auth.session.user.name}</Text>
-            <View style={[st.meta, { marginTop: space[4] }]}>
+            <View style={[st.meta, { marginTop: space[6] }]}>
               <Icon name="phEnvelope" size={size["icon-md"]} color={colors.textMuted} />
               <Text style={st.metaText}>{auth.session.user.email}</Text>
             </View>
-            <View style={[st.meta, { marginTop: space[4] }]}>
+            <View style={[st.meta, { marginTop: space[6] }]}>
               <Icon name="phTeam" size={size["icon-md"]} color={colors.textMuted} />
               <Text style={st.metaText}>
                 {auth.session.team.name} ({auth.session.role})

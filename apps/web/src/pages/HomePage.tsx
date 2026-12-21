@@ -7,6 +7,7 @@ import { linkProps, navigate, useLocation } from "../router";
 import { useSession } from "../session";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { AccountMenu } from "../ui/AccountMenu";
+import { NewUpdates, useRemoteUpdates } from "../ui/RemoteUpdates";
 import { InboxButton } from "../ui/Inbox";
 import { BrandMark, OrgName } from "../ui/Brand";
 import { SelectCard, useCardSelection } from "../ui/SelectCard";
@@ -67,12 +68,20 @@ export function HomePage({ view }: { view: HomeView }) {
   // One click selects a card, a double-click opens it (as on the project page).
   const [sel, setSel] = useCardSelection<string>();
   const [uploads, setUploads] = useState(false);
-  const reload = useCallback(() => {
-    api.projects().then(setProjects, () => setError(true));
-    api.myFiles().then(setFiles, () => setError(true));
-    api.sharedProjects().then(setShared, () => setShared([]));
-    api.trash().then((t) => setDeletedCount(t.length), () => setDeletedCount(null));
-  }, []);
+  // Projects and files changed elsewhere (Rigg Survey on site, a teammate): offer "New updates · Sync".
+  const remote = useRemoteUpdates({
+    poll: () => Promise.all([api.projects(), api.myFiles(), api.sharedProjects()]).then(([p, f, s]) => JSON.stringify([p, f.recent, f.favorites, s])),
+  });
+  const reload = useCallback(
+    () =>
+      Promise.all([
+        api.projects().then(setProjects, () => setError(true)),
+        api.myFiles().then(setFiles, () => setError(true)),
+        api.sharedProjects().then(setShared, () => setShared([])),
+        api.trash().then((t) => setDeletedCount(t.length), () => setDeletedCount(null)),
+      ]).then(() => remote.rebase()),
+    [remote.rebase],
+  );
   useEffect(() => {
     reload();
     api.providers().then((p) => setUploads(!!p.uploads));
@@ -220,6 +229,7 @@ export function HomePage({ view }: { view: HomeView }) {
         <div className="main-head">
           <HistoryArrows />
           <h1 className="text-h4 grow ellipsis">{title}</h1>
+          <NewUpdates show={remote.updates} onSync={reload} what="your projects and files" />
           {showNew && (
             <button type="button" className="btn primary" onClick={() => setCreating(true)}>
               <Icon name="plus" size="sm" />

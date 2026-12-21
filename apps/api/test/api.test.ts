@@ -54,6 +54,12 @@ describe("api", () => {
     const savedSurvey = await req(`/rooms/${room.id}/survey`, json("PUT", { baseVersion: 1, survey }));
     expect(savedSurvey.status).toBe(200);
     expect((await savedSurvey.json()).surveyVersion).toBe(2);
+    expect(await (await req(`/rooms/${room.id}/version`)).json()).toEqual({ surveyVersion: 2 });
+    const stamp = (await (await req(`/projects/${project.id}/stamp`)).json()).stamp;
+    expect(typeof stamp).toBe("string");
+    await req(`/rooms/${room.id}/survey`, json("PUT", { baseVersion: 2, survey }));
+    expect((await (await req(`/projects/${project.id}/stamp`)).json()).stamp).not.toBe(stamp);
+    expect(await (await req(`/rooms/${room.id}/version`)).json()).toEqual({ surveyVersion: 3 });
     const stale = await req(`/rooms/${room.id}/survey`, json("PUT", { baseVersion: 1, survey }));
     expect(stale.status).toBe(409);
     const submitted = await req(`/rooms/${room.id}/survey/status`, json("POST", { status: "submitted" }));

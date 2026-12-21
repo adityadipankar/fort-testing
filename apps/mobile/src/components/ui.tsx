@@ -36,6 +36,9 @@ export function ContextPill({ icon, label, onPress }: { icon: IconName; label: s
   );
 }
 
+/** Sheets open over the sketch canvas, which can be turned to landscape; elsewhere the app stays portrait. */
+const SHEET_ORIENTATIONS = ["portrait", "landscape-left", "landscape-right"] as const;
+
 /** Bottom sheet built on Modal, with a grab bar, title and close button. */
 export function Sheet({
   visible,
@@ -62,7 +65,7 @@ export function Sheet({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={SHEET_ORIENTATIONS}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
         <View style={[s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]} onLayout={onTop && ((e) => onTop(e.nativeEvent.layout.y))}>
@@ -185,13 +188,14 @@ export function Button({
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const bg = { primary: colors.brand, secondary: colors.surfaceSubtle, danger: colors.danger, ghost: "transparent" }[kind];
-  const fg = kind === "primary" || kind === "danger" ? colors.onBrand : kind === "ghost" ? colors.brand : colors.text;
+  // Disabled is plainly off (grey fill, faint label), not a washed-out version of the live colour.
+  const bg = disabled && kind !== "ghost" ? colors.surfaceSubtle : { primary: colors.brand, secondary: colors.surfaceSubtle, danger: colors.danger, ghost: "transparent" }[kind];
+  const fg = disabled ? colors.textFaint : kind === "primary" || kind === "danger" ? colors.onBrand : kind === "ghost" ? colors.brand : colors.text;
   return (
     <Pressable
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [s.button, { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.8 : 1 }, style]}
+      style={({ pressed }) => [s.button, { backgroundColor: bg, opacity: !disabled && pressed ? 0.8 : 1 }, style]}
       accessibilityRole="button"
       accessibilityLabel={label}
     >

@@ -4,6 +4,7 @@ import { useStore, useStoreApi } from "../lib/StoreContext";
 import type { Project } from "../lib/types";
 import { colors, line, radius, size, space, themed, type, weight } from "../theme";
 import { ago } from "../lib/labels";
+import { showToast } from "../lib/toast";
 import { Icon } from "./Icon";
 
 /**
@@ -41,7 +42,7 @@ export function ProjectCard({ project, from, shared = false }: { project: Projec
 
 export function StarButton({ starred, onPress }: { starred: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={space[3]} style={st.star} accessibilityRole="button" accessibilityLabel={starred ? "Remove from Favorites" : "Add to Favorites"} accessibilityState={{ selected: starred }}>
+    <Pressable onPress={() => (showToast(starred ? "Removed from Favorites" : "Added to Favorites"), onPress())} hitSlop={space[3]} style={st.star} accessibilityRole="button" accessibilityLabel={starred ? "Remove from Favorites" : "Add to Favorites"} accessibilityState={{ selected: starred }}>
       <Icon name="star" size={size["icon-md"]} color={starred ? colors.starOn : colors.textFaint} filled={starred} />
     </Pressable>
   );

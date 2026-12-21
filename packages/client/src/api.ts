@@ -28,6 +28,8 @@ export interface ApiOptions {
   wantsToken?: boolean;
   /** Called when the team's plan doesn't allow something (402), e.g. to offer an upgrade. */
   onPlanLimit?: (info: PlanLimitInfo) => void;
+  /** Called after every request that changes something (not GET), so a page can tell its own changes from other people's. */
+  onWrite?: () => void;
 }
 
 function auditQuery(f: AuditFilter, format?: "csv") {
@@ -63,6 +65,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       return data as T;
     } finally {
       clearTimeout(timer);
+      if (method !== "GET") opts.onWrite?.();
     }
   }
   const client = opts.wantsToken ? { client: "app" as const } : {};
@@ -293,6 +296,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     removeProjectMember: (projectId: string, email: string) =>
       call<ProjectSharing>("DELETE", `/projects/${encodeURIComponent(projectId)}/share/members/${encodeURIComponent(email)}`),
     project: (id: string) => call<ProjectTree>("GET", `/projects/${id}`),
+    /** A fingerprint of everything in the project: it changes when anything there is saved, added or deleted. */
+    projectStamp: (id: string) => call<{ stamp: string }>("GET", `/projects/${encodeURIComponent(id)}/stamp`),
     createProject: (input: { id?: string; name: string; client?: string; site?: string; description?: string }) =>
       call<Project>("POST", "/projects", input),
     /** Add a copy of the sample project to the current team. */
@@ -305,6 +310,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createRoom: (projectId: string, room: { id: string; name: string; code?: string; type?: RoomType; surveyedBy?: string }) =>
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),
+    /** The sketch's saved version only, to check cheaply whether someone else saved it. */
+    roomVersion: (id: string) => call<{ surveyVersion: number }>("GET", `/rooms/${encodeURIComponent(id)}/version`),
     /** A signed form to upload a floor plan image for a room's sketch (straight to storage). */
     planUpload: (roomId: string, contentType: string) =>
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/rooms/${encodeURIComponent(roomId)}/plan/upload`, { contentType }),

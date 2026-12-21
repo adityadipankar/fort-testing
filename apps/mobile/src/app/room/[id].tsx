@@ -14,9 +14,10 @@ import {
   type Viewport,
   scaleBar,
 } from "@signal/core";
+import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Alert, Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { canScanRoom, scanRoom } from "../../../modules/rigg-room-scan";
 import { Icon, type IconName } from "../../components/Icon";
@@ -25,6 +26,7 @@ import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../c
 import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
 import { useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
+import { useLandscapeAllowed } from "../../lib/orientation";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { lerpViewport, revealViewport } from "../../lib/reveal";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
@@ -76,6 +78,8 @@ export default function RoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  // The sketch is the one screen that turns to landscape; the notch then sits at a side.
+  useLandscapeAllowed();
   const store = useStoreApi();
   // Recent, as on the dashboard: this sketch moves to the top.
   useEffect(() => { store.opened("survey", id); }, [store, id]);
@@ -215,6 +219,9 @@ export default function RoomScreen() {
     }
     return w ? toScreen(w, viewport) : null;
   }, [design, viewport, selection, selectedShape]);
+
+  // Shakes the "Tap to place" pill each time an object is picked.
+  const nudge = useHintNudge(tool === "place" && placing ? placing.label : null);
 
   if (!local || !design || !viewport) {
     return (
@@ -367,7 +374,7 @@ export default function RoomScreen() {
       )}
 
       {/* Top chrome */}
-      <View style={[st.top, { top: insets.top + 6 }]} pointerEvents="box-none">
+      <View style={[st.top, { top: insets.top + 6, left: space[5] + insets.left, right: space[5] + insets.right }]} pointerEvents="box-none">
         <CircleButton icon="back" label="Back" onPress={() => router.back()} />
         <View style={{ flex: 1, alignItems: "center", gap: space[3] }} pointerEvents="box-none">
           <ContextPill icon="pencil" label={local.meta.name} />
@@ -376,7 +383,7 @@ export default function RoomScreen() {
       </View>
 
       {/* Undo / redo / fit */}
-      <View style={[st.undo, { top: insets.top + 64 }]}>
+      <View style={[st.undo, { top: insets.top + 64, left: space[5] + insets.left }]}>
         <Pressable disabled={!history?.past.length} onPress={() => step(undo)} style={st.undoBtn} accessibilityLabel="Undo">
           <Icon name="undo" size={18} color={history?.past.length ? colors.text : colors.textFaint} />
         </Pressable>
@@ -406,21 +413,24 @@ export default function RoomScreen() {
       )}
 
       {(hint || toast) && (
-        <View style={[st.hint, { bottom: Math.max(insets.bottom, 12) + 72 }]} pointerEvents={toast ? "none" : "box-none"}>
+        <Animated.View
+          style={[st.hint, { bottom: Math.max(insets.bottom, 12) + 72, transform: [{ translateX: nudge }] }]}
+          pointerEvents={toast ? "none" : "box-none"}
+        >
           <Text style={st.hintText}>{toast ?? hint}</Text>
           {!toast && (tool === "place" || tool === "draw") && (
             <Pressable onPress={() => (setTool("select"), setPlacing(null))} accessibilityLabel="Cancel" style={{ paddingLeft: space[4] }}>
               <Text style={[st.hintText, { color: colors.onDarkAccent }]}>Cancel</Text>
             </Pressable>
           )}
-        </View>
+        </Animated.View>
       )}
 
       {/* Scale bar, bottom left; the tool palette sits to the right of it. */}
-      <ScaleBar scale={viewport.scale} bottom={Math.max(insets.bottom, 12)} />
+      <ScaleBar scale={viewport.scale} bottom={Math.max(insets.bottom, 12)} left={space[6] + insets.left} />
 
       {/* Tool palette */}
-      <View style={[st.palette, { bottom: Math.max(insets.bottom, 12) }]}>
+      <View style={[st.palette, { bottom: Math.max(insets.bottom, 12), right: space[5] + insets.right }]}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
@@ -560,8 +570,8 @@ const st = themed(() => StyleSheet.create({
   undo: { position: "absolute", left: space[5], backgroundColor: colors.surface, borderRadius: radius.full, width: size["control-xl"], alignItems: "center", ...shadow },
   undoBtn: { width: size["control-xl"], height: size["m-undo-btn"], alignItems: "center", justifyContent: "center" },
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  empty: { position: "absolute", top: "38%", left: space[9], right: space[9], alignItems: "center" },
-  emptyText: { fontSize: type.label, color: colors.textFaint, textAlign: "center", lineHeight: line.label },
+  empty: { position: "absolute", top: 0, bottom: 0, left: space[9], right: space[9], alignItems: "center", justifyContent: "center" },
+  emptyText: { fontSize: type.label, color: colors.markFaint, textAlign: "center", lineHeight: line.label },
   palette: { position: "absolute", right: space[5], flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
   scale: { position: "absolute", left: space[6], height: size["m-cta"] + space[3] * 2, justifyContent: "center", gap: space[2] },
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
@@ -580,12 +590,51 @@ const st = themed(() => StyleSheet.create({
 const SCALE_MAX_PT = space[9] * 2;
 
 /** A map-style scale bar: the longest round length that fits, and what it measures. */
-function ScaleBar({ scale, bottom }: { scale: number; bottom: number }) {
+function ScaleBar({ scale, bottom, left }: { scale: number; bottom: number; left: number }) {
   const { length, label } = scaleBar(scale, SCALE_MAX_PT);
   return (
-    <View style={[st.scale, { bottom }]} pointerEvents="none" accessibilityLabel={`Scale: bar is ${label}`}>
+    <View style={[st.scale, { bottom, left }]} pointerEvents="none" accessibilityLabel={`Scale: bar is ${label}`}>
       <Text style={st.scaleText}>{label}</Text>
       <View style={[st.scaleBar, { width: Math.max(space[3], length) }]} />
     </View>
   );
+}
+
+/**
+ * Shakes the "Tap to place …" pill side to side, with a light tap on the phone, each time an
+ * object is picked, so it is clear the next step is a tap on the sketch. Still when the phone
+ * asks for reduced motion.
+ */
+function useHintNudge(key: string | null): Animated.Value {
+  const [x] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!key) return;
+    let anim: Animated.CompositeAnimation | undefined;
+    let cancelled = false;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduce) => {
+        if (cancelled) return;
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        if (reduce) return;
+        const step = (to: number) => Animated.timing(x, { toValue: to, duration: motion.fast, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+        x.setValue(0);
+        anim = Animated.sequence([
+          Animated.delay(motion.normal),
+          step(space[3]),
+          step(-space[3]),
+          step(space[2]),
+          step(-space[2]),
+          step(space[1]),
+          step(0),
+        ]);
+        anim.start();
+      });
+    return () => {
+      cancelled = true;
+      anim?.stop();
+      x.setValue(0);
+    };
+  }, [key, x]);
+  return x;
 }

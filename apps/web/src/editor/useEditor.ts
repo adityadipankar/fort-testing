@@ -418,6 +418,14 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     setStatus,
     rename,
     reload: load,
+    /** Fetch the room (its sketch, media) and project again, leaving the map alone. */
+    refreshRoom: useCallback(async () => {
+      const roomId = option?.roomId;
+      if (!roomId) return;
+      const r = await api.room(roomId);
+      setRoom(r);
+      setTree(await api.project(r.projectId));
+    }, [option?.roomId]),
     /** Teammates with this map open (live rooms only). */
     peers,
     liveStatus,
