@@ -16,6 +16,7 @@ import {
 } from "@signal/core";
 import { fontWeight, opacity, palette, print } from "@signal/tokens";
 import { flowSvg } from "./flow";
+import { docFontCss, type DocFont } from "./docFont";
 import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
 import { paginateRich, richPageHtml } from "./richText";
 import { esc, sketchSvg } from "./svg";
@@ -60,6 +61,8 @@ export interface ProposalDocInput {
   pricing?: Pricing;
   /** Signed links for uploaded images (cover, text pages), by storage key. */
   images?: Record<string, string>;
+  /** The team's own typeface, when it chose one for proposals and invoices. */
+  font?: DocFont | null;
   /** Free plan: a quiet "Made with RiggStudio" line, linked to the website, at the foot of every inside page. */
   madeWith?: boolean;
   /** The client accepted it by its link: their name goes in the "Accepted for" signature, with the date. */
@@ -796,7 +799,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const title = `${project.name || "Project"} - ${input.name || "Proposal"}`;
   const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${FONT_FACE}${fix(
     css(W, H, portrait, k, !!input.preview, spreads),
-  )}</style>`;
+  )}${docFontCss(input.font)}</style>`;
   let body: string;
   if (spreads) {
     const blankPage = `<section class="page"></section>`;

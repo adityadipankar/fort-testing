@@ -1,3 +1,5 @@
+import { rm, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -64,9 +66,44 @@ export function s3Media(bucket: string, region: string): MediaStore {
   };
 }
 
-/** MEDIA_BUCKET (and AWS_REGION, default ap-southeast-1) turns uploads on. */
+/**
+ * Local development only: files in a folder, uploaded and read through the API
+ * itself at /dev-media (see app.ts). Never used when MEDIA_BUCKET is set.
+ */
+export interface DiskMediaStore extends MediaStore {
+  dir: string;
+}
+const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,299}$/;
+export const safeMediaKey = (key: string) => SAFE_KEY.test(key) && !key.split("/").includes("..");
+
+export function diskMedia(dir: string, base: string): DiskMediaStore {
+  const file = (key: string) => {
+    if (!safeMediaKey(key)) throw new Error("Bad media key");
+    return join(dir, key);
+  };
+  return {
+    dir,
+    async uploadForm(key, contentType) {
+      return { url: `${base}/dev-media`, fields: { key, "Content-Type": contentType } };
+    },
+    async exists(key) {
+      return stat(file(key)).then(
+        () => true,
+        () => false,
+      );
+    },
+    readUrl: async (key) => `${base}/dev-media/${key.split("/").map(encodeURIComponent).join("/")}`,
+    async remove(key) {
+      await rm(file(key), { force: true });
+    },
+  };
+}
+
+/** MEDIA_BUCKET (and AWS_REGION, default ap-southeast-1) turns uploads on; locally, MEDIA_DIR keeps them in a folder. */
 export function mediaFromEnv(): MediaStore | null {
   const bucket = process.env.MEDIA_BUCKET?.trim();
+  const dir = process.env.MEDIA_DIR?.trim();
+  if (!bucket && dir && process.env.NODE_ENV !== "production") return diskMedia(dir, `http://localhost:${process.env.PORT ?? 8787}`);
   if (!bucket) return null;
   return s3Media(bucket, process.env.AWS_REGION?.trim() || "ap-southeast-1");
 }

@@ -1860,6 +1860,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .settings-font { display: flex; flex-direction: column; gap: var(--gap-xs); min-width: 0; }
 .settings-font-sample { font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
 .settings-font-form { display: flex; flex-direction: column; gap: var(--gap-sm); padding: var(--inset-md); border-radius: var(--radius-lg); background: var(--bg-surface-subtle); }
+.settings-doc-font { display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-sm) 0; }
+.settings-doc-font > .grow { display: flex; flex-direction: column; gap: var(--gap-xs); }
 .settings-font-form .row.wrap { flex-wrap: wrap; }
 .settings-font-form .input.auto { width: auto; }
 .settings-font-form .input.wide { flex: 1 1 var(--size-field-min-w); }

@@ -1,3 +1,5 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -52,10 +54,10 @@ import {
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
-import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type FontFormat, type ImageType, type MediaStore } from "./media";
+import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, safeMediaKey, type DiskMediaStore, type FontFormat, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
-import { invoiceRoutes, type AcceptedForBilling } from "./invoices";
+import { invoiceRoutes, toDocFont, type AcceptedForBilling, type DocFontInfo } from "./invoices";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import { AppleTokenError, appleFromEnv, verifyAppleToken, yes, type AppleConfig } from "./apple";
@@ -375,6 +377,7 @@ const WebhookUpdateInput = z.object({
   active: z.boolean().optional(),
 });
 const TeamSettingsInput = z.object({
+  documentFont: z.string().trim().max(80).nullable().optional(),
   cableIdPattern: z
     .string()
     .trim()
@@ -546,6 +549,25 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const allowEmail = limiter(3, 15 * 60 * 1000);
   const mailer = opts.mailer ?? mailerFromEnv();
   const media = opts.media === false ? null : (opts.media ?? (process.env.VITEST ? null : mediaFromEnv()));
+  // Local development: uploads go to a folder through the API (MEDIA_DIR), in place of S3.
+  if (media && "dir" in media) {
+    const dir = (media as DiskMediaStore).dir;
+    app.post("/dev-media", async (c) => {
+      const form = await c.req.formData();
+      const key = String(form.get("key") ?? "");
+      const f = form.get("file");
+      if (!safeMediaKey(key) || !(f instanceof File)) return c.json({ error: "Bad upload" }, 400);
+      await mkdir(dirname(join(dir, key)), { recursive: true });
+      await writeFile(join(dir, key), Buffer.from(await f.arrayBuffer()));
+      return c.body(null, 204);
+    });
+    app.get("/dev-media/*", async (c) => {
+      const key = decodeURIComponent(c.req.path.replace(/^.*?\/dev-media\//, ""));
+      if (!safeMediaKey(key)) return c.json({ error: "Not found" }, 404);
+      const data = await readFile(join(dir, key)).catch(() => null);
+      return data ? c.body(data, 200) : c.json({ error: "Not found" }, 404);
+    });
+  }
   /** Projects as listed, with a short-lived link to any uploaded cover image. */
   /** Project cards for one team (or, with no team, any), each with this person's access; only those they can open. */
   const projectList = async (teamId: string | undefined, access: Map<string, ProjectAccess>) =>
@@ -643,7 +665,37 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   };
   const billing: BillingHooks = billingRoutes(app, db, paddle || null);
   // Invoicing (invoices.ts): stages of accepted proposals, change orders, payments recorded by hand, accounting export.
+  // The team's typeface for proposals and invoices (Settings › Team fonts), if it
+  // chose one. Signed-in pages read each file from /team/fonts/:id/file; pages a
+  // client opens get the files inlined, so nothing on them needs a session.
+  const fontData = new Map<string, string>();
+  const docFontOf = async (teamId: string | null, embed: boolean): Promise<DocFontInfo | null> => {
+    if (!teamId) return null;
+    const family = (await getTeamSettings(db, teamId)).documentFont;
+    if (!family) return null;
+    const files = (await listFonts(db, teamId)).filter((f) => f.family === family);
+    if (!files.length) return null;
+    const faces = await Promise.all(
+      files.map(async (f) => {
+        const face = { id: f.id, weight: f.weight, style: f.style, format: f.format };
+        if (!embed) return face;
+        if (!media) return null;
+        let url = fontData.get(f.fileKey);
+        if (!url) {
+          const res = await fetch(await media.readUrl(f.fileKey)).catch(() => null);
+          if (!res?.ok) return null;
+          url = `data:${FONT_TYPES[f.format as FontFormat]};base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+          if (fontData.size > 50) fontData.clear();
+          fontData.set(f.fileKey, url);
+        }
+        return { ...face, url };
+      }),
+    );
+    const ok = faces.filter((f): f is NonNullable<typeof f> => !!f);
+    return ok.length ? { family, faces: ok } : null;
+  };
   const invoicing = invoiceRoutes(app, {
+    docFont: docFontOf,
     db,
     body,
     audit,
@@ -1736,7 +1788,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     // The owning team's logo, for the acceptance page.
     const { logoKey } = await teamBrandOfProject(db, p.projectId);
     const logoUrl = logoKey && media ? await media.readUrl(logoKey).catch(() => null) : null;
-    return { ...p, images, madeWith, logoUrl, access: accessOf(c) };
+    const font = await docFontOf(owner, false);
+    return { ...p, images, madeWith, logoUrl, font, access: accessOf(c) };
   };
   const ProposalInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: ProposalDoc.optional() });
   const NewProposalInput = ProposalInput.extend({
@@ -1852,6 +1905,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       pricing: tree.resolvedPricing,
       images,
       madeWith,
+      font: toDocFont(await docFontOf(owner, true)),
       accepted: accepted ?? undefined,
     });
     return {
