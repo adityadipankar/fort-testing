@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_TITLE_REST, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
@@ -625,8 +625,8 @@ function Home(c: SiteConfig) {
         <div className="wrap hero-grid">
           <div className="hero-copy">
             <h1 className="hero-title">
-              {/* The part after the comma a step lighter (Aditya, 2026-12-21). */}
-              {HERO_TITLE.split(", ")[0]},<span className="hero-title-rest"> {HERO_TITLE.split(", ").slice(1).join(", ")}</span>
+              {/* The second sentence a step lighter (Aditya, 2026-12-21). */}
+              {HERO_TITLE}<span className="hero-title-rest"> {HERO_TITLE_REST}</span>
             </h1>
             <div className="ctas">
               <a className="btn btn-primary" href={app(c, "/?signup")}>
