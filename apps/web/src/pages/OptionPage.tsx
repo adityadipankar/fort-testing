@@ -625,6 +625,28 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     if (pasteNow(clipboard.clip, PASTE_OFFSET * (clipboard.pastes + 1), into)) clipboard.pastes++;
   };
 
+  /**
+   * "Add object" for the right-click menu: the toolbar's technical objects, then any other type.
+   * Into `areaId` when the click was on an area (or something in one); else the only area that
+   * suits the object, or a choice of areas.
+   */
+  function addObjectItem(areaId: string | null, at: Anchor, edit: boolean): MenuItem {
+    const area = areaId ? design!.areas.find((a) => a.id === areaId) : undefined;
+    const add = (ctx: TechContext, type: string) => () => (area ? addObjectTo(area.id, type, at) : placeObject(ctx, type, at));
+    const tech = (["wall", "ceiling", "floor"] as const).flatMap((ctx) => (area && techContext(area.kind) !== ctx ? [] : [ctx]));
+    const contexts = tech.length ? tech : (["wall", "ceiling", "floor"] as const);
+    return {
+      label: area ? `Add object to ${area.name}` : "Add object",
+      disabled: !edit || design!.areas.length === 0,
+      items: [
+        ...contexts.map((ctx): MenuItem => ({ label: `${CONTEXT_LABEL[ctx]} object`, onSelect: add(ctx, GENERIC_OBJECT[ctx]!) })),
+        ...contexts.map((ctx): MenuItem => ({ label: `${CONTEXT_LABEL[ctx]} outlet`, onSelect: add(ctx, "power_clock") })),
+        "separator",
+        { label: "Other object…", hint: area ? "P" : undefined, onSelect: () => (area ? openAddObject(area.id, at) : setPopup({ kind: "chooseArea", at })) },
+      ],
+    };
+  }
+
   /** The right-click menu: what can be done with the thing under the pointer (selected first), or with the map. */
   function openMapMenu(target: Selection, at: Anchor) {
     if (!design) return;
@@ -640,6 +662,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         "separator",
         { label: "Add area", hint: "A", disabled: !edit, onSelect: () => setPopup({ kind: "addArea", at }) },
         { label: "Add rack", hint: "R", disabled: !edit, onSelect: addRackNow },
+        addObjectItem(null, at, edit),
         "separator",
         { label: "Zoom to fit", hint: k("Shift", "1"), onSelect: () => controls.current?.fit() },
         { label: "Keyboard shortcuts", hint: "?", onSelect: () => setHelpOpen(true) },
@@ -677,7 +700,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     }
     const obj = target.kind === "object" ? design.objects.find((o) => o.id === target.id) : undefined;
     if (obj) items.push({ label: obj.productId ? "Change product…" : "Find a product…", hint: k("Mod", "K"), disabled: !edit, onSelect: () => setPopup({ kind: "product", objectId: obj.id, at }) });
-    if (target.kind === "area") items.push({ label: "Add object…", hint: "P", disabled: !edit, onSelect: () => openAddObject(target.id, at) });
+    if (target.kind === "area") items.push(addObjectItem(target.id, at, edit));
+    if (obj?.placement.kind === "area") items.push(addObjectItem(obj.placement.areaId, at, edit));
     if (items.length) items.push("separator");
     items.push(
       { label: "Copy", hint: k("Mod", "C"), onSelect: () => void copyNow(target) },
