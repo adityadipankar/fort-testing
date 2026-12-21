@@ -71,10 +71,12 @@ describe("accounting exports", () => {
   it("writes Xero's sales invoice template, line taxes adding up", () => {
     const csv = xeroInvoicesCsv([inv], { accountCode: "200", taxType: "20% (VAT on Income)" });
     const rows = csv.trim().split("\r\n");
+    expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(rows[0]).toMatch(/^\*ContactName,EmailAddress/);
     expect(rows).toHaveLength(3);
     expect(rows[1]).toContain('"Acme, Ltd"');
-    expect(rows[1]).toContain("21/12/2026");
+    expect(rows[1]).toContain(",21 Dec 2026,");
+    expect(xeroInvoicesCsv([inv], { dateOrder: "MDY" })).toContain(",21 Dec 2026,");
     expect(rows[1]).toContain("20% (VAT on Income)");
     const taxCol = 22;
     const parse = (r: string) => r.replace(/"[^"]*"/g, "x").split(",");

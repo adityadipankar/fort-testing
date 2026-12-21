@@ -33,6 +33,17 @@ function dateText(iso: string, order: DateOrder): string {
   return order === "MDY" ? `${m}/${d}/${y}` : `${d}/${m}/${y}`;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/**
+ * "21 Dec 2026": the one date form Xero reads the same in every region. A
+ * numeric date is read in the organisation's own format, so 12/21/2026 fails
+ * (or swaps day and month) in a non-US organisation.
+ */
+function xeroDate(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`;
+}
+
 /** Each line's share of the invoice's tax, adding up to it exactly. */
 function lineTaxes(inv: ExportInvoice): number[] {
   const tax = inv.taxes.reduce((a, t) => a + t.amount, 0);
@@ -59,22 +70,26 @@ export const XERO_HEADER = [
   "TaxAmount", "TrackingName1", "TrackingOption1", "TrackingName2", "TrackingOption2", "Currency", "BrandingTheme",
 ];
 
-/** Xero's sales invoice import file. `accountCode` and `taxType` must match the team's Xero chart and tax rates. */
+/**
+ * Xero's sales invoice import file. `accountCode` and `taxType` must match the
+ * team's Xero chart and tax rates. Dates are written as "21 Dec 2026" whatever
+ * `dateOrder` says, and the file starts with a byte-order mark so Xero reads it
+ * as UTF-8 ("Müller", "·") rather than Windows-1252.
+ */
 export function xeroInvoicesCsv(invoices: ExportInvoice[], opts: { accountCode?: string; taxType?: string; dateOrder?: DateOrder } = {}): string {
-  const order = opts.dateOrder ?? "DMY";
   const rows: Cell[][] = invoices.flatMap((inv) => {
     const taxes = lineTaxes(inv);
     const addr = addressLines(inv.billTo.address);
     const total = inv.subtotal + inv.taxes.reduce((a, t) => a + t.amount, 0);
     return inv.lines.map((l, i) => [
       inv.billTo.name || "Client", inv.billTo.email, addr[0], addr[1], addr[2], addr[3],
-      "", "", "", "", inv.number, inv.reference, dateText(inv.issueDate, order), dateText(inv.dueDate, order),
+      "", "", "", "", inv.number, inv.reference, xeroDate(inv.issueDate), xeroDate(inv.dueDate),
       major(total), "", l.description || "—", Number(l.quantity.toFixed(4)), major(l.unitAmount), "",
       opts.accountCode ?? "200", opts.taxType ?? (inv.taxes.length ? "Tax on Sales" : "Tax Exempt"),
       major(taxes[i]!), "", "", "", "", inv.currency, "",
     ]);
   });
-  return toCsv({ header: XERO_HEADER, rows }, { bom: false });
+  return toCsv({ header: XERO_HEADER, rows }, { bom: true });
 }
 
 export const QUICKBOOKS_HEADER = [
