@@ -1,4 +1,4 @@
-import type { ClientInvoice, Invoice } from "@signal/client";
+import type { ClientInvoice, Invoice, InvoiceSync } from "@signal/client";
 import { docFont } from "../ui/docFont";
 import { INVOICE_STATUS_LABEL, formatMoney, type InvoiceStatus } from "@signal/core";
 import { renderInvoice } from "@signal/report";
@@ -21,6 +21,20 @@ export const moneyText = (minor: number) => (minor / 100).toFixed(2);
 
 export function StatusChip({ status }: { status: InvoiceStatus }) {
   return <span className={`status inv-${status}`}>{INVOICE_STATUS_LABEL[status]}</span>;
+}
+
+/** "In Xero" / "QuickBooks failed": where a sent invoice stands in the team's accounting apps. */
+export function SyncChips({ accounting }: { accounting?: InvoiceSync[] }) {
+  if (!accounting?.length) return null;
+  return (
+    <>
+      {accounting.map((a) => (
+        <span key={a.provider} className={`chip ${a.state === "failed" ? "warn" : ""}`} title={a.state === "failed" ? (a.error ?? "") : `${a.label} ${a.remoteNumber ?? ""}`}>
+          {a.state === "failed" ? `${a.label} failed` : `In ${a.label}`}
+        </span>
+      ))}
+    </>
+  );
 }
 
 /** The invoice drawn as it prints, the same for the team and the client. */

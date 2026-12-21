@@ -826,6 +826,8 @@ export interface InvoiceSummary {
   exportedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Where it landed in QuickBooks / Xero (connected teams; older servers send none). */
+  accounting?: InvoiceSync[];
 }
 
 export interface InvoicePayment {
@@ -896,6 +898,60 @@ export interface ProposalBilling {
   /** Stage id → its invoice id. */
   raised: Record<string, string>;
   invoices: InvoiceSummary[];
+}
+
+export type AccountingProvider = "quickbooks" | "xero";
+
+/** Where an invoice landed in QuickBooks or Xero. */
+export interface InvoiceSync {
+  provider: AccountingProvider;
+  label: string;
+  state: "synced" | "failed";
+  remoteNumber: string | null;
+  /** Opens the invoice in QuickBooks / Xero. */
+  url: string | null;
+  error: string | null;
+  /** The accounting app's total differs from Rigg's (usually tax worked out there). */
+  totalDiffers: boolean;
+  voided: boolean;
+  payments: number;
+  syncedAt: string | null;
+}
+
+export interface AccountingSettings {
+  autoPush?: boolean;
+  accountCode?: string;
+  taxCode?: string;
+  noTaxCode?: string;
+  paymentAccount?: string;
+  itemId?: string;
+}
+
+export interface AccountingConnection {
+  tenantName: string;
+  country: string | null;
+  homeCurrency: string | null;
+  sandbox: boolean;
+  connectedByName: string;
+  connectedAt: string;
+  broken: boolean;
+  settings: AccountingSettings & { autoPush: boolean };
+}
+
+export interface AccountingOverview {
+  canManage: boolean;
+  providers: { id: AccountingProvider; label: string; available: boolean; connection: AccountingConnection | null }[];
+}
+
+export interface AccountingOption {
+  id: string;
+  name: string;
+  rate?: number;
+}
+export interface AccountingOptions {
+  sales: AccountingOption[];
+  taxes: AccountingOption[];
+  payments: AccountingOption[];
 }
 
 export interface TeamInvoicing {

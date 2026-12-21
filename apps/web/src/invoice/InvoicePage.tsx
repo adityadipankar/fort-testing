@@ -1,4 +1,4 @@
-import type { Invoice, InvoiceSourceKind, InvoiceSources } from "@signal/client";
+import type { AccountingOverview, Invoice, InvoiceSourceKind, InvoiceSources } from "@signal/client";
 import { BOM_INVOICE_DETAILS, PAYMENT_METHODS, PAYMENT_TERMS, dueDateFor, formatMoney, type BomInvoiceDetail, invoiceTotals, lineAmount, taxLabel, type InvoiceLine, type PaymentTermsId } from "@signal/core";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, newId } from "../api";
@@ -519,6 +519,7 @@ function SentPanel({ inv, canEdit, onChange }: { inv: Invoice; canEdit: boolean;
           </div>
         ))}
       </div>
+      <AccountingSection inv={inv} canEdit={canEdit} onChange={onChange} />
       {canEdit && inv.state === "sent" && (
         <div className="section">
           <h3>Record a payment</h3>
@@ -550,5 +551,86 @@ function SentPanel({ inv, canEdit, onChange }: { inv: Invoice; canEdit: boolean;
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Where a sent invoice stands in the team's QuickBooks / Xero. Pushes happen
+ * on their own after a send, payment or void; this shows how they went and
+ * pushes again on request.
+ */
+function AccountingSection({ inv, canEdit, onChange }: { inv: Invoice; canEdit: boolean; onChange: (i: Invoice) => void }) {
+  const [books, setBooks] = useState<AccountingOverview | null>(null);
+  const [busy, setBusy] = useState("");
+  useEffect(() => {
+    api.accounting().then(setBooks, () => setBooks(null));
+  }, []);
+  // A push runs in the background after each change: look again shortly after.
+  const latest = useRef(inv);
+  latest.current = inv;
+  useEffect(() => {
+    const t = setTimeout(() => {
+      api.invoice(inv.id).then((n) => onChange({ ...latest.current, accounting: n.accounting }), () => undefined);
+    }, 2500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inv.id, inv.state, inv.paid, inv.payments.length]);
+
+  const connected = (books?.providers ?? []).filter((p) => p.connection);
+  if (!books || (!connected.length && !books.canManage)) return null;
+  const push = async (provider: "quickbooks" | "xero") => {
+    setBusy(provider);
+    try {
+      const r = await api.pushInvoice(inv.id, provider);
+      onChange({ ...inv, accounting: [...(inv.accounting ?? []).filter((a) => a.provider !== provider), ...r.accounting] });
+      const a = r.accounting[0];
+      toast(a?.state === "synced" ? `In ${a.label}` : (a?.error ?? "Couldn't push it."));
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <div className="section">
+      <h3>Accounting</h3>
+      {!connected.length && (
+        <p className="hint">
+          Connect QuickBooks or Xero in <a {...linkProps("/team/accounting")}>Team › Accounting</a> and sent invoices go to your books on their own.
+        </p>
+      )}
+      {connected.map((p) => {
+        const a = inv.accounting?.find((x) => x.provider === p.id);
+        return (
+          <div key={p.id} className="inv-sync">
+            <div className="row">
+              <strong className="grow">{p.label}</strong>
+              {a?.url && (
+                <a className="btn small" href={a.url} target="_blank" rel="noreferrer">
+                  Open
+                </a>
+              )}
+              {canEdit && inv.state !== "draft" && (!a || a.state === "failed") && !p.connection!.broken && (
+                <button className="btn small" disabled={!!busy} onClick={() => void push(p.id)}>
+                  <Icon name="sync" size="sm" /> {a ? "Push again" : "Push now"}
+                </button>
+              )}
+            </div>
+            <p className={`hint ${a?.state === "failed" ? "pattern-error" : ""}`}>
+              {p.connection!.broken
+                ? `${p.label} needs reconnecting in Team › Accounting.`
+                : !a
+                  ? inv.state === "void"
+                    ? "Voided before it went over, so it isn't there."
+                    : "Not there yet."
+                  : a.state === "failed"
+                    ? a.error
+                    : `${a.voided ? "Voided" : "In"} ${p.connection!.tenantName} as ${a.remoteNumber ?? inv.number}${a.payments ? ` · ${a.payments} ${a.payments === 1 ? "payment" : "payments"}` : ""}.`}
+            </p>
+            {a?.totalDiffers && <p className="hint">{p.label} worked out a different total (usually its tax). Check the tax code in Team › Accounting.</p>}
+          </div>
+        );
+      })}
+    </div>
   );
 }

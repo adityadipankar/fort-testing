@@ -1,7 +1,7 @@
 import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
 import type { PaidFeature } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -399,6 +399,16 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     teamInvoicing: () => call<TeamInvoicing>("GET", "/team/invoicing"),
     updateTeamInvoicing: (patch: { invoicing?: TeamInvoicing["invoicing"] | null; company?: TeamInvoicing["company"] | null; nextNumber?: number }) =>
       call<TeamInvoicing>("PATCH", "/team/invoicing", patch),
+    // QuickBooks / Xero
+    accounting: () => call<AccountingOverview>("GET", "/team/accounting"),
+    /** Where to send the browser to connect (it comes back to /team/accounting). */
+    connectAccounting: (provider: AccountingProvider) => call<{ url: string }>("POST", `/team/accounting/${provider}/connect`),
+    accountingOptions: (provider: AccountingProvider) => call<AccountingOptions>("GET", `/team/accounting/${provider}/options`),
+    updateAccounting: (provider: AccountingProvider, settings: { [K in keyof AccountingSettings]?: AccountingSettings[K] | "" }) =>
+      call<AccountingConnection>("PATCH", `/team/accounting/${provider}`, settings),
+    disconnectAccounting: (provider: AccountingProvider) => call<null>("DELETE", `/team/accounting/${provider}`),
+    pushAllToAccounting: (provider: AccountingProvider) => call<{ queued: number }>("POST", `/team/accounting/${provider}/push-all`),
+    pushInvoice: (id: string, provider: AccountingProvider) => call<{ accounting: InvoiceSync[] }>("POST", `/invoices/${encodeURIComponent(id)}/accounting/${provider}`),
     /** Public: an invoice by its client link (no account). */
     clientInvoice: (token: string) => call<ClientInvoice>("GET", `/i/${encodeURIComponent(token)}`),
     bomCsv: (id: string) => call<string>("GET", `/options/${id}/bom?format=csv`, undefined, true),

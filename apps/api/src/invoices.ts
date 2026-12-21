@@ -59,6 +59,7 @@ import {
   type SessionInfo,
 } from "@signal/db";
 import { quickbooksInvoicesCsv, xeroInvoicesCsv, type ExportInvoice } from "@signal/report";
+import type { InvoiceSyncInfo } from "./accounting";
 import { linkEmail, type Mail } from "./mail";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -158,6 +159,11 @@ export interface InvoiceDeps {
   invoiceSources: (projectId: string) => Promise<InvoiceSources>;
   /** A flowmap's BOM (kind flowmap or bom) or a standalone BOM (sheet) in the project, priced; null when it isn't there. */
   sourceBom: (projectId: string, kind: InvoiceSourceKind, id: string) => Promise<{ title: string; bom: Bom } | null>;
+  /** QuickBooks / Xero: told when an invoice is sent, paid or voided; gives each invoice's sync status. */
+  accounting?: {
+    changed: (teamId: string, invoiceId: string) => void;
+    statusOf: (teamId: string, invoices: { id: string; total: number }[]) => Promise<Map<string, InvoiceSyncInfo[]>>;
+  };
 }
 
 export type InvoiceSourceKind = "flowmap" | "bom" | "sheet";
@@ -254,7 +260,8 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
           allowed.has(i.projectId),
         );
         const { s } = await settingsOf(teamId);
-        return c.json({ invoices: list, pricing: resolvePricing(s), plan: await planOf(teamId), enforced: deps.enforcePlans });
+        const sync = deps.accounting ? await deps.accounting.statusOf(teamId, list) : new Map<string, InvoiceSyncInfo[]>();
+        return c.json({ invoices: list.map((i) => ({ ...i, accounting: sync.get(i.id) ?? [] })), pricing: resolvePricing(s), plan: await planOf(teamId), enforced: deps.enforcePlans });
       });
 
       // ------------------------------------------------ create (manual / change order)
@@ -309,7 +316,8 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
       // ----------------------------------------------------- one invoice
       app.get("/invoices/:id", async (c: Authed) => {
         const inv = await getInvoice(db, c.req.param("id")!);
-        return c.json({ ...out(c, inv, editable(c)), print: await printable(inv) });
+        const sync = deps.accounting ? await deps.accounting.statusOf(inv.teamId, [inv]) : null;
+        return c.json({ ...out(c, inv, editable(c)), accounting: sync?.get(inv.id) ?? [], print: await printable(inv) });
       });
       app.patch("/invoices/:id", async (c: Authed) => {
         const patch = await body(c, DraftInput);
@@ -372,6 +380,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
           throw e;
         }
         const inv = sent.invoice;
+        deps.accounting?.changed(inv.teamId, inv.id);
         if (sent.sentNow) await audit.item(who(c), "project", inv.projectId, "project.invoice_sent", { invoiceId: inv.id, number: inv.number, total: inv.total, currency: inv.currency });
         let emailed = false;
         if (input.email) {
@@ -397,6 +406,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
         try {
           const inv = await voidInvoice(db, c.req.param("id")!);
           await audit.item(who(c), "project", inv.projectId, "project.invoice_voided", { invoiceId: inv.id, number: inv.number });
+          deps.accounting?.changed(inv.teamId, inv.id);
           return c.json(out(c, inv, true));
         } catch (e) {
           if (e instanceof InvoiceLockedError) throw new HTTPException(409, { message: e.message });
@@ -411,6 +421,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
         try {
           const inv = await addInvoicePayment(db, c.req.param("id")!, p, { id: u.id, name: u.name || u.email });
           await audit.item(who(c), "project", inv.projectId, "project.invoice_payment_recorded", { invoiceId: inv.id, number: inv.number, amount: p.amount, currency: inv.currency, method: p.method });
+          deps.accounting?.changed(inv.teamId, inv.id);
           return c.json({ ...out(c, inv, true), overpaid: inv.paid > inv.total });
         } catch (e) {
           if (e instanceof InvoiceLockedError) throw new HTTPException(409, { message: e.message });
@@ -419,6 +430,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
       });
       app.delete("/invoices/:id/payments/:paymentId", async (c: Authed) => {
         const { invoice, amount } = await removeInvoicePayment(db, c.req.param("id")!, c.req.param("paymentId")!);
+        deps.accounting?.changed(invoice.teamId, invoice.id);
         await audit.item(who(c), "project", invoice.projectId, "project.invoice_payment_removed", { invoiceId: invoice.id, number: invoice.number, amount, currency: invoice.currency });
         return c.json(out(c, invoice, true));
       });

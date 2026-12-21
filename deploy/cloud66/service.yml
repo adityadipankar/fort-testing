@@ -51,6 +51,15 @@ services:
       PADDLE_PRICE_PRO_YEAR: _env(PADDLE_PRICE_PRO_YEAR)
       PADDLE_PRICE_TEAM_MONTH: _env(PADDLE_PRICE_TEAM_MONTH)
       PADDLE_PRICE_TEAM_YEAR: _env(PADDLE_PRICE_TEAM_YEAR)
+      # Push invoices to QuickBooks Online / Xero (apps/api/src/accounting.ts). Off until a
+      # client id + secret and ACCOUNTING_TOKEN_KEY (32 random bytes, base64: openssl rand -base64 32)
+      # are set. Redirect URIs: https://app.rigg.design/api/accounting/{quickbooks,xero}/callback
+      ACCOUNTING_TOKEN_KEY: _env(ACCOUNTING_TOKEN_KEY)
+      QUICKBOOKS_CLIENT_ID: _env(QUICKBOOKS_CLIENT_ID)
+      QUICKBOOKS_CLIENT_SECRET: _env(QUICKBOOKS_CLIENT_SECRET)
+      QUICKBOOKS_ENVIRONMENT: _env(QUICKBOOKS_ENVIRONMENT)
+      XERO_CLIENT_ID: _env(XERO_CLIENT_ID)
+      XERO_CLIENT_SECRET: _env(XERO_CLIENT_SECRET)
       # Staff admin dashboard (app.rigg.design/admin): who may open it, comma-separated
       # emails (must be verified). INTERNAL_EMAILS (emails or "@domain") are left out of
       # its numbers by default, along with the admins themselves.

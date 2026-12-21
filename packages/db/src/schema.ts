@@ -984,3 +984,80 @@ export const invoicePayments = pgTable(
   },
   (t) => [index("invoice_payments_invoice_idx").on(t.invoiceId)],
 );
+
+// ------------------------------------------------- accounting connections
+
+/** Accounting systems a team can push invoices to. */
+export type AccountingProvider = "quickbooks" | "xero";
+
+/** Per-provider choices: which account, item and tax codes invoices are coded to. */
+export interface AccountingSettings {
+  /** Push each invoice when it's sent, and payments/voids as they happen (default true). */
+  autoPush?: boolean;
+  /** Xero: income account code for invoice lines (e.g. "200"). */
+  accountCode?: string;
+  /** Xero: tax type on lines when the invoice has tax (e.g. "OUTPUT2"); QuickBooks: tax code id. */
+  taxCode?: string;
+  /** Xero: tax type on lines without tax (e.g. "NONE"); QuickBooks: tax code id for untaxed lines. */
+  noTaxCode?: string;
+  /** Xero: bank account code payments are paid into. QuickBooks: deposit account id (default Undeposited Funds). */
+  paymentAccount?: string;
+  /** QuickBooks: product/service item id invoice lines use. */
+  itemId?: string;
+}
+
+/**
+ * A team's link to QuickBooks Online or Xero (OAuth 2). Tokens are stored
+ * encrypted (AES-256-GCM, ACCOUNTING_TOKEN_KEY); one connection per team and
+ * provider, to one company (QuickBooks realm / Xero tenant).
+ */
+export const accountingConnections = pgTable(
+  "accounting_connections",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<AccountingProvider>().notNull(),
+    /** QuickBooks realmId / Xero tenantId. */
+    tenantId: text("tenant_id").notNull(),
+    tenantName: text("tenant_name").notNull().default(""),
+    /** Company facts read at connect: country, home currency, multi-currency on. */
+    meta: jsonb("meta").$type<{ country?: string; homeCurrency?: string; multiCurrency?: boolean; sandbox?: boolean }>().notNull().default({}),
+    accessToken: text("access_token").notNull(),
+    refreshToken: text("refresh_token").notNull(),
+    accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }).notNull(),
+    settings: jsonb("settings").$type<AccountingSettings>().notNull().default({}),
+    /** Set when the link stops working (refresh refused); cleared on reconnect. */
+    brokenAt: timestamp("broken_at", { withTimezone: true }),
+    connectedBy: text("connected_by").references(() => users.id, { onDelete: "set null" }),
+    connectedByName: text("connected_by_name").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("accounting_connections_team_provider_idx").on(t.teamId, t.provider)],
+);
+
+/** Where an invoice landed in an accounting system, and how the last push went. */
+export const accountingSyncs = pgTable(
+  "accounting_syncs",
+  {
+    invoiceId: text("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<AccountingProvider>().notNull(),
+    /** The connection's company when it was pushed (a reconnect to another company starts over). */
+    tenantId: text("tenant_id").notNull(),
+    remoteId: text("remote_id"),
+    remoteNumber: text("remote_number"),
+    /** The accounting system's total, to flag tax worked out differently. */
+    remoteTotal: bigint("remote_total", { mode: "number" }),
+    /** Rigg payment id -> remote payment id. */
+    payments: jsonb("payments").$type<Record<string, string>>().notNull().default({}),
+    voided: boolean("voided").notNull().default(false),
+    state: text("state").$type<"synced" | "failed">().notNull(),
+    error: text("error"),
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.invoiceId, t.provider] })],
+);
