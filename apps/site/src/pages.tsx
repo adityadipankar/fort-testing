@@ -798,15 +798,6 @@ function Features(c: SiteConfig) {
               </tr>
             </thead>
             <tbody>
-              <tr className="compare-cost">
-                <th scope="row">Cost per year, team of 10</th>
-                {([COMPARE_TEAM.rigg, COMPARE_TEAM.xten, COMPARE_TEAM.dtools] as const).map((c, i) => (
-                  <td key={i} className={i === 0 ? "is-rigg" : undefined}>
-                    <strong className="cost">{c.total}</strong>
-                    <span className="verdict-note">{c.how}</span>
-                  </td>
-                ))}
-              </tr>
               {COMPARE.map((r) => (
                 <tr key={r.area}>
                   <th scope="row">{r.area}</th>
@@ -818,6 +809,15 @@ function Features(c: SiteConfig) {
                   ))}
                 </tr>
               ))}
+              <tr className="compare-cost">
+                <th scope="row">Cost per year, team of 10</th>
+                {([COMPARE_TEAM.rigg, COMPARE_TEAM.xten, COMPARE_TEAM.dtools] as const).map((c, i) => (
+                  <td key={i} className={i === 0 ? "is-rigg" : undefined}>
+                    <strong className="cost">{c.total}</strong>
+                    <span className="verdict-note">{c.how}</span>
+                  </td>
+                ))}
+              </tr>
               <tr>
                 <th scope="row">List price</th>
                 <td className="is-rigg">{COMPARE_PRICE.rigg}</td>
@@ -830,7 +830,7 @@ function Features(c: SiteConfig) {
         <p className="compare-note">
           From each company's public website and help pages, checked {COMPARE_CHECKED}. Prices in US dollars before tax and subject to change. The team of 10 is
           10 people who all design and quote, on each company's cheapest yearly plan that fits them. Setup fees come on top. "Not listed" means we
-          found no public mention. XTEN-AV and D-Tools are trademarks of their owners.
+          found no public mention. XTEN-AV and D-Tools are trademarks of their owners. See <a href={href(c, "/pricing")}>Rigg's plans</a>.
         </p>
       </section>
       {FEATURE_GROUPS.map((g) => (
@@ -928,6 +928,28 @@ function Pricing(c: SiteConfig) {
       <p className="wrap pricing-note">Prices in US dollars. Sales tax or VAT is added at checkout where it applies. Payments are handled by Paddle, our reseller. 14-day refunds: see the{" "}
         <a href={href(c, "/refunds")}>refund policy</a>.
       </p>
+      <section className="section wrap grid-band cost-band" aria-labelledby="cost">
+        <h2 id="cost" className="section-title">
+          A team of 10, per year
+        </h2>
+        <ul className="cost-strip">
+          {([
+            ["Rigg", COMPARE_TEAM.rigg],
+            ["XTEN-AV", COMPARE_TEAM.xten],
+            ["D-Tools Cloud", COMPARE_TEAM.dtools],
+          ] as const).map(([name, x], i) => (
+            <li key={name} className={i === 0 ? "is-rigg" : undefined}>
+              <span className="cost-name">{name}</span>
+              <strong className="cost">{x.total}</strong>
+              <span className="verdict-note">{x.how}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="compare-note">
+          10 people who all design and quote, on each company's cheapest yearly plan that fits them, checked {COMPARE_CHECKED}. Setup fees come on top.{" "}
+          <a href={`${href(c, "/features")}#compare`}>See the full comparison</a>.
+        </p>
+      </section>
       <section className="section wrap">
         <dl className="faq">
           <div>

@@ -816,7 +816,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
  * the rows, and guide lines along every row's top and bottom.
  */
 @media not all and (max-width: 960px) {
-  .products-band .products { --card-w: calc((var(--wrap-w) - var(--grid-2)) / 2); grid-template-columns: repeat(2, var(--card-w)); gap: var(--grid-1) var(--grid-2); }
+  /* One step between cards both ways (Aditya). Two whole-step cards and a one-step gap can't fill the even-step width, so the pair is one step short of the right edge. */
+  .products-band .products { --card-w: calc(var(--wrap-w) / 2 - var(--grid-1)); grid-template-columns: repeat(2, var(--card-w)); gap: var(--grid-1); }
   .products-band .products::before, .products-band .products::after { content: none; }
   .products-band .step { position: relative; height: calc(var(--grid-1) * 14); }
   .products-band .product-shot { height: calc(var(--grid-1) * 10); }
@@ -868,3 +869,18 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .compare-cost th { font-size: var(--text-body-size); font-weight: var(--weight-semibold); }
 .compare .cost { display: block; font-size: var(--text-display-size); line-height: var(--text-display-line); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); color: var(--text-primary); }
 .compare td.is-rigg .cost { color: var(--text-selected); }
+
+/* Platform icons on product cards: 50% larger (icon-lg), each centred in its own dot-grid square. */
+.products-band .platforms { gap: 0; }
+.products-band .platforms svg { box-sizing: content-box; width: var(--size-icon-lg); height: var(--size-icon-lg); padding: calc((var(--grid-1) - var(--size-icon-lg)) / 2); }
+/* Pricing: the yearly cost for a team of 10, Rigg beside XTEN-AV and D-Tools Cloud. */
+.cost-strip { list-style: none; margin: var(--grid-1) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--grid-1); }
+.cost-strip li { padding: var(--grid-half); border: 1px solid var(--site-guide); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); color: var(--text-secondary); }
+.cost-strip li.is-rigg { background: var(--bg-selected); }
+.cost-strip .cost-name { font-size: var(--text-body-size); font-weight: var(--weight-semibold); color: var(--text-primary); }
+.cost-strip .cost { font-size: var(--text-display-size); line-height: var(--text-display-line); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); color: var(--text-primary); }
+.cost-strip .is-rigg .cost { color: var(--text-selected); }
+@media (max-width: 720px) { .cost-strip { grid-template-columns: 1fr; } }
+/* A hover bridge over the gap between the Products link and its menu, so the menu stays open while the pointer moves down into it (compact header). */
+.nav-panel::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--grid-half); }
+.products-band .platforms { margin-bottom: var(--grid-half); }
