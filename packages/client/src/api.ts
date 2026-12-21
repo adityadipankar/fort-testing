@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, Proposal, ProposalSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -272,6 +272,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     review: (token: string) => call<ApprovalReview>("GET", `/review/${encodeURIComponent(token)}`),
     decide: (token: string, input: { decision: ApprovalDecision; name: string; email: string; comment?: string }) =>
       call<ApprovalReview>("POST", `/review/${encodeURIComponent(token)}/decision`, input),
+    proposalClientLink: (id: string) => call<ProposalClientLinkStatus>("GET", `/proposals/${encodeURIComponent(id)}/client-link`),
+    createProposalClientLink: (id: string) => call<ProposalClientLinkStatus>("POST", `/proposals/${encodeURIComponent(id)}/client-link`),
+    revokeProposalClientLink: (id: string) => call<ProposalClientLinkStatus>("DELETE", `/proposals/${encodeURIComponent(id)}/client-link`),
+    /** Public: a proposal by its client link (no account). */
+    clientProposal: (token: string) => call<ClientProposal>("GET", `/p/${encodeURIComponent(token)}`),
+    acceptProposal: (token: string, input: { name: string; email?: string }) => call<ClientProposal>("POST", `/p/${encodeURIComponent(token)}/accept`, input),
     bomCsv: (id: string) => call<string>("GET", `/options/${id}/bom?format=csv`, undefined, true),
   };
 }

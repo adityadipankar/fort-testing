@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import type { Option, Proposal, ProjectTree, Room } from "@signal/client";
+import type { Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
+import { ClientLinkDialog } from "./ClientLinkDialog";
 import {
   COVER_PRESETS,
   PAPER_SIZES,
@@ -57,6 +58,13 @@ type Selection = { kind: "cover" } | { kind: "block"; id: string } | null;
 export function ProposalPage({ proposalId }: { proposalId: string }) {
   const session = useSession();
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [shareMenu, setShareMenu] = useState<{ x: number; y: number } | null>(null);
+  const [clientLinkOpen, setClientLinkOpen] = useState(false);
+  // Whether the client accepted it by its link: the acceptance page then carries their name and the date.
+  const [clientStatus, setClientStatus] = useState<ProposalClientLinkStatus | null>(null);
+  useEffect(() => {
+    api.proposalClientLink(proposalId).then(setClientStatus, () => undefined);
+  }, [proposalId]);
   const [doc, setDoc] = useState<ProposalDoc | null>(null);
   const [name, setName] = useState("");
   const [tree, setTree] = useState<ProjectTree | null>(null);
@@ -178,9 +186,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       pricing: tree.resolvedPricing,
       images: { ...PRESET_IMAGES, ...images },
       madeWith: proposal?.madeWith ?? false,
+      accepted: clientStatus?.accepted ?? undefined,
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith]);
+  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, clientStatus?.accepted]);
   const render = drawn?.render;
 
   // ── Downloads ───────────────────────────────────────────────────────────
@@ -356,9 +365,29 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         <button className="btn" disabled={busy} onClick={() => void download("pages")} title="Save the proposal as a PDF (opens the print dialog: choose Save as PDF)">
           <Icon name="pdf" size="sm" /> Download PDF
         </button>
-        <button className="btn primary" onClick={() => shareProject({ projectId: proposal.projectId, item: "This proposal", path: `/proposals/${proposal.id}` })} title="Who has access to this project">
+        <button
+          className="btn primary"
+          aria-haspopup="menu"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setShareMenu({ x: r.right - 220, y: r.bottom + 4 });
+          }}
+          title="Share with your team, or send your client a link to read and accept it"
+        >
           <Icon name="share" size="sm" /> Share
         </button>
+        {shareMenu && (
+          <ContextMenu
+            at={shareMenu}
+            label="Share"
+            onClose={() => setShareMenu(null)}
+            items={[
+              { label: "Team access…", onSelect: () => shareProject({ projectId: proposal.projectId, item: "This proposal", path: `/proposals/${proposal.id}` }) },
+              { label: clientStatus?.accepted ? `Client link (accepted by ${clientStatus.accepted.name})…` : clientStatus?.link ? "Client link (sent)…" : "Client link…", onSelect: () => setClientLinkOpen(true) },
+            ]}
+          />
+        )}
+        {clientLinkOpen && <ClientLinkDialog proposalId={proposal.id} canEdit={canEdit} onClose={() => setClientLinkOpen(false)} onChange={setClientStatus} />}
       </Topbar>
 
       <div className="workspace pp-workspace">

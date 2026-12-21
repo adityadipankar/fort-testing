@@ -1321,6 +1321,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .proposal-room-name { font-weight: var(--weight-medium); max-width: 100%; }
 .proposal-room .check-label { max-width: 100%; }
 .proposal-foot { display: flex; align-items: center; gap: var(--gap-sm); }
+.cl-status { display: flex; align-items: center; gap: var(--gap-sm); }
+.cl-state { border-radius: var(--radius-full); background: var(--bg-surface-subtle); color: var(--icon-muted); }
+.cl-state.ok { background: var(--bg-success-subtle); color: var(--text-success); }
+.cl-row { display: flex; align-items: center; gap: var(--gap-sm); }
 .np-page { display: flex; align-items: center; gap: var(--gap-sm); flex-wrap: wrap; }
 .np-page > .text-label { width: var(--size-control-lg); flex: none; color: var(--text-secondary); }
 .np-page .seg button { gap: var(--gap-xs); }
@@ -1385,6 +1389,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .review-title .grow { display: flex; flex-direction: column; gap: var(--gap-xs); min-width: 0; }
 .review-map { position: relative; flex: 1; min-height: 0; }
 .review-zoom { position: absolute; right: var(--inset-md); bottom: var(--inset-md); display: flex; gap: var(--gap-xs); padding: var(--inset-xs); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); z-index: var(--layer-raised); }
+.client-pages { flex: 1; min-height: 0; display: flex; background: var(--bg-surface-subtle); }
+.client-pages-frame { flex: 1; width: 100%; border: 0; }
 .review-bom { flex: 1; padding-bottom: var(--inset-xl); }
 .review-bom table { margin-top: 0; }
 .review-total { display: flex; align-items: baseline; justify-content: flex-end; gap: var(--gap-sm); padding: var(--inset-md); }
@@ -1405,6 +1411,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
   .review-title { padding: var(--inset-md) var(--inset-lg); }
   .review-title .grow { flex-basis: 100%; }
   .review-map { min-height: 60vh; }
+  .client-pages { min-height: 70vh; }
   .review-side { border-left: 0; border-top: 1px solid var(--border-default); }
 }
 

@@ -544,3 +544,29 @@ export interface Insights {
   signups: InsightUser[];
   subscriptions: InsightSubscription[];
 }
+
+/** A proposal's client link as the team sees it (token and url empty for viewers). */
+export interface ProposalClientLink {
+  id: string;
+  token: string;
+  url: string;
+  createdByName: string;
+  createdAt: string;
+  accepted: { name: string; email: string; at: string } | null;
+}
+export interface ProposalClientLinkStatus {
+  link: ProposalClientLink | null;
+  /** The latest acceptance by any of its links, withdrawn ones included. */
+  accepted: { name: string; email: string; at: string } | null;
+}
+/** What a client sees at /p/<token>: the proposal drawn as it prints. */
+export interface ClientProposal {
+  name: string;
+  project: { name: string; client: string };
+  company: string;
+  html: string;
+  pageCount: number;
+  widthMm: number;
+  heightMm: number;
+  accepted: { name: string; at: string } | null;
+}

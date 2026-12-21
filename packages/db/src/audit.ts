@@ -40,6 +40,9 @@ export type AuditAction =
   | "flowmap.approval_link_revoked"
   | "flowmap.client_approved"
   | "flowmap.client_changes_requested"
+  | "project.proposal_link_created"
+  | "project.proposal_link_revoked"
+  | "project.proposal_accepted"
   | "team.renamed"
   | "team.invite_created"
   | "team.invite_revoked"
@@ -60,8 +63,8 @@ export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exp
 export function auditCategory(action: string): AuditCategory {
   if (action.startsWith("team.")) return "team";
   if (action.endsWith(".created")) return "created";
-  if (/\.(shared|unshared|share_role_changed|access_changed|owner_changed|approval_link_created|approval_link_revoked)$/.test(action)) return "shared";
-  if (/\.(approved|unapproved|submitted|reopened|status_changed|client_approved|client_changes_requested)$/.test(action)) return "approved";
+  if (/\.(shared|unshared|share_role_changed|access_changed|owner_changed|approval_link_created|approval_link_revoked|proposal_link_created|proposal_link_revoked)$/.test(action)) return "shared";
+  if (/\.(approved|unapproved|submitted|reopened|status_changed|client_approved|client_changes_requested|proposal_accepted)$/.test(action)) return "approved";
   if (/\.(trashed|restored)$/.test(action)) return "deleted";
   if (action.endsWith(".exported")) return "exported";
   return "other";
@@ -75,6 +78,7 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "sketch.restored", "sketch.submitted", "sketch.version_created", "sketch.reopened", "sketch.moved", "sketch.exported", "flowmap.created", "flowmap.renamed",
       "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
+      "project.proposal_link_created", "project.proposal_link_revoked", "project.proposal_accepted",
       "team.renamed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.member_removed",
       "team.member_left", "team.api_key_created", "team.api_key_revoked", "team.webhook_created", "team.webhook_updated",
       "team.webhook_deleted", "team.template_saved", "team.template_deleted",

@@ -60,6 +60,8 @@ export interface ProposalDocInput {
   images?: Record<string, string>;
   /** Free plan: a quiet "Made with RiggStudio" line, linked to the website, at the foot of every inside page. */
   madeWith?: boolean;
+  /** The client accepted it by its link: their name goes in the "Accepted for" signature, with the date. */
+  accepted?: { name: string; at: string };
   date?: string;
   locale?: string;
   units?: "css" | "points";
@@ -685,8 +687,9 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
 
       case "acceptance": {
         const client = project.client?.trim();
-        const sign = (label: string, name: string) =>
-          `<div class="sign"><div class="lbl">${esc(label)}</div><div class="name">${name ? esc(name) : "&nbsp;"}</div><div class="lines"><span>Signature</span><span>Date</span></div></div>`;
+        const sign = (label: string, name: string, date = "") =>
+          `<div class="sign"><div class="lbl">${esc(label)}</div><div class="name">${name ? esc(name) : "&nbsp;"}</div><div class="lines"><span>${date ? "Accepted online" : "Signature"}</span><span>${date ? `Date · ${esc(date)}` : "Date"}</span></div></div>`;
+        const acc = input.accepted;
         const intro = `By signing below, ${client || "the client"} accepts the design, scope and indicative investment set out in this proposal, subject to final quotation.`;
         // The left half (all of the width in portrait) runs top to bottom: the title, the
         // words, then who accepts and who prepared it. The studio's name sits bottom right.
@@ -700,7 +703,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           html: `<div class="abs accept" style="${col};top:16mm;bottom:${portrait ? "26mm" : mm(H * 0.1)}">
               <h2 class="big">Acceptance</h2>
               <p>${esc(intro)}</p>
-              <div class="signs">${sign(client ? `Accepted for ${client}` : "Accepted for the client", "")}${sign("Prepared by", input.preparedBy || company)}</div>
+              <div class="signs">${sign(client ? `Accepted for ${client}` : "Accepted for the client", acc?.name ?? "", acc ? formatDate(acc.at, locale).date : "")}${sign("Prepared by", input.preparedBy || company)}</div>
             </div>
             <div class="abs wordmark" style="right:7mm;bottom:12mm">${esc(company)}</div>`,
         });

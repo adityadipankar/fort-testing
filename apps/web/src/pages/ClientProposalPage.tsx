@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { ClientProposal } from "@signal/client";
+import { palette, print } from "@signal/tokens";
+import { ApiError, api } from "../api";
+import { BrandMark } from "../ui/Brand";
+import { Icon } from "../ui/Icon";
+import { printHtml } from "../ui/printFrame";
+
+const PX_PER_MM = 96 / 25.4;
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "long" });
+/** The pages on a desk with gaps between them, as in the editor's preview. */
+const DESK = `body{background:${palette.print.hatch};padding:${print.space[10]}mm 0;}.page{margin:0 auto ${print.space[10]}mm;}`;
+
+/**
+ * The page a client opens from a proposal's link (/p/<token>), without an
+ * account: the proposal as it prints, a PDF download, and Accept with their name.
+ */
+export function ClientProposalPage({ token }: { token: string }) {
+  const [data, setData] = useState<ClientProposal | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api.clientProposal(token).then(setData, (e) => setError(e instanceof ApiError ? e.message : "Couldn't reach the server. Check the connection and reload the page."));
+  }, [token]);
+  useEffect(() => {
+    if (data) document.title = `${data.name} · ${data.project.name}`;
+  }, [data]);
+
+  return (
+    <div className="review-shell">
+      <header className="topbar review-top">
+        <BrandMark size={28} neutral />
+        <strong className="ellipsis">{data?.company || "Proposal"}</strong>
+        <div className="grow" />
+        <span className="muted text-caption">Proposal · no account needed</span>
+      </header>
+      {!data ? (
+        <div className="empty page">{error || "Loading…"}</div>
+      ) : (
+        <main className="review-main">
+          <section className="review-content">
+            <div className="review-title">
+              <div className="grow">
+                <span className="muted text-caption">{[data.project.name, data.project.client].filter(Boolean).join(" · ")}</span>
+                <h1 className="text-h3">{data.name}</h1>
+                <span className="muted text-caption">
+                  {data.pageCount} {data.pageCount === 1 ? "page" : "pages"}
+                </span>
+              </div>
+              <DownloadButton html={data.html} />
+            </div>
+            <Pages html={data.html} widthMm={data.widthMm} />
+          </section>
+          <aside className="review-side">
+            <AcceptPanel token={token} data={data} onDone={setData} />
+          </aside>
+        </main>
+      )}
+    </div>
+  );
+}
+
+function Pages({ html, widthMm }: { html: string; widthMm: number }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [width, setWidth] = useState(0);
+  const [loaded, setLoaded] = useState(0);
+  useEffect(() => {
+    const el = frame.current?.parentElement;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    const d = frame.current?.contentDocument;
+    if (!d?.head || !width) return;
+    if (!d.getElementById("desk")) {
+      const st = d.createElement("style");
+      st.id = "desk";
+      st.textContent = DESK;
+      d.head.appendChild(st);
+    }
+    // Fit a page to the width, with a margin either side; never bigger than life size.
+    d.documentElement.style.zoom = String(Math.min(1, (width - 48) / (widthMm * PX_PER_MM)));
+  }, [width, widthMm, loaded]);
+  return (
+    <div className="client-pages">
+      <iframe ref={frame} title="Proposal" className="client-pages-frame" srcDoc={html} onLoad={() => setLoaded((n) => n + 1)} />
+    </div>
+  );
+}
+
+function DownloadButton({ html }: { html: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      className="btn"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        printHtml(html).finally(() => setBusy(false));
+      }}
+      title="Save the proposal as a PDF, or print it"
+    >
+      <Icon name="pdf" /> Download PDF
+    </button>
+  );
+}
+
+function AcceptPanel({ token, data, onDone }: { token: string; data: ClientProposal; onDone: (d: ClientProposal) => void }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (data.accepted)
+    return (
+      <div className="review-panel">
+        <span className="tile review-state approved">
+          <Icon name="check" />
+        </span>
+        <h2 className="text-h4">Accepted</h2>
+        <p className="muted">
+          Accepted on {fmtDate(data.accepted.at)} by {data.accepted.name}. The team has a record of it, and the acceptance page of the PDF carries it.
+        </p>
+      </div>
+    );
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (!name.trim()) return setError("Enter your name.");
+    if (email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return setError("Enter a valid email address, or leave it empty.");
+    if (!agreed) return setError("Tick the box to confirm you accept the proposal.");
+    setBusy(true);
+    try {
+      onDone(await api.acceptProposal(token, { name: name.trim(), email: email.trim() || undefined }));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) api.clientProposal(token).then(onDone, () => undefined);
+      setError(err instanceof ApiError ? err.message : "Couldn't reach the server. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="review-panel" onSubmit={(e) => void submit(e)}>
+      <h2 className="text-h4">Accept proposal</h2>
+      <p className="muted text-caption">
+        Read the proposal, then accept it here{data.project.client ? ` for ${data.project.client}` : ""}. Your name, the time and your IP address are recorded with your
+        acceptance.
+      </p>
+      <div className="field stacked">
+        <label htmlFor="cp-name">Your name</label>
+        <input id="cp-name" className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} />
+      </div>
+      <div className="field stacked">
+        <label htmlFor="cp-email">Email (optional)</label>
+        <input id="cp-email" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={320} />
+      </div>
+      <label className="check-label">
+        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+        I accept this proposal
+      </label>
+      {error && (
+        <div className="auth-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="review-actions">
+        <button type="submit" className="btn primary" disabled={busy || !agreed || !name.trim()}>
+          <Icon name="check" /> {busy ? "Accepting…" : "Accept"}
+        </button>
+      </div>
+    </form>
+  );
+}
