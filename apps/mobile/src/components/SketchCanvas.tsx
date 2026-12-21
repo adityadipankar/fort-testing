@@ -712,7 +712,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
                 />
               )}
               {/* Dashed like an area's outline (Aditya, 2026-12-21), and so is the line to the rotate handle. */}
-              {sel && <Circle cx={c.x} cy={c.y} r={ring} fill="none" stroke={colors.brand} strokeWidth={1.5} strokeDasharray={SELECTION_DASH} />}
+              {/* Always mounted (hidden when not selected), so selecting doesn't insert a sibling before the
+                  symbol: on iOS the symbol was seen drawn at a stale place and size after that, once zoomed. */}
+              <Circle key="ring" cx={c.x} cy={c.y} r={ring} fill="none" stroke={colors.brand} strokeOpacity={sel ? 1 : 0} strokeWidth={1.5} strokeDasharray={SELECTION_DASH} />
               {/* A soft shadow under the symbol: the shadow token's offset, spread in a few faint layers. */}
               <G transform={`translate(0 ${space[1] * k})${deg ? ` rotate(${deg} ${c.x} ${c.y})` : ""}`} pointerEvents="none">
                 {SHADOW_LAYERS.map((grow) =>
