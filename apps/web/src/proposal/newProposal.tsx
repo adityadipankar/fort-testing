@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BillingInfo, OptionSummary, ProjectTree, RoomSummary } from "@signal/client";
+import type { BillingInfo, BomSheetSummary, OptionSummary, ProjectTree, RoomSummary } from "@signal/client";
 import { defaultFlowmapOf, PAPER_SIZE_IDS, PAPER_SIZES, PLANS, type PaperSize } from "@signal/core";
 import { Select } from "../ui/Select";
 import { api, isPlanLimit } from "../api";
@@ -28,8 +28,8 @@ export function NewProposalHost() {
 
 const STATUS: Record<OptionSummary["status"], string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
 const hasSketch = (r: RoomSummary) => r.areaCount > 0 || r.objectCount > 0;
-/** Everything a room offers, as selection keys: s:<room> for its sketch, f:/b:<flowmap> for a flowmap and its BOM. */
-const keysOf = (r: RoomSummary) => [...(hasSketch(r) ? [`s:${r.id}`] : []), ...r.options.flatMap((o) => [`f:${o.id}`, `b:${o.id}`])];
+/** Everything a room offers, as selection keys: s:<room> for its sketch, f:/b:<flowmap> for a flowmap and its BOM (when it has one). */
+const keysOf = (r: RoomSummary) => [...(hasSketch(r) ? [`s:${r.id}`] : []), ...r.options.flatMap((o) => [`f:${o.id}`, ...(o.bomName ? [`b:${o.id}`] : [])])];
 
 /** The usual start: each drawn sketch, and each room's approved (else latest) flowmap with its BOM. */
 function defaults(tree: ProjectTree): Set<string> {
@@ -37,7 +37,8 @@ function defaults(tree: ProjectTree): Set<string> {
   for (const r of tree.rooms) {
     if (hasSketch(r)) on.add(`s:${r.id}`);
     const pick = defaultFlowmapOf(r.options.map((o) => ({ ...o, approved: o.status === "approved" })));
-    if (pick) on.add(`f:${pick.id}`).add(`b:${pick.id}`);
+    if (pick) on.add(`f:${pick.id}`);
+    if (pick?.bomName) on.add(`b:${pick.id}`);
   }
   return on;
 }
@@ -61,6 +62,7 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
   const ref = useRef<HTMLDivElement>(null);
   useExitAnimation(ref);
   const [tree, setTree] = useState<ProjectTree | null>(null);
+  const [sheets, setSheets] = useState<BomSheetSummary[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [on, setOn] = useState<Set<string>>(new Set());
@@ -74,8 +76,8 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
   const allowance = proposalAllowance(billing);
 
   useEffect(() => {
-    api.project(projectId).then(
-      (t) => (setTree(t), setOn(defaults(t))),
+    Promise.all([api.project(projectId), api.bomSheets(projectId).catch(() => [] as BomSheetSummary[])]).then(
+      ([t, list]) => (setSheets(list), setTree(t), setOn(defaults(t))),
       () => setError("Couldn't load the project. Check the connection and try again."),
     );
   }, [projectId]);
@@ -85,7 +87,8 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const all = useMemo(() => tree?.rooms.flatMap(keysOf) ?? [], [tree]);
+  const sheetKeys = useMemo(() => sheets.map((sh) => `h:${sh.id}`), [sheets]);
+  const all = useMemo(() => [...(tree?.rooms.flatMap(keysOf) ?? []), ...sheetKeys], [tree, sheetKeys]);
   const set = (keys: string[], value: boolean) =>
     setOn((prev) => {
       const next = new Set(prev);
@@ -98,7 +101,7 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
   const create = () => {
     const ids = (prefix: string) => [...on].filter((k) => k.startsWith(prefix)).map((k) => k.slice(2));
     setBusy(true);
-    api.createProposal(projectId, { paper, orientation, include: { sketches: ids("s:"), flowmaps: ids("f:"), boms: ids("b:"), ...pages } }).then(
+    api.createProposal(projectId, { paper, orientation, include: { sketches: ids("s:"), flowmaps: ids("f:"), boms: ids("b:"), sheets: ids("h:"), ...pages } }).then(
       (p) => (onClose(), navigate(`/proposals/${p.id}`)),
       (e) => (setBusy(false), isPlanLimit(e) ? api.billing().then(setBilling, () => undefined) : toast("Couldn't start a proposal. Check the connection and try again.")),
     );
@@ -173,9 +176,15 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
                         {hasSketch(r) && <Check icon="sketch" label="Sketch" checked={on.has(`s:${r.id}`)} onChange={(v) => set([`s:${r.id}`], v)} />}
                         {r.options.map((o) => (
                           <div key={o.id} className="np-flowmap">
-                            {/* A flowmap's BOM follows it, and can still be left out on its own. */}
-                            <Check icon="flow" label={o.name} hint={`Flowmap · ${STATUS[o.status]} · v${o.version}`} checked={on.has(`f:${o.id}`)} onChange={(v) => set([`f:${o.id}`, `b:${o.id}`], v)} />
-                            <Check className="np-bom" icon="bom" label="Bill of materials" checked={on.has(`b:${o.id}`)} onChange={(v) => set([`b:${o.id}`], v)} />
+                            {/* A flowmap's BOM follows it, and can still be left out on its own. A flowmap with no BOM offers none. */}
+                            <Check
+                              icon="flow"
+                              label={o.name}
+                              hint={`Flowmap · ${STATUS[o.status]} · v${o.version}${o.bomName ? "" : " · No BOM yet"}`}
+                              checked={on.has(`f:${o.id}`)}
+                              onChange={(v) => set(o.bomName ? [`f:${o.id}`, `b:${o.id}`] : [`f:${o.id}`], v)}
+                            />
+                            {o.bomName && <Check className="np-bom" icon="bom" label={o.bomName} hint="Bill of materials" checked={on.has(`b:${o.id}`)} onChange={(v) => set([`b:${o.id}`], v)} />}
                           </div>
                         ))}
                         {!keys.length && <span className="muted text-caption np-none">Nothing drawn yet</span>}
@@ -184,6 +193,16 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
                   );
                 })}
               </ul>
+            )}
+            {sheets.length > 0 && (
+              <div className="np-pages">
+                <span className="text-label">BOM sheets</span>
+                <div className="proposal-checks">
+                  {sheets.map((sh) => (
+                    <Check key={sh.id} icon="bom" label={sh.name} hint={`${sh.lineCount} ${sh.lineCount === 1 ? "line" : "lines"}`} checked={on.has(`h:${sh.id}`)} onChange={(v) => set([`h:${sh.id}`], v)} />
+                  ))}
+                </div>
+              </div>
             )}
             <div className="np-pages">
               <span className="text-label">Also include</span>

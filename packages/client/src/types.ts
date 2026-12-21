@@ -632,6 +632,8 @@ export interface ProposalClientLinkStatus {
   acceptances?: ProposalAcceptanceRecord[];
   /** False when the team's plan has no online sign-off: the client can read the proposal but not accept it by the link. */
   signOff?: boolean;
+  /** Flowmaps it shows whose BOM has unresolved differences from the map. Older servers leave it out. */
+  bomWarnings?: { optionId: string; name: string; bomName: string; count: number }[];
 }
 /** A client's signed acceptance: who, what they accepted, from where and when. */
 export interface ProposalAcceptanceRecord {

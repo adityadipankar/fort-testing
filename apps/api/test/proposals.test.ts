@@ -38,6 +38,8 @@ describe("proposals", () => {
     const b = await json("POST", `/rooms/${hall.id}/options`, me, { name: "Option B" });
     const elsewhere = await json("POST", "/projects", me, { name: "Elsewhere" });
     const far = await json("POST", `/rooms/${(await json("POST", `/projects/${elsewhere.id}/rooms`, me, { name: "Far" })).id}/options`, me, { name: "Far A" });
+    // Option A has a BOM; Option B doesn't, so it gets no BOM page even when asked.
+    await json("PUT", `/options/${a.id}/design`, me, { baseVersion: a.version, design: { ...a.design, bom: { name: "A BOM", createdAt: "2026-12-21T00:00:00Z" } } });
 
     const prop = await json("POST", `/projects/${p.id}/proposals`, me, {
       include: { sketches: [hall.id], flowmaps: [b.id, far.id], boms: [a.id, b.id], contents: false, investment: true, acceptance: false },
@@ -46,8 +48,8 @@ describe("proposals", () => {
     });
     expect([prop.doc.paper, prop.doc.orientation]).toEqual(["Letter", "portrait"]);
     const blocks = prop.doc.blocks.map((x: { kind: string; optionId?: string }) => `${x.kind}${x.optionId ? `:${x.optionId === a.id ? "A" : x.optionId === b.id ? "B" : "?"}` : ""}`);
-    // The hall's sketch is empty, so it isn't added; Far A is another project's.
-    expect(blocks).toEqual(["bom:A", "flowmap:B", "bom:B", "investment"]);
+    // The hall's sketch is empty, so it isn't added; Far A is another project's; B has no BOM.
+    expect(blocks).toEqual(["bom:A", "flowmap:B", "investment"]);
   });
 
   it("start from the project's rooms, save edits, and stay inside the project", async () => {
@@ -64,7 +66,8 @@ describe("proposals", () => {
     expect(prop.name).toBe("Proposal");
     expect(prop.madeWith).toBe(false); // a new team starts on the Pro trial, so no "Made with" footer
     const kinds = prop.doc.blocks.map((b: { kind: string }) => b.kind);
-    expect(kinds).toEqual(["contents", "flowmap", "bom", "investment", "acceptance"]);
+    // A new flowmap has no BOM yet, so no BOM page.
+    expect(kinds).toEqual(["contents", "flowmap", "investment", "acceptance"]);
 
     const doc = {
       ...prop.doc,
@@ -194,7 +197,7 @@ describe("proposal client links", () => {
     const p = await json("POST", "/projects", me, { name: "Signed", client: "Contoso" });
     const room = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Boardroom" });
     const opt = await json("POST", `/rooms/${room.id}/options`, me, { name: "Option A" });
-    const design = embedProducts(sampleDesign(), productLookup(SAMPLE_PRODUCTS));
+    const design = { ...embedProducts(sampleDesign(), productLookup(SAMPLE_PRODUCTS)), bom: { name: "Boardroom BOM", createdAt: "2026-12-21T00:00:00Z" } };
     await json("PUT", `/options/${opt.id}/design`, me, { baseVersion: opt.version, design });
     const prop = await json("POST", `/projects/${p.id}/proposals`, me, {});
     const terms = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Net 30 from handover." }] }] };

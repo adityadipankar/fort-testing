@@ -102,6 +102,15 @@ export function ClientLinkDialog({
                 </a>
               </p>
             )}
+            {(status.bomWarnings ?? []).map((w) => (
+              <div key={w.optionId} className="pp-warn" role="status">
+                <Icon name="alert" size="sm" />
+                <span className="grow">
+                  The BOM for {w.name} has {w.count} unresolved {w.count === 1 ? "difference" : "differences"} from its flowmap.{" "}
+                  <a {...linkProps(`/options/${w.optionId}/bom`)}>Open it</a>
+                </span>
+              </div>
+            ))}
             {record && <AcceptanceRecord record={record} latest={record.id === history[0]?.id} onClose={() => setRecord(null)} />}
             {history.length > 1 && !record && (
               <div className="cl-history">

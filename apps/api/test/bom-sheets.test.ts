@@ -82,6 +82,9 @@ describe("BOM sheets", () => {
       })),
     };
     await json("PATCH", `/bom-sheets/${sheet.id}`, me, { doc: edited });
+    // A proposal shows the sheet; nothing to warn about yet.
+    const prop = await json("POST", `/projects/${p.id}/proposals`, me, { doc: { blocks: [{ id: "pb1", kind: "bomSheet", sheetId: sheet.id }, { id: "pb2", kind: "investment" }] } });
+    expect((await json("GET", `/proposals/${prop.id}/client-link`, me)).bomWarnings).toEqual([]);
     expect(relinkDiff(edited, bom).map((r) => r.kind).sort()).toEqual(["added", "changed", "removed"]);
 
     const res = await req("POST", `/bom-sheets/${sheet.id}/relink`, me, { choices: {} });
@@ -99,6 +102,37 @@ describe("BOM sheets", () => {
     const line = generateBom(after.design, productLookup([])).lines.find((l) => l.key === first!.from);
     expect(line?.unitPrice.amount ?? generateBom(after.design, productLookup([])).lines.find((l) => l.model === first!.model)!.unitPrice.amount).toBe(first!.unitPrice.amount + 100);
     expect((await req("GET", `/bom-sheets/${sheet.id}`, me)).status).toBe(404);
+    // The proposal shows the flowmap's BOM now, and warns of the flag before it goes to the client.
+    expect((await json("GET", `/proposals/${prop.id}`, me)).doc.blocks[0]).toEqual({ id: "pb1", kind: "bom", optionId: opt.id });
+    expect((await json("GET", `/proposals/${prop.id}/client-link`, me)).bomWarnings).toEqual([{ optionId: opt.id, name: "Option A", bomName: sheet.name, count: 1 }]);
+    expect((await json("POST", `/proposals/${prop.id}/client-link`, me)).bomWarnings).toHaveLength(1);
+  });
+
+  it("go into new proposals when picked, and copies of the project point at copied sheets", async () => {
+    const me = await signUp("bom-proposal@studio.test");
+    const p = await json("POST", "/projects", me, { name: "Atrium" });
+    const room = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Atrium" });
+    const opt = await json("POST", `/rooms/${room.id}/options`, me, { name: "Option A" });
+    const doc: BomSheetDoc = { sections: [{ id: "s", name: "Services", items: [BomItem.parse({ id: "i", name: "Programming", quantity: 2, unitPrice: { amount: 50_000, currency: "USD" } })] }] };
+    const sheet = await json("POST", `/projects/${p.id}/bom-sheets`, me, { name: "Services", doc });
+    // The flowmap has no BOM yet: no BOM page for it, even when asked.
+    const prop = await json("POST", `/projects/${p.id}/proposals`, me, {
+      include: { flowmaps: [opt.id], boms: [opt.id], sheets: [sheet.id, "bm_elsewhere"], contents: false, investment: true, acceptance: false },
+    });
+    expect(prop.doc.blocks.map((b: { kind: string }) => b.kind)).toEqual(["flowmap", "bomSheet", "investment"]);
+    expect(prop.doc.blocks[1].sheetId).toBe(sheet.id);
+    // A client link prices the sheet.
+    const link = await json("POST", `/proposals/${prop.id}/client-link`, me);
+    const shown = await json("GET", `/p/${link.link.token}`, me);
+    expect(shown.html).toContain("Programming");
+    expect(shown.html).toContain("$1,000.00");
+
+    const copy = await json("POST", `/projects/${p.id}/duplicate`, me);
+    const [copiedSheet] = await json("GET", `/projects/${copy.id}/bom-sheets`, me);
+    expect(copiedSheet.id).not.toBe(sheet.id);
+    const [copied] = await json("GET", `/projects/${copy.id}/proposals`, me);
+    const full = await json("GET", `/proposals/${copied.id}`, me);
+    expect(full.doc.blocks.find((b: { kind: string }) => b.kind === "bomSheet").sheetId).toBe(copiedSheet.id);
   });
 
   it("keep extra lines and flags when an older app saves without them", async () => {
