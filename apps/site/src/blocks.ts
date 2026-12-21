@@ -34,6 +34,8 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
   let ox = 0;
   let oy = 0;
   let blocks: Block[] = [];
+  /** A few dots that breathe like a speaker's coverage, then fade (Aditya, 2026-12-21). */
+  let pulses: { x: number; y: number; at: number; reach: number; life: number }[] = [];
   let raf = 0;
   let visible = true;
   let col = { line: "", tile: "", made: "", guide: "" };
@@ -171,7 +173,33 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
       if (!b) break;
       blocks.push(b);
     }
+    pulses = pulses.filter((q) => now < q.at + q.life);
+    for (let tries = 0; tries < 20 && pulses.length < Math.max(2, Math.round(target() / 3)); tries++) {
+      const x = rnd(0, cols);
+      const y = rnd(0, rows);
+      if (!avoid.every((o) => x < o.x || x > o.x + o.w || y < o.y || y > o.y + o.h)) continue;
+      pulses.push({ x, y, at: now + Math.random() * DRAW * 2, reach: 1.5 + Math.random() * 1.5, life: DRAW * 2 + LINGER * (1 + Math.random()) });
+    }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const q of pulses) {
+      const k = span(now, q.at, DRAW) * (1 - span(now, q.at + q.life - DRAW, DRAW));
+      if (k <= 0) continue;
+      const breathe = 0.85 + 0.15 * Math.sin((now - q.at) / (LINGER / 2));
+      const R = px(q.reach * PITCH) * breathe;
+      const g = ctx.createRadialGradient(X(q.x), Y(q.y), 0, X(q.x), Y(q.y), R);
+      g.addColorStop(0, col.tile);
+      g.addColorStop(1, "transparent");
+      ctx.globalAlpha = k * 0.14;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(X(q.x), Y(q.y), R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = k * 0.6;
+      ctx.fillStyle = col.tile;
+      ctx.beginPath();
+      ctx.arc(X(q.x), Y(q.y), px(2), 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.lineCap = "square";
     ctx.lineJoin = "miter";
     for (const b of blocks) {
@@ -227,6 +255,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
   new ResizeObserver(() => {
     measure();
     blocks = [];
+    pulses = [];
     go();
   }).observe(canvas);
   new IntersectionObserver(([e]) => {
