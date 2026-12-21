@@ -1230,8 +1230,8 @@ function BlockSettings({
               <div className="pp-warn" role="status">
                 <Icon name="alert" size="sm" />
                 <span>
-                  No BOM for this flowmap, so this page shows a note and nothing is priced for it. <a {...linkProps(`/options/${block.optionId}/bom`)}>Open the flowmap</a> to create its BOM,
-                  or take this page out.
+                  This flowmap has no BOM yet. The table is worked out from the flowmap.{" "}
+                  <a {...linkProps(`/options/${block.optionId}/bom`)}>Create a BOM</a> to edit it.
                 </span>
               </div>
             ) : (

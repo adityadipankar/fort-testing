@@ -320,15 +320,18 @@ describe("BOMs as the proposal's source", () => {
     expect(renderProposal({ ...withSheet(blocks), bomSheets: {} }).pages.some((p) => p.kind === "bomSheet")).toBe(false);
   });
 
-  it("shows a note, and prices nothing, for a flowmap without a BOM", () => {
+  it("keeps a BOM page priced from the flowmap when it has no linked BOM", () => {
+    const linked = renderProposal(input());
     const noBom = input();
     noBom.flowmaps.o1!.design = { ...noBom.flowmaps.o1!.design, bom: null };
     const r = renderProposal(noBom);
     const page = r.pages.find((p) => p.kind === "bom")!;
-    expect(page.label).toBe("No BOM · Conference Room · Option A");
-    expect(page.html).toContain("No BOM for this flowmap.");
-    expect(proposalPricedSnapshot(noBom).groups).toEqual([]);
-    expect(r.pages.find((p) => p.kind === "investment")!.html).toContain("No bills of materials in this proposal.");
+    expect(page.label).toMatch(/^Bill of materials · Conference Room · Option A/);
+    expect(page.html).not.toContain("No BOM");
+    // Same table, same prices: existing proposals don't change.
+    expect(page.html).toBe(linked.pages.find((p) => p.kind === "bom")!.html);
+    expect(proposalPricedSnapshot(noBom)).toEqual(proposalPricedSnapshot(input()));
+    expect(r.pages.find((p) => p.kind === "investment")!.html).not.toContain("No bills of materials in this proposal.");
   });
 
   it("draws a flowmap's cable schedule and rack layout", () => {

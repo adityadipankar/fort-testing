@@ -318,10 +318,11 @@ function shownFlowmapIds(doc: ProposalDoc, flowmaps: ProposalDocInput["flowmaps"
   ];
 }
 
-/** A flowmap has a BOM once someone created it (and until it's removed or unlinked). */
-export const flowmapHasBom = (f: Pick<ProposalDocFlowmap, "design">): boolean => !!f.design.bom;
-
-/** Where a proposal's prices come from: each shown flowmap that has a BOM, then each BOM sheet, once, in order. */
+/**
+ * Where a proposal's prices come from: each flowmap the proposal shows and each BOM
+ * sheet, once, in order. A flowmap without a linked BOM is still priced, from the
+ * BOM worked out of its design, as proposals always were.
+ */
 export type PricedSource = { kind: "flowmap"; id: string } | { kind: "sheet"; id: string };
 
 /** The BOMs a proposal prices: the Investment page, an acceptance's snapshot and change orders all add these up. */
@@ -335,7 +336,7 @@ export function pricedSources(doc: ProposalDoc, flowmaps: ProposalDocInput["flow
       if (!sheets[id]) continue;
       seen.add(id);
       out.push({ kind: "sheet", id });
-    } else if (flowmaps[id] && flowmapHasBom(flowmaps[id])) {
+    } else if (flowmaps[id]) {
       seen.add(id);
       out.push({ kind: "flowmap", id });
     }
@@ -767,20 +768,6 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       case "bom": {
         const f = input.flowmaps[b.optionId]!;
         const room = roomName(f.roomId);
-        if (!flowmapHasBom(f)) {
-          // The flowmap has no BOM (never made, removed or unlinked): a note, not an empty table.
-          drafts.push({
-            blockId: b.id,
-            kind: "bom",
-            label: `No BOM · ${room} · ${f.name}`,
-            section: `${room} · Bill of materials`,
-            html: `<div class="abs" style="left:7mm;right:7mm;top:16mm">${titleBlock("Bill of materials", `${room} · ${f.name}`)}</div>
-              <div class="abs" style="left:${portrait ? "7mm" : "50%"};right:7mm;top:${portrait ? 54 : 62}mm"><p class="ink">No BOM for this flowmap.</p><p>${esc(
-                f.name,
-              )} has no bill of materials yet, so nothing is priced for it. Create its BOM on the flowmap, or take this page out.</p></div>`,
-          });
-          break;
-        }
         const bom = bomOf(b.optionId);
         bomPages({
           blockId: b.id,
