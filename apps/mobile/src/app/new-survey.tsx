@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
-import { SyncBadge } from "../components/SyncBadge";
+import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input, Select } from "../components/ui";
 import { newId, useStore, useStoreApi } from "../lib/StoreContext";
 import { nextName } from "../lib/surveyOps";
@@ -90,10 +90,9 @@ export default function NewSurveyScreen() {
           <Text style={st.headBtnText}>{choosing && projectId ? "Back" : "Cancel"}</Text>
         </Pressable>
         <Text style={st.headTitle}>{choosing ? "Choose project" : "New sketch"}</Text>
-        <View style={[st.headBtn, { alignItems: "flex-end" }]}>
-          <SyncBadge compact />
-        </View>
+        <View style={st.headBtn} />
       </View>
+      <SyncBar />
 
       {choosing ? (
         <FlatList

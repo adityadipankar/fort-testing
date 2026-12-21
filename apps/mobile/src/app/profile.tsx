@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
-import { SyncBadge } from "../components/SyncBadge";
+import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input } from "../components/ui";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import { useTheme } from "../lib/ThemeContext";
@@ -34,13 +34,13 @@ export default function ProfileScreen() {
 
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
+      <SyncBar />
       <View style={st.nav}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back to Account">
           <Icon name="back" size={18} color={colors.brand} />
           <Text style={st.backText}>Account</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
-        <SyncBadge />
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[9] + insets.bottom }} keyboardShouldPersistTaps="handled">
         <Text style={st.title}>Profile</Text>

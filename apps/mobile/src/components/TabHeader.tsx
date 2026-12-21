@@ -3,11 +3,11 @@ import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useStore } from "../lib/StoreContext";
 import { colors, size, space, themed, type, weight } from "../theme";
-import { SyncBadge, SyncStatusButton } from "./SyncBadge";
+import { SyncBar, SyncStatusButton } from "./SyncBadge";
 
 /**
- * The top of each tab: the title, with "Not synced · Sync" at its right end
- * only while work is not on the server yet (or a sync failed). Synced says
+ * The top of each tab: a full-width "Not synced · Sync" bar only while work
+ * is not on the server yet (or a sync failed), then the title. Synced says
  * nothing. `action` sits at the right end of the title (Sketches: New sketch).
  * With `syncInTitle` (Account) the full sync status sits there instead.
  */
@@ -15,13 +15,15 @@ export function TabHeader({ title, action, syncInTitle = false }: { title: strin
   const insets = useSafeAreaInsets();
   const message = useStore((s) => s.sync.message);
   return (
-    <View style={{ paddingTop: insets.top + space[5] }}>
+    <View style={{ paddingTop: insets.top }}>
+      {!syncInTitle && <SyncBar />}
+      <View style={{ height: space[5] }} />
       <View style={st.titleRow}>
         <Text style={st.title} numberOfLines={1}>
           {title}
         </Text>
-        {syncInTitle ? <SyncStatusButton /> : <SyncBadge />}
         {action}
+        {syncInTitle && <SyncStatusButton />}
       </View>
       {message ? <Text style={st.message}>{message}</Text> : null}
     </View>

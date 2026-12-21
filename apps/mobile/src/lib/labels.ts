@@ -47,3 +47,35 @@ export function describeSync(s: { state: "idle" | "syncing" | "offline" | "error
   if (!s.lastSyncedAt) return { pill: "Not synced yet", short: "Not synced", title: "Not synced yet", detail: "", action: true };
   return { pill: "Synced", short: "Synced", title: "Synced", detail: when, action: false };
 }
+
+/** Short, friendly lines shown while Rigg Survey checks RiggStudio for anything new. */
+export const CHECKING_LINES = [
+  "Looking for anything new…",
+  "Could there be something new?",
+  "Checking what's changed…",
+  "Seeing what the team's been up to…",
+  "Catching up with the office…",
+  "Any fresh sketches? Let's see…",
+  "Checking if you've been busy…",
+  "Fetching the latest from RiggStudio…",
+] as const;
+
+/** A checking line, never the same as the one before. */
+export function pickChecking(previous?: string, random: () => number = Math.random): string {
+  const pool = CHECKING_LINES.filter((l) => l !== previous);
+  return pool[Math.floor(random() * pool.length)] ?? CHECKING_LINES[0];
+}
+
+/** Said after a pull to refresh that found nothing new: a little fun. */
+export const NOTHING_NEW_LINES = [
+  "All caught up ✨",
+  "Nothing new. Go grab a coffee ☕",
+  "Quiet out there. You're up to date 😌",
+  "No news is good news 👌",
+  "Fresh as it gets 🍃",
+  "Nothing new since last time 🙌",
+] as const;
+
+export function pickNothingNew(random: () => number = Math.random): string {
+  return NOTHING_NEW_LINES[Math.floor(random() * NOTHING_NEW_LINES.length)] ?? NOTHING_NEW_LINES[0];
+}

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
-import { describeSync } from "../lib/labels";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Animated, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { describeSync, pickChecking, pickNothingNew } from "../lib/labels";
+import type { Store } from "../lib/store";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors, opacity, radius, shadow, size, space, themed, type, weight } from "../theme";
+import { colors, motion, opacity, radius, shadow, size, space, themed, type, weight } from "../theme";
 import { Icon } from "./Icon";
 
 /** Whether changes are synced to RiggStudio, as words (see describeSync) and a colour. */
@@ -20,53 +21,136 @@ export function useSyncStatus() {
   return { label: words.pill, short: words.short, title: words.title, detail: words.detail, action: words.action, tone, attention, pending, failed: sync.state === "error", syncing: sync.state === "syncing", offline: sync.state === "offline" };
 }
 
+/** How long "All synced" stays before the bar slides away. */
+const DONE_MS = motion.draw;
+
 /**
- * The top-right "Not synced · Sync" button on every Rigg Survey screen. It
- * shows only while work is on this phone and not on RiggStudio yet (or the
- * last sync failed), and disappears once everything has synced. Tap syncs
- * now; long press says why. `floating` gives it a card background and shadow
- * for the sketch canvas; `compact` shows only the round sync icon with a dot.
+ * The full-width "Not synced" bar across the top of every Rigg Survey screen,
+ * with a "Sync changes" button at its right end. It slides in while work is
+ * on this phone and not on RiggStudio yet (or the last sync failed). When the
+ * sync finishes it turns green and says "All synced", then slides away.
+ * Long press the words to see what is waiting. `floating` puts it over the
+ * sketch canvas with a shadow; `anim` (0 hidden, 1 shown) lets a screen move
+ * its own chrome down with the bar.
  */
-export function SyncBadge({ floating = false, compact = false }: { floating?: boolean; compact?: boolean }) {
+export function SyncBar({ floating = false, anim: given }: { floating?: boolean; anim?: Animated.Value }) {
   const store = useStoreApi();
   const s = useSyncStatus();
-  if (!s.attention) return null;
-  const verb = s.syncing ? "" : s.failed ? "Retry" : "Sync";
-  const a11y = s.syncing ? "Syncing" : `${[s.short, s.title, s.detail].filter(Boolean).join(". ")}. Sync now`;
-  const press = () => void store.sync();
-  const why = () => Alert.alert(s.title, s.detail || undefined);
-  if (compact) {
+  const [own] = useState(() => new Animated.Value(s.attention ? 1 : 0));
+  const anim = given ?? own;
+  const [phase, setPhase] = useState<"hidden" | "pending" | "done">(s.attention ? "pending" : "hidden");
+  // Follow the sync state as it changes (adjusted during render, as React recommends):
+  // waiting -> the bar; waiting then cleared -> "All synced", which then slides away.
+  const [was, setWas] = useState(s.attention);
+  if (s.attention !== was) {
+    setWas(s.attention);
+    setPhase(s.attention ? "pending" : phase === "pending" ? "done" : phase);
+  }
+
+  useEffect(() => {
+    if (phase === "pending") Animated.timing(anim, { toValue: 1, duration: motion.normal, useNativeDriver: false }).start();
+    if (phase !== "done") return;
+    const t = setTimeout(
+      () => Animated.timing(anim, { toValue: 0, duration: motion.slow, useNativeDriver: false }).start(({ finished }) => finished && setPhase("hidden")),
+      DONE_MS,
+    );
+    return () => clearTimeout(t);
+  }, [phase, anim]);
+
+  if (phase === "hidden") return null;
+  const height = anim.interpolate({ inputRange: [0, 1], outputRange: [0, size["control-lg"]] });
+  const wrap = [{ height, opacity: anim, overflow: "hidden" as const }, floating && st.floating];
+
+  if (phase === "done") {
     return (
-      <Pressable onPress={press} onLongPress={why} disabled={s.syncing} hitSlop={space[3]} style={({ pressed }) => [st.round, floating && st.floating, (pressed || s.syncing) && { opacity: opacity.muted }]} accessibilityRole="button" accessibilityLabel={a11y}>
-        <Icon name="sync" size={size["icon-md"]} color={s.failed ? colors.danger : colors.text} />
-        <View style={[st.roundDot, { backgroundColor: s.tone }]} />
-      </Pressable>
+      <Animated.View style={wrap} accessibilityLiveRegion="polite">
+        <View style={[st.bar, st.barDone]}>
+          <Icon name="check" size={size["icon-sm"]} color={colors.onBrand} />
+          <Text style={[st.barText, { color: colors.onBrand, fontWeight: weight.semibold }]}>All synced</Text>
+        </View>
+      </Animated.View>
     );
   }
+  const label = s.failed ? "Try again" : "Sync changes";
+  const words = s.syncing ? s.short : [s.short, s.offline ? "offline" : s.title].filter(Boolean).join(" · ");
   return (
-    <Pressable
-      onPress={press}
-      onLongPress={why}
-      disabled={s.syncing}
-      hitSlop={space[2]}
-      style={({ pressed }) => [st.badge, floating && st.floating, pressed && { opacity: opacity.muted }]}
-      accessibilityRole="button"
-      accessibilityLabel={a11y}
-    >
-      <View style={[st.dot, { backgroundColor: s.tone }]} />
-      <Text style={st.text} numberOfLines={1}>
-        {s.short}
-      </Text>
-      {s.syncing ? (
-        <ActivityIndicator size="small" color={colors.textMuted} />
-      ) : (
-        <>
-          <View style={st.divider} />
-          <Icon name="sync" size={size["icon-sm"]} color={s.failed ? colors.danger : colors.brand} />
-          <Text style={[st.verb, s.failed && { color: colors.danger }]}>{verb}</Text>
-        </>
-      )}
-    </Pressable>
+    <Animated.View style={wrap}>
+      <View style={[st.bar, s.failed && st.barFailed]}>
+        <View style={[st.dot, { backgroundColor: s.tone }]} />
+        <Text style={st.barText} numberOfLines={1} onLongPress={() => Alert.alert(s.title, s.detail || undefined)}>
+          {words}
+        </Text>
+        <Pressable
+          onPress={() => void store.sync()}
+          disabled={s.syncing}
+          hitSlop={space[2]}
+          style={({ pressed }) => [st.syncBtn, s.failed && { backgroundColor: colors.danger }, (pressed || s.syncing) && { opacity: opacity.muted }]}
+          accessibilityRole="button"
+          accessibilityLabel={s.syncing ? "Syncing" : `${[s.title, s.detail].filter(Boolean).join(". ")}. ${label}`}
+        >
+          {s.syncing ? <ActivityIndicator size="small" color={colors.onBrand} /> : <Icon name="sync" size={size["icon-sm"]} color={colors.onBrand} />}
+          <Text style={st.syncBtnText}>{s.syncing ? "Syncing…" : label}</Text>
+        </Pressable>
+      </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * Pull to refresh for a list: the spinner (for the person's own pull only), and above the list a short,
+ * friendly line while it checks RiggStudio ("Looking for anything new…", a
+ * new one every couple of seconds if the check takes a while). When a pull
+ * finds nothing new it says so with a little fun ("All caught up ✨") for a
+ * few seconds. Put `refreshControl` on the list and `header` at its top.
+ */
+export function usePullSync() {
+  const store = useStoreApi();
+  const syncing = useStore((s) => s.sync.state === "syncing");
+  const [note, setNote] = useState<string | null>(null);
+  // The spinner shows only for the person's own pull. Turning it on for automatic syncs
+  // (on opening a screen, coming back to the app) leaves iOS lists pushed down the page.
+  const [pulling, setPulling] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  const onRefresh = useCallback(async () => {
+    setNote(null);
+    setPulling(true);
+    const before = serverData(store.getState());
+    await store.sync().finally(() => setPulling(false));
+    const after = store.getState();
+    if (after.sync.state !== "idle" || serverData(after) !== before) return;
+    setNote(pickNothingNew());
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setNote(null), motion.linger);
+  }, [store]);
+  return {
+    refreshControl: <RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} />,
+    header: <SyncChecking syncing={syncing} note={note} />,
+  };
+}
+
+/** What the server sent (projects, rooms, flowmaps, files), to tell whether a sync brought anything new. */
+const serverData = (s: ReturnType<Store["getState"]>) => JSON.stringify([s.projects, s.shared, s.files, s.trees, s.rooms, s.options]);
+
+function SyncChecking({ syncing, note }: { syncing: boolean; note: string | null }) {
+  const [line, setLine] = useState(() => pickChecking());
+  // A fresh line each time a check starts (adjusted during render, as React recommends).
+  const [was, setWas] = useState(syncing);
+  if (syncing !== was) {
+    setWas(syncing);
+    if (syncing) setLine(pickChecking(line));
+  }
+  useEffect(() => {
+    if (!syncing) return;
+    const t = setInterval(() => setLine((l) => pickChecking(l)), motion.draw);
+    return () => clearInterval(t);
+  }, [syncing]);
+  const text = syncing ? line : note;
+  if (!text) return null;
+  return (
+    <Text style={st.checking} accessibilityLiveRegion="polite">
+      {text}
+    </Text>
   );
 }
 
@@ -117,13 +201,16 @@ export function SyncStatusButton() {
 }
 
 const st = themed(() => StyleSheet.create({
-  badge: { flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: space[4], height: size["control-md"], borderRadius: radius.full, backgroundColor: colors.surface },
-  floating: { backgroundColor: colors.surface, ...shadow },
+  bar: { flexDirection: "row", alignItems: "center", gap: space[3], paddingLeft: space[5], paddingRight: space[3], height: size["control-lg"], backgroundColor: colors.warningSoft },
+  barFailed: { backgroundColor: colors.dangerSoft },
+  barDone: { backgroundColor: colors.brand, justifyContent: "center", gap: space[2] },
+  checking: { textAlign: "center", fontSize: type.caption, color: colors.textMuted, paddingVertical: space[3] },
+  floating: { ...shadow },
+  barText: { flex: 1, fontSize: type.caption, color: colors.text },
+  syncBtn: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-md"], paddingHorizontal: space[4], borderRadius: radius.full, backgroundColor: colors.brand },
+  syncBtnText: { fontSize: type.caption, fontWeight: weight.semibold, color: colors.onBrand },
   dot: { width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full },
   text: { fontSize: type.caption, color: colors.textMuted },
-  divider: { width: StyleSheet.hairlineWidth, alignSelf: "stretch", marginVertical: space[2], marginHorizontal: space[1], backgroundColor: colors.border },
-  verb: { fontSize: type.caption, fontWeight: weight.semibold, color: colors.brand },
-  roundDot: { position: "absolute", top: space[2], right: space[2], width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full },
   done: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-xl"] },
   doneText: { fontSize: type.subhead, color: colors.textMuted },
   round: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },

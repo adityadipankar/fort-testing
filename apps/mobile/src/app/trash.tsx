@@ -4,7 +4,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "rea
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
-import { SyncBadge } from "../components/SyncBadge";
+import { SyncBar } from "../components/SyncBadge";
 import { Button } from "../components/ui";
 import { useStoreApi } from "../lib/StoreContext";
 import { useTheme } from "../lib/ThemeContext";
@@ -50,13 +50,13 @@ export default function TrashScreen() {
 
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
+      <SyncBar />
       <View style={st.nav}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back to Account">
           <Icon name="back" size={18} color={colors.brand} />
           <Text style={st.backText}>Account</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
-        <SyncBadge />
       </View>
       <Text style={st.title}>Recently Deleted</Text>
       <Text style={st.lede}>Deleted projects, sketches and flowmaps stay here for 30 days, then they’re gone for good.</Text>

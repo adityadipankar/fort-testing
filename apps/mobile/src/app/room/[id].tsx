@@ -23,7 +23,7 @@ import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
 import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
-import { SyncBadge, useSyncStatus } from "../../components/SyncBadge";
+import { SyncBar, useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { lerpViewport, revealViewport } from "../../lib/reveal";
@@ -92,6 +92,9 @@ export default function RoomScreen() {
   const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info"; id?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const syncStatus = useSyncStatus();
+  /** The "Not synced" bar takes the top of the screen while it shows: the canvas chrome slides down under it. */
+  const [barAnim] = useState(() => new Animated.Value(syncStatus.attention ? 1 : 0));
+  const barShift = barAnim.interpolate({ inputRange: [0, 1], outputRange: [0, size["control-lg"]] });
 
   // Start editing from the stored survey once it is available, and pick up a
   // newer survey pulled by sync while nothing has been edited here yet.
@@ -375,19 +378,19 @@ export default function RoomScreen() {
       )}
 
       {/* Top chrome */}
-      <View style={[st.top, { top: insets.top + 6 }]} pointerEvents="box-none">
+      <View style={[st.syncBar, { top: insets.top }]} pointerEvents="box-none">
+        <SyncBar floating anim={barAnim} />
+      </View>
+      <Animated.View style={[st.top, { top: insets.top + 6, transform: [{ translateY: barShift }] }]} pointerEvents="box-none">
         <CircleButton icon="back" label="Back" onPress={() => router.back()} />
         <View style={{ flex: 1, alignItems: "center", gap: space[3] }} pointerEvents="box-none">
           <ContextPill icon="pencil" label={local.meta.name} />
         </View>
-        <View style={st.topRight} pointerEvents="box-none">
-          <SyncBadge floating />
-          <CircleButton icon="more" label="Survey menu" onPress={() => setSheet("menu")} />
-        </View>
-      </View>
+        <CircleButton icon="more" label="Survey menu" onPress={() => setSheet("menu")} />
+      </Animated.View>
 
       {/* Undo / redo / fit */}
-      <View style={[st.undo, { top: insets.top + 64 }]}>
+      <Animated.View style={[st.undo, { top: insets.top + 64, transform: [{ translateY: barShift }] }]}>
         <Pressable disabled={!history?.past.length} onPress={() => step(undo)} style={st.undoBtn} accessibilityLabel="Undo">
           <Icon name="undo" size={18} color={history?.past.length ? colors.text : colors.textFaint} />
         </Pressable>
@@ -399,7 +402,7 @@ export default function RoomScreen() {
         <Pressable onPress={() => setViewport(fitViewport(designBounds(design), width, height - 200, 40, insets.top + 120))} style={st.undoBtn} accessibilityLabel="Fit to screen">
           <Icon name="fit" size={17} />
         </Pressable>
-      </View>
+      </Animated.View>
 
       {/* Object toolbar */}
       {anchor && actions.length > 0 && (
@@ -568,7 +571,7 @@ function PaletteButton({ icon, label, active, onPress }: { icon: IconName; label
 const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   top: { position: "absolute", left: space[5], right: space[5], flexDirection: "row", alignItems: "flex-start" },
-  topRight: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  syncBar: { position: "absolute", left: 0, right: 0 },
   undo: { position: "absolute", left: space[5], backgroundColor: colors.surface, borderRadius: radius.full, width: size["control-xl"], alignItems: "center", ...shadow },
   undoBtn: { width: size["control-xl"], height: size["m-undo-btn"], alignItems: "center", justifyContent: "center" },
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
