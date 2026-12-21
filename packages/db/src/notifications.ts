@@ -55,9 +55,15 @@ export interface CommentEmail {
 
 type NewNotification = Omit<typeof notifications.$inferInsert, "id" | "createdAt" | "updatedAt" | "readAt">;
 
-/** Put notifications in people's inboxes. */
-export async function addNotifications(db: Db, rows: NewNotification[]) {
-  if (rows.length) await db.insert(notifications).values(rows.map((r) => ({ ...r, id: `ntf_${randomUUID().replace(/-/g, "").slice(0, 16)}` })));
+export type NotificationRow = typeof notifications.$inferSelect;
+
+/** Put notifications in people's inboxes. Returns them as saved (for push). */
+export async function addNotifications(db: Db, rows: NewNotification[]): Promise<NotificationRow[]> {
+  if (!rows.length) return [];
+  return db
+    .insert(notifications)
+    .values(rows.map((r) => ({ ...r, id: `ntf_${randomUUID().replace(/-/g, "").slice(0, 16)}` })))
+    .returning();
 }
 
 /** People's notification settings, by user id (defaults filled in). */
@@ -69,14 +75,15 @@ export async function prefsOf(db: Db, ids: string[]): Promise<Map<string, Notifi
 /**
  * A flowmap was saved: every new comment goes in the inbox of the people it
  * concerns, and the result says who to email, as their email settings allow.
- * (The app decides on desktop pop-ups from the same settings.)
+ * (The app decides on desktop pop-ups from the same settings; `added` is
+ * what went in the inboxes, for phone pushes.)
  */
 export async function notifyNewComments(
   db: Db,
   input: { projectId: string; optionId: string; fileName: string; before: Comment[] | undefined; after: Comment[] | undefined; actor: { id: string; name: string } },
-): Promise<CommentEmail[]> {
+): Promise<{ emails: CommentEmail[]; added: NotificationRow[] }> {
   const fresh = newComments(input.before, input.after).filter((c) => c.authorId === input.actor.id);
-  if (!fresh.length) return [];
+  if (!fresh.length) return { emails: [], added: [] };
   const people = await peopleWithAccess(db, input.projectId);
   const prefs = await prefsOf(db, people.map((p) => p.id));
   const emails: CommentEmail[] = [];
@@ -89,8 +96,8 @@ export async function notifyNewComments(
       if (wantsEmail(prefs.get(userId)!, reason)) emails.push({ to: { id: person.id, email: person.email, name: person.name }, reason, comment });
     }
   }
-  await addNotifications(db, rows);
-  return emails;
+  const added = await addNotifications(db, rows);
+  return { emails, added };
 }
 
 /** A person's newest notifications (with the actor's picture); with `after`, only those made since then. */

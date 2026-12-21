@@ -109,6 +109,14 @@
             ]
           }
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#0a7f58",
+          "enableBackgroundRemoteNotifications": false
+        }
       ]
     ],
     "scheme": "sitesurvey",

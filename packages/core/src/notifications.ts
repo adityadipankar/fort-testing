@@ -14,6 +14,9 @@ export type RequestLevel = z.infer<typeof RequestLevel>;
 export const NotificationPrefs = z.object({
   desktop: z.boolean(),
   desktopComments: CommentLevel,
+  /** Rigg Survey on the phone: push notifications, like desktop's. */
+  push: z.boolean(),
+  pushComments: CommentLevel,
   email: z.boolean(),
   emailComments: CommentLevel,
   emailRequests: RequestLevel,
@@ -25,6 +28,8 @@ export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   desktop: true,
   desktopComments: "all",
+  push: true,
+  pushComments: "mentions",
   email: true,
   emailComments: "mentions",
   emailRequests: "all",
@@ -40,9 +45,11 @@ export const notificationPrefs = (saved: Partial<NotificationPrefs> | null | und
  * Invites and requests: a project shared with you, or a seat request that
  * needs an admin's answer.
  */
-export type NotificationReason = "mention" | "reply" | "comment" | "shared" | "seat_request";
+export type NotificationReason = "mention" | "reply" | "comment" | "shared" | "seat_request" | "client_approved" | "client_changes" | "proposal_accepted";
 export const COMMENT_REASONS: NotificationReason[] = ["mention", "reply", "comment"];
-export const isRequest = (r: NotificationReason) => r === "shared" || r === "seat_request";
+/** A client answered a link this person sent: approved a flowmap, asked for changes, or accepted a proposal. */
+export const isClientAnswer = (r: NotificationReason) => r === "client_approved" || r === "client_changes" || r === "proposal_accepted";
+export const isRequest = (r: NotificationReason) => r === "shared" || r === "seat_request" || isClientAnswer(r);
 /** Whether it needs the person to do something (Figma's "need my response"). */
 export const needsResponse = (r: NotificationReason) => r === "seat_request";
 
@@ -60,6 +67,35 @@ export function wantsEmail(p: NotificationPrefs, reason: NotificationReason): bo
 export function wantsDesktop(p: NotificationPrefs, reason: NotificationReason): boolean {
   if (!p.desktop) return false;
   return isRequest(reason) || levelAllows(p.desktopComments, reason);
+}
+
+/** Whether Rigg Survey pushes it to the person's phones. Same rules as desktop pop-ups, with their own switch and comment level. */
+export function wantsPush(p: NotificationPrefs, reason: NotificationReason): boolean {
+  if (!p.push) return false;
+  return isRequest(reason) || levelAllows(p.pushComments, reason);
+}
+
+/** A push notification's words: who did what, and to which file. */
+export function pushText(n: { reason: NotificationReason; actorName: string; title: string; body: string }): { title: string; body: string } {
+  const who = n.actorName || "Someone";
+  switch (n.reason) {
+    case "mention":
+      return { title: `${who} mentioned you in ${n.title}`, body: n.body };
+    case "reply":
+      return { title: `${who} replied in ${n.title}`, body: n.body };
+    case "comment":
+      return { title: `${who} commented on ${n.title}`, body: n.body };
+    case "shared":
+      return { title: `${who} shared ${n.title} with you`, body: n.body };
+    case "seat_request":
+      return { title: `${who} asked for an editor seat`, body: n.title ? `In ${n.title}. Review it in RiggStudio.` : "Review it in RiggStudio." };
+    case "client_approved":
+      return { title: `${who} approved ${n.title}`, body: n.body };
+    case "client_changes":
+      return { title: `${who} asked for changes to ${n.title}`, body: n.body };
+    case "proposal_accepted":
+      return { title: `${who} accepted ${n.title}`, body: n.body };
+  }
 }
 
 /** Comments in `after` that weren't in `before` (by id). */
