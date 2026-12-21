@@ -99,8 +99,12 @@ export default function RoomScreen() {
   const barShift = barAnim.interpolate({ inputRange: [0, 1], outputRange: [0, size["control-lg"]] });
   /** The same gap above the top row (Back, name, menu) as below the palette and scale bar (Aditya, 2026-12-21). */
   const rim = Math.max(insets.top, insets.bottom) + space[3];
-  /** The palette sits right in the bottom-right corner, just inside the safe area (Aditya, 2026-12-21). */
-  const corner = { bottom: insets.bottom + space[2], right: insets.right + space[2] };
+  /**
+   * The palette sits right in the bottom-right corner (Aditya, 2026-12-21). It ignores the safe
+   * area on purpose: in landscape the Dynamic Island is mid-edge and the home bar is thin, so the
+   * corner itself is clear.
+   */
+  const corner = { bottom: space[3], right: space[3] };
 
   // Start editing from the stored survey once it is available, and pick up a
   // newer survey pulled by sync while nothing has been edited here yet.
