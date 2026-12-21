@@ -7,7 +7,7 @@ import { ContextMenu } from "../ui/ContextMenu";
 import { downloadFile } from "../ui/download";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
-import { StatusChip, money } from "./shared";
+import { StatusChip, SyncChips, money } from "./shared";
 
 type Filter = "all" | "draft" | "open" | "overdue" | "paid";
 const FILTERS: { id: Filter; label: string; has: (s: InvoiceStatus) => boolean }[] = [
@@ -214,7 +214,10 @@ export function InvoicesView() {
                   <td className="num mono">{money(i.total, i.currency)}</td>
                   <td className="num mono">{i.state === "sent" ? money(Math.max(0, i.total - i.paid), i.currency) : "—"}</td>
                   <td>
-                    <StatusChip status={i.status} />
+                    <span className="row inv-status-cell">
+                      <StatusChip status={i.status} />
+                      <SyncChips accounting={i.accounting} />
+                    </span>
                   </td>
                 </tr>
               ))}

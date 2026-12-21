@@ -86,6 +86,7 @@ import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMA
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
 import { sanitizeSvg } from "./svgSanitize";
+import { accounting as makeAccounting, accountingFromEnv, type AccountingConfig } from "./accounting";
 import { acceptancesForBilling, invoiceRoutes, toDocFont, type AcceptedForBilling, type DocFontInfo } from "./invoices";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
@@ -525,6 +526,11 @@ export function previewDemoLogin(env: Record<string, string | undefined>): boole
 }
 
 export interface AppOptions {
+  /**
+   * Push invoices to QuickBooks Online / Xero (see accounting.ts). Defaults to
+   * the QUICKBOOKS_* / XERO_* / ACCOUNTING_TOKEN_KEY env; false or unset leaves it off.
+   */
+  accounting?: AccountingConfig | false;
   /** Acceptances of a proposal with their priced snapshots, for invoicing (tests). Defaults to the stored acceptances. */
   acceptances?: (proposalId: string) => Promise<AcceptedForBilling[]>;
   /**
@@ -813,7 +819,16 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const ok = faces.filter((f): f is NonNullable<typeof f> => !!f);
     return ok.length ? { family, faces: ok } : null;
   };
+  const books = makeAccounting({
+    db,
+    config: opts.accounting === undefined ? (process.env.VITEST ? false : accountingFromEnv()) : opts.accounting,
+    enforcePlans: !!(paddle && paddle.enforceLimits),
+    appUrl: (c) => appUrl(c),
+    publicBase: (c) => publicBase(c),
+    audit,
+  });
   const invoicing = invoiceRoutes(app, {
+    accounting: books,
     docFont: docFontOf,
     db,
     body,
@@ -1386,6 +1401,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   billing.routes((c) => c.var.session.role !== "member");
   invoicing.routes();
+  books.routes(app);
 
   // RiggStudio staff: the admin dashboard of sign-ups and paid accounts.
   const emailList = (v: string | undefined) => (v ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
@@ -3012,5 +3028,5 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(validateDesign(option.design, productLookup(catalog)));
   });
 
-  return app;
+  return Object.assign(app, { accounting: books });
 }

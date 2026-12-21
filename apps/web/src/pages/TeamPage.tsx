@@ -11,6 +11,7 @@ import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { RemoveMemberDialog, TeamActivity, TeamProjects } from "./TeamAdmin";
 import { TeamIntegrations } from "./TeamIntegrations";
+import { TeamAccounting } from "./TeamAccounting";
 import { SecurityPanel, TeamOverviewPanel, TeamReports, TeamTracker } from "./TeamOverview";
 import { timeAgo } from "../editor/Comments";
 import { PricingBlock } from "./TeamPricing";
@@ -36,8 +37,8 @@ const seatOf = (m: Member): TeamSeat => (m.role === "member" && m.seat === "view
 export const inviteUrl = (code: string) => `${location.origin}/join?invite=${encodeURIComponent(code)}`;
 
 /** The team admin area's sections, in the left menu's order. Members see only the plain team page. */
-export type TeamSection = "overview" | "tracker" | "people" | "projects" | "activity" | "reports" | "settings" | "security" | "integrations";
-const SECTIONS: { section: TeamSection; label: string; icon: "chart" | "list" | "users" | "folder" | "history" | "download" | "settings" | "lock" | "plugs" }[] = [
+export type TeamSection = "overview" | "tracker" | "people" | "projects" | "activity" | "reports" | "settings" | "security" | "accounting" | "integrations";
+const SECTIONS: { section: TeamSection; label: string; icon: "chart" | "list" | "users" | "folder" | "history" | "download" | "settings" | "lock" | "plugs" | "sync" }[] = [
   { section: "overview", label: "Overview", icon: "chart" },
   { section: "tracker", label: "Project tracker", icon: "list" },
   { section: "people", label: "People", icon: "users" },
@@ -46,12 +47,13 @@ const SECTIONS: { section: TeamSection; label: string; icon: "chart" | "list" | 
   { section: "reports", label: "Reports", icon: "download" },
   { section: "settings", label: "Settings", icon: "settings" },
   { section: "security", label: "Security", icon: "lock" },
+  { section: "accounting", label: "Accounting", icon: "sync" },
   { section: "integrations", label: "API and webhooks", icon: "plugs" },
 ];
 export const TEAM_SECTIONS = SECTIONS.map((s) => s.section);
 const sectionPath = (s: TeamSection) => (s === "overview" ? "/team" : `/team/${s}`);
 /** Links from before the admin area (/team?tab=…) still land in the right place. */
-const OLD_TABS: Record<string, TeamSection> = { members: "people", projects: "projects", activity: "activity", integrations: "integrations" };
+const OLD_TABS: Record<string, TeamSection> = { members: "people", projects: "projects", activity: "activity", integrations: "integrations", accounting: "accounting" };
 
 /**
  * The team: for owners and admins a console with a left menu (Overview,
@@ -215,6 +217,7 @@ export function TeamPage({ section = "overview" }: { section?: TeamSection }) {
             </>
           )}
           {info && current.section === "security" && <SecurityPanel info={info} run={run} />}
+          {info && current.section === "accounting" && <TeamAccounting />}
           {info && current.section === "integrations" && <TeamIntegrations />}
         </div>
       </main>

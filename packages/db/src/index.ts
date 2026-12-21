@@ -25,3 +25,4 @@ export * from "./fonts";
 export * from "./notifications";
 export * from "./teamOverview";
 export * from "./invoices";
+export * from "./accounting";

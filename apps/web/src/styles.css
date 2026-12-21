@@ -2107,6 +2107,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .inv-payment { display: flex; align-items: flex-start; gap: var(--gap-sm); }
 .inv-payment + .inv-payment { margin-top: var(--gap-sm); }
 .inv-pre { white-space: pre-line; }
+.inv-status-cell { gap: var(--gap-xs); flex-wrap: nowrap; }
+.inv-sync + .inv-sync { margin-top: var(--gap-sm); }
+.acct-provider + .acct-provider { margin-top: var(--gap-lg); }
 .inv-list { display: flex; flex-direction: column; gap: var(--gap-lg); }
 .inv-figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap-md); }
 .inv-figures > div { display: flex; flex-direction: column; gap: var(--gap-xs); padding: var(--inset-lg); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: 0 0 0 1px var(--border-default); }
