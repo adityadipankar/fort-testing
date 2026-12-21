@@ -46,6 +46,7 @@ export function Sheet({
   header,
   maxHeight = "88%",
   onTop,
+  onDismiss,
 }: {
   visible: boolean;
   title?: string;
@@ -56,10 +57,12 @@ export function Sheet({
   maxHeight?: `${number}%` | number;
   /** Where the sheet's top edge sits on screen once laid out (again when the keyboard moves it), so a screen can keep its content clear of it. */
   onTop?: (y: number) => void;
+  /** After the sheet has finished closing (iOS): the moment another screen, such as the photo picker, can be shown. */
+  onDismiss?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
         <View style={[s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]} onLayout={onTop && ((e) => onTop(e.nativeEvent.layout.y))}>
