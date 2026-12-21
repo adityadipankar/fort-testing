@@ -44,6 +44,7 @@ export type AuditAction =
   | "project.proposal_link_revoked"
   | "project.proposal_accepted"
   | "project.invoice_created"
+  | "project.invoice_filled"
   | "project.invoice_sent"
   | "project.invoice_voided"
   | "project.invoice_deleted"
@@ -74,7 +75,8 @@ export type AuditAction =
   | "team.template_deleted"
   | "team.font_added"
   | "team.font_removed"
-  | "team.price_list_imported";
+  | "team.price_list_imported"
+  | "team.library_merged";
 
 export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exported" | "team" | "other";
 
@@ -97,7 +99,7 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
       "project.proposal_link_created", "project.proposal_link_revoked", "project.proposal_accepted",
-      "project.invoice_created", "project.invoice_sent", "project.invoice_voided", "project.invoice_deleted", "project.invoice_payment_recorded", "project.invoice_payment_removed", "project.billing_schedule_changed", "team.invoices_exported", "team.invoicing_changed",
+      "project.invoice_created", "project.invoice_filled", "project.invoice_sent", "project.invoice_voided", "project.invoice_deleted", "project.invoice_payment_recorded", "project.invoice_payment_removed", "project.billing_schedule_changed", "team.invoices_exported", "team.invoicing_changed",
       "flowmap.bom_unlinked", "flowmap.bom_relinked", "team.renamed", "team.logo_changed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.seat_changed",
       "team.seat_requested", "team.seat_request_declined", "team.member_removed",
       "team.member_left", "team.api_key_created", "team.api_key_revoked", "team.webhook_created", "team.webhook_updated",

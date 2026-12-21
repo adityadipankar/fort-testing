@@ -1,4 +1,4 @@
-import type { NotificationPrefs, NotificationReason, RoomType } from "@signal/core";
+import type { NotificationPrefs, NotificationReason, PricedSnapshot, RoomType } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
   bigint,
@@ -140,6 +140,8 @@ export interface TeamSettings extends TeamPricing {
   company?: CompanyDetails;
   /** Invoice numbering, terms, payment instructions, accounting export codes. */
   invoicing?: InvoiceSettings;
+  /** Family name of an uploaded team font used on proposals and invoices; unset = Merriweather Sans. */
+  documentFont?: string;
 }
 
 export const teamMembers = pgTable(
@@ -618,6 +620,40 @@ export const teamMonthlyUsage = pgTable(
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.teamId, t.month] })],
+);
+
+/**
+ * A client's signed acceptance of a proposal by its link: who (name, initials,
+ * typed signature, email), the terms they accepted, from where and when, a
+ * hash of the proposal as it was drawn for them, and its priced lines then.
+ * The latest is the baseline a change order compares with; earlier ones stay
+ * as the history.
+ */
+export const proposalAcceptances = pgTable(
+  "proposal_acceptances",
+  {
+    id: text("id").primaryKey(),
+    proposalId: text("proposal_id")
+      .notNull()
+      .references(() => proposals.id, { onDelete: "cascade" }),
+    linkId: text("link_id").references(() => proposalLinks.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    initials: text("initials").notNull().default(""),
+    email: text("email").notNull().default(""),
+    signature: text("signature").notNull().default(""),
+    /** The terms as the client read them, as plain text. */
+    terms: text("terms").notNull().default(""),
+    /** The proposal's last valid day when accepted (YYYY-MM-DD), or "". */
+    validUntil: text("valid_until").notNull().default(""),
+    ip: text("ip").notNull().default(""),
+    userAgent: text("user_agent").notNull().default(""),
+    /** SHA-256 of the proposal's HTML as the client saw it. */
+    htmlHash: text("html_hash").notNull(),
+    /** The priced lines and totals (core PricedSnapshot). */
+    snapshot: jsonb("snapshot").$type<PricedSnapshot>().notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("proposal_acceptances_proposal_idx").on(t.proposalId, t.acceptedAt)],
 );
 
 // ------------------------------------------------------------- BOM sheets

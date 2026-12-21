@@ -291,6 +291,8 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
         target: t,
         rest: ` into the team library${typeof d.added === "number" ? `: ${d.added} added, ${d.updated} updated` : ""}${d.fileName ? ` (${str(d.fileName)})` : ""}`,
       };
+    case "team.library_merged":
+      return { verb: "merged", target: t, rest: ` with ${typeof d.merged === "number" ? `${d.merged} duplicate${d.merged === 1 ? "" : "s"}` : "duplicates"} in the team library` };
     case "team.font_removed":
       return { verb: "removed the font", target: t, rest: "" };
     case "team.seat_changed":

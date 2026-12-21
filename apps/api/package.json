@@ -18,6 +18,7 @@
     "@signal/core": "workspace:*",
     "@signal/db": "workspace:*",
     "@signal/report": "workspace:*",
+    "@xmldom/xmldom": "^0.9.12",
     "hono": "^4.10.0",
     "ws": "^8.23.3",
     "zod": "^4.1.0"

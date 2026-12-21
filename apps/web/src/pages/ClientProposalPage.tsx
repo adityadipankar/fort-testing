@@ -106,14 +106,40 @@ function DownloadButton({ html }: { html: string }) {
   );
 }
 
+/** Initials from a name: "Dana van Reyes" → "DVR". */
+const initialsOf = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .map((w) => w[0] ?? "")
+    .join("")
+    .toUpperCase()
+    .slice(0, 4);
+/** A YYYY-MM-DD day as words, without moving it a day in a time zone behind UTC. */
+const fmtDay = (day: string) => fmtDate(`${day}T12:00:00Z`);
+
 function AcceptPanel({ token, data, onDone }: { token: string; data: ClientProposal; onDone: (d: ClientProposal) => void }) {
   const [name, setName] = useState("");
+  const [initials, setInitials] = useState("");
+  const [initialsTyped, setInitialsTyped] = useState(false);
   const [email, setEmail] = useState("");
+  const [signature, setSignature] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (data.accepted)
+  if (data.expired && data.validUntil && !(data.accepted && !data.changedSinceAccepted))
+    return (
+      <div className="review-panel">
+        <span className="tile review-state closed">
+          <Icon name="clock" />
+        </span>
+        <h2 className="text-h4">This proposal expired on {fmtDay(data.validUntil)}</h2>
+        <p className="muted">It can't be accepted any more. Ask {data.company || "the team"} for an updated proposal.</p>
+      </div>
+    );
+
+  if (data.accepted && !data.changedSinceAccepted)
     return (
       <div className="review-panel">
         <span className="tile review-state approved">
@@ -121,7 +147,8 @@ function AcceptPanel({ token, data, onDone }: { token: string; data: ClientPropo
         </span>
         <h2 className="text-h4">Accepted</h2>
         <p className="muted">
-          Accepted on {fmtDate(data.accepted.at)} by {data.accepted.name}. The team has a record of it, and the acceptance page of the PDF carries it.
+          Accepted on {fmtDate(data.accepted.at)} by {data.accepted.name}
+          {data.accepted.initials ? ` (${data.accepted.initials})` : ""}. The team has a record of it, and the acceptance page of the PDF carries it.
         </p>
       </div>
     );
@@ -137,17 +164,21 @@ function AcceptPanel({ token, data, onDone }: { token: string; data: ClientPropo
       </div>
     );
 
+  const typedName = name.trim();
+  const sig = signature.trim();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!name.trim()) return setError("Enter your name.");
+    if (!typedName) return setError("Enter your full name.");
+    if (!initials.trim()) return setError("Enter your initials.");
     if (email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return setError("Enter a valid email address, or leave it empty.");
-    if (!agreed) return setError("Tick the box to confirm you accept the proposal.");
+    if (!sig) return setError("Type your name to sign.");
+    if (!agreed) return setError("Tick the box to confirm you accept these terms.");
     setBusy(true);
     try {
-      onDone(await api.acceptProposal(token, { name: name.trim(), email: email.trim() || undefined }));
+      onDone(await api.acceptProposal(token, { name: typedName, initials: initials.trim(), email: email.trim() || undefined, signature: sig, agree: true }));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) api.clientProposal(token).then(onDone, () => undefined);
+      if (err instanceof ApiError && (err.status === 409 || err.status === 410)) api.clientProposal(token).then(onDone, () => undefined);
       setError(err instanceof ApiError ? err.message : "Couldn't reach the server. Try again.");
     } finally {
       setBusy(false);
@@ -156,22 +187,63 @@ function AcceptPanel({ token, data, onDone }: { token: string; data: ClientPropo
 
   return (
     <form className="review-panel" onSubmit={(e) => void submit(e)}>
-      <h2 className="text-h4">Accept proposal</h2>
-      <p className="muted text-caption">
-        Read the proposal, then accept it here{data.project.client ? ` for ${data.project.client}` : ""}. Your name, the time and your IP address are recorded with your
-        acceptance.
-      </p>
-      <div className="field stacked">
-        <label htmlFor="cp-name">Your name</label>
-        <input id="cp-name" className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} />
+      <h2 className="text-h4">{data.accepted ? "Accept the updated proposal" : "Accept proposal"}</h2>
+      {data.accepted ? (
+        <p className="muted text-caption">
+          You accepted this proposal on {fmtDate(data.accepted.at)}. It has changed since: the change order in it lists what's different. Read it, then accept the updated version
+          here.
+        </p>
+      ) : (
+        <p className="muted text-caption">
+          Read the proposal and the terms below, then sign here{data.project.client ? ` for ${data.project.client}` : ""}. Your name, initials, the time and your IP address are
+          recorded with your acceptance.
+        </p>
+      )}
+      {data.validUntil && <p className="text-caption">Valid until {fmtDay(data.validUntil)}</p>}
+      <div className="cp-terms">
+        <h3 className="text-label">Terms</h3>
+        <div className="cp-terms-text" dangerouslySetInnerHTML={{ __html: data.termsHtml }} />
       </div>
       <div className="field stacked">
-        <label htmlFor="cp-email">Email (optional)</label>
-        <input id="cp-email" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={320} />
+        <label htmlFor="cp-name">Full name</label>
+        <input
+          id="cp-name"
+          className="input"
+          autoComplete="name"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (!initialsTyped) setInitials(initialsOf(e.target.value));
+          }}
+          maxLength={200}
+        />
+      </div>
+      <div className="cp-pair">
+        <div className="field stacked">
+          <label htmlFor="cp-initials">Initials</label>
+          <input
+            id="cp-initials"
+            className="input"
+            value={initials}
+            onChange={(e) => (setInitials(e.target.value.toUpperCase()), setInitialsTyped(true))}
+            maxLength={8}
+            autoComplete="off"
+          />
+        </div>
+        <div className="field stacked">
+          <label htmlFor="cp-email">Email (optional)</label>
+          <input id="cp-email" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={320} />
+        </div>
+      </div>
+      <div className="field stacked">
+        <label htmlFor="cp-sign">Signature</label>
+        <input id="cp-sign" className="input" placeholder="Type your name to sign" value={signature} onChange={(e) => setSignature(e.target.value)} maxLength={200} autoComplete="off" />
+        <div className={`cp-signature${sig ? "" : " empty"}`} aria-hidden="true">
+          {sig || "Your signature"}
+        </div>
       </div>
       <label className="check-label">
-        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-        I accept this proposal
+        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />I accept these terms
       </label>
       {error && (
         <div className="auth-error" role="alert">
@@ -179,8 +251,8 @@ function AcceptPanel({ token, data, onDone }: { token: string; data: ClientPropo
         </div>
       )}
       <div className="review-actions">
-        <button type="submit" className="btn primary" disabled={busy || !agreed || !name.trim()}>
-          <Icon name="check" /> {busy ? "Accepting…" : "Accept"}
+        <button type="submit" className="btn primary" disabled={busy || !agreed || !typedName || !initials.trim() || !sig}>
+          <Icon name="check" /> {busy ? "Accepting…" : "Accept and sign"}
         </button>
       </div>
     </form>

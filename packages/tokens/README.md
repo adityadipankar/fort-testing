@@ -35,7 +35,7 @@ never write the number in a component.
 | Radius | none 0 · xs 2 · sm 4 · md 8 · lg 12 · xl 16 · 2xl 24 · full | `radius`, `--radius-*` |
 | Type (Geist) | display-xl 56/60 · display-lg 44/48 · display 40/44 · h1 32/38 · h2 28/34 · h3 24/30 · h4 20/26 · lede 20/30 · body-lg 18/28 · body 16/24 · body-sm 14/20 · caption 12/16 · label 10/14 | `textStyle`, `--text-{style}-size` / `-line` |
 | Type (JetBrains Mono) | mono-body-sm 14/20 · mono-caption 12/16 · mono-caption-sm 11/16 · mono-label 10/14 · mono-micro 8/10 | same |
-| Weight | regular 400 · medium 500 · semibold 600 · bold 700 | `fontWeight`, `--weight-*` |
+| Weight | extralight 200 · light 300 · regular 400 · medium 500 · semibold 600 · bold 700 · heavy 800 | `fontWeight`, `--weight-*` |
 | Letter spacing | tightest -0.03em · tighter -0.02em · tight -0.01em · normal 0 · ui 0.01em · wide 0.05em; caption, mono, chip, symbol, micro | `letterSpacing`, `tracking`, `--tracking-*` |
 | Sizes | icons 10…24, controls 16…44, rows 20…32, tiles 24…40, panels, popovers, modals, measures 640 · 720 · 880, map parts | `size`, `--size-*` |
 | Elevation | control · 1 · 2 · hero (light and dark), map card · chip · inset · card-sel | `elevation`, `mapShadow`, `--elevation-*`, `--shadow-map-*` |

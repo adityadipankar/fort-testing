@@ -47,7 +47,6 @@ function SolutionPage(s: Solution) {
         </section>
         {group && (
           <section className="section wrap feature-section" aria-labelledby={`h-${group.id}`}>
-            <p className="eyebrow">{group.eyebrow}</p>
             <h2 id={`h-${group.id}`} className="section-title">
               {group.title}
             </h2>
@@ -55,7 +54,6 @@ function SolutionPage(s: Solution) {
           </section>
         )}
         <section className="section wrap" aria-labelledby="faq">
-          <p className="eyebrow">Questions</p>
           <h2 id="faq" className="section-title">
             Frequently asked
           </h2>

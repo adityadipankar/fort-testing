@@ -215,8 +215,15 @@
     {
       "idx": 32,
       "version": "7",
-      "when": 1797837862087,
-      "tag": "0032_monthly_usage",
+      "when": 1797837877837,
+      "tag": "0032_proposal_acceptances",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797849861629,
+      "tag": "0033_monthly_usage",
       "breakpoints": true
     }
   ]

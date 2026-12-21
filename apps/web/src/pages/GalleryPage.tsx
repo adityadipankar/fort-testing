@@ -1,14 +1,17 @@
 import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
-import { DEFAULT_ROOM_TYPE, ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type RoomType } from "@signal/core";
-import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { ProjectInvoices } from "../invoice/ProjectInvoices";
+import { ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type RoomType } from "@signal/core";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, isPlanLimit, newId } from "../api";
-import { linkProps, navigate } from "../router";
+import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { getSession } from "../session";
 import { BrandMark, OrgName } from "../ui/Brand";
 import { SelectCard, useCardSelection } from "../ui/SelectCard";
 import { useCardMenu, type CardTarget } from "../ui/CardMenu";
-import { ContextMenu } from "../ui/ContextMenu";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
+import { moveToProject } from "../ui/MoveDialog";
+import { gap } from "@signal/tokens";
 import { toast } from "../ui/Toast";
 import { EditableName } from "../ui/EditableName";
 import { shareProject } from "../ui/ShareDialog";
@@ -17,11 +20,11 @@ import { newBomSheet } from "../bom/newBomSheet";
 import { PAPER_SIZES, type PaperSize } from "@signal/core";
 import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { HistoryArrows } from "../ui/HistoryArrows";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
 import { CardFoot, type FileKind } from "../ui/KindTile";
 import { Popover, type Anchor } from "../ui/Popover";
-import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
+import { TemplateStrip, TemplatesDialog, type TemplatePick } from "../ui/Templates";
 import { ago } from "./HomePage";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
@@ -33,12 +36,23 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "nu
 type Sel = { kind: "survey"; roomId: string } | { kind: "option"; roomId: string; optionId: string } | null;
 
 /** A project's rooms with their survey and flowmap options, like the gallery in the designs. */
+type ProjectTab = "rooms" | "proposals" | "invoices";
+const PROJECT_TABS: { id: ProjectTab; label: string; icon: "folder" | "proposal" | "invoice" }[] = [
+  { id: "rooms", label: "Rooms", icon: "folder" },
+  { id: "proposals", label: "Proposals", icon: "proposal" },
+  { id: "invoices", label: "Invoices", icon: "invoice" },
+];
+
 export function GalleryPage({ projectId }: { projectId: string }) {
   const [tree, setTree] = useState<ProjectTree | null>(null);
   /** Viewers read the project; only editors add, rename, copy or trash things. */
   const canEdit = tree?.access?.role !== "view";
   const [error, setError] = useState<string | null>(null);
   const [roomFilter, setRoomFilter] = useState<string | null>(null);
+  // Rooms (sketches, flowmaps, BOMs) · Proposals · Invoices, in the address so a link or Back keeps the tab.
+  const { query } = useLocation();
+  const tab: ProjectTab = (["proposals", "invoices"] as const).find((t) => t === query.get("tab")) ?? "rooms";
+  const setTab = (t: ProjectTab) => navigate(`/projects/${projectId}${t === "rooms" ? "" : `?tab=${t}`}`, { replace: true });
   const [sel, setSel] = useCardSelection<NonNullable<Sel>>();
   const [busy, setBusy] = useState(false);
   const [proposals, setProposals] = useState<ProposalSummary[]>([]);
@@ -162,6 +176,8 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const [projectMenu, setProjectMenu] = useState<{ x: number; y: number } | null>(null);
   const [roomMenu, setRoomMenu] = useState<{ at: { x: number; y: number }; room: RoomSummary } | null>(null);
   const closeRoomMenu = useCallback(() => setRoomMenu(null), []);
+  // The open menu closes itself on a mousedown outside it, the caret's too: then the click shouldn't reopen it.
+  const roomMenuWasOpen = useRef(false);
   const duplicateRoom = (room: RoomSummary) =>
     api.duplicate("survey", room.id).then(
       () => (toast(`Duplicated "${room.name}"`), void load()),
@@ -230,6 +246,17 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     }
   };
 
+  // The header's New button: one menu for everything that can be added to the project.
+  const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null);
+  const closeNewMenu = useCallback(() => setNewMenu(null), []);
+  // The open menu closes itself on a mousedown outside it, the button's too: then the click shouldn't reopen it.
+  const newMenuWasOpen = useRef(false);
+  const newInvoice = (projectId: string) =>
+    api.createInvoice(projectId).then(
+      (inv) => navigate(`/invoices/${inv.id}`),
+      (e) => toast(e instanceof ApiError ? e.message : "Couldn't make the invoice. Try again."),
+    );
+
   // New Flowmap in the header: for the room in view or selected, else pick one.
   const [pickRoom, setPickRoom] = useState<Anchor | null>(null);
   const headerFlowmap = (e: React.MouseEvent | Anchor) => {
@@ -238,6 +265,40 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     if (room) return void newFlowmap(room);
     setPickRoom("currentTarget" in e ? below(e) : e);
   };
+
+  /**
+   * What New adds, ordered for where you are (Aditya, 2026-12-21): inside a
+   * room the room's own files come first, on Proposals or Invoices that kind
+   * does. The split button's main half runs the first one in one click.
+   */
+  type NewItem = { id: string; label: string; icon: IconName; title: string; disabled?: boolean; run: (at: Anchor) => void };
+  const newItems = (() => {
+    const rooms = tree?.rooms.length ?? 0;
+    const pid = tree?.id ?? projectId;
+    const all: Record<string, NewItem> = {
+      room: { id: "room", icon: "area", label: "Room", title: "A new room in this project", run: () => void newRoom(false) },
+      sketch: { id: "sketch", icon: "sketch", label: "Sketch", title: "A new room, straight into drawing its sketch", run: () => void newRoom(true) },
+      flowmap: { id: "flowmap", icon: "flow", label: "Flowmap", title: rooms ? "A new flowmap" : "Add a room first", disabled: !rooms, run: (at) => headerFlowmap(at) },
+      bom: { id: "bom", icon: "bom", label: "BOM", title: "A bill of materials on its own, not linked to a flowmap: type, paste from Excel or look up products like a spreadsheet", run: () => void newBomSheet(pid) },
+      proposal: { id: "proposal", icon: "proposal", label: "Proposal", title: "A PDF document of the project's sketches, flowmaps and bills of materials, with your own pages", run: () => void newProposal(pid) },
+      invoice: { id: "invoice", icon: "invoice", label: "Invoice", title: "An invoice for this project", run: () => void newInvoice(pid) },
+    };
+    const order =
+      tab === "proposals" ? ["proposal", "invoice", "room", "sketch", "flowmap", "bom"]
+      : tab === "invoices" ? ["invoice", "proposal", "room", "sketch", "flowmap", "bom"]
+      : roomFilter ? ["flowmap", "bom", "sketch", "room", "proposal", "invoice"]
+      : ["room", "sketch", "flowmap", "bom", "proposal", "invoice"];
+    const list = order.map((k) => all[k]!);
+    // The room's own files, then the project's: a line between the two groups.
+    const roomish = new Set(["sketch", "flowmap", "bom"]);
+    const menu: MenuItem[] = [];
+    list.forEach((it, i) => {
+      if (i > 0 && roomFilter && tab === "rooms" && roomish.has(list[i - 1]!.id) !== roomish.has(it.id)) menu.push("separator");
+      menu.push({ label: it.label, icon: it.icon, disabled: it.disabled, onSelect: () => it.run(newMenu ?? { x: 0, y: 0 }) });
+    });
+    menu.push("separator", { label: "From Template…", icon: "template", onSelect: () => setRoomTemplates(true) });
+    return { main: list[0]!, menu };
+  })();
 
   // The project's own menu, next to its name: everything you can do to the project.
   const renameProject = async () => {
@@ -349,12 +410,12 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           </div>
         </div>
         <div className="side-label eyebrow">Rooms</div>
-        <button className={`nav-item ${roomFilter === null ? "on" : ""}`} onClick={() => setRoomFilter(null)}>
+        <button className={`nav-item ${tab === "rooms" && roomFilter === null ? "on" : ""}`} onClick={() => (setRoomFilter(null), setTab("rooms"))}>
           <Icon name="folder" /> <span className="grow">All rooms</span>
           <span className="faint">{tree.rooms.length}</span>
         </button>
         {tree.rooms.map((r) => (
-          <button key={r.id} className={`nav-item ${roomFilter === r.id ? "on" : ""}`} onClick={() => setRoomFilter(r.id)}>
+          <button key={r.id} className={`nav-item ${tab === "rooms" && roomFilter === r.id ? "on" : ""}`} onClick={() => (setRoomFilter(r.id), setTab("rooms"))}>
             <Icon name="area" /> <span className="grow ellipsis">{r.name}</span>
             <span className="faint">{r.options.length}</span>
           </button>
@@ -364,36 +425,36 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       <main className="main">
         <div className="main-head">
           <HistoryArrows fallback="/projects" />
-          <h1 className="text-h4 grow ellipsis">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
+          <h1 className="text-h4 grow ellipsis">{tab === "rooms" ? (roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms") : PROJECT_TABS.find((t) => t.id === tab)!.label}</h1>
           {canEdit ? (
             <>
-              <button className="btn" disabled={busy} onClick={() => void newRoom(false)} title="A new room">
-                <Icon name="plus" /> Room
-              </button>
-              <button className="btn" disabled={busy} onClick={() => void newRoom(true)} title="A new room, straight into drawing its sketch">
-                <Icon name="sketch" /> Sketch
-              </button>
-              <button className="btn" disabled={busy} onClick={() => setRoomTemplates(true)} title="A new room from a built-in template or one of your team's saved rooms: its sketch and flowmaps">
-                <Icon name="template" /> From Template
-              </button>
-              <button className="btn" disabled={busy || !tree.rooms.length} onClick={headerFlowmap} title={tree.rooms.length ? "A new flowmap" : "Add a room first"}>
-                <Icon name="flow" /> Flowmap
-              </button>
+              <div className="btn-split" role="group" aria-label="New">
+                <button type="button" className="btn" disabled={busy || newItems.main.disabled} onClick={(e) => newItems.main.run(below(e))} title={newItems.main.title}>
+                  <Icon name="plus" size="sm" /> New {newItems.main.label}
+                </button>
+                <button
+                  type="button"
+                  className={`btn${newMenu ? " on" : ""}`}
+                  disabled={busy}
+                  aria-haspopup="menu"
+                  aria-expanded={!!newMenu}
+                  aria-label="More to add"
+                  title="Add a room, sketch, flowmap, BOM, proposal or invoice"
+                  onMouseDown={() => (newMenuWasOpen.current = !!newMenu)}
+                  onClick={(e) => {
+                    if (newMenuWasOpen.current) return void (newMenuWasOpen.current = false);
+                    const g = (e.currentTarget.parentElement ?? e.currentTarget).getBoundingClientRect();
+                    setNewMenu({ x: g.left, y: g.bottom + gap.xs });
+                  }}
+                >
+                  <Icon name="chevron" size="sm" />
+                </button>
+              </div>
             </>
           ) : (
             <span className="chip" title="You can open and read everything in this project, but not change it.">
               <Icon name="eye" size="sm" /> View only
             </span>
-          )}
-          {canEdit && (
-            <button className="btn" onClick={() => void newBomSheet(tree.id)} title="A new bill of materials on its own, not linked to a flowmap: type, paste from Excel or look up products like a spreadsheet">
-              <Icon name="bom" size="sm" /> New BOM
-            </button>
-          )}
-          {canEdit && (
-            <button className="btn" onClick={() => void newProposal(tree.id)} title="A new proposal: a PDF document of the project's sketches, flowmaps and bills of materials, with your own pages">
-              <Icon name="proposal" size="sm" /> Proposal
-            </button>
           )}
           <button className="btn primary" onClick={() => shareProject({ projectId: tree.id })} title="Who has access to this project">
             <Icon name="share" size="sm" /> Share
@@ -402,12 +463,23 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             <Icon name="history" />
           </button>
         </div>
-        {rooms.length === 0 && <div className="empty">No rooms yet. Add one with Room or Sketch above, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
-        {!roomFilter && proposals.length > 0 && (
+        <div className="seg project-tabs" role="tablist" aria-label="Show">
+          {PROJECT_TABS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
+              <Icon name={t.icon} size="sm" /> {t.label}
+              {t.id === "proposals" && proposals.length > 0 && <span className="faint">{proposals.length}</span>}
+            </button>
+          ))}
+        </div>
+        {tab === "invoices" && <ProjectInvoices projectId={tree.id} canEdit={canEdit} />}
+        {tab === "proposals" && proposals.length === 0 && (
+          <div className="empty">No proposals yet.{canEdit ? " Make one with Proposal above: the project's sketches, flowmaps and BOMs in a document your client can accept." : ""}</div>
+        )}
+        {/* Starter templates live inside a project (Aditya): picking one adds a room with its sketch and flowmap. */}
+        {tab === "rooms" && canEdit && !roomFilter && <TemplateStrip busy={busy} onPick={(t) => void fromTemplate({ kind: "starter", id: t.id, name: t.name })} onSeeAll={() => setRoomTemplates(true)} />}
+        {tab === "rooms" && rooms.length === 0 && <div className="empty">No rooms yet. Add one with New above, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
+        {tab === "proposals" && proposals.length > 0 && (
           <section className="room" aria-label="Proposals">
-            <div className="room-head">
-              <strong className="room-name grow">Proposals</strong>
-            </div>
             <div className="sheets">
               {proposals.map((p) => (
                 <div key={p.id} className="project-card">
@@ -428,7 +500,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             </div>
           </section>
         )}
-        {!roomFilter && sheets.length > 0 && (
+        {tab === "rooms" && !roomFilter && sheets.length > 0 && (
           <section className="room" aria-label="Bills of materials">
             <div className="room-head">
               <strong className="room-name grow">Bills of materials</strong>
@@ -453,14 +525,32 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             </div>
           </section>
         )}
-        {rooms.map((room) => (
+        {tab === "rooms" && rooms.map((room) => (
           <section key={room.id} id={`room-${room.id}`} className="room">
             <div className="room-head" onContextMenu={(e) => (e.preventDefault(), canEdit && setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
-              <strong className="room-name grow" title={canEdit ? "Double-click to rename. Right-click for more." : undefined}>
+              <strong className="room-name">
                 <EditableName value={room.name} readOnly={!canEdit} onRename={(name) => void renameRoom(room, name)} editKey={editKey(`room:${room.id}`)} />
                 {room.code && <span className="faint mono w-regular">{room.code}</span>}
-                {room.type && room.type !== DEFAULT_ROOM_TYPE && <span className="faint w-regular">{roomTypeLabel(room.type)}</span>}
               </strong>
+              <span className="room-type-tag" title="Room type">{roomTypeLabel(room.type)}</span>
+              {canEdit && (
+                <button
+                  type="button"
+                  className={`icon-btn file-caret room-caret${roomMenu?.room.id === room.id ? " on" : ""}`}
+                  aria-haspopup="menu"
+                  aria-expanded={roomMenu?.room.id === room.id}
+                  title="Room options"
+                  aria-label={`${room.name} options`}
+                  onMouseDown={() => (roomMenuWasOpen.current = roomMenu?.room.id === room.id)}
+                  onClick={(e) => {
+                    if (roomMenuWasOpen.current) return void (roomMenuWasOpen.current = false);
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setRoomMenu({ at: { x: r.left, y: r.bottom + gap.xs }, room });
+                  }}
+                >
+                  <Icon name="chevron" size="sm" />
+                </button>
+              )}
             </div>
             <div className="sheets">
               <SheetCard
@@ -624,6 +714,14 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         />
       )}
       {menu.element}
+      {newMenu && (
+        <ContextMenu
+          at={newMenu}
+          label="New"
+          onClose={closeNewMenu}
+          items={newItems.menu}
+        />
+      )}
       {projectMenu && (
         <ContextMenu
           at={projectMenu}
@@ -668,16 +766,19 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             { label: "Rename", onSelect: () => setRenaming({ key: `room:${roomMenu.room.id}`, n: (renaming?.n ?? 0) + 1 }) },
             {
               label: "Room type",
+              detail: roomTypeLabel(roomMenu.room.type),
               items: ROOM_TYPES.map((t) => ({
                 label: t.label,
                 checked: toRoomType(roomMenu.room.type) === t.id,
                 onSelect: () => void setRoomType(roomMenu.room, t.id),
               })),
             },
-            { label: "Duplicate room", onSelect: () => void duplicateRoom(roomMenu.room) },
+            "separator",
+            { label: "Duplicate Room", onSelect: () => void duplicateRoom(roomMenu.room) },
+            { label: "Move to Project…", onSelect: () => moveToProject({ roomId: roomMenu.room.id, fromProjectId: tree.id, noun: "room", onMoved: () => void load() }) },
             { label: "Save as Template…", onSelect: () => void saveTemplate(roomMenu.room) },
             "separator",
-            { label: "Delete room", danger: true, onSelect: () => void trashRoom(roomMenu.room) },
+            { label: "Delete Room", danger: true, onSelect: () => void trashRoom(roomMenu.room) },
           ]}
         />
       )}

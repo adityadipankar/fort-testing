@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import type { ProposalClientLinkStatus } from "@signal/client";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ProposalAcceptanceRecord, ProposalClientLinkStatus } from "@signal/client";
+import { formatMoney } from "@signal/core";
 import { api } from "../api";
 import { linkProps, navigate } from "../router";
 import { confirmDialog } from "../ui/Dialog";
@@ -8,6 +9,8 @@ import { toast } from "../ui/Toast";
 import { useExitAnimation } from "../ui/useExitAnimation";
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
+const fmtTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const who = (a: { name: string; initials?: string }) => `${a.name}${a.initials ? ` (${a.initials})` : ""}`;
 
 /**
  * A proposal's client link: one link a client opens without an account to read
@@ -30,6 +33,7 @@ export function ClientLinkDialog({
   const [status, setStatus] = useState<ProposalClientLinkStatus | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [record, setRecord] = useState<ProposalAcceptanceRecord | null>(null);
   const took = (s: ProposalClientLinkStatus) => (setStatus(s), onChange(s));
   useEffect(() => {
     api.proposalClientLink(proposalId).then(took, () => setError("Couldn't load the link. Check the connection and try again."));
@@ -60,6 +64,7 @@ export function ClientLinkDialog({
 
   const link = status?.link;
   const accepted = link?.accepted ?? status?.accepted ?? null;
+  const history = status?.acceptances ?? [];
   return (
     <div ref={ref} className="modal-scrim" onMouseDown={onClose}>
       <div className="modal proposal-modal" role="dialog" aria-modal="true" aria-labelledby="cl-title" onMouseDown={(e) => e.stopPropagation()}>
@@ -82,7 +87,12 @@ export function ClientLinkDialog({
               <span className={`tile cl-state ${accepted ? "ok" : ""}`}>
                 <Icon name={accepted ? "check" : "clock"} size="sm" />
               </span>
-              <span>{accepted ? `Accepted by ${accepted.name} on ${fmtDate(accepted.at)}` : link ? "Not accepted yet" : "No link yet"}</span>
+              <span className="grow">{accepted ? `Accepted by ${who(status.accepted ?? accepted)} on ${fmtDate(accepted.at)}` : link ? "Not accepted yet" : "No link yet"}</span>
+              {history[0] && (
+                <button type="button" className="btn ghost" onClick={() => setRecord(history[0]!)}>
+                  View record
+                </button>
+              )}
             </div>
             {status.signOff === false && !accepted && (
               <p className="muted text-caption">
@@ -91,6 +101,23 @@ export function ClientLinkDialog({
                   See plans
                 </a>
               </p>
+            )}
+            {record && <AcceptanceRecord record={record} latest={record.id === history[0]?.id} onClose={() => setRecord(null)} />}
+            {history.length > 1 && !record && (
+              <div className="cl-history">
+                <h3 className="text-label">Earlier acceptances</h3>
+                {history.slice(1).map((a) => (
+                  <div key={a.id} className="cl-row">
+                    <span className="grow muted text-caption">
+                      {who(a)} on {fmtDate(a.at)}
+                      {a.snapshot.total ? ` · ${formatMoney(a.snapshot.total)}` : ""}
+                    </span>
+                    <button type="button" className="btn ghost" onClick={() => setRecord(a)}>
+                      View record
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
             {link ? (
               canEdit ? (
@@ -127,6 +154,44 @@ export function ClientLinkDialog({
             )}
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** One signed acceptance in full: who signed, what they accepted, from where and when. */
+function AcceptanceRecord({ record: a, latest, onClose }: { record: ProposalAcceptanceRecord; latest: boolean; onClose: () => void }) {
+  const rows: [string, ReactNode][] = [
+    ["Name", a.name],
+    ["Initials", a.initials || "—"],
+    ["Email", a.email || "—"],
+    ["Signature", <span className="cl-sig">{a.signature || a.name}</span>],
+    ["Signed", fmtTime(a.at)],
+    ["Valid until", a.validUntil ? new Date(`${a.validUntil}T12:00:00Z`).toLocaleDateString(undefined, { dateStyle: "medium" }) : "No expiry"],
+    ["Accepted total", a.snapshot.total ? formatMoney(a.snapshot.total) : "Not priced"],
+    ["IP address", a.ip || "—"],
+    ["Browser", a.userAgent || "—"],
+    ["Proposal hash", <code className="cl-hash" title={a.htmlHash}>{a.htmlHash.slice(0, 16)}…</code>],
+  ];
+  return (
+    <div className="cl-record" role="region" aria-label="Acceptance record">
+      <div className="cl-record-head">
+        <strong className="grow">{latest ? "Acceptance record · current baseline" : "Acceptance record"}</strong>
+        <button type="button" className="icon-btn" onClick={onClose} title="Close record" aria-label="Close record">
+          <Icon name="close" size="sm" />
+        </button>
+      </div>
+      <dl className="cl-fields">
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="cl-terms">
+        <span className="text-label muted">Terms accepted</span>
+        <p>{a.terms || "—"}</p>
       </div>
     </div>
   );

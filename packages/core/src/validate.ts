@@ -45,6 +45,7 @@ const GROUP_OF: Record<string, IssueGroup> = {
   no_length: "cables",
   no_product: "products",
   category_mismatch: "products",
+  discontinued: "products",
   unknown_product: "products",
   rack_overlap: "racks",
   rack_overflow: "racks",
@@ -128,6 +129,8 @@ export function validateDesign(design: RoomDesign, fallback: ProductLookup): Iss
             `${obj.ref} is a ${type.label} but ${product.brand} ${product.model} is a ${product.category}`,
             [obj.id],
           );
+        if (product.discontinued)
+          add("warning", "discontinued", `${obj.ref} uses ${[product.brand, product.model].filter(Boolean).join(" ") || product.name}, which is discontinued`, [obj.id]);
       }
     }
   }

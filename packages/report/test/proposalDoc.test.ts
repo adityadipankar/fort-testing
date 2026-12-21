@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
-import { bookletOrder, paginateRich, renderProposal, richHtml, type ProposalDocInput } from "../src";
+import { bookletOrder, paginateRich, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "../src";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -163,7 +163,7 @@ describe("renderProposal", () => {
     expect(page).toContain('<img class="abs logo" src="https://bucket.test/teams/t1/logo-1.png?signed&amp;x=1" alt="Northlight AV"');
     expect(page).not.toContain('class="abs wordmark"');
     expect(page).toContain("Dana Reyes");
-    expect(page).toContain("Accepted online");
+    expect(page).toContain("Signed online by Dana Reyes");
   });
 
   it("gives drawings the full width in portrait, with the legend and note in a band underneath", () => {
@@ -219,5 +219,65 @@ describe("renderProposal", () => {
   it("splits lists across pages", () => {
     const list: RichNode = { type: "doc", content: [{ type: "bulletList", content: Array.from({ length: 80 }, () => ({ type: "listItem", content: [para("item")] })) }] };
     expect(paginateRich(list, 100, 100, 100).length).toBeGreaterThan(1);
+  });
+});
+
+describe("signed acceptance and change orders", () => {
+  it("prints the terms, the expiry date and the typed signature with initials", () => {
+    const terms: RichNode = { type: "doc", content: [para("Payment 50% upfront, balance on handover.")] };
+    const page = renderProposal({
+      ...input({ validUntil: "2027-01-31", terms }),
+      accepted: { name: "Dana Reyes", initials: "DR", signature: "Dana Reyes", at: "2026-12-21T02:00:00Z" },
+    }).pages.at(-1)!.html;
+    expect(page).toContain("Valid until Jan 31, 2027");
+    expect(page).toContain("Payment 50% upfront, balance on handover.");
+    expect(page).toContain('<div class="name signature">Dana Reyes</div>');
+    expect(page).toContain("Signed online by Dana Reyes · DR");
+    expect(page).toContain("Date · Dec 21, 2026");
+    const plain = renderProposal(input()).pages.at(-1)!.html;
+    expect(plain).toContain("Changes after acceptance are agreed by change order.");
+    expect(plain).not.toContain("Valid until");
+  });
+
+  it("draws a change order page against the accepted prices", () => {
+    const accepted = proposalPricedSnapshot(input());
+    // After acceptance: one line doubled, one dropped.
+    const design = sampleDesign();
+    const first = accepted.groups[0]!.lines[0]!;
+    const drop = accepted.groups[0]!.lines.find((l) => l.productId !== first.productId)!;
+    design.objects = design.objects.filter((o) => o.productId !== drop.productId);
+    const changed = { ...input({ blocks: [...base.blocks, { id: "co1", kind: "changeOrder" }] }) };
+    changed.flowmaps = { o1: { ...changed.flowmaps.o1!, design } };
+    changed.acceptances = [{ id: "acc1", name: "Dana Reyes", at: "2026-12-21T02:00:00Z", snapshot: accepted }];
+    const r = renderProposal(changed);
+    const page = r.pages.find((p) => p.kind === "changeOrder")!;
+    expect(page.label).toBe("Change order 1");
+    expect(page.html).toContain("Changes since Dana Reyes accepted this proposal on Dec 21, 2026");
+    expect(page.html).toContain("Removed");
+    expect(page.html).toContain(`Accepted total · Dec 21, 2026`);
+    expect(page.html).toContain("New total");
+    expect(page.html).toMatch(/-\$[\d,]+\.\d\d/);
+    expect(r.pages[1]!.html).toContain("<span>Change order 1</span>");
+  });
+
+  it("says there is nothing to compare before any acceptance", () => {
+    const r = renderProposal(input({ blocks: [...base.blocks, { id: "co1", kind: "changeOrder" }] }));
+    const page = r.pages.find((p) => p.kind === "changeOrder")!;
+    expect(page.label).toBe("Change order");
+    expect(page.html).toContain("Nothing to compare yet.");
+  });
+});
+
+describe("proposal revisions", () => {
+  it("prints the revision table on the first contents page, newest first", () => {
+    const revisions = [
+      { id: "r1", rev: "1", date: "2026-12-01", description: "First issue", by: "Asha" },
+      { id: "r2", rev: "2", date: "2026-12-18", description: "Second issue", by: "Asha" },
+    ];
+    const r = renderProposal(input({ revisions }));
+    const contents = r.pages.find((p) => p.kind === "contents")!.html;
+    expect(contents).toContain("Revisions");
+    expect(contents.indexOf("Second issue")).toBeLessThan(contents.indexOf("First issue"));
+    expect(renderProposal(input()).pages.find((p) => p.kind === "contents")!.html).not.toContain("prevs");
   });
 });

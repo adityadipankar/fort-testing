@@ -275,7 +275,7 @@ describe("billing", () => {
     const accept = await app.request(`/p/${status.link.token}/accept`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-forwarded-for": "free-accept" },
-      body: JSON.stringify({ name: "Client" }),
+      body: JSON.stringify({ name: "Client", initials: "CL", signature: "Client", agree: true }),
     });
     expect(accept.status).toBe(403);
 

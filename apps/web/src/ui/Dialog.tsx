@@ -81,7 +81,7 @@ function Dialog({ req, done }: { req: Request; done: () => void }) {
   return (
     <div ref={ref} className="modal-scrim" onMouseDown={cancel}>
       <form
-        className="modal dialog-modal"
+        className={`modal dialog-modal${req.kind === "prompt" && req.fields.length === 1 ? " narrow" : ""}`}
         role={req.kind === "confirm" ? "alertdialog" : "dialog"}
         aria-modal="true"
         aria-labelledby="dialog-title"

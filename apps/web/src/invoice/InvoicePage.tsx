@@ -1,11 +1,13 @@
-import type { Invoice } from "@signal/client";
-import { PAYMENT_METHODS, PAYMENT_TERMS, dueDateFor, invoiceTotals, lineAmount, taxLabel, type InvoiceLine, type PaymentTermsId } from "@signal/core";
+import type { Invoice, InvoiceSourceKind, InvoiceSources } from "@signal/client";
+import { BOM_INVOICE_DETAILS, PAYMENT_METHODS, PAYMENT_TERMS, dueDateFor, formatMoney, type BomInvoiceDetail, invoiceTotals, lineAmount, taxLabel, type InvoiceLine, type PaymentTermsId } from "@signal/core";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, newId } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark } from "../ui/Brand";
-import { ContextMenu } from "../ui/ContextMenu";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
+import { AppLoading } from "../ui/EditorLoading";
+import { FileName } from "../ui/FileMenu";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { printHtml } from "../ui/printFrame";
@@ -32,6 +34,15 @@ const fromDraft = (l: LineDraft): InvoiceLine | null => {
 export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const [inv, setInv] = useState<Invoice | null>(null);
   const [error, setError] = useState("");
+  // Which tab the lines came from, kept for this invoice across reloads.
+  const sourceKey = `rigg.invoice-source.${invoiceId}`;
+  const [source, setSourceState] = useState<LineSource>(() => {
+    const v = sessionStorage.getItem(sourceKey);
+    return v === "flowmap" || v === "bom" ? v : "manual";
+  });
+  const setSource = (v: LineSource) => (setSourceState(v), sessionStorage.setItem(sourceKey, v));
+  // Bumped when the lines are filled from a flowmap or BOM, so the draft's fields start again from them.
+  const [filled, setFilled] = useState(0);
   useEffect(() => {
     api.invoice(invoiceId).then(setInv, (e) => setError(errText(e)));
   }, [invoiceId]);
@@ -42,7 +53,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
     return () => void (document.title = before);
   }, [inv?.number]);
 
-  if (!inv) return <div className="empty page">{error || "Loading…"}</div>;
+  if (!inv) return error ? <div className="empty page">{error}</div> : <AppLoading />;
   const canEdit = inv.canEdit;
 
   return (
@@ -51,19 +62,16 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
           <BrandMark size={28} neutral />
         </a>
-        <nav className="crumbs">
-          <a {...linkProps("/invoices")}>Invoices</a>
-          <span>/</span>
-          <a {...linkProps(`/projects/${inv.projectId}`)}>{inv.projectName}</a>
-          <span>/</span>
-          <span>{inv.number ?? "Draft"}</span>
-        </nav>
+        <nav className="crumbs" />
+        <FileName name={invoiceName(inv)} readOnly onRename={() => undefined} menu={() => fileMenu(inv, setInv)} label="Invoice" />
         <StatusChip status={inv.status} />
         <div className="grow" />
+        {!canEdit && (
+          <span className="chip" title="You can open and read this invoice, but not change it.">
+            <Icon name="eye" size="sm" /> View only
+          </span>
+        )}
         <AccountMenu />
-        <button className="btn" onClick={() => void printHtml(invoiceHtml(inv).html)} title="Save the invoice as a PDF (opens the print dialog: choose Save as PDF)">
-          <Icon name="pdf" size="sm" /> Download PDF
-        </button>
         {canEdit && <SendButton inv={inv} onChange={setInv} />}
       </header>
       <div className="workspace no-left inv-workspace">
@@ -71,11 +79,64 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           <InvoicePaper inv={inv} />
         </main>
         <aside className="panel right inv-inspector" aria-label="Invoice">
-          {inv.state === "draft" && canEdit ? <DraftPanel inv={inv} onChange={setInv} /> : <SentPanel inv={inv} canEdit={canEdit} onChange={setInv} />}
+          {inv.state === "draft" && canEdit ? (
+            <>
+              {inv.kind === "manual" ? (
+                <div className="panel-tabs" role="tablist" aria-label="Lines from">
+                  {LINE_SOURCES.map((t) => (
+                    <button key={t.id} type="button" role="tab" aria-selected={source === t.id} className={`panel-tab${source === t.id ? " on" : ""}`} onClick={() => setSource(t.id)}>
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="panel-head">
+                  <span className="grow">Draft</span>
+                </div>
+              )}
+              {inv.kind === "manual" && source !== "manual" && <SourcePicker key={source} inv={inv} from={source} onFilled={(n) => (setInv({ ...n, print: inv.print }), setFilled((k) => k + 1))} />}
+              <DraftPanel key={filled} inv={inv} onChange={setInv} />
+            </>
+          ) : (
+            <SentPanel inv={inv} canEdit={canEdit} onChange={setInv} />
+          )}
         </aside>
       </div>
     </div>
   );
+}
+
+/** What the header calls an invoice: its number (or Draft) and who it's to. */
+const invoiceName = (inv: Invoice) => `${inv.number ?? "Draft invoice"}${inv.billTo.name ? ` · ${inv.billTo.name}` : ""}`;
+
+/** The invoice's name menu, as on sketches, flowmaps and proposals. */
+function fileMenu(inv: Invoice, onChange: (i: Invoice) => void): MenuItem[] {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(inv.url);
+      toast("Link copied");
+    } catch {
+      toast("Couldn't copy the link.");
+    }
+  };
+  const remove = async () => {
+    if (!(await confirmDialog({ title: "Delete this draft?", body: "It hasn't been sent, so it has no number yet.", action: "Delete", danger: true }))) return;
+    api.deleteInvoice(inv.id).then(() => navigate("/invoices", { replace: true }), (e) => toast(errText(e)));
+  };
+  const voidIt = async () => {
+    if (!(await confirmDialog({ title: `Void ${inv.number}?`, body: "It keeps its number and shows VOID on the client's link. Raise a new invoice to bill it again.", action: "Void", danger: true }))) return;
+    api.voidInvoice(inv.id).then(onChange, (e) => toast(errText(e)));
+  };
+  return [
+    { label: "Download PDF", onSelect: () => void printHtml(invoiceHtml(inv).html) },
+    ...(inv.url ? [{ label: "Copy client link", onSelect: () => void copy() }] : []),
+    "separator",
+    { label: "All invoices", onSelect: () => navigate("/invoices") },
+    { label: "Open project", onSelect: () => navigate(`/projects/${inv.projectId}`) },
+    ...(inv.canEdit && inv.state !== "void"
+      ? (["separator", inv.state === "draft" ? { label: "Delete draft", danger: true, onSelect: () => void remove() } : { label: "Void invoice", danger: true, onSelect: () => void voidIt() }] as MenuItem[])
+      : []),
+  ];
 }
 
 function SendButton({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) => void }) {
@@ -121,11 +182,118 @@ function SendButton({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
           onClose={() => setAt(null)}
           items={[
             { label: inv.billTo.email ? `Email to ${inv.billTo.email}` : "Email (add the client's email first)", disabled: !inv.billTo.email, onSelect: () => void send(true) },
-            { label: draft ? "Mark as sent and copy the link" : "Copy the client link", onSelect: () => (draft ? void send(false) : void navigator.clipboard?.writeText(inv.url).then(() => toast("Link copied"))) },
+            // Once sent, copying the link is in the invoice's name menu.
+            ...(draft ? [{ label: "Mark as sent and copy the link", onSelect: () => void send(false) }] : []),
           ]}
         />
       )}
     </>
+  );
+}
+
+type LineSource = "manual" | "flowmap" | "bom";
+const LINE_SOURCES: { id: LineSource; label: string }[] = [
+  { id: "manual", label: "Manual" },
+  { id: "flowmap", label: "From flowmap" },
+  { id: "bom", label: "From BOM" },
+];
+
+/**
+ * Fill a manual draft's lines from one of the project's flowmaps, a flowmap's
+ * linked BOM, or a standalone BOM, at the client's prices. The lines stay
+ * editable afterwards; bill-to, dates and notes are kept.
+ */
+function SourcePicker({ inv, from, onFilled }: { inv: Invoice; from: "flowmap" | "bom"; onFilled: (i: Invoice) => void }) {
+  const [sources, setSources] = useState<InvoiceSources | null>(null);
+  const [pick, setPick] = useState("");
+  const [detail, setDetail] = useState<BomInvoiceDetail>("lines");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.invoiceSources(inv.projectId).then(setSources, () => setSources({ flowmaps: [], sheets: [] }));
+  }, [inv.projectId]);
+
+  const groups = (() => {
+    if (!sources) return [];
+    const total = (t: InvoiceSources["flowmaps"][number]["total"]) => (t && t.amount > 0 ? ` · ${formatMoney(t)}` : " · no prices yet");
+    if (from === "flowmap") {
+      const rooms = [...new Set(sources.flowmaps.map((f) => f.room))];
+      return rooms.map((room) => ({ label: room, items: sources.flowmaps.filter((f) => f.room === room).map((f) => ({ value: `flowmap:${f.id}`, label: `${f.name}${total(f.total)}` })) }));
+    }
+    const linked = sources.flowmaps.filter((f) => f.bomName);
+    return [
+      { label: "Linked to a flowmap", items: linked.map((f) => ({ value: `bom:${f.id}`, label: `${f.bomName} (${f.room} · ${f.name})${total(f.total)}` })) },
+      { label: "Standalone", items: sources.sheets.map((sh) => ({ value: `sheet:${sh.id}`, label: `${sh.name}${total(sh.total)}` })) },
+    ].filter((g) => g.items.length);
+  })();
+  const first = groups[0]?.items[0]?.value ?? "";
+  const chosen = pick && groups.some((g) => g.items.some((i) => i.value === pick)) ? pick : first;
+
+  const fill = async () => {
+    const [kind, id] = chosen.split(":") as [InvoiceSourceKind, string];
+    const hasLines = inv.lines.some((l) => l.description || l.unitAmount);
+    if (
+      hasLines &&
+      !(await confirmDialog({
+        title: "Replace the lines?",
+        body: `This draft's ${inv.lines.length === 1 ? "line is" : `${inv.lines.length} lines are`} replaced, with the taxes and currency of the ${from === "flowmap" ? "flowmap's BOM" : "BOM"}. Bill to, dates and notes stay.`,
+        action: "Replace",
+      }))
+    )
+      return;
+    setBusy(true);
+    try {
+      const n = await api.fillInvoice(inv.id, { kind, id, detail });
+      onFilled(n);
+      toast(n.skipped ? `${n.lines.length} ${n.lines.length === 1 ? "line" : "lines"} added. ${n.skipped} without a price left out.` : `${n.lines.length} ${n.lines.length === 1 ? "line" : "lines"} added`);
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!sources) return <div className="section"><p className="hint">Loading…</p></div>;
+  return (
+    <div className="section">
+      {groups.length === 0 ? (
+        <p className="hint">
+          {from === "flowmap"
+            ? "This project has no flowmaps yet. Add one to a room, then bill from it here."
+            : "This project has no BOMs yet. Create one from a flowmap, or add a standalone BOM on the project page."}
+        </p>
+      ) : (
+        <>
+          <div className="field">
+            <label htmlFor="inv-source">{from === "flowmap" ? "Flowmap" : "BOM"}</label>
+            <Select id="inv-source" value={chosen} onChange={(e) => setPick(e.target.value)}>
+              {groups.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.items.map((i) => (
+                    <option key={i.value} value={i.value}>
+                      {i.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </Select>
+          </div>
+          <div className="field">
+            <label htmlFor="inv-detail">Show</label>
+            <Select id="inv-detail" value={detail} onChange={(e) => setDetail(e.target.value as BomInvoiceDetail)}>
+              {BOM_INVOICE_DETAILS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <button className="btn primary" disabled={busy || !chosen} onClick={() => void fill()}>
+            {busy ? "Filling…" : "Fill the lines"}
+          </button>
+          <p className="hint">Uses the client prices from the BOM, never your costs. You can still change any line below.</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -162,24 +330,8 @@ function DraftPanel({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
   const setLine = (i: number, p: Partial<LineDraft>) => saveLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const totals = invoiceTotals(parsed.filter((l): l is InvoiceLine => !!l), frozenTaxes ? inv.taxes : taxes);
 
-  const remove = async () => {
-    if (!(await confirmDialog({ title: "Delete this draft?", body: "It hasn't been sent, so it has no number yet.", action: "Delete", danger: true }))) return;
-    try {
-      await api.deleteInvoice(inv.id);
-      navigate(`/invoices`, { replace: true });
-    } catch (e) {
-      toast(errText(e));
-    }
-  };
-
   return (
     <>
-      <div className="panel-head">
-        <span className="grow">Draft</span>
-        <button className="icon-btn" title="Delete draft" aria-label="Delete draft" onClick={() => void remove()}>
-          <Icon name="trash" size="sm" />
-        </button>
-      </div>
       <div className="section">
         <h3>Bill to</h3>
         <input className="input" placeholder="Client name" value={billTo.name} maxLength={200} aria-label="Client name" onChange={(e) => (setBillTo({ ...billTo, name: e.target.value }), save({ billTo: { ...billTo, name: e.target.value } }))} />
@@ -308,24 +460,10 @@ function SentPanel({ inv, canEdit, onChange }: { inv: Invoice; canEdit: boolean;
       setBusy(false);
     }
   };
-  const voidIt = async () => {
-    if (!(await confirmDialog({ title: `Void ${inv.number}?`, body: "It keeps its number and shows VOID on the client's link. Raise a new invoice to bill it again.", action: "Void", danger: true }))) return;
-    try {
-      keep(await api.voidInvoice(inv.id));
-    } catch (e) {
-      toast(errText(e));
-    }
-  };
-
   return (
     <>
       <div className="panel-head">
         <span className="grow">{inv.number}</span>
-        {canEdit && inv.state === "sent" && (
-          <button className="btn ghost" onClick={() => void voidIt()} title="Cancel this invoice. It keeps its number.">
-            Void
-          </button>
-        )}
       </div>
       <div className="section">
         <div className="inv-totals">

@@ -13,6 +13,7 @@ import {
 } from "@signal/core";
 import { fontWeight, opacity, palette, print } from "@signal/tokens";
 import { paperCss, MADE_WITH_URL } from "./proposalDoc";
+import { docFontCss, type DocFont } from "./docFont";
 import { FONT_FACE, formatDate, toPoints } from "./report";
 import { esc } from "./svg";
 
@@ -37,6 +38,8 @@ export interface InvoiceDocInput {
   paid: number;
   billTo: BillTo;
   company: { name: string; logo?: string; details?: CompanyDetails };
+  /** The team's own typeface, when it chose one for proposals and invoices. */
+  font?: DocFont | null;
   project?: { name: string; site?: string };
   /** What it bills, e.g. "Proposal “Frankfurt HQ” · Deposit (50%)". */
   reference?: string;
@@ -160,7 +163,7 @@ export function renderInvoice(input: InvoiceDocInput): InvoiceRender {
   } while (rest.length);
   if (lines.length && chunks[chunks.length - 1]!.length * ROW_MM + TOTALS_MM > H - NEXT_PAGE_TOP_MM - 12) chunks.push([]);
 
-  const madeWith = input.madeWith ? `<a class="made" href="${MADE_WITH_URL}">Made with RiggStudio</a>` : "";
+  const madeWith = input.madeWith ? `<a class="made" href="${MADE_WITH_URL}">Made with Rigg</a>` : "";
   const pages = chunks.map((rows, i) => {
     const last = i === chunks.length - 1;
     const top = i === 0 ? `<div class="inv-top">${brand}${title}</div>${parties}${fields}` : `<div class="inv-top">${brand}<div class="inv-title"><div class="no">${esc(input.number ?? "Draft")} · continued</div></div></div>`;
@@ -172,7 +175,7 @@ export function renderInvoice(input: InvoiceDocInput): InvoiceRender {
   const docTitle = `${input.number ?? "Draft invoice"}${input.project ? ` - ${input.project.name}` : ""}`;
   const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(docTitle)}</title><style>${FONT_FACE}${fix(
     paperCss({ paper, orientation }, { preview: input.preview }) + invoiceCss(),
-  )}</style>`;
+  )}${docFontCss(input.font)}</style>`;
   const out = pages.map(fix);
   return { html: `<!DOCTYPE html><html><head>${head}</head><body>${out.join("\n")}</body></html>`, head, pages: out, widthMm: W, heightMm: H };
 }

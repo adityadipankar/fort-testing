@@ -1,13 +1,17 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
+import { docFont } from "../ui/docFont";
 import { ClientLinkDialog } from "./ClientLinkDialog";
 import {
+  latestRevision,
   COVER_PRESETS,
   PAPER_SIZES,
   PAPER_SIZE_IDS,
   PROPOSAL_BLOCK_LABEL,
+  diffPricedSnapshots,
   emptyDesign,
+  formatMoneyDelta,
   productLookup,
   type PaperSize,
   type Product,
@@ -16,7 +20,7 @@ import {
   type ProposalDoc,
   type RichNode,
 } from "@signal/core";
-import { renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
+import { proposalPricedSnapshot, renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
 import { palette, print } from "@signal/tokens";
 import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
@@ -37,6 +41,7 @@ import { Select } from "../ui/Select";
 import { shareProject } from "../ui/ShareDialog";
 import { toast } from "../ui/Toast";
 import { RichTextEditor } from "./RichTextEditor";
+import { revisionsDialog } from "../ui/RevisionsDialog";
 
 const PX_PER_MM = 96 / 25.4;
 const THUMB_W = 132;
@@ -189,10 +194,21 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       pricing: tree.resolvedPricing,
       images: { ...PRESET_IMAGES, ...images },
       madeWith: proposal?.madeWith ?? false,
+      font: docFont(proposal?.font),
       accepted: clientStatus?.accepted ?? undefined,
+      acceptances: [...(clientStatus?.acceptances ?? [])].reverse().map((a) => ({ id: a.id, name: a.name, at: a.at, snapshot: a.snapshot })),
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, clientStatus?.accepted]);
+  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances]);
+  // Changed since the client accepted: the priced lines now against the accepted ones.
+  const baseline = clientStatus?.acceptances?.[0];
+  const sinceAccepted = useMemo(() => {
+    if (!baseline || !drawn) return null;
+    // Wait for every flowmap's design, or missing ones would read as removed.
+    if (shownDoc?.blocks.some((b) => (b.kind === "flowmap" || b.kind === "bom") && !options[b.optionId])) return null;
+    const diff = diffPricedSnapshots(baseline.snapshot, proposalPricedSnapshot(drawn.input));
+    return diff.changed ? diff : null;
+  }, [baseline, drawn, shownDoc, options]);
   const render = drawn?.render;
 
   // ── Downloads ───────────────────────────────────────────────────────────
@@ -294,7 +310,22 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     { label: "Contents & Summary", onSelect: () => insert({ id: newBlockId(), kind: "contents" }), disabled: has("contents") },
     { label: "Investment", onSelect: () => insert({ id: newBlockId(), kind: "investment" }) },
     { label: "Acceptance", onSelect: () => insert({ id: newBlockId(), kind: "acceptance" }) },
+    ...(baseline ? [{ label: "Change order", onSelect: () => insert({ id: newBlockId(), kind: "changeOrder", acceptanceId: baseline.id }) } satisfies MenuItem] : []),
   ];
+  // Add a change order against the latest acceptance, after the acceptance page (or at the end).
+  const addChangeOrder = () => {
+    if (!baseline || !doc) return;
+    const had = doc.blocks.find((b) => b.kind === "changeOrder" && (b.acceptanceId ?? baseline.id) === baseline.id);
+    if (had) return setSel({ kind: "block", id: had.id });
+    const b: ProposalBlock = { id: newBlockId(), kind: "changeOrder", acceptanceId: baseline.id };
+    update((d) => {
+      const blocks = [...d.blocks];
+      const at = blocks.map((x) => x.kind).lastIndexOf("acceptance");
+      blocks.splice(at < 0 ? blocks.length : at + 1, 0, b);
+      return { ...d, blocks };
+    });
+    setSel({ kind: "block", id: b.id });
+  };
 
   // ── Page list: drag a part to move it ──────────────────────────────────
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; id: string } | null>(null);
@@ -319,6 +350,11 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       label: "Duplicate",
       onSelect: () => void api.duplicateProposal(proposalId).then((c) => navigate(`/proposals/${c.id}`), (e) => isPlanLimit(e) || toast("Couldn't duplicate the proposal.")),
       disabled: !canEdit,
+    },
+    {
+      label: "Revisions…",
+      detail: latestRevision(doc.revisions)?.rev,
+      onSelect: () => revisionsDialog({ what: "Proposal", revisions: doc.revisions ?? [], readOnly: !canEdit, onSave: (revisions) => update((d) => ({ ...d, revisions })) }),
     },
     "separator",
     { label: "Open project", onSelect: () => navigate(`/projects/${proposal.projectId}`) },
@@ -420,6 +456,20 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         </aside>
 
         <main className="stage pp-stage">
+          {sinceAccepted && baseline && (
+            <div className="pp-banner" role="status">
+              <Icon name="info" size="sm" />
+              <span className="grow">
+                This proposal has changed since {tree.client || baseline.name} accepted it on {new Date(baseline.at).toLocaleDateString(undefined, { dateStyle: "medium" })}
+                {sinceAccepted.delta ? `: ${formatMoneyDelta(sinceAccepted.delta)}` : ""}.
+              </span>
+              {canEdit && !doc.blocks.some((b) => b.kind === "changeOrder" && (b.acceptanceId ?? baseline.id) === baseline.id) && (
+                <button className="btn" onClick={addChangeOrder}>
+                  Add a change order
+                </button>
+              )}
+            </div>
+          )}
           <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} onPick={(blockId, kind) => setSel(kind === "cover" ? { kind: "cover" } : blockId ? { kind: "block", id: blockId } : null)}
             onNote={canEdit ? (id, text) => update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === id && (b.kind === "sketch" || b.kind === "flowmap") ? { ...b, note: text } : b)) })) : null}
             sel={sel}
@@ -808,6 +858,25 @@ function DocSettings({
           </>
         )}
       </div>
+      <div className="section">
+        <h3>Acceptance</h3>
+        <Field label="Valid until">
+          <input
+            className="input"
+            type="date"
+            value={doc.validUntil ?? ""}
+            disabled={!canEdit}
+            onChange={(e) => set({ validUntil: e.target.value || undefined })}
+            aria-label="Valid until"
+          />
+        </Field>
+        <p className="faint pp-note">{doc.validUntil ? "After this day your client can read the proposal but not accept it." : "No date: your client can accept it at any time."}</p>
+        <div className="field stacked pp-terms">
+          <span className="text-label">Terms</span>
+          <RichTextEditor value={doc.terms ?? EMPTY_TEXT} readOnly={!canEdit} onChange={(terms) => set({ terms })} imageUrl={() => undefined} />
+        </div>
+        <p className="faint pp-note">Printed on the acceptance page, and shown to your client before they sign. Left empty, a short default line is printed.</p>
+      </div>
       {canEdit && (
         <div className="section">
           <h3>Pages</h3>
@@ -1013,7 +1082,8 @@ function BlockSettings({
     contents: "The rooms, flowmaps, devices and cable runs in the proposal, then every part with its page number. It updates as pages move.",
     summary: "The project's description, client and site, counts, and the indicative total of every BOM in the proposal.",
     investment: "The total of each flowmap's BOM in the proposal, and the overall total with taxes.",
-    acceptance: "Signature and date lines for the client and for your team.",
+    acceptance: "Signature and date lines for the client and for your team, with the terms and the valid-until date from the document settings. When your client signs by the client link, their signature goes here.",
+    changeOrder: "What changed in price since the client accepted: lines added, removed or changed, and the new total against the accepted one. Your client accepts it by the client link like the proposal.",
     blank: "An empty page with no header and no line in the contents, for notes by hand or to start the next part on a fresh page.",
   };
   return (
