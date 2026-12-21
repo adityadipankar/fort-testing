@@ -149,6 +149,9 @@ p { margin: 0; }
 
 /* ---------------------------------------------------------------- hero */
 .hero { position: relative; padding: var(--grid-2) 0 var(--grid-4); }
+.hero-blocks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* Guide line along the foot of the hero: the hero (and its blocks) end here. */
+.hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px solid var(--site-guide); pointer-events: none; }
 .hero-stage { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--logo-tile); }
 .hero-grid {
   /* Both columns start on a guide line: the copy takes five twelfths, rounded to whole grid steps. */

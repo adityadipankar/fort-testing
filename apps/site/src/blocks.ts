@@ -1,0 +1,210 @@
+/**
+ * The abstract hero (Aditya, 2026-12-21): blocks of different sizes drawn on
+ * the page's dot grid. Each one traces its outline from dot to dot, fills in
+ * (a wash, a hatch, or its own dots lighting up), holds, and clears, while
+ * others start elsewhere. It suggests a system being laid out without drawing
+ * any particular thing. No text. Every corner sits on a page dot.
+ * Visitors who ask for reduced motion get one still frame.
+ */
+import { grid, motion as ramp } from "@signal/tokens";
+
+type Fill = "wash" | "hatch" | "dots" | "solid";
+type Block = { x: number; y: number; w: number; h: number; fill: Fill; at: number; hold: number };
+
+const PITCH = grid[1];
+const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
+const DRAW = ms(ramp.draw);
+const LINGER = ms(ramp.linger);
+/** How many blocks are on the grid at once, per 100 grid cells. */
+const DENSITY = 1.3;
+
+const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const span = (now: number, from: number, dur: number) => ease((now - from) / dur);
+const rnd = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
+const FILLS: readonly Fill[] = ["wash", "wash", "hatch", "hatch", "hatch", "dots"];
+
+export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  let dpr = 1;
+  let cols = 0;
+  let rows = 0;
+  let ox = 0;
+  let oy = 0;
+  let blocks: Block[] = [];
+  let raf = 0;
+  let visible = true;
+  let col = { line: "", tile: "", made: "" };
+  /** Grid cells kept clear: the elements named by data-avoid (the hero's copy and logo), plus a step around them. */
+  let avoid: { x: number; y: number; w: number; h: number }[] = [];
+
+  const measure = () => {
+    const r = canvas.getBoundingClientRect();
+    dpr = Math.min(2, devicePixelRatio || 1);
+    canvas.width = Math.round(r.width * dpr);
+    canvas.height = Math.round(r.height * dpr);
+    const cx = document.documentElement.clientWidth / 2;
+    ox = (((cx - (r.left + scrollX)) % PITCH) + PITCH) % PITCH;
+    oy = ((-(r.top + scrollY) % PITCH) + PITCH) % PITCH;
+    cols = Math.floor((r.width - ox) / PITCH);
+    rows = Math.floor((r.height - oy) / PITCH);
+    const cs = getComputedStyle(canvas);
+    const v = (n: string) => cs.getPropertyValue(`--${n}`).trim();
+    col = { line: v("text-tertiary"), tile: v("logo-tile"), made: v("map-port-made") };
+    const sel = canvas.dataset.avoid;
+    avoid = sel
+      ? Array.from(document.querySelectorAll(sel)).map((el) => {
+          const e = el.getBoundingClientRect();
+          const x = Math.floor((e.left - r.left - ox) / PITCH) - 1;
+          const y = Math.floor((e.top - r.top - oy) / PITCH) - 1;
+          return { x, y, w: Math.ceil((e.right - r.left - ox) / PITCH) + 1 - x, h: Math.ceil((e.bottom - r.top - oy) / PITCH) + 1 - y };
+        })
+      : [];
+  };
+  const X = (gx: number) => (ox + gx * PITCH) * dpr;
+  const Y = (gy: number) => (oy + gy * PITCH) * dpr;
+  const px = (n: number) => n * dpr;
+
+  const life = (b: Block) => b.at + DRAW * 2 + b.hold + DRAW;
+  const target = () => Math.max(3, Math.round((cols * rows * DENSITY) / 100));
+
+  /** A new block somewhere free (a step of clear grid around it), or null. */
+  const spawn = (at: number): Block | null => {
+    for (let tries = 0; tries < 40; tries++) {
+      const w = rnd(1, Math.min(6, Math.max(1, cols - 1)));
+      const h = rnd(1, Math.min(4, Math.max(1, rows - 1)));
+      const x = rnd(0, Math.max(0, cols - w));
+      const y = rnd(0, Math.max(0, rows - h));
+      const free = avoid.every((o) => x + w <= o.x || o.x + o.w <= x || y + h <= o.y || o.y + o.h <= y);
+      if (!free) continue;
+      const clear = blocks.every((o) => x + w + 1 <= o.x || o.x + o.w + 1 <= x || y + h + 1 <= o.y || o.y + o.h + 1 <= y);
+      if (!clear) continue;
+      const fill = w * h <= 2 && Math.random() < 0.5 ? "solid" : FILLS[Math.floor(Math.random() * FILLS.length)]!;
+      return { x, y, w, h, fill, at, hold: LINGER * (0.5 + Math.random()) };
+    }
+    return null;
+  };
+
+  const seed = (now: number) => {
+    blocks = [];
+    const n = target();
+    // Spread the first ones out in time so the grid never empties or fills at once.
+    for (let i = 0; i < n; i++) {
+      const b = spawn(now - Math.random() * (DRAW * 3 + LINGER));
+      if (b) blocks.push(b);
+    }
+  };
+
+  const outline = (b: Block, k: number) => {
+    // Traced from the top-left corner, clockwise, dot to dot.
+    const pts = [
+      [b.x, b.y],
+      [b.x + b.w, b.y],
+      [b.x + b.w, b.y + b.h],
+      [b.x, b.y + b.h],
+      [b.x, b.y],
+    ] as const;
+    const total = (b.w + b.h) * 2;
+    let left = k * total;
+    ctx.beginPath();
+    ctx.moveTo(X(pts[0][0]), Y(pts[0][1]));
+    for (let i = 1; i < pts.length && left > 0; i++) {
+      const [ax, ay] = pts[i - 1]!;
+      const [bx, by] = pts[i]!;
+      const len = Math.abs(bx - ax) + Math.abs(by - ay);
+      const f = Math.min(1, left / len);
+      ctx.lineTo(X(ax + (bx - ax) * f), Y(ay + (by - ay) * f));
+      left -= len;
+    }
+    ctx.stroke();
+  };
+
+  const fillIn = (b: Block, k: number) => {
+    // The fill sweeps in from the left edge.
+    const x0 = X(b.x);
+    const y0 = Y(b.y);
+    const w = px(b.w * PITCH);
+    const h = px(b.h * PITCH);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, y0, w * k, h);
+    ctx.clip();
+    if (b.fill === "wash" || b.fill === "solid") {
+      ctx.globalAlpha *= b.fill === "solid" ? 0.35 : 0.12;
+      ctx.fillStyle = col.tile;
+      ctx.fillRect(x0, y0, w, h);
+    } else if (b.fill === "hatch") {
+      ctx.strokeStyle = col.tile;
+      ctx.globalAlpha *= 0.4;
+      ctx.lineWidth = px(1);
+      const step = px(PITCH / 4);
+      ctx.beginPath();
+      for (let d = -h; d < w; d += step) {
+        ctx.moveTo(x0 + d, y0 + h);
+        ctx.lineTo(x0 + d + h, y0);
+      }
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = col.made;
+      for (let gx = b.x; gx <= b.x + b.w; gx++)
+        for (let gy = b.y; gy <= b.y + b.h; gy++) {
+          ctx.beginPath();
+          ctx.arc(X(gx), Y(gy), px(2), 0, Math.PI * 2);
+          ctx.fill();
+        }
+    }
+    ctx.restore();
+  };
+
+  const frame = (now: number) => {
+    if (still) now = performance.now();
+    if (!blocks.length) seed(still ? now - DRAW * 2 - LINGER : now);
+    // Retire finished blocks; start new ones in their place, a little later.
+    blocks = blocks.filter((b) => now < life(b));
+    while (blocks.length < target()) {
+      const b = spawn(now + Math.random() * DRAW);
+      if (!b) break;
+      blocks.push(b);
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.lineCap = "square";
+    ctx.lineJoin = "miter";
+    for (const b of blocks) {
+      const trace = span(now, b.at, DRAW);
+      if (trace <= 0) continue;
+      const fill = span(now, b.at + DRAW * 0.8, DRAW);
+      const gone = span(now, b.at + DRAW * 2 + b.hold, DRAW);
+      ctx.globalAlpha = 1 - gone;
+      ctx.strokeStyle = col.line;
+      ctx.lineWidth = px(1);
+      ctx.setLineDash(b.fill === "hatch" ? [px(4), px(2.5)] : []);
+      ctx.globalAlpha = (1 - gone) * 0.6;
+      outline(b, trace);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1 - gone;
+      if (fill > 0) fillIn(b, fill);
+    }
+    ctx.globalAlpha = 1;
+    if (!still && visible) raf = requestAnimationFrame(frame);
+  };
+
+  const go = () => {
+    cancelAnimationFrame(raf);
+    if (still) frame(performance.now());
+    else if (visible) raf = requestAnimationFrame(frame);
+  };
+  measure();
+  new ResizeObserver(() => {
+    measure();
+    blocks = [];
+    go();
+  }).observe(canvas);
+  new IntersectionObserver(([e]) => {
+    visible = !!e?.isIntersecting && !document.hidden;
+    go();
+  }).observe(canvas);
+  document.addEventListener("visibilitychange", () => {
+    visible = !document.hidden;
+    go();
+  });
+}

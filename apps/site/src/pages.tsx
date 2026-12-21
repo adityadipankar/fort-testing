@@ -601,6 +601,8 @@ function Home(c: SiteConfig) {
         <script dangerouslySetInnerHTML={{ __html: `matchMedia("(prefers-reduced-motion: reduce)").matches||document.currentScript.parentNode.classList.add("is-playing")` }} />
         {/* The splash, played once on the page's own dot grid: dots, guides, the R traced and filled, then the name. */}
         <svg className="hero-stage" aria-hidden="true" />
+        {/* The abstract hero: blocks drawn on the dot grid behind everything, kept clear of the copy and logo (src/blocks.ts). */}
+        <canvas className="hero-blocks" data-blocks="" data-avoid=".hero-logo > svg, .hero-ctas, .hero-copy > *" aria-hidden="true" />
         <div className="wrap">
           <div className="hero-logo">
             <svg className="hero-mark" viewBox="0 0 24 24" aria-hidden="true">

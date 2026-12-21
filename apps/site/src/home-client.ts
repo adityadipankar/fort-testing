@@ -206,4 +206,7 @@ function productStories() {
 }
 productStories();
 
+// The hero shows the abstract blocks; ?hero=system brings back the living system to compare.
+if (new URLSearchParams(location.search).get("hero") === "system") document.querySelector(".hero-blocks")?.remove();
+else document.querySelector(".hero-living canvas")?.remove();
 startLiving();

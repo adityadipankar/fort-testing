@@ -18,6 +18,7 @@
  * Visitors who ask for reduced motion get one finished frame.
  */
 import { grid, motion as ramp } from "@signal/tokens";
+import { startBlocks } from "./blocks";
 
 type Mode = "hero" | "survey" | "flowmap" | "bom" | "proposals" | "chain" | "team" | "seats" | "install";
 type P = { x: number; y: number };
@@ -588,5 +589,6 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
 
 export function startLiving() {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  for (const c of Array.from(document.querySelectorAll<HTMLCanvasElement>("canvas[data-blocks]"))) startBlocks(c, still);
   for (const c of Array.from(document.querySelectorAll<HTMLCanvasElement>("canvas[data-living]"))) start(c, c.dataset.living as Mode, still);
 }
