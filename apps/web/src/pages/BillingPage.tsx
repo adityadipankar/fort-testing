@@ -129,9 +129,15 @@ export function BillingPage() {
             </div>
             <div className="billing-usage">
               <div>
-                <div className="faint text-caption">Editors</div>
-                <div className="text-body">{usageLine(info.usage.editors, info.limits.editors)}</div>
+                <div className="faint text-caption">Editor seats</div>
+                <div className="text-body">{usageLine(info.usage.editors, info.editorSeats?.limit ?? info.limits.editors)}</div>
               </div>
+              {info.editorSeats && (
+                <div>
+                  <div className="faint text-caption">Viewer seats (free)</div>
+                  <div className="text-body">{info.editorSeats.viewers}</div>
+                </div>
+              )}
               <div>
                 <div className="faint text-caption">Active projects</div>
                 <div className="text-body">{usageLine(info.usage.projects, info.limits.projects)}</div>
@@ -159,7 +165,10 @@ export function BillingPage() {
                 ends your team moves to Free unless you upgrade: nothing is deleted or locked, you just can't add more than Free allows.
               </p>
             )}
-            {current !== "free" && !trialing && <p className="billing-note">You pay for {info.seats} {info.seats === 1 ? "editor" : "editors"}. Adding or removing a teammate changes this automatically, prorated.</p>}
+            {current !== "free" && !trialing && <p className="billing-note">
+                You pay for {info.seats} editor {info.seats === 1 ? "seat" : "seats"}. Giving someone an editor seat, moving them to a free viewer seat, or removing them changes this automatically,
+                prorated. <a className="link-btn" {...linkProps("/team")}>Manage seats</a>
+              </p>}
           </div>
 
           {!info.enabled && <p className="billing-note mb-lg">Paid plans open soon. Everything is free during early access.</p>}

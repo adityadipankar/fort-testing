@@ -143,8 +143,8 @@ export function TermsContent() {
         <a href="https://www.paddle.com/legal/checkout-buyer-terms">buyer terms</a> apply to your purchase.
       </p>
       <p>
-        Paid plans are priced per editor (a member of your team) and billed monthly or yearly in advance until you cancel. Adding or removing an
-        editor changes the charge straight away, prorated for the rest of the period. People you share a project with, and viewers, are free.
+        Paid plans are priced per editor (a member of your team with an editor seat) and billed monthly or yearly in advance until you cancel. Adding or removing an
+        editor changes the charge straight away, prorated for the rest of the period. People you share a project with, and team members on a viewer seat, are free.
         Prices are on the <a href="https://rigg.design/pricing">pricing page</a>; we'll tell you at least 30 days before a price change applies to
         your plan.
       </p>
@@ -264,7 +264,7 @@ export function RefundContent() {
 
       <h2>Removing editors</h2>
       <p>
-        When an editor leaves your team, the unused part of their seat is credited to your next bill automatically. This is a credit, not a
+        When an editor leaves your team or moves to a viewer seat, the unused part of their seat is credited to your next bill automatically. This is a credit, not a
         refund, and you don't need to ask.
       </p>
 

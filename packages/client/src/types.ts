@@ -307,6 +307,8 @@ export interface Proposal extends ProposalSummary {
 }
 
 export type TeamRole = "owner" | "admin" | "member";
+/** Editor seats (paid) change designs; viewer seats (free) open and comment. Owners and admins always have an editor seat. */
+export type TeamSeat = "editor" | "viewer";
 
 export interface Session {
   user: { id: string; email: string; name: string; /** False until they open the link in the sign-up email (or sign in with Google). */ emailVerified?: boolean;
@@ -314,6 +316,8 @@ export interface Session {
     onboarded?: boolean };
   team: { id: string; name: string };
   role: TeamRole;
+  /** This person's seat in the current team. Older servers leave it out (= editor). */
+  seat?: TeamSeat;
   teams: { id: string; name: string; role: TeamRole }[];
   expiresAt: string;
   /** RiggStudio staff (the server's ADMIN_EMAILS): may open the admin dashboard. */
@@ -324,6 +328,8 @@ export interface Invite {
   id: string;
   teamId: string;
   role: TeamRole;
+  /** The seat it gives. Older servers leave it out (= editor). */
+  seat?: TeamSeat;
   email: string;
   expiresAt: string;
   createdAt: string;
@@ -332,7 +338,16 @@ export interface Invite {
 export interface TeamInfo {
   team: { id: string; name: string };
   role: TeamRole;
-  members: { id: string; email: string; name: string; role: TeamRole; joinedAt: string }[];
+  members: {
+    id: string;
+    email: string;
+    name: string;
+    role: TeamRole;
+    seat?: TeamSeat;
+    /** When a viewer asked for an editor seat (null = no open request). */
+    seatRequestedAt?: string | null;
+    joinedAt: string;
+  }[];
   invites: Invite[];
   settings: TeamSettings;
 }
@@ -368,6 +383,8 @@ export interface BillingInfo {
   usage: { editors: number; projects: number };
   /** null = no limit (also when the server doesn't enforce limits, e.g. Paddle sandbox). */
   limits: { editors: number | null; projects: number | null };
+  /** Editor seats in use and the plan's limit (null = unlimited), shown even where limits aren't enforced. Older servers leave it out. */
+  editorSeats?: { used: number; limit: number | null; viewers: number };
   canManage: boolean;
   checkout: {
     environment: "sandbox" | "production";

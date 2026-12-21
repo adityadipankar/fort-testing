@@ -47,17 +47,21 @@ type ProjectRow = { id: string; teamId: string | null; ownerId: string | null; g
  *  - people invited by email (confirmed): their role;
  *  - anyone in the owning team, unless only invited people have access: the general role;
  *  - with link sharing on, anyone who has opened the link: the general role.
+ * A member on a viewer seat sees the same projects as anyone in the team (and
+ * those they own or are invited to) but only to view: seats decide who edits.
  * Projects in the Trash count too (the Trash page needs them); callers hide them.
  */
 async function accessFor(db: Db, viewer: Viewer, rows: ProjectRow[], visited: Set<string>): Promise<Map<string, ProjectAccess>> {
   const out = new Map<string, ProjectAccess>();
   if (!rows.length) return out;
   const ids = rows.map((r) => r.id);
-  const myTeams = new Map(
-    (await db.select({ teamId: teamMembers.teamId, role: teamMembers.role }).from(teamMembers).where(eq(teamMembers.userId, viewer.id))).map(
-      (m) => [m.teamId, m.role as TeamRole] as const,
-    ),
-  );
+  const memberships = await db
+    .select({ teamId: teamMembers.teamId, role: teamMembers.role, seat: teamMembers.seat })
+    .from(teamMembers)
+    .where(eq(teamMembers.userId, viewer.id));
+  const myTeams = new Map(memberships.map((m) => [m.teamId, m.role as TeamRole] as const));
+  // A viewer seat in a team can open its projects but never edit them, whatever else would allow it.
+  const viewerSeat = new Set(memberships.filter((m) => m.role === "member" && m.seat === "viewer").map((m) => m.teamId));
   const invited = viewer.emailVerified
     ? new Map(
         (
@@ -73,6 +77,11 @@ async function accessFor(db: Db, viewer: Viewer, rows: ProjectRow[], visited: Se
     const teamRole = myTeams.get(p.teamId);
     if (teamRole === "owner" || teamRole === "admin") {
       out.set(p.id, { projectId: p.id, teamId: p.teamId, role: "edit", canShare: true, via: "admin" });
+      continue;
+    }
+    if (teamRole && viewerSeat.has(p.teamId)) {
+      const can = p.ownerId === viewer.id || invited.has(p.id) || p.generalAccess !== "invited";
+      if (can) out.set(p.id, { projectId: p.id, teamId: p.teamId, role: "view", canShare: false, via: p.ownerId === viewer.id ? "owner" : invited.has(p.id) ? "invited" : "team" });
       continue;
     }
     if (teamRole && p.ownerId === viewer.id) {

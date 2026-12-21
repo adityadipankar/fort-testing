@@ -89,7 +89,7 @@ describe("billing", () => {
   it("gives a new team 14 days of Pro with no card, then Free", async () => {
     const owner = (await signUp("trial@billing.test", { teamName: "Trial Co" })).token;
     let b = await json("GET", "/billing", owner);
-    expect(b).toMatchObject({ plan: "free", effective: "pro", trialing: true, hasSubscription: false, limits: { editors: null, projects: null } });
+    expect(b).toMatchObject({ plan: "free", effective: "pro", trialing: true, hasSubscription: false, limits: { editors: 10, projects: null } });
     const days = (new Date(b.trialEndsAt).getTime() - Date.now()) / 86_400_000;
     expect(days).toBeGreaterThan(13.9);
     expect(days).toBeLessThanOrEqual(14);
@@ -182,7 +182,7 @@ describe("billing", () => {
     const res = await webhook("subscription.created", subscription(b.checkout.customData));
     expect(await res.json()).toMatchObject({ ok: true, applied: true });
     b = await json("GET", "/billing", owner);
-    expect(b).toMatchObject({ plan: "pro", effective: "pro", interval: "year", seats: 1, hasSubscription: true, limits: { editors: null, projects: null } });
+    expect(b).toMatchObject({ plan: "pro", effective: "pro", interval: "year", seats: 1, hasSubscription: true, limits: { editors: 10, projects: null } });
     expect(b.checkout.customer).toEqual({ id: "ctm_1" });
     expect((await req("POST", "/projects", owner, { name: "P5" })).status).toBe(201);
 
