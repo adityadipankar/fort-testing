@@ -110,6 +110,8 @@ import {
   markNotificationsRead,
   newFontId,
   notifyNewComments,
+  removePushDevice,
+  savePushDevice,
   peopleWithAccess,
   removeFont,
   setAvatar,
@@ -304,6 +306,7 @@ import {
   setMemberRights,
 } from "@signal/db";
 import { webhookUrlProblem } from "./webhooks";
+import { createPusher, pushFromEnv, type PushTransport } from "./push";
 import { proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "@signal/report";
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
@@ -589,6 +592,11 @@ export interface AppOptions {
    * where "@domain" matches a whole domain.
    */
   internalEmails?: string[];
+  /**
+   * Push notifications to Rigg Survey (see push.ts). Defaults to APNs/FCM keys
+   * from the environment; false or no keys leaves pushes off (the inbox still fills).
+   */
+  push?: PushTransport | false;
 }
 
 const GOOGLE_COOKIE = "signal_google";
@@ -638,6 +646,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const allowAttempt = limiter(10, 15 * 60 * 1000);
   const allowEmail = limiter(3, 15 * 60 * 1000);
   const mailer = opts.mailer ?? mailerFromEnv();
+  const pusher = createPusher(db, opts.push === false ? null : (opts.push ?? pushFromEnv()), (e) => reportError(e, { job: "push" }));
+  /** Put notifications in inboxes and push them to phones, as each person's settings allow. */
+  const notify = async (rows: Parameters<typeof addNotifications>[1]) => pusher.notify(await addNotifications(db, rows));
   const media = opts.media === false ? null : (opts.media ?? (process.env.VITEST ? null : mediaFromEnv()));
   // Local development: uploads go to a folder through the API (MEDIA_DIR), in place of S3.
   if (media && "dir" in media) {
@@ -1183,6 +1194,16 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       const review = await getApprovalReview(db, c.req.param("token"));
       if (maker && review) {
         const what = `${review.snapshot.flowmap.name} (${review.snapshot.room.name}, ${review.snapshot.project.name})`;
+        await notify([
+          {
+            userId: maker.id,
+            reason: approved ? "client_approved" : "client_changes",
+            actorName: input.name,
+            optionId: done.optionId,
+            title: review.snapshot.flowmap.name,
+            body: input.comment ? input.comment.slice(0, 280) : approved ? `Version ${done.link.version} is approved and locked.` : "",
+          },
+        ]);
         await send(
           linkEmail({
             to: maker.email,
@@ -1265,6 +1286,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       htmlHash: done.record.htmlHash,
       total: done.record.snapshot.total,
     });
+    // Tell whoever sent the link (inbox, and their phone as they allow).
+    if (done.sentBy)
+      await notify([{ userId: done.sentBy, reason: "proposal_accepted", actorName: input.name, projectId: p.projectId, title: p.name, body: `Signed by ${input.name}${input.email ? ` (${input.email})` : ""}.` }]);
     return c.json((await proposalForClient(c, done.proposalId)).out);
   });
 
@@ -1528,6 +1552,18 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.put("/me/notification-prefs", async (c) => {
     const patch = await body(c, NotificationPrefs.partial());
     return c.json(await setNotificationPrefs(db, c.var.session.user.id, patch));
+  });
+  // Rigg Survey registers the phone's push token once notifications are allowed, and removes it when turned off or signing out.
+  const PushDeviceInput = z.object({ token: z.string().min(16).max(4096), platform: z.enum(["ios", "android"]), sandbox: z.boolean().optional() });
+  app.post("/me/push-devices", async (c) => {
+    const input = await body(c, PushDeviceInput);
+    await savePushDevice(db, { ...input, userId: c.var.session.user.id, sessionToken: c.var.token });
+    return c.json({ ok: true });
+  });
+  app.post("/me/push-devices/remove", async (c) => {
+    const { token } = await body(c, PushDeviceInput.pick({ token: true }));
+    await removePushDevice(db, c.var.session.user.id, token);
+    return c.json({ ok: true });
   });
   // The web app polls this for desktop notifications.
   app.get("/me/notifications", async (c) => {
@@ -1804,7 +1840,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       await audit.team(team.id, user, "team.seat_requested", { kind: "member", id: user.id, name: user.name || user.email });
       // Owners and admins answer seat requests: tell them (inbox, and email as they allow).
       const admins = (await listMembers(db, team.id)).filter((m) => m.role !== "member");
-      await addNotifications(db, admins.map((a) => ({ userId: a.id, reason: "seat_request" as const, actorId: user.id, actorName: user.name || user.email, title: team.name, body: "" })));
+      await notify(admins.map((a) => ({ userId: a.id, reason: "seat_request" as const, actorId: user.id, actorName: user.name || user.email, title: team.name, body: "" })));
       const prefs = await prefsOf(db, admins.map((a) => a.id));
       for (const a of admins)
         if (wantsEmail(prefs.get(a.id)!, "seat_request"))
@@ -2562,7 +2598,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const from = c.var.session.user.name || c.var.session.user.email;
     // People who already have an account get it in their inbox too; their settings decide the email.
     const accounts = added.length ? await usersByEmail(db, added) : [];
-    await addNotifications(db, accounts.map((u) => ({ userId: u.id, reason: "shared" as const, actorId: c.var.session.user.id, actorName: from, projectId: id, title: sharing.projectName, body: role === "edit" ? "Can edit" : "Can view" })));
+    await notify(accounts.map((u) => ({ userId: u.id, reason: "shared" as const, actorId: c.var.session.user.id, actorName: from, projectId: id, title: sharing.projectName, body: role === "edit" ? "Can edit" : "Can view" })));
     const prefs = await prefsOf(db, accounts.map((u) => u.id));
     const quiet = new Set(accounts.filter((u) => !wantsEmail(prefs.get(u.id)!, "shared")).map((u) => u.email));
     for (const email of added.filter((e) => !quiet.has(e)))
@@ -2730,7 +2766,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const commentNotifications = async (c: Context<Env>, optionId: string, fileName: string, before: Comment[] | undefined, after: Comment[] | undefined) => {
     try {
       const { user } = c.var.session;
-      const emails = await notifyNewComments(db, { projectId: c.var.access.projectId, optionId, fileName, before, after, actor: { id: user.id, name: user.name || user.email } });
+      const { emails, added } = await notifyNewComments(db, { projectId: c.var.access.projectId, optionId, fileName, before, after, actor: { id: user.id, name: user.name || user.email } });
+      await pusher.notify(added);
       const why: Record<string, string> = { mention: "mentioned you in", reply: "replied in", comment: "commented on" };
       for (const e of emails)
         await send(

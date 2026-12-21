@@ -1,5 +1,5 @@
 import type { InboxItem } from "@signal/client";
-import { wantsDesktop, type NotificationPrefs } from "@signal/core";
+import { COMMENT_REASONS, isRequest, wantsDesktop, type NotificationPrefs } from "@signal/core";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
 import { navigate } from "../router";
@@ -97,6 +97,12 @@ function describe(n: InboxItem): { verb: string; icon: IconName } {
       return { verb: n.body || "Shared with you", icon: "check" };
     case "seat_request":
       return { verb: "Asked for an editor seat", icon: "userPlus" };
+    case "client_approved":
+      return { verb: "Approved", icon: "check" };
+    case "client_changes":
+      return { verb: "Asked for changes", icon: "comment" };
+    case "proposal_accepted":
+      return { verb: "Accepted the proposal", icon: "check" };
   }
 }
 
@@ -182,7 +188,7 @@ function InboxPanel({ list, onClose }: { list: InboxItem[] | null; onClose: () =
     [onClose],
   );
   const all = list ?? [];
-  const inScope = all.filter((n) => scope === "all" || (scope === "comments" ? ["mention", "reply", "comment"].includes(n.reason) : ["shared", "seat_request"].includes(n.reason)));
+  const inScope = all.filter((n) => scope === "all" || (scope === "comments" ? COMMENT_REASONS.includes(n.reason) : isRequest(n.reason)));
   const requests = inScope.filter((n) => n.reason === "seat_request");
   const unread = inScope.filter((n) => !n.readAt);
   const shown = filter === "requests" ? requests : filter === "unread" ? unread : inScope;
