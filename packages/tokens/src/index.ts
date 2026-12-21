@@ -409,8 +409,6 @@ export const layer = {
 
 export const fontFamily = {
   sans: '"Geist Variable", Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
-  /** The marketing site's face (Aditya, 2026-12-21): Outfit, self-hosted from apps/site/public (OFL). */
-  site: '"Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
   mono: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace',
 } as const;
 
@@ -575,7 +573,6 @@ export function tokensCss(): string {
     ...Object.entries(grid).map(([k, v]) => [`grid-${k}`, px(v)] as [string, string]),
     ["font-sans", fontFamily.sans],
     ["font-mono", fontFamily.mono],
-    ["font-site", fontFamily.site],
     ...Object.entries(fontWeight).map(([k, v]) => [`weight-${k}`, String(v)] as [string, string]),
     ...Object.entries(textStyle).flatMap(([k, t]) => [
       [`text-${k}-size`, px(t.size)],

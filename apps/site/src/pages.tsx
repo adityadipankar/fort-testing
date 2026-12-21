@@ -1316,7 +1316,7 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
         <meta name="twitter:title" content={page.title} />
         <meta name="twitter:description" content={page.description} />
         <meta name="twitter:image" content={`${c.origin}${ASSETS}/og.png`} />
-        <link rel="preload" href={`${ASSETS}/outfit-variable.woff2`} as="font" type="font/woff2" crossOrigin="" />
+        <link rel="preload" href={`${ASSETS}/geist-latin-wght-normal.woff2`} as="font" type="font/woff2" crossOrigin="" />
         <style dangerouslySetInnerHTML={{ __html: css }} />
         {ld.length > 0 && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
       </head>
