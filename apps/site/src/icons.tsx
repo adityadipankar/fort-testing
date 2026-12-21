@@ -1,6 +1,7 @@
 import {
   AppleLogoIcon,
   GooglePlayLogoIcon,
+  GlobeIcon,
   ArrowRightIcon,
   ArrowUpRightIcon,
   CameraIcon,
@@ -63,4 +64,15 @@ export const Arrow = () => <ArrowRightIcon size={16} weight="bold" aria-hidden="
 export const ArrowUpRight = () => <ArrowUpRightIcon size={32} weight="bold" aria-hidden="true" />;
 export const Apple = () => <AppleLogoIcon size={16} weight="fill" aria-hidden="true" />;
 export const GooglePlay = () => <GooglePlayLogoIcon size={16} weight="fill" aria-hidden="true" />;
+export const Globe = () => <GlobeIcon size={16} weight="bold" aria-hidden="true" />;
+
+/** Where a product runs, as the icons shown beside it: Apple for iPhone and Mac, the Play logo for Android, a globe for the web. */
+export type Platform = "iphone" | "android" | "web" | "mac";
+export function PlatformIcons({ platforms }: { platforms: readonly Platform[] }) {
+  return (
+    <span className="platforms" aria-hidden="true">
+      {platforms.map((p) => (p === "android" ? <GooglePlay key={p} /> : p === "web" ? <Globe key={p} /> : <Apple key={p} />))}
+    </span>
+  );
+}
 export const Tick = () => <CheckIcon size={16} weight="bold" aria-hidden="true" />;

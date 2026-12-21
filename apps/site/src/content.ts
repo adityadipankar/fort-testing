@@ -1,3 +1,4 @@
+import type { Platform } from "./icons";
 /**
  * The words of the public website in one place, so the home page, the
  * features page, llms.txt and the structured data all say the same thing.
@@ -179,6 +180,8 @@ export type Product = {
   name: string;
   /** Where it runs. */
   kind: string;
+  /** The same, as icons. */
+  platforms: readonly Platform[];
   /** One line for menus and cards. */
   line: string;
   title: string;
@@ -194,6 +197,7 @@ export const PRODUCTS: Product[] = [
     slug: "rigg-survey",
     name: "Rigg Survey",
     kind: "iPhone and Android app",
+    platforms: ["iphone", "android"],
     line: "Survey the room on your phone, even with no signal.",
     title: "Site surveys that start on site",
     intro:
@@ -205,6 +209,7 @@ export const PRODUCTS: Product[] = [
     slug: "rigg-flowmap",
     name: "Rigg Flowmap",
     kind: "Web and Mac",
+    platforms: ["web", "mac"],
     line: "Map every device, port and cable back to the rack.",
     title: "Every port, every cable, on one map",
     intro:
@@ -216,6 +221,7 @@ export const PRODUCTS: Product[] = [
     slug: "rigg-bom",
     name: "Rigg BOM",
     kind: "Web and Mac",
+    platforms: ["web", "mac"],
     line: "A priced bill of materials, built from the drawing.",
     title: "A BOM that is always up to date",
     intro:
@@ -227,6 +233,7 @@ export const PRODUCTS: Product[] = [
     slug: "rigg-proposals",
     name: "Rigg Proposals",
     kind: "Web and Mac",
+    platforms: ["web", "mac"],
     line: "One PDF for the client, and sign-off by link.",
     title: "Proposals your client can approve",
     intro:
