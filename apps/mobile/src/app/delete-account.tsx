@@ -7,7 +7,7 @@ import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input } from "../components/ui";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import { useTheme } from "../lib/ThemeContext";
-import { colors, radius, size, space, themed, type, weight } from "../theme";
+import { colors, radius, sans, size, space, themed, type, weight } from "../theme";
 
 type Plan = Awaited<ReturnType<ReturnType<ReturnType<typeof useStoreApi>["api"]>["deletionPlan"]>>;
 
@@ -122,12 +122,12 @@ const st = themed(() =>
     root: { flex: 1, backgroundColor: colors.canvas },
     nav: { flexDirection: "row", alignItems: "center", paddingRight: space[5] },
     back: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-xl"], paddingHorizontal: space[5] },
-    backText: { color: colors.brand, fontSize: type.callout },
-    title: { fontSize: type.display, fontWeight: weight.bold, color: colors.text, marginBottom: space[2] },
-    body: { fontSize: type.body, color: colors.text },
+    backText: { color: colors.brand, fontFamily: sans, fontSize: type.callout },
+    title: { fontFamily: sans, fontSize: type.display, fontWeight: weight.bold, color: colors.text, marginBottom: space[2] },
+    body: { fontFamily: sans, fontSize: type.body, color: colors.text },
     card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[5], borderWidth: 1, borderColor: colors.border, gap: space[4] },
-    item: { fontSize: type.callout, color: colors.text },
+    item: { fontFamily: sans, fontSize: type.callout, color: colors.text },
     strong: { fontWeight: weight.semibold },
-    warn: { fontSize: type.callout, color: colors.danger },
+    warn: { fontFamily: sans, fontSize: type.callout, color: colors.danger },
   }),
 );

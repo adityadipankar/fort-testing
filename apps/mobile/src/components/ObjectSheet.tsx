@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDuration, keepRecording, pickMedia, useMediaSource } from "../lib/media";
 import { defaultObjectName, isDefaultName } from "../lib/surveyOps";
-import { colors, mono, radius, size, space, themed, type, weight } from "../theme";
+import { colors, mono, radius, sans, size, space, themed, type, weight } from "../theme";
 import { Icon } from "./Icon";
 import { Button, Field, Input, SectionLabel, Select, Sheet } from "./ui";
 
@@ -245,7 +245,7 @@ function AudioRow({ media, roomId, onRemove }: { media: MediaRef; roomId: string
 }
 
 const st = themed(() => StyleSheet.create({
-  name: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
+  name: { fontFamily: sans, fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
   ref: { fontSize: type.caption, color: colors.textMuted, fontFamily: mono, marginTop: space[1] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: space[5] },
   thumbs: { flexDirection: "row", flexWrap: "wrap", gap: space[3] },
@@ -254,8 +254,8 @@ const st = themed(() => StyleSheet.create({
   add: { width: size["control-md"], height: size["control-md"], borderRadius: radius.full, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
   file: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surface, borderRadius: radius.md, padding: space[4], marginBottom: space[3] },
   fileIcon: { width: size["m-icon-btn"], height: size["m-icon-btn"], borderRadius: radius.sm, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
-  fileName: { fontSize: type.label, color: colors.text },
+  fileName: { fontFamily: sans, fontSize: type.label, color: colors.text },
   fileMeta: { fontSize: type.caption, color: colors.textMuted, fontFamily: mono },
-  hint: { color: colors.textFaint, fontSize: type.footnote },
+  hint: { color: colors.textFaint, fontFamily: sans, fontSize: type.footnote },
   recording: { color: colors.danger, marginBottom: space[3], fontFamily: mono },
 }));

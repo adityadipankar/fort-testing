@@ -9,7 +9,7 @@ import { Button, Field, Input, Select } from "../components/ui";
 import { newId, useStore, useStoreApi } from "../lib/StoreContext";
 import { nextName } from "../lib/surveyOps";
 import { useTheme } from "../lib/ThemeContext";
-import { colors, radius, size, space, themed, type, weight } from "../theme";
+import { colors, radius, sans, size, space, themed, type, weight } from "../theme";
 
 /**
  * New sketch on one screen: the project (the most recent one is already picked),
@@ -175,20 +175,20 @@ const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.sheet },
   head: { flexDirection: "row", alignItems: "center", paddingHorizontal: space[4], height: size["control-xl"] },
   headBtn: { minWidth: size["control-xl"] * 2, height: size["control-xl"], justifyContent: "center" },
-  headBtnText: { fontSize: type.callout, color: colors.brand },
-  headTitle: { flex: 1, textAlign: "center", fontSize: type.headline, fontWeight: weight.semibold, color: colors.text },
+  headBtnText: { fontFamily: sans, fontSize: type.callout, color: colors.brand },
+  headTitle: { flex: 1, textAlign: "center", fontFamily: sans, fontSize: type.headline, fontWeight: weight.semibold, color: colors.text },
   picker: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space[4], minHeight: size["control-xl"] },
   /** The Room name typed straight into a picker-style row, after the room icon. */
-  inlineInput: { flex: 1, backgroundColor: colors.surface, paddingHorizontal: space[0], fontWeight: weight.semibold, fontSize: type.body },
-  pickerText: { flex: 1, fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
-  change: { fontSize: type.subhead, color: colors.brand },
-  summary: { fontSize: type.subhead, lineHeight: type.subhead * 1.4, color: colors.textMuted, marginTop: space[4] },
+  inlineInput: { flex: 1, backgroundColor: colors.surface, paddingHorizontal: space[0], fontWeight: weight.semibold, fontFamily: sans, fontSize: type.body },
+  pickerText: { flex: 1, fontFamily: sans, fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
+  change: { fontFamily: sans, fontSize: type.subhead, color: colors.brand },
+  summary: { fontFamily: sans, fontSize: type.subhead, lineHeight: type.subhead * 1.4, color: colors.textMuted, marginTop: space[4] },
   strong: { fontWeight: weight.semibold, color: colors.text },
-  hint: { fontSize: type.subhead, color: colors.textMuted, textAlign: "center", marginTop: space[5] },
+  hint: { fontFamily: sans, fontSize: type.subhead, color: colors.textMuted, textAlign: "center", marginTop: space[5] },
   row: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[4], marginBottom: space[3], borderWidth: 1, borderColor: "transparent" },
   rowOn: { borderColor: colors.brand },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[4], marginBottom: space[5] },
-  rowTitle: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
-  rowSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
+  rowTitle: { fontFamily: sans, fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
+  rowSub: { fontFamily: sans, fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
   error: { color: colors.danger, marginTop: space[3] },
 }));

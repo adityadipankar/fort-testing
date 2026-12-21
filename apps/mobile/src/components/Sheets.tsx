@@ -2,7 +2,7 @@ import type { AreaKind, ShapeKind } from "@signal/core";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { AREA_NAME, isDefaultName } from "../lib/surveyOps";
-import { colors, radius, size, space, type } from "../theme";
+import { colors, radius, sans, size, space, type } from "../theme";
 import { Button, Eyebrow, Field, Input, Sheet, Tile } from "./ui";
 
 export type Placing =
@@ -150,7 +150,7 @@ export function MenuSheet({
           {status.map((s) => (
             <View key={s.label} style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
               <View style={{ width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full, backgroundColor: s.tone }} />
-              <Text style={{ fontSize: type.footnote, color: colors.textMuted }}>{s.label}</Text>
+              <Text style={{ fontFamily: sans, fontSize: type.footnote, color: colors.textMuted }}>{s.label}</Text>
             </View>
           ))}
         </View>

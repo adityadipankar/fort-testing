@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect } from "react-native-svg";
 import { useTheme } from "../lib/ThemeContext";
 import { closeTour } from "../lib/tour";
-import { colors, line, motion, opacity, radius, size, space, themed, tracking, type, weight } from "../theme";
+import { colors, line, motion, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../theme";
 import { Button } from "./ui";
 
 /** The illustrations sit on the splash's green with its white lines, so the splash runs straight into the tour. */
@@ -188,10 +188,10 @@ const st = themed(() =>
     root: { backgroundColor: colors.canvas },
     panel: { backgroundColor: TILE, overflow: "hidden" },
     copy: { paddingHorizontal: space[7], paddingTop: space[8] },
-    title: { fontSize: type.title1, lineHeight: line.title1, fontWeight: weight.bold, letterSpacing: tracking.tight, color: colors.text },
-    body: { fontSize: type.body, lineHeight: line.body, color: colors.textMuted, marginTop: space[4] },
+    title: { fontFamily: sans, fontSize: type.title1, lineHeight: line.title1, fontWeight: weight.bold, letterSpacing: tracking.tight, color: colors.text },
+    body: { fontFamily: sans, fontSize: type.body, lineHeight: line.body, color: colors.textMuted, marginTop: space[4] },
     skip: { position: "absolute", right: space[4], paddingHorizontal: space[4], paddingVertical: space[3] },
-    skipText: { fontSize: type.body, fontWeight: weight.semibold, color: INK },
+    skipText: { fontFamily: sans, fontSize: type.body, fontWeight: weight.semibold, color: INK },
     foot: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space[7], gap: space[7] },
     dots: { flexDirection: "row", gap: space[3], alignSelf: "center" },
     dot: { height: DOT, borderRadius: radius.full, backgroundColor: colors.text },

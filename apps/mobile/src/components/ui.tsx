@@ -14,7 +14,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, mono, opacity, radius, shadow, size, space, themed, tracking, type, weight } from "../theme";
+import { colors, mono, opacity, radius, sans, shadow, size, space, themed, tracking, type, weight } from "../theme";
 import { Icon, type IconName } from "./Icon";
 
 export function CircleButton({ icon, onPress, label }: { icon: IconName; onPress: () => void; label: string }) {
@@ -164,7 +164,7 @@ export function Select<T extends string>({
             }}
             style={s.option}
           >
-            <Text style={{ flex: 1, fontSize: type.callout, color: colors.text }}>{o.label}</Text>
+            <Text style={{ flex: 1, fontFamily: sans, fontSize: type.callout, color: colors.text }}>{o.label}</Text>
             {o.value === value && <Icon name="check" size={18} color={colors.brand} />}
           </Pressable>
         ))}
@@ -287,28 +287,28 @@ export const s = themed(() => StyleSheet.create({
   circle: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", ...shadow },
   pressed: { opacity: opacity.soft },
   pill: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surface, borderRadius: radius.full, paddingHorizontal: space[4], height: size["m-pill"], maxWidth: size["m-pill-max"], ...shadow },
-  pillText: { fontSize: type.footnote, color: colors.text, fontWeight: weight.medium },
+  pillText: { fontFamily: sans, fontSize: type.footnote, color: colors.text, fontWeight: weight.medium },
   modalRoot: { flex: 1, justifyContent: "flex-end" },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   sheet: { backgroundColor: colors.sheet, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, overflow: "hidden" },
   grab: { alignSelf: "center", width: size["dock-btn"], height: space[2], borderRadius: radius.xs, backgroundColor: colors.grab, marginTop: space[3] },
   sheetHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: space[6], paddingTop: space[4], paddingBottom: space[3] },
-  sheetTitle: { flex: 1, fontSize: type.title3, fontWeight: weight.semibold, color: colors.text },
+  sheetTitle: { flex: 1, fontFamily: sans, fontSize: type.title3, fontWeight: weight.semibold, color: colors.text },
   close: { width: size["control-md"], height: size["control-md"], borderRadius: radius.full, backgroundColor: colors.surfaceSubtle, alignItems: "center", justifyContent: "center" },
   footer: { flexDirection: "row", gap: space[3], paddingHorizontal: space[5], paddingTop: space[4], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.sheet },
   sectionRow: { flexDirection: "row", alignItems: "center", marginTop: space[5], marginBottom: space[3], gap: space[3] },
-  sectionLabel: { fontSize: type.subhead, fontWeight: weight.semibold, color: colors.text },
+  sectionLabel: { fontFamily: sans, fontSize: type.subhead, fontWeight: weight.semibold, color: colors.text },
   count: { backgroundColor: colors.surfaceSubtle, borderRadius: radius.sm, paddingHorizontal: space[2] },
   countText: { fontSize: type.caption2, color: colors.textMuted, fontFamily: mono },
-  eyebrow: { fontSize: type.caption2, letterSpacing: tracking.wider, textTransform: "uppercase", color: colors.textMuted, marginTop: space[5], marginBottom: space[3], fontWeight: weight.medium },
+  eyebrow: { fontFamily: sans, fontSize: type.caption2, letterSpacing: tracking.wider, textTransform: "uppercase", color: colors.textMuted, marginTop: space[5], marginBottom: space[3], fontWeight: weight.medium },
   tile: { flex: 1, minHeight: size["m-tile"], backgroundColor: colors.surfaceSubtle, borderRadius: radius.lg, alignItems: "center", justifyContent: "center", gap: space[3], paddingVertical: space[4] },
-  tileText: { fontSize: type.caption, color: colors.textMuted },
-  fieldLabel: { fontSize: type.caption, color: colors.textMuted, marginBottom: space[3] },
-  input: { backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, paddingHorizontal: space[4], paddingVertical: space[4], fontSize: type.subhead, color: colors.text, minHeight: size["control-xl"] },
+  tileText: { fontFamily: sans, fontSize: type.caption, color: colors.textMuted },
+  fieldLabel: { fontFamily: sans, fontSize: type.caption, color: colors.textMuted, marginBottom: space[3] },
+  input: { backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, paddingHorizontal: space[4], paddingVertical: space[4], fontFamily: sans, fontSize: type.subhead, color: colors.text, minHeight: size["control-xl"] },
   selectRow: { flexDirection: "row", alignItems: "center" },
   option: { flexDirection: "row", alignItems: "center", paddingVertical: space[4], borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   button: { height: size["m-button"], borderRadius: radius.lg, paddingHorizontal: space[5], flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
-  buttonText: { fontSize: type.subhead, fontWeight: weight.semibold },
+  buttonText: { fontFamily: sans, fontSize: type.subhead, fontWeight: weight.semibold },
   chip: { backgroundColor: colors.inkSoft, borderRadius: radius.sm, paddingHorizontal: space[2], paddingVertical: 1 },
   chipText: { fontFamily: mono, fontSize: type.caption2, color: colors.ink },
 }));

@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import type { Project } from "../lib/types";
-import { colors, line, radius, size, space, themed, type, weight } from "../theme";
+import { colors, line, radius, sans, size, space, themed, type, weight } from "../theme";
 import { ago } from "../lib/labels";
 import { showToast } from "../lib/toast";
 import { Icon } from "./Icon";
@@ -53,10 +53,10 @@ export const st = themed(() => StyleSheet.create({
   top: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: space[4] },
   /** The web project tile (KindTile kind="project", size lg): folder on the project amber. */
   tile: { width: size["tile-md"], height: size["tile-md"], borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.projectTile },
-  cardTitle: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
-  cardSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
+  cardTitle: { fontFamily: sans, fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
+  cardSub: { fontFamily: sans, fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
   star: { width: size["control-md"], height: size["control-md"], alignItems: "center", justifyContent: "center" },
   sharedTag: { flexDirection: "row", alignItems: "center", gap: space[2], marginTop: space[2] },
-  sharedText: { fontSize: type.caption, color: colors.textMuted },
+  sharedText: { fontFamily: sans, fontSize: type.caption, color: colors.textMuted },
   empty: { color: colors.textMuted, textAlign: "center", lineHeight: line.subhead, paddingHorizontal: space[7] },
 }));

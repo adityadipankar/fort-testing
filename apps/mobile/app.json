@@ -67,7 +67,49 @@
         }
       ],
       "expo-sharing",
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "ios": {
+            "fonts": [
+              "./assets/fonts/geist/Geist-Light.ttf",
+              "./assets/fonts/geist/Geist-Regular.ttf",
+              "./assets/fonts/geist/Geist-Medium.ttf",
+              "./assets/fonts/geist/Geist-SemiBold.ttf",
+              "./assets/fonts/geist/Geist-Bold.ttf"
+            ]
+          },
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Geist",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/geist/Geist-Light.ttf",
+                    "weight": 300
+                  },
+                  {
+                    "path": "./assets/fonts/geist/Geist-Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/geist/Geist-Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "./assets/fonts/geist/Geist-SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "./assets/fonts/geist/Geist-Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
       [
         "expo-screen-orientation",
         {

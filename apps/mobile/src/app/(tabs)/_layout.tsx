@@ -1,7 +1,7 @@
 import { Tabs } from "expo-router";
 import { Icon, type IconName } from "../../components/Icon";
 import { useTheme } from "../../lib/ThemeContext";
-import { colors, size, type, weight } from "../../theme";
+import { colors, sans, size, type, weight } from "../../theme";
 
 /** Survey first: Sketches (home), Projects, Account. Inside a project, room or flowmap the bar is hidden. */
 const TABS: { name: string; title: string; icon: IconName }[] = [
@@ -19,7 +19,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
-        tabBarLabelStyle: { fontSize: type.caption2, fontWeight: weight.medium },
+        tabBarLabelStyle: { fontFamily: sans, fontSize: type.caption2, fontWeight: weight.medium },
         sceneStyle: { backgroundColor: colors.canvas },
       }}
     >

@@ -27,7 +27,7 @@ import { Icon } from "../../components/Icon";
 import { SyncBar } from "../../components/SyncBadge";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
-import { colors, mono, opacity, radius, size, space, themed, tracking, type, weight } from "../../theme";
+import { colors, mono, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../../theme";
 
 /** Drawing viewport of the plan preview (SVG units, scaled to fit). */
 // ramp-exempt: SVG drawing units, not a style.
@@ -289,7 +289,7 @@ export default function OptionScreen() {
             )}
             <View style={[st.card, st.bomRow, { marginBottom: space[5] }]}>
               <Text style={[st.bomName, { flex: 1 }]}>{bom.taxes.length ? "Grand total incl. tax" : "Grand total"}</Text>
-              <Text style={[st.bomTotal, { fontSize: type.body }]}>{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</Text>
+              <Text style={[st.bomTotal, { fontFamily: sans, fontSize: type.body }]}>{bom.grandTotal ? formatMoney(bom.grandTotal) : "Mixed currencies"}</Text>
             </View>
             {bom.gaps.length > 0 && (
               <>
@@ -413,36 +413,36 @@ const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: space[3], height: space[10], gap: space[3] },
   back: { flexDirection: "row", alignItems: "center", gap: space[2], padding: space[3] },
-  backText: { color: colors.brand, fontSize: type.callout, fontWeight: weight.medium },
+  backText: { color: colors.brand, fontFamily: sans, fontSize: type.callout, fontWeight: weight.medium },
   iconBtn: { padding: space[3] },
-  title: { fontSize: type.large, fontWeight: weight.bold, color: colors.text },
+  title: { fontFamily: sans, fontSize: type.large, fontWeight: weight.bold, color: colors.text },
   sub: { color: colors.textMuted, marginTop: space[1] },
-  readOnly: { color: colors.textFaint, fontSize: type.caption, marginTop: space[2] },
+  readOnly: { color: colors.textFaint, fontFamily: sans, fontSize: type.caption, marginTop: space[2] },
   tabs: { flexDirection: "row", marginHorizontal: space[5], backgroundColor: colors.surfaceSubtle, borderRadius: radius.lg, padding: 3 },
   tab: { flex: 1, paddingVertical: space[3], alignItems: "center", borderRadius: radius.md },
   tabOn: { backgroundColor: colors.segmentOn },
-  tabText: { color: colors.textMuted, fontWeight: weight.semibold, fontSize: type.footnote },
+  tabText: { color: colors.textMuted, fontWeight: weight.semibold, fontFamily: sans, fontSize: type.footnote },
   tabTextOn: { color: colors.text },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[4], borderWidth: 1, borderColor: colors.border },
-  section: { fontSize: type.footnote, fontWeight: weight.bold, color: colors.textMuted, textTransform: "uppercase", letterSpacing: tracking.wide, marginBottom: space[2] },
+  section: { fontFamily: sans, fontSize: type.footnote, fontWeight: weight.bold, color: colors.textMuted, textTransform: "uppercase", letterSpacing: tracking.wide, marginBottom: space[2] },
   muted: { color: colors.textMuted, textAlign: "center", paddingHorizontal: space[7] },
   mono: { fontFamily: mono },
   ref: { color: colors.flowIcon, fontWeight: weight.bold },
-  badge: { backgroundColor: colors.warning, color: colors.onBrand, fontSize: type.caption2, fontWeight: weight.bold, paddingHorizontal: space[2], borderRadius: radius.md, overflow: "hidden" },
+  badge: { backgroundColor: colors.warning, color: colors.onBrand, fontFamily: sans, fontSize: type.caption2, fontWeight: weight.bold, paddingHorizontal: space[2], borderRadius: radius.md, overflow: "hidden" },
   ports: { flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[3] },
-  port: { fontSize: type.caption2, color: colors.textMuted, backgroundColor: colors.surfaceSubtle, paddingHorizontal: space[2], paddingVertical: space[1], borderRadius: radius.sm, overflow: "hidden" },
+  port: { fontFamily: sans, fontSize: type.caption2, color: colors.textMuted, backgroundColor: colors.surfaceSubtle, paddingHorizontal: space[2], paddingVertical: space[1], borderRadius: radius.sm, overflow: "hidden" },
   portOn: { backgroundColor: colors.inkSoft, color: colors.ink },
   slot: { flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, minHeight: size["m-slot"] },
   slotUsed: { backgroundColor: colors.brandSoft },
   u: { width: size["control-xl"], fontFamily: mono, fontSize: type.caption2, color: colors.textMuted, textAlign: "right", paddingRight: space[3] },
-  slotText: { flex: 1, fontSize: type.caption, color: colors.text },
+  slotText: { flex: 1, fontFamily: sans, fontSize: type.caption, color: colors.text },
   conn: { paddingVertical: space[3], borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  connText: { color: colors.text, fontSize: type.footnote },
-  connMeta: { color: colors.textMuted, fontSize: type.caption, marginTop: space[1] },
+  connText: { color: colors.text, fontFamily: sans, fontSize: type.footnote },
+  connMeta: { color: colors.textMuted, fontFamily: sans, fontSize: type.caption, marginTop: space[1] },
   bomRow: { flexDirection: "row", alignItems: "center", paddingVertical: space[3], gap: space[3] },
   bomName: { fontWeight: weight.semibold, color: colors.text },
   bomTotal: { fontWeight: weight.bold, color: colors.text, fontVariant: ["tabular-nums"] },
-  commentText: { color: colors.text, marginTop: space[2], fontSize: type.subhead },
+  commentText: { color: colors.text, marginTop: space[2], fontFamily: sans, fontSize: type.subhead },
   reply: { marginTop: space[3], paddingLeft: space[4], borderLeftWidth: 2, borderLeftColor: colors.border },
   link: { color: colors.brand, fontWeight: weight.semibold, marginTop: space[3] },
   composer: {
@@ -460,7 +460,7 @@ const st = themed(() => StyleSheet.create({
     borderColor: colors.border,
   },
   target: { backgroundColor: colors.brandSoft, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
-  targetText: { color: colors.brand, fontWeight: weight.semibold, fontSize: type.caption },
+  targetText: { color: colors.brand, fontWeight: weight.semibold, fontFamily: sans, fontSize: type.caption },
   input: { flex: 1, backgroundColor: colors.canvas, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[4], color: colors.text },
   send: { backgroundColor: colors.brand, width: size["m-send"], height: size["m-send"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
 }));

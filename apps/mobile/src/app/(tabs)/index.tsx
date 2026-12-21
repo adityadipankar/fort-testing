@@ -10,7 +10,7 @@ import { TabHeader } from "../../components/TabHeader";
 import type { LocalRoom } from "../../lib/store";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
 import { useTheme } from "../../lib/ThemeContext";
-import { colors, radius, size, space, themed, type, weight } from "../../theme";
+import { colors, radius, sans, size, space, themed, type, weight } from "../../theme";
 
 /**
  * Sketches, the home tab: the sketches you are working on (Continue), the ones
@@ -95,7 +95,7 @@ function SketchCard({ room, starred, project, width }: { room: LocalRoom; starre
 
 const st = themed(() => StyleSheet.create({
   newBtn: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
-  section: { fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted, marginBottom: space[4] },
+  section: { fontFamily: sans, fontSize: type.footnote, fontWeight: weight.semibold, color: colors.textMuted, marginBottom: space[4] },
   sectionNext: { marginTop: space[7] },
   cards: { flexDirection: "row", flexWrap: "wrap", gap: space[4] },
 }));
