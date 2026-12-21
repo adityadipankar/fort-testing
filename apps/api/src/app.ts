@@ -19,6 +19,7 @@ import {
   keepProducts,
   bomToCsv,
   generateBom,
+  sheetBom,
   productLookup,
   COVER_PRESETS,
   emptyDesign,
@@ -535,6 +536,21 @@ const GoogleExchangeInput = z.object({ code: z.string().min(1).max(200), verifie
  * except /health and /auth/* needs a signed-in session, and data is scoped
  * to the session's team.
  */
+/** Content types for local /dev-media files, by extension (browsers won't draw an SVG served as text). */
+const DEV_MEDIA_TYPES: Record<string, string> = {
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  pdf: "application/pdf",
+  woff2: "font/woff2",
+  woff: "font/woff",
+  ttf: "font/ttf",
+  otf: "font/otf",
+};
+
 export function createApp(db: Db, opts: AppOptions = {}) {
   const app = new Hono<Env>();
   // Browser clients. Cookies are SameSite=Lax and CORS sends no credentials, so
@@ -565,7 +581,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       const key = decodeURIComponent(c.req.path.replace(/^.*?\/dev-media\//, ""));
       if (!safeMediaKey(key)) return c.json({ error: "Not found" }, 404);
       const data = await readFile(join(dir, key)).catch(() => null);
-      return data ? c.body(data, 200) : c.json({ error: "Not found" }, 404);
+      if (!data) return c.json({ error: "Not found" }, 404);
+      const ext = key.slice(key.lastIndexOf(".") + 1).toLowerCase();
+      const type = DEV_MEDIA_TYPES[ext] ?? "application/octet-stream";
+      return c.body(data, 200, { "content-type": type, "x-content-type-options": "nosniff" });
     });
   }
   /** Projects as listed, with a short-lived link to any uploaded cover image. */
@@ -708,6 +727,31 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     enforcePlans: !!(paddle && paddle.enforceLimits),
     acceptances: opts.acceptances ?? (async () => []),
     allowedProjects: (c, edit) => allowedIds(c as unknown as Context<Env>, edit),
+    invoiceSources: async (projectId) => {
+      const [tree, sheets, pricing] = await Promise.all([getProjectTree(db, projectId, productLookup(await listProducts(db))), listBomSheets(db, projectId), projectPricing(db, projectId)]);
+      return {
+        flowmaps: tree.rooms.flatMap((r) => r.options.map((o) => ({ id: o.id, name: o.name, room: r.name, bomName: o.bomName, total: o.grandTotal }))),
+        sheets: await Promise.all(
+          sheets.map(async (s) => {
+            const full = await getBomSheet(db, s.id);
+            return { id: s.id, name: s.name, lineCount: s.lineCount, total: sheetBom(full.doc, pricing).grandTotal };
+          }),
+        ),
+      };
+    },
+    sourceBom: async (projectId, kind, id) => {
+      const pricing = await projectPricing(db, projectId);
+      if (kind === "sheet") {
+        const sheet = await getBomSheet(db, id).catch(() => null);
+        return sheet && sheet.projectId === projectId ? { title: sheet.name, bom: sheetBom(sheet.doc, pricing) } : null;
+      }
+      if ((await projectOfOption(db, id)) !== projectId) return null;
+      const option = await getOption(db, id).catch(() => null);
+      if (!option || option.deletedAt) return null;
+      const room = (await getProjectTree(db, projectId)).rooms.find((r) => r.id === option.roomId)?.name;
+      const name = kind === "bom" && option.design.bom?.name ? option.design.bom.name : option.name;
+      return { title: room ? `${room} · ${name}` : name, bom: generateBom(option.design, productLookup(await listProducts(db)), pricing) };
+    },
   });
 
   // ------------------------------------------------------------------ auth
