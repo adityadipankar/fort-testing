@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import type { Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
+import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
 import { docFont } from "../ui/docFont";
 import { ClientLinkDialog } from "./ClientLinkDialog";
@@ -9,6 +9,7 @@ import {
   PAPER_SIZES,
   PAPER_SIZE_IDS,
   PROPOSAL_BLOCK_LABEL,
+  blockOptionId,
   diffPricedSnapshots,
   emptyDesign,
   formatMoneyDelta,
@@ -77,6 +78,9 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const [tree, setTree] = useState<ProjectTree | null>(null);
   const [rooms, setRooms] = useState<Record<string, Room>>({});
   const [options, setOptions] = useState<Record<string, Option>>({});
+  // BOM sheets the proposal shows (full), and every sheet in the project (to add).
+  const [sheets, setSheets] = useState<Record<string, BomSheet>>({});
+  const [sheetList, setSheetList] = useState<BomSheetSummary[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [images, setImages] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -94,28 +98,39 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         setDoc(p.doc);
         setName(p.name);
         setImages(p.images);
-        const [t, prods] = await Promise.all([api.project(p.projectId), api.products().catch(() => [] as Product[])]);
+        const [t, prods, list] = await Promise.all([api.project(p.projectId), api.products().catch(() => [] as Product[]), api.bomSheets(p.projectId).catch(() => [] as BomSheetSummary[])]);
         if (!live) return;
         setTree(t);
         setProducts(prods);
+        setSheetList(list);
       },
       () => live && setError("This proposal couldn't be opened. It may have been deleted, or you may not have access."),
     );
     return () => void (live = false);
   }, [proposalId]);
 
-  // Fetch the sketches and flowmaps the proposal shows (and keep what's fetched).
+  // Fetch the sketches, flowmaps and BOM sheets the proposal shows (and keep what's fetched).
   const asked = useRef(new Set<string>());
   useEffect(() => {
     if (!doc) return;
     for (const b of doc.blocks) {
-      const key = b.kind === "sketch" ? `r:${b.roomId}` : b.kind === "flowmap" || b.kind === "bom" ? `o:${b.optionId}` : "";
+      const optionId = blockOptionId(b);
+      const key = b.kind === "sketch" ? `r:${b.roomId}` : optionId ? `o:${optionId}` : b.kind === "bomSheet" ? `s:${b.sheetId}` : "";
       if (!key || asked.current.has(key)) continue;
       asked.current.add(key);
       if (b.kind === "sketch") api.room(b.roomId).then((r) => setRooms((m) => ({ ...m, [r.id]: r })), () => undefined);
-      else if (b.kind === "flowmap" || b.kind === "bom") api.option(b.optionId).then((o) => setOptions((m) => ({ ...m, [o.id]: o })), () => undefined);
+      else if (optionId) api.option(optionId).then((o) => setOptions((m) => ({ ...m, [o.id]: o })), () => undefined);
+      else if (b.kind === "bomSheet") api.bomSheet(b.sheetId).then((sh) => setSheets((m) => ({ ...m, [sh.id]: sh })), () => undefined);
     }
   }, [doc]);
+  // A part is ready to draw once what it shows has arrived.
+  const arrived = useCallback(
+    (b: ProposalBlock) => {
+      const optionId = blockOptionId(b);
+      return b.kind === "sketch" ? !!rooms[b.roomId] : optionId ? !!options[optionId] : b.kind === "bomSheet" ? !!sheets[b.sheetId] : true;
+    },
+    [rooms, options, sheets],
+  );
 
   // ── Save (shortly after each change) ───────────────────────────────────
   const pending = useRef<{ doc?: ProposalDoc; name?: string }>({});
@@ -179,8 +194,9 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     const flowmaps = Object.fromEntries(
       Object.values(options).map((o) => [o.id, { name: o.name, roomId: o.roomId, status: STATUS_LABEL[o.status], version: o.version, design: o.design }]),
     );
+    const bomSheets = Object.fromEntries(Object.values(sheets).map((sh) => [sh.id, { name: sh.name, doc: sh.doc }]));
     // Parts whose design hasn't arrived yet are left out until it does.
-    const ready = { ...shownDoc, blocks: shownDoc.blocks.filter((b) => (b.kind === "sketch" ? !!rooms[b.roomId] : b.kind === "flowmap" || b.kind === "bom" ? !!options[b.optionId] : true)) };
+    const ready = { ...shownDoc, blocks: shownDoc.blocks.filter(arrived) };
     const input = {
       doc: ready,
       name,
@@ -190,6 +206,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
       rooms: roomMap,
       flowmaps,
+      bomSheets,
       lookup,
       pricing: tree.resolvedPricing,
       images: { ...PRESET_IMAGES, ...images },
@@ -199,16 +216,16 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       acceptances: [...(clientStatus?.acceptances ?? [])].reverse().map((a) => ({ id: a.id, name: a.name, at: a.at, snapshot: a.snapshot })),
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances]);
+  }, [shownDoc, tree, rooms, options, sheets, arrived, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances]);
   // Changed since the client accepted: the priced lines now against the accepted ones.
   const baseline = clientStatus?.acceptances?.[0];
   const sinceAccepted = useMemo(() => {
     if (!baseline || !drawn) return null;
-    // Wait for every flowmap's design, or missing ones would read as removed.
-    if (shownDoc?.blocks.some((b) => (b.kind === "flowmap" || b.kind === "bom") && !options[b.optionId])) return null;
+    // Wait for every flowmap's design and sheet, or missing ones would read as removed.
+    if (shownDoc?.blocks.some((b) => b.kind !== "sketch" && !arrived(b))) return null;
     const diff = diffPricedSnapshots(baseline.snapshot, proposalPricedSnapshot(drawn.input));
     return diff.changed ? diff : null;
-  }, [baseline, drawn, shownDoc, options]);
+  }, [baseline, drawn, shownDoc, arrived]);
   const render = drawn?.render;
 
   // ── Downloads ───────────────────────────────────────────────────────────
@@ -294,10 +311,14 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
 
   // ── Add-page menu ───────────────────────────────────────────────────────
   const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null);
-  const flowmapItems = (kind: "flowmap" | "bom"): MenuItem[] =>
+  // Flowmap pages: the drawing for any flowmap; its BOM, cables and racks once it has a BOM.
+  const flowmapItems = (kind: "flowmap" | "bom" | "cables" | "racks"): MenuItem[] =>
     (tree?.rooms ?? []).flatMap((r) =>
-      r.options.map((o) => ({ label: `${r.name} · ${o.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id }) })),
+      r.options
+        .filter((o) => kind === "flowmap" || o.bomName)
+        .map((o) => ({ label: `${r.name} · ${kind === "bom" && o.bomName ? o.bomName : o.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id }) })),
     );
+  const sheetItems: MenuItem[] = sheetList.map((sh) => ({ label: sh.name, onSelect: () => insert({ id: newBlockId(), kind: "bomSheet", sheetId: sh.id }) }));
   const has = (kind: ProposalBlock["kind"]) => !!doc?.blocks.some((b) => b.kind === kind);
   const addItems: MenuItem[] = [
     { label: "Text page", onSelect: () => insert({ id: newBlockId(), kind: "text", title: "New page", body: EMPTY_TEXT }) },
@@ -306,6 +327,9 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     { label: "Sketch", items: (tree?.rooms ?? []).map((r) => ({ label: r.name, onSelect: () => insert({ id: newBlockId(), kind: "sketch", roomId: r.id }) })), disabled: !tree?.rooms.length },
     { label: "Flowmap", items: flowmapItems("flowmap"), disabled: !flowmapItems("flowmap").length },
     { label: "Bill of materials", items: flowmapItems("bom"), disabled: !flowmapItems("bom").length },
+    { label: "BOM sheets", items: sheetItems, disabled: !sheetItems.length },
+    { label: "Rack layout", items: flowmapItems("racks"), disabled: !flowmapItems("racks").length },
+    { label: "Cable schedule", items: flowmapItems("cables"), disabled: !flowmapItems("cables").length },
     "separator",
     { label: "Contents & Summary", onSelect: () => insert({ id: newBlockId(), kind: "contents" }), disabled: has("contents") },
     { label: "Investment", onSelect: () => insert({ id: newBlockId(), kind: "investment" }) },
@@ -376,7 +400,30 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const groups = groupPages(render.pages);
   const pxW = render.widthMm * PX_PER_MM;
   const pxH = render.heightMm * PX_PER_MM;
-  const missing = doc.blocks.length - doc.blocks.filter((b) => (b.kind === "sketch" ? tree.rooms.some((r) => r.id === b.roomId) : b.kind === "flowmap" || b.kind === "bom" ? tree.rooms.some((r) => r.options.some((o) => o.id === b.optionId)) : true)).length;
+  const missing = doc.blocks.filter((b) => {
+    const optionId = blockOptionId(b);
+    return b.kind === "sketch"
+      ? !tree.rooms.some((r) => r.id === b.roomId)
+      : optionId
+        ? !tree.rooms.some((r) => r.options.some((o) => o.id === optionId))
+        : b.kind === "bomSheet"
+          ? !sheetList.some((sh) => sh.id === b.sheetId)
+          : false;
+  }).length;
+  // BOM pages whose flowmap has no BOM: a warning on the page in the list.
+  const noBom = new Set(doc.blocks.flatMap((b) => (b.kind === "bom" && options[b.optionId] && !options[b.optionId]!.design.bom ? [b.id] : [])));
+  // Add a flowmap's other page after a part (or pick it, when the proposal has it already).
+  const addAfter = (after: string, kind: "flowmap" | "cables" | "racks", optionId: string) => {
+    const had = doc.blocks.find((b) => b.kind === kind && b.optionId === optionId);
+    if (had) return setSel({ kind: "block", id: had.id });
+    const b = { id: newBlockId(), kind, optionId } as ProposalBlock;
+    update((d) => {
+      const blocks = [...d.blocks];
+      blocks.splice(blocks.findIndex((x) => x.id === after) + 1, 0, b);
+      return { ...d, blocks };
+    });
+    setSel({ kind: "block", id: b.id });
+  };
 
   return (
     <div className="shell">
@@ -450,6 +497,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             sel={sel}
             canEdit={canEdit}
             onPick={pick}
+            warn={noBom}
             onMove={move}
             onMenu={(id, at) => setMenu({ id, at })}
           />
@@ -482,7 +530,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
               <button className="icon-btn" title="Document settings" aria-label="Back to document settings" onClick={() => setSel(null)}>
                 <Icon name="back" size="sm" />
               </button>
-              <span className="grow ellipsis">{sel.kind === "cover" ? "Cover" : selectedBlock ? blockTitle(selectedBlock, tree, options) : "Page"}</span>
+              <span className="grow ellipsis">{sel.kind === "cover" ? "Cover" : selectedBlock ? blockTitle(selectedBlock, tree, options, sheetList) : "Page"}</span>
             </div>
           ) : (
             <div className="panel-head">Document</div>
@@ -492,6 +540,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             <BlockSettings
               block={selectedBlock}
               tree={tree}
+              options={options}
+              sheetList={sheetList}
+              blocks={doc.blocks}
+              addAfter={(kind, optionId) => addAfter(selectedBlock.id, kind, optionId)}
               canEdit={canEdit}
               patch={(p) => patchBlock(selectedBlock.id, p)}
               remove={() => removeBlock(selectedBlock.id)}
@@ -546,10 +598,11 @@ function Topbar({ name, children }: { name: string; children?: ReactNode }) {
 }
 
 /** The name a part goes by in the editor. */
-function blockTitle(b: ProposalBlock, tree: ProjectTree, options: Record<string, Option>): string {
+function blockTitle(b: ProposalBlock, tree: ProjectTree, options: Record<string, Option>, sheets: BomSheetSummary[]): string {
   if (b.kind === "text") return b.title || "Text page";
   if (b.kind === "sketch") return `Sketch · ${tree.rooms.find((r) => r.id === b.roomId)?.name ?? "missing room"}`;
-  if (b.kind === "flowmap" || b.kind === "bom") {
+  if (b.kind === "bomSheet") return `${PROPOSAL_BLOCK_LABEL[b.kind]} · ${sheets.find((sh) => sh.id === b.sheetId)?.name ?? "missing BOM"}`;
+  if (b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks") {
     const room = tree.rooms.find((r) => r.options.some((o) => o.id === b.optionId));
     const o = room?.options.find((x) => x.id === b.optionId) ?? options[b.optionId];
     return `${PROPOSAL_BLOCK_LABEL[b.kind]} · ${room ? `${room.name} · ` : ""}${o?.name ?? "missing flowmap"}`;
@@ -586,6 +639,7 @@ function PageList({
   sel,
   canEdit,
   onPick,
+  warn,
   onMove,
   onMenu,
 }: {
@@ -596,6 +650,8 @@ function PageList({
   sel: Selection;
   canEdit: boolean;
   onPick: (s: Selection, page?: number) => void;
+  /** Parts to flag in the list (a BOM page whose flowmap has no BOM). */
+  warn: Set<string>;
   onMove: (id: string, beforeId: string | null) => void;
   onMenu: (id: string, at: { x: number; y: number }) => void;
 }) {
@@ -657,6 +713,11 @@ function PageList({
                 <span className="pp-thumb-label">
                   <span className="mono">{g.start + pi + 1}</span>
                   <span className="ellipsis">{g.kind === "blank" ? "Blank" : p.label}</span>
+                  {g.blockId && warn.has(g.blockId) && (
+                    <span className="pp-thumb-warn" title="This flowmap has no BOM. Create its BOM on the flowmap, or take this page out.">
+                      <Icon name="alert" size="sm" />
+                    </span>
+                  )}
                 </span>
               </button>
             ))}
@@ -1060,6 +1121,10 @@ function CoverSettings({
 function BlockSettings({
   block,
   tree,
+  options,
+  sheetList,
+  blocks,
+  addAfter,
   canEdit,
   patch,
   remove,
@@ -1070,6 +1135,11 @@ function BlockSettings({
 }: {
   block: ProposalBlock;
   tree: ProjectTree;
+  options: Record<string, Option>;
+  sheetList: BomSheetSummary[];
+  blocks: ProposalBlock[];
+  /** Add one of the flowmap's other pages after this part. */
+  addAfter: (kind: "flowmap" | "cables" | "racks", optionId: string) => void;
   canEdit: boolean;
   patch: (p: Partial<ProposalBlock>) => void;
   remove: () => void;
@@ -1081,7 +1151,10 @@ function BlockSettings({
   const about: Partial<Record<ProposalBlock["kind"], string>> = {
     contents: "The rooms, flowmaps, devices and cable runs in the proposal, then every part with its page number. It updates as pages move.",
     summary: "The project's description, client and site, counts, and the indicative total of every BOM in the proposal.",
-    investment: "The total of each flowmap's BOM in the proposal, and the overall total with taxes.",
+    investment: "The total of each BOM in the proposal (flowmap BOMs and BOM sheets), and the overall total with taxes.",
+    bomSheet: "Lists the BOM sheet's lines as they are now, by section, priced in the project's currency. Its total goes into the Investment page.",
+    cables: "Every cable run on the flowmap: its cable ID, both ends with their ports and where they are, the signal, the cable and its length.",
+    racks: "The flowmap's racks as front elevations, unit 1 at the bottom, with each device in the units it fills.",
     acceptance: "Signature and date lines for the client and for your team, with the terms and the valid-until date from the document settings. When your client signs by the client link, their signature goes here.",
     changeOrder: "What changed in price since the client accepted: lines added, removed or changed, and the new total against the accepted one. Your client accepts it by the client link like the proposal.",
     blank: "An empty page with no header and no line in the contents, for notes by hand or to start the next part on a fresh page.",
@@ -1118,7 +1191,24 @@ function BlockSettings({
           <p className="faint pp-note">Shows the room's sketch as it is now, with its legend and notes.</p>
         </div>
       )}
-      {(block.kind === "flowmap" || block.kind === "bom") && (
+      {block.kind === "bomSheet" && (
+        <div className="section">
+          <Field label="BOM sheet">
+            <Select value={block.sheetId} disabled={!canEdit} onChange={(e) => patch({ sheetId: e.target.value })}>
+              {!sheetList.some((sh) => sh.id === block.sheetId) && <option value={block.sheetId}>Missing BOM</option>}
+              {sheetList.map((sh) => (
+                <option key={sh.id} value={sh.id}>
+                  {sh.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <p className="faint pp-note">
+            <a {...linkProps(`/boms/${block.sheetId}`)}>Open the BOM sheet</a>
+          </p>
+        </div>
+      )}
+      {(block.kind === "flowmap" || block.kind === "bom" || block.kind === "cables" || block.kind === "racks") && (
         <div className="section">
           <Field label="Flowmap">
             <Select value={block.optionId} disabled={!canEdit} onChange={(e) => patch({ optionId: e.target.value })}>
@@ -1134,9 +1224,39 @@ function BlockSettings({
               ))}
             </Select>
           </Field>
-          <p className="faint pp-note">
-            {block.kind === "flowmap" ? "Shows the signal flow drawing as the flowmap is now." : "Lists the flowmap's bill of materials as it is now, priced in the project's currency."}
-          </p>
+          {block.kind === "flowmap" && <p className="faint pp-note">Shows the signal flow drawing as the flowmap is now.</p>}
+          {block.kind === "bom" &&
+            (options[block.optionId] && !options[block.optionId]!.design.bom ? (
+              <div className="pp-warn" role="status">
+                <Icon name="alert" size="sm" />
+                <span>
+                  No BOM for this flowmap, so this page shows a note and nothing is priced for it. <a {...linkProps(`/options/${block.optionId}/bom`)}>Open the flowmap</a> to create its BOM,
+                  or take this page out.
+                </span>
+              </div>
+            ) : (
+              <p className="faint pp-note">Lists the flowmap's bill of materials as it is now, priced in the project's currency.</p>
+            ))}
+        </div>
+      )}
+      {block.kind === "bom" && options[block.optionId]?.design.bom && (
+        <div className="section pp-stack">
+          <h3>From this flowmap</h3>
+          <p className="faint pp-note">Its BOM is linked to the flowmap, so its other pages can go in too.</p>
+          {(
+            [
+              ["flowmap", "Signal flow drawing", "flow"],
+              ["racks", "Rack layout", "rack"],
+              ["cables", "Cable schedule", "plugs"],
+            ] as const
+          ).map(([kind, label, icon]) => {
+            const there = blocks.some((b) => b.kind === kind && b.optionId === block.optionId);
+            return (
+              <button key={kind} type="button" className="btn" disabled={!canEdit && !there} onClick={() => addAfter(kind, block.optionId)} title={there ? "Already in the proposal: go to it" : "Add it after this page"}>
+                <Icon name={icon} size="sm" /> {there ? `${label} (in the proposal)` : `Add ${label.toLowerCase()}`}
+              </button>
+            );
+          })}
         </div>
       )}
       {(block.kind === "sketch" || block.kind === "flowmap") && (

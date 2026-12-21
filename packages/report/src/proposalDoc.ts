@@ -6,6 +6,11 @@ import {
   formatMoneyDelta,
   snapshotOfBoms,
   sumBomTotals,
+  cableEndText,
+  cableSchedule,
+  sheetBom,
+  signalName,
+  type BomSheetDoc,
   type ChangeLine,
   type PricedSnapshot,
   generateBom,
@@ -25,6 +30,7 @@ import {
 } from "@signal/core";
 import { fontWeight, opacity, palette, print } from "@signal/tokens";
 import { flowSvg } from "./flow";
+import { rackSvg } from "./rack";
 import { docFontCss, type DocFont } from "./docFont";
 import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
 import { paginateRich, richHtml, richPageHtml } from "./richText";
@@ -55,6 +61,12 @@ export interface ProposalDocFlowmap {
   design: RoomDesign;
 }
 
+/** A project's independent BOM sheet. */
+export interface ProposalDocSheet {
+  name: string;
+  doc: BomSheetDoc;
+}
+
 export interface ProposalDocInput {
   doc: ProposalDoc;
   /** The proposal's own name, used as the document title when the cover has none. */
@@ -66,6 +78,8 @@ export interface ProposalDocInput {
   project: { name: string; client?: string; site?: string; description?: string };
   rooms: Record<string, ProposalDocRoom>;
   flowmaps: Record<string, ProposalDocFlowmap>;
+  /** BOM sheets the proposal shows, by sheet id. */
+  bomSheets?: Record<string, ProposalDocSheet>;
   lookup: ProductLookup;
   pricing?: Pricing;
   /** Signed links for uploaded images (cover, text pages), by storage key. */
@@ -295,21 +309,54 @@ export function bookletOrder(pageCount: number): [number, number][] {
   return out;
 }
 
-/** The flowmaps a proposal shows (drawing or BOM), once each, in order: what its totals add up. */
+/** The flowmaps a proposal shows (drawing, BOM, cables or racks), once each, in order. */
 function shownFlowmapIds(doc: ProposalDoc, flowmaps: ProposalDocInput["flowmaps"]): string[] {
-  return [...new Set(doc.blocks.flatMap((b) => ((b.kind === "flowmap" || b.kind === "bom") && flowmaps[b.optionId] ? [b.optionId] : [])))];
+  return [
+    ...new Set(
+      doc.blocks.flatMap((b) => ((b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks") && flowmaps[b.optionId] ? [b.optionId] : [])),
+    ),
+  ];
+}
+
+/** A flowmap has a BOM once someone created it (and until it's removed or unlinked). */
+export const flowmapHasBom = (f: Pick<ProposalDocFlowmap, "design">): boolean => !!f.design.bom;
+
+/** Where a proposal's prices come from: each shown flowmap that has a BOM, then each BOM sheet, once, in order. */
+export type PricedSource = { kind: "flowmap"; id: string } | { kind: "sheet"; id: string };
+
+/** The BOMs a proposal prices: the Investment page, an acceptance's snapshot and change orders all add these up. */
+export function pricedSources(doc: ProposalDoc, flowmaps: ProposalDocInput["flowmaps"], sheets: ProposalDocInput["bomSheets"] = {}): PricedSource[] {
+  const out: PricedSource[] = [];
+  const seen = new Set<string>();
+  for (const b of doc.blocks) {
+    const id = b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks" ? b.optionId : b.kind === "bomSheet" ? b.sheetId : null;
+    if (!id || seen.has(id)) continue;
+    if (b.kind === "bomSheet") {
+      if (!sheets[id]) continue;
+      seen.add(id);
+      out.push({ kind: "sheet", id });
+    } else if (flowmaps[id] && flowmapHasBom(flowmaps[id])) {
+      seen.add(id);
+      out.push({ kind: "flowmap", id });
+    }
+  }
+  return out;
 }
 
 /**
- * The proposal's priced lines, one group per flowmap it shows, with the totals
- * the Investment page prints: what an acceptance keeps, and what a change order
- * compares with.
+ * The proposal's priced lines, one group per BOM it prices (each flowmap's
+ * linked BOM, each BOM sheet), with the totals the Investment page prints:
+ * what an acceptance keeps, and what a change order compares with.
  */
-export function proposalPricedSnapshot(input: Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "lookup" | "pricing">): PricedSnapshot {
+export function proposalPricedSnapshot(input: Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing">): PricedSnapshot {
   return snapshotOfBoms(
-    shownFlowmapIds(input.doc, input.flowmaps).map((id) => {
-      const f = input.flowmaps[id]!;
-      return { optionId: id, name: f.name, room: input.rooms[f.roomId]?.name ?? "Room", bom: generateBom(f.design, input.lookup, input.pricing) };
+    pricedSources(input.doc, input.flowmaps, input.bomSheets).map((src) => {
+      if (src.kind === "sheet") {
+        const sh = input.bomSheets![src.id]!;
+        return { optionId: src.id, name: sh.name, room: "", bom: sheetBom(sh.doc, input.pricing) };
+      }
+      const f = input.flowmaps[src.id]!;
+      return { optionId: src.id, name: f.name, room: input.rooms[f.roomId]?.name ?? "Room", bom: generateBom(f.design, input.lookup, input.pricing) };
     }),
   );
 }
@@ -329,8 +376,15 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     `<h2 class="big">${esc(heading)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h2>`;
 
   // What's in the proposal, resolved; blocks whose room or flowmap is gone are left out.
+  const sheets = input.bomSheets ?? {};
   const blocks = doc.blocks.filter((b) =>
-    b.kind === "sketch" ? !!input.rooms[b.roomId] : b.kind === "flowmap" || b.kind === "bom" ? !!input.flowmaps[b.optionId] : true,
+    b.kind === "sketch"
+      ? !!input.rooms[b.roomId]
+      : b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks"
+        ? !!input.flowmaps[b.optionId]
+        : b.kind === "bomSheet"
+          ? !!sheets[b.sheetId]
+          : true,
   );
   const boms = new Map<string, Bom>();
   const bomOf = (optionId: string) => {
@@ -338,17 +392,25 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     if (!b) boms.set(optionId, (b = generateBom(input.flowmaps[optionId]!.design, lookup, input.pricing)));
     return b;
   };
-  // Every flowmap the proposal shows (drawing or BOM), once, in order: what the totals add up.
+  const sheetBomOf = (sheetId: string) => {
+    let b = boms.get(sheetId);
+    if (!b) boms.set(sheetId, (b = sheetBom(sheets[sheetId]!.doc, input.pricing)));
+    return b;
+  };
+  // Every flowmap the proposal shows, once, in order: the scope and figures.
   const shownFlowmaps = shownFlowmapIds({ ...doc, blocks }, input.flowmaps);
+  // Every BOM it prices (flowmaps with a BOM, BOM sheets): what the totals add up.
+  const priced = pricedSources({ ...doc, blocks }, input.flowmaps, sheets).map((src) =>
+    src.kind === "sheet"
+      ? { id: src.id, room: "", name: sheets[src.id]!.name, bom: sheetBomOf(src.id) }
+      : { id: src.id, room: input.rooms[input.flowmaps[src.id]!.roomId]?.name ?? "Room", name: input.flowmaps[src.id]!.name, bom: bomOf(src.id) },
+  );
   let currentSnapshot: PricedSnapshot | undefined;
-  const snapshotNow = () =>
-    (currentSnapshot ??= snapshotOfBoms(
-      shownFlowmaps.map((id) => ({ optionId: id, name: input.flowmaps[id]!.name, room: input.rooms[input.flowmaps[id]!.roomId]?.name ?? "Room", bom: bomOf(id) })),
-    ));
-  const sum = sumBoms(shownFlowmaps.map(bomOf));
+  const snapshotNow = () => (currentSnapshot ??= snapshotOfBoms(priced.map((s) => ({ optionId: s.id, name: s.name, room: s.room, bom: s.bom }))));
+  const sum = sumBoms(priced.map((s) => s.bom));
   const grand = new Map<string, number>();
   if (sum) grand.set(sum.total.currency, sum.total.amount);
-  else for (const id of shownFlowmaps) for (const l of bomOf(id).lines) if (l.total) grand.set(l.total.currency, (grand.get(l.total.currency) ?? 0) + l.total.amount);
+  else for (const s of priced) for (const l of s.bom.lines) if (l.total) grand.set(l.total.currency, (grand.get(l.total.currency) ?? 0) + l.total.amount);
   const roomIds = new Set([
     ...blocks.flatMap((b) => (b.kind === "sketch" ? [b.roomId] : [])),
     ...shownFlowmaps.map((id) => input.flowmaps[id]!.roomId),
@@ -526,6 +588,50 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     return `<div class="${cls}">${fig(roomIds.size, "Room", "Rooms")}${fig(shownFlowmaps.length, "Flowmap", "Flowmaps")}${fig(devices, "Device", "Devices")}${fig(runs, "Cable run", "Cable runs")}</div>`;
   };
 
+  // A bill of materials as table pages, its taxes and total under the last one (flowmap BOMs and BOM sheets alike).
+  const bomPages = (o: { blockId: string; kind: ProposalPage["kind"]; bom: Bom; section: string; label: string; toc: string; sub: string; intro: string; total: string }) => {
+    const { bom } = o;
+    const after = `<table><tbody>${taxRows(bom, 70)}<tr class="total"><td style="width:70%">${esc(o.total)}</td><td class="num">${
+      bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"
+    }</td></tr></tbody></table>${bom.gaps.length ? `<p class="gaps">Not priced yet: ${esc(clip(bom.gaps.map((g) => g.label).join(", "), 300))}</p>` : ""}`;
+    const narrow = portrait || W < 250;
+    schedule({
+      blockId: o.blockId,
+      kind: o.kind,
+      section: o.section,
+      label: o.label,
+      toc: o.toc,
+      heading: "Bill of materials",
+      sub: o.sub,
+      intro: `${o.intro}. Prices are indicative until quoted by the supplier${
+        bom.lines.some((l) => l.sourceUnitPrice) && input.pricing ? `; prices entered in other currencies are converted to ${input.pricing.currency}` : ""
+      }.`,
+      head: narrow
+        ? `<colgroup><col style="width:7%"><col style="width:27%"><col style="width:24%"><col style="width:8%"><col style="width:17%"><col style="width:17%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc. / location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`
+        : `<colgroup><col style="width:7%"><col style="width:23%"><col style="width:22%"><col style="width:18%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc.</th><th>Location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`,
+      rows: bom.lines,
+      row: (l, n) => {
+        const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""}`;
+        const item = esc(clip(productLabel(l), 44));
+        const money = `<td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td>`;
+        return narrow
+          ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(`${l.name} · ${l.location}`, 50))}</td><td class="num">${qty}</td>${money}</tr>`
+          : `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(l.name, 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${qty}</td>${money}</tr>`;
+      },
+      height: (l) => {
+        const scaleW = (W - 14) / (narrow ? 196 : 283);
+        const lines = (text: string, chars: number) => Math.max(1, Math.ceil(text.length / (chars * scaleW)));
+        const n = narrow
+          ? Math.max(lines(clip(`${l.name} · ${l.location}`, 50), 24), lines(clip(productLabel(l), 44), 28))
+          : Math.max(lines(clip(l.name, 44), 33), lines(clip(l.location, 30), 26), lines(clip(productLabel(l), 44), 35));
+        return 7 + (n - 1) * 3.8;
+      },
+      empty: "No line items yet.",
+      after,
+      afterH: (bom.gaps.length ? 24 : 14) + taxRowsH(bom),
+    });
+  };
+
   for (const b of blocks) {
     switch (b.kind) {
       case "contents":
@@ -661,51 +767,111 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       case "bom": {
         const f = input.flowmaps[b.optionId]!;
         const room = roomName(f.roomId);
+        if (!flowmapHasBom(f)) {
+          // The flowmap has no BOM (never made, removed or unlinked): a note, not an empty table.
+          drafts.push({
+            blockId: b.id,
+            kind: "bom",
+            label: `No BOM · ${room} · ${f.name}`,
+            section: `${room} · Bill of materials`,
+            html: `<div class="abs" style="left:7mm;right:7mm;top:16mm">${titleBlock("Bill of materials", `${room} · ${f.name}`)}</div>
+              <div class="abs" style="left:${portrait ? "7mm" : "50%"};right:7mm;top:${portrait ? 54 : 62}mm"><p class="ink">No BOM for this flowmap.</p><p>${esc(
+                f.name,
+              )} has no bill of materials yet, so nothing is priced for it. Create its BOM on the flowmap, or take this page out.</p></div>`,
+          });
+          break;
+        }
         const bom = bomOf(b.optionId);
-        const after = `<table><tbody>${taxRows(bom, 70)}<tr class="total"><td style="width:70%">Total, ${esc(f.name)}</td><td class="num">${
-          bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"
-        }</td></tr></tbody></table>${bom.gaps.length ? `<p class="gaps">Not priced yet: ${esc(clip(bom.gaps.map((g) => g.label).join(", "), 300))}</p>` : ""}`;
-        const narrow = portrait || W < 250;
-        schedule({
+        bomPages({
           blockId: b.id,
           kind: "bom",
+          bom,
           section: `${room} · Bill of materials`,
           label: `Bill of materials · ${room} · ${f.name}`,
           toc: `${room} · ${f.name} · Bill of materials`,
-          heading: "Bill of materials",
           sub: `${room} · ${f.name}`,
-          intro: `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room}, derived from the flowmap. Prices are indicative until quoted by the supplier${
-            bom.lines.some((l) => l.sourceUnitPrice) && input.pricing ? `; prices entered in other currencies are converted to ${input.pricing.currency}` : ""
-          }.`,
+          intro: `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room}, from its bill of materials`,
+          total: `Total, ${f.name}`,
+        });
+        break;
+      }
+
+      case "bomSheet": {
+        const sh = sheets[b.sheetId]!;
+        const bom = sheetBomOf(b.sheetId);
+        bomPages({
+          blockId: b.id,
+          kind: "bomSheet",
+          bom,
+          section: `${sh.name} · Bill of materials`,
+          label: `Bill of materials · ${sh.name}`,
+          toc: `${sh.name} · Bill of materials`,
+          sub: sh.name,
+          intro: `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} in ${sh.name}`,
+          total: `Total, ${sh.name}`,
+        });
+        break;
+      }
+
+      case "cables": {
+        const f = input.flowmaps[b.optionId]!;
+        const room = roomName(f.roomId);
+        const rows = cableSchedule(f.design, lookup);
+        const narrow = portrait || W < 250;
+        schedule({
+          blockId: b.id,
+          kind: "cables",
+          section: `${room} · Cable schedule`,
+          label: `Cable schedule · ${room} · ${f.name}`,
+          toc: `${room} · ${f.name} · Cable schedule`,
+          heading: "Cable schedule",
+          sub: `${room} · ${f.name}`,
+          intro: `${rows.length} cable ${rows.length === 1 ? "run" : "runs"} on ${f.name}, from device and port to device and port, with the cable and its length. Each cable carries its ID at both ends.`,
           head: narrow
-            ? `<colgroup><col style="width:7%"><col style="width:27%"><col style="width:24%"><col style="width:8%"><col style="width:17%"><col style="width:17%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc. / location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`
-            : `<colgroup><col style="width:7%"><col style="width:23%"><col style="width:22%"><col style="width:18%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc.</th><th>Location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`,
-          rows: bom.lines,
-          row: (l, n) => {
-            const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""}`;
-            const item = esc(clip(productLabel(l), 44));
-            const money = `<td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td>`;
+            ? `<colgroup><col style="width:12%"><col style="width:32%"><col style="width:32%"><col style="width:24%"></colgroup><thead><tr><th>Cable</th><th>From</th><th>To</th><th>Cable type</th></tr></thead>`
+            : `<colgroup><col style="width:9%"><col style="width:26%"><col style="width:26%"><col style="width:11%"><col style="width:20%"><col style="width:8%"></colgroup><thead><tr><th>Cable</th><th>From</th><th>To</th><th>Signal</th><th>Cable type</th><th class="num">Length</th></tr></thead>`,
+          rows,
+          row: (r) => {
+            const from = `${esc(clip(cableEndText(r.from), 46))}${r.from.location ? `<br>${esc(clip(r.from.location, 40))}` : ""}`;
+            const to = `${esc(clip(cableEndText(r.to), 46))}${r.to.location ? `<br>${esc(clip(r.to.location, 40))}` : ""}`;
+            const len = r.lengthM ? `${r.lengthM} m` : "—";
             return narrow
-              ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(`${l.name} · ${l.location}`, 50))}</td><td class="num">${qty}</td>${money}</tr>`
-              : `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(l.name, 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${qty}</td>${money}</tr>`;
+              ? `<tr><td class="ink">${esc(r.id)}</td><td>${from}</td><td>${to}</td><td>${esc(clip(r.cableType || signalName(r.signal), 30))}${r.lengthM ? ` · ${len}` : ""}</td></tr>`
+              : `<tr><td class="ink">${esc(r.id)}</td><td>${from}</td><td>${to}</td><td>${esc(signalName(r.signal))}</td><td>${esc(clip(r.cableType || "Not chosen", 34))}</td><td class="num">${len}</td></tr>`;
           },
-          height: (l) => {
-            const scaleW = (W - 14) / (narrow ? 196 : 283);
-            const lines = (text: string, chars: number) => Math.max(1, Math.ceil(text.length / (chars * scaleW)));
-            const n = narrow
-              ? Math.max(lines(clip(`${l.name} · ${l.location}`, 50), 24), lines(clip(productLabel(l), 44), 28))
-              : Math.max(lines(clip(l.name, 44), 33), lines(clip(l.location, 30), 26), lines(clip(productLabel(l), 44), 35));
-            return 7 + (n - 1) * 3.8;
-          },
-          empty: "No line items yet.",
-          after,
-          afterH: (bom.gaps.length ? 24 : 14) + taxRowsH(bom),
+          height: () => 12,
+          empty: "No cable runs on this flowmap yet.",
+        });
+        break;
+      }
+
+      case "racks": {
+        const f = input.flowmaps[b.optionId]!;
+        const room = roomName(f.roomId);
+        const d = f.design;
+        const inRacks = d.objects.filter((o) => o.placement.kind === "rack").length;
+        const col = drawingColumn(
+          `<h3>Racks</h3><p class="ink">${esc(clip(d.racks.map((r) => `${r.ref} ${r.name} · ${r.sizeU}U`).join(", ") || "None", 200))}</p><p>${inRacks} ${
+            inRacks === 1 ? "device" : "devices"
+          } in racks</p>`,
+          `<p class="dnote">Front elevations, unit 1 at the bottom. Half-width devices sit in the left or right bay of a split unit.</p>`,
+          1,
+          DRAW_TOP,
+        );
+        drafts.push({
+          blockId: b.id,
+          kind: "racks",
+          label: `Rack layout · ${room} · ${f.name}`,
+          section: `${room} · Rack layout`,
+          toc: { title: `${room} · ${f.name} · Rack layout` },
+          html: `${drawingTitle(room, "flowmap", `Rack layout · ${f.name}`)}${col.html}
+               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${DRAW_TOP}mm;height:${mm(col.drawH)}">${rackSvg(d, lookup)}</div>`,
         });
         break;
       }
 
       case "investment": {
-        const multi = [...roomIds].some((r) => shownFlowmaps.filter((id) => input.flowmaps[id]!.roomId === r).length > 1);
+        const multi = [...roomIds].some((r) => priced.filter((x) => x.room && input.flowmaps[x.id]?.roomId === r).length > 1);
         const taxed = !!input.pricing?.taxes.length;
         schedule({
           blockId: b.id,
@@ -714,22 +880,22 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           label: "Investment",
           toc: "Investment",
           heading: "Investment",
-          intro: `Indicative totals for each flowmap in this proposal${
-            multi ? ". Where a room has more than one flowmap they are alternatives; the total adds up every flowmap shown" : ""
+          intro: `Indicative totals for each bill of materials in this proposal${
+            multi ? ". Where a room has more than one flowmap they are alternatives; the total adds up every one shown" : ""
           }. Prices exclude installation and programming${taxed ? "" : ", and taxes"} unless listed, and are valid until confirmed by quotation.`,
           head: `<colgroup><col style="width:7%"><col style="width:${portrait ? 33 : 35}%"><col style="width:${portrait ? 26 : 28}%"><col style="width:${portrait ? 14 : 12}%"><col style="width:${
             portrait ? 20 : 18
-          }%"></colgroup><thead><tr><th>No.</th><th>Room</th><th>Flowmap</th><th class="num">Lines</th><th class="num">Total</th></tr></thead>`,
-          rows: shownFlowmaps,
-          row: (id, n) => {
-            const f = input.flowmaps[id]!;
-            const bom = bomOf(id);
-            const room = input.rooms[f.roomId];
-            return `<tr><td>${pad2(n)}</td><td class="ink">${esc(clip(`${room?.name ?? "Room"}${room?.code ? ` · ${room.code}` : ""}`, 50))}</td><td>${esc(clip(f.name, 40))}</td><td class="num">${
-              bom.lines.length
-            }</td><td class="num ink">${bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`;
+          }%"></colgroup><thead><tr><th>No.</th><th>Room</th><th>Bill of materials</th><th class="num">Lines</th><th class="num">Total</th></tr></thead>`,
+          rows: priced,
+          row: (src, n) => {
+            const f = input.flowmaps[src.id];
+            const room = f ? input.rooms[f.roomId] : undefined;
+            const where = f ? `${room?.name ?? "Room"}${room?.code ? ` · ${room.code}` : ""}` : "—";
+            return `<tr><td>${pad2(n)}</td><td class="ink">${esc(clip(where, 50))}</td><td>${esc(clip(src.name, 40))}</td><td class="num">${
+              src.bom.lines.length
+            }</td><td class="num ink">${src.bom.grandTotal ? esc(formatMoney(src.bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`;
           },
-          empty: "No flowmaps in this proposal.",
+          empty: "No bills of materials in this proposal.",
           after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table>`,
           afterH: 14 + (sum ? taxRowsH(sum) : 0),
         });
@@ -822,7 +988,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           rows: diff?.lines ?? [],
           row: (l) =>
             `<tr><td class="ink">${CHANGE_WORD[l.change]}</td><td class="ink">${esc(clip(productLabel(l), 44))}<br>${esc(clip(l.name, 44))}</td><td>${esc(
-              clip(`${l.room} · ${l.flowmap} · ${l.location}`, 60),
+              clip([l.room, l.flowmap, l.location].filter(Boolean).join(" · "), 60),
             )}</td><td class="num">${esc(qty(l))}</td><td class="num">${price(l)}</td><td class="num ink">${delta(l.delta)}</td></tr>`,
           height: () => 13,
           empty: base ? "No line has changed since the proposal was accepted." : "Nothing to compare yet.",

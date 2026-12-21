@@ -42,6 +42,7 @@ import {
   designImageKeys,
   ProposalDoc,
   defaultProposalDoc,
+  blockOptionId,
   ProposalInclude,
   PAPER_SIZE_IDS,
   proposalImageKeys,
@@ -1915,14 +1916,15 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const input = await body(c, NewProposalInput);
     let doc = input.doc;
     if (!doc) {
-      const tree = await getProjectTree(db, projectId, productLookup(await listProducts(db)));
+      const [tree, sheets] = await Promise.all([getProjectTree(db, projectId, productLookup(await listProducts(db))), listBomSheets(db, projectId)]);
       doc = defaultProposalDoc(
         {
           rooms: tree.rooms.map((r) => ({
             id: r.id,
             hasSketch: r.areaCount > 0 || r.objectCount > 0,
-            flowmaps: r.options.map((o) => ({ id: o.id, approved: o.status === "approved", updatedAt: new Date(o.updatedAt).toISOString() })),
+            flowmaps: r.options.map((o) => ({ id: o.id, approved: o.status === "approved", updatedAt: new Date(o.updatedAt).toISOString(), hasBom: !!o.bomName })),
           })),
+          sheets: sheets.map((sh) => ({ id: sh.id })),
         },
         newId,
         input.include,
@@ -1954,7 +1956,24 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const editable = c.var.access.role === "edit";
     // Every signed acceptance, newest first, with what was accepted. Where from and the browser are for editors only.
     const acceptances = (await proposalAcceptanceHistory(db, c.req.param("id")!)).map((a) => (editable ? a : { ...a, ip: "", userAgent: "" }));
-    return { link: link && { ...link, token: editable ? link.token : "", url: editable ? `${appUrl(c)}/p/${link.token}` : "" }, accepted, acceptances };
+    return { link: link && { ...link, token: editable ? link.token : "", url: editable ? `${appUrl(c)}/p/${link.token}` : "" }, accepted, acceptances, bomWarnings: await bomWarningsOf(c.req.param("id")!) };
+  };
+  /**
+   * Flowmaps the proposal shows whose BOM still has unresolved differences
+   * from the map (warnings a re-linked BOM left): worth a look before the
+   * client sees it. It warns; it doesn't stop the link.
+   */
+  const bomWarningsOf = async (proposalId: string) => {
+    const p = await getProposal(db, proposalId);
+    const ids = [...new Set(p.doc.blocks.flatMap((b) => blockOptionId(b) ?? []))];
+    const out: { optionId: string; name: string; bomName: string; count: number }[] = [];
+    for (const id of ids) {
+      const o = await getOption(db, id).catch(() => null);
+      if (!o || o.deletedAt || (await projectOfOption(db, o.id)) !== p.projectId) continue;
+      const count = o.design.bomFlags?.length ?? 0;
+      if (count) out.push({ optionId: o.id, name: o.name, bomName: o.design.bom?.name || `${o.name} BOM`, count });
+    }
+    return out;
   };
   app.get("/proposals/:id/client-link", async (c) => c.json(await linkOut(c, await activeProposalLink(db, c.req.param("id")))));
   app.post("/proposals/:id/client-link", async (c) => {
@@ -1984,6 +2003,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const rooms: ProposalDocInput["rooms"] = {};
     for (const r of tree.rooms) rooms[r.id] = { name: r.name, code: r.code, description: r.description, survey: emptyDesign() };
     const flowmaps: ProposalDocInput["flowmaps"] = {};
+    const bomSheets: NonNullable<ProposalDocInput["bomSheets"]> = {};
     const keep = await Promise.all(
       p.doc.blocks.map(async (b) => {
         try {
@@ -1991,10 +2011,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
             const r = await getRoom(db, b.roomId);
             if (r.projectId !== p.projectId || r.deletedAt) return false;
             rooms[r.id] = { ...rooms[r.id]!, survey: { ...r.survey, comments: [] } };
-          } else if (b.kind === "flowmap" || b.kind === "bom") {
+          } else if (b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks") {
             const o = await getOption(db, b.optionId);
             if (o.deletedAt || !rooms[o.roomId]) return false;
             flowmaps[o.id] = { name: o.name, roomId: o.roomId, status: STATUS_WORD[o.status] ?? o.status, version: o.version, design: { ...o.design, comments: [] } };
+          } else if (b.kind === "bomSheet") {
+            const sh = await getBomSheet(db, b.sheetId);
+            if (sh.projectId !== p.projectId) return false;
+            bomSheets[sh.id] = { name: sh.name, doc: sh.doc };
           }
           return true;
         } catch {
@@ -2017,6 +2041,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
       rooms,
       flowmaps,
+      bomSheets,
       lookup,
       pricing: tree.resolvedPricing,
       images,

@@ -2,6 +2,7 @@ export * from "./report";
 export * from "./docFont";
 export * from "./svg";
 export * from "./flow";
+export * from "./rack";
 export * from "./proposal";
 export * from "./sheet";
 export * from "./labels";

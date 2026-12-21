@@ -86,8 +86,14 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
     /** Text items left off the page; everything shows unless named here. */
     hide: z.array(ProposalPageText).max(8).optional(),
   }),
-  /** A flowmap's bill of materials. */
+  /** A flowmap's bill of materials (its linked BOM; a note page when the flowmap has none). */
   z.object({ id, kind: z.literal("bom"), optionId: id }),
+  /** A project's independent BOM sheet, drawn like a flowmap's BOM. */
+  z.object({ id, kind: z.literal("bomSheet"), sheetId: id }),
+  /** A flowmap's cable schedule: one row per cable run. */
+  z.object({ id, kind: z.literal("cables"), optionId: id }),
+  /** A flowmap's racks, drawn as elevations with their devices. */
+  z.object({ id, kind: z.literal("racks"), optionId: id }),
   /** Totals of every BOM in the proposal. */
   z.object({ id, kind: z.literal("investment") }),
   /** Signature blocks for the client and the team. */
@@ -180,6 +186,9 @@ export const PROPOSAL_BLOCK_LABEL: Record<ProposalBlockKind, string> = {
   sketch: "Sketch",
   flowmap: "Flowmap",
   bom: "Bill of materials",
+  bomSheet: "Bill of materials",
+  cables: "Cable schedule",
+  racks: "Rack layout",
   investment: "Investment",
   acceptance: "Acceptance",
   blank: "Blank page",
@@ -208,7 +217,9 @@ export function richPlainText(n: RichNode | undefined): string {
 
 /** The rooms and flowmaps a new proposal can start from. */
 export interface ProposalSource {
-  rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string }[] }[];
+  rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string; /** It has a linked BOM; absent counts as yes. */ hasBom?: boolean }[] }[];
+  /** The project's independent BOM sheets, which `include.sheets` can pick. */
+  sheets?: { id: string }[];
 }
 
 /** A room's default flowmap for a new proposal: the approved one, else the latest edited. */
@@ -223,6 +234,8 @@ export const ProposalInclude = z.object({
   sketches: z.array(z.string().max(100)).max(1000).default([]),
   flowmaps: z.array(z.string().max(100)).max(1000).default([]),
   boms: z.array(z.string().max(100)).max(1000).default([]),
+  /** Independent BOM sheets, by sheet id; they follow the rooms. */
+  sheets: z.array(z.string().max(100)).max(1000).default([]),
   contents: z.boolean().default(true),
   investment: z.boolean().default(true),
   acceptance: z.boolean().default(true),
@@ -246,14 +259,18 @@ export function defaultProposalDoc(source: ProposalSource, newId: (prefix: strin
     if (r.hasSketch && (!include || sketches.has(r.id))) blocks.push({ id: newId("pb"), kind: "sketch", roomId: r.id });
     if (!include) {
       const pick = defaultFlowmapOf(r.flowmaps);
-      if (pick) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: pick.id }, { id: newId("pb"), kind: "bom", optionId: pick.id });
+      if (pick) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: pick.id });
+      if (pick && pick.hasBom !== false) blocks.push({ id: newId("pb"), kind: "bom", optionId: pick.id });
       continue;
     }
     for (const f of r.flowmaps) {
       if (flowmaps.has(f.id)) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: f.id });
-      if (boms.has(f.id)) blocks.push({ id: newId("pb"), kind: "bom", optionId: f.id });
+      // A BOM page only for a flowmap that has a BOM.
+      if (boms.has(f.id) && f.hasBom !== false) blocks.push({ id: newId("pb"), kind: "bom", optionId: f.id });
     }
   }
+  const sheets = new Set(include?.sheets);
+  for (const sh of source.sheets ?? []) if (sheets.has(sh.id)) blocks.push({ id: newId("pb"), kind: "bomSheet", sheetId: sh.id });
   if (!include || include.investment) blocks.push({ id: newId("pb"), kind: "investment" });
   if (!include || include.acceptance) blocks.push({ id: newId("pb"), kind: "acceptance" });
   return ProposalDoc.parse({ blocks });
@@ -291,18 +308,31 @@ export function proposalImageKeys(doc: ProposalDoc): string[] {
 /**
  * A proposal for a copy of its project: rooms and flowmaps point at their
  * copies, and parts whose room or flowmap wasn't copied (it was in the Trash)
- * are left out. Text, cover and image keys stay as they are.
+ * are left out, as are BOM sheets that weren't copied. Text, cover and image keys stay as they are.
  */
-export function remapProposalDoc(doc: ProposalDoc, roomIds: ReadonlyMap<string, string>, optionIds: ReadonlyMap<string, string>): ProposalDoc {
+export function remapProposalDoc(
+  doc: ProposalDoc,
+  roomIds: ReadonlyMap<string, string>,
+  optionIds: ReadonlyMap<string, string>,
+  sheetIds: ReadonlyMap<string, string> = new Map(),
+): ProposalDoc {
   const blocks: ProposalBlock[] = [];
   for (const b of doc.blocks) {
     if (b.kind === "sketch") {
       const roomId = roomIds.get(b.roomId);
       if (roomId) blocks.push({ ...b, roomId });
-    } else if (b.kind === "flowmap" || b.kind === "bom") {
+    } else if (b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks") {
       const optionId = optionIds.get(b.optionId);
       if (optionId) blocks.push({ ...b, optionId });
+    } else if (b.kind === "bomSheet") {
+      const sheetId = sheetIds.get(b.sheetId);
+      if (sheetId) blocks.push({ ...b, sheetId });
     } else blocks.push(b);
   }
   return { ...doc, blocks };
+}
+
+/** Blocks that show one of a flowmap's views (drawing, BOM, cables, racks): their flowmap. */
+export function blockOptionId(b: ProposalBlock): string | null {
+  return b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks" ? b.optionId : null;
 }
