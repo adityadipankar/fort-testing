@@ -94,6 +94,47 @@ export interface AcceptedForBilling {
   delta?: { subtotal: number; taxes: { name: string; percent: number; amount: number }[]; total: number };
 }
 
+type Snap = import("@signal/core").PricedSnapshot;
+/**
+ * A proposal's signed acceptances (newest first, as stored) for billing:
+ * oldest first, the first the original acceptance and each later one a change
+ * order, with what it adds to the one before (pre-tax, each tax, total).
+ * Unpriced acceptances (no single total) come through with null totals.
+ */
+export function acceptancesForBilling(history: { id: string; at: string; name: string; email: string; snapshot: Snap }[]): AcceptedForBilling[] {
+  const oldest = [...history].reverse();
+  const currencyOf = (s: Snap) => s.total?.currency ?? s.subtotal?.currency ?? s.groups.flatMap((g) => g.lines)[0]?.total.currency ?? "USD";
+  const taxesOf = (s: Snap) => s.taxes.map((t) => ({ name: t.name, percent: t.percent, amount: t.amount.amount }));
+  return oldest.map((a, index) => {
+    const s = a.snapshot;
+    const out: AcceptedForBilling = {
+      id: a.id,
+      at: a.at,
+      name: a.name,
+      email: a.email,
+      index,
+      currency: currencyOf(s),
+      subtotal: s.subtotal?.amount ?? (null as unknown as number),
+      taxes: taxesOf(s),
+      total: s.total?.amount ?? (null as unknown as number),
+    };
+    const prev = oldest[index - 1]?.snapshot;
+    if (prev && s.total && prev.total && s.subtotal && prev.subtotal && s.total.currency === prev.total.currency) {
+      const was = taxesOf(prev);
+      const now = taxesOf(s);
+      const key = (t: { name: string; percent: number }) => `${t.name}|${t.percent}`;
+      const taxes = [...new Set([...now, ...was].map(key))].map((k) => {
+        const n = now.find((t) => key(t) === k);
+        const w = was.find((t) => key(t) === k);
+        const t = (n ?? w)!;
+        return { name: t.name, percent: t.percent, amount: (n?.amount ?? 0) - (w?.amount ?? 0) };
+      });
+      out.delta = { subtotal: s.subtotal.amount - prev.subtotal.amount, taxes, total: s.total.amount - prev.total.amount };
+    }
+    return out;
+  });
+}
+
 export interface InvoiceDeps {
   db: Db;
   body: <T extends z.ZodType>(c: { req: { json: () => Promise<unknown> } }, schema: T) => Promise<z.infer<T>>;

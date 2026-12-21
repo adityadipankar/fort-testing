@@ -622,7 +622,29 @@ export interface ProposalClientLink {
 export interface ProposalClientLinkStatus {
   link: ProposalClientLink | null;
   /** The latest acceptance by any of its links, withdrawn ones included. */
-  accepted: { name: string; email: string; at: string } | null;
+  accepted: { name: string; email: string; at: string; initials?: string; signature?: string } | null;
+  /** Every signed acceptance, newest first: the first is what a change order compares with. Older servers leave it out. */
+  acceptances?: ProposalAcceptanceRecord[];
+}
+/** A client's signed acceptance: who, what they accepted, from where and when. */
+export interface ProposalAcceptanceRecord {
+  id: string;
+  linkId: string | null;
+  name: string;
+  initials: string;
+  email: string;
+  signature: string;
+  /** The terms as they read them. */
+  terms: string;
+  /** The last valid day then (YYYY-MM-DD), or "". */
+  validUntil: string;
+  /** Empty for viewers. */
+  ip: string;
+  userAgent: string;
+  /** SHA-256 of the proposal as drawn for them. */
+  htmlHash: string;
+  snapshot: import("@signal/core").PricedSnapshot;
+  at: string;
 }
 /** What a client sees at /p/<token>: the proposal drawn as it prints. */
 export interface ClientProposal {
@@ -633,7 +655,14 @@ export interface ClientProposal {
   pageCount: number;
   widthMm: number;
   heightMm: number;
-  accepted: { name: string; at: string } | null;
+  accepted: { name: string; at: string; initials: string } | null;
+  /** Accepted, but the proposal changed since (a change order): it can be accepted again. */
+  changedSinceAccepted: boolean;
+  /** The last day it can be accepted (YYYY-MM-DD), or null. */
+  validUntil: string | null;
+  expired: boolean;
+  /** The terms to accept, as safe HTML. */
+  termsHtml: string;
 }
 
 /** A font the team uploaded (Settings > Account > Team fonts). */

@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
@@ -53,6 +53,10 @@ import {
   NotificationPrefs,
   wantsEmail,
   RoomType,
+  diffPricedSnapshots,
+  proposalExpired,
+  DEFAULT_PROPOSAL_TERMS,
+  richPlainText,
   type Comment,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
@@ -61,7 +65,7 @@ import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMA
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
 import { sanitizeSvg } from "./svgSanitize";
-import { invoiceRoutes, toDocFont, type AcceptedForBilling, type DocFontInfo } from "./invoices";
+import { acceptancesForBilling, invoiceRoutes, toDocFont, type AcceptedForBilling, type DocFontInfo } from "./invoices";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
 import { authorizeUrl, finishSignIn, googleFromEnv, randomToken, type GoogleConfig } from "./google";
 import { AppleTokenError, appleFromEnv, verifyAppleToken, yes, type AppleConfig } from "./apple";
@@ -166,6 +170,7 @@ import {
   getOption,
   activeProposalLink,
   proposalAcceptance,
+  proposalAcceptanceHistory,
   createProposalLink,
   revokeProposalLink,
   proposalLinkByToken,
@@ -269,7 +274,7 @@ import {
   getTeamBilling,
 } from "@signal/db";
 import { webhookUrlProblem } from "./webhooks";
-import { renderProposal, type ProposalDocInput } from "@signal/report";
+import { proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "@signal/report";
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
@@ -729,7 +734,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       return key && media ? await media.readUrl(key).catch(() => null) : null;
     },
     enforcePlans: !!(paddle && paddle.enforceLimits),
-    acceptances: opts.acceptances ?? (async () => []),
+    acceptances: opts.acceptances ?? (async (proposalId) => acceptancesForBilling(await proposalAcceptanceHistory(db, proposalId))),
     allowedProjects: (c, edit) => allowedIds(c as unknown as Context<Env>, edit),
     invoiceSources: async (projectId) => {
       const [tree, sheets, pricing] = await Promise.all([getProjectTree(db, projectId, productLookup(await listProducts(db))), listBomSheets(db, projectId), projectPricing(db, projectId)]);
@@ -1112,29 +1117,58 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/p/:token", async (c) => {
     const link = await proposalLinkByToken(db, c.req.param("token"));
     if (!link) return c.json({ error: PROPOSAL_LINK_GONE }, 404);
-    return c.json(await proposalForClient(c, link.proposalId, link.accepted));
+    return c.json((await proposalForClient(c, link.proposalId)).out);
   });
-  const AcceptInput = z.object({ name: z.string().trim().min(1).max(200), email: z.union([z.string().trim().email().max(320), z.literal("")]).optional() });
+  const AcceptInput = z.object({
+    name: z.string().trim().min(1).max(200),
+    initials: z.string().trim().min(1).max(8),
+    email: z.union([z.string().trim().email().max(320), z.literal("")]).optional(),
+    /** The name as typed into the signature box, drawn in a signature style. */
+    signature: z.string().trim().min(1).max(200),
+    /** "I accept these terms" was ticked. */
+    agree: z.literal(true),
+  });
   app.post("/p/:token/accept", async (c) => {
     const ip = clientIp(c);
     if (!allowDecision(`proposal:${ip}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
     const input = await body(c, AcceptInput);
+    const link = await proposalLinkByToken(db, c.req.param("token"));
+    if (!link) return c.json({ error: PROPOSAL_LINK_GONE }, 404);
+    // What the client is accepting: the proposal as drawn for them now.
+    const seen = await proposalForClient(c, link.proposalId);
+    if (seen.out.expired) throw new HTTPException(410, { message: `This proposal expired on ${seen.out.validUntil}. Ask the team for an updated one.` });
     let done;
     try {
-      done = await acceptProposalLink(db, c.req.param("token"), { name: input.name, email: input.email, ip, userAgent: c.req.header("user-agent") ?? "" });
+      done = await acceptProposalLink(db, c.req.param("token"), {
+        name: input.name,
+        initials: input.initials,
+        email: input.email,
+        signature: input.signature,
+        terms: seen.termsText,
+        validUntil: seen.p.doc.validUntil,
+        ip,
+        userAgent: c.req.header("user-agent") ?? "",
+        htmlHash: createHash("sha256").update(seen.out.html).digest("hex"),
+        snapshot: seen.snapshot,
+        again: seen.out.changedSinceAccepted,
+      });
     } catch (e) {
       if (e instanceof ProposalAlreadyAcceptedError) throw new HTTPException(409, { message: e.message });
       if (e instanceof NotFoundError) return c.json({ error: PROPOSAL_LINK_GONE }, 404);
       throw e;
     }
-    const p = await getProposal(db, done.proposalId);
+    const p = seen.p;
     await audit.item({ id: "", name: input.name, email: input.email ?? "" }, "project", p.projectId, "project.proposal_accepted", {
       proposalId: p.id,
       proposal: p.name,
       ip,
       linkId: done.id,
+      acceptanceId: done.record.id,
+      initials: done.record.initials,
+      htmlHash: done.record.htmlHash,
+      total: done.record.snapshot.total,
     });
-    return c.json(await proposalForClient(c, done.proposalId, done.accepted));
+    return c.json((await proposalForClient(c, done.proposalId)).out);
   });
 
   invoicing.publicRoutes();
@@ -1852,6 +1886,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       ...doc,
       cover: { ...doc.cover, imageKey: ok(doc.cover.imageKey) ? doc.cover.imageKey : null },
       blocks: doc.blocks.map((b) => (b.kind === "text" ? { ...b, body: strip(b.body) ?? { type: "doc", content: [] } } : b)),
+      // Terms are words only: no pictures.
+      terms: doc.terms && { ...doc.terms, content: doc.terms.content?.filter((n) => n.type !== "image") },
     };
   };
   const proposalOut = async (c: Context<Env>, p: Awaited<ReturnType<typeof getProposal>>) => {
@@ -1916,7 +1952,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const linkOut = async (c: Context<Env>, link: Awaited<ReturnType<typeof activeProposalLink>>) => {
     const accepted = await proposalAcceptance(db, c.req.param("id")!);
     const editable = c.var.access.role === "edit";
-    return { link: link && { ...link, token: editable ? link.token : "", url: editable ? `${appUrl(c)}/p/${link.token}` : "" }, accepted };
+    // Every signed acceptance, newest first, with what was accepted. Where from and the browser are for editors only.
+    const acceptances = (await proposalAcceptanceHistory(db, c.req.param("id")!)).map((a) => (editable ? a : { ...a, ip: "", userAgent: "" }));
+    return { link: link && { ...link, token: editable ? link.token : "", url: editable ? `${appUrl(c)}/p/${link.token}` : "" }, accepted, acceptances };
   };
   app.get("/proposals/:id/client-link", async (c) => c.json(await linkOut(c, await activeProposalLink(db, c.req.param("id")))));
   app.post("/proposals/:id/client-link", async (c) => {
@@ -1937,8 +1975,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
    * gone are left out, as in the editor.
    */
   const STATUS_WORD: Record<string, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
-  const proposalForClient = async (c: Context, proposalId: string, accepted: { name: string; at: string } | null) => {
+  const proposalForClient = async (c: Context, proposalId: string) => {
     const p = await getProposal(db, proposalId);
+    const accepted = await proposalAcceptance(db, proposalId);
+    const history = await proposalAcceptanceHistory(db, proposalId);
     const lookup = productLookup(await listProducts(db));
     const tree = await getProjectTree(db, p.projectId, lookup);
     const rooms: ProposalDocInput["rooms"] = {};
@@ -1968,7 +2008,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
     const { name: companyName, logoKey } = await teamBrandOfProject(db, p.projectId);
     const companyLogo = logoKey && media ? await media.readUrl(logoKey).catch(() => "") : "";
-    const render = renderProposal({
+    const input: ProposalDocInput = {
       doc: { ...p.doc, blocks: p.doc.blocks.filter((_, i) => keep[i]) },
       name: p.name,
       companyName: companyName || undefined,
@@ -1983,16 +2023,34 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       madeWith,
       font: toDocFont(await docFontOf(owner, true)),
       accepted: accepted ?? undefined,
-    });
+      acceptances: [...history].reverse().map((a) => ({ id: a.id, name: a.name, at: a.at, snapshot: a.snapshot })),
+    };
+    const render = renderProposal(input);
+    const snapshot = proposalPricedSnapshot(input);
+    // Accepted already, but changed since (a change order, a new price): the client can accept again.
+    const last = history[0];
+    const changedSinceAccepted = !!last && (new Date(p.updatedAt) > new Date(last.at) || diffPricedSnapshots(last.snapshot, snapshot).changed);
+    const terms = p.doc.terms && richPlainText(p.doc.terms).trim() ? p.doc.terms : null;
+    const termsText = terms ? richPlainText(terms).trim() : DEFAULT_PROPOSAL_TERMS;
     return {
-      name: p.name,
-      project: { name: tree.name, client: tree.client },
-      company: companyName,
-      html: render.html,
-      pageCount: render.pages.length,
-      widthMm: render.widthMm,
-      heightMm: render.heightMm,
-      accepted,
+      p,
+      snapshot,
+      termsText,
+      out: {
+        name: p.name,
+        project: { name: tree.name, client: tree.client },
+        company: companyName,
+        html: render.html,
+        pageCount: render.pages.length,
+        widthMm: render.widthMm,
+        heightMm: render.heightMm,
+        accepted: accepted && { name: accepted.name, at: accepted.at, initials: accepted.initials ?? "" },
+        changedSinceAccepted,
+        validUntil: p.doc.validUntil ?? null,
+        expired: proposalExpired(p.doc.validUntil),
+        /** The terms as safe HTML (only known rich text is drawn). */
+        termsHtml: terms ? richHtml(terms) : `<p>${DEFAULT_PROPOSAL_TERMS}</p>`,
+      },
     };
   };
   app.delete("/proposals/:id", async (c) => {

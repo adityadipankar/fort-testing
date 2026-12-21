@@ -342,7 +342,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     revokeProposalClientLink: (id: string) => call<ProposalClientLinkStatus>("DELETE", `/proposals/${encodeURIComponent(id)}/client-link`),
     /** Public: a proposal by its client link (no account). */
     clientProposal: (token: string) => call<ClientProposal>("GET", `/p/${encodeURIComponent(token)}`),
-    acceptProposal: (token: string, input: { name: string; email?: string }) => call<ClientProposal>("POST", `/p/${encodeURIComponent(token)}/accept`, input),
+    acceptProposal: (token: string, input: { name: string; initials: string; email?: string; signature: string; agree: true }) => call<ClientProposal>("POST", `/p/${encodeURIComponent(token)}/accept`, input),
     // Invoices
     invoices: (q: { projectId?: string; proposalId?: string } = {}) => {
       const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();

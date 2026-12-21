@@ -2,7 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "./client";
 import { NotFoundError } from "./repo";
-import { projects, proposalLinks, teams } from "./schema";
+import type { PricedSnapshot } from "@signal/core";
+import { projects, proposalAcceptances, proposalLinks, teams } from "./schema";
 
 /** A proposal's client link as the team sees it. */
 export interface ProposalLinkSummary {
@@ -33,8 +34,50 @@ export async function activeProposalLink(db: Db, proposalId: string): Promise<Pr
   return r ? summary(r) : null;
 }
 
+/** A client's signed acceptance, with what they accepted. */
+export interface ProposalAcceptanceRecord {
+  id: string;
+  linkId: string | null;
+  name: string;
+  initials: string;
+  email: string;
+  signature: string;
+  terms: string;
+  validUntil: string;
+  ip: string;
+  userAgent: string;
+  htmlHash: string;
+  snapshot: PricedSnapshot;
+  at: string;
+}
+type AcceptanceRow = typeof proposalAcceptances.$inferSelect;
+const record = (r: AcceptanceRow): ProposalAcceptanceRecord => ({
+  id: r.id,
+  linkId: r.linkId,
+  name: r.name,
+  initials: r.initials,
+  email: r.email,
+  signature: r.signature,
+  terms: r.terms,
+  validUntil: r.validUntil,
+  ip: r.ip,
+  userAgent: r.userAgent,
+  htmlHash: r.htmlHash,
+  snapshot: r.snapshot,
+  at: r.acceptedAt.toISOString(),
+});
+
+/** Every signed acceptance of a proposal, newest first: the first is the baseline for change orders. */
+export async function proposalAcceptanceHistory(db: Db, proposalId: string): Promise<ProposalAcceptanceRecord[]> {
+  const rows = await db.select().from(proposalAcceptances).where(eq(proposalAcceptances.proposalId, proposalId)).orderBy(desc(proposalAcceptances.acceptedAt));
+  return rows.map(record);
+}
+
 /** The latest acceptance of a proposal by any of its links, withdrawn ones too: it still happened. */
-export async function proposalAcceptance(db: Db, proposalId: string): Promise<{ name: string; email: string; at: string } | null> {
+export async function proposalAcceptance(db: Db, proposalId: string): Promise<{ name: string; email: string; at: string; initials?: string; signature?: string } | null> {
+  const [signed] = await db.select().from(proposalAcceptances).where(eq(proposalAcceptances.proposalId, proposalId)).orderBy(desc(proposalAcceptances.acceptedAt)).limit(1);
+  if (signed) return { name: signed.name, email: signed.email, at: signed.acceptedAt.toISOString(), initials: signed.initials, signature: signed.signature };
+  // Accepted before signed acceptances were kept: only the link knows.
   const [r] = await db
     .select()
     .from(proposalLinks)
@@ -87,30 +130,64 @@ export class ProposalAlreadyAcceptedError extends Error {
   }
 }
 
-/** Record the client's acceptance on a live link. */
+/**
+ * Record the client's signed acceptance on a live link. A link that's already
+ * accepted can accept again only when `again` says the proposal changed since
+ * (a change order); the new acceptance becomes the baseline and the old ones stay.
+ */
 export async function acceptProposalLink(
   db: Db,
   token: string,
-  input: { name: string; email?: string; ip?: string; userAgent?: string },
-): Promise<{ id: string; proposalId: string; accepted: NonNullable<ProposalLinkSummary["accepted"]> }> {
+  input: {
+    name: string;
+    initials?: string;
+    email?: string;
+    signature?: string;
+    terms?: string;
+    validUntil?: string;
+    ip?: string;
+    userAgent?: string;
+    htmlHash: string;
+    snapshot: PricedSnapshot;
+    again?: boolean;
+  },
+): Promise<{ id: string; proposalId: string; accepted: NonNullable<ProposalLinkSummary["accepted"]>; record: ProposalAcceptanceRecord }> {
   const link = await proposalLinkByToken(db, token);
   if (!link) throw new NotFoundError("This link is invalid or has been withdrawn.");
-  if (link.accepted) throw new ProposalAlreadyAcceptedError();
+  if (link.accepted && !input.again) throw new ProposalAlreadyAcceptedError();
   const now = new Date();
-  const [r] = await db
-    .update(proposalLinks)
-    .set({
-      acceptedName: input.name.trim(),
-      acceptedEmail: (input.email ?? "").trim().toLowerCase(),
-      acceptedAt: now,
-      acceptedIp: (input.ip ?? "").slice(0, 100),
-      acceptedUserAgent: (input.userAgent ?? "").slice(0, 400),
-      updatedAt: now,
-    })
-    .where(and(eq(proposalLinks.id, link.id), isNull(proposalLinks.acceptedAt), isNull(proposalLinks.revokedAt)))
-    .returning();
-  if (!r) throw new ProposalAlreadyAcceptedError();
-  return { id: r.id, proposalId: r.proposalId, accepted: summary(r).accepted! };
+  const name = input.name.trim();
+  const email = (input.email ?? "").trim().toLowerCase();
+  const ip = (input.ip ?? "").slice(0, 100);
+  const userAgent = (input.userAgent ?? "").slice(0, 400);
+  return db.transaction(async (tx) => {
+    const [r] = await tx
+      .update(proposalLinks)
+      .set({ acceptedName: name, acceptedEmail: email, acceptedAt: now, acceptedIp: ip, acceptedUserAgent: userAgent, updatedAt: now })
+      .where(and(eq(proposalLinks.id, link.id), isNull(proposalLinks.revokedAt), link.accepted ? eq(proposalLinks.acceptedAt, new Date(link.accepted.at)) : isNull(proposalLinks.acceptedAt)))
+      .returning();
+    if (!r) throw new ProposalAlreadyAcceptedError();
+    const [a] = await tx
+      .insert(proposalAcceptances)
+      .values({
+        id: `pac_${randomUUID().replace(/-/g, "").slice(0, 16)}`,
+        proposalId: r.proposalId,
+        linkId: r.id,
+        name,
+        initials: (input.initials ?? "").trim().toUpperCase().slice(0, 8),
+        email,
+        signature: (input.signature ?? "").trim().slice(0, 200),
+        terms: (input.terms ?? "").slice(0, 20_000),
+        validUntil: input.validUntil ?? "",
+        ip,
+        userAgent,
+        htmlHash: input.htmlHash,
+        snapshot: input.snapshot,
+        acceptedAt: now,
+      })
+      .returning();
+    return { id: r.id, proposalId: r.proposalId, accepted: summary(r).accepted!, record: record(a!) };
+  });
 }
 
 /** The name of the team a project belongs to ("" when it has none). */

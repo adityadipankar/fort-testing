@@ -1,6 +1,13 @@
 import {
   coverImageKey,
+  DEFAULT_PROPOSAL_TERMS,
+  diffPricedSnapshots,
   formatMoney,
+  formatMoneyDelta,
+  snapshotOfBoms,
+  sumBomTotals,
+  type ChangeLine,
+  type PricedSnapshot,
   generateBom,
   paperMm,
   productLabel,
@@ -12,6 +19,7 @@ import {
   type ProductLookup,
   type ProposalBlock,
   type ProposalDoc,
+  richPlainText,
   type RichNode,
   type RoomDesign,
 } from "@signal/core";
@@ -19,7 +27,7 @@ import { fontWeight, opacity, palette, print } from "@signal/tokens";
 import { flowSvg } from "./flow";
 import { docFontCss, type DocFont } from "./docFont";
 import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
-import { paginateRich, richPageHtml } from "./richText";
+import { paginateRich, richHtml, richPageHtml } from "./richText";
 import { esc, sketchSvg } from "./svg";
 
 /**
@@ -66,8 +74,13 @@ export interface ProposalDocInput {
   font?: DocFont | null;
   /** Free plan: a quiet "Made with RiggStudio" line, linked to the website, at the foot of every inside page. */
   madeWith?: boolean;
-  /** The client accepted it by its link: their name goes in the "Accepted for" signature, with the date. */
-  accepted?: { name: string; at: string };
+  /** The client accepted it by its link: their name, typed signature and initials go in the "Accepted for" block, with the date. */
+  accepted?: { name: string; at: string; initials?: string; signature?: string };
+  /**
+   * Every acceptance, oldest first, with the priced lines as accepted: a change
+   * order page compares the current prices with one of them (its number is its place here).
+   */
+  acceptances?: ProposalAcceptanceInput[];
   date?: string;
   locale?: string;
   units?: "css" | "points";
@@ -79,6 +92,13 @@ export interface ProposalDocInput {
   layout?: "pages" | "spreads";
   /** For the editor's preview: pages on a grey desk with gaps, not for printing. */
   preview?: boolean;
+}
+
+export interface ProposalAcceptanceInput {
+  id: string;
+  name: string;
+  at: string;
+  snapshot: PricedSnapshot;
 }
 
 /** One page of the drawn proposal. */
@@ -107,20 +127,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trim
 const isBlankSketch = (d: RoomDesign) => !d.sketch.shapes.length && !d.objects.some((o) => o.placement.kind !== "rack" && o.placement.position);
 const mm = (n: number) => `${Number(n.toFixed(2))}mm`;
 
-function sumBoms(boms: Bom[]): { subtotal: Money; taxes: { name: string; percent: number; amount: Money }[]; total: Money } | null {
-  const priced = boms.filter((b) => b.lines.length);
-  if (!priced.length || priced.some((b) => !b.subtotal || !b.grandTotal)) return null;
-  const currency = priced[0]!.subtotal!.currency;
-  if (priced.some((b) => b.subtotal!.currency !== currency)) return null;
-  const taxes = new Map<string, { name: string; percent: number; amount: Money }>();
-  for (const b of priced)
-    for (const t of b.taxes) {
-      const cur = taxes.get(t.id);
-      taxes.set(t.id, { name: t.name, percent: t.percent, amount: { currency, amount: (cur?.amount.amount ?? 0) + t.amount.amount } });
-    }
-  const add = (f: (b: Bom) => Money) => ({ currency, amount: priced.reduce((n, b) => n + f(b).amount, 0) });
-  return { subtotal: add((b) => b.subtotal!), taxes: [...taxes.values()], total: add((b) => b.grandTotal!) };
-}
+const sumBoms = sumBomTotals;
 
 const moneyList = (totals: Map<string, number>, locale: string) =>
   [...totals].map(([currency, amount]) => formatMoney({ currency, amount }, locale)).join(" + ") || "—";
@@ -255,6 +262,12 @@ tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bot
 .sign .name { font-size: ${print.type["subtitle"]}pt; margin: ${print.space[3]}mm 0 ${print.space[13]}mm; }
 .sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; }
 .sign .lines span { border-top: ${print.rule}pt solid ${palette.print.ink}; padding-top: ${print.space[2]}mm; }
+.accept > p.valid { margin-top: ${print.space[6]}mm; color: ${palette.print.ink}; }
+.accept > .terms { margin-top: ${print.space[8]}mm; overflow: hidden; }
+.accept-terms { overflow: hidden; }
+.terms h3 { font-size: ${print.type["caption"]}pt; font-weight: ${fontWeight.medium}; text-transform: uppercase; margin: 0 0 ${print.space[3]}mm; }
+.terms p, .terms .rich p, .terms .rich ul, .terms .rich ol { font-size: ${print.type["caption"]}pt; line-height: ${print.line["body"]}; }
+.sign .name.signature { font-style: italic; font-weight: ${fontWeight.light}; font-size: ${t(print.type["title"])}; line-height: ${print.line["solid"]}; letter-spacing: ${print.tracking.display}; }
 .logo { max-height: ${print.space[13]}mm; max-width: ${print.space[13] * 4}mm; object-fit: contain; object-position: right bottom; }
 .wordmark { font-size: ${print.type["subtitle-lg"]}pt; font-weight: ${fontWeight.semibold}; letter-spacing: ${print.tracking.display}; color: ${palette.print.ink}; }
 `;
@@ -282,6 +295,25 @@ export function bookletOrder(pageCount: number): [number, number][] {
   return out;
 }
 
+/** The flowmaps a proposal shows (drawing or BOM), once each, in order: what its totals add up. */
+function shownFlowmapIds(doc: ProposalDoc, flowmaps: ProposalDocInput["flowmaps"]): string[] {
+  return [...new Set(doc.blocks.flatMap((b) => ((b.kind === "flowmap" || b.kind === "bom") && flowmaps[b.optionId] ? [b.optionId] : [])))];
+}
+
+/**
+ * The proposal's priced lines, one group per flowmap it shows, with the totals
+ * the Investment page prints: what an acceptance keeps, and what a change order
+ * compares with.
+ */
+export function proposalPricedSnapshot(input: Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "lookup" | "pricing">): PricedSnapshot {
+  return snapshotOfBoms(
+    shownFlowmapIds(input.doc, input.flowmaps).map((id) => {
+      const f = input.flowmaps[id]!;
+      return { optionId: id, name: f.name, room: input.rooms[f.roomId]?.name ?? "Room", bom: generateBom(f.design, input.lookup, input.pricing) };
+    }),
+  );
+}
+
 /** Draw a saved proposal. */
 export function renderProposal(input: ProposalDocInput): ProposalRender {
   const { doc, project, lookup } = input;
@@ -307,7 +339,12 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     return b;
   };
   // Every flowmap the proposal shows (drawing or BOM), once, in order: what the totals add up.
-  const shownFlowmaps = [...new Set(blocks.flatMap((b) => (b.kind === "flowmap" || b.kind === "bom" ? [b.optionId] : [])))];
+  const shownFlowmaps = shownFlowmapIds({ ...doc, blocks }, input.flowmaps);
+  let currentSnapshot: PricedSnapshot | undefined;
+  const snapshotNow = () =>
+    (currentSnapshot ??= snapshotOfBoms(
+      shownFlowmaps.map((id) => ({ optionId: id, name: input.flowmaps[id]!.name, room: input.rooms[input.flowmaps[id]!.roomId]?.name ?? "Room", bom: bomOf(id) })),
+    ));
   const sum = sumBoms(shownFlowmaps.map(bomOf));
   const grand = new Map<string, number>();
   if (sum) grand.set(sum.total.currency, sum.total.amount);
@@ -701,12 +738,23 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
 
       case "acceptance": {
         const client = project.client?.trim();
-        const sign = (label: string, name: string, date = "") =>
-          `<div class="sign"><div class="lbl">${esc(label)}</div><div class="name">${name ? esc(name) : "&nbsp;"}</div><div class="lines"><span>${date ? "Accepted online" : "Signature"}</span><span>${date ? `Date · ${esc(date)}` : "Date"}</span></div></div>`;
         const acc = input.accepted;
+        const day = (iso: string) => formatDate(iso, locale).date;
+        const sign = (label: string, name: string, done?: { signature?: string; initials?: string; at: string }) =>
+          `<div class="sign"><div class="lbl">${esc(label)}</div>${
+            done?.signature ? `<div class="name signature">${esc(done.signature)}</div>` : `<div class="name">${name ? esc(name) : "&nbsp;"}</div>`
+          }<div class="lines"><span>${done ? esc(`Signed online by ${name}${done.initials ? ` · ${done.initials}` : ""}`) : "Signature"}</span><span>${
+            done ? `Date · ${esc(day(done.at))}` : "Date"
+          }</span></div></div>`;
         const intro = `By signing below, ${client || "the client"} accepts the design, scope and indicative investment set out in this proposal, subject to final quotation.`;
+        // Noon, so the day doesn't move in a time zone behind UTC.
+        const valid = doc.validUntil ? `<p class="valid">Valid until ${esc(day(`${doc.validUntil}T12:00:00Z`))}</p>` : "";
+        const terms = `<div class="terms"><h3>Terms</h3>${
+          doc.terms && richPlainText(doc.terms).trim() ? `<div class="rich">${richHtml(doc.terms)}</div>` : `<p>${esc(DEFAULT_PROPOSAL_TERMS)}</p>`
+        }</div>`;
         // The left half (all of the width in portrait) runs top to bottom: the title, the
-        // words, then who accepts and who prepared it. The studio's name sits bottom right.
+        // words, then who accepts and who prepared it. The terms take the right half in
+        // landscape, or sit under the words in portrait. The studio's name sits bottom right.
         const col = portrait ? "left:7mm;right:7mm" : `left:7mm;width:${mm(W / 2 - 14)}`;
         drafts.push({
           blockId: b.id,
@@ -717,13 +765,69 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           html: `<div class="abs accept" style="${col};top:16mm;bottom:${portrait ? "26mm" : mm(H * 0.1)}">
               <h2 class="big">Acceptance</h2>
               <p>${esc(intro)}</p>
-              <div class="signs">${sign(client ? `Accepted for ${client}` : "Accepted for the client", acc?.name ?? "", acc ? formatDate(acc.at, locale).date : "")}${sign("Prepared by", input.preparedBy || company)}</div>
+              ${valid}
+              ${portrait ? terms : ""}
+              <div class="signs">${sign(client ? `Accepted for ${client}` : "Accepted for the client", acc?.name ?? "", acc && { signature: acc.signature, initials: acc.initials, at: acc.at })}${sign(
+                "Prepared by",
+                input.preparedBy || company,
+              )}</div>
             </div>
+            ${portrait ? "" : `<div class="abs accept-terms" style="left:50%;right:7mm;top:16mm;bottom:${mm(H * 0.1 + 20)}">${terms}</div>`}
             ${
               input.companyLogo
                 ? `<img class="abs logo" src="${esc(input.companyLogo)}" alt="${esc(company)}" style="right:7mm;bottom:12mm">`
                 : `<div class="abs wordmark" style="right:7mm;bottom:12mm">${esc(company)}</div>`
             }`,
+        });
+        break;
+      }
+
+      case "changeOrder": {
+        const list = input.acceptances ?? [];
+        const at = b.acceptanceId ? list.findIndex((a) => a.id === b.acceptanceId) : list.length - 1;
+        const base = at >= 0 ? list[at] : undefined;
+        const title = base ? `Change order ${at + 1}` : "Change order";
+        const diff = base ? diffPricedSnapshots(base.snapshot, snapshotNow()) : null;
+        const money = (m: Money | null) => (m ? esc(formatMoney(m, locale)) : "—");
+        const delta = (d: { amount: number; currency: string } | null) => (d ? esc(formatMoneyDelta(d, locale)) : "—");
+        const CHANGE_WORD = { added: "Added", removed: "Removed", changed: "Changed" } as const;
+        const qty = (l: ChangeLine) =>
+          l.change === "changed" && l.before!.quantity !== l.after!.quantity ? `${l.before!.quantity} → ${l.after!.quantity}` : String((l.after ?? l.before)!.quantity);
+        const price = (l: ChangeLine) =>
+          l.change === "changed" && (l.before!.unitPrice.amount !== l.after!.unitPrice.amount || l.before!.unitPrice.currency !== l.after!.unitPrice.currency)
+            ? `${money(l.before!.unitPrice)} → ${money(l.after!.unitPrice)}`
+            : money((l.after ?? l.before)!.unitPrice);
+        const after = diff
+          ? `<table><tbody><tr><td style="width:60%">Accepted total · ${esc(formatDate(base!.at, locale).date)}</td><td class="num">${money(diff.before.total)}</td></tr>${
+              diff.after.subtotal && diff.after.taxes.length ? taxRows(diff.after, 60) : ""
+            }<tr><td>Change</td><td class="num">${delta(diff.delta)}</td></tr><tr class="total"><td>New total</td><td class="num">${
+              diff.after.total ? money(diff.after.total) : esc(moneyList(grand, locale))
+            }</td></tr></tbody></table>`
+          : "";
+        schedule({
+          blockId: b.id,
+          kind: "changeOrder",
+          section: title,
+          label: title,
+          toc: title,
+          heading: title,
+          intro: !base
+            ? "This proposal hasn't been accepted yet, so there is nothing to compare. A change order lists what changed in price after the client accepts."
+            : `Changes since ${base.name} accepted this proposal on ${formatDate(base.at, locale).date}: items added, removed or changed, priced as on the Investment page.${
+                diff && !diff.changed ? " Nothing has changed in price since then." : ""
+              }`,
+          head: `<colgroup><col style="width:${portrait ? 13 : 10}%"><col style="width:${portrait ? 27 : 24}%"><col style="width:${portrait ? 20 : 26}%"><col style="width:${
+            portrait ? 12 : 10
+          }%"><col style="width:${portrait ? 14 : 16}%"><col style="width:14%"></colgroup><thead><tr><th>Change</th><th>Item</th><th>Where</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>`,
+          rows: diff?.lines ?? [],
+          row: (l) =>
+            `<tr><td class="ink">${CHANGE_WORD[l.change]}</td><td class="ink">${esc(clip(productLabel(l), 44))}<br>${esc(clip(l.name, 44))}</td><td>${esc(
+              clip(`${l.room} · ${l.flowmap} · ${l.location}`, 60),
+            )}</td><td class="num">${esc(qty(l))}</td><td class="num">${price(l)}</td><td class="num ink">${delta(l.delta)}</td></tr>`,
+          height: () => 13,
+          empty: base ? "No line has changed since the proposal was accepted." : "Nothing to compare yet.",
+          after,
+          afterH: diff ? 30 + taxRowsH(diff.after) : 0,
         });
         break;
       }

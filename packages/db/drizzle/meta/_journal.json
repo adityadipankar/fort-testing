@@ -211,6 +211,13 @@
       "when": 1797831721830,
       "tag": "0031_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797837877837,
+      "tag": "0032_proposal_acceptances",
+      "breakpoints": true
     }
   ]
 }
