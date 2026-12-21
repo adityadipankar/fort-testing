@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
-import { bookletOrder, paginateRich, renderProposal, richHtml, type ProposalDocInput } from "../src";
+import { bookletOrder, paginateRich, renderProposal, richHtml, sketchSvg, type ProposalDocInput } from "../src";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -150,6 +150,21 @@ describe("renderProposal", () => {
     expect(bookletOrder(8)).toEqual([[7, 0], [1, 6], [5, 2], [3, 4]]);
     const r = renderProposal({ ...input({ booklet: true, orientation: "portrait" }), layout: "spreads" });
     expect(r.html.match(/class="sheet"/g)!.length).toBe(r.pages.length / 2);
+  });
+
+  it("draws the sketch page with larger symbols, named areas and a faint area tint instead of hatching", () => {
+    const r = renderProposal(input());
+    const page = r.pages.find((p) => p.kind === "sketch")!.html;
+    const design = surveyOnly(sampleDesign());
+    for (const a of design.areas.filter((a) => a.shapeId)) expect(page).toContain(`>${a.name}</text>`);
+    expect(page).toContain('r="12"');
+    expect(page).toContain('fill-opacity="0.05"');
+    expect(page).not.toContain("url(#hatch-print)");
+    // The editor and the other drawings keep their symbols and hatching.
+    const plain = sketchSvg(design, { tone: "print" });
+    expect(plain).toContain('r="8"');
+    expect(plain).toContain("url(#hatch-print)");
+    expect(plain).not.toContain('class="sv-area"');
   });
 
   it("leaves out blocks whose flowmap is gone", () => {
