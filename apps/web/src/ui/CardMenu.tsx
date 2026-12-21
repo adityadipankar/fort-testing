@@ -63,7 +63,7 @@ export function useCardMenu(onChanged: () => void): { open: (e: MouseEvent | { c
     ];
     if (t.kind === "project")
       items.push(
-        { label: "New Proposal", onSelect: () => void newProposal(t.projectId) },
+        { label: "Proposal…", disabled: t.canEdit === false, onSelect: () => void newProposal(t.projectId) },
         { label: "Currency and Taxes…", disabled: t.canEdit === false, onSelect: () => editProjectPricing(t.projectId, t.canEdit !== false, onChanged) },
       );
     if (t.canEdit === false) {

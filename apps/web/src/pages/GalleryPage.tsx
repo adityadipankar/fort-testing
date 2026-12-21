@@ -172,9 +172,12 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     }
   };
   const [templates, setTemplates] = useState<{ at: Anchor; list: RoomTemplate[] | null } | null>(null);
-  const openTemplates = (e: React.MouseEvent) => {
+  const below = (e: React.MouseEvent) => {
     const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const at = { x: b.left, y: b.bottom + 4 };
+    return { x: b.left, y: b.bottom + 4 };
+  };
+  const openTemplates = (e: React.MouseEvent | Anchor) => {
+    const at = "currentTarget" in e ? below(e) : e;
     setTemplates({ at, list: null });
     api.templates().then(
       (list) => setTemplates((t) => t && { ...t, list }),
@@ -213,12 +216,42 @@ export function GalleryPage({ projectId }: { projectId: string }) {
 
   // New Flowmap in the header: for the room in view or selected, else pick one.
   const [pickRoom, setPickRoom] = useState<Anchor | null>(null);
-  const headerFlowmap = (e: React.MouseEvent) => {
+  const headerFlowmap = (e: React.MouseEvent | Anchor) => {
     const all = tree?.rooms ?? [];
     const room = all.find((r) => r.id === (roomFilter ?? sel?.roomId)) ?? (all.length === 1 ? all[0] : null);
     if (room) return void newFlowmap(room);
-    const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setPickRoom({ x: b.left, y: b.bottom + 4 });
+    setPickRoom("currentTarget" in e ? below(e) : e);
+  };
+
+  // The project's own menu, next to its name: everything you can do to the project.
+  const renameProject = async () => {
+    if (!tree) return;
+    const name = await promptDialog({ title: "Rename project", label: "Project name", value: tree.name, action: "Rename" });
+    if (!name?.trim() || name.trim() === tree.name) return;
+    try {
+      await api.renameProject(tree.id, name.trim());
+      await load();
+    } catch {
+      toast("Couldn't rename the project. Check the connection and try again.");
+    }
+  };
+  const duplicateProject = () => {
+    if (!tree) return;
+    api.duplicate("project", tree.id).then(
+      () => toast(`Duplicated "${tree.name}"`),
+      () => toast("Couldn't duplicate the project. Check the connection and try again."),
+    );
+  };
+  const deleteProject = async () => {
+    if (!tree) return;
+    if (!(await confirmDialog({ title: `Delete "${tree.name}"?`, body: "It goes to Recently Deleted, with its rooms, flowmaps and proposals. You can restore it from there.", action: "Delete project", danger: true }))) return;
+    try {
+      await api.moveToTrash("project", tree.id);
+      toast(`"${tree.name}" moved to Recently Deleted`);
+      navigate("/projects");
+    } catch {
+      toast("Couldn't delete the project. Check the connection and try again.");
+    }
   };
 
   const newFlowmap = async (room: RoomSummary) => {
@@ -501,13 +534,32 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           label="Project actions"
           onClose={() => setProjectMenu(null)}
           items={[
+            ...(canEdit
+              ? ([
+                  { label: "Room", onSelect: () => void newRoom(false) },
+                  { label: "Sketch", onSelect: () => void newRoom(true) },
+                  { label: "From Template…", onSelect: () => openTemplates(projectMenu) },
+                  { label: "Flowmap", disabled: !tree.rooms.length, onSelect: () => headerFlowmap(projectMenu) },
+                  { label: "Proposal…", onSelect: () => newProposal(tree.id) },
+                  "separator",
+                ] as const)
+              : []),
             {
               label: `Currency and Taxes${tree.resolvedPricing ? ` (${pricingText(tree.resolvedPricing)})` : ""}…`,
               disabled: !canEdit,
               onSelect: () => editProjectPricing(tree.id, canEdit, () => void load()),
             },
-            ...(canEdit ? [{ label: "New Proposal…", onSelect: () => newProposal(tree.id) }] : []),
             { label: "Share…", onSelect: () => shareProject({ projectId: tree.id }) },
+            "separator",
+            { label: "Open in New Tab", onSelect: () => window.open(`${window.location.origin}/projects/${encodeURIComponent(tree.id)}`, "_blank", "noopener") },
+            ...(canEdit
+              ? ([
+                  { label: "Rename…", onSelect: () => void renameProject() },
+                  { label: "Duplicate", onSelect: duplicateProject },
+                  "separator",
+                  { label: "Delete", danger: true, onSelect: () => void deleteProject() },
+                ] as const)
+              : []),
           ]}
         />
       )}
