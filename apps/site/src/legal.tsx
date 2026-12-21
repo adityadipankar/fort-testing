@@ -38,6 +38,7 @@ export const SUBPROCESSORS: { name: string; purpose: string; data: string; locat
   { name: "Sentry (Functional Software)", purpose: "Error reports", data: "Account id, the failing page or request, technical details", location: "United States" },
   { name: "Google", purpose: "Google Analytics (with consent where required), Sign in with Google, our email", data: "Usage events and device data; sign-in profile; emails you send us", location: "United States and global" },
   { name: "Microsoft", purpose: "Microsoft Clarity (with consent where required)", data: "Masked session recordings and device data", location: "United States" },
+  { name: "Anthropic", purpose: "Claude, the AI assistant that helps us build, run and support RiggStudio", data: "Data it reads while fixing or supporting the service, such as database records and error reports", location: "United States" },
   { name: "Brevo", purpose: "Product news emails", data: "Names and email addresses of people who get them", location: "European Union (France)" },
 ];
 
@@ -162,7 +163,7 @@ export function PrivacyContent() {
 
       <h2>Who else handles it</h2>
       <p>
-        We use a small number of companies to run RiggStudio: hosting, the database, file storage, email, error reports and analytics. Each one
+        We use a small number of companies to run RiggStudio: hosting, the database, file storage, email, error reports, analytics, and an AI assistant (Anthropic's Claude) that helps us build and run the service. Each one
         handles data only on our instructions and under a data processing agreement. The current list, with what each one does and where, is on our{" "}
         <a href="https://rigg.design/subprocessors">subprocessors page</a>.
       </p>
