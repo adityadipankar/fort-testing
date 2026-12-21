@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_TITLE_ALTS, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
@@ -617,7 +617,7 @@ function Home(c: SiteConfig) {
         </div>
         <div className="wrap hero-grid">
           <div className="hero-copy">
-            <h1 className="hero-title" data-alts={JSON.stringify(HERO_TITLE_ALTS)}>
+            <h1 className="hero-title">
               {HERO_TITLE}
             </h1>
             <div className="ctas">

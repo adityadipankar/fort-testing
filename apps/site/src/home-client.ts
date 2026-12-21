@@ -206,14 +206,6 @@ function productStories() {
 }
 productStories();
 
-// ?h=2 or ?h=3 shows another wording of the hero headline, to compare.
-{
-  const h1 = document.querySelector<HTMLElement>(".hero-title");
-  const n = Number(new URLSearchParams(location.search).get("h"));
-  const alts = h1?.dataset.alts ? (JSON.parse(h1.dataset.alts) as string[]) : [];
-  const alt = alts[n - 2];
-  if (h1 && n >= 2 && alt) h1.textContent = alt;
-}
 // The hero shows the abstract blocks; ?hero=system brings back the living system to compare.
 if (new URLSearchParams(location.search).get("hero") === "system") document.querySelector(".hero-blocks")?.remove();
 else document.querySelector(".hero-living canvas")?.remove();

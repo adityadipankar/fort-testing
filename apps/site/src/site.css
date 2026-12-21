@@ -185,7 +185,7 @@ p { margin: 0; }
 .hero .ctas > * { margin-block: calc((var(--grid-2) - var(--size-control-xl)) / 2); }
 
 /* The headline: set tight (display-xl's own line height); home-client pads its bottom so the next line starts on a grid step. */
-.hero h1.hero-title { font-size: var(--text-display-xl-size); line-height: var(--text-display-xl-line); max-width: none; margin-bottom: var(--grid-1); text-wrap: balance; }
+.hero h1.hero-title { font-size: var(--text-display-lg-size); line-height: var(--text-display-lg-line); font-weight: var(--weight-medium); max-width: none; margin-bottom: var(--grid-1); text-wrap: balance; }
 
 /* Canvas comments on the hero screens, Figma-style: the bubble's sharp corner is the pin. */
 .note { position: absolute; z-index: var(--layer-above); width: var(--grid-6); margin: 0; padding: var(--space-3) var(--space-4); background: var(--bg-surface-raised); color: var(--text-primary); border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) 0; box-shadow: var(--elevation-2); transform: translateY(-100%); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); transition: opacity var(--motion-slow) var(--ease-out), translate var(--motion-slow) var(--ease-out); transition-delay: calc(var(--motion-draw) + var(--i) * var(--motion-slow)); transform-origin: bottom left; }
