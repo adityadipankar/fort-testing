@@ -51,6 +51,13 @@ const RichNodeSchema: z.ZodType<RichNode> = z.lazy(() =>
 const id = z.string().min(1).max(100);
 
 /** One part of a proposal, in reading order. */
+/**
+ * Text items on a drawing page that can be left off: the page note, the legend
+ * (sketch) or racks and counts (flowmap), and the drawing's kind line under the room's name.
+ */
+export const ProposalPageText = z.enum(["note", "legend", "details", "kind"]);
+export type ProposalPageText = z.infer<typeof ProposalPageText>;
+
 export const ProposalBlock = z.discriminatedUnion("kind", [
   /** The contents list, with page numbers. */
   z.object({ id, kind: z.literal("contents") }),
@@ -65,6 +72,8 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
     roomId: id,
     /** The paragraph beside the drawing; unset, the room's description or the "not to scale" line. */
     note: z.string().max(2000).optional(),
+    /** Text items left off the page; everything shows unless named here. */
+    hide: z.array(ProposalPageText).max(8).optional(),
   }),
   /** A flowmap's signal flow drawing. */
   z.object({
@@ -73,6 +82,8 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
     optionId: id,
     /** The paragraph beside the drawing; unset, how to read the drawing. */
     note: z.string().max(2000).optional(),
+    /** Text items left off the page; everything shows unless named here. */
+    hide: z.array(ProposalPageText).max(8).optional(),
   }),
   /** A flowmap's bill of materials. */
   z.object({ id, kind: z.literal("bom"), optionId: id }),
@@ -118,6 +129,11 @@ export const ProposalCover = z.object({
   imageFit: z.enum(["full", "framed"]).default("framed"),
   /** A built-in cover picture (COVER_PRESETS), used when there is no uploaded image. */
   preset: z.enum(COVER_PRESET_IDS).nullable().default(null),
+  /**
+   * "classic": the title across the page, the picture framed or full page (imageFit).
+   * "split": the picture fills half the page edge to edge, the title and details the other half.
+   */
+  template: z.enum(["classic", "split"]).default("classic"),
 });
 export type ProposalCover = z.infer<typeof ProposalCover>;
 
@@ -132,7 +148,7 @@ export const ProposalDoc = z.object({
   booklet: z.boolean().default(false),
   /** In a booklet, start every section on a right-hand (odd) page. */
   sectionsOnRight: z.boolean().default(false),
-  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null }),
+  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, template: "classic" }),
   blocks: z.array(ProposalBlock).max(500).default([]),
 })
   // The contents page carries the summary figures, so a proposal with contents drops
@@ -158,23 +174,51 @@ export interface ProposalSource {
   rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string }[] }[];
 }
 
+/** A room's default flowmap for a new proposal: the approved one, else the latest edited. */
+export function defaultFlowmapOf<F extends { id: string; approved: boolean; updatedAt: string }>(flowmaps: F[]): F | undefined {
+  const approved = flowmaps.filter((f) => f.approved);
+  const pool = approved.length ? approved : flowmaps;
+  return [...pool].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+}
+
+/** What someone picked for a new proposal: room ids for sketches, flowmap ids for flowmaps and BOMs. */
+export const ProposalInclude = z.object({
+  sketches: z.array(z.string().max(100)).max(1000).default([]),
+  flowmaps: z.array(z.string().max(100)).max(1000).default([]),
+  boms: z.array(z.string().max(100)).max(1000).default([]),
+  contents: z.boolean().default(true),
+  investment: z.boolean().default(true),
+  acceptance: z.boolean().default(true),
+});
+export type ProposalInclude = z.infer<typeof ProposalInclude>;
+
 /**
  * A new proposal's starting document: cover, contents and summary, then for each
  * room its sketch and its default flowmap (the approved one, else the latest
- * edited) with its BOM, then the investment and acceptance pages.
+ * edited) with its BOM, then the investment and acceptance pages. With `include`,
+ * only what was picked, in the same order (by room: sketch, then each flowmap and
+ * its BOM); ids that aren't in the source are ignored.
  */
-export function defaultProposalDoc(source: ProposalSource, newId: (prefix: string) => string): ProposalDoc {
-  const blocks: ProposalBlock[] = [
-    { id: newId("pb"), kind: "contents" },
-  ];
+export function defaultProposalDoc(source: ProposalSource, newId: (prefix: string) => string, include?: ProposalInclude): ProposalDoc {
+  const blocks: ProposalBlock[] = [];
+  if (!include || include.contents) blocks.push({ id: newId("pb"), kind: "contents" });
+  const sketches = new Set(include?.sketches);
+  const flowmaps = new Set(include?.flowmaps);
+  const boms = new Set(include?.boms);
   for (const r of source.rooms) {
-    if (r.hasSketch) blocks.push({ id: newId("pb"), kind: "sketch", roomId: r.id });
-    const approved = r.flowmaps.filter((f) => f.approved);
-    const pool = approved.length ? approved : r.flowmaps;
-    const pick = [...pool].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-    if (pick) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: pick.id }, { id: newId("pb"), kind: "bom", optionId: pick.id });
+    if (r.hasSketch && (!include || sketches.has(r.id))) blocks.push({ id: newId("pb"), kind: "sketch", roomId: r.id });
+    if (!include) {
+      const pick = defaultFlowmapOf(r.flowmaps);
+      if (pick) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: pick.id }, { id: newId("pb"), kind: "bom", optionId: pick.id });
+      continue;
+    }
+    for (const f of r.flowmaps) {
+      if (flowmaps.has(f.id)) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: f.id });
+      if (boms.has(f.id)) blocks.push({ id: newId("pb"), kind: "bom", optionId: f.id });
+    }
   }
-  blocks.push({ id: newId("pb"), kind: "investment" }, { id: newId("pb"), kind: "acceptance" });
+  if (!include || include.investment) blocks.push({ id: newId("pb"), kind: "investment" });
+  if (!include || include.acceptance) blocks.push({ id: newId("pb"), kind: "acceptance" });
   return ProposalDoc.parse({ blocks });
 }
 
