@@ -445,11 +445,11 @@ a.store:hover { opacity: var(--opacity-soft); }
 .grid-band .body-lg { line-height: var(--grid-1); }
 .products-band .products {
   /*
-   * The cards fill the content width exactly, edges on dots: four cards and
-   * three gaps in whole grid steps. The content width is an even number of
-   * steps, so the gaps are two steps when that leaves equal cards, else four.
+   * The cards fill the content width exactly, with gaps of three grid steps:
+   * two dot columns between neighbours (Aditya, 2026-12-21). The cards share
+   * what is left equally.
    */
-  --gap: calc(var(--grid-2) * (1 + sign(mod(var(--wrap-w) - var(--grid-6), var(--grid-4)))));
+  --gap: var(--grid-3);
   --card-w: calc((var(--wrap-w) - var(--gap) * 3) / 4);
   position: relative; grid-template-columns: repeat(4, var(--card-w)); gap: var(--gap); margin-top: var(--grid-1);
 }
