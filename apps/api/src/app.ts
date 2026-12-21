@@ -44,7 +44,9 @@ import {
   NotificationPrefs,
   wantsEmail,
   RoomType,
+  PLANS,
   type Comment,
+  type PaidFeature,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -213,6 +215,10 @@ import {
   setStarred,
   PlanLimitError,
   assertCanAdd,
+  assertFeature,
+  countNewProposal,
+  teamHasFeature,
+  uncountNewProposal,
   platformInsights,
   usersCsv,
   INSIGHT_RANGES,
@@ -613,6 +619,29 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const limit = async (teamId: string, what: "editors" | "projects") => {
     if (paddle && paddle.enforceLimits) await assertCanAdd(db, teamId, what);
   };
+  /** A paid-only feature (cost and margin, price lists, client sign-off, invoicing) is used for something new. */
+  const limitFeature = async (teamId: string, feature: PaidFeature) => {
+    if (paddle && paddle.enforceLimits) await assertFeature(db, teamId, feature);
+  };
+  /** Whether a paid-only feature is open to the team (always, while limits are off). */
+  const featureOpen = async (teamId: string, feature: PaidFeature) => !(paddle && paddle.enforceLimits) || (await teamHasFeature(db, teamId, feature));
+  /**
+   * Makes a new proposal, counted against the team's monthly allowance (the
+   * calendar month in UTC). Over it, nothing is made and PlanLimitError says
+   * when the allowance starts again. Given back if making it fails.
+   */
+  const withProposalAllowance = async <T>(projectId: string, make: () => Promise<T>): Promise<T> => {
+    const teamId = await teamOfProject(db, projectId);
+    if (!teamId) return make();
+    const now = new Date();
+    await countNewProposal(db, teamId, !!(paddle && paddle.enforceLimits), now);
+    try {
+      return await make();
+    } catch (e) {
+      await uncountNewProposal(db, teamId, now).catch(() => undefined);
+      throw e;
+    }
+  };
   /** Joining by an invite that gives an editor seat needs a free editor seat on the plan; viewer seats are always free. */
   const limitJoin = async (code: string) => {
     const inv = await inviteFor(db, code);
@@ -971,6 +1000,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const ip = clientIp(c);
     if (!allowDecision(`proposal:${ip}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
     const input = await body(c, AcceptInput);
+    // Online sign-off is a paid feature. On Free the client still reads the proposal by its
+    // link; they accept it with the team directly. A link already accepted stays accepted.
+    const open = await proposalLinkByToken(db, c.req.param("token"));
+    if (open && !open.accepted) {
+      const team = await teamOfProject(db, (await getProposal(db, open.proposalId)).projectId);
+      if (team && !(await featureOpen(team, "signedAcceptance")))
+        throw new HTTPException(403, { message: "This proposal can't be accepted online. Reply to the team that sent it to accept it." });
+    }
     let done;
     try {
       done = await acceptProposalLink(db, c.req.param("token"), { name: input.name, email: input.email, ip, userAgent: c.req.header("user-agent") ?? "" });
@@ -1662,10 +1699,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const proposalOut = async (c: Context<Env>, p: Awaited<ReturnType<typeof getProposal>>) => {
     const images: Record<string, string> = {};
     if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
-    // Proposals of teams on the free plan carry a "Made with RiggStudio" footer. The project's team
+    // Proposals of teams on the free plan carry a "Made with Rigg" footer. The project's team
     // decides, not the viewer's; with no billing record (sample project) it counts as free.
     const owner = await teamOfProject(db, p.projectId);
-    const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
+    const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     // The owning team's logo, for the acceptance page.
     const { logoKey } = await teamBrandOfProject(db, p.projectId);
     const logoUrl = logoKey && media ? await media.readUrl(logoKey).catch(() => null) : null;
@@ -1700,7 +1737,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (input.orientation) doc = { ...doc, orientation: input.orientation };
     const existing = await listProposals(db, projectId);
     const name = input.name ?? (existing.length ? `Proposal ${existing.length + 1}` : "Proposal");
-    const p = await createProposal(db, { id: newId("pr"), projectId, name, doc: cleanProposalDoc(projectId, doc), userId: c.var.session.user.id });
+    const p = await withProposalAllowance(projectId, () =>
+      createProposal(db, { id: newId("pr"), projectId, name, doc: cleanProposalDoc(projectId, doc), userId: c.var.session.user.id }),
+    );
     return c.json(await proposalOut(c, p), 201);
   });
   app.get("/proposals/:id", async (c) => c.json(await proposalOut(c, await getProposal(db, c.req.param("id")))));
@@ -1713,14 +1752,19 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.post("/proposals/:id/duplicate", async (c) => {
     const src = await getProposal(db, c.req.param("id"));
-    const p = await createProposal(db, { id: newId("pr"), projectId: src.projectId, name: `${src.name} copy`, doc: src.doc, userId: c.var.session.user.id });
+    const p = await withProposalAllowance(src.projectId, () =>
+      createProposal(db, { id: newId("pr"), projectId: src.projectId, name: `${src.name} copy`, doc: src.doc, userId: c.var.session.user.id }),
+    );
     return c.json(await proposalOut(c, p), 201);
   });
   // The proposal's client link (see the public /p routes). Only people who can edit see its token.
   const linkOut = async (c: Context<Env>, link: Awaited<ReturnType<typeof activeProposalLink>>) => {
     const accepted = await proposalAcceptance(db, c.req.param("id")!);
     const editable = c.var.access.role === "edit";
-    return { link: link && { ...link, token: editable ? link.token : "", url: editable ? `${appUrl(c)}/p/${link.token}` : "" }, accepted };
+    const team = await teamOfProject(db, c.var.access.projectId);
+    // On Free the link lets the client read the proposal; accepting it online needs a paid plan.
+    const signOff = !team || (await featureOpen(team, "signedAcceptance"));
+    return { link: link && { ...link, token: editable ? link.token : "", url: editable ? `${appUrl(c)}/p/${link.token}` : "" }, accepted, signOff };
   };
   app.get("/proposals/:id/client-link", async (c) => c.json(await linkOut(c, await activeProposalLink(db, c.req.param("id")))));
   app.post("/proposals/:id/client-link", async (c) => {
@@ -1769,7 +1813,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const images: Record<string, string> = Object.fromEntries(COVER_PRESETS.map((x) => [`preset:${x.id}`, `${appUrl(c)}/proposal-covers/${x.id}.webp`]));
     if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
     const owner = await teamOfProject(db, p.projectId);
-    const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
+    const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     const { name: companyName, logoKey } = await teamBrandOfProject(db, p.projectId);
     const companyLogo = logoKey && media ? await media.readUrl(logoKey).catch(() => "") : "";
     const render = renderProposal({
@@ -1796,6 +1840,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       widthMm: render.widthMm,
       heightMm: render.heightMm,
       accepted,
+      /** False when the team's plan has no online sign-off: the client reads it and accepts with the team. */
+      canAccept: !owner || (await featureOpen(owner, "signedAcceptance")),
     };
   };
   app.delete("/proposals/:id", async (c) => {

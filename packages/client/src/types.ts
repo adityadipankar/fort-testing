@@ -1,4 +1,4 @@
-import type { NotificationPrefs, NotificationReason } from "@signal/core";
+import type { NotificationPrefs, NotificationReason, PaidFeature } from "@signal/core";
 import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, RoomType, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
 /** Shapes of the API's JSON responses (dates arrive as ISO strings). */
@@ -306,7 +306,7 @@ export interface ProposalSummary {
 export interface Proposal extends ProposalSummary {
   doc: import("@signal/core").ProposalDoc;
   images: Record<string, string>;
-  /** The project's team is on the free plan: pages carry a "Made with RiggStudio" footer. Older servers leave it out. */
+  /** The project's team is on the free plan: pages carry a "Made with Rigg" footer. Older servers leave it out. */
   madeWith?: boolean;
   /** A signed link to the owning team's logo, for the acceptance page. */
   logoUrl?: string | null;
@@ -414,9 +414,14 @@ export interface BillingInfo {
   currentPeriodEnd: string | null;
   cancelAt: string | null;
   hasSubscription: boolean;
-  usage: { editors: number; projects: number };
+  /** proposalsThisMonth: new proposals started this calendar month (UTC). Older servers leave it out. */
+  usage: { editors: number; projects: number; proposalsThisMonth?: number };
   /** null = no limit (also when the server doesn't enforce limits, e.g. Paddle sandbox). */
-  limits: { editors: number | null; projects: number | null };
+  limits: { editors: number | null; projects: number | null; proposalsPerMonth?: number | null };
+  /** When this month's proposal allowance starts again. */
+  proposalsResetAt?: string;
+  /** Paid-only features the team can use now. Older servers leave it out (all open). */
+  includes?: Record<PaidFeature, boolean>;
   /** Editor seats in use and the plan's limit (null = unlimited), shown even where limits aren't enforced. Older servers leave it out. */
   editorSeats?: { used: number; limit: number | null; viewers: number };
   canManage: boolean;
@@ -609,6 +614,8 @@ export interface ProposalClientLinkStatus {
   link: ProposalClientLink | null;
   /** The latest acceptance by any of its links, withdrawn ones included. */
   accepted: { name: string; email: string; at: string } | null;
+  /** False when the team's plan has no online sign-off: the client can read the proposal but not accept it by the link. */
+  signOff?: boolean;
 }
 /** What a client sees at /p/<token>: the proposal drawn as it prints. */
 export interface ClientProposal {
@@ -620,6 +627,8 @@ export interface ClientProposal {
   widthMm: number;
   heightMm: number;
   accepted: { name: string; at: string } | null;
+  /** False when the team's plan has no online sign-off; older servers leave it out (true). */
+  canAccept?: boolean;
 }
 
 /** A font the team uploaded (Settings > Account > Team fonts). */

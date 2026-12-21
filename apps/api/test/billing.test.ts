@@ -227,6 +227,66 @@ describe("billing", () => {
     expect((await req("POST", "/projects", owner, { name: "P6" })).status).toBe(402);
   });
 
+  it("gives Free 3 new proposals a month, keeps money features for paid plans, and locks nothing already made", async () => {
+    const owner = (await signUp("proposals@billing.test", { teamName: "Proposal Co" })).token;
+    const teamId = (await json("GET", "/billing", owner)).checkout.customData.team_id;
+    const project = (await json("POST", "/projects", owner, { name: "Job" })).id;
+
+    // On the trial (Pro): no proposal limit, online sign-off, no Rigg mark.
+    const first = await json("POST", `/projects/${project}/proposals`, owner, {});
+    expect(first.madeWith).toBe(false);
+    const trialLink = (await json("POST", `/proposals/${first.id}/client-link`, owner)).link;
+    expect((await (await app.request(`/p/${trialLink.token}`)).json()).canAccept).toBe(true);
+
+    await endTrial(teamId);
+    let b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({
+      effective: "free",
+      usage: { proposalsThisMonth: 1 },
+      limits: { proposalsPerMonth: 3 },
+      includes: { costMargin: false, priceListImport: false, signedAcceptance: false, invoicing: false },
+    });
+    expect(new Date(b.proposalsResetAt).getUTCDate()).toBe(1);
+
+    // Two more this month (a copy counts), then the fourth is refused with the limit and the way out.
+    expect((await req("POST", `/proposals/${first.id}/duplicate`, owner)).status).toBe(201);
+    const third = await json("POST", `/projects/${project}/proposals`, owner, {});
+    expect(third.madeWith).toBe(true);
+    const over = await req("POST", `/projects/${project}/proposals`, owner, {});
+    expect(over.status).toBe(402);
+    const body = await over.json();
+    expect(body).toMatchObject({ limit: "proposals", upgrade: true });
+    expect(body.error).toMatch(/3 new proposals a month.*still open, edit and export.*Upgrade to Pro/);
+    expect((await req("POST", `/proposals/${first.id}/duplicate`, owner)).status).toBe(402);
+    // Deleting one doesn't give it back: the count is of proposals started.
+    expect((await req("DELETE", `/proposals/${third.id}`, owner)).status).toBe(200);
+    expect((await req("POST", `/projects/${project}/proposals`, owner, {})).status).toBe(402);
+    expect((await json("GET", "/billing", owner)).usage.proposalsThisMonth).toBe(3);
+
+    // What they have stays theirs: open, edit, rename.
+    expect((await req("GET", `/proposals/${first.id}`, owner)).status).toBe(200);
+    expect((await req("PATCH", `/proposals/${first.id}`, owner, { name: "Renamed" })).status).toBe(200);
+
+    // The client link still opens; on Free the client reads it but can't accept online.
+    const status = await json("GET", `/proposals/${first.id}/client-link`, owner);
+    expect(status.signOff).toBe(false);
+    const view = await (await app.request(`/p/${status.link.token}`)).json();
+    expect(view.canAccept).toBe(false);
+    const accept = await app.request(`/p/${status.link.token}/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "free-accept" },
+      body: JSON.stringify({ name: "Client" }),
+    });
+    expect(accept.status).toBe(403);
+
+    // Upgrading lifts it all at once.
+    await webhook("subscription.created", subscription({ team_id: teamId, team_sig: (await json("GET", "/billing", owner)).checkout.customData.team_sig }, { id: "sub_proposals" }));
+    b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({ effective: "pro", limits: { proposalsPerMonth: null }, includes: { signedAcceptance: true } });
+    expect((await req("POST", `/projects/${project}/proposals`, owner, {})).status).toBe(201);
+    expect((await (await app.request(`/p/${status.link.token}`)).json()).canAccept).toBe(true);
+  });
+
   it("refuses unsigned webhooks", async () => {
     const res = await app.request("/billing/webhook", { method: "POST", body: "{}" });
     expect(res.status).toBe(401);

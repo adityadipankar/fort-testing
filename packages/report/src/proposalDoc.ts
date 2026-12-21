@@ -60,7 +60,7 @@ export interface ProposalDocInput {
   pricing?: Pricing;
   /** Signed links for uploaded images (cover, text pages), by storage key. */
   images?: Record<string, string>;
-  /** Free plan: a quiet "Made with RiggStudio" line, linked to the website, at the foot of every inside page. */
+  /** Free plan: a quiet "Made with Rigg" line, linked to the website, at the foot of every inside page. */
   madeWith?: boolean;
   /** The client accepted it by its link: their name goes in the "Accepted for" signature, with the date. */
   accepted?: { name: string; at: string };
@@ -782,7 +782,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const out: ProposalPage[] = pages.map((p, i) => {
     const header = p.section ? `<div class="hd"><span>${esc(brand)}</span><span class="mid">${esc(clip(p.section, 60))} - ${i + 1}</span><span>${esc(when.year)}</span></div>` : "";
     // Free plan: the footer on every page that has content (not the cover, not blank pages).
-    const made = input.madeWith && p.kind !== "cover" && p.kind !== "blank" ? `<a class="made" href="${MADE_WITH_URL}">Made with RiggStudio</a>` : "";
+    const made = input.madeWith && p.kind !== "cover" && p.kind !== "blank" ? `<a class="made" href="${MADE_WITH_URL}">Made with Rigg</a>` : "";
     const cls = p.kind === "cover" && coverClass ? ` ${coverClass}` : "";
     return {
       blockId: p.blockId,
@@ -813,7 +813,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   };
 }
 
-/** Where the free plan's "Made with RiggStudio" footer links: the public website. */
+/** Where the free plan's "Made with Rigg" footer links: the public website. */
 export const MADE_WITH_URL = "https://rigg.design";
 
 /** Number of pages a rich text body runs to, for the editor (same split as the PDF). */

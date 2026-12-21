@@ -1,7 +1,7 @@
 import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
 import { DEFAULT_ROOM_TYPE, ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type RoomType } from "@signal/core";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { api, newId } from "../api";
+import { api, isPlanLimit, newId } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { getSession } from "../session";
@@ -569,7 +569,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             {
               label: "Duplicate",
               disabled: !canEdit,
-              onSelect: () => void api.duplicateProposal(proposalMenu.p.id).then(() => load(), () => toast("Couldn't duplicate the proposal.")),
+              onSelect: () => void api.duplicateProposal(proposalMenu.p.id).then(() => load(), (e) => isPlanLimit(e) || toast("Couldn't duplicate the proposal.")),
             },
             "separator",
             {

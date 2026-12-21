@@ -587,6 +587,25 @@ export const proposalLinks = pgTable(
   (t) => [uniqueIndex("proposal_links_token_idx").on(t.token), index("proposal_links_proposal_idx").on(t.proposalId)],
 );
 
+/**
+ * What a team has used of a monthly plan allowance, one row per team and
+ * calendar month (UTC, "2026-12"). Counted when the thing is made and never
+ * given back on delete, so deleting and recreating doesn't reset it; a new
+ * month is a new row, which is the reset.
+ */
+export const teamMonthlyUsage = pgTable(
+  "team_monthly_usage",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    proposals: integer("proposals").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.month] })],
+);
+
 // ------------------------------------------------------------- BOM sheets
 
 /**

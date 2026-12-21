@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProposalClientLinkStatus } from "@signal/client";
 import { api } from "../api";
+import { linkProps, navigate } from "../router";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
@@ -83,6 +84,14 @@ export function ClientLinkDialog({
               </span>
               <span>{accepted ? `Accepted by ${accepted.name} on ${fmtDate(accepted.at)}` : link ? "Not accepted yet" : "No link yet"}</span>
             </div>
+            {status.signOff === false && !accepted && (
+              <p className="muted text-caption">
+                On the Free plan your client can read the proposal by its link, and accepts it with you directly. Online sign-off, with their name, time and IP on record, is on Pro and Team.{" "}
+                <a className="link-btn" {...linkProps("/billing")} onClick={(e) => (e.preventDefault(), onClose(), navigate("/billing"))}>
+                  See plans
+                </a>
+              </p>
+            )}
             {link ? (
               canEdit ? (
                 <div className="cl-row">

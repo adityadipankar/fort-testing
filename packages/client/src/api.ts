@@ -1,5 +1,6 @@
 import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SurveyStatus } from "@signal/core";
+import type { PaidFeature } from "@signal/core";
 import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person } from "./types";
 
 export class ApiError extends Error {
@@ -12,6 +13,12 @@ export class ApiError extends Error {
   }
 }
 
+/** A 402 from the API: what the plan doesn't allow, in words that name the limit and the upgrade. */
+export interface PlanLimitInfo {
+  error: string;
+  limit: "editors" | "projects" | "proposals" | PaidFeature;
+}
+
 export interface ApiOptions {
   /** Session token for the Authorization header (mobile). Browsers use the session cookie instead. */
   token?: () => string | null | undefined;
@@ -20,7 +27,7 @@ export interface ApiOptions {
   /** Ask for the token in the login response (mobile). */
   wantsToken?: boolean;
   /** Called when the team's plan doesn't allow something (402), e.g. to offer an upgrade. */
-  onPlanLimit?: (info: { error: string; limit: "editors" | "projects" }) => void;
+  onPlanLimit?: (info: PlanLimitInfo) => void;
 }
 
 function auditQuery(f: AuditFilter, format?: "csv") {
@@ -51,7 +58,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       if (raw && res.ok) return (await res.text()) as T;
       const data = await res.json().catch(() => null);
       if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup") && !path.startsWith("/auth/password") && path !== "/auth/verify") opts.onUnauthorized?.();
-      if (res.status === 402 && data) opts.onPlanLimit?.(data as { error: string; limit: "editors" | "projects" });
+      if (res.status === 402 && data) opts.onPlanLimit?.(data as PlanLimitInfo);
       if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? res.statusText, data);
       return data as T;
     } finally {

@@ -17,7 +17,7 @@ import {
 } from "@signal/core";
 import { renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
 import { palette, print } from "@signal/tokens";
-import { api } from "../api";
+import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
 import type { SaveState } from "../editor/useEditor";
 import { STATUS_LABEL } from "../pages/OptionPage";
@@ -315,7 +315,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     { label: "Rename", onSelect: startRename, disabled: !canEdit },
     {
       label: "Duplicate",
-      onSelect: () => void api.duplicateProposal(proposalId).then((c) => navigate(`/proposals/${c.id}`), () => toast("Couldn't duplicate the proposal.")),
+      onSelect: () => void api.duplicateProposal(proposalId).then((c) => navigate(`/proposals/${c.id}`), (e) => isPlanLimit(e) || toast("Couldn't duplicate the proposal.")),
       disabled: !canEdit,
     },
     "separator",
