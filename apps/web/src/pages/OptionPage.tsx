@@ -941,7 +941,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               mergeRackUnit={(rackId, u) => !readOnly && apply(mergeRackUnit(design, rackId, u, lookup))}
               pinCable={(id, pts) => !readOnly && apply(pinCable(design, id, pts))}
               rename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : updateObject(design, id, { name }))}
-              tool={spacePan ? "hand" : readOnly && tool === "connect" ? "select" : tool}
+              tool={spacePan ? "hand" : tool}
               pins={{
                 comments: design.comments,
                 openId: popup?.kind === "thread" ? popup.id : null,
@@ -1440,7 +1440,7 @@ const TECH_OBJECTS: { mark: TechMark; label: string; type: (ctx: string) => stri
 ];
 const CONTEXT_LABEL = { wall: "Wall", ceiling: "Ceiling", floor: "Floor" } as const;
 
-/** The map toolbar from the design: tools, technical objects, then area / connection / rack. */
+/** The map toolbar from the design: tools, technical objects, then area / rack. */
 function MapToolbar({
   design,
   readOnly,
@@ -1517,9 +1517,6 @@ function MapToolbar({
           <span className="sep" />
           <button className="icon-btn" data-key="area" title="Area (A)" onClick={(e) => onAddArea(above(e))}>
             <Icon name="areaPlus" size="lg" />
-          </button>
-          <button className={`icon-btn ${tool === "connect" ? "on" : ""}`} title="Connect" onClick={() => setTool(tool === "connect" ? "select" : "connect")}>
-            <Icon name="flowArrow" size="lg" />
           </button>
           <button className="icon-btn" title="Rack (R)" onClick={onAddRack}>
             <Icon name="rack" size="lg" />

@@ -243,7 +243,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .tree-row .add-cta.solid { border-style: solid; border-color: var(--icon-default); opacity: 0; transition: opacity var(--motion-fast); }
 .tree-row:hover .add-cta.solid, .tree-row .add-cta.solid:focus-visible { opacity: 1; }
 .tree-row .chip.warn { flex: none; height: auto; padding: 0 var(--inset-xs); border-radius: var(--radius-sm); font-family: var(--font-sans); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--tracking-wide); font-weight: var(--weight-medium); }
-.glyph-made { flex: none; display: grid; place-items: center; width: var(--size-icon-xs); height: var(--size-icon-xs); border-radius: var(--radius-full); background: var(--icon-success); color: var(--text-on-primary); }
+.glyph-made { flex: none; display: grid; place-items: center; width: var(--size-icon-xs); height: var(--size-icon-xs); border-radius: var(--radius-full); background: var(--icon-success); color: var(--bg-surface); }
 .glyph-open { flex: none; display: block; }
 .glyph-open .soft { fill: var(--map-port-soft); }
 .glyph-open .fade { stop-color: var(--map-port-soft); stop-opacity: 0; }
@@ -328,7 +328,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .port.picking { background: var(--bg-selected); }
 .dot { width: var(--space-3); height: var(--space-3); border-radius: var(--radius-full); border: var(--size-map-stroke) solid var(--icon-muted); background: var(--bg-surface-raised); flex: none; }
 .dot.on { background: var(--map-port-active); border-color: var(--map-port-active); }
-.canvas.tool-connect .dot { border-color: var(--border-selected); box-shadow: 0 0 0 calc(3 * var(--size-map-stroke)) var(--bg-selected); }
 .plus { width: var(--size-control-xs); height: var(--size-control-xs); padding: 0; border-radius: var(--radius-full); border: var(--size-map-stroke) solid var(--icon-muted); display: inline-grid; place-items: center; flex: none; color: var(--icon-default); background: var(--bg-surface-raised); }
 .plus:hover { border-color: var(--border-selected); color: var(--text-link); }
 .popover-item .plus { margin: 0 var(--inset-xs); }
