@@ -102,6 +102,12 @@ import {
   IconBase,
   type IconWeight,
   MagicWand,
+  Bell,
+  GearSix,
+  Monitor,
+  DeviceMobile,
+  At,
+  UserPlus,
 } from "@phosphor-icons/react";
 import { size } from "@signal/tokens";
 
@@ -252,6 +258,14 @@ const ICONS = {
   proposal: FileText,
   /** Booklet printing. */
   booklet: BookOpen,
+  /** Notifications inbox. */
+  bell: Bell,
+  settings: GearSix,
+  monitor: Monitor,
+  phone: DeviceMobile,
+  /** An @mention. */
+  at: At,
+  userPlus: UserPlus,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;

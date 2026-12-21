@@ -457,6 +457,8 @@ export const Comment = z.object({
   /** The signed-in user who wrote it (comments from before accounts have none). */
   authorId: Id.optional(),
   text: z.string().min(1),
+  /** Teammates @mentioned in the text (user ids); "@Name" in the text marks where. */
+  mentions: z.array(Id).optional(),
   createdAt: z.string(), // ISO timestamp
   editedAt: z.string().optional(),
   resolved: z.boolean().default(false),

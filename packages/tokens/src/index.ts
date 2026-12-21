@@ -268,6 +268,12 @@ export const size = {
   "modal-w": 720,
   /** The Share dialog: a list of people, narrower than other modals. */
   "share-modal-w": 540,
+  /** The Settings dialog (Account, Notifications, Security tabs): fixed height so tabs don't jump. */
+  "settings-modal-h": 640,
+  /** Profile picture in Settings > Account. */
+  "avatar-lg": 64,
+  /** The notifications inbox under the bell. */
+  "inbox-w": 400,
   // Signal flow map (unscaled px)
   "map-card-w": 280,
   /** One screen px on the flowmap: the editor sets it to 1/zoom so strokes keep their width at any zoom. */

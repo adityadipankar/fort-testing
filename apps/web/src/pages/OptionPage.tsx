@@ -65,7 +65,7 @@ import { size as sizes } from "@signal/tokens";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
-import { NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
+import { MentionPeople, NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
@@ -79,7 +79,7 @@ import { ChecksPanel, canvasChecks, issueKey } from "../editor/ChecksPanel";
 import { CablesView } from "./CablesView";
 import { shareProject } from "../ui/ShareDialog";
 import { clientApproval } from "../ui/ApprovalDialog";
-import type { OptionSite } from "@signal/client";
+import type { OptionSite, Person } from "@signal/client";
 import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { HelpMenu } from "../ui/HelpMenu";
@@ -459,6 +459,25 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     };
   }, [view]);
 
+  // Who can be @mentioned: everyone who can open this flowmap.
+  const [people, setPeople] = useState<Person[]>([]);
+  useEffect(() => void api.optionPeople(optionId).then(setPeople, () => setPeople([])), [optionId]);
+  // A notification links here with ?comment=THREAD: open that thread once the map is drawn.
+  const linkedComment = useLocation().query.get("comment");
+  const commentDone = useRef<string | null>(null);
+  const openThreadRef = useRef<((id: string) => void) | null>(null);
+  const loadedDesign = ed.design;
+  useEffect(() => {
+    if (!loadedDesign || !linkedComment || commentDone.current === linkedComment) return;
+    if (!loadedDesign.comments.some((c) => c.id === linkedComment)) return;
+    // Marked done only once it opens: a re-render before then clears this timer and starts another.
+    const t = setTimeout(() => {
+      commentDone.current = linkedComment;
+      openThreadRef.current?.(linkedComment);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [loadedDesign, linkedComment]);
+
   if (ed.loadError) {
     return (
       <div className="center">
@@ -552,6 +571,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const showThread = (id: string) => {
     openThread(id, controls.current?.revealPin(id) ?? undefined);
   };
+  openThreadRef.current = showThread;
 
   /** Paste a clip as new things on the map and select the copy. */
   const pasteNow = (clip: Clip, offset: number, areaId?: string) => {
@@ -835,6 +855,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const summary = <MapSummary editor={ed} design={design} />;
 
   return (
+    <MentionPeople.Provider value={people}>
     <div className="shell">
       <TopBar
         editor={ed}
@@ -1056,8 +1077,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
           <NewThread
             me={commentActions.me}
             onCancel={closePopup}
-            onPost={(text) => {
-              const id = commentActions.post(popup.target, text);
+            onPost={(text, mentions) => {
+              const id = commentActions.post(popup.target, text, mentions);
               setPopup({ kind: "thread", id, at: popup.at });
             }}
           />
@@ -1165,6 +1186,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       {mapMenu && <ContextMenu at={mapMenu.at} items={mapMenu.items} label={`${mapMenu.label} actions`} onClose={closeMapMenu} />}
       {ed.message && <div className="toast">{ed.message}</div>}
     </div>
+    </MentionPeople.Provider>
   );
 }
 

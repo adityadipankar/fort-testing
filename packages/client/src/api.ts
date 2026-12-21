@@ -1,6 +1,6 @@
-import type { OnboardingAnswers } from "@signal/core";
+import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -110,6 +110,31 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** Deletes the signed-in account for good. */
     deleteAccount: () => call<{ ok: true; teamsDeleted: number; teamsLeft: number }>("POST", "/me/delete", { confirm: "DELETE" }),
     me: () => call<Session>("GET", "/auth/me"),
+    // Settings > Account
+    updateProfile: (p: { name: string }) => call<Session>("PATCH", "/me", p),
+    changeEmail: (email: string, password?: string) => call<Session>("PUT", "/me/email", { email, password }),
+    avatarUpload: (contentType: string) => call<{ key: string; maxBytes: number; url: string; fields: Record<string, string> }>("POST", "/me/avatar/upload", { contentType }),
+    setAvatar: (key: string | null) => call<Session>("PUT", "/me/avatar", { key }),
+    /** Where a person's picture is shown from (null when they have none). */
+    avatarUrl: (userId: string, version: string | null | undefined) => (version ? `${base}/users/${encodeURIComponent(userId)}/avatar?v=${encodeURIComponent(version)}` : null),
+    fonts: () => call<TeamFont[]>("GET", "/team/fonts"),
+    fontUpload: (format: TeamFont["format"]) => call<{ id: string; key: string; maxBytes: number; url: string; fields: Record<string, string> }>("POST", "/team/fonts/upload", { format }),
+    addFont: (f: { id: string; key: string; family: string; weight: number; style: TeamFont["style"]; format: TeamFont["format"]; fileName: string; licenceNote: string; licensed: true }) =>
+      call<TeamFont>("POST", "/team/fonts", f),
+    removeFont: (id: string) => call<{ ok: true }>("DELETE", `/team/fonts/${encodeURIComponent(id)}`),
+    fontFileUrl: (id: string) => `${base}/team/fonts/${encodeURIComponent(id)}/file`,
+    // Settings > Notifications, and the inbox
+    notificationPrefs: () => call<NotificationPrefs>("GET", "/me/notification-prefs"),
+    setNotificationPrefs: (p: Partial<NotificationPrefs>) => call<NotificationPrefs>("PUT", "/me/notification-prefs", p),
+    notifications: (after?: string) => call<InboxItem[]>("GET", `/me/notifications${after ? `?after=${encodeURIComponent(after)}` : ""}`),
+    notificationCounts: () => call<{ unread: number; requests: number }>("GET", "/me/notifications/counts"),
+    markNotificationsRead: (ids?: string[]) => call<{ ok: true }>("POST", "/me/notifications/read", { ids }),
+    // Settings > Security
+    sessions: () => call<SessionSummary[]>("GET", "/me/sessions"),
+    endSession: (id: string | "others") => call<{ ended: number }>("DELETE", `/me/sessions/${encodeURIComponent(id)}`),
+    changePassword: (password: string, current?: string) => call<Session>("PUT", "/me/password", { current, password }),
+    /** People who can open a flowmap's project, to @mention in comments. */
+    optionPeople: (optionId: string) => call<Person[]>("GET", `/options/${encodeURIComponent(optionId)}/people`),
     switchTeam: (teamId: string) => call<Session>("POST", "/auth/team", { teamId }),
     invite: (code: string) => call<{ teamName: string; email: string; role: TeamRole }>("GET", `/auth/invites/${encodeURIComponent(code)}`),
     acceptInvite: (code: string) => call<Session>("POST", `/auth/invites/${encodeURIComponent(code)}/accept`, {}),

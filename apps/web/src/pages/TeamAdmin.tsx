@@ -283,6 +283,10 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "saved the room template", target: t, rest: d.fromRoom ? ` from ${str(d.fromRoom)}` : "" };
     case "team.template_deleted":
       return { verb: "deleted the room template", target: t, rest: "" };
+    case "team.font_added":
+      return { verb: "uploaded the font", target: t, rest: `${d.licence ? ` (licence: ${str(d.licence)})` : ""} and confirmed the team is licensed to use it` };
+    case "team.font_removed":
+      return { verb: "removed the font", target: t, rest: "" };
     case "team.seat_changed":
       return { verb: d.to === "viewer" ? "moved" : "gave", target: t, rest: d.to === "viewer" ? " to a viewer seat" : " an editor seat" };
     case "team.seat_requested":

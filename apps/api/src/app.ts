@@ -36,10 +36,13 @@ import {
   applyRelink,
   emptyBomSheet,
   relinkDiff,
+  NotificationPrefs,
+  wantsEmail,
+  type Comment,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
-import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
-import { IMAGE_TYPES, MAX_CANVAS_IMAGE_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
+import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
+import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type FontFormat, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
@@ -48,6 +51,29 @@ import { AppleTokenError, appleFromEnv, verifyAppleToken, yes, type AppleConfig 
 import {
   AuthError,
   ForbiddenError,
+  addFont,
+  addNotifications,
+  notificationCounts,
+  prefsOf,
+  usersByEmail,
+  avatarKeyFor,
+  changeEmail,
+  changePassword,
+  endSessions,
+  fontFileKey,
+  getNotificationPrefs,
+  listFonts,
+  listNotifications,
+  listSessions,
+  markNotificationsRead,
+  newFontId,
+  notifyNewComments,
+  peopleWithAccess,
+  removeFont,
+  setAvatar,
+  setNotificationPrefs,
+  touchSession,
+  updateProfile,
   acceptInvite,
   createInvite,
   createLoginCode,
@@ -576,6 +602,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (h?.startsWith("Bearer ")) return h.slice(7).trim();
     return getCookie(c, SESSION_COOKIE) ?? "";
   };
+  /** "City, Country" from Vercel's or Cloudflare's geo headers, when the request came through one. */
+  const geoOf = (c: Context) => {
+    const city = c.req.header("x-vercel-ip-city");
+    const country = c.req.header("x-vercel-ip-country") || c.req.header("cf-ipcountry") || "";
+    return [city ? decodeURIComponent(city) : "", country].filter(Boolean).join(", ");
+  };
   const clientKey = (c: Context, email: string) =>
     `${c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? "local"}|${email.toLowerCase()}`;
   const setSessionCookie = (c: Context, s: SignedIn) =>
@@ -944,6 +976,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!session) return c.json({ error: "Please log in." }, 401);
     c.set("session", session);
     c.set("token", t);
+    // Settings > Security lists where each session was last used.
+    await touchSession(db, t, { ip: clientIp(c), location: geoOf(c) }).catch((e) => console.error("session", e));
     await next();
   });
   const isAdmin = (c: Context<Env>) => c.var.session.role !== "member";
@@ -1056,6 +1090,157 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await saveOnboarding(db, user.id, skipped ? {} : answers);
     return c.json({ session: await getSession(db, c.var.token), next });
   });
+  // ------------------------------------------------- Settings > Account
+  app.patch("/me", async (c) => {
+    const { name } = await body(c, z.object({ name: z.string().trim().min(1, "Enter your name").max(100) }));
+    await updateProfile(db, c.var.session.user.id, { name });
+    return c.json(await getSession(db, c.var.token));
+  });
+  // A new email address: the password (when the account has one) proves it's them.
+  // The new address gets a confirmation link; the old one is told it changed.
+  app.put("/me/email", async (c) => {
+    const { email, password } = await body(c, z.object({ email: z.string().trim().email("Enter a valid email"), password: z.string().max(200).optional() }));
+    if (!allowAttempt(`email|${c.var.session.user.id}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    let changed;
+    try {
+      changed = await changeEmail(db, c.var.session.user.id, email, password);
+    } catch (e) {
+      // Not a 401: that would sign them out.
+      if (e instanceof AuthError) throw new HTTPException(400, { message: e.message });
+      throw e;
+    }
+    if (changed.previous !== changed.user.email) {
+      await sendVerification(c, changed.user);
+      await send({
+        to: changed.previous,
+        toName: changed.user.name,
+        subject: "Your RiggStudio email was changed",
+        text: `Hi${changed.user.name ? ` ${changed.user.name}` : ""},\n\nThe email for your RiggStudio account was changed to ${changed.user.email}. If you didn't do this, reply to this email straight away.\n\nRiggStudio`,
+        html: `<p>Hi${changed.user.name ? ` ${escapeHtml(changed.user.name)}` : ""},</p><p>The email for your RiggStudio account was changed to <b>${escapeHtml(changed.user.email)}</b>. If you didn't do this, reply to this email straight away.</p><p>RiggStudio</p>`,
+      });
+    }
+    return c.json(await getSession(db, c.var.token));
+  });
+  // Profile picture: a signed upload form, then the key is saved here (null removes it).
+  app.post("/me/avatar/upload", async (c) => {
+    if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
+    const key = `avatars/${c.var.session.user.id}/${randomUUID()}.${IMAGE_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_AVATAR_BYTES, ...(await media.uploadForm(key, contentType, MAX_AVATAR_BYTES)) });
+  });
+  app.put("/me/avatar", async (c) => {
+    const { key } = await body(c, z.object({ key: z.string().max(300).nullable() }));
+    const userId = c.var.session.user.id;
+    if (key !== null) {
+      if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+      if (!key.startsWith(`avatars/${userId}/`) || key.includes("..")) throw new HTTPException(400, { message: "That picture isn't yours." });
+      if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
+    }
+    const { previous } = await setAvatar(db, userId, key);
+    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    return c.json(await getSession(db, c.var.token));
+  });
+  // Anyone's picture, for people who share a team with them: a short-lived link.
+  app.get("/users/:id/avatar", async (c) => {
+    const key = media ? await avatarKeyFor(db, c.var.session.user.id, c.req.param("id")) : null;
+    if (!key || !media) throw new NotFoundError("No picture");
+    c.header("Cache-Control", "private, max-age=3000");
+    return c.redirect(await media.readUrl(key), 302);
+  });
+
+  // ------------------------------------------------ Settings > Security
+  app.get("/me/sessions", async (c) => c.json(await listSessions(db, c.var.session.user.id, c.var.token)));
+  app.delete("/me/sessions/:id", async (c) => c.json({ ended: await endSessions(db, c.var.session.user.id, c.var.token, c.req.param("id")) }));
+  app.put("/me/password", async (c) => {
+    const { current, password } = await body(c, z.object({ current: z.string().max(PASSWORD_MAX).optional(), password: z.string().max(PASSWORD_MAX) }));
+    const { user } = c.var.session;
+    if (!allowAttempt(`password|${user.id}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    const check = checkPassword(password, { email: user.email, name: user.name });
+    if (!check.ok) throw new HTTPException(400, { message: check.problems[0] });
+    if (breached && (await breached(password))) throw new HTTPException(400, { message: "This password has appeared in a known data breach. Choose a different one." });
+    try {
+      await changePassword(db, user.id, c.var.token, current, password);
+    } catch (e) {
+      if (e instanceof AuthError) throw new HTTPException(400, { message: e.message });
+      throw e;
+    }
+    return c.json(await getSession(db, c.var.token));
+  });
+
+  // ------------------------------------------- Settings > Notifications
+  app.get("/me/notification-prefs", async (c) => c.json(await getNotificationPrefs(db, c.var.session.user.id)));
+  app.put("/me/notification-prefs", async (c) => {
+    const patch = await body(c, NotificationPrefs.partial());
+    return c.json(await setNotificationPrefs(db, c.var.session.user.id, patch));
+  });
+  // The web app polls this for desktop notifications.
+  app.get("/me/notifications", async (c) => {
+    const after = c.req.query("after");
+    const since = after && !Number.isNaN(Date.parse(after)) ? new Date(after) : undefined;
+    return c.json(await listNotifications(db, c.var.session.user.id, since, c.req.query("unread") === "1"));
+  });
+  app.get("/me/notifications/counts", async (c) => c.json(await notificationCounts(db, c.var.session.user.id)));
+  app.post("/me/notifications/read", async (c) => {
+    const { ids } = await body(c, z.object({ ids: z.array(z.string().max(40)).max(200).optional() }));
+    await markNotificationsRead(db, c.var.session.user.id, ids);
+    return c.json({ ok: true });
+  });
+
+  // ------------------------------------------------ Settings > Fonts
+  // The team's own fonts. Anyone in the team can use them; owners and admins
+  // add them, and must confirm the team is licensed to use each one.
+  const fontView = ({ fileKey: _k, ...f }: Awaited<ReturnType<typeof listFonts>>[number]) => f;
+  app.get("/team/fonts", async (c) => c.json((await listFonts(db, c.var.session.team.id)).map(fontView)));
+  app.post("/team/fonts/upload", async (c) => {
+    requireAdmin(c);
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    const { format } = await body(c, z.object({ format: z.enum(FONT_FORMATS) }));
+    const id = newFontId();
+    const key = `fonts/${c.var.session.team.id}/${id}.${format}`;
+    return c.json({ id, key, maxBytes: MAX_FONT_BYTES, ...(await media.uploadForm(key, FONT_TYPES[format], MAX_FONT_BYTES)) });
+  });
+  app.post("/team/fonts", async (c) => {
+    requireAdmin(c);
+    const input = await body(
+      c,
+      z.object({
+        id: z.string().regex(/^fnt_[a-z0-9]{16}$/),
+        key: z.string().max(300),
+        family: z.string().trim().min(1, "Name the font family").max(80),
+        weight: z.number().int().min(100).max(900),
+        style: z.enum(["normal", "italic"]),
+        format: z.enum(FONT_FORMATS),
+        fileName: z.string().max(200).default(""),
+        licenceNote: z.string().trim().max(500).default(""),
+        licensed: z.literal(true, { message: "Confirm your team holds a licence for this font." }),
+      }),
+    );
+    const teamId = c.var.session.team.id;
+    if (input.key !== `fonts/${teamId}/${input.id}.${input.format}`) throw new HTTPException(400, { message: "That file isn't this team's." });
+    if (!media || !(await media.exists(input.key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
+    const font = await addFont(db, teamId, c.var.session.user.id, { id: input.id, family: input.family, weight: input.weight, style: input.style, format: input.format, fileKey: input.key, fileName: input.fileName, licenceNote: input.licenceNote });
+    await audit.team(teamId, c.var.session.user, "team.font_added", { kind: "font", id: font.id, name: font.family }, { weight: font.weight, style: font.style, licence: font.licenceNote });
+    return c.json(fontView(font), 201);
+  });
+  app.delete("/team/fonts/:id", async (c) => {
+    requireAdmin(c);
+    const teamId = c.var.session.team.id;
+    const font = (await listFonts(db, teamId)).find((f) => f.id === c.req.param("id"));
+    const key = await removeFont(db, teamId, c.req.param("id"));
+    if (key && media) await media.remove(key).catch((e) => console.error("media", e));
+    if (font) await audit.team(teamId, c.var.session.user, "team.font_removed", { kind: "font", id: font.id, name: font.family }, { weight: font.weight, style: font.style });
+    return c.json({ ok: true });
+  });
+  // The font file itself, same-origin (browsers fetch fonts with CORS).
+  app.get("/team/fonts/:id/file", async (c) => {
+    const key = await fontFileKey(db, c.var.session.team.id, c.req.param("id"));
+    if (!key || !media) throw new NotFoundError("No such font");
+    const res = await fetch(await media.readUrl(key));
+    if (!res.ok) throw new NotFoundError("No such font");
+    const format = key.split(".").pop() as FontFormat;
+    return c.body(await res.arrayBuffer(), 200, { "Content-Type": FONT_TYPES[format] ?? "application/octet-stream", "Cache-Control": "private, max-age=86400" });
+  });
+
   app.post("/auth/team", async (c) => {
     const { teamId } = await body(c, SwitchTeamInput);
     await switchTeam(db, c.var.token, c.var.session.user.id, teamId);
@@ -1156,7 +1341,26 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const mine = await memberSeat(db, team.id, user.id);
     if (!mine || mine.seat !== "viewer") throw new HTTPException(400, { message: "You already have an editor seat." });
     await setSeatRequest(db, team.id, user.id, asked);
-    if (asked && !mine.seatRequestedAt) await audit.team(team.id, user, "team.seat_requested", { kind: "member", id: user.id, name: user.name || user.email });
+    if (asked && !mine.seatRequestedAt) {
+      await audit.team(team.id, user, "team.seat_requested", { kind: "member", id: user.id, name: user.name || user.email });
+      // Owners and admins answer seat requests: tell them (inbox, and email as they allow).
+      const admins = (await listMembers(db, team.id)).filter((m) => m.role !== "member");
+      await addNotifications(db, admins.map((a) => ({ userId: a.id, reason: "seat_request" as const, actorId: user.id, actorName: user.name || user.email, title: team.name, body: "" })));
+      const prefs = await prefsOf(db, admins.map((a) => a.id));
+      for (const a of admins)
+        if (wantsEmail(prefs.get(a.id)!, "seat_request"))
+          await send(
+            linkEmail({
+              to: a.email,
+              name: a.name,
+              subject: `${user.name || user.email} asked for an editor seat in ${team.name}`,
+              intro: `${user.name || user.email} has a viewer seat in ${team.name} and asked for an editor seat, so they can make and change designs.`,
+              button: "Review the request",
+              url: `${appUrl(c)}/team`,
+              outro: "Change which emails you get in Settings > Notifications.",
+            }),
+          );
+    }
     return c.json(await getSession(db, c.var.token));
   });
   // An admin turns a seat request down: the person stays a viewer and may ask again.
@@ -1698,7 +1902,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const sharing = await getSharing(db, id);
     await audit.item(c.var.session.user, "project", id, "project.shared", { emails: [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))], role });
     const from = c.var.session.user.name || c.var.session.user.email;
-    for (const email of added)
+    // People who already have an account get it in their inbox too; their settings decide the email.
+    const accounts = added.length ? await usersByEmail(db, added) : [];
+    await addNotifications(db, accounts.map((u) => ({ userId: u.id, reason: "shared" as const, actorId: c.var.session.user.id, actorName: from, projectId: id, title: sharing.projectName, body: role === "edit" ? "Can edit" : "Can view" })));
+    const prefs = await prefsOf(db, accounts.map((u) => u.id));
+    const quiet = new Set(accounts.filter((u) => !wantsEmail(prefs.get(u.id)!, "shared")).map((u) => u.email));
+    for (const email of added.filter((e) => !quiet.has(e)))
       await send(
         linkEmail({
           to: email,
@@ -1819,6 +2028,32 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(row, 201);
   });
 
+  // People who can open this flowmap's project: who can be @mentioned in its comments.
+  app.get("/options/:id/people", async (c) => c.json(await peopleWithAccess(db, c.var.access.projectId)));
+  /** New comments on a flowmap: desktop notifications are stored, emails sent, as each person's settings allow. */
+  const commentNotifications = async (c: Context<Env>, optionId: string, fileName: string, before: Comment[] | undefined, after: Comment[] | undefined) => {
+    try {
+      const { user } = c.var.session;
+      const emails = await notifyNewComments(db, { projectId: c.var.access.projectId, optionId, fileName, before, after, actor: { id: user.id, name: user.name || user.email } });
+      const why: Record<string, string> = { mention: "mentioned you in", reply: "replied in", comment: "commented on" };
+      for (const e of emails)
+        await send(
+          linkEmail({
+            to: e.to.email,
+            name: e.to.name,
+            subject: `${user.name || user.email} ${why[e.reason]} ${fileName}`,
+            intro: `${user.name || user.email} ${why[e.reason]} ${fileName}: "${e.comment.text.slice(0, 400)}"`,
+            button: "Open the flowmap",
+            url: `${appUrl(c)}/options/${encodeURIComponent(optionId)}?comment=${encodeURIComponent(e.comment.parentId ?? e.comment.id)}`,
+            outro: "Change which emails you get in Settings > Notifications.",
+          }),
+        );
+    } catch (e) {
+      // A comment is saved whether or not anyone could be told about it.
+      console.error("notifications", e);
+    }
+  };
+
   // Option design documents
   app.get("/options/:id", async (c) => {
     const option = await getOption(db, c.req.param("id"));
@@ -1850,6 +2085,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const saved = await saveDesign(db, c.req.param("id"), baseVersion, design);
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, liveId ?? null);
     await emit("flowmap", saved.id, "flowmap.changed", c.var.session.user);
+    await commentNotifications(c, saved.id, current.name, current.design.comments, saved.design.comments);
     return c.json(saved);
   });
   app.post("/options/:id/status", async (c) => {
