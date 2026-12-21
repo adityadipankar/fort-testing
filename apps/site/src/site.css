@@ -352,7 +352,7 @@ a.store:hover { opacity: var(--opacity-soft); }
 
 /* ---------------------------------------------------------------- calculators (/tools) */
 .calc { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-8); align-items: start; padding-bottom: var(--space-8); }
-.calc-form { display: grid; gap: var(--space-8); padding: var(--space-9); border-radius: var(--radius-xl); background: var(--bg-canvas); }
+.calc-form { display: grid; gap: var(--space-8); }
 .calc-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .fld { display: grid; gap: var(--space-3); min-width: 0; align-content: start; }
 .fld-label { display: block; padding: 0; font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); font-weight: var(--weight-medium); color: var(--text-primary); }
@@ -364,6 +364,9 @@ a.store:hover { opacity: var(--opacity-soft); }
 .fld-input input:invalid { color: var(--text-error); }
 .fld-select select { appearance: none; cursor: pointer; padding-right: var(--space-9); }
 .fld-select::after { content: ""; position: absolute; right: var(--space-5); width: var(--size-chevron); height: var(--size-chevron); border-right: 1.5px solid var(--icon-muted); border-bottom: 1.5px solid var(--icon-muted); transform: translateY(-2px) rotate(45deg); pointer-events: none; }
+.fld-icon { display: grid; place-items: center; padding-left: var(--space-5); color: var(--icon-muted); flex: none; }
+.fld-input:focus-within .fld-icon { color: var(--text-link); }
+.fld-icon + input, .fld-icon + select { padding-left: var(--space-3); }
 .fld-unit { padding-right: var(--space-5); color: var(--text-tertiary); font-size: var(--text-body-sm-size); }
 .fld-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); }
 .fld-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }

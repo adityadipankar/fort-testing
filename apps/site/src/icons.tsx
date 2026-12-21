@@ -28,6 +28,17 @@ import {
   TagIcon,
   UsersIcon,
   WifiSlashIcon,
+  ArrowsHorizontalIcon,
+  ArrowsVerticalIcon,
+  ArrowLineUpIcon,
+  EarIcon,
+  AngleIcon,
+  SpeakerHighIcon,
+  LightningIcon,
+  RulerIcon,
+  PercentIcon,
+  MonitorIcon,
+  ArrowsOutLineVerticalIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import type { IconName } from "./content";
 
@@ -78,3 +89,28 @@ export function PlatformIcons({ platforms }: { platforms: readonly Platform[] })
 }
 export const Caret = () => <CaretDownIcon size={14} weight="bold" aria-hidden="true" className="nav-caret" />;
 export const Tick = () => <CheckIcon size={16} weight="bold" aria-hidden="true" />;
+
+/** Icons for calculator inputs, by what the input measures. */
+const FIELD_ICONS = {
+  length: ArrowsHorizontalIcon,
+  width: ArrowsVerticalIcon,
+  height: ArrowsOutLineVerticalIcon,
+  ear: EarIcon,
+  angle: AngleIcon,
+  sensitivity: SpeakerHighIcon,
+  power: LightningIcon,
+  load: PlugIcon,
+  run: RulerIcon,
+  percent: PercentIcon,
+  distance: EyeIcon,
+  screen: MonitorIcon,
+} as const;
+export type FieldIconName = keyof typeof FIELD_ICONS;
+export function FieldIcon({ name }: { name: FieldIconName }) {
+  const C = FIELD_ICONS[name];
+  return (
+    <span className="fld-icon" aria-hidden="true">
+      <C size={16} weight="bold" />
+    </span>
+  );
+}
