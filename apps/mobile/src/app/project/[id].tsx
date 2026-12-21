@@ -1,3 +1,4 @@
+import { DEFAULT_ROOM_TYPE, roomTypeLabel } from "@signal/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
@@ -107,6 +108,7 @@ export default function ProjectScreen() {
                   {r.name}
                 </Text>
                 {r.code ? <Text style={st.roomCode}>{r.code}</Text> : null}
+                {r.type && r.type !== DEFAULT_ROOM_TYPE ? <Text style={st.roomType}>{roomTypeLabel(r.type)}</Text> : null}
               </View>
               <View style={st.cards}>
                 <FileCard
@@ -178,6 +180,7 @@ const st = themed(() => StyleSheet.create({
   roomHead: { flexDirection: "row", alignItems: "baseline", gap: space[3], marginBottom: space[4] },
   roomName: { flexShrink: 1, fontSize: type.headline, fontWeight: weight.semibold, color: colors.text },
   roomCode: { fontSize: type.footnote, color: colors.textFaint, fontVariant: ["tabular-nums"] },
+  roomType: { fontSize: type.footnote, color: colors.textFaint },
   cards: { flexDirection: "row", flexWrap: "wrap", gap: space[4] },
   rowTitle: { fontSize: type.callout, color: colors.text },
   rowSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },

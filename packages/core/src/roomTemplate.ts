@@ -1,9 +1,12 @@
 import { RoomDesign } from "./model";
+import type { RoomType } from "./roomTypes";
 
 /** What a room template holds: the room's sketch and its flowmaps (each flowmap's BOM comes from its design). */
 export interface RoomTemplateContent {
   /** The room's description, kept so a new room starts with the same brief. */
   description: string;
+  /** The room's type; older templates have none and make a plain room. */
+  type?: RoomType;
   sketch: RoomDesign;
   flowmaps: { name: string; design: RoomDesign }[];
 }

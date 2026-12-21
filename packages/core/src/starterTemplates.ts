@@ -4,6 +4,7 @@ import { getObjectType } from "./objectTypes";
 import { surveyOnly } from "./ops";
 import type { CoverPresetId } from "./proposal";
 import type { RoomTemplateContent } from "./roomTemplate";
+import type { RoomType } from "./roomTypes";
 
 /**
  * Built-in starter templates: one ready flowmap for each kind of room or
@@ -903,9 +904,18 @@ export function starterTemplateDesign(id: string, newId: NewId): RoomDesign | un
  * A starter template as room template content: the sketch a surveyor would
  * have drawn (areas and room devices, no ports, cables or rack) and one flowmap.
  */
+/** The room type a room made from a starter gets. */
+const STARTER_ROOM_TYPES: Partial<Record<CoverPresetId, RoomType>> = {
+  "meeting-room": "meeting",
+  auditorium: "auditorium",
+  "town-hall": "venue",
+  classroom: "classroom",
+  "network-room": "equipment",
+};
+
 export function starterTemplateContent(id: string, newId: NewId): (RoomTemplateContent & { name: string }) | undefined {
   const s = specOf(id);
   if (!s) return undefined;
   const design = buildDesign(s, newId);
-  return { name: s.name, description: s.description, sketch: surveyOnly(design), flowmaps: [{ name: "Option A", design }] };
+  return { name: s.name, description: s.description, type: STARTER_ROOM_TYPES[s.id], sketch: surveyOnly(design), flowmaps: [{ name: "Option A", design }] };
 }

@@ -123,6 +123,27 @@ describe("api", () => {
     expect((await req("/rooms/nope", json("PATCH", { name: "X" }))).status).toBe(404);
   });
 
+  it("keeps a room's type: plain room by default, set on create and changed later", async () => {
+    const plain = await (await req("/projects/prj_frankfurt_hq/rooms", json("POST", { name: "Lobby AV" }))).json();
+    expect(plain.type).toBe("room");
+    const stage = await (await req("/projects/prj_frankfurt_hq/rooms", json("POST", { name: "Main stage", type: "stage" }))).json();
+    expect(stage.type).toBe("stage");
+    const res = await req(`/rooms/${plain.id}`, json("PATCH", { type: "outdoor" }));
+    expect(res.status).toBe(200);
+    const changed = await res.json();
+    expect(changed.type).toBe("outdoor");
+    expect(changed.name).toBe("Lobby AV");
+    expect(changed.surveyVersion).toBe(plain.surveyVersion);
+    expect((await req(`/rooms/${plain.id}`, json("PATCH", { type: "spaceship" }))).status).toBe(400);
+    const tree = await (await req("/projects/prj_frankfurt_hq")).json();
+    expect(tree.rooms.find((r: { id: string }) => r.id === stage.id).type).toBe("stage");
+    // A room made from a starter takes the starter's type; duplicating keeps it.
+    const meeting = await (await req("/projects/prj_frankfurt_hq/rooms/from-template", json("POST", { templateId: "starter:meeting-room" }))).json();
+    expect(meeting.type).toBe("meeting");
+    const copy = await (await req(`/rooms/${stage.id}/duplicate`, json("POST", {}))).json();
+    expect(copy.type).toBe("stage");
+  });
+
   it("returns 404 for unknown records", async () => {
     expect((await req("/options/nope")).status).toBe(404);
     expect((await req("/projects/nope/rooms", json("POST", { name: "X" }))).status).toBe(404);

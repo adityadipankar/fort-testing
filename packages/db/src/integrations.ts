@@ -390,7 +390,7 @@ export async function webhookSubject(
       .select({
         teamId: projects.teamId,
         project: { id: projects.id, name: projects.name, client: projects.client },
-        room: { id: rooms.id, name: rooms.name, code: rooms.code, sketchName: rooms.sketchName, status: rooms.surveyStatus, sketchRev: rooms.sketchRev, version: rooms.surveyVersion, updatedAt: rooms.updatedAt },
+        room: { id: rooms.id, name: rooms.name, code: rooms.code, type: rooms.type, sketchName: rooms.sketchName, status: rooms.surveyStatus, sketchRev: rooms.sketchRev, version: rooms.surveyVersion, updatedAt: rooms.updatedAt },
       })
       .from(rooms)
       .innerJoin(projects, eq(projects.id, rooms.projectId))
@@ -402,7 +402,7 @@ export async function webhookSubject(
     .select({
       teamId: projects.teamId,
       project: { id: projects.id, name: projects.name, client: projects.client },
-      room: { id: rooms.id, name: rooms.name, code: rooms.code },
+      room: { id: rooms.id, name: rooms.name, code: rooms.code, type: rooms.type },
       flowmap: { id: roomOptions.id, name: roomOptions.name, status: roomOptions.status, version: roomOptions.version, updatedAt: roomOptions.updatedAt },
     })
     .from(roomOptions)
@@ -452,7 +452,7 @@ async function teamProject(db: Db, teamId: string, projectId: string) {
 export async function apiGetProject(db: Db, teamId: string, projectId: string) {
   const p = await teamProject(db, teamId, projectId);
   const roomRows = await db
-    .select({ id: rooms.id, name: rooms.name, code: rooms.code, sketchName: rooms.sketchName, description: rooms.description, status: rooms.surveyStatus, sketchRev: rooms.sketchRev, version: rooms.surveyVersion, submittedAt: rooms.surveySubmittedAt, createdAt: rooms.createdAt, updatedAt: rooms.updatedAt })
+    .select({ id: rooms.id, name: rooms.name, code: rooms.code, type: rooms.type, sketchName: rooms.sketchName, description: rooms.description, status: rooms.surveyStatus, sketchRev: rooms.sketchRev, version: rooms.surveyVersion, submittedAt: rooms.surveySubmittedAt, createdAt: rooms.createdAt, updatedAt: rooms.updatedAt })
     .from(rooms)
     .where(and(eq(rooms.projectId, p.id), isNull(rooms.deletedAt)))
     .orderBy(asc(rooms.name));
@@ -497,6 +497,7 @@ export async function apiGetRoom(db: Db, teamId: string, roomId: string) {
     projectId: x.projectId,
     name: x.name,
     code: x.code,
+    type: x.type,
     sketchName: x.sketchName,
     description: x.description,
     status: x.surveyStatus,
