@@ -1,6 +1,7 @@
-import { formatMoney, productUseCount, type Product, type RoomDesign } from "@signal/core";
+import { formatMoney, marginPercent, percentText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
+import { Select } from "../ui/Select";
 import { Field, TextField } from "./PropertiesPanel";
 
 /**
@@ -21,6 +22,7 @@ export function ProductFields({
   priceUnit,
   loads,
   currency,
+  pricing,
 }: {
   product: Product;
   design: RoomDesign;
@@ -43,9 +45,18 @@ export function ProductFields({
   loads?: "device" | "poe-draw" | "poe-supply" | "rack";
   /** The project's currency: a product priced for the first time takes it. */
   currency?: string;
+  /** The project's pricing: the team's markup, minimum margin and labour rates. */
+  pricing?: Pricing;
 }) {
   const uses = productUseCount(design, product.id);
   const price = product.unitPrice.amount ? String(product.unitPrice.amount / 100) : "";
+  const perM = priceUnit && product.priceUnit === "meter";
+  // Cost is kept in the price's currency, so the margin compares like with like.
+  const priceCurrency = !product.unitPrice.amount && currency ? currency : product.unitPrice.currency;
+  const cost = product.unitCost?.amount ?? 0;
+  const margin = cost && product.unitPrice.amount ? marginPercent(product.unitPrice.amount, cost) : null;
+  const low = margin !== null && pricing?.minMarginPercent !== undefined && margin < pricing.minMarginPercent;
+  const rates = pricing?.labourRates ?? [];
   return (
     <>
       <Field label="Item">
@@ -85,10 +96,87 @@ export function ProductFields({
             label="Price currency"
             value={!product.unitPrice.amount && currency ? currency : product.unitPrice.currency}
             disabled={readOnly}
-            onChange={(code) => onChange({ unitPrice: { ...product.unitPrice, currency: code } })}
+            onChange={(code) => onChange({ unitPrice: { ...product.unitPrice, currency: code }, ...(product.unitCost ? { unitCost: { ...product.unitCost, currency: code } } : {}) })}
           />
         </div>
       </Field>
+      <Field label={perM ? "Cost per m" : "Unit cost"}>
+        <div className="row">
+          <TextField
+            value={cost ? String(cost / 100) : ""}
+            type="number"
+            mono
+            disabled={readOnly}
+            placeholder="What you pay"
+            onCommit={(v) => {
+              const n = Number(v);
+              if (v !== "" && !(Number.isFinite(n) && n >= 0)) return;
+              const amount = Math.round((n || 0) * 100);
+              // Cleared costs are kept as zero, so older apps saving the design can't be mistaken for a clear.
+              const patch: Partial<Omit<Product, "id">> = { unitCost: { currency: priceCurrency, amount } };
+              // No price yet: start it from the cost plus the team's markup.
+              if (amount && !product.unitPrice.amount && pricing?.markupPercent !== undefined)
+                patch.unitPrice = { currency: priceCurrency, amount: priceWithMarkup(amount, pricing.markupPercent) };
+              onChange(patch);
+            }}
+          />
+          <span className="muted mono nowrap">{priceCurrency}</span>
+        </div>
+      </Field>
+      <Field label="Margin">
+        <div className="row">
+          <TextField
+            value={margin === null ? "" : String(Number(margin.toFixed(1)))}
+            type="number"
+            mono
+            disabled={readOnly || !cost}
+            placeholder={cost ? "0" : "Enter a cost first"}
+            onCommit={(v) => {
+              const n = Number(v);
+              if (v.trim() === "" || !Number.isFinite(n) || n >= 100 || !cost) return;
+              onChange({ unitPrice: { currency: priceCurrency, amount: priceForMargin(cost, n) } });
+            }}
+          />
+          <span className="muted mono nowrap">%</span>
+        </div>
+        {low && (
+          <span className="field-note text-caption">Below the team's {percentText(pricing!.minMarginPercent!)} minimum</span>
+        )}
+      </Field>
+      <Field label={perM ? "Install per m" : "Install time"}>
+        <div className="row">
+          <TextField
+            value={product.labourHours ? String(product.labourHours) : ""}
+            type="number"
+            mono
+            disabled={readOnly}
+            placeholder="No labour"
+            onCommit={(v) => {
+              const n = Number(v);
+              if (v.trim() === "") onChange({ labourHours: 0 });
+              else if (Number.isFinite(n) && n >= 0 && n <= 1000) onChange({ labourHours: Math.round(n * 100) / 100 });
+            }}
+          />
+          <span className="muted mono nowrap">h</span>
+        </div>
+      </Field>
+      {rates.length > 1 && !!product.labourHours && (
+        <Field label="Labour rate">
+          <Select
+            value={rates.some((r) => r.id === product.labourRateId) ? product.labourRateId : ""}
+            disabled={readOnly}
+            aria-label="Labour rate"
+            onChange={(e) => onChange({ labourRateId: e.target.value })}
+          >
+            <option value="">Team default ({(rates.find((r) => r.default) ?? rates[0])!.name})</option>
+            {rates.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       {priceUnit && (
         <Field label="Sold">
           <div className="seg" role="group" aria-label="How it is sold">

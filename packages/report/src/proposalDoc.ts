@@ -634,7 +634,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
             : `<colgroup><col style="width:7%"><col style="width:23%"><col style="width:22%"><col style="width:18%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc.</th><th>Location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`,
           rows: bom.lines,
           row: (l, n) => {
-            const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : ""}`;
+            const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""}`;
             const item = esc(clip(productLabel(l), 44));
             const money = `<td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td>`;
             return narrow

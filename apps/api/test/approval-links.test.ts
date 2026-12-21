@@ -114,3 +114,40 @@ describe("client approval links", () => {
     expect((await req("GET", `/review/${"x".repeat(32)}`, null)).status).toBe(404);
   });
 });
+
+describe("costs on client pages", () => {
+  it("keeps what things cost the team and its margins off the client's review page", async () => {
+    const s = await studio("costs");
+    await json("PATCH", "/team/settings", s.owner, {
+      markupPercent: 35,
+      minMarginPercent: 20,
+      labourRates: [{ id: "inst", name: "Installation", rate: 9500, cost: 5500, default: true }],
+    });
+    const opt = await json("GET", `/options/${s.optionId}`, s.owner);
+    expect(opt.pricing).toMatchObject({ markupPercent: 35, labourRates: [{ id: "inst", cost: 5500 }] });
+    const product = { id: "pd_cost", name: "Display", category: "display", unitPrice: { amount: 100000, currency: "USD" }, unitCost: { amount: 60000, currency: "USD" }, labourHours: 2 };
+    const design = {
+      ...opt.design,
+      products: { pd_cost: product },
+      objects: [{ id: "o1", ref: "FP-01", name: "Display", objectType: "flat_panel_display", productId: "pd_cost", placement: { kind: "room" }, ports: [] }],
+    };
+    const saved = await json("PUT", `/options/${s.optionId}/design`, s.owner, { baseVersion: opt.version, design });
+    if (!saved.design) throw new Error(JSON.stringify(saved));
+    expect(saved.design.products.pd_cost.unitCost).toEqual({ amount: 60000, currency: "USD" });
+
+    // An older app that doesn't know costs saves without them: the stored ones stay.
+    const { unitCost: _c, labourHours: _h, ...bare } = product;
+    const again = await json("PUT", `/options/${s.optionId}/design`, s.owner, { baseVersion: saved.version, design: { ...saved.design, products: { pd_cost: bare } } });
+    expect(again.design.products.pd_cost).toMatchObject({ unitCost: { amount: 60000 }, labourHours: 2 });
+
+    const link = await json("POST", `/options/${s.optionId}/approval-links`, s.owner, { clientName: "Dana", clientEmail: "dana@client.test" });
+    const review = await json("GET", `/review/${link.token}`, null);
+    const shown = review.snapshot.flowmap.design.products.pd_cost;
+    expect(shown.unitCost).toBeUndefined();
+    expect(shown).toMatchObject({ unitPrice: { amount: 100000 }, labourHours: 2 });
+    expect(review.snapshot.pricing.markupPercent).toBeUndefined();
+    expect(review.snapshot.pricing.minMarginPercent).toBeUndefined();
+    expect(review.snapshot.pricing.labourRates).toEqual([{ id: "inst", name: "Installation", rate: 9500, default: true }]);
+    expect(JSON.stringify(review)).not.toContain("60000");
+  });
+});
