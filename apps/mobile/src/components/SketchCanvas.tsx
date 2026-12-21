@@ -903,16 +903,16 @@ function AnglePill({ at, label, active }: { at: Point; label: string; active: bo
   );
 }
 
-/** The handle held to rotate: a solid brand-green disc with a white turn arrow, ringed in the surface colour. */
+/** The handle held to rotate: a solid brand-green disc, no outline, its turn arrow in the canvas colour (light and dark). */
 function RotateHandle({ at }: { at: Point }) {
   return (
     <G pointerEvents="none">
       <Circle cx={at.x} cy={at.y + space[1]} r={ROTATE_HANDLE_R + 1} fill={colors.shadow} fillOpacity={opacity.faint} />
-      <Circle cx={at.x} cy={at.y} r={ROTATE_HANDLE_R} fill={colors.brand} stroke={colors.surface} strokeWidth={2} />
+      <Circle cx={at.x} cy={at.y} r={ROTATE_HANDLE_R} fill={colors.brand} />
       <Path
         d={`M${at.x + 6},${at.y} a6,6 0 1 1 -1.8,-4.3 M${at.x + 4.6},${at.y - 7} v3.4 h-3.4`}
         fill="none"
-        stroke={colors.onBrand}
+        stroke={colors.canvas}
         strokeWidth={1.8}
         strokeLinecap="round"
         strokeLinejoin="round"
