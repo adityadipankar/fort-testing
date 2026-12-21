@@ -61,7 +61,7 @@ export function mailerFromEnv(): Mailer | null {
   return consoleMailer;
 }
 
-const escape = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 /** A short branded email with one button. */
 export function linkEmail(p: { to: string; name?: string; subject: string; intro: string; button: string; url: string; outro: string }): Mail {
@@ -71,9 +71,9 @@ export function linkEmail(p: { to: string; name?: string; subject: string; intro
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;padding:32px">
 <tr><td style="font-size:15px;font-weight:600;padding-bottom:24px">RiggStudio</td></tr>
-<tr><td style="font-size:14px;line-height:22px">${escape(hi)}<br><br>${escape(p.intro)}</td></tr>
-<tr><td style="padding:24px 0"><a href="${escape(p.url)}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 20px;border-radius:10px">${escape(p.button)}</a></td></tr>
-<tr><td style="font-size:12px;line-height:18px;color:#6b6b6b">${escape(p.outro)}<br><br>If the button doesn't work, paste this link into your browser:<br><span style="word-break:break-all">${escape(p.url)}</span></td></tr>
+<tr><td style="font-size:14px;line-height:22px">${escapeHtml(hi)}<br><br>${escapeHtml(p.intro)}</td></tr>
+<tr><td style="padding:24px 0"><a href="${escapeHtml(p.url)}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 20px;border-radius:10px">${escapeHtml(p.button)}</a></td></tr>
+<tr><td style="font-size:12px;line-height:18px;color:#6b6b6b">${escapeHtml(p.outro)}<br><br>If the button doesn't work, paste this link into your browser:<br><span style="word-break:break-all">${escapeHtml(p.url)}</span></td></tr>
 </table></td></tr></table></body></html>`;
   return { to: p.to, toName: p.name, subject: p.subject, text, html };
 }

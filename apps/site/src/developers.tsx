@@ -9,7 +9,7 @@ export const API_BASE = "https://api.rigg.design/v1";
 const ENDPOINTS: [string, string][] = [
   ["GET /projects", "The team's projects, by id. Pages with limit (1 to 500, default 100) and starting_after=<next>."],
   ["GET /projects/{id}", "One project with its rooms, and each room's flowmaps (names, status, version; no drawings)."],
-  ["GET /rooms/{id}", "A room and its sketch: areas, objects, notes, floor plan settings."],
+  ["GET /rooms/{id}", "A room and its sketch: type (room, meeting, classroom, auditorium, venue, stage, studio, outdoor, equipment, other), areas, objects, notes, floor plan settings."],
   ["GET /flowmaps/{id}", "A flowmap and its design: devices, ports, cables, racks, products."],
   ["GET /flowmaps/{id}/bom", "The flowmap's bill of materials as JSON, or CSV with ?format=csv."],
 ];
@@ -41,7 +41,7 @@ Rigg-Signature: t=1797670592,v1=5d41402abc4b2a76…
   "team": { "id": "team_…" },
   "data": {
     "project": { "id": "prj_…", "name": "Frankfurt HQ Refit", "client": "Acme" },
-    "room": { "id": "rm_…", "name": "Conference Room 4.02", "code": "CR-402" },
+    "room": { "id": "rm_…", "name": "Conference Room 4.02", "code": "CR-402", "type": "meeting" },
     "flowmap": { "id": "opt_…", "name": "Option A", "status": "approved", "version": 12 },
     "actor": { "name": "Dana Client", "email": "dana@client.example" },
     "from": "bom_review",

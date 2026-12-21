@@ -99,7 +99,7 @@ interface Props extends CanvasActions {
   checks: CanvasChecks;
   zoomRef: React.RefObject<CanvasControls | null>;
   onZoomChange?: (z: number) => void;
-  /** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted. */
+  /** select: click and drag things; hand: drag pans everywhere; comment: a click drops a pin. */
   tool: Tool;
   /** Save new map positions and sizes; `moveTo` re-homes an object into another area, or out of every area (`null`). */
   onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }) => void;
@@ -141,8 +141,8 @@ export interface PinProps {
   move: (id: string, target: PinTarget) => void;
 }
 
-/** select: click and drag things; hand: drag pans everywhere; connect: ports are highlighted; comment: a click drops a pin. */
-export type Tool = "select" | "hand" | "connect" | "comment";
+/** select: click and drag things (drag from a port to draw a cable); hand: drag pans everywhere; comment: a click drops a pin. */
+export type Tool = "select" | "hand" | "comment";
 export type Point = { x: number; y: number };
 /** My cursor chat: an input until done (Enter, Esc, click away); fades out when I go idle. */
 export interface MyChat {
@@ -180,7 +180,7 @@ const MICRO = textStyle["mono-micro"];
 /** Cables bend with rounded corners. */
 const CABLE_RADIUS = radius.md;
 /** Screen px of a cable's stub in Hint mode (View › Cables on the map › Hint). */
-const CABLE_STUB = space[7];
+const CABLE_STUB = space[10];
 /** How cables route: lead out of a port, space from cards, space between parallel cables. */
 const ROUTING = { lead: sizes["map-cable-lead"], clearance: sizes["map-cable-clear"], lane: sizes["map-cable-lane"], labelGap: sizes["map-cable-label-gap"] };
 /** Dragged things snap into line when an edge or centre comes within this many screen px. */
@@ -2193,6 +2193,7 @@ function Cables({
                     <defs>
                       <linearGradient id={`${id}-g`} gradientUnits="userSpaceOnUse" x1={a.x} y1={a.y} x2={b.x} y2={b.y}>
                         <stop offset="0" stopColor="white" />
+                        <stop offset="0.4" stopColor="white" />
                         <stop offset="1" stopColor="white" stopOpacity="0" />
                       </linearGradient>
                       <mask id={id} maskUnits="userSpaceOnUse" x={0} y={0} width={size.w} height={size.h + 80}>

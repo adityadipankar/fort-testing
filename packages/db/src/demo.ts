@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createProposal, listProposals } from "./proposals";
 import type { Db } from "./client";
-import { openSession, signUp, teamsOf, type SignedIn } from "./accounts";
+import { avatarVersion, openSession, signUp, teamsOf, type SignedIn } from "./accounts";
 import { users } from "./schema";
 import { DEMO_PROJECT_ID, seedSampleProject } from "./seed";
 import { defaultProposalDoc } from "@signal/core";
@@ -25,7 +25,7 @@ export async function demoSignIn(db: Db, userAgent = ""): Promise<SignedIn> {
   if (existing) {
     const teamId = (await teamsOf(db, existing.id))[0]?.id;
     if (teamId) {
-      const user = { id: existing.id, email: existing.email, name: existing.name, emailVerified: !!existing.emailVerifiedAt, onboarded: true };
+      const user = { id: existing.id, email: existing.email, name: existing.name, emailVerified: !!existing.emailVerifiedAt, onboarded: true, avatar: avatarVersion(existing.avatarKey), hasPassword: true };
       return openSession(db, { user, teamId, newTeam: false, linked: false, created: false }, userAgent);
     }
   }

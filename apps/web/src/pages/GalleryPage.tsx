@@ -1,5 +1,5 @@
-import { ApiError, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
-import { formatMoney } from "@signal/core";
+import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
+import { DEFAULT_ROOM_TYPE, ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type RoomType } from "@signal/core";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { api, newId } from "../api";
 import { linkProps, navigate } from "../router";
@@ -13,6 +13,7 @@ import { toast } from "../ui/Toast";
 import { EditableName } from "../ui/EditableName";
 import { shareProject } from "../ui/ShareDialog";
 import { newProposal } from "../proposal/newProposal";
+import { newBomSheet } from "../bom/newBomSheet";
 import { PAPER_SIZES, type PaperSize } from "@signal/core";
 import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { HistoryArrows } from "../ui/HistoryArrows";
@@ -20,6 +21,7 @@ import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
 import { CardFoot, type FileKind } from "../ui/KindTile";
 import { Popover, type Anchor } from "../ui/Popover";
+import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
 import { ago } from "./HomePage";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
@@ -42,12 +44,20 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const [proposals, setProposals] = useState<ProposalSummary[]>([]);
   const [proposalMenu, setProposalMenu] = useState<{ at: { x: number; y: number }; p: ProposalSummary } | null>(null);
   const [selProposal, setSelProposal] = useState<string | null>(null);
+  const [sheets, setSheets] = useState<BomSheetSummary[]>([]);
+  const [sheetMenu, setSheetMenu] = useState<{ at: { x: number; y: number }; b: BomSheetSummary } | null>(null);
+  const [linkedMenu, setLinkedMenu] = useState<{ at: { x: number; y: number }; optionId: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [t, props] = await Promise.all([api.project(projectId), api.proposals(projectId).catch(() => [] as ProposalSummary[])]);
+      const [t, props, bs] = await Promise.all([
+        api.project(projectId),
+        api.proposals(projectId).catch(() => [] as ProposalSummary[]),
+        api.bomSheets(projectId).catch(() => [] as BomSheetSummary[]),
+      ]);
       setTree(t);
       setProposals(props);
+      setSheets(bs);
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError && e.status === 404 ? (e.message.includes("Recently Deleted") ? e.message : "This project doesn't exist.") : "Couldn't reach the server.");
@@ -91,6 +101,17 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     } catch {
       setName(room.name);
       toast("Couldn't rename the room. Check the connection and try again.");
+    }
+  };
+
+  const setRoomType = async (room: RoomSummary, type: RoomType) => {
+    const set = (t: RoomType | undefined) => setTree((tr) => tr && { ...tr, rooms: tr.rooms.map((r) => (r.id === room.id ? { ...r, type: t } : r)) });
+    set(type);
+    try {
+      await api.setRoomType(room.id, type);
+    } catch {
+      set(room.type);
+      toast("Couldn't change the room type. Check the connection and try again.");
     }
   };
 
@@ -171,26 +192,20 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       toast("Couldn't save the template. Check the connection and try again.");
     }
   };
-  const [templates, setTemplates] = useState<{ at: Anchor; list: RoomTemplate[] | null } | null>(null);
   const below = (e: React.MouseEvent) => {
     const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
     return { x: b.left, y: b.bottom + 4 };
   };
-  const openTemplates = (e: React.MouseEvent | Anchor) => {
-    const at = "currentTarget" in e ? below(e) : e;
-    setTemplates({ at, list: null });
-    api.templates().then(
-      (list) => setTemplates((t) => t && { ...t, list }),
-      () => (setTemplates(null), toast("Couldn't load the templates. Check the connection and try again.")),
-    );
-  };
-  const fromTemplate = async (t: RoomTemplate) => {
-    setTemplates(null);
-    const name = await promptDialog({ title: "New room from template", label: "Room name", value: t.name, action: "Add room" });
+  // From Template: a new room from a built-in starter or one of the team's templates.
+  const [roomTemplates, setRoomTemplates] = useState(false);
+  const fromTemplate = async (p: TemplatePick) => {
+    if (p.kind === "blank") return;
+    setRoomTemplates(false);
+    const name = await promptDialog({ title: "New room from template", label: "Room name", value: p.name, action: "Add room" });
     if (!name?.trim()) return;
     setBusy(true);
     try {
-      const r = await api.roomFromTemplate(projectId, t.id, name.trim());
+      const r = await api.roomFromTemplate(projectId, p.id, name.trim());
       setRoomFilter(null);
       await load();
       toast(`Added "${name.trim()}" from the template`);
@@ -204,13 +219,14 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const session = getSession();
   const canDeleteTemplate = (t: RoomTemplate) => t.createdById === session?.user.id || (session?.role ?? "member") !== "member";
   const deleteTemplate = async (t: RoomTemplate) => {
-    if (!(await confirmDialog({ title: `Delete the template "${t.name}"?`, body: "Rooms already made from it keep everything.", action: "Delete template", danger: true }))) return;
+    if (!(await confirmDialog({ title: `Delete the template "${t.name}"?`, body: "Rooms already made from it keep everything.", action: "Delete template", danger: true }))) return false;
     try {
       await api.deleteTemplate(t.id);
-      setTemplates((cur) => cur && { ...cur, list: cur.list?.filter((x) => x.id !== t.id) ?? null });
       toast(`Deleted the template "${t.name}"`);
+      return true;
     } catch {
       toast("Couldn't delete the template. Check the connection and try again.");
+      return false;
     }
   };
 
@@ -254,12 +270,14 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     }
   };
 
-  const newFlowmap = async (room: RoomSummary) => {
-    const name = await promptDialog({ title: "New flowmap", label: "Option name", value: `Option ${String.fromCharCode(65 + room.options.length)}`, action: "Create flowmap" });
-    if (!name?.trim()) return;
+  // New Flowmap: pick how it starts (blank from the room's sketch, a built-in starter or a team template) and its name.
+  const [flowmapFor, setFlowmapFor] = useState<RoomSummary | null>(null);
+  const newFlowmap = setFlowmapFor;
+  const createFlowmap = async (room: RoomSummary, p: TemplatePick, name: string) => {
     setBusy(true);
     try {
-      const o = await api.createOption(room.id, { id: newId("op"), name: name.trim() });
+      const o = await api.createOption(room.id, { id: newId("op"), name, ...(p.kind === "blank" ? {} : { templateId: p.id }) });
+      setFlowmapFor(null);
       navigate(`/options/${o.id}`);
     } catch {
       toast("Couldn't create the flowmap. Check the connection and try again.");
@@ -355,7 +373,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               <button className="btn" disabled={busy} onClick={() => void newRoom(true)} title="A new room, straight into drawing its sketch">
                 <Icon name="sketch" /> Sketch
               </button>
-              <button className="btn" disabled={busy} onClick={openTemplates} title="A new room from one of your team's saved rooms: its sketch and flowmaps">
+              <button className="btn" disabled={busy} onClick={() => setRoomTemplates(true)} title="A new room from a built-in template or one of your team's saved rooms: its sketch and flowmaps">
                 <Icon name="template" /> From Template
               </button>
               <button className="btn" disabled={busy || !tree.rooms.length} onClick={headerFlowmap} title={tree.rooms.length ? "A new flowmap" : "Add a room first"}>
@@ -366,6 +384,11 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             <span className="chip" title="You can open and read everything in this project, but not change it.">
               <Icon name="eye" size="sm" /> View only
             </span>
+          )}
+          {canEdit && (
+            <button className="btn" onClick={() => void newBomSheet(tree.id)} title="A new bill of materials on its own, not linked to a flowmap: type, paste from Excel or look up products like a spreadsheet">
+              <Icon name="bom" size="sm" /> New BOM
+            </button>
           )}
           {canEdit && (
             <button className="btn" onClick={() => void newProposal(tree.id)} title="A new proposal: a PDF document of the project's sketches, flowmaps and bills of materials, with your own pages">
@@ -405,12 +428,38 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             </div>
           </section>
         )}
+        {!roomFilter && sheets.length > 0 && (
+          <section className="room" aria-label="Bills of materials">
+            <div className="room-head">
+              <strong className="room-name grow">Bills of materials</strong>
+            </div>
+            <div className="sheets">
+              {sheets.map((b) => (
+                <div key={b.id} className="project-card">
+                  <SelectCard
+                    selected={selProposal === b.id}
+                    onSelect={() => setSelProposal(b.id)}
+                    onOpen={() => navigate(`/boms/${b.id}`)}
+                    onMenu={(e) => setSheetMenu({ at: { x: e.clientX, y: e.clientY }, b })}
+                    title={`${plural(b.lineCount, "line")}${b.sourceOptionId ? " · Unlinked from a flowmap" : ""}${b.createdByName ? ` · by ${b.createdByName}` : ""}`}
+                  >
+                    <div className="sheet proposal-sheet">
+                      <BomThumb eyebrow={b.sourceOptionId ? "Unlinked" : "Independent"} lines={b.lineCount} />
+                    </div>
+                    <CardFoot kind="bom" name={b.name} sub={`${tree.name} · Edited ${ago(b.updatedAt)}`} />
+                  </SelectCard>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         {rooms.map((room) => (
           <section key={room.id} id={`room-${room.id}`} className="room">
             <div className="room-head" onContextMenu={(e) => (e.preventDefault(), canEdit && setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
               <strong className="room-name grow" title={canEdit ? "Double-click to rename. Right-click for more." : undefined}>
                 <EditableName value={room.name} readOnly={!canEdit} onRename={(name) => void renameRoom(room, name)} editKey={editKey(`room:${room.id}`)} />
                 {room.code && <span className="faint mono w-regular">{room.code}</span>}
+                {room.type && room.type !== DEFAULT_ROOM_TYPE && <span className="faint w-regular">{roomTypeLabel(room.type)}</span>}
               </strong>
             </div>
             <div className="sheets">
@@ -447,16 +496,69 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   project={tree.name}
                   edited={o.updatedAt}
                   detail={flowmapDetail(o)}
-                  bom={`/options/${o.id}/bom`}
                 >
                   <FlowThumb optionId={o.id} version={o.version} title={room.name} />
                 </SheetCard>
+              ))}
+              {/* Each flowmap's BOM, a file of its own beside it, linked to the map. */}
+              {room.options.map((o) => (
+                <div key={`bom:${o.id}`} className="project-card">
+                  <SelectCard
+                    selected={selProposal === `bom:${o.id}`}
+                    onSelect={() => setSelProposal(`bom:${o.id}`)}
+                    onOpen={() => navigate(`/options/${o.id}/bom`)}
+                    onMenu={(e) => setLinkedMenu({ at: { x: e.clientX, y: e.clientY }, optionId: o.id })}
+                    title={`Linked to ${o.name}: lines are counted from the flowmap\nBOM total ${o.grandTotal ? formatMoney(o.grandTotal) : "—"}`}
+                  >
+                    <div className="sheet proposal-sheet">
+                      <BomThumb eyebrow={`Linked · ${o.name}`} total={o.grandTotal ? formatMoney(o.grandTotal) : undefined} />
+                    </div>
+                    <CardFoot kind="bom" name={`${o.name} BOM`} sub={`${tree.name} · Edited ${ago(o.updatedAt)}`} />
+                  </SelectCard>
+                </div>
               ))}
             </div>
           </section>
         ))}
       </main>
 
+      {sheetMenu && (
+        <ContextMenu
+          at={sheetMenu.at}
+          label="BOM"
+          onClose={() => setSheetMenu(null)}
+          items={[
+            { label: "Open", onSelect: () => navigate(`/boms/${sheetMenu.b.id}`) },
+            {
+              label: "Duplicate",
+              disabled: !canEdit,
+              onSelect: () => void api.duplicateBomSheet(sheetMenu.b.id).then(() => load(), () => toast("Couldn't duplicate the BOM.")),
+            },
+            "separator",
+            {
+              label: "Delete BOM",
+              danger: true,
+              disabled: !canEdit,
+              onSelect: async () => {
+                const b = sheetMenu.b;
+                if (!(await confirmDialog({ title: `Delete ${b.name}?`, body: "Its rows are deleted. Flowmaps and their BOMs stay as they are.", action: "Delete BOM", danger: true }))) return;
+                await api.deleteBomSheet(b.id).then(() => load(), () => toast("Couldn't delete the BOM."));
+              },
+            },
+          ]}
+        />
+      )}
+      {linkedMenu && (
+        <ContextMenu
+          at={linkedMenu.at}
+          label="BOM"
+          onClose={() => setLinkedMenu(null)}
+          items={[
+            { label: "Open", onSelect: () => navigate(`/options/${linkedMenu.optionId}/bom`) },
+            { label: "Open flowmap", onSelect: () => navigate(`/options/${linkedMenu.optionId}`) },
+          ]}
+        />
+      )}
       {proposalMenu && (
         <ContextMenu
           at={proposalMenu.at}
@@ -490,7 +592,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           </div>
           <div className="popover-list">
             {tree.rooms.map((r) => (
-              <button key={r.id} className="popover-item" onClick={() => (setPickRoom(null), void newFlowmap(r))}>
+              <button key={r.id} className="popover-item" onClick={() => (setPickRoom(null), newFlowmap(r))}>
                 <Icon name="area" size="sm" />
                 <span className="grow ellipsis">{r.name}</span>
               </button>
@@ -498,34 +600,28 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           </div>
         </Popover>
       )}
-      {templates && (
-        <Popover anchor={templates.at} onClose={() => setTemplates(null)} width="md">
-          <div className="popover-head">
-            <div className="eyebrow">New room from template</div>
-          </div>
-          <div className="popover-list">
-            {!templates.list && <div className="popover-note">Loading templates…</div>}
-            {templates.list?.length === 0 && (
-              <div className="popover-note">No templates yet. Right-click a room's name and choose Save as Template to reuse its sketch and flowmaps.</div>
-            )}
-            {templates.list?.map((t) => (
-              <div key={t.id} className="popover-item template-row" role="button" tabIndex={0} onClick={() => void fromTemplate(t)} onKeyDown={(e) => e.key === "Enter" && void fromTemplate(t)}>
-                <Icon name="template" size="sm" />
-                <span className="grow">
-                  <div className="name ellipsis">{t.name}</div>
-                  <div className="sub ellipsis" title={t.flowmaps.join(", ")}>
-                    {templateDetail(t)}
-                  </div>
-                </span>
-                {canDeleteTemplate(t) && (
-                  <button className="icon-btn small" title="Delete template (rooms made from it keep everything)" aria-label={`Delete template ${t.name}`} onClick={(e) => (e.stopPropagation(), void deleteTemplate(t))}>
-                    <Icon name="trash" size="xs" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </Popover>
+      {roomTemplates && (
+        <TemplatesDialog
+          title="New room from template"
+          note="The room gets the template's sketch and flowmaps."
+          canDeleteTeam={canDeleteTemplate}
+          onDeleteTeam={deleteTemplate}
+          onPick={fromTemplate}
+          onClose={() => setRoomTemplates(false)}
+        />
+      )}
+      {flowmapFor && (
+        <TemplatesDialog
+          title="New flowmap"
+          note={`In ${flowmapFor.name}. Start blank from the room's sketch, or from a ready design with devices, cables and a rack.`}
+          nameLabel="Flowmap name"
+          name={`Option ${String.fromCharCode(65 + flowmapFor.options.length)}`}
+          blank={{ label: "Blank", sub: "From the room's sketch" }}
+          canDeleteTeam={canDeleteTemplate}
+          onDeleteTeam={deleteTemplate}
+          onPick={(p, name) => createFlowmap(flowmapFor, p, name)}
+          onClose={() => setFlowmapFor(null)}
+        />
       )}
       {menu.element}
       {projectMenu && (
@@ -538,7 +634,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               ? ([
                   { label: "Room", onSelect: () => void newRoom(false) },
                   { label: "Sketch", onSelect: () => void newRoom(true) },
-                  { label: "From Template…", onSelect: () => openTemplates(projectMenu) },
+                  { label: "From Template…", onSelect: () => setRoomTemplates(true) },
                   { label: "Flowmap", disabled: !tree.rooms.length, onSelect: () => headerFlowmap(projectMenu) },
                   { label: "Proposal…", onSelect: () => newProposal(tree.id) },
                   "separator",
@@ -570,6 +666,14 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           onClose={closeRoomMenu}
           items={[
             { label: "Rename", onSelect: () => setRenaming({ key: `room:${roomMenu.room.id}`, n: (renaming?.n ?? 0) + 1 }) },
+            {
+              label: "Room type",
+              items: ROOM_TYPES.map((t) => ({
+                label: t.label,
+                checked: toRoomType(roomMenu.room.type) === t.id,
+                onSelect: () => void setRoomType(roomMenu.room, t.id),
+              })),
+            },
             { label: "Duplicate room", onSelect: () => void duplicateRoom(roomMenu.room) },
             { label: "Save as Template…", onSelect: () => void saveTemplate(roomMenu.room) },
             "separator",
@@ -654,12 +758,18 @@ function flowmapDetail(o: OptionSummary): string {
   ].join("\n");
 }
 
-/** A template row's second line: what a new room gets and who saved it. */
-function templateDetail(t: RoomTemplate): string {
-  return [`Sketch, ${plural(t.objectCount, "object")}`, plural(t.flowmaps.length, "flowmap"), t.createdByName && `by ${t.createdByName}`].filter(Boolean).join(" · ");
-}
-
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** A BOM card's picture: a small sheet with ruled lines and its total. */
+function BomThumb({ eyebrow, total, lines }: { eyebrow: string; total?: string; lines?: number }) {
+  return (
+    <div className="proposal-thumb bom-thumb" aria-hidden="true">
+      <span className="proposal-thumb-eyebrow ellipsis">{eyebrow}</span>
+      <span className="bom-thumb-rules" />
+      <span className="proposal-thumb-title mono">{total ?? (lines !== undefined ? plural(lines, "line") : "")}</span>
+    </div>
+  );
+}
 
 /** A proposal card's picture: a small printed cover with its name. */
 function ProposalThumb({ name, project, portrait }: { name: string; project: string; portrait: boolean }) {

@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-
 import type { Db } from "./client";
 import { type ProjectPricing, ProposalDoc, remapProposalDoc } from "@signal/core";
 import { NotFoundError, nextSketchName, type ProjectRow, type RoomOptionRow, type RoomRow } from "./repo";
-import { projects, proposals, roomOptions, rooms, sketchRevisions, userItems } from "./schema";
+import { bomSheets, projects, proposals, roomOptions, rooms, sketchRevisions, userItems } from "./schema";
 
 /**
  * The Trash: projects, sketches (with their room) and flowmaps someone moved
@@ -173,6 +173,7 @@ export async function duplicateRoom(db: Db, roomId: string, newId: (prefix: stri
       projectId: r.projectId,
       name: copyName(r.name),
       code: r.code,
+      type: r.type,
       description: r.description,
       sketchName: nextSketchName(p?.name ?? "", taken.map((t) => t.n)),
       survey: r.survey,
@@ -209,7 +210,7 @@ export async function moveRoom(db: Db, roomId: string, projectId: string): Promi
 }
 
 /**
- * A copy of a whole project: its rooms, sketches, flowmaps and proposals (not
+ * A copy of a whole project: its rooms, sketches, flowmaps, BOM sheets and proposals (not
  * what is in its Trash). The copied proposals show the copied rooms and
  * flowmaps, and keep their pictures. Who made them is the copier, when known.
  */
@@ -238,6 +239,7 @@ export async function duplicateProject(db: Db, id: string, newId: (prefix: strin
       projectId: copyId,
       name: r.name,
       code: r.code,
+      type: r.type,
       description: r.description,
       sketchName: r.sketchName,
       survey: r.survey,
@@ -259,6 +261,11 @@ export async function duplicateProject(db: Db, id: string, newId: (prefix: strin
       optionIds.set(o.id, optionId);
       await db.insert(roomOptions).values({ id: optionId, roomId, name: o.name, status: o.status, design: o.design, basedOnRev: o.basedOnRev });
     }
+  }
+  // Independent BOMs: copies keep pointing at the copied flowmap they were unlinked from.
+  const bs = await db.select().from(bomSheets).where(eq(bomSheets.projectId, id)).orderBy(asc(bomSheets.createdAt));
+  for (const b of bs) {
+    await db.insert(bomSheets).values({ id: newId("bm"), projectId: copyId, name: b.name, doc: b.doc, sourceOptionId: b.sourceOptionId ? (optionIds.get(b.sourceOptionId) ?? null) : null, createdBy: ownerId ?? b.createdBy });
   }
   const ps = await db.select().from(proposals).where(eq(proposals.projectId, id)).orderBy(asc(proposals.createdAt));
   for (const pr of ps) {

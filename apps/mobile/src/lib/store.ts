@@ -1,4 +1,4 @@
-import { RoomDesign, emptyDesign, type Product, type SurveyStatus } from "@signal/core";
+import { RoomDesign, emptyDesign, type Product, type RoomType, type SurveyStatus } from "@signal/core";
 import { ApiError, createApi, type Api, type ApiOptions } from "./api";
 import { mergeDesigns } from "./merge";
 import type { ItemKind, MyFile, MyFiles, Option, Project, ProjectSummary, ProjectTree, Room, RoomMeta, RoomSummary, Session, TrashItem } from "./types";
@@ -178,7 +178,7 @@ export function createStore(
     );
   }
 
-  function createRoom(projectId: string, id: string, name: string, code = ""): LocalRoom {
+  function createRoom(projectId: string, id: string, name: string, code = "", type: RoomType = "room"): LocalRoom {
     const now = new Date().toISOString();
     const room: LocalRoom = {
       meta: {
@@ -186,6 +186,7 @@ export function createStore(
         projectId,
         name,
         code,
+        type,
         sketchName: "", // named by the server when the room syncs
         description: "",
         surveyVersion: 1,
@@ -249,7 +250,7 @@ export function createStore(
   async function pushRoom(client: Api, r: LocalRoom) {
     if (r.pendingCreate) {
       try {
-        const created = await client.createRoom(r.meta.projectId, { id: r.meta.id, name: r.meta.name, code: r.meta.code, surveyedBy: r.meta.surveyedBy });
+        const created = await client.createRoom(r.meta.projectId, { id: r.meta.id, name: r.meta.name, code: r.meta.code, type: r.meta.type, surveyedBy: r.meta.surveyedBy });
         r = { ...r, meta: { ...r.meta, surveyVersion: created.surveyVersion }, base: RoomDesign.parse(created.survey), pendingCreate: false, dirty: true };
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 409)) throw e; // already created by an earlier attempt

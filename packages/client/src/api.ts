@@ -1,6 +1,6 @@
-import type { OnboardingAnswers } from "@signal/core";
-import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
+import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
+import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SurveyStatus } from "@signal/core";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -110,6 +110,31 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** Deletes the signed-in account for good. */
     deleteAccount: () => call<{ ok: true; teamsDeleted: number; teamsLeft: number }>("POST", "/me/delete", { confirm: "DELETE" }),
     me: () => call<Session>("GET", "/auth/me"),
+    // Settings > Account
+    updateProfile: (p: { name: string }) => call<Session>("PATCH", "/me", p),
+    changeEmail: (email: string, password?: string) => call<Session>("PUT", "/me/email", { email, password }),
+    avatarUpload: (contentType: string) => call<{ key: string; maxBytes: number; url: string; fields: Record<string, string> }>("POST", "/me/avatar/upload", { contentType }),
+    setAvatar: (key: string | null) => call<Session>("PUT", "/me/avatar", { key }),
+    /** Where a person's picture is shown from (null when they have none). */
+    avatarUrl: (userId: string, version: string | null | undefined) => (version ? `${base}/users/${encodeURIComponent(userId)}/avatar?v=${encodeURIComponent(version)}` : null),
+    fonts: () => call<TeamFont[]>("GET", "/team/fonts"),
+    fontUpload: (format: TeamFont["format"]) => call<{ id: string; key: string; maxBytes: number; url: string; fields: Record<string, string> }>("POST", "/team/fonts/upload", { format }),
+    addFont: (f: { id: string; key: string; family: string; weight: number; style: TeamFont["style"]; format: TeamFont["format"]; fileName: string; licenceNote: string; licensed: true }) =>
+      call<TeamFont>("POST", "/team/fonts", f),
+    removeFont: (id: string) => call<{ ok: true }>("DELETE", `/team/fonts/${encodeURIComponent(id)}`),
+    fontFileUrl: (id: string) => `${base}/team/fonts/${encodeURIComponent(id)}/file`,
+    // Settings > Notifications, and the inbox
+    notificationPrefs: () => call<NotificationPrefs>("GET", "/me/notification-prefs"),
+    setNotificationPrefs: (p: Partial<NotificationPrefs>) => call<NotificationPrefs>("PUT", "/me/notification-prefs", p),
+    notifications: (after?: string) => call<InboxItem[]>("GET", `/me/notifications${after ? `?after=${encodeURIComponent(after)}` : ""}`),
+    notificationCounts: () => call<{ unread: number; requests: number }>("GET", "/me/notifications/counts"),
+    markNotificationsRead: (ids?: string[]) => call<{ ok: true }>("POST", "/me/notifications/read", { ids }),
+    // Settings > Security
+    sessions: () => call<SessionSummary[]>("GET", "/me/sessions"),
+    endSession: (id: string | "others") => call<{ ended: number }>("DELETE", `/me/sessions/${encodeURIComponent(id)}`),
+    changePassword: (password: string, current?: string) => call<Session>("PUT", "/me/password", { current, password }),
+    /** People who can open a flowmap's project, to @mention in comments. */
+    optionPeople: (optionId: string) => call<Person[]>("GET", `/options/${encodeURIComponent(optionId)}/people`),
     switchTeam: (teamId: string) => call<Session>("POST", "/auth/team", { teamId }),
     invite: (code: string) => call<{ teamName: string; email: string; role: TeamRole }>("GET", `/auth/invites/${encodeURIComponent(code)}`),
     acceptInvite: (code: string) => call<Session>("POST", `/auth/invites/${encodeURIComponent(code)}/accept`, {}),
@@ -211,6 +236,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveRoomAsTemplate: (roomId: string, name: string) => call<RoomTemplate>("POST", `/rooms/${encodeURIComponent(roomId)}/template`, { name }),
     roomFromTemplate: (projectId: string, templateId: string, name?: string) =>
       call<Room>("POST", `/projects/${encodeURIComponent(projectId)}/rooms/from-template`, { templateId, name }),
+    /** A new project with one room made from a template (built-in or the team's), to open its flowmap at once. */
+    projectFromTemplate: (templateId: string, name?: string) =>
+      call<{ projectId: string; roomId: string; optionId: string | null }>("POST", "/templates/new-project", { templateId, name }),
     renameTemplate: (id: string, name: string) => call<RoomTemplate>("PATCH", `/templates/${encodeURIComponent(id)}`, { name }),
     deleteTemplate: (id: string) => call<{ ok: true }>("DELETE", `/templates/${encodeURIComponent(id)}`),
     /** A project's proposals; a new one starts from its rooms' sketches and default flowmaps. */
@@ -221,6 +249,17 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveProposal: (id: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc }) => call<Proposal>("PATCH", `/proposals/${encodeURIComponent(id)}`, input),
     duplicateProposal: (id: string) => call<Proposal>("POST", `/proposals/${encodeURIComponent(id)}/duplicate`),
     deleteProposal: (id: string) => call<{ ok: true }>("DELETE", `/proposals/${encodeURIComponent(id)}`),
+    /** A project's independent BOMs (a flowmap's own BOM is its BOM tab). */
+    bomSheets: (projectId: string) => call<BomSheetSummary[]>("GET", `/projects/${encodeURIComponent(projectId)}/bom-sheets`),
+    createBomSheet: (projectId: string, input: { name?: string; doc?: import("@signal/core").BomSheetDoc; sourceOptionId?: string } = {}) =>
+      call<BomSheet>("POST", `/projects/${encodeURIComponent(projectId)}/bom-sheets`, input),
+    bomSheet: (id: string) => call<BomSheet>("GET", `/bom-sheets/${encodeURIComponent(id)}`),
+    saveBomSheet: (id: string, input: { name?: string; doc?: import("@signal/core").BomSheetDoc }) => call<BomSheet>("PATCH", `/bom-sheets/${encodeURIComponent(id)}`, input),
+    duplicateBomSheet: (id: string) => call<BomSheet>("POST", `/bom-sheets/${encodeURIComponent(id)}/duplicate`),
+    deleteBomSheet: (id: string) => call<{ ok: true }>("DELETE", `/bom-sheets/${encodeURIComponent(id)}`),
+    /** Link a sheet back to the flowmap it came from; `choices` by RelinkRow id (core relinkDiff). */
+    relinkBomSheet: (id: string, choices: Record<string, import("@signal/core").RelinkChoice>) =>
+      call<{ optionId: string; option: Option; differences: number }>("POST", `/bom-sheets/${encodeURIComponent(id)}/relink`, { choices }),
     proposalImageUpload: (id: string, contentType: string) =>
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/proposals/${encodeURIComponent(id)}/images/upload`, { contentType }),
     proposalImage: (id: string, key: string) => call<{ url: string }>("GET", `/proposals/${encodeURIComponent(id)}/image?key=${encodeURIComponent(key)}`),
@@ -247,7 +286,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/projects/${encodeURIComponent(projectId)}/cover/upload`, { contentType }),
     /** Use an uploaded image as the project's cover; null goes back to the map snapshot. */
     setCover: (projectId: string, key: string | null) => call<ProjectSummary>("PUT", `/projects/${encodeURIComponent(projectId)}/cover`, { key }),
-    createRoom: (projectId: string, room: { id: string; name: string; code?: string; surveyedBy?: string }) =>
+    createRoom: (projectId: string, room: { id: string; name: string; code?: string; type?: RoomType; surveyedBy?: string }) =>
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),
     /** A signed form to upload a floor plan image for a room's sketch (straight to storage). */
@@ -268,6 +307,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     sketchHistory: (id: string) => call<{ events: AuditEvent[] }>("GET", `/rooms/${encodeURIComponent(id)}/history`),
     moveRoom: (id: string, projectId: string) => call<Room>("POST", `/rooms/${encodeURIComponent(id)}/move`, { projectId }),
     renameSketch: (id: string, sketchName: string) => call<Room>("PATCH", `/rooms/${id}`, { sketchName }),
+    setRoomType: (id: string, type: RoomType) => call<Room>("PATCH", `/rooms/${id}`, { type }),
     saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>
       call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey }),
     setSurveyStatus: (id: string, status: SurveyStatus) => call<Room>("POST", `/rooms/${id}/survey/status`, { status }),
@@ -277,7 +317,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Option>("PUT", `/options/${id}/design`, { baseVersion, design, ...(liveId ? { liveId } : {}) }),
     /** A one-use ticket for the map's live room; ticket null when the server has no live editing. */
     liveTicket: (id: string) => call<{ ticket: string | null; url: string | null }>("POST", `/options/${id}/live`),
-    createOption: (roomId: string, option: { id?: string; name: string }) => call<Option>("POST", `/rooms/${roomId}/options`, option),
+    /** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the room's sketch. */
+    createOption: (roomId: string, option: { id?: string; name: string; templateId?: string }) => call<Option>("POST", `/rooms/${roomId}/options`, option),
     setOptionStatus: (id: string, status: OptionStatus) => call<Option>("POST", `/options/${id}/status`, { status }),
     issues: (id: string) => call<Issue[]>("GET", `/options/${id}/issues`),
     // Client approval links

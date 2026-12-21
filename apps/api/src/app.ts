@@ -36,10 +36,19 @@ import {
   ProposalInclude,
   PAPER_SIZE_IDS,
   proposalImageKeys,
+  STARTER_TEMPLATES,
+  BomSheetDoc,
+  applyRelink,
+  emptyBomSheet,
+  relinkDiff,
+  NotificationPrefs,
+  wantsEmail,
+  RoomType,
+  type Comment,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
-import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
-import { IMAGE_TYPES, MAX_CANVAS_IMAGE_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type ImageType, type MediaStore } from "./media";
+import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
+import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, type FontFormat, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
 import { paddleFromEnv, type PaddleConfig } from "./paddle";
@@ -48,6 +57,29 @@ import { AppleTokenError, appleFromEnv, verifyAppleToken, yes, type AppleConfig 
 import {
   AuthError,
   ForbiddenError,
+  addFont,
+  addNotifications,
+  notificationCounts,
+  prefsOf,
+  usersByEmail,
+  avatarKeyFor,
+  changeEmail,
+  changePassword,
+  endSessions,
+  fontFileKey,
+  getNotificationPrefs,
+  listFonts,
+  listNotifications,
+  listSessions,
+  markNotificationsRead,
+  newFontId,
+  notifyNewComments,
+  peopleWithAccess,
+  removeFont,
+  setAvatar,
+  setNotificationPrefs,
+  touchSession,
+  updateProfile,
   acceptInvite,
   createInvite,
   createLoginCode,
@@ -149,8 +181,16 @@ import {
   updateProposal,
   deleteProposal,
   projectOfProposal,
+  listBomSheets,
+  getBomSheet,
+  createBomSheet,
+  updateBomSheet,
+  deleteBomSheet,
+  projectOfBomSheet,
   saveRoomAsTemplate,
   createRoomFromTemplate,
+  createOptionFromTemplate,
+  createProjectFromTemplate,
   renameRoomTemplate,
   deleteRoomTemplate,
   listProjects,
@@ -232,21 +272,25 @@ const RoomInput = z.object({
   id: ClientId,
   name: z.string().min(1),
   code: z.string().optional(),
+  type: RoomType.optional(),
   description: z.string().optional(),
   surveyedBy: z.string().optional(),
   assignedTo: z.string().optional(),
 });
 const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
 const MoveInput = z.object({ projectId: z.string().min(1).max(100) });
+/** A built-in starter template's name, by its id ("starter:<id>"). */
+const templateName = (id: string) => STARTER_TEMPLATES.find((t) => t.id === id)?.name;
 const FromTemplateInput = z.object({ templateId: z.string().min(1).max(100), name: z.string().trim().max(200).optional() });
 /** A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…). */
 const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional() });
 const RenameRoomInput = z
-  .object({ name: z.string().trim().min(1).max(200).optional(), sketchName: z.string().trim().min(1).max(200).optional() })
-  .refine((v) => v.name !== undefined || v.sketchName !== undefined, { message: "Give a name or a sketchName." });
+  .object({ name: z.string().trim().min(1).max(200).optional(), sketchName: z.string().trim().min(1).max(200).optional(), type: RoomType.optional() })
+  .refine((v) => v.name !== undefined || v.sketchName !== undefined || v.type !== undefined, { message: "Give a name, a sketchName or a type." });
 const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
-const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
+/** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the sketch. */
+const OptionInput = z.object({ id: ClientId, name: z.string().min(1), templateId: z.string().min(1).max(100).optional() });
 /** liveId: the saver's live connection, so its own save isn't echoed back to it. */
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional() });
 const OptionStatusInput = z.object({ status: OptionStatus });
@@ -581,6 +625,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const h = c.req.header("Authorization");
     if (h?.startsWith("Bearer ")) return h.slice(7).trim();
     return getCookie(c, SESSION_COOKIE) ?? "";
+  };
+  /** "City, Country" from Vercel's or Cloudflare's geo headers, when the request came through one. */
+  const geoOf = (c: Context) => {
+    const city = c.req.header("x-vercel-ip-city");
+    const country = c.req.header("x-vercel-ip-country") || c.req.header("cf-ipcountry") || "";
+    return [city ? decodeURIComponent(city) : "", country].filter(Boolean).join(", ");
   };
   const clientKey = (c: Context, email: string) =>
     `${c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? c.req.header("x-real-ip") ?? "local"}|${email.toLowerCase()}`;
@@ -983,6 +1033,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!session) return c.json({ error: "Please log in." }, 401);
     c.set("session", session);
     c.set("token", t);
+    // Settings > Security lists where each session was last used.
+    await touchSession(db, t, { ip: clientIp(c), location: geoOf(c) }).catch((e) => console.error("session", e));
     await next();
   });
   const isAdmin = (c: Context<Env>) => c.var.session.role !== "member";
@@ -1017,6 +1069,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/options/:id", ownOption);
   app.use("/proposals/:id/*", ownProposal);
   app.use("/proposals/:id", ownProposal);
+  const ownBomSheet = guard("BOM", (id) => projectOfBomSheet(db, id));
+  app.use("/bom-sheets/:id/*", ownBomSheet);
+  app.use("/bom-sheets/:id", ownBomSheet);
   // A viewer seat opens and comments; making projects or changing the team's
   // library and templates needs an editor seat (project writes are capped in sharing.ts).
   const VIEWER_SEAT_BLOCKED = /^\/(projects|sample-project|library\/[^/]+|templates\/[^/]+)$/;
@@ -1092,6 +1147,157 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await saveOnboarding(db, user.id, skipped ? {} : answers);
     return c.json({ session: await getSession(db, c.var.token), next });
   });
+  // ------------------------------------------------- Settings > Account
+  app.patch("/me", async (c) => {
+    const { name } = await body(c, z.object({ name: z.string().trim().min(1, "Enter your name").max(100) }));
+    await updateProfile(db, c.var.session.user.id, { name });
+    return c.json(await getSession(db, c.var.token));
+  });
+  // A new email address: the password (when the account has one) proves it's them.
+  // The new address gets a confirmation link; the old one is told it changed.
+  app.put("/me/email", async (c) => {
+    const { email, password } = await body(c, z.object({ email: z.string().trim().email("Enter a valid email"), password: z.string().max(200).optional() }));
+    if (!allowAttempt(`email|${c.var.session.user.id}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    let changed;
+    try {
+      changed = await changeEmail(db, c.var.session.user.id, email, password);
+    } catch (e) {
+      // Not a 401: that would sign them out.
+      if (e instanceof AuthError) throw new HTTPException(400, { message: e.message });
+      throw e;
+    }
+    if (changed.previous !== changed.user.email) {
+      await sendVerification(c, changed.user);
+      await send({
+        to: changed.previous,
+        toName: changed.user.name,
+        subject: "Your RiggStudio email was changed",
+        text: `Hi${changed.user.name ? ` ${changed.user.name}` : ""},\n\nThe email for your RiggStudio account was changed to ${changed.user.email}. If you didn't do this, reply to this email straight away.\n\nRiggStudio`,
+        html: `<p>Hi${changed.user.name ? ` ${escapeHtml(changed.user.name)}` : ""},</p><p>The email for your RiggStudio account was changed to <b>${escapeHtml(changed.user.email)}</b>. If you didn't do this, reply to this email straight away.</p><p>RiggStudio</p>`,
+      });
+    }
+    return c.json(await getSession(db, c.var.token));
+  });
+  // Profile picture: a signed upload form, then the key is saved here (null removes it).
+  app.post("/me/avatar/upload", async (c) => {
+    if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
+    const key = `avatars/${c.var.session.user.id}/${randomUUID()}.${IMAGE_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_AVATAR_BYTES, ...(await media.uploadForm(key, contentType, MAX_AVATAR_BYTES)) });
+  });
+  app.put("/me/avatar", async (c) => {
+    const { key } = await body(c, z.object({ key: z.string().max(300).nullable() }));
+    const userId = c.var.session.user.id;
+    if (key !== null) {
+      if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+      if (!key.startsWith(`avatars/${userId}/`) || key.includes("..")) throw new HTTPException(400, { message: "That picture isn't yours." });
+      if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
+    }
+    const { previous } = await setAvatar(db, userId, key);
+    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    return c.json(await getSession(db, c.var.token));
+  });
+  // Anyone's picture, for people who share a team with them: a short-lived link.
+  app.get("/users/:id/avatar", async (c) => {
+    const key = media ? await avatarKeyFor(db, c.var.session.user.id, c.req.param("id")) : null;
+    if (!key || !media) throw new NotFoundError("No picture");
+    c.header("Cache-Control", "private, max-age=3000");
+    return c.redirect(await media.readUrl(key), 302);
+  });
+
+  // ------------------------------------------------ Settings > Security
+  app.get("/me/sessions", async (c) => c.json(await listSessions(db, c.var.session.user.id, c.var.token)));
+  app.delete("/me/sessions/:id", async (c) => c.json({ ended: await endSessions(db, c.var.session.user.id, c.var.token, c.req.param("id")) }));
+  app.put("/me/password", async (c) => {
+    const { current, password } = await body(c, z.object({ current: z.string().max(PASSWORD_MAX).optional(), password: z.string().max(PASSWORD_MAX) }));
+    const { user } = c.var.session;
+    if (!allowAttempt(`password|${user.id}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    const check = checkPassword(password, { email: user.email, name: user.name });
+    if (!check.ok) throw new HTTPException(400, { message: check.problems[0] });
+    if (breached && (await breached(password))) throw new HTTPException(400, { message: "This password has appeared in a known data breach. Choose a different one." });
+    try {
+      await changePassword(db, user.id, c.var.token, current, password);
+    } catch (e) {
+      if (e instanceof AuthError) throw new HTTPException(400, { message: e.message });
+      throw e;
+    }
+    return c.json(await getSession(db, c.var.token));
+  });
+
+  // ------------------------------------------- Settings > Notifications
+  app.get("/me/notification-prefs", async (c) => c.json(await getNotificationPrefs(db, c.var.session.user.id)));
+  app.put("/me/notification-prefs", async (c) => {
+    const patch = await body(c, NotificationPrefs.partial());
+    return c.json(await setNotificationPrefs(db, c.var.session.user.id, patch));
+  });
+  // The web app polls this for desktop notifications.
+  app.get("/me/notifications", async (c) => {
+    const after = c.req.query("after");
+    const since = after && !Number.isNaN(Date.parse(after)) ? new Date(after) : undefined;
+    return c.json(await listNotifications(db, c.var.session.user.id, since, c.req.query("unread") === "1"));
+  });
+  app.get("/me/notifications/counts", async (c) => c.json(await notificationCounts(db, c.var.session.user.id)));
+  app.post("/me/notifications/read", async (c) => {
+    const { ids } = await body(c, z.object({ ids: z.array(z.string().max(40)).max(200).optional() }));
+    await markNotificationsRead(db, c.var.session.user.id, ids);
+    return c.json({ ok: true });
+  });
+
+  // ------------------------------------------------ Settings > Fonts
+  // The team's own fonts. Anyone in the team can use them; owners and admins
+  // add them, and must confirm the team is licensed to use each one.
+  const fontView = ({ fileKey: _k, ...f }: Awaited<ReturnType<typeof listFonts>>[number]) => f;
+  app.get("/team/fonts", async (c) => c.json((await listFonts(db, c.var.session.team.id)).map(fontView)));
+  app.post("/team/fonts/upload", async (c) => {
+    requireAdmin(c);
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    const { format } = await body(c, z.object({ format: z.enum(FONT_FORMATS) }));
+    const id = newFontId();
+    const key = `fonts/${c.var.session.team.id}/${id}.${format}`;
+    return c.json({ id, key, maxBytes: MAX_FONT_BYTES, ...(await media.uploadForm(key, FONT_TYPES[format], MAX_FONT_BYTES)) });
+  });
+  app.post("/team/fonts", async (c) => {
+    requireAdmin(c);
+    const input = await body(
+      c,
+      z.object({
+        id: z.string().regex(/^fnt_[a-z0-9]{16}$/),
+        key: z.string().max(300),
+        family: z.string().trim().min(1, "Name the font family").max(80),
+        weight: z.number().int().min(100).max(900),
+        style: z.enum(["normal", "italic"]),
+        format: z.enum(FONT_FORMATS),
+        fileName: z.string().max(200).default(""),
+        licenceNote: z.string().trim().max(500).default(""),
+        licensed: z.literal(true, { message: "Confirm your team holds a licence for this font." }),
+      }),
+    );
+    const teamId = c.var.session.team.id;
+    if (input.key !== `fonts/${teamId}/${input.id}.${input.format}`) throw new HTTPException(400, { message: "That file isn't this team's." });
+    if (!media || !(await media.exists(input.key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
+    const font = await addFont(db, teamId, c.var.session.user.id, { id: input.id, family: input.family, weight: input.weight, style: input.style, format: input.format, fileKey: input.key, fileName: input.fileName, licenceNote: input.licenceNote });
+    await audit.team(teamId, c.var.session.user, "team.font_added", { kind: "font", id: font.id, name: font.family }, { weight: font.weight, style: font.style, licence: font.licenceNote });
+    return c.json(fontView(font), 201);
+  });
+  app.delete("/team/fonts/:id", async (c) => {
+    requireAdmin(c);
+    const teamId = c.var.session.team.id;
+    const font = (await listFonts(db, teamId)).find((f) => f.id === c.req.param("id"));
+    const key = await removeFont(db, teamId, c.req.param("id"));
+    if (key && media) await media.remove(key).catch((e) => console.error("media", e));
+    if (font) await audit.team(teamId, c.var.session.user, "team.font_removed", { kind: "font", id: font.id, name: font.family }, { weight: font.weight, style: font.style });
+    return c.json({ ok: true });
+  });
+  // The font file itself, same-origin (browsers fetch fonts with CORS).
+  app.get("/team/fonts/:id/file", async (c) => {
+    const key = await fontFileKey(db, c.var.session.team.id, c.req.param("id"));
+    if (!key || !media) throw new NotFoundError("No such font");
+    const res = await fetch(await media.readUrl(key));
+    if (!res.ok) throw new NotFoundError("No such font");
+    const format = key.split(".").pop() as FontFormat;
+    return c.body(await res.arrayBuffer(), 200, { "Content-Type": FONT_TYPES[format] ?? "application/octet-stream", "Cache-Control": "private, max-age=86400" });
+  });
+
   app.post("/auth/team", async (c) => {
     const { teamId } = await body(c, SwitchTeamInput);
     await switchTeam(db, c.var.token, c.var.session.user.id, teamId);
@@ -1220,7 +1426,26 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const mine = await memberSeat(db, team.id, user.id);
     if (!mine || mine.seat !== "viewer") throw new HTTPException(400, { message: "You already have an editor seat." });
     await setSeatRequest(db, team.id, user.id, asked);
-    if (asked && !mine.seatRequestedAt) await audit.team(team.id, user, "team.seat_requested", { kind: "member", id: user.id, name: user.name || user.email });
+    if (asked && !mine.seatRequestedAt) {
+      await audit.team(team.id, user, "team.seat_requested", { kind: "member", id: user.id, name: user.name || user.email });
+      // Owners and admins answer seat requests: tell them (inbox, and email as they allow).
+      const admins = (await listMembers(db, team.id)).filter((m) => m.role !== "member");
+      await addNotifications(db, admins.map((a) => ({ userId: a.id, reason: "seat_request" as const, actorId: user.id, actorName: user.name || user.email, title: team.name, body: "" })));
+      const prefs = await prefsOf(db, admins.map((a) => a.id));
+      for (const a of admins)
+        if (wantsEmail(prefs.get(a.id)!, "seat_request"))
+          await send(
+            linkEmail({
+              to: a.email,
+              name: a.name,
+              subject: `${user.name || user.email} asked for an editor seat in ${team.name}`,
+              intro: `${user.name || user.email} has a viewer seat in ${team.name} and asked for an editor seat, so they can make and change designs.`,
+              button: "Review the request",
+              url: `${appUrl(c)}/team`,
+              outro: "Change which emails you get in Settings > Notifications.",
+            }),
+          );
+    }
     return c.json(await getSession(db, c.var.token));
   });
   // An admin turns a seat request down: the person stays a viewer and may ask again.
@@ -1788,6 +2013,18 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await audit.item(c.var.session.user, "project", row.id, "project.created");
     return c.json(row, 201);
   });
+  // A new project from a template (the dashboard's "Start from a template"):
+  // one room with the template's sketch and flowmap, opened straight away.
+  app.post("/templates/new-project", async (c) => {
+    const { templateId, name } = await body(c, FromTemplateInput);
+    const teamId = c.var.session.team.id;
+    const template = templateName(templateId) ?? (await listRoomTemplates(db, teamId)).find((t) => t.id === templateId)?.name;
+    if (!template) throw new NotFoundError("Template not found");
+    await limit(teamId, "projects");
+    const made = await createProjectFromTemplate(db, { templateId, teamId, ownerId: c.var.session.user.id, name, newId });
+    await audit.item(c.var.session.user, "project", made.projectId, "project.created", { fromTemplate: template });
+    return c.json(made, 201);
+  });
   // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
   app.post("/sample-project", async (c) => {
     await limit(c.var.session.team.id, "projects");
@@ -1855,7 +2092,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const sharing = await getSharing(db, id);
     await audit.item(c.var.session.user, "project", id, "project.shared", { emails: [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))], role });
     const from = c.var.session.user.name || c.var.session.user.email;
-    for (const email of added)
+    // People who already have an account get it in their inbox too; their settings decide the email.
+    const accounts = added.length ? await usersByEmail(db, added) : [];
+    await addNotifications(db, accounts.map((u) => ({ userId: u.id, reason: "shared" as const, actorId: c.var.session.user.id, actorName: from, projectId: id, title: sharing.projectName, body: role === "edit" ? "Can edit" : "Can view" })));
+    const prefs = await prefsOf(db, accounts.map((u) => u.id));
+    const quiet = new Set(accounts.filter((u) => !wantsEmail(prefs.get(u.id)!, "shared")).map((u) => u.email));
+    for (const email of added.filter((e) => !quiet.has(e)))
       await send(
         linkEmail({
           to: email,
@@ -1891,10 +2133,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/projects/:id/rooms/from-template", async (c) => {
     const { templateId, name } = await body(c, FromTemplateInput);
     const teamId = c.var.session.team.id;
-    const template = (await listRoomTemplates(db, teamId)).find((t) => t.id === templateId);
+    const template = templateName(templateId) ?? (await listRoomTemplates(db, teamId)).find((t) => t.id === templateId)?.name;
     if (!template) throw new NotFoundError("Template not found");
-    const row = await createRoomFromTemplate(db, { templateId, teamId, projectId: c.req.param("id"), name, newId });
-    await audit.item(c.var.session.user, "sketch", row.id, "sketch.created", { fromTemplate: template.name });
+    const { optionIds: _ids, ...row } = await createRoomFromTemplate(db, { templateId, teamId, projectId: c.req.param("id"), name, newId });
+    await audit.item(c.var.session.user, "sketch", row.id, "sketch.created", { fromTemplate: template });
     return c.json(row, 201);
   });
   app.post("/rooms/:id/template", async (c) => {
@@ -1912,8 +2154,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ...room, access: accessOf(c) });
   });
   app.patch("/rooms/:id", async (c) => {
-    const { name, sketchName } = await body(c, RenameRoomInput);
-    return c.json(await renameRoom(db, c.req.param("id"), { name, sketchName }));
+    const { name, sketchName, type } = await body(c, RenameRoomInput);
+    return c.json(await renameRoom(db, c.req.param("id"), { name, sketchName, type }));
   });
   app.put("/rooms/:id/survey", async (c) => {
     const { baseVersion, survey } = await body(c, SaveSurveyInput);
@@ -1966,15 +2208,44 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   // Options: signal flow maps derived from the survey
   app.post("/rooms/:id/options", async (c) => {
-    const input = await body(c, OptionInput);
+    const { templateId, ...input } = await body(c, OptionInput);
     // The sketch as it is now is kept as a version, and the flowmap records it.
     const { user } = c.var.session;
-    const { versionCreated, ...row } = await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId: c.req.param("id") }, user.name);
+    const roomId = c.req.param("id");
+    const { versionCreated, ...row } = templateId
+      ? await createOptionFromTemplate(db, { templateId, teamId: c.var.session.team.id, roomId, name: input.name, newId: (p) => (p === "opt" && input.id) || newId(p), by: user.name })
+      : await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId }, user.name);
     const room = await getRoom(db, row.roomId);
     if (versionCreated) await audit.item(user, "sketch", room.id, "sketch.version_created", { version: row.basedOnRev });
-    await audit.item(user, "flowmap", row.id, "flowmap.created", { sketch: room.sketchName || "Sketch", version: row.basedOnRev });
+    await audit.item(user, "flowmap", row.id, "flowmap.created", { sketch: room.sketchName || "Sketch", version: row.basedOnRev, ...(templateId ? { fromTemplate: templateId } : {}) });
     return c.json(row, 201);
   });
+
+  // People who can open this flowmap's project: who can be @mentioned in its comments.
+  app.get("/options/:id/people", async (c) => c.json(await peopleWithAccess(db, c.var.access.projectId)));
+  /** New comments on a flowmap: desktop notifications are stored, emails sent, as each person's settings allow. */
+  const commentNotifications = async (c: Context<Env>, optionId: string, fileName: string, before: Comment[] | undefined, after: Comment[] | undefined) => {
+    try {
+      const { user } = c.var.session;
+      const emails = await notifyNewComments(db, { projectId: c.var.access.projectId, optionId, fileName, before, after, actor: { id: user.id, name: user.name || user.email } });
+      const why: Record<string, string> = { mention: "mentioned you in", reply: "replied in", comment: "commented on" };
+      for (const e of emails)
+        await send(
+          linkEmail({
+            to: e.to.email,
+            name: e.to.name,
+            subject: `${user.name || user.email} ${why[e.reason]} ${fileName}`,
+            intro: `${user.name || user.email} ${why[e.reason]} ${fileName}: "${e.comment.text.slice(0, 400)}"`,
+            button: "Open the flowmap",
+            url: `${appUrl(c)}/options/${encodeURIComponent(optionId)}?comment=${encodeURIComponent(e.comment.parentId ?? e.comment.id)}`,
+            outro: "Change which emails you get in Settings > Notifications.",
+          }),
+        );
+    } catch (e) {
+      // A comment is saved whether or not anyone could be told about it.
+      console.error("notifications", e);
+    }
+  };
 
   // Option design documents
   app.get("/options/:id", async (c) => {
@@ -1994,7 +2265,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { baseVersion, liveId } = input;
     const current = await getOption(db, c.req.param("id"));
     // An app from before products lived in the design drops them on save: keep the stored ones.
-    const design = keepProducts(current.design, input.design);
+    let design = keepProducts(current.design, input.design);
+    // Nor do they know a BOM's extra lines or the warnings a re-linked BOM left: keep those too.
+    if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
+    if (design.bomFlags === undefined && current.design.bomFlags) design = { ...design, bomFlags: current.design.bomFlags };
     // People who can view may add and answer comments, and change nothing else.
     if (c.var.access.role === "view") {
       const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined });
@@ -2004,6 +2278,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const saved = await saveDesign(db, c.req.param("id"), baseVersion, design);
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, liveId ?? null);
     await emit("flowmap", saved.id, "flowmap.changed", c.var.session.user);
+    await commentNotifications(c, saved.id, current.name, current.design.comments, saved.design.comments);
     return c.json(saved);
   });
   app.post("/options/:id/status", async (c) => {
@@ -2121,6 +2396,80 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!link) throw new NotFoundError("No open link to withdraw.");
     await audit.item(c.var.session.user, "flowmap", c.req.param("id"), "flowmap.approval_link_revoked", { version: link.version, linkId: link.id });
     return c.json(link);
+  });
+
+  // Independent BOMs: project-level sheets (core BomSheetDoc), typed like a
+  // spreadsheet, made from scratch or by unlinking a flowmap's BOM. A sheet
+  // that came from a flowmap can be linked back to it (relink).
+  const BomSheetInput = z.object({
+    name: z.string().trim().min(1).max(200).optional(),
+    doc: BomSheetDoc.optional(),
+    sourceOptionId: z.string().max(64).nullable().optional(),
+  });
+  app.get("/projects/:id/bom-sheets", async (c) => c.json(await listBomSheets(db, c.req.param("id"))));
+  app.post("/projects/:id/bom-sheets", async (c) => {
+    const projectId = c.req.param("id");
+    const input = await body(c, BomSheetInput);
+    let sourceOptionId: string | null = null;
+    if (input.sourceOptionId) {
+      if ((await projectOfOption(db, input.sourceOptionId)) !== projectId) throw new NotFoundError("Flowmap not found");
+      sourceOptionId = input.sourceOptionId;
+    }
+    const pricing = await projectPricing(db, projectId);
+    const existing = await listBomSheets(db, projectId);
+    const name = input.name ?? (existing.length ? `BOM ${existing.length + 1}` : "BOM");
+    const doc = input.doc ?? emptyBomSheet(newId, pricing.currency);
+    const b = await createBomSheet(db, { id: newId("bm"), projectId, name, doc, sourceOptionId, userId: c.var.session.user.id });
+    if (sourceOptionId) await audit.item(c.var.session.user, "flowmap", sourceOptionId, "flowmap.bom_unlinked", { bomSheetId: b.id, name: b.name });
+    return c.json(b, 201);
+  });
+  app.get("/bom-sheets/:id", async (c) => c.json({ ...(await getBomSheet(db, c.req.param("id"))), access: accessOf(c), pricing: await projectPricing(db, c.var.access.projectId) }));
+  app.patch("/bom-sheets/:id", async (c) => {
+    const input = await body(c, BomSheetInput.omit({ sourceOptionId: true }));
+    return c.json(await updateBomSheet(db, c.req.param("id"), { name: input.name, doc: input.doc }));
+  });
+  app.post("/bom-sheets/:id/duplicate", async (c) => {
+    const src = await getBomSheet(db, c.req.param("id"));
+    const b = await createBomSheet(db, { id: newId("bm"), projectId: src.projectId, name: `${src.name} copy`, doc: src.doc, sourceOptionId: src.sourceOptionId, userId: c.var.session.user.id });
+    return c.json(b, 201);
+  });
+  app.delete("/bom-sheets/:id", async (c) => {
+    await deleteBomSheet(db, c.var.access.projectId, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  /**
+   * Link a sheet back to the flowmap it was unlinked from: each difference is
+   * made on the map, kept as an extra line, flagged on the map, or dropped
+   * (per `choices`, by RelinkRow id; core defaults for the rest). The sheet
+   * is then deleted, and proposals that showed it show the flowmap's BOM.
+   */
+  const RelinkInput = z.object({ choices: z.record(z.string(), z.enum(["map", "extra", "flag", "drop"])).default({}) });
+  app.post("/bom-sheets/:id/relink", async (c) => {
+    const { choices } = await body(c, RelinkInput);
+    const sheet = await getBomSheet(db, c.req.param("id"));
+    const projectId = c.var.access.projectId;
+    if (!sheet.sourceOptionId || (await projectOfOption(db, sheet.sourceOptionId)) !== projectId)
+      throw new HTTPException(409, { message: "This BOM wasn't made from a flowmap in this project, so there's nothing to link it back to." });
+    const [option, catalog, pricing] = await Promise.all([getOption(db, sheet.sourceOptionId), listProducts(db), projectPricing(db, projectId)]);
+    if (option.deletedAt) throw new HTTPException(409, { message: "Its flowmap is in Recently Deleted. Restore it first." });
+    if (option.status === "approved") throw new HTTPException(409, { message: "Its flowmap is approved. Reopen it before linking the BOM back." });
+    const mapBom = generateBom(option.design, productLookup(catalog), pricing);
+    const rows = relinkDiff(sheet.doc, mapBom);
+    const next = applyRelink(option.design, mapBom, rows, choices, newId);
+    const saved = await saveDesign(db, option.id, option.version, next);
+    opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, null);
+    // Proposals that showed this sheet show the flowmap's BOM from now on.
+    for (const p of await listProposals(db, projectId)) {
+      const full = await getProposal(db, p.id);
+      const raw = full.doc as unknown as { blocks: { id: string; kind: string; sheetId?: string }[] };
+      if (!raw.blocks.some((b) => b.kind === "bomSheet" && b.sheetId === sheet.id)) continue;
+      const blocks = raw.blocks.map((b) => (b.kind === "bomSheet" && b.sheetId === sheet.id ? { id: b.id, kind: "bom", optionId: option.id } : b));
+      await updateProposal(db, p.id, { doc: ProposalDoc.parse({ ...full.doc, blocks }) });
+    }
+    await deleteBomSheet(db, projectId, sheet.id);
+    await audit.item(c.var.session.user, "flowmap", option.id, "flowmap.bom_relinked", { bomSheetId: sheet.id, name: sheet.name, differences: rows.length });
+    await emit("flowmap", saved.id, "flowmap.changed", c.var.session.user);
+    return c.json({ optionId: option.id, option: saved, differences: rows.length });
   });
 
   // Derived views

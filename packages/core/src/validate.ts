@@ -29,6 +29,7 @@ export interface Issue {
 }
 
 const GROUP_OF: Record<string, IssueGroup> = {
+  bom_flag: "products",
   direction: "wiring",
   self_connection: "wiring",
   signal_mismatch: "wiring",
@@ -245,6 +246,10 @@ export function validateDesign(design: RoomDesign, fallback: ProductLookup): Iss
       add("warning", "unpowered", `${o.ref} ${o.name} has no power: ${why}`, [o.id], (poeOnly ? poe : mains).map((p) => portKey(o.id, p.id)));
     }
   }
+
+  // Edits a BOM linked back to this flowmap asked for (not blocking): until someone marks them done on the BOM.
+  for (const f of design.bomFlags ?? [])
+    add("warning", "bom_flag", `BOM: ${f.label}${f.todo ? `: ${f.todo}` : f.kind === "added" ? " is on the BOM but not the flowmap" : f.kind === "removed" ? " was left off the BOM but is on the flowmap" : " was changed on the BOM"}`, []);
 
   return issues;
 }
