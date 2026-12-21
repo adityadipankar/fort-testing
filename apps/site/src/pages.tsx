@@ -49,11 +49,12 @@ export type Page = {
 
 // ------------------------------------------------------------------ pieces
 
-function BrandMark({ size = 36 }: { size?: number }) {
+function BrandMark({ size = 36, inset = false }: { size?: number; inset?: boolean }) {
   return (
     <svg className="brand-mark" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <rect className="brand-mark-tile" width="24" height="24" rx="5" />
-      <path className="brand-mark-lines" d={BRAND_PATH} />
+      {/* inset: the R drawn smaller, with more of the tile around it (the mini header, Aditya 2026-12-21). */}
+      <path className="brand-mark-lines" d={BRAND_PATH} transform={inset ? "translate(12 12) scale(0.7) translate(-12 -12)" : undefined} />
     </svg>
   );
 }
@@ -105,13 +106,7 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
     <header className={current === "/" ? "site-head is-home" : "site-head"}>
       <div className="wrap site-head-row">
         <a href={href(c, "/")} className="site-brand" aria-label="RiggStudio home">
-          <BrandMark />
-          {/* The same wordmark as the hero: Aditya's "Rigg" and "Studio" in Outfit ExtraLight. */}
-          <svg className="site-word" viewBox={STUDIO_WORDMARK.viewBox} aria-hidden="true">
-            {STUDIO_WORDMARK.paths.map((d) => (
-              <path key={d} d={d} />
-            ))}
-          </svg>
+          <BrandMark inset />
         </a>
         <MainNav c={c} current={current} />
         <div className="site-head-ctas">

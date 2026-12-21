@@ -206,6 +206,12 @@ function productStories() {
 }
 productStories();
 
+// The mini header slides in once the big header (the hero's logo row) has scrolled out of view.
+{
+  const head = document.querySelector(".site-head.is-home");
+  const big = document.querySelector(".hero-logo");
+  if (head && big) new IntersectionObserver(([e]) => head.classList.toggle("is-shown", !e?.isIntersecting)).observe(big);
+}
 // The hero shows the abstract blocks; ?hero=system brings back the living system to compare.
 if (new URLSearchParams(location.search).get("hero") === "system") document.querySelector(".hero-blocks")?.remove();
 else document.querySelector(".hero-living canvas")?.remove();

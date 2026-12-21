@@ -184,7 +184,13 @@ p { margin: 0; }
 .hero .ctas { gap: 0 var(--space-4); }
 /* Homepage: the main links stand at the right end of the big logo row, on the logo line (Aditya, 2026-12-21); the top bar keeps only Log in and Get started. */
 .hero-nav { flex: none; margin: 0 0 var(--grid-half) auto; height: var(--grid-1); align-items: center; }
-.site-head.is-home .site-brand, .site-head.is-home .site-nav { visibility: hidden; }
+/*
+ * Homepage: no header at the top, only the big one (logo row + links). The
+ * mini header slides in once the big one has scrolled away, and slides back
+ * out when it returns (home-client.ts toggles is-shown).
+ */
+.site-head.is-home { position: fixed; left: 0; right: 0; transform: translateY(-100%); transition: transform var(--motion-slow) var(--ease-out); }
+.site-head.is-home.is-shown { transform: none; }
 .hero-nav .nav-panel { left: auto; right: calc(-1 * var(--size-popover-w) / 2); }
 .hero .ctas > * { margin-block: calc((var(--grid-2) - var(--size-control-xl)) / 2); }
 
@@ -568,6 +574,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .hero-phone { width: var(--grid-4); left: calc(-1 * var(--grid-1)); }
   .site-nav, .site-head-ctas .link-quiet { display: none; }
   .site-menu { display: block; }
+  .site-head.is-home { position: sticky; transform: none; }
   .site-head-row { justify-content: space-between; }
   .hero h1 { font-size: var(--text-display-size); line-height: var(--text-display-line); }
   .hero .nowrap { white-space: normal; }
