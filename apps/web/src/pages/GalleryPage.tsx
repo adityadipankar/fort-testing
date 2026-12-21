@@ -316,17 +316,17 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           <h1 className="text-h4 grow ellipsis">{roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms"}</h1>
           {canEdit ? (
             <>
-              <button className="btn" disabled={busy} onClick={() => void newRoom(false)}>
-                <Icon name="plus" /> New Room
+              <button className="btn" disabled={busy} onClick={() => void newRoom(false)} title="A new room">
+                <Icon name="plus" /> Room
               </button>
               <button className="btn" disabled={busy} onClick={() => void newRoom(true)} title="A new room, straight into drawing its sketch">
-                <Icon name="sketch" /> New Sketch
+                <Icon name="sketch" /> Sketch
               </button>
               <button className="btn" disabled={busy} onClick={openTemplates} title="A new room from one of your team's saved rooms: its sketch and flowmaps">
                 <Icon name="template" /> From Template
               </button>
-              <button className="btn" disabled={busy || !tree.rooms.length} onClick={headerFlowmap} title={tree.rooms.length ? undefined : "Add a room first"}>
-                <Icon name="flow" /> New Flowmap
+              <button className="btn" disabled={busy || !tree.rooms.length} onClick={headerFlowmap} title={tree.rooms.length ? "A new flowmap" : "Add a room first"}>
+                <Icon name="flow" /> Flowmap
               </button>
             </>
           ) : (
@@ -336,7 +336,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           )}
           {canEdit && (
             <button className="btn" onClick={() => void newProposal(tree.id)} title="A new proposal: a PDF document of the project's sketches, flowmaps and bills of materials, with your own pages">
-              <Icon name="proposal" size="sm" /> New Proposal
+              <Icon name="proposal" size="sm" /> Proposal
             </button>
           )}
           <button className="btn primary" onClick={() => shareProject({ projectId: tree.id })} title="Who has access to this project">
@@ -346,7 +346,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             <Icon name="history" />
           </button>
         </div>
-        {rooms.length === 0 && <div className="empty">No rooms yet. Add one with New Room or New Sketch, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
+        {rooms.length === 0 && <div className="empty">No rooms yet. Add one with Room or Sketch above, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
         {!roomFilter && proposals.length > 0 && (
           <section className="room" aria-label="Proposals">
             <div className="room-head">
