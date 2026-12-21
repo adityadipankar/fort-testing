@@ -362,7 +362,7 @@ export default function RoomScreen() {
 
       {empty && (
         <View style={st.empty} pointerEvents="none">
-          <Text style={st.emptyText}>{canScan ? "Scan the room or draw an area to start" : "Draw an area or drop an object to start"}</Text>
+          <Text style={st.emptyText}>Draw an area for a wall, floor or ceiling, or drop objects and markers straight onto the room.</Text>
         </View>
       )}
 
