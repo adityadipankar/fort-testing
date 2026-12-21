@@ -32,6 +32,7 @@ export * from "./images";
 export * from "./proposal";
 export * from "./roomScan";
 export * from "./starterTemplates";
+export * from "./templateMerge";
 export * from "./bomSheet";
 export * from "./priceList";
 export * from "./roomTypes";

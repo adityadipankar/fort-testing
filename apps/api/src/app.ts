@@ -186,6 +186,7 @@ import {
   saveLibraryItem,
   deleteLibraryItem,
   listRoomTemplates,
+  templateFlowmapDesign,
   listProposals,
   getProposal,
   createProposal,
@@ -1958,6 +1959,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Room templates: a room's sketch and flowmaps saved by the team, to start
   // new rooms from in any of its projects. Saved into the saver's own team.
   app.get("/templates", async (c) => c.json(await listRoomTemplates(db, c.var.session.team.id)));
+  app.get("/templates/:id/design", async (c) =>
+    c.json(await templateFlowmapDesign(db, { templateId: c.req.param("id"), teamId: c.var.session.team.id, newId })),
+  );
   app.patch("/templates/:id", async (c) => {
     const { name } = await body(c, NameInput);
     return c.json(await renameRoomTemplate(db, c.var.session.team.id, c.req.param("id"), name));

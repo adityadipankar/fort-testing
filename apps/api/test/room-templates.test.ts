@@ -98,6 +98,11 @@ describe("room templates", () => {
     const plain = await json("POST", `/projects/${p2.id}/rooms/from-template`, owner, { templateId: t.id });
     expect(plain.name).toBe("Standard huddle");
 
+    // "Add from template" in a flowmap reads the template's first flowmap, or a starter's.
+    expect((await json("GET", `/templates/${t.id}/design`, owner)).objects[0].ref).toBe("SP-01");
+    expect((await json("GET", "/templates/starter:meeting-room/design", owner)).racks.length).toBeGreaterThan(0);
+    expect((await req("GET", `/templates/${t.id}/design`, outsider)).status).toBe(404);
+
     // Another team can neither use nor delete it.
     const op = await json("POST", "/projects", outsider, { name: "X" });
     expect((await req("POST", `/projects/${op.id}/rooms/from-template`, outsider, { templateId: t.id })).status).toBe(404);
