@@ -106,11 +106,7 @@ export function TemplatesDialog({
   const ref = useRef<HTMLDivElement>(null);
   useExitAnimation(ref);
   const [name, setName] = useState(initialName);
-  const [team, setTeam] = useState<RoomTemplate[] | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    api.templates().then(setTeam, () => setTeam([]));
-  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && (e.preventDefault(), onClose());
     window.addEventListener("keydown", onKey);
@@ -126,10 +122,6 @@ export function TemplatesDialog({
       setBusy(false);
     }
   };
-  const remove = async (t: RoomTemplate) => {
-    if (onDeleteTeam && (await onDeleteTeam(t))) setTeam((list) => list && list.filter((x) => x.id !== t.id));
-  };
-
   return (
     <div ref={ref} className="modal-scrim" onMouseDown={onClose}>
       <div className="modal templates-modal" role="dialog" aria-modal="true" aria-labelledby="templates-title" onMouseDown={(e) => e.stopPropagation()}>
@@ -150,52 +142,90 @@ export function TemplatesDialog({
             <input className="input" value={name} maxLength={200} autoFocus onFocus={(e) => e.currentTarget.select()} onChange={(e) => setName(e.target.value)} />
           </label>
         )}
-        <div className="templates-grid">
-          {blank && (
-            <button type="button" className="template-card template-blank" disabled={needsName || busy} onClick={() => void pick({ kind: "blank" })}>
-              <span className="template-blank-pic" aria-hidden="true">
-                <Icon name="plus" size="lg" />
-              </span>
-              <span className="template-card-text">
-                <span className="template-card-name ellipsis">{blank.label}</span>
-                <span className="template-card-sub ellipsis">{blank.sub}</span>
-              </span>
-            </button>
-          )}
-          {STARTER_TEMPLATES.map((t) => (
-            <StarterCard key={t.id} t={t} disabled={needsName || busy} onPick={(s) => void pick({ kind: "starter", id: s.id, name: s.name })} />
-          ))}
-        </div>
-        <section className="templates-team" aria-labelledby="templates-team-title">
-          <h3 id="templates-team-title" className="eyebrow">
-            Your team's templates
-          </h3>
-          {!team && <div className="muted text-caption">Loading…</div>}
-          {team?.length === 0 && <div className="muted text-caption">None yet. Right-click a room's name in a project and choose Save as Template to reuse its sketch and flowmaps.</div>}
-          {!!team?.length && (
-            <div className="templates-grid">
-              {team.map((t) => (
-                <div key={t.id} className="template-team-item">
-                  <button type="button" className="template-card template-team" title={t.description || t.name} disabled={needsName || busy} onClick={() => void pick({ kind: "team", id: t.id, name: t.name })}>
-                    <span className="template-blank-pic" aria-hidden="true">
-                      <Icon name="template" size="lg" />
-                    </span>
-                    <span className="template-card-text">
-                      <span className="template-card-name ellipsis">{t.name}</span>
-                      <span className="template-card-sub ellipsis">{[plural(t.flowmaps.length, "flowmap"), t.createdByName && `by ${t.createdByName}`].filter(Boolean).join(" · ")}</span>
-                    </span>
-                  </button>
-                  {onDeleteTeam && canDeleteTeam?.(t) && (
-                    <button type="button" className="icon-btn small template-delete" title="Delete template (rooms made from it keep everything)" aria-label={`Delete template ${t.name}`} onClick={() => void remove(t)}>
-                      <Icon name="trash" size="xs" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+        <TemplateGallery blank={blank} disabled={needsName || busy} canDeleteTeam={canDeleteTeam} onDeleteTeam={onDeleteTeam} onPick={(p) => void pick(p)} />
       </div>
     </div>
+  );
+}
+
+/**
+ * The templates themselves: an optional Blank start, the built-in templates
+ * with their pictures, then the team's own (deletable by whoever may). Shared
+ * by the dialogs and the dashboard's Templates page.
+ */
+export function TemplateGallery({
+  blank,
+  disabled,
+  canDeleteTeam,
+  onDeleteTeam,
+  onPick,
+}: {
+  blank?: { label: string; sub: string };
+  disabled?: boolean;
+  canDeleteTeam?: (t: RoomTemplate) => boolean;
+  onDeleteTeam?: (t: RoomTemplate) => Promise<boolean>;
+  onPick: (pick: TemplatePick) => void;
+}) {
+  const [team, setTeam] = useState<RoomTemplate[] | null>(null);
+  useEffect(() => {
+    api.templates().then(setTeam, () => setTeam([]));
+  }, []);
+  const remove = async (t: RoomTemplate) => {
+    if (onDeleteTeam && (await onDeleteTeam(t))) setTeam((list) => list && list.filter((x) => x.id !== t.id));
+  };
+  return (
+    <>
+      <div className="templates-grid">
+        {blank && (
+          <button type="button" className="template-card template-blank" disabled={disabled} onClick={() => onPick({ kind: "blank" })}>
+            <span className="template-blank-pic" aria-hidden="true">
+              <Icon name="plus" size="lg" />
+            </span>
+            <span className="template-card-text">
+              <span className="template-card-name ellipsis">{blank.label}</span>
+              <span className="template-card-sub ellipsis">{blank.sub}</span>
+            </span>
+          </button>
+        )}
+        {STARTER_TEMPLATES.map((t) => (
+          <StarterCard key={t.id} t={t} disabled={disabled} onPick={(s) => onPick({ kind: "starter", id: s.id, name: s.name })} />
+        ))}
+      </div>
+      <section className="templates-team" aria-labelledby="templates-team-title">
+        <h3 id="templates-team-title" className="eyebrow">
+          Your team's templates
+        </h3>
+        {!team && <div className="muted text-caption">Loading…</div>}
+        {team?.length === 0 && <div className="muted text-caption">None yet. Right-click a room's name in a project and choose Save as Template to reuse its sketch and flowmaps.</div>}
+        {!!team?.length && (
+          <div className="templates-grid">
+            {team.map((t) => (
+              <div key={t.id} className="template-team-item">
+                <button type="button" className="template-card template-team" title={t.description || t.name} disabled={disabled} onClick={() => onPick({ kind: "team", id: t.id, name: t.name })}>
+                  <span className="template-blank-pic" aria-hidden="true">
+                    <Icon name="template" size="lg" />
+                  </span>
+                  <span className="template-card-text">
+                    <span className="template-card-name ellipsis">{t.name}</span>
+                    <span className="template-card-sub ellipsis">{[plural(t.flowmaps.length, "flowmap"), t.createdByName && `by ${t.createdByName}`].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </button>
+                {onDeleteTeam && canDeleteTeam?.(t) && (
+                  <button
+                    type="button"
+                    className="icon-btn small template-delete"
+                    title="Delete template (rooms made from it keep everything)"
+                    aria-label={`Delete template ${t.name}`}
+                    onClick={() => void remove(t)}
+                  >
+                    <Icon name="trash" size="xs" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
   );
 }
