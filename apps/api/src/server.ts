@@ -5,6 +5,8 @@ import { LiveHub, attachLive } from "./live";
 import { WebhookSender } from "./webhooks";
 import { mailerFromEnv } from "./mail";
 import { startTrialReminders } from "./trial";
+import { startHousekeeping } from "./housekeeping";
+import { mediaFromEnv } from "./media";
 import { flushSentry, initSentry, reportError } from "./sentry";
 
 // Error tracking (SENTRY_DSN, see sentry.ts) starts first so start-up failures are reported too.
@@ -31,6 +33,8 @@ webhooks.start();
 // "Your trial ends soon" emails to team owners and admins (see trial.ts).
 const mailer = mailerFromEnv();
 const stopReminders = mailer ? startTrialReminders(db, mailer, process.env.APP_URL ?? "https://app.rigg.design") : () => {};
+// Daily: empty the Trash and remove uploaded files nothing refers to any more (see housekeeping.ts).
+const stopHousekeeping = startHousekeeping(db, mediaFromEnv());
 const server = serve({ fetch: createApp(db, { live, webhooks, allowPrivateWebhooks }).fetch, port });
 // Live editing rooms over WebSockets at /live (see live.ts).
 const wss = attachLive(server, live);
@@ -42,6 +46,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     console.log(`${signal} received, shutting down`);
     webhooks.stop();
     stopReminders();
+    stopHousekeeping();
     for (const ws of wss.clients) ws.close(1012, "Server restarting");
     server.close(() => void close().then(() => flushSentry()).finally(() => process.exit(0)));
     setTimeout(() => process.exit(1), 10_000).unref();

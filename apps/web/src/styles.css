@@ -995,6 +995,11 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .legal-body ul, .legal-body ol { padding-left: var(--indent); display: flex; flex-direction: column; gap: var(--gap-xs); }
 .legal-body strong { color: var(--text-primary); font-weight: var(--weight-medium); }
 .legal-body a { color: var(--text-primary); text-decoration: underline dotted; text-underline-offset: var(--space-1); }
+.legal-body .table-scroll { margin-top: var(--gap-sm); overflow-x: auto; }
+.legal-table { width: 100%; border-collapse: collapse; }
+.legal-table th { text-align: left; font-weight: var(--weight-medium); color: var(--text-tertiary); padding: var(--inset-xs) var(--inset-sm); border-bottom: 1px solid var(--line-subtle); }
+.legal-table td { padding: var(--inset-xs) var(--inset-sm); border-bottom: 1px solid var(--line-very-subtle); vertical-align: top; }
+.legal-table td:first-child { color: var(--text-primary); }
 
 /* Password reset and email verification */
 .auth-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap-sm); }

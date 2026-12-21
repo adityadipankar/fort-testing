@@ -20,6 +20,7 @@ export * from "./proposals";
 export * from "./bomSheets";
 export * from "./demo";
 export * from "./deletion";
+export * from "./mediaRefs";
 export * from "./fonts";
 export * from "./notifications";
 export * from "./teamOverview";

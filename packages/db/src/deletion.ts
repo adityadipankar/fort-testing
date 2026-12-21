@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "./client";
 import { defaultHeir, handOverProjects } from "./audit";
-import { invites, projectMembers, projects, teamMembers, teams, users } from "./schema";
+import { auditEvents, invites, notifications, projectMembers, projects, teamMembers, teams, users } from "./schema";
 
 /**
  * Deleting an account (App Store guideline 5.1.1(v): an app that lets people
@@ -15,8 +15,14 @@ import { invites, projectMembers, projects, teamMembers, teams, users } from "./
  *   its longest-standing owner who stays.
  * Then their own data goes: the user row (sessions, sign-in links, recent
  * items and memberships with it), project shares to their email and pending
- * invites to it.
+ * invites to it. Records other people keep (team audit logs, their
+ * notifications) are anonymised: name and email become DELETED_USER.
+ * Files (avatar, and media of deleted teams) are removed from storage by the
+ * API's media sweep once nothing references them (apps/api/src/housekeeping.ts).
  */
+/** How a deleted account is shown in the records others keep. */
+export const DELETED_USER = "Deleted user";
+
 export interface DeletionPlan {
   /** Why it can't go ahead yet; empty when it can. */
   blockers: string[];
@@ -69,8 +75,29 @@ export async function deleteAccount(db: Db, userId: string, plan: DeletionPlan):
   }
   // Projects, rooms, flowmaps, invites, keys and the team's audit log go with the team (cascade).
   for (const t of plan.teamsDeleted) await db.delete(teams).where(eq(teams.id, t.id));
+  await anonymiseUser(db, userId, user.email);
   await db.delete(projectMembers).where(eq(projectMembers.email, user.email));
   await db.delete(invites).where(and(eq(invites.email, user.email), isNull(invites.acceptedAt)));
   // Sessions, sign-in links, memberships and recent items cascade; what they created elsewhere keeps no link to them.
   await db.delete(users).where(eq(users.id, userId));
+}
+
+/**
+ * Takes a person's name and email out of what other teams and people keep:
+ * audit events they did or that were about them, and notifications they
+ * caused. The rows stay (the history still reads "Deleted user did X").
+ */
+export async function anonymiseUser(db: Db, userId: string, email: string): Promise<void> {
+  await db.update(auditEvents).set({ actorName: DELETED_USER, actorEmail: "" }).where(eq(auditEvents.actorId, userId));
+  await db.update(auditEvents).set({ targetName: DELETED_USER }).where(and(eq(auditEvents.targetKind, "member"), eq(auditEvents.targetId, userId)));
+  if (email) {
+    // Emails copied into details (shared with, invited, left): an email never holds a quote, so a text replace keeps the JSON valid.
+    const needle = JSON.stringify(email).slice(1, -1);
+    await db
+      .update(auditEvents)
+      .set({ details: sql`replace(${auditEvents.details}::text, ${needle}, ${DELETED_USER.toLowerCase()})::jsonb` })
+      .where(sql`strpos(${auditEvents.details}::text, ${needle}) > 0`);
+    await db.update(auditEvents).set({ actorEmail: "" }).where(eq(auditEvents.actorEmail, email));
+  }
+  await db.update(notifications).set({ actorName: DELETED_USER }).where(eq(notifications.actorId, userId));
 }

@@ -4,7 +4,7 @@ import { identifySession, pageView, track } from "./analytics";
 import { api } from "./api";
 import { AuthPage } from "./pages/AuthPage";
 import { GalleryPage } from "./pages/GalleryPage";
-import { DeleteAccountPage, PrivacyPage, RefundsPage, TermsPage } from "./pages/LegalPage";
+import { DeleteAccountPage, DpaPage, PrivacyPage, RefundsPage, SubprocessorsPage, TermsPage } from "./pages/LegalPage";
 import { OptionPage } from "./pages/OptionPage";
 import { HomePage } from "./pages/HomePage";
 import { OnboardingPage } from "./pages/OnboardingPage";
@@ -35,7 +35,7 @@ import { startInbox } from "./ui/Inbox";
 import { loadTeamFonts } from "./ui/teamFonts";
 
 /** Pages anyone can open, signed in or not. */
-const PUBLIC = new Set(["/privacy", "/terms", "/delete-account", "/refunds", "/pay", "/checkout", "/forgot", "/reset", "/verify"]);
+const PUBLIC = new Set(["/privacy", "/terms", "/delete-account", "/refunds", "/dpa", "/subprocessors", "/pay", "/checkout", "/forgot", "/reset", "/verify"]);
 
 export function App() {
   const { path, query } = useLocation();
@@ -77,6 +77,8 @@ export function App() {
   if (path === "/terms") return <TermsPage />;
   if (path === "/delete-account") return <DeleteAccountPage />;
   if (path === "/refunds") return <RefundsPage />;
+  if (path === "/dpa") return <DpaPage />;
+  if (path === "/subprocessors") return <SubprocessorsPage />;
   // Paddle's payment link for emailed invoices; works signed out.
   if (path === "/pay") return <PayPage />;
   if (path === "/checkout") return <PayPage returnToApp />;

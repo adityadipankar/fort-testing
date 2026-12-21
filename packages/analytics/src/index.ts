@@ -6,9 +6,11 @@
  *    page is on a real RiggStudio host (so local dev, tests and Vercel
  *    previews never send data).
  *  - Consent: Google Consent Mode v2 + Clarity's consent API. Visitors in the
- *    EEA, UK and Switzerland (by time zone) see a banner and nothing is
- *    stored until they accept. Elsewhere analytics cookies are on by default,
- *    unless the browser sends Global Privacy Control; "Cookie settings" in the
+ *    EEA, UK and Switzerland (by time zone) see a banner, and neither script
+ *    is even loaded until they accept: denied consent would still let GA send
+ *    cookieless pings and Clarity record cookieless sessions (GDPR / ePrivacy).
+ *    Elsewhere analytics are on by default, unless the browser sends Global
+ *    Privacy Control (then nothing loads either); "Cookie settings" in the
  *    footer / account menu changes it any time. Ad storage is always denied.
  *  - The choice lives in a `rigg_consent` cookie on .rigg.design, so it holds
  *    across rigg.design and app.rigg.design.
@@ -148,9 +150,56 @@ const googleConsent = (c: Consent) => ({ analytics_storage: c, ad_storage: "deni
 
 function applyConsent(c: Consent) {
   consent = c;
+  if (c === "granted" && !tagsLoaded) {
+    loadTags();
+    // The page they accepted on was never counted.
+    trackPage(location.pathname);
+    return;
+  }
   gtag("consent", "update", googleConsent(c));
   clarity("consentv2", { ad_Storage: "denied", analytics_Storage: c });
 }
+
+let tagsLoaded = false;
+/** Who identify() last named, replayed when the tags load after a late "Accept". */
+let identity: { userId: string | null; traits: Params } | null = null;
+let traits: Params = {};
+
+/**
+ * Puts the GA and Clarity tags on the page. Only ever called with consent
+ * granted: before that, nothing of theirs runs and nothing is sent.
+ */
+function loadTags() {
+  if (tagsLoaded || !cfg) return;
+  tagsLoaded = true;
+  const config = cfg;
+  if (config.gaId) {
+    window.dataLayer ??= [];
+    window.gtag = gtagStub as Gtag;
+    // The default goes in before "js"/"config", so it applies from the first hit.
+    window.gtag("consent", "default", googleConsent("granted"));
+    window.gtag("js", new Date());
+    // Page views are sent by trackPage, with ids taken out of the path.
+    window.gtag("config", config.gaId, { send_page_view: false, app: config.app });
+    window.gtag("set", { app: config.app });
+    loadScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(config.gaId)}`);
+  }
+  if (config.clarityId) {
+    // Clarity's own stub: calls queue as `arguments` until the tag loads.
+    window.clarity ??= function clarityStub() {
+      // eslint-disable-next-line prefer-rest-params
+      (window.clarity!.q ??= []).push(arguments);
+    } as Clarity;
+    loadScript(`https://www.clarity.ms/tag/${encodeURIComponent(config.clarityId)}`);
+    clarity("consentv2", { ad_Storage: "denied", analytics_Storage: "granted" });
+    clarity("set", "app", config.app);
+  }
+  if (identity) identify(identity.userId, identity.traits);
+  if (Object.keys(traits).length) setTraits(traits);
+}
+
+/** True once the GA / Clarity scripts were put on the page (consent was given). */
+export const tagsOnPage = () => tagsLoaded;
 
 /**
  * Starts GA and Clarity for this page. Safe to call when ids are missing or
@@ -173,28 +222,8 @@ export function initAnalytics(config: AnalyticsConfig): boolean {
   const saved = savedConsent();
   const initial = saved ?? defaultConsent({ timeZone: tz, gpc: nav.globalPrivacyControl === true });
 
-  if (config.gaId) {
-    window.dataLayer ??= [];
-    window.gtag = gtagStub as Gtag;
-    // The default goes in before "js"/"config", so nothing is stored before it applies.
-    window.gtag("consent", "default", { ...googleConsent(initial), wait_for_update: 500 });
-    window.gtag("js", new Date());
-    // Page views are sent by trackPage, with ids taken out of the path.
-    window.gtag("config", config.gaId, { send_page_view: false, app: config.app });
-    window.gtag("set", { app: config.app });
-    loadScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(config.gaId)}`);
-  }
-  if (config.clarityId) {
-    // Clarity's own stub: calls queue as `arguments` until the tag loads.
-    window.clarity ??= function clarityStub() {
-      // eslint-disable-next-line prefer-rest-params
-      (window.clarity!.q ??= []).push(arguments);
-    } as Clarity;
-    loadScript(`https://www.clarity.ms/tag/${encodeURIComponent(config.clarityId)}`);
-    clarity("set", "app", config.app);
-  }
-  clarity("consentv2", { ad_Storage: "denied", analytics_Storage: initial });
   consent = initial;
+  if (initial === "granted") loadTags();
 
   // Uncaught errors, as GA "exception" events (a few per page at most).
   window.addEventListener("error", (e) => reportError(e.message || "error"));
@@ -257,6 +286,7 @@ export function trackPage(path: string, title?: string, params?: Params) {
  */
 export function identify(userId: string | null, traits: Params = {}) {
   if (!enabled) return;
+  identity = { userId, traits };
   const t = clean(traits);
   if (cfg?.gaId) {
     gtag("set", { user_id: userId ?? undefined });
@@ -269,9 +299,10 @@ export function identify(userId: string | null, traits: Params = {}) {
 }
 
 /** Extra traits for later events (e.g. the plan, once billing has loaded). */
-export function setTraits(traits: Params) {
+export function setTraits(extra: Params) {
   if (!enabled) return;
-  const t = clean(traits);
+  traits = { ...traits, ...extra };
+  const t = clean(extra);
   gtag("set", "user_properties", t);
   for (const [k, v] of Object.entries(t)) clarity("set", k, String(v));
 }

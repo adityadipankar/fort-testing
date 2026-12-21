@@ -93,6 +93,8 @@ const siteRoutes = [
   // The marketing host: the website's pages and files...
   ...sitePages.map((p) => ({ src: p.path === "/" ? "^/$" : `^${escapeRe(p.path)}/?$`, has: onMarketing, dest: `/_site/${p.file}.html` })),
   { src: "^/(robots\\.txt|sitemap\\.xml|llms\\.txt)$", has: onMarketing, dest: "/_site/$1" },
+  // Where to report a security problem (RFC 9116), on every host.
+  { src: "^/(\\.well-known/)?security\\.txt$", dest: "/_site/security.txt" },
   // The Mac app's download button: the newest RiggStudio for Mac release (.github/workflows/desktop-release.yml).
   { src: "^/download/mac/?$", has: onMarketing, status: 302, headers: { Location: MAC_DOWNLOAD_URL, "Cache-Control": "no-store" } },
   // Paddle checkout runs here, on the domain Paddle approved: the web app's /checkout and /pay pages.

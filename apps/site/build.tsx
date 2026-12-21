@@ -59,6 +59,13 @@ export function renderPages(dir: string, c: SiteConfig): void {
   writeFileSync(join(dir, "robots.txt"), robotsTxt(c));
   writeFileSync(join(dir, "sitemap.xml"), sitemapXml(c));
   writeFileSync(join(dir, "llms.txt"), llmsTxt(c));
+  writeFileSync(join(dir, "security.txt"), securityTxt(c));
+}
+
+/** RFC 9116: where to report a security problem. Expires a year after the build, so a stale file never lingers. */
+export function securityTxt(c: SiteConfig, now = new Date()): string {
+  const expires = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+  return [`Contact: mailto:${CONTACT}`, `Expires: ${expires.toISOString()}`, "Preferred-Languages: en", `Policy: ${c.origin}/privacy#security`, `Canonical: ${c.origin}/.well-known/security.txt`, ""].join("\n");
 }
 
 /**

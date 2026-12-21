@@ -283,7 +283,7 @@ function DecisionPanel({ token, review, onDone }: { token: string; review: Appro
       <h2 className="text-h4">Your decision</h2>
       <p className="muted text-caption">
         Approve version {review.version} as shown, or tell the team what to change. Your name, email, the time and your IP address are recorded with your
-        decision.
+        decision and kept for the team by RiggStudio (<a href="https://rigg.design/privacy#clients" target="_blank" rel="noreferrer">privacy</a>).
       </p>
       <div className="field stacked">
         <label htmlFor="rv-name">Your name</label>
