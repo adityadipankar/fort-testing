@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -37,7 +37,14 @@ export function ContextPill({ icon, label, onPress }: { icon: IconName; label: s
 }
 
 /** Sheets open over the sketch canvas, which can be turned to landscape; elsewhere the app stays portrait. */
-const SHEET_ORIENTATIONS = ["portrait", "landscape-left", "landscape-right"] as const;
+const LANDSCAPE_ONLY = ["landscape-left", "landscape-right"] as const;
+const PORTRAIT_ONLY = ["portrait"] as const;
+
+/**
+ * True under the sketch canvas, the one screen locked to landscape. A sheet is its own window on
+ * iOS, so it has to be told: there it stays landscape, elsewhere portrait like the screen under it.
+ */
+export const LandscapeAllowed = createContext(false);
 
 /** Bottom sheet built on Modal, with a grab bar, title and close button. */
 export function Sheet({
@@ -63,9 +70,10 @@ export function Sheet({
   /** After the sheet has finished closing (iOS): the moment another screen, such as the photo picker, can be shown. */
   onDismiss?: () => void;
 }) {
+  const landscape = useContext(LandscapeAllowed);
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={SHEET_ORIENTATIONS}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={landscape ? LANDSCAPE_ONLY : PORTRAIT_ONLY}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
         <View style={[s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]} onLayout={onTop && ((e) => onTop(e.nativeEvent.layout.y))}>
