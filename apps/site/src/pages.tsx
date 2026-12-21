@@ -641,9 +641,9 @@ function Home(c: SiteConfig) {
       </section>
 
       <section className="section wrap grid-band products-band" aria-labelledby="products">
-        <p className="eyebrow">Four products, one project</p>
+        <p className="eyebrow">One foundation, four products</p>
         <h2 id="products" className="section-title">
-          From the first site walk to the client's signature
+          Every stage of the job, from site walk to sign-off
         </h2>
         <ol className="steps products">
           {PRODUCTS.map((p) => (
@@ -673,7 +673,7 @@ function Home(c: SiteConfig) {
       <section className="section wrap grid-band why-band" aria-labelledby="why">
         <p className="eyebrow">Why Rigg</p>
         <h2 id="why" className="section-title">
-          Design AV like it's 2026
+          Infrastructure for the whole job
         </h2>
         <ul className="why">
           {WHY.map((w) => (

@@ -11,7 +11,7 @@ export const SITE_NAME = "RiggStudio";
 export const SITE_UPDATED = "2026-12-19";
 export const TAGLINE = "From site survey to signed-off bill of materials";
 export const DESCRIPTION =
-  "RiggStudio is the shared workspace for audio-visual projects. Survey a room on your phone with Rigg Survey, map every device, port and cable in a signal flowmap, and get a priced bill of materials from the same drawing.";
+  "RiggStudio is project infrastructure for AV integrators. Survey a room on your phone with Rigg Survey, design every device, port and cable in a signal flowmap, and quote and win the job from the same project.";
 
 export type Feature = { icon: IconName; title: string; text: string };
 export type FeatureGroup = { id: string; eyebrow: string; title: string; intro: string; features: Feature[] };
@@ -212,7 +212,7 @@ export type ProductStory = {
 export const PRODUCTS: Product[] = [
   {
     slug: "rigg-survey",
-    tag: "Walk the room. Capture everything.",
+    tag: "Capture the site right, first time.",
     shot: { src: "shot-phone-sketch.webp", at: "50% 30%" },
     name: "Rigg Survey",
     kind: "iPhone and Android app",
@@ -224,7 +224,7 @@ export const PRODUCTS: Product[] = [
     group: "survey",
     icon: "phone",
     story: {
-      lede: "Design starts in the room, not at the desk. Your surveyor walks it with a phone and comes back with a sketch the office can build from.",
+      lede: "What's missed on the site walk is never recovered. Every surveyor captures the room the same structured way, straight into the project.",
       device: "phone",
       demo: ["phone-sketch", "phone-objects", "phone-object", "phone-project"],
       chapters: [
@@ -236,7 +236,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     slug: "rigg-flowmap",
-    tag: "Wire the system together, live.",
+    tag: "Engineer systems faster, together.",
     shot: { src: "shot-flowmapzoom-light.webp", dark: "shot-flowmapzoom-dark.webp", at: "30% 20%" },
     name: "Rigg Flowmap",
     kind: "Web and Mac",
@@ -248,7 +248,7 @@ export const PRODUCTS: Product[] = [
     group: "flowmap",
     icon: "flow",
     story: {
-      lede: "Good design shouldn't need a CAD specialist. Wire the whole system on one canvas, together, starting from what the surveyor found.",
+      lede: "Your engineers design the system on one canvas the whole team works in, starting from what the surveyor found. No CAD specialist needed.",
       device: "screen",
       demo: ["shot-survey-light.webp", "shot-flowmap-light.webp", "shot-flowmapzoom-light.webp"],
       chapters: [
@@ -260,7 +260,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     slug: "rigg-bom",
-    tag: "The price list builds itself.",
+    tag: "Quote accurately, every time.",
     shot: { src: "shot-bom-light.webp", dark: "shot-bom-dark.webp", at: "0% 0%" },
     name: "Rigg BOM",
     kind: "Web and Mac",
@@ -272,7 +272,7 @@ export const PRODUCTS: Product[] = [
     group: "bom",
     icon: "list",
     story: {
-      lede: "The bill of materials is the drawing, counted and priced, so it can never drift from the design.",
+      lede: "Every quote comes from the design itself, so the price your client sees is the system you'll install.",
       device: "screen",
       demo: ["shot-flowmap-light.webp", "shot-bom-light.webp"],
       chapters: [
@@ -284,7 +284,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     slug: "rigg-proposals",
-    tag: "Send it. Get it signed.",
+    tag: "Win the job, and get it signed.",
     shot: { src: "sheet-proposal-flow.webp", at: "50% 50%" },
     name: "Rigg Proposals",
     kind: "Web and Mac",
@@ -295,7 +295,7 @@ export const PRODUCTS: Product[] = [
       "Turn a project into one clean proposal: the room sketch, the signal flow drawing and the priced BOM, with Standard and Premium side by side. Then send the client a link to review and approve, no account needed.",
     icon: "filePdf",
     story: {
-      lede: "The proposal is where the job is won. Make it in minutes from the live design, and get it approved from a link.",
+      lede: "The proposal is where the job is won. Build it in minutes from the live design, and get sign-off from a link.",
       device: "screen",
       demo: ["sheet-proposal-cover.webp", "sheet-proposal-summary.webp", "sheet-proposal-flow.webp", "sheet-proposal-bom.webp"],
       chapters: [
@@ -317,19 +317,19 @@ export const PRODUCTS: Product[] = [
 
 /** Why teams pick Rigg: the homepage's pitch. */
 export const WHY = [
-  { icon: "stack" as IconName, title: "One design, not four files", text: "Survey to signed proposal, nothing retyped." },
-  { icon: "phone" as IconName, title: "Starts in the room", text: "The survey is part of the design, even with no signal." },
-  { icon: "users" as IconName, title: "The whole team in one file", text: "Only designers pay; reviewers and clients are free." },
-  { icon: "tag" as IconName, title: "Your gear, your prices", text: "No stale catalog in charge of your design." },
-  { icon: "checks" as IconName, title: "No CAD specialist needed", text: "Drawings that route and check themselves." },
-  { icon: "filePdf" as IconName, title: "Win the job, then build it", text: "A proposal in minutes, and a design installers can use." },
+  { icon: "stack" as IconName, title: "One source of truth per job", text: "Survey, design, quote and proposal stay in step. Nothing is retyped." },
+  { icon: "phone" as IconName, title: "Get it right on site", text: "The survey is part of the project, even with no signal." },
+  { icon: "users" as IconName, title: "Your whole team on it", text: "Only designers pay; reviewers and clients are free." },
+  { icon: "tag" as IconName, title: "Your gear, your prices", text: "No stale catalog in charge of your quotes." },
+  { icon: "checks" as IconName, title: "Fewer mistakes reach site", text: "Drawings that route and check themselves." },
+  { icon: "filePdf" as IconName, title: "Win more work", text: "Proposals in minutes, signed from a link." },
 ];
 
 /** The homepage headline (Aditya, 2026-12-21). */
-export const HERO_TITLE = "From survey to proposals in a breeze.";
+export const HERO_TITLE = "Project infrastructure for AV integrators.";
 
 export const HERO_LEDE =
-  "Rigg is the design canvas for AV teams. One drawing carries the job from the site walk to the client's signature, so nothing is redrawn or retyped.";
+  "Run every job on one foundation, from the first site walk to the client's sign-off. Win more work, and send fewer mistakes to site.";
 
 /**
  * Canvas comments pinned on the hero screens, where the thing they talk about
