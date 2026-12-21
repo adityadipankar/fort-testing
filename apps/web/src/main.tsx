@@ -5,6 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { startAnalytics } from "./analytics";
+import { rootErrorHandlers, startErrorTracking } from "./sentry";
 import { initTheme } from "./theme";
 import { Tooltip } from "./ui/Tooltip";
 import { UpdateBanner } from "./ui/UpdateBanner";
@@ -18,10 +19,11 @@ if (!document.getElementById("signal-tokens")) {
   tokens.textContent = tokensCss();
   document.head.prepend(tokens);
 }
+startErrorTracking();
 initTheme();
 startAnalytics();
 
-createRoot(document.getElementById("root")!).render(
+createRoot(document.getElementById("root")!, rootErrorHandlers).render(
   <StrictMode>
     <App />
     <Tooltip />

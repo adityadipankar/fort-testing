@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import { claimDueDeliveries, finishDelivery, pruneDeliveries, type Db, type DueDelivery } from "@signal/db";
+import { reportError } from "./sentry";
 
 /**
  * Sends queued webhook deliveries. Each POST carries the event as JSON and a
@@ -174,6 +175,7 @@ export class WebhookSender {
         }
       } catch (e) {
         console.error("webhooks", e);
+        reportError(e, { job: "webhooks" });
       } finally {
         this.running = null;
       }

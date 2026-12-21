@@ -16,6 +16,7 @@ import {
   type SessionInfo,
 } from "@signal/db";
 import { paddleApi, planOfPrice, verifySignature, type PaddleConfig, type PaddleEvent, type PaddleSubscription } from "./paddle";
+import { reportError } from "./sentry";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyApp = Hono<any>;
@@ -115,6 +116,7 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
     } catch (e) {
       // The join itself must not fail; the next change (or the webhook) catches up.
       console.error("paddle: seat sync", teamId, e);
+      reportError(e, { job: "paddle seat sync" });
     }
   };
 

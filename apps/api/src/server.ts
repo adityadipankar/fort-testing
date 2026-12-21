@@ -5,6 +5,14 @@ import { LiveHub, attachLive } from "./live";
 import { WebhookSender } from "./webhooks";
 import { mailerFromEnv } from "./mail";
 import { startTrialReminders } from "./trial";
+import { flushSentry, initSentry, reportError } from "./sentry";
+
+// Error tracking (SENTRY_DSN, see sentry.ts) starts first so start-up failures are reported too.
+initSentry();
+process.on("unhandledRejection", (e) => {
+  console.error("unhandled rejection", e);
+  reportError(e, { job: "unhandled rejection" });
+});
 
 // DATABASE_URL: postgres://… for Neon/Postgres/RDS, a folder path for on-disk PGlite,
 // unset uses ./.pglite on disk. The demo project is seeded unless SEED=false.
@@ -35,7 +43,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     webhooks.stop();
     stopReminders();
     for (const ws of wss.clients) ws.close(1012, "Server restarting");
-    server.close(() => void close().finally(() => process.exit(0)));
+    server.close(() => void close().then(() => flushSentry()).finally(() => process.exit(0)));
     setTimeout(() => process.exit(1), 10_000).unref();
   });
 }

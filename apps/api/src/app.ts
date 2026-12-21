@@ -5,6 +5,7 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { mcpApp } from "./mcp";
+import { reportError } from "./sentry";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import {
@@ -669,6 +670,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (n && !changed) opts.webhooks?.kick();
     } catch (e) {
       console.error("webhooks", e);
+      reportError(e, { job: "webhooks" });
     }
   };
 
@@ -714,6 +716,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
     if (code === "23505") return c.json({ error: "Already exists" }, 409);
     console.error(err);
+    const session = (c as Context<Env>).get("session") as SessionInfo | undefined;
+    reportError(err, { route: c.req.routePath, method: c.req.method, userId: session?.user.id });
     return c.json({ error: "Internal error" }, 500);
   });
 
@@ -838,6 +842,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       await mailer(mail);
     } catch (e) {
       console.error("email", e);
+      reportError(e, { job: "email" });
     }
   };
   const sendVerification = async (c: Context, user: PublicUser) => {
@@ -2636,6 +2641,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     } catch (e) {
       // A comment is saved whether or not anyone could be told about it.
       console.error("notifications", e);
+      reportError(e, { job: "notifications" });
     }
   };
 
