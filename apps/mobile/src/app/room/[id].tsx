@@ -363,7 +363,7 @@ export default function RoomScreen() {
       {empty && (
         <View style={st.empty} pointerEvents="none">
           <View style={st.emptyIcon}>
-            <Icon name="pencil" size={26} color={colors.textFaint} />
+            <Icon name="pencil" size={26} color={colors.markFaint} />
           </View>
           <Text style={st.emptyTitle}>Start your sketch</Text>
           <Text style={st.emptyText}>
@@ -569,9 +569,9 @@ const st = themed(() => StyleSheet.create({
   undoBtn: { width: size["control-xl"], height: size["m-undo-btn"], alignItems: "center", justifyContent: "center" },
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   empty: { position: "absolute", top: "38%", left: space[9], right: space[9], alignItems: "center" },
-  emptyIcon: { width: space[11], height: space[11], borderRadius: radius.lg, borderWidth: 1, borderStyle: "dashed", borderColor: colors.textFaint, alignItems: "center", justifyContent: "center", marginBottom: space[5] },
-  emptyTitle: { fontSize: type.headline, fontWeight: weight.semibold, color: colors.textMuted },
-  emptyText: { fontSize: type.label, color: colors.textMuted, textAlign: "center", marginTop: space[3], lineHeight: line.label },
+  emptyIcon: { width: space[11], height: space[11], borderRadius: radius.lg, borderWidth: 1, borderStyle: "dashed", borderColor: colors.markFaint, alignItems: "center", justifyContent: "center", marginBottom: space[5] },
+  emptyTitle: { fontSize: type.headline, fontWeight: weight.semibold, color: colors.textFaint },
+  emptyText: { fontSize: type.label, color: colors.textFaint, textAlign: "center", marginTop: space[3], lineHeight: line.label },
   palette: { position: "absolute", right: space[5], flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
   scale: { position: "absolute", left: space[6], height: size["m-cta"] + space[3] * 2, justifyContent: "center", gap: space[2] },
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },

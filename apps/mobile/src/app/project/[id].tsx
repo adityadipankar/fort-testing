@@ -1,4 +1,4 @@
-import { DEFAULT_ROOM_TYPE, roomTypeLabel } from "@signal/core";
+import { DEFAULT_ROOM_TYPE, nextRoomCode, roomTypeLabel } from "@signal/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
@@ -29,6 +29,9 @@ export default function ProjectScreen() {
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState("");
+  // The code follows the room name in the New room sheet ("Boardroom" → "BO-01") until it is typed in.
+  const [codeEdited, setCodeEdited] = useState(false);
+  const [draftName, setDraftName] = useState("");
 
   // roomsOf reads trees and rooms from the store; list them so this recomputes after a sync.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -59,11 +62,19 @@ export default function ProjectScreen() {
     );
   }
 
+  const firstRoomName = nextName("Room", roomList.map((r) => r.name));
+  const roomCode = codeEdited ? code : draftName.trim() ? nextRoomCode(draftName, roomList.map((r) => r.code)) : "";
+  const openNewRoom = () => {
+    setDraftName(firstRoomName);
+    setCode("");
+    setCodeEdited(false);
+    setAdding(true);
+  };
+
   const addRoom = (name: string) => {
     const roomId = newId("rm");
-    store.createRoom(id, roomId, name.trim(), code.trim());
+    store.createRoom(id, roomId, name.trim(), roomCode.trim());
     setAdding(false);
-    setCode("");
     void store.sync();
     router.push(`/room/${roomId}`);
   };
@@ -76,7 +87,7 @@ export default function ProjectScreen() {
           <Text style={st.backText}>{from ?? "Projects"}</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
-        <Pressable onPress={() => setAdding(true)} style={st.add} accessibilityLabel="Add room">
+        <Pressable onPress={openNewRoom} style={st.add} accessibilityLabel="Add room">
           <Icon name="plus" size={size["icon-lg"]} color={colors.brand} />
         </Pressable>
       </View>
@@ -151,13 +162,14 @@ export default function ProjectScreen() {
         title="New room"
         label="Room name"
         placeholder="e.g. Conference Room 4.02"
-        initial={nextName("Room", roomList.map((r) => r.name))}
+        initial={firstRoomName}
         submitLabel="Create room"
         onClose={() => setAdding(false)}
         onSubmit={addRoom}
+        onChange={setDraftName}
         extra={
-          <Field label="Reference (optional)">
-            <Input value={code} onChangeText={setCode} placeholder="e.g. CR-402" autoCapitalize="characters" />
+          <Field label="Room code">
+            <Input value={roomCode} onChangeText={(v) => (setCode(v), setCodeEdited(true))} placeholder="e.g. CR-402" autoCapitalize="characters" autoCorrect={false} />
           </Field>
         }
       />

@@ -8,6 +8,7 @@ import {
   emptyDesign,
   generateBom,
   keepNewerSketchFields,
+  nextRoomCode,
   nextSketchName,
   resolvePricing,
   type Pricing,
@@ -227,17 +228,19 @@ export async function createRoom(
 ): Promise<RoomRow> {
   const [project] = await db.select({ id: projects.id, name: projects.name }).from(projects).where(eq(projects.id, input.projectId));
   if (!project) throw new NotFoundError(`Project ${input.projectId} not found`);
-  const taken = await db.select({ sketchName: rooms.sketchName }).from(rooms).where(eq(rooms.projectId, input.projectId));
+  const taken = await db.select({ sketchName: rooms.sketchName, code: rooms.code }).from(rooms).where(eq(rooms.projectId, input.projectId));
   const sketchName = nextSketchName(project.name, taken.map((r) => r.sketchName));
+  // No code given (web, templates, onboarding): default it from the name, "Boardroom" → "BO-01". An empty string stays empty.
+  const code = input.code ?? nextRoomCode(input.name, taken.map((r) => r.code));
   const [row] = await db
     .insert(rooms)
-    .values({ ...input, sketchName, survey: RoomDesign.parse(input.survey ?? emptyDesign()) })
+    .values({ ...input, code, sketchName, survey: RoomDesign.parse(input.survey ?? emptyDesign()) })
     .returning();
   return row!;
 }
 
 // Sketch names come from core, so the phone can show the name a new sketch will get.
-export { nextSketchName, projectInitials } from "@signal/core";
+export { nextRoomCode, nextSketchName, projectInitials } from "@signal/core";
 
 export async function getRoom(db: Db, id: string): Promise<RoomRow> {
   const [row] = await db.select().from(rooms).where(eq(rooms.id, id));

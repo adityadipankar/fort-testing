@@ -570,6 +570,25 @@ export function nextSketchName(projectName: string, taken: string[]): string {
   }
 }
 
+/**
+ * The default code for a new room: the first two letters or digits of its name, upper-cased, a hyphen,
+ * then the next running number for that prefix in the project: "Boardroom" → "BO-01", then "BO-02".
+ * Codes already taken (any case) are skipped, so the result is unique within the project.
+ */
+export function nextRoomCode(roomName: string, taken: string[]): string {
+  const prefix = (roomName.match(/[\p{L}\p{N}]/gu) ?? []).slice(0, 2).join("").toUpperCase() || "RM";
+  const used = new Set(taken.map((c) => c.trim().toUpperCase()).filter(Boolean));
+  let n = 0;
+  for (const c of used) {
+    const m = c.startsWith(`${prefix}-`) ? /^\d+$/.exec(c.slice(prefix.length + 1)) : null;
+    if (m) n = Math.max(n, Number(m[0]));
+  }
+  for (n += 1; ; n++) {
+    const code = `${prefix}-${String(n).padStart(2, "0")}`;
+    if (!used.has(code)) return code;
+  }
+}
+
 /** How near an outline a door, window or note may sit (outside it) and still flip with it, in mm. */
 const FLIP_EDGE_TOL_MM = 150;
 

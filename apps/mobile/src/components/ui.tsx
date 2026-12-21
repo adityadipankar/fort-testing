@@ -216,6 +216,7 @@ export function PromptSheet({
   placeholder,
   keyboardType,
   onSubmit,
+  onChange,
   onClose,
   onTop,
   extra,
@@ -228,6 +229,8 @@ export function PromptSheet({
   placeholder?: string;
   keyboardType?: TextInputProps["keyboardType"];
   onSubmit: (value: string) => void;
+  /** Called as the main field is typed in, so other fields can follow it. */
+  onChange?: (value: string) => void;
   onClose: () => void;
   onTop?: (y: number) => void;
   /** More fields, shown under the main one. */
@@ -258,7 +261,7 @@ export function PromptSheet({
       <Field label={label}>
         <Input
           value={value}
-          onChangeText={setValue}
+          onChangeText={(v) => (setValue(v), onChange?.(v))}
           placeholder={placeholder}
           autoFocus
           selectTextOnFocus
