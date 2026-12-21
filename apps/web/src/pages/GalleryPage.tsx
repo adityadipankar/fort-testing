@@ -1,7 +1,7 @@
 import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
 import { ProjectInvoices } from "../invoice/ProjectInvoices";
-import { DEFAULT_ROOM_TYPE, ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type RoomType } from "@signal/core";
-import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type RoomType } from "@signal/core";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, newId } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
@@ -10,6 +10,8 @@ import { BrandMark, OrgName } from "../ui/Brand";
 import { SelectCard, useCardSelection } from "../ui/SelectCard";
 import { useCardMenu, type CardTarget } from "../ui/CardMenu";
 import { ContextMenu } from "../ui/ContextMenu";
+import { moveToProject } from "../ui/MoveDialog";
+import { gap } from "@signal/tokens";
 import { toast } from "../ui/Toast";
 import { EditableName } from "../ui/EditableName";
 import { shareProject } from "../ui/ShareDialog";
@@ -174,6 +176,8 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const [projectMenu, setProjectMenu] = useState<{ x: number; y: number } | null>(null);
   const [roomMenu, setRoomMenu] = useState<{ at: { x: number; y: number }; room: RoomSummary } | null>(null);
   const closeRoomMenu = useCallback(() => setRoomMenu(null), []);
+  // The open menu closes itself on a mousedown outside it, the caret's too: then the click shouldn't reopen it.
+  const roomMenuWasOpen = useRef(false);
   const duplicateRoom = (room: RoomSummary) =>
     api.duplicate("survey", room.id).then(
       () => (toast(`Duplicated "${room.name}"`), void load()),
@@ -479,11 +483,29 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         {tab === "rooms" && rooms.map((room) => (
           <section key={room.id} id={`room-${room.id}`} className="room">
             <div className="room-head" onContextMenu={(e) => (e.preventDefault(), canEdit && setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
-              <strong className="room-name grow" title={canEdit ? "Double-click to rename. Right-click for more." : undefined}>
+              <strong className="room-name">
                 <EditableName value={room.name} readOnly={!canEdit} onRename={(name) => void renameRoom(room, name)} editKey={editKey(`room:${room.id}`)} />
                 {room.code && <span className="faint mono w-regular">{room.code}</span>}
-                {room.type && room.type !== DEFAULT_ROOM_TYPE && <span className="faint w-regular">{roomTypeLabel(room.type)}</span>}
               </strong>
+              <span className="room-type-tag" title="Room type">{roomTypeLabel(room.type)}</span>
+              {canEdit && (
+                <button
+                  type="button"
+                  className={`icon-btn file-caret room-caret${roomMenu?.room.id === room.id ? " on" : ""}`}
+                  aria-haspopup="menu"
+                  aria-expanded={roomMenu?.room.id === room.id}
+                  title="Room options"
+                  aria-label={`${room.name} options`}
+                  onMouseDown={() => (roomMenuWasOpen.current = roomMenu?.room.id === room.id)}
+                  onClick={(e) => {
+                    if (roomMenuWasOpen.current) return void (roomMenuWasOpen.current = false);
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setRoomMenu({ at: { x: r.left, y: r.bottom + gap.xs }, room });
+                  }}
+                >
+                  <Icon name="chevron" size="sm" />
+                </button>
+              )}
             </div>
             <div className="sheets">
               <SheetCard
@@ -697,10 +719,12 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 onSelect: () => void setRoomType(roomMenu.room, t.id),
               })),
             },
-            { label: "Duplicate room", onSelect: () => void duplicateRoom(roomMenu.room) },
+            "separator",
+            { label: "Duplicate Room", onSelect: () => void duplicateRoom(roomMenu.room) },
+            { label: "Move to Project…", onSelect: () => moveToProject({ roomId: roomMenu.room.id, fromProjectId: tree.id, noun: "room", onMoved: () => void load() }) },
             { label: "Save as Template…", onSelect: () => void saveTemplate(roomMenu.room) },
             "separator",
-            { label: "Delete room", danger: true, onSelect: () => void trashRoom(roomMenu.room) },
+            { label: "Delete Room", danger: true, onSelect: () => void trashRoom(roomMenu.room) },
           ]}
         />
       )}
