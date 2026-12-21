@@ -32,6 +32,10 @@ export interface SketchCanvasProps {
   onAngleTap?: (s: NonNullable<Selection>) => void;
   /** True while an object is being turned or dragged or a shape reshaped, so the screen can hide its menus. */
   onBusy?: (busy: boolean) => void;
+  /** Where the finger is (page coordinates) while an item is dragged; null when the drag ends. */
+  onItemDrag?: (item: NonNullable<Selection>, at: Point | null) => void;
+  /** An item was dropped at this page point: return true if the screen handled it (dropped on the delete zone). */
+  onItemDrop?: (item: NonNullable<Selection>, at: Point) => boolean;
 }
 
 const TAP_SLOP = 6;
@@ -390,6 +394,8 @@ export function SketchCanvas(p: SketchCanvasProps) {
             case "drag-item": {
               const it = cur.item!;
               const d = props.design;
+              const t = e.nativeEvent.touches[0] ?? e.nativeEvent;
+              props.onItemDrag?.(it, { x: t.pageX, y: t.pageY });
               if (it.kind === "object") {
                 const o = d.objects.find((x) => x.id === it.id);
                 const at = o && objectPosition(o);
@@ -488,6 +494,13 @@ export function SketchCanvas(p: SketchCanvasProps) {
           if (cur.mode === "drag-item" || cur.mode === "drag-vertex") {
             setGuides([]);
             guideKey.current = "";
+            if (cur.mode === "drag-item" && cur.moved && cur.item) {
+              props.onItemDrag?.(cur.item, null);
+              if (props.onItemDrop?.(cur.item, { x: cur.last.x + origin.current.x, y: cur.last.y + origin.current.y })) {
+                setLive(null);
+                return;
+              }
+            }
             if (cur.moved && liveRef.current) props.onChange(liveRef.current);
             else if (cur.mode === "drag-vertex" && cur.vertex) {
               // A double-tap on a corner handle of a rectangle area snaps that corner to the objects inside.

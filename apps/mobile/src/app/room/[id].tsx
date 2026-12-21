@@ -208,6 +208,37 @@ export default function RoomScreen() {
     [menuOpacity],
   );
 
+  // Drag to delete (Aditya, 2026-12-21, like Instagram Stories): while something is dragged, the
+  // toolbar and scale step aside and a round bin sits at the bottom centre; drop it there to delete.
+  const [dragging, setDragging] = useState(false);
+  const [overBin, setOverBin] = useState(false);
+  const overBinRef = useRef(false);
+  const binCentre = { x: width / 2, y: height - (insets.bottom + space[3]) - size["m-cta"] / 2 };
+  const isOverBin = (at: Point) => Math.hypot(at.x - binCentre.x, at.y - binCentre.y) <= size["m-cta"];
+  const onItemDrag = (_item: NonNullable<Selection>, at: Point | null) => {
+    const over = !!at && isOverBin(at);
+    if (over && !overBinRef.current) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    overBinRef.current = over;
+    setOverBin(over);
+    setDragging(!!at);
+  };
+  const onItemDrop = (item: NonNullable<Selection>, at: Point): boolean => {
+    overBinRef.current = false;
+    setOverBin(false);
+    setDragging(false);
+    if (!design || !isOverBin(at)) return false;
+    const next =
+      item.kind === "object" ? deleteObject(design, item.id)
+      : item.kind === "fixture" ? deleteFixture(design, item.id)
+      : item.kind === "annotation" ? deleteAnnotation(design, item.id)
+      : deleteShape(design, item.id);
+    apply(next);
+    setSelection(null);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    showToast("Deleted. Undo brings it back");
+    return true;
+  };
+
   const selectedObject = selection?.kind === "object" ? design?.objects.find((o) => o.id === selection.id) : undefined;
   const selectedShape = selection?.kind === "shape" ? design?.sketch.shapes.find((s) => s.id === selection.id) : undefined;
   const selectedArea = selectedShape && design ? areaForShape(design, selectedShape.id) : undefined;
@@ -296,7 +327,7 @@ export default function RoomScreen() {
       },
       // No Rotate 90° here (Aditya, 2026-12-21): the rotate handle and the typed angle cover it.
       { icon: "copy", label: "Duplicate", onPress: () => apply(duplicateObject(design, selection.id, () => newId("ob"))) },
-      { icon: "trash", label: "Delete", danger: true, onPress: () => (apply(deleteObject(design, selection.id)), setSelection(null)) },
+      // No Delete here: drag the object onto the bin at the bottom (Aditya, 2026-12-21).
     );
   } else if (selection?.kind === "shape") {
     if (selectedArea) actions.push({ icon: "pencil", label: "Area details", text: "Area", onPress: () => setSheet("areaEdit") });
@@ -374,6 +405,8 @@ export default function RoomScreen() {
         onEdgeTap={(shapeId, index) => (setEdge({ shapeId, index }), setSheet("edge"))}
         newId={() => newId("shp")}
         onBusy={onBusy}
+        onItemDrag={onItemDrag}
+        onItemDrop={onItemDrop}
         onAngleTap={(sel) => (setAngleFor(sel), setSheet("angle"))}
       />
 
@@ -440,7 +473,12 @@ export default function RoomScreen() {
       )}
 
       {/* Scale bar, bottom left, level with the bottom of the tool palette. */}
-      <ScaleBar scale={viewport.scale} bottom={floor} left={space[6] + insets.left} />
+      {!dragging && <ScaleBar scale={viewport.scale} bottom={floor} left={space[6] + insets.left} />}
+      {dragging && (
+        <View style={[st.bin, overBin && st.binOver, { bottom: floor, left: width / 2 - size["m-cta"] / 2 }]} pointerEvents="none" accessibilityLabel="Drop here to delete">
+          <Icon name="trash" size={overBin ? 26 : 22} color={overBin ? colors.onBrand : colors.text} />
+        </View>
+      )}
 
       {/* Tool palette, bottom right; the scale bar shares its bottom line. While Draw or Objects
           is popped up, its button is the highlighted one. */}
@@ -449,7 +487,7 @@ export default function RoomScreen() {
           <Text style={st.hintText}>Draw an area or add an object</Text>
         </Animated.View>
       )}
-      <View style={[st.palette, { bottom: floor, right: space[5] + insets.right }]}>
+      <View style={[st.palette, { bottom: floor, right: space[5] + insets.right }, dragging && { opacity: 0 }]} pointerEvents={dragging ? "none" : "auto"}>
         {coach && <Animated.View style={[st.coachRing, { opacity: coachAnim.ring }]} pointerEvents="none" />}
         <PaletteButton icon="select" label="Select" active={tool === "select" && !popOpen} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={sheet === "draw" || (tool === "draw" && !popOpen)} onPress={() => setSheet("draw")} />
@@ -625,6 +663,8 @@ const st = themed(() => StyleSheet.create({
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
   scaleBar: { height: space[3], borderLeftWidth: StyleSheet.hairlineWidth * 3, borderRightWidth: StyleSheet.hairlineWidth * 3, borderBottomWidth: StyleSheet.hairlineWidth * 3, borderColor: colors.text },
   paletteBtn: { width: size["m-cta"], height: size["m-cta"], borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
+  bin: { position: "absolute", width: size["m-cta"], height: size["m-cta"], borderRadius: radius.full, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", ...shadow },
+  binOver: { backgroundColor: colors.danger, transform: [{ scale: 1.25 }] },
   coachTip: { position: "absolute", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
   coachRing: { position: "absolute", top: -space[1], bottom: -space[1], left: -space[1], right: -space[1], borderRadius: radius.xl + space[1], borderWidth: space[1] / 2, borderColor: colors.brand },
   /** The long-press name, a dark pill above the button like the "Tap to place" hint. */
