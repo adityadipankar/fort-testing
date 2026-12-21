@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
-import { COMPARE, COMPARE_CHECKED, DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
@@ -775,31 +775,62 @@ function Features(c: SiteConfig) {
         <h2 id="compare" className="section-title">
           How Rigg compares
         </h2>
+        <ul className="compare-claims">
+          {COMPARE_CLAIMS.map((k) => (
+            <li key={k.title}>
+              <h3>{k.title}</h3>
+              <p>{k.text}</p>
+            </li>
+          ))}
+        </ul>
         <div className="table-scroll">
           <table className="compare">
             <thead>
               <tr>
-                <th scope="col"><span className="sr-only">Area</span></th>
-                <th scope="col">Rigg</th>
+                <th scope="col">
+                  <span className="sr-only">Feature</span>
+                </th>
+                <th scope="col" className="is-rigg">
+                  Rigg
+                </th>
                 <th scope="col">XTEN-AV</th>
                 <th scope="col">D-Tools Cloud</th>
               </tr>
             </thead>
             <tbody>
+              <tr className="compare-cost">
+                <th scope="row">A team of 10, first year</th>
+                {([COMPARE_TEAM.rigg, COMPARE_TEAM.xten, COMPARE_TEAM.dtools] as const).map((c, i) => (
+                  <td key={i} className={i === 0 ? "is-rigg" : undefined}>
+                    <strong className="cost">{c.total}</strong>
+                    <span className="verdict-note">{c.how}</span>
+                  </td>
+                ))}
+              </tr>
               {COMPARE.map((r) => (
                 <tr key={r.area}>
                   <th scope="row">{r.area}</th>
-                  <td>{r.rigg}</td>
-                  <td>{r.xten}</td>
-                  <td>{r.dtools}</td>
+                  {([r.rigg, r.xten, r.dtools] as const).map((cell, i) => (
+                    <td key={i} className={i === 0 ? "is-rigg" : undefined}>
+                      <span className={`verdict is-${cell.v}`}>{VERDICT[cell.v]}</span>
+                      {cell.note && <span className="verdict-note">{cell.note}</span>}
+                    </td>
+                  ))}
                 </tr>
               ))}
+              <tr>
+                <th scope="row">List price</th>
+                <td className="is-rigg">{COMPARE_PRICE.rigg}</td>
+                <td>{COMPARE_PRICE.xten}</td>
+                <td>{COMPARE_PRICE.dtools}</td>
+              </tr>
             </tbody>
           </table>
         </div>
         <p className="compare-note">
-          From each company's public website and help pages, checked {COMPARE_CHECKED}. Prices in US dollars and subject to change. A dash means we found no
-          public mention. XTEN-AV and D-Tools are trademarks of their owners.
+          From each company's public website and help pages, checked {COMPARE_CHECKED}. Prices in US dollars before tax and subject to change. The team of 10 is
+          10 people who all design and quote, on each company's cheapest yearly plan that fits them. "Not listed" means we
+          found no public mention. XTEN-AV and D-Tools are trademarks of their owners.
         </p>
       </section>
       {FEATURE_GROUPS.map((g) => (

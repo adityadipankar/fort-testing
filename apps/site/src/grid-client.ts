@@ -17,7 +17,7 @@ const SNAP_TEXT = [
   ".page-hero h1",
   ".section-title",
   ".all-group h3",
-  ".all-group li",
+  ".compare-claims h3",
   ".grid-band .body-lg",
   ".products-band .step h3",
   ".products-band .step p",
@@ -25,7 +25,6 @@ const SNAP_TEXT = [
   ".download-band li h3",
   ".download-band li p",
   ".nav-panel b",
-  ".nav-panel small",
 ].join(", ");
 /** Blocks whose baselines stand on a row; the rest are centred between rows. */
 const SNAP_BASELINE = ".hero-title, .page-hero h1";

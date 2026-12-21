@@ -412,16 +412,67 @@ export const HERO_NOTES = [
  * where they lead too, and re-check prices before changing anything.
  */
 export const COMPARE_CHECKED = "December 2026";
-export const COMPARE: { area: string; rigg: string; xten: string; dtools: string }[] = [
-  { area: "Site survey app", rigg: "Rigg Survey on iPhone and Android, works offline, room scanning on iPhone", xten: "Mobile app for viewing and field updates, no survey drawing", dtools: "Photo quotes and markup, no survey drawing" },
-  { area: "Signal flow", rigg: "Ports and cables, automatic routing, built-in checks", xten: "Signal flow with cable IDs (X-DRAW)", dtools: "Interconnect diagrams, added November 2025" },
-  { area: "Racks", rigg: "Rack layouts with space, power, heat, weight and PoE totals", xten: "Rack layouts", dtools: "No rack elevations in Cloud" },
-  { area: "Working together", rigg: "Live co-editing, comments and @mentions on the drawing", xten: "Version history", dtools: "—" },
-  { area: "Drawing exports", rigg: "PDF, PNG, JPEG, SVG, DXF, Visio, HTML, XML", xten: "PDF, AutoCAD DWG", dtools: "PNG and PDF" },
-  { area: "Product data", rigg: "Your team's own library, with supplier price-list import", xten: "About 1.5 million products, licensed", dtools: "1.6 million products, dealer prices, live supplier feeds" },
-  { area: "Proposals", rigg: "Built from the live design, sent as a client link", xten: "100+ templates, e-signature", dtools: "Proposals with signature and deposit" },
-  { area: "Invoicing", rigg: "Invoices by stage, export for Xero and QuickBooks", xten: "QuickBooks integration, Xero listed", dtools: "QuickBooks and Xero sync, a $50 a month add-on" },
-  { area: "Who pays", rigg: "Editors only. Viewers and clients are free", xten: "Every user", dtools: "Office users, plus $12 to $25 a month per field user" },
-  { area: "Price", rigg: "Free plan. Pro $29 per editor a month, billed yearly", xten: "$139 per user a month (Basic), 15-day trial", dtools: "From $99 a month plus a $250 to $2,500 setup fee" },
-  { area: "Runs on", rigg: "Browser, Mac app, iPhone and Android", xten: "Browser, with iOS and Android apps", dtools: "Browser, with iOS and Android field apps" },
+/** Built in, an add-on at extra cost, not available, or no public mention found. */
+export type Verdict = "built" | "addon" | "none" | "unknown";
+export const VERDICT: Record<Verdict, string> = { built: "Built in", addon: "Add-on", none: "Not available", unknown: "Not listed" };
+type Cell = { v: Verdict; note?: string };
+/** Three claims above the table, each backed by rows below. */
+export const COMPARE_CLAIMS: { title: string; text: string }[] = [
+  { title: "One project from site walk to invoice", text: "A survey app with room drawing, the design, the BOM, the proposal and the invoice. Neither of the others draws on site." },
+  { title: "Only editors pay", text: "Viewers, clients and field staff who only look are free. The others charge for every user, or for every field user." },
+  { title: "A team of 10 for $3,480 a year", text: "Against $10,278 for D-Tools Cloud and $13,440 for XTEN-AV in the first year. No setup fee, and a free plan to start." },
 ];
+/** Rows where Rigg differs; rows where all three do the same are left out. */
+export const COMPARE: { area: string; rigg: Cell; xten: Cell; dtools: Cell }[] = [
+  {
+    area: "Survey app that draws the room on site",
+    rigg: { v: "built", note: "iPhone and Android, offline, room scanning on iPhone" },
+    xten: { v: "none", note: "Its mobile app views and updates projects" },
+    dtools: { v: "none", note: "Photo quotes and markup" },
+  },
+  {
+    area: "Live co-editing on the drawing",
+    rigg: { v: "built", note: "Cursors, comments and @mentions" },
+    xten: { v: "none", note: "Version history only" },
+    dtools: { v: "unknown" },
+  },
+  {
+    area: "Free seats for viewers and clients",
+    rigg: { v: "built", note: "Only editors pay" },
+    xten: { v: "none", note: "Every user is paid" },
+    dtools: { v: "none", note: "Field users $12 to $25 a month each" },
+  },
+  {
+    area: "Free plan",
+    rigg: { v: "built", note: "Plus a 14-day Pro trial, no card" },
+    xten: { v: "none", note: "15-day trial" },
+    dtools: { v: "none" },
+  },
+  {
+    area: "Mac app",
+    rigg: { v: "built" },
+    xten: { v: "none", note: "Browser" },
+    dtools: { v: "none", note: "Browser; its desktop SI is Windows only" },
+  },
+  {
+    area: "Xero and QuickBooks",
+    rigg: { v: "built", note: "Invoice export" },
+    xten: { v: "built", note: "Integrations" },
+    dtools: { v: "addon", note: "$50 a month" },
+  },
+];
+/** Public list prices, US dollars, checked December 2026. */
+export const COMPARE_PRICE = {
+  rigg: "$29 per editor a month billed yearly, or $36 monthly. Viewers and clients free.",
+  xten: "$104 to $149 per user a month",
+  dtools: "From $99 a month, plus a $250 to $2,500 setup fee",
+};
+/**
+ * What a team of 10 people who all design and quote pays in its first year,
+ * on each company's cheapest yearly list price that covers 10 such users.
+ */
+export const COMPARE_TEAM = {
+  rigg: { total: "$3,480", how: "Pro, 10 editors at $29 a month. Viewers and clients free on top." },
+  xten: { total: "$13,440", how: "Business, 10 users at $112 a month (Basic is for one user)." },
+  dtools: { total: "$10,278", how: "Team plan at $314 a month plus 6 office users at $80, and a $750 setup fee. Accounting sync is $50 a month more." },
+};

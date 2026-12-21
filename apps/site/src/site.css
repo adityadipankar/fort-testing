@@ -810,8 +810,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 }
 .all-group h3 { line-height: var(--grid-1); margin-bottom: 0; }
 .all-group ul { gap: 0; }
-.all-group li { line-height: var(--grid-1); align-items: center; }
-.all-group li svg { margin-top: 0; }
 /*
  * Products, two by two on desktop (Aditya, 2026-12-21), so each card's visual
  * can be large: two columns of whole steps with a two-step gap, a step between
@@ -840,11 +838,33 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
  */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .compare-band .table-scroll { margin-top: var(--grid-1); }
-.compare { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--text-body-sm-size); line-height: var(--grid-1); }
+.compare { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 .compare th, .compare td { text-align: left; vertical-align: top; padding: var(--grid-half) var(--grid-1) var(--grid-half) 0; border-bottom: 1px solid var(--site-guide); }
 .compare thead th { font-size: var(--text-body-size); font-weight: var(--weight-semibold); color: var(--text-primary); }
 .compare tbody th { font-weight: var(--weight-medium); color: var(--text-primary); }
 .compare td { color: var(--text-secondary); }
 .compare td:nth-child(2) { color: var(--text-primary); }
-.compare-note { margin-top: var(--grid-1); max-width: var(--size-measure); font-size: var(--text-caption-size); line-height: var(--grid-1); color: var(--text-tertiary); }
+.compare-note { margin-top: var(--grid-1); max-width: var(--size-measure); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); }
 .compare thead th:first-child { width: calc(var(--grid-1) * 9); }
+/* Three claims above the comparison, on the card rule; Rigg's column picked out with the selection tint. */
+.compare-claims { list-style: none; margin: var(--grid-1) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--grid-2); }
+.compare-claims h3 { font-size: var(--text-body-lg-size); line-height: var(--grid-1); font-weight: var(--weight-semibold); }
+.compare-claims p { margin-top: var(--space-2); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); color: var(--text-secondary); }
+.compare .is-rigg { background: var(--bg-selected); }
+.compare th.is-rigg, .compare td.is-rigg { padding-left: var(--grid-half); }
+.compare th, .compare td { padding-right: var(--grid-half); }
+.compare tbody th { font-weight: var(--weight-medium); }
+.verdict { display: block; font-weight: var(--weight-semibold); color: var(--text-primary); }
+.verdict.is-none, .verdict.is-unknown { font-weight: var(--weight-regular); color: var(--text-tertiary); }
+.verdict.is-addon { color: var(--text-secondary); }
+.compare td.is-rigg .verdict { color: var(--text-selected); }
+.verdict-note { display: block; color: var(--text-secondary); }
+@media (max-width: 720px) { .compare-claims { grid-template-columns: 1fr; gap: var(--grid-1); } }
+
+/* Small text is off the grid (Aditya): table cells, captions, footnotes. The
+   team-of-10 cost row leads the table in large bold figures. */
+.verdict-note { margin-top: var(--space-1); }
+.compare-cost th, .compare-cost td { padding-top: var(--grid-1); padding-bottom: var(--grid-1); }
+.compare-cost th { font-size: var(--text-body-size); font-weight: var(--weight-semibold); }
+.compare .cost { display: block; font-size: var(--text-display-size); line-height: var(--text-display-line); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); color: var(--text-primary); }
+.compare td.is-rigg .cost { color: var(--text-selected); }
