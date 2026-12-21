@@ -6,7 +6,8 @@
  * any particular thing. No text. Every corner sits on a page dot.
  * Visitors who ask for reduced motion get one still frame.
  */
-import { grid, motion as ramp } from "@signal/tokens";
+import { grid, motion as ramp, opacity } from "@signal/tokens";
+import { clear } from "./living";
 
 type Fill = "wash" | "hatch" | "dots" | "solid";
 type Dir = "right" | "left" | "down" | "up";
@@ -137,12 +138,12 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
     else ctx.rect(x0, y0 + h * (1 - k), w, h * k);
     ctx.clip();
     if (b.fill === "wash" || b.fill === "solid") {
-      ctx.globalAlpha *= b.fill === "solid" ? 0.35 : 0.12;
+      ctx.globalAlpha *= b.fill === "solid" ? opacity.tint : opacity.faint;
       ctx.fillStyle = col.tile;
       ctx.fillRect(x0, y0, w, h);
     } else if (b.fill === "hatch") {
       ctx.strokeStyle = col.tile;
-      ctx.globalAlpha *= 0.4;
+      ctx.globalAlpha *= opacity.disabled;
       ctx.lineWidth = px(1);
       const step = px(PITCH / 4);
       ctx.beginPath();
@@ -184,18 +185,18 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
     for (const q of pulses) {
       const k = span(now, q.at, DRAW) * (1 - span(now, q.at + q.life - DRAW, DRAW));
       if (k <= 0) continue;
-      const breathe = 0.85 + 0.15 * Math.sin((now - q.at) / (LINGER / 2));
+      const breathe = 0.75 + 0.25 * Math.sin((now - q.at) / (LINGER / 2));
       const R = px(q.reach * PITCH) * breathe;
       const g = ctx.createRadialGradient(X(q.x), Y(q.y), 0, X(q.x), Y(q.y), R);
-      g.addColorStop(0, col.tile);
-      g.addColorStop(1, "transparent");
-      ctx.globalAlpha = k * 0.14;
+      g.addColorStop(0, col.made);
+      g.addColorStop(1, clear(col.made));
+      ctx.globalAlpha = k * opacity.faint;
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(X(q.x), Y(q.y), R, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = k * 0.6;
-      ctx.fillStyle = col.tile;
+      ctx.globalAlpha = k * opacity.muted;
+      ctx.fillStyle = col.made;
       ctx.beginPath();
       ctx.arc(X(q.x), Y(q.y), px(2), 0, Math.PI * 2);
       ctx.fill();
@@ -236,7 +237,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
       ctx.strokeStyle = col.line;
       ctx.lineWidth = px(1);
       ctx.setLineDash(b.fill === "hatch" ? [px(4), px(2.5)] : []);
-      ctx.globalAlpha = (1 - gone) * 0.6;
+      ctx.globalAlpha = (1 - gone) * opacity.muted;
       outline(b, trace);
       ctx.setLineDash([]);
       ctx.globalAlpha = 1 - gone;

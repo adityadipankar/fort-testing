@@ -17,7 +17,7 @@
  *   install   a flowmap whose cables carry their ID tags
  * Visitors who ask for reduced motion get one finished frame.
  */
-import { grid, motion as ramp } from "@signal/tokens";
+import { grid, motion as ramp, opacity } from "@signal/tokens";
 import { startBlocks } from "./blocks";
 
 type Mode = "hero" | "survey" | "flowmap" | "bom" | "proposals" | "chain" | "team" | "seats" | "install";
@@ -26,6 +26,14 @@ type Kind = "speaker" | "display" | "camera";
 type Device = P & { kind: Kind; reach: number; at: number; dir: number };
 type Cable = { pts: P[]; len: number; at: number; dev: number; port: number };
 type Layout = { areas: { x: number; y: number; w: number; h: number; at: number }[]; devices: Device[]; cables: Cable[]; rack: { x: number; y: number; h: number; w: number } | null; sheet: { x: number; y: number; w: number; h: number } | null };
+
+/** A colour at zero alpha, so a gradient fades in the colour itself and not through black. */
+export function clear(c: string) {
+  const h = c.trim();
+  if (/^#[0-9a-f]{6}$/i.test(h)) return `rgba(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)}, 0)`;
+  const m = h.match(/^rgba?\(([^,]+),([^,]+),([^,)]+)/);
+  return m ? `rgba(${m[1]},${m[2]},${m[3]}, 0)` : h;
+}
 
 const PITCH = grid[1];
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
@@ -296,12 +304,12 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
       ctx.fillStyle = pal.tile;
       for (let x = a.x; x <= a.x + a.w; x++)
         for (let y = a.y; y <= a.y + a.h; y++) {
-          ctx.globalAlpha = fade * k * 0.35;
+          ctx.globalAlpha = fade * k * opacity.tint;
           ctx.beginPath();
           ctx.arc(X(x), Y(y), px(1.5), 0, Math.PI * 2);
           ctx.fill();
         }
-      ctx.globalAlpha = fade * k * 0.05;
+      ctx.globalAlpha = fade * k * opacity.wash;
       ctx.fillRect(X(a.x), Y(a.y), px(a.w * PITCH), px(a.h * PITCH));
       ctx.globalAlpha = fade;
       const per = 2 * (a.w + a.h);
@@ -324,7 +332,7 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
         for (const c of L.cables) {
           const lit = span(t, c.at + DRAW, DRAW / 2);
           if (lit <= 0) continue;
-          ctx.globalAlpha = fade * k * lit * 0.18;
+          ctx.globalAlpha = fade * k * lit * opacity.faint;
           ctx.fillStyle = pal.rack;
           ctx.fillRect(X(r.x), Y(c.port) - px(PITCH / 2), px(r.w * PITCH), px(PITCH));
         }
@@ -332,7 +340,7 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
         ctx.strokeStyle = pal.line;
         ctx.lineWidth = px(1);
         ctx.strokeRect(X(r.x), Y(r.y) - px(PITCH / 2), px(r.w * PITCH), px(r.h * PITCH));
-        ctx.globalAlpha = fade * k * 0.4;
+        ctx.globalAlpha = fade * k * opacity.disabled;
         for (let u = 1; u < r.h; u++) {
           ctx.beginPath();
           ctx.moveTo(X(r.x), Y(r.y + u) - px(PITCH / 2));
@@ -352,9 +360,9 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
         const breathe = 0.85 + 0.15 * Math.sin((t + d.x * 700 + d.y * 400) / (LINGER / 2));
         const R = px(d.reach * PITCH) * k * breathe;
         const g = ctx.createRadialGradient(X(d.x), Y(d.y), 0, X(d.x), Y(d.y), R);
-        g.addColorStop(0, pal.tile);
-        g.addColorStop(1, "transparent");
-        ctx.globalAlpha = fade * 0.16;
+        g.addColorStop(0, pal.made);
+        g.addColorStop(1, clear(pal.made));
+        ctx.globalAlpha = fade * opacity.faint;
         ctx.fillStyle = g;
         ctx.beginPath();
         if (d.kind === "camera") {
@@ -374,7 +382,7 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
       ctx.lineWidth = px(1.5);
       polyline(c.pts, c.len * k);
       if (done > 0) {
-        ctx.globalAlpha = fade * done * 0.55;
+        ctx.globalAlpha = fade * done * opacity.muted;
         ctx.strokeStyle = pal.live;
         polyline(c.pts, c.len);
         ctx.globalAlpha = fade;
@@ -444,7 +452,7 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
           port({ x, y }, on, k);
           if (on && !still) {
             const r = (((t - T.cables) % LINGER) / LINGER) * PITCH * 0.6;
-            ctx.globalAlpha = fade * (1 - r / (PITCH * 0.6)) * 0.6;
+            ctx.globalAlpha = fade * (1 - r / (PITCH * 0.6)) * opacity.muted;
             ctx.strokeStyle = pal.made;
             ctx.lineWidth = px(1);
             ctx.beginPath();
