@@ -142,6 +142,12 @@ export function BillingPage() {
                 <div className="faint text-caption">Active projects</div>
                 <div className="text-body">{usageLine(info.usage.projects, info.limits.projects)}</div>
               </div>
+              {info.usage.proposalsThisMonth !== undefined && (
+                <div>
+                  <div className="faint text-caption">Proposals this month</div>
+                  <div className="text-body">{usageLine(info.usage.proposalsThisMonth, info.limits.proposalsPerMonth ?? null)}</div>
+                </div>
+              )}
               {trialing && (
                 <div>
                   <div className="faint text-caption">Trial ends</div>

@@ -164,7 +164,13 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
       toast(`Library updated: ${r.added} added, ${r.updated} updated`);
       onDone();
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 403 ? "You need an editor seat to change the team library." : "Couldn't save the import. Check the connection and try again.");
+      setError(
+        e instanceof ApiError && e.status === 402
+          ? e.message
+          : e instanceof ApiError && e.status === 403
+            ? "You need an editor seat to change the team library."
+            : "Couldn't save the import. Check the connection and try again.",
+      );
       setBusy(false);
     }
   };

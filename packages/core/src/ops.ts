@@ -279,6 +279,30 @@ export function withoutCosts(design: RoomDesign): RoomDesign {
 }
 
 /**
+ * Costs as they were stored, whatever a save says: what a team on a plan
+ * without cost and margin (Free) saves. Costs it already has stay as they
+ * are; it can't add or change them. Sell prices, hours and everything else
+ * come from `incoming`. Applies to products and the BOM's typed extra lines.
+ */
+export function freezeCosts(stored: RoomDesign, incoming: RoomDesign): RoomDesign {
+  const products = Object.fromEntries(
+    Object.entries(incoming.products ?? {}).map(([id, p]) => [id, withCost(p, stored.products?.[id]?.unitCost)]),
+  ) as Record<string, Product>;
+  const old = new Map((stored.bomExtras ?? []).map((e) => [e.id, e.unitCost]));
+  return {
+    ...incoming,
+    products,
+    ...(incoming.bomExtras ? { bomExtras: incoming.bomExtras.map((e) => withCost(e, old.get(e.id))) } : {}),
+  };
+}
+
+/** `item` with its unitCost replaced by `cost` (or removed when there was none). */
+export function withCost<T extends { unitCost?: Product["unitCost"] }>(item: T, cost: Product["unitCost"] | undefined): T {
+  const { unitCost: _drop, ...rest } = item;
+  return (cost ? { ...rest, unitCost: cost } : rest) as T;
+}
+
+/**
  * Whether an area, rack or object is locked on the flowmap: locked itself, or inside a locked
  * area or rack (as a locked Figma frame locks what's in it). "self" when its own lock is on,
  * "parent" when only its area or rack is locked, false when it can move.

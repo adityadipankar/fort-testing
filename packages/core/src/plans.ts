@@ -19,9 +19,32 @@ export interface PlanInfo {
   price: { month: number; year: number };
   /** Editor seats the plan allows (null = no limit). Viewer seats are free and unlimited on every plan. */
   maxEditors: number | null;
+  /** Active projects (not in the Trash); null = no limit. */
   maxProjects: number | null;
+  /** New proposals a team can start per calendar month (UTC); null = no limit. See PROPOSAL_MONTH. */
+  maxProposalsPerMonth: number | null;
+  /** Proposals carry a small "Made with Rigg" mark. */
+  madeWithMark: boolean;
+  /** Which of the paid-only features the plan includes. */
+  includes: Record<PaidFeature, boolean>;
   features: string[];
 }
+
+/**
+ * Features kept for paid plans: the ones that touch money. A team on Free
+ * still sees what it already made with them (nothing is hidden or locked);
+ * it just can't use them for new work.
+ */
+export type PaidFeature = "costMargin" | "priceListImport" | "signedAcceptance" | "invoicing";
+
+export const PAID_FEATURES: Record<PaidFeature, { name: string; /** What it lets you do, for the upgrade message. */ does: string }> = {
+  costMargin: { name: "Cost and margin", does: "track cost and margin on products" },
+  priceListImport: { name: "Price-list import", does: "import supplier price lists" },
+  signedAcceptance: { name: "Client sign-off", does: "let clients accept and sign proposals online" },
+  invoicing: { name: "Invoicing", does: "send invoices" },
+};
+
+const ALL_PAID: Record<PaidFeature, boolean> = { costMargin: true, priceListImport: true, signedAcceptance: true, invoicing: true };
 
 export const PLANS: Record<PlanId, PlanInfo> = {
   free: {
@@ -31,9 +54,13 @@ export const PLANS: Record<PlanId, PlanInfo> = {
     price: { month: 0, year: 0 },
     maxEditors: 1,
     maxProjects: 3,
+    maxProposalsPerMonth: 3,
+    madeWithMark: true,
+    includes: { costMargin: false, priceListImport: false, signedAcceptance: false, invoicing: false },
     features: [
       "1 editor",
       "3 active projects",
+      "3 proposals a month",
       "Site surveys, flowmaps and BOMs",
       "Rigg Survey phone app",
       "Unlimited viewers and clients",
@@ -47,11 +74,16 @@ export const PLANS: Record<PlanId, PlanInfo> = {
     price: { month: 36, year: 29 },
     maxEditors: 10,
     maxProjects: null,
+    maxProposalsPerMonth: null,
+    madeWithMark: false,
+    includes: ALL_PAID,
     features: [
-      "Unlimited projects",
+      "Unlimited projects and proposals",
       "Up to 10 editors",
+      "Cost, margin and supplier price lists",
+      "Client sign-off on proposals",
       "Live co-editing and comments",
-      "Proposals and branded PDFs",
+      "Branded proposals, no Rigg mark",
       "Invoices, with QuickBooks and Xero export",
       "Team library of your own products",
       "Email support",
@@ -64,6 +96,9 @@ export const PLANS: Record<PlanId, PlanInfo> = {
     price: { month: 59, year: 49 },
     maxEditors: null,
     maxProjects: null,
+    maxProposalsPerMonth: null,
+    madeWithMark: false,
+    includes: ALL_PAID,
     features: [
       "Everything in Pro",
       "Unlimited editors",
@@ -128,7 +163,23 @@ export function effectivePlan(
 export type SeatType = "editor" | "viewer";
 
 /** Invoicing (billing schedules, invoices, payments, accounting export) is on Pro and Team. */
-export const planHasInvoicing = (plan: PlanId): boolean => plan !== "free";
+export const planHasInvoicing = (plan: PlanId): boolean => planIncludes(plan, "invoicing");
 
 /** How many editor seats a plan allows; null = no limit. */
 export const editorSeatLimit = (plan: PlanId): number | null => PLANS[plan].maxEditors;
+
+/** Whether a plan includes one of the paid-only features. */
+export const planIncludes = (plan: PlanId, feature: PaidFeature): boolean => PLANS[plan].includes[feature];
+
+/**
+ * The month a proposal counts against: its calendar month in UTC, as
+ * "2026-12". The monthly allowance starts again at 00:00 UTC on the 1st.
+ */
+export const proposalMonth = (at: Date = new Date()): string => at.toISOString().slice(0, 7);
+
+/** When the month that `at` falls in ends (00:00 UTC on the next 1st), when the allowance starts again. */
+export const proposalMonthEnd = (at: Date = new Date()): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
+
+/** What a team on a plan without a paid-only feature is told: what it is, where it is, and that nothing it has is lost. */
+export const featureLimitText = (feature: PaidFeature, planName: string = PLANS.free.name) =>
+  `${PAID_FEATURES[feature].name} is on the Pro and Team plans, not ${planName}. Upgrade to ${PAID_FEATURES[feature].does}. Anything you already have stays as it is.`;

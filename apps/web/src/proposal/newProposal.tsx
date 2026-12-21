@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BomSheetSummary, OptionSummary, ProjectTree, RoomSummary } from "@signal/client";
-import { defaultFlowmapOf, PAPER_SIZE_IDS, PAPER_SIZES, type PaperSize } from "@signal/core";
+import type { BillingInfo, BomSheetSummary, OptionSummary, ProjectTree, RoomSummary } from "@signal/client";
+import { defaultFlowmapOf, PAPER_SIZE_IDS, PAPER_SIZES, PLANS, type PaperSize } from "@signal/core";
 import { Select } from "../ui/Select";
-import { api } from "../api";
-import { navigate } from "../router";
+import { api, isPlanLimit } from "../api";
+import { linkProps, navigate } from "../router";
 import { Icon, type IconName } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { useExitAnimation } from "../ui/useExitAnimation";
@@ -70,6 +70,11 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
   const [paper, setPaper] = useState<PaperSize>("A4");
   const [orientation, setOrientation] = useState<"landscape" | "portrait">("landscape");
 
+  // The plan's monthly proposal allowance, so the limit shows before Create rather than after.
+  const [billing, setBilling] = useState<BillingInfo | null>(null);
+  useEffect(() => void api.billing().then(setBilling, () => undefined), []);
+  const allowance = proposalAllowance(billing);
+
   useEffect(() => {
     Promise.all([api.project(projectId), api.bomSheets(projectId).catch(() => [] as BomSheetSummary[])]).then(
       ([t, list]) => (setSheets(list), setTree(t), setOn(defaults(t))),
@@ -98,7 +103,7 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
     setBusy(true);
     api.createProposal(projectId, { paper, orientation, include: { sketches: ids("s:"), flowmaps: ids("f:"), boms: ids("b:"), sheets: ids("h:"), ...pages } }).then(
       (p) => (onClose(), navigate(`/proposals/${p.id}`)),
-      () => (setBusy(false), toast("Couldn't start a proposal. Check the connection and try again.")),
+      (e) => (setBusy(false), isPlanLimit(e) ? api.billing().then(setBilling, () => undefined) : toast("Couldn't start a proposal. Check the connection and try again.")),
     );
   };
 
@@ -212,16 +217,43 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
 
         <div className="proposal-foot">
           <span className="muted text-caption grow" aria-live="polite">
-            {tree ? `${picked} of ${all.length} selected` : ""}
+            {allowance && allowance.left === 0 ? (
+              <>
+                You've started all {allowance.limit} of this month's proposals on the {allowance.plan} plan. Open or edit the ones you have,{" "}
+                <a className="link-btn" {...linkProps("/billing")} onClick={(e) => (e.preventDefault(), onClose(), navigate("/billing"))}>
+                  upgrade
+                </a>{" "}
+                for unlimited proposals, or start one from {allowance.resets}.
+              </>
+            ) : (
+              <>
+                {tree ? `${picked} of ${all.length} selected` : ""}
+                {allowance && ` · ${allowance.left} of ${allowance.limit} proposals left this month`}
+              </>
+            )}
           </span>
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="btn primary" disabled={!tree || busy || picked + pageCount === 0} onClick={create}>
+          <button type="button" className="btn primary" disabled={!tree || busy || picked + pageCount === 0 || allowance?.left === 0} onClick={create}>
             {busy ? "Creating…" : "Create proposal"}
           </button>
         </div>
       </div>
     </div>
   );
+}
+
+const RESET_DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", timeZone: "UTC" });
+
+/** The plan's monthly proposal allowance, or null when it has none (paid plans, or limits off). */
+function proposalAllowance(b: BillingInfo | null): { limit: number; left: number; plan: string; resets: string } | null {
+  const limit = b?.limits.proposalsPerMonth;
+  if (!b || limit == null) return null;
+  return {
+    limit,
+    left: Math.max(0, limit - (b.usage.proposalsThisMonth ?? 0)),
+    plan: PLANS[b.effective].name,
+    resets: b.proposalsResetAt ? RESET_DAY.format(new Date(b.proposalsResetAt)) : "the 1st",
+  };
 }

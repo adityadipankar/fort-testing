@@ -2,6 +2,8 @@ import type { TeamSettings } from "@signal/client";
 import { CURRENCIES, DEFAULT_CURRENCY, rateText, type LabourRate, type TaxRate } from "@signal/core";
 import { useState } from "react";
 import { api } from "../api";
+import { featureLockedText, usePlanIncludes } from "../billing/plan";
+import { linkProps } from "../router";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 
@@ -22,6 +24,9 @@ const okNumber = (t: string, max: number) => t.trim() === "" || (Number(t) >= 0 
  * rates projects can add. Owners and admins edit it; everyone can read it.
  */
 export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettings; canEdit: boolean; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  // Markup, margin targets and labour costs are cost-and-margin settings, on paid plans.
+  const costOpen = usePlanIncludes("costMargin");
+  const canCost = canEdit && costOpen;
   const saved = {
     currency: settings?.currency ?? DEFAULT_CURRENCY,
     rates: Object.entries(settings?.exchangeRates ?? {}).map(([code, rate]) => ({ code, rate: rateText(rate) })),
@@ -79,6 +84,14 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
         Bills of materials, exports and proposals show prices in the team's currency unless a project picks another. Prices entered in other currencies
         convert at your rates below. Costs, markup and margins are for the team only.
       </p>
+      {!costOpen && (
+        <p className="muted text-caption">
+          {featureLockedText("costMargin")}{" "}
+          <a className="link-btn" {...linkProps("/billing")}>
+            See plans
+          </a>
+        </p>
+      )}
 
       <div className="pricing-grid">
         <span className="pricing-label">Currency</span>
@@ -164,7 +177,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
             min="0"
             max="1000"
             step="any"
-            disabled={!canEdit}
+            disabled={!canCost}
             value={v.markup}
             placeholder="None"
             aria-label="Markup percent"
@@ -182,7 +195,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
             min="0"
             max="99"
             step="any"
-            disabled={!canEdit}
+            disabled={!canCost}
             value={v.minMargin}
             placeholder="None"
             aria-label="Minimum margin percent"
@@ -217,7 +230,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
                 type="number"
                 min="0"
                 step="any"
-                disabled={!canEdit}
+                disabled={!canCost}
                 value={r.cost}
                 placeholder="Cost"
                 aria-label={`${r.name || "Labour"} cost per hour`}

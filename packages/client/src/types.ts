@@ -1,4 +1,4 @@
-import type { NotificationPrefs, NotificationReason } from "@signal/core";
+import type { NotificationPrefs, NotificationReason, PaidFeature } from "@signal/core";
 import type { BillTo, BillingSchedule, CompanyDetails, InvoiceKindId, InvoiceLine, InvoiceSettings, InvoiceState, InvoiceStatus, PaymentTermsId, StageSplit } from "@signal/core";
 import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, ProjectStage, RoomType, SeatKind, TrackStep, SeatRights, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
@@ -311,7 +311,7 @@ export interface ProposalSummary {
 export interface Proposal extends ProposalSummary {
   doc: import("@signal/core").ProposalDoc;
   images: Record<string, string>;
-  /** The project's team is on the free plan: pages carry a "Made with RiggStudio" footer. Older servers leave it out. */
+  /** The project's team is on the free plan: pages carry a "Made with Rigg" footer. Older servers leave it out. */
   madeWith?: boolean;
   /** A signed link to the owning team's logo, for the acceptance page. */
   logoUrl?: string | null;
@@ -500,9 +500,14 @@ export interface BillingInfo {
   currentPeriodEnd: string | null;
   cancelAt: string | null;
   hasSubscription: boolean;
-  usage: { editors: number; projects: number };
+  /** proposalsThisMonth: new proposals started this calendar month (UTC). Older servers leave it out. */
+  usage: { editors: number; projects: number; proposalsThisMonth?: number };
   /** null = no limit (also when the server doesn't enforce limits, e.g. Paddle sandbox). */
-  limits: { editors: number | null; projects: number | null };
+  limits: { editors: number | null; projects: number | null; proposalsPerMonth?: number | null };
+  /** When this month's proposal allowance starts again. */
+  proposalsResetAt?: string;
+  /** Paid-only features the team can use now. Older servers leave it out (all open). */
+  includes?: Record<PaidFeature, boolean>;
   /** Editor seats in use and the plan's limit (null = unlimited), shown even where limits aren't enforced. Older servers leave it out. */
   editorSeats?: { used: number; limit: number | null; viewers: number };
   canManage: boolean;
@@ -697,6 +702,8 @@ export interface ProposalClientLinkStatus {
   accepted: { name: string; email: string; at: string; initials?: string; signature?: string } | null;
   /** Every signed acceptance, newest first: the first is what a change order compares with. Older servers leave it out. */
   acceptances?: ProposalAcceptanceRecord[];
+  /** False when the team's plan has no online sign-off: the client can read the proposal but not accept it by the link. */
+  signOff?: boolean;
   /** Flowmaps it shows whose BOM has unresolved differences from the map. Older servers leave it out. */
   bomWarnings?: { optionId: string; name: string; bomName: string; count: number }[];
 }
@@ -737,6 +744,8 @@ export interface ClientProposal {
   expired: boolean;
   /** The terms to accept, as safe HTML. */
   termsHtml: string;
+  /** False when the team's plan has no online sign-off; older servers leave it out (true). */
+  canAccept?: boolean;
 }
 
 /** A font the team uploaded (Settings > Account > Team fonts). */

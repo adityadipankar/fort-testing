@@ -17,6 +17,8 @@ import {
   ITEM_TYPES,
   CABLE_TYPES,
   keepCosting,
+  freezeCosts,
+  freezeSheetCosts,
   keepProducts,
   keepLockedIds,
   bomToCsv,
@@ -63,11 +65,13 @@ import {
   NotificationPrefs,
   wantsEmail,
   RoomType,
+  PLANS,
   diffPricedSnapshots,
   proposalExpired,
   DEFAULT_PROPOSAL_TERMS,
   richPlainText,
   type Comment,
+  type PaidFeature,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -243,6 +247,10 @@ import {
   setStarred,
   PlanLimitError,
   assertCanAdd,
+  assertFeature,
+  countNewProposal,
+  teamHasFeature,
+  uncountNewProposal,
   platformInsights,
   usersCsv,
   INSIGHT_RANGES,
@@ -725,6 +733,29 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const limit = async (teamId: string, what: "editors" | "projects") => {
     if (paddle && paddle.enforceLimits) await assertCanAdd(db, teamId, what);
   };
+  /** A paid-only feature (cost and margin, price lists, client sign-off, invoicing) is used for something new. */
+  const limitFeature = async (teamId: string, feature: PaidFeature) => {
+    if (paddle && paddle.enforceLimits) await assertFeature(db, teamId, feature);
+  };
+  /** Whether a paid-only feature is open to the team (always, while limits are off). */
+  const featureOpen = async (teamId: string, feature: PaidFeature) => !(paddle && paddle.enforceLimits) || (await teamHasFeature(db, teamId, feature));
+  /**
+   * Makes a new proposal, counted against the team's monthly allowance (the
+   * calendar month in UTC). Over it, nothing is made and PlanLimitError says
+   * when the allowance starts again. Given back if making it fails.
+   */
+  const withProposalAllowance = async <T>(projectId: string, make: () => Promise<T>): Promise<T> => {
+    const teamId = await teamOfProject(db, projectId);
+    if (!teamId) return make();
+    const now = new Date();
+    await countNewProposal(db, teamId, !!(paddle && paddle.enforceLimits), now);
+    try {
+      return await make();
+    } catch (e) {
+      await uncountNewProposal(db, teamId, now).catch(() => undefined);
+      throw e;
+    }
+  };
   /** Joining by an invite that gives an editor seat needs a free editor seat on the plan; viewer seats are always free. */
   const limitJoin = async (code: string) => {
     const inv = await inviteFor(db, code);
@@ -1176,6 +1207,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     // What the client is accepting: the proposal as drawn for them now.
     const seen = await proposalForClient(c, link.proposalId);
     if (seen.out.expired) throw new HTTPException(410, { message: `This proposal expired on ${seen.out.validUntil}. Ask the team for an updated one.` });
+    // Online sign-off is a paid feature. On Free the client still reads the proposal by its
+    // link and accepts it with the team directly; acceptances already made stay.
+    const signer = await teamOfProject(db, seen.p.projectId);
+    if (signer && !(await featureOpen(signer, "signedAcceptance")))
+      throw new HTTPException(403, { message: "This proposal can't be accepted online. Reply to the team that sent it to accept it." });
     let done;
     try {
       done = await acceptProposalLink(db, c.req.param("token"), {
@@ -1616,6 +1652,17 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     requireAdmin(c);
     const input = await body(c, TeamSettingsInput);
     const teamId = c.var.session.team.id;
+    // Markup, margin targets and what labour costs are cost-and-margin settings (paid plans).
+    // Clearing them, or saving them unchanged, is always fine.
+    if (!(await featureOpen(teamId, "costMargin"))) {
+      const held = await getTeamSettings(db, teamId);
+      const oldCost = new Map((held.labourRates ?? []).map((r) => [r.id, r.cost]));
+      const changed =
+        (input.markupPercent != null && input.markupPercent !== held.markupPercent) ||
+        (input.minMarginPercent != null && input.minMarginPercent !== held.minMarginPercent) ||
+        (input.labourRates ?? []).some((r) => r.cost !== undefined && r.cost !== oldCost.get(r.id));
+      if (changed) await limitFeature(teamId, "costMargin");
+    }
     const before = await getTeamSettings(db, teamId);
     // Defaults are stored as "missing": every domain allowed, link sharing on.
     const patch = { ...input, ...(input.allowedDomains?.length === 0 ? { allowedDomains: null } : {}), ...(input.linkSharing === true ? { linkSharing: null } : {}) };
@@ -1944,6 +1991,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/library/import", async (c) => {
     const input = await body(c, LibraryImportInput);
     const teamId = c.var.session.team.id;
+    // Supplier price lists are a paid feature; the library itself, and what's already in it, stay open on Free.
+    await limitFeature(teamId, "priceListImport");
     const result = await importLibraryItems(db, teamId, input.items, c.var.session.user.id);
     await audit.team(teamId, c.var.session.user, "team.price_list_imported", { kind: "team", name: input.source }, {
       added: result.added,
@@ -1992,10 +2041,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const proposalOut = async (c: Context<Env>, p: Awaited<ReturnType<typeof getProposal>>) => {
     const images: Record<string, string> = {};
     if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
-    // Proposals of teams on the free plan carry a "Made with RiggStudio" footer. The project's team
+    // Proposals of teams on the free plan carry a "Made with Rigg" footer. The project's team
     // decides, not the viewer's; with no billing record (sample project) it counts as free.
     const owner = await teamOfProject(db, p.projectId);
-    const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
+    const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     // The owning team's logo, for the acceptance page.
     const { logoKey } = await teamBrandOfProject(db, p.projectId);
     const logoUrl = logoKey && media ? await media.readUrl(logoKey).catch(() => null) : null;
@@ -2032,7 +2081,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (input.orientation) doc = { ...doc, orientation: input.orientation };
     const existing = await listProposals(db, projectId);
     const name = input.name ?? (existing.length ? `Proposal ${existing.length + 1}` : "Proposal");
-    const p = await createProposal(db, { id: newId("pr"), projectId, name, doc: cleanProposalDoc(projectId, doc), userId: c.var.session.user.id });
+    const p = await withProposalAllowance(projectId, () =>
+      createProposal(db, { id: newId("pr"), projectId, name, doc: cleanProposalDoc(projectId, doc), userId: c.var.session.user.id }),
+    );
     return c.json(await proposalOut(c, p), 201);
   });
   app.get("/proposals/:id", async (c) => c.json(await proposalOut(c, await getProposal(db, c.req.param("id")))));
@@ -2045,7 +2096,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.post("/proposals/:id/duplicate", async (c) => {
     const src = await getProposal(db, c.req.param("id"));
-    const p = await createProposal(db, { id: newId("pr"), projectId: src.projectId, name: `${src.name} copy`, doc: src.doc, userId: c.var.session.user.id });
+    const p = await withProposalAllowance(src.projectId, () =>
+      createProposal(db, { id: newId("pr"), projectId: src.projectId, name: `${src.name} copy`, doc: src.doc, userId: c.var.session.user.id }),
+    );
     return c.json(await proposalOut(c, p), 201);
   });
   // The proposal's client link (see the public /p routes). Only people who can edit see its token.
@@ -2054,7 +2107,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const editable = c.var.access.role === "edit";
     // Every signed acceptance, newest first, with what was accepted. Where from and the browser are for editors only.
     const acceptances = (await proposalAcceptanceHistory(db, c.req.param("id")!)).map((a) => (editable ? a : { ...a, ip: "", userAgent: "" }));
-    return { link: link && { ...link, token: editable ? link.token : "", url: editable ? `${appUrl(c)}/p/${link.token}` : "" }, accepted, acceptances, bomWarnings: await bomWarningsOf(c.req.param("id")!) };
+    const team = await teamOfProject(db, c.var.access.projectId);
+    // On Free the link lets the client read the proposal; accepting it online needs a paid plan.
+    const signOff = !team || (await featureOpen(team, "signedAcceptance"));
+    return { link: link && { ...link, token: editable ? link.token : "", url: editable ? `${appUrl(c)}/p/${link.token}` : "" }, accepted, acceptances, signOff, bomWarnings: await bomWarningsOf(c.req.param("id")!) };
   };
   /**
    * Flowmaps the proposal shows whose BOM still has unresolved differences
@@ -2127,7 +2183,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const images: Record<string, string> = Object.fromEntries(COVER_PRESETS.map((x) => [`preset:${x.id}`, `${appUrl(c)}/proposal-covers/${x.id}.webp`]));
     if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
     const owner = await teamOfProject(db, p.projectId);
-    const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
+    const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     const { name: companyName, logoKey } = await teamBrandOfProject(db, p.projectId);
     const companyLogo = logoKey && media ? await media.readUrl(logoKey).catch(() => "") : "";
     const input: ProposalDocInput = {
@@ -2173,6 +2229,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         expired: proposalExpired(p.doc.validUntil),
         /** The terms as safe HTML (only known rich text is drawn). */
         termsHtml: terms ? richHtml(terms) : `<p>${DEFAULT_PROPOSAL_TERMS}</p>`,
+        /** False when the team's plan has no online sign-off: the client reads it and accepts with the team. */
+        canAccept: !owner || (await featureOpen(owner, "signedAcceptance")),
       },
     };
   };
@@ -2660,6 +2718,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     let design = keepProducts(current.design, input.design);
     // Nor costs and install hours, which older apps drop when they parse a design.
     design = keepCosting(current.design, design);
+    // On a plan without cost and margin, costs stay as stored: kept, but not added or changed.
+    if (!(await featureOpen(c.var.access.teamId, "costMargin"))) design = freezeCosts(current.design, design);
     // Nor do they know a BOM's extra lines or the warnings a re-linked BOM left: keep those too.
     if (design.bom === undefined && current.design.bom) design = { ...design, bom: current.design.bom };
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
@@ -2830,7 +2890,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/bom-sheets/:id", async (c) => c.json({ ...(await getBomSheet(db, c.req.param("id"))), access: accessOf(c), pricing: await projectPricing(db, c.var.access.projectId) }));
   app.patch("/bom-sheets/:id", async (c) => {
     const input = await body(c, BomSheetInput.omit({ sourceOptionId: true }));
-    return c.json(await updateBomSheet(db, c.req.param("id"), { name: input.name, doc: input.doc }));
+    let doc = input.doc;
+    // On a plan without cost and margin, unit costs stay as stored.
+    if (doc && !(await featureOpen(c.var.access.teamId, "costMargin"))) doc = freezeSheetCosts((await getBomSheet(db, c.req.param("id"))).doc, doc);
+    return c.json(await updateBomSheet(db, c.req.param("id"), { name: input.name, doc }));
   });
   app.post("/bom-sheets/:id/duplicate", async (c) => {
     const src = await getBomSheet(db, c.req.param("id"));

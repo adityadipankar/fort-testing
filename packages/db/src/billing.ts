@@ -1,8 +1,20 @@
 import { createHash } from "node:crypto";
 import { and, count, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { ACTIVE_SUBSCRIPTION, effectivePlan, onTrial, PLANS, TRIAL_REMINDER_DAYS, type BillingInterval, type PlanId } from "@signal/core";
+import {
+  ACTIVE_SUBSCRIPTION,
+  effectivePlan,
+  onTrial,
+  featureLimitText,
+  PLANS,
+  proposalMonth,
+  proposalMonthEnd,
+  TRIAL_REMINDER_DAYS,
+  type BillingInterval,
+  type PaidFeature,
+  type PlanId,
+} from "@signal/core";
 import type { Db } from "./client";
-import { billingEvents, invites, projects, teamMembers, teams, users } from "./schema";
+import { billingEvents, invites, projects, teamMembers, teamMonthlyUsage, teams, users } from "./schema";
 
 /** A team's subscription as stored, and what it gets. */
 export interface TeamBilling {
@@ -24,10 +36,13 @@ export interface TeamBilling {
   cancelAt: Date | null;
 }
 
+/** What a plan limit was about: a count, or a paid-only feature. */
+export type PlanLimit = "editors" | "projects" | "proposals" | PaidFeature;
+
 export class PlanLimitError extends Error {
   constructor(
     message: string,
-    readonly limit: "editors" | "projects",
+    readonly limit: PlanLimit,
   ) {
     super(message);
   }
@@ -112,6 +127,72 @@ export async function assertCanAdd(db: Db, teamId: string, what: "editors" | "pr
       : `The ${plan.name} plan includes ${max} active projects. Upgrade to Pro for unlimited projects, or delete one.`,
     what,
   );
+}
+
+/** New proposals the team has started in the month `now` falls in (UTC). */
+export async function proposalsThisMonth(db: Db, teamId: string, now: Date = new Date()): Promise<number> {
+  const [row] = await db
+    .select({ n: teamMonthlyUsage.proposals })
+    .from(teamMonthlyUsage)
+    .where(and(eq(teamMonthlyUsage.teamId, teamId), eq(teamMonthlyUsage.month, proposalMonth(now))));
+  return row?.n ?? 0;
+}
+
+const MONTH_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+
+/**
+ * Counts one new proposal against this month's allowance. With `enforce`,
+ * throws PlanLimitError when the team's plan has no proposals left this
+ * month; the check and the count are one statement, so two at once can't
+ * both take the last one. Without it (limits off) it only counts. Proposals
+ * the team already has are never touched: they stay open, editable and
+ * exportable whatever the count.
+ */
+export async function countNewProposal(db: Db, teamId: string, enforce: boolean, now: Date = new Date()): Promise<void> {
+  const billing = await getTeamBilling(db, teamId);
+  if (!billing) return;
+  const plan = PLANS[billing.effective];
+  const max = enforce ? plan.maxProposalsPerMonth : null;
+  const month = proposalMonth(now);
+  const rows = await db
+    .insert(teamMonthlyUsage)
+    .values({ teamId, month, proposals: 1 })
+    .onConflictDoUpdate({
+      target: [teamMonthlyUsage.teamId, teamMonthlyUsage.month],
+      set: { proposals: sql`${teamMonthlyUsage.proposals} + 1`, updatedAt: now },
+      setWhere: max === null ? undefined : sql`${teamMonthlyUsage.proposals} < ${max}`,
+    })
+    .returning({ n: teamMonthlyUsage.proposals });
+  if (rows.length && (max === null || rows[0]!.n <= max)) return;
+  throw new PlanLimitError(
+    `The ${plan.name} plan includes ${max} new proposals a month, and this month's are used. ` +
+      `You can still open, edit and export the proposals you have. Upgrade to Pro for unlimited proposals, or start a new one from ${MONTH_DAY.format(proposalMonthEnd(now))}.`,
+    "proposals",
+  );
+}
+
+/** Gives back a proposal counted by countNewProposal when making it failed. */
+export async function uncountNewProposal(db: Db, teamId: string, now: Date = new Date()): Promise<void> {
+  await db
+    .update(teamMonthlyUsage)
+    .set({ proposals: sql`greatest(${teamMonthlyUsage.proposals} - 1, 0)` })
+    .where(and(eq(teamMonthlyUsage.teamId, teamId), eq(teamMonthlyUsage.month, proposalMonth(now))));
+}
+
+/** The message for a paid-only feature a team's plan doesn't include. */
+export const featureLimitMessage = featureLimitText;
+
+/** True when the team's plan includes a paid-only feature. */
+export async function teamHasFeature(db: Db, teamId: string, feature: PaidFeature): Promise<boolean> {
+  const billing = await getTeamBilling(db, teamId);
+  return !billing || PLANS[billing.effective].includes[feature];
+}
+
+/** Throws PlanLimitError when the team's plan doesn't include a paid-only feature. */
+export async function assertFeature(db: Db, teamId: string, feature: PaidFeature): Promise<void> {
+  const billing = await getTeamBilling(db, teamId);
+  if (!billing || PLANS[billing.effective].includes[feature]) return;
+  throw new PlanLimitError(featureLimitMessage(feature, PLANS[billing.effective].name), feature);
 }
 
 /**

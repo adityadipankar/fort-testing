@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { MergeLibraryDialog } from "./MergeLibraryDialog";
 import { api } from "../api";
+import { featureLockedText, usePlanIncludes } from "../billing/plan";
+import { navigate } from "../router";
 import { useSession } from "../session";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
@@ -29,6 +31,8 @@ export function LibraryView() {
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; item: Product } | null>(null);
   const [merging, setMerging] = useState<Product[] | null>(null);
   const [importing, setImporting] = useState(false);
+  // Importing supplier price lists is on paid plans: on Free the button says so and offers the plans.
+  const canImport = usePlanIncludes("priceListImport");
   const load = useCallback(() => api.library().then(setItems, () => setFailed(true)), []);
   useEffect(() => void load(), [load]);
 
@@ -85,7 +89,11 @@ export function LibraryView() {
   if (!items) return <div className="empty">Loading…</div>;
 
   const importButton = !viewerSeat && (
-    <button type="button" className="btn primary" onClick={() => setImporting(true)}>
+    <button
+      type="button"
+      className="btn primary"
+      onClick={() => (canImport ? setImporting(true) : toast(featureLockedText("priceListImport"), { label: "See plans", run: () => navigate("/billing") }))}
+    >
       <Icon name="upload" size="sm" />
       Import price list
     </button>

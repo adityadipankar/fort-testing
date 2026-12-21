@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { PLANS, type PaidPlanId } from "@signal/core";
+import { PLANS, proposalMonthEnd, type PaidPlanId } from "@signal/core";
 import {
   ForbiddenError,
   applySubscription,
@@ -11,6 +11,7 @@ import {
   setSeats,
   teamOfSubscription,
   teamUsage,
+  proposalsThisMonth,
   teamViewers,
   type Db,
   type SessionInfo,
@@ -141,11 +142,15 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
         currentPeriodEnd: b.currentPeriodEnd,
         cancelAt: b.cancelAt,
         hasSubscription: !!b.subscriptionId && b.status !== "canceled",
-        usage,
+        usage: { ...usage, proposalsThisMonth: await proposalsThisMonth(db, team.id) },
         editorSeats: { used: usage.editors, limit: plan.maxEditors, viewers: await teamViewers(db, team.id) },
         limits: paddle?.enforceLimits
-          ? { editors: plan.maxEditors, projects: plan.maxProjects }
-          : { editors: null, projects: null },
+          ? { editors: plan.maxEditors, projects: plan.maxProjects, proposalsPerMonth: plan.maxProposalsPerMonth }
+          : { editors: null, projects: null, proposalsPerMonth: null },
+        /** When this month's proposal allowance starts again (00:00 UTC on the 1st). */
+        proposalsResetAt: proposalMonthEnd(),
+        /** Paid-only features the team can use now (all of them while limits are off). */
+        includes: paddle?.enforceLimits ? plan.includes : { costMargin: true, priceListImport: true, signedAcceptance: true, invoicing: true },
         canManage,
         checkout:
           paddle && canManage

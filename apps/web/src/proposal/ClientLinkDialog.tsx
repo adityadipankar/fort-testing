@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ProposalAcceptanceRecord, ProposalClientLinkStatus } from "@signal/client";
 import { formatMoney } from "@signal/core";
 import { api } from "../api";
-import { linkProps } from "../router";
+import { linkProps, navigate } from "../router";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
@@ -94,6 +94,14 @@ export function ClientLinkDialog({
                 </button>
               )}
             </div>
+            {status.signOff === false && !accepted && (
+              <p className="muted text-caption">
+                On the Free plan your client can read the proposal by its link, and accepts it with you directly. Online sign-off, with their name, time and IP on record, is on Pro and Team.{" "}
+                <a className="link-btn" {...linkProps("/billing")} onClick={(e) => (e.preventDefault(), onClose(), navigate("/billing"))}>
+                  See plans
+                </a>
+              </p>
+            )}
             {(status.bomWarnings ?? []).map((w) => (
               <div key={w.optionId} className="pp-warn" role="status">
                 <Icon name="alert" size="sm" />

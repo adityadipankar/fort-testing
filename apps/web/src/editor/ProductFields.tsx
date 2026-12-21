@@ -1,4 +1,6 @@
 import { formatMoney, marginPercent, percentText, priceAge, priceAgeText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
+import { featureLockedText, usePlanIncludes } from "../billing/plan";
+import { linkProps } from "../router";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
@@ -49,6 +51,8 @@ export function ProductFields({
   pricing?: Pricing;
 }) {
   const uses = productUseCount(design, product.id);
+  // Cost and margin are on paid plans; a cost already entered still shows.
+  const costOpen = usePlanIncludes("costMargin");
   const price = product.unitPrice.amount ? String(product.unitPrice.amount / 100) : "";
   const perM = priceUnit && product.priceUnit === "meter";
   // Cost is kept in the price's currency, so the margin compares like with like.
@@ -110,8 +114,8 @@ export function ProductFields({
             value={cost ? String(cost / 100) : ""}
             type="number"
             mono
-            disabled={readOnly}
-            placeholder="What you pay"
+            disabled={readOnly || !costOpen}
+            placeholder={costOpen ? "What you pay" : "Pro and Team"}
             onCommit={(v) => {
               const n = Number(v);
               if (v !== "" && !(Number.isFinite(n) && n >= 0)) return;
@@ -133,7 +137,7 @@ export function ProductFields({
             value={margin === null ? "" : String(Number(margin.toFixed(1)))}
             type="number"
             mono
-            disabled={readOnly || !cost}
+            disabled={readOnly || !cost || !costOpen}
             placeholder={cost ? "0" : "Enter a cost first"}
             onCommit={(v) => {
               const n = Number(v);
@@ -145,6 +149,14 @@ export function ProductFields({
         </div>
         {low && (
           <span className="field-note text-caption">Below the team's {percentText(pricing!.minMarginPercent!)} minimum</span>
+        )}
+        {!costOpen && !readOnly && (
+          <span className="field-note text-caption">
+            {featureLockedText("costMargin")}{" "}
+            <a className="link-btn" {...linkProps("/billing")}>
+              See plans
+            </a>
+          </span>
         )}
       </Field>
       <Field label={perM ? "Install per m" : "Install time"}>

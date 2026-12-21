@@ -616,6 +616,25 @@ export const proposalLinks = pgTable(
 );
 
 /**
+ * What a team has used of a monthly plan allowance, one row per team and
+ * calendar month (UTC, "2026-12"). Counted when the thing is made and never
+ * given back on delete, so deleting and recreating doesn't reset it; a new
+ * month is a new row, which is the reset.
+ */
+export const teamMonthlyUsage = pgTable(
+  "team_monthly_usage",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    proposals: integer("proposals").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.month] })],
+);
+
+/**
  * A client's signed acceptance of a proposal by its link: who (name, initials,
  * typed signature, email), the terms they accepted, from where and when, a
  * hash of the proposal as it was drawn for them, and its priced lines then.

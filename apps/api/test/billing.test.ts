@@ -227,6 +227,99 @@ describe("billing", () => {
     expect((await req("POST", "/projects", owner, { name: "P6" })).status).toBe(402);
   });
 
+  it("gives Free 3 new proposals a month, keeps money features for paid plans, and locks nothing already made", async () => {
+    const owner = (await signUp("proposals@billing.test", { teamName: "Proposal Co" })).token;
+    const teamId = (await json("GET", "/billing", owner)).checkout.customData.team_id;
+    const project = (await json("POST", "/projects", owner, { name: "Job" })).id;
+
+    // On the trial (Pro): no proposal limit, online sign-off, no Rigg mark.
+    const first = await json("POST", `/projects/${project}/proposals`, owner, {});
+    expect(first.madeWith).toBe(false);
+    const trialLink = (await json("POST", `/proposals/${first.id}/client-link`, owner)).link;
+    expect((await (await app.request(`/p/${trialLink.token}`)).json()).canAccept).toBe(true);
+
+    await endTrial(teamId);
+    let b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({
+      effective: "free",
+      usage: { proposalsThisMonth: 1 },
+      limits: { proposalsPerMonth: 3 },
+      includes: { costMargin: false, priceListImport: false, signedAcceptance: false, invoicing: false },
+    });
+    expect(new Date(b.proposalsResetAt).getUTCDate()).toBe(1);
+
+    // Two more this month (a copy counts), then the fourth is refused with the limit and the way out.
+    expect((await req("POST", `/proposals/${first.id}/duplicate`, owner)).status).toBe(201);
+    const third = await json("POST", `/projects/${project}/proposals`, owner, {});
+    expect(third.madeWith).toBe(true);
+    const over = await req("POST", `/projects/${project}/proposals`, owner, {});
+    expect(over.status).toBe(402);
+    const body = await over.json();
+    expect(body).toMatchObject({ limit: "proposals", upgrade: true });
+    expect(body.error).toMatch(/3 new proposals a month.*still open, edit and export.*Upgrade to Pro/);
+    expect((await req("POST", `/proposals/${first.id}/duplicate`, owner)).status).toBe(402);
+    // Deleting one doesn't give it back: the count is of proposals started.
+    expect((await req("DELETE", `/proposals/${third.id}`, owner)).status).toBe(200);
+    expect((await req("POST", `/projects/${project}/proposals`, owner, {})).status).toBe(402);
+    expect((await json("GET", "/billing", owner)).usage.proposalsThisMonth).toBe(3);
+
+    // What they have stays theirs: open, edit, rename.
+    expect((await req("GET", `/proposals/${first.id}`, owner)).status).toBe(200);
+    expect((await req("PATCH", `/proposals/${first.id}`, owner, { name: "Renamed" })).status).toBe(200);
+
+    // The client link still opens; on Free the client reads it but can't accept online.
+    const status = await json("GET", `/proposals/${first.id}/client-link`, owner);
+    expect(status.signOff).toBe(false);
+    const view = await (await app.request(`/p/${status.link.token}`)).json();
+    expect(view.canAccept).toBe(false);
+    const accept = await app.request(`/p/${status.link.token}/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "free-accept" },
+      body: JSON.stringify({ name: "Client", initials: "CL", signature: "Client", agree: true }),
+    });
+    expect(accept.status).toBe(403);
+
+    // Upgrading lifts it all at once.
+    await webhook("subscription.created", subscription({ team_id: teamId, team_sig: (await json("GET", "/billing", owner)).checkout.customData.team_sig }, { id: "sub_proposals" }));
+    b = await json("GET", "/billing", owner);
+    expect(b).toMatchObject({ effective: "pro", limits: { proposalsPerMonth: null }, includes: { signedAcceptance: true } });
+    expect((await req("POST", `/projects/${project}/proposals`, owner, {})).status).toBe(201);
+    expect((await (await app.request(`/p/${status.link.token}`)).json()).canAccept).toBe(true);
+  });
+
+  it("keeps costs a Free team already has, but doesn't let it add or change them", async () => {
+    const owner = (await signUp("costs@billing.test", { teamName: "Cost Co" })).token;
+    const teamId = (await json("GET", "/billing", owner)).checkout.customData.team_id;
+    const project = (await json("POST", "/projects", owner, { name: "Job" })).id;
+    const item = (id: string, cost: number) => ({ id, name: "Display", quantity: 1, unitPrice: { amount: 50000, currency: "USD" }, unitCost: { amount: cost, currency: "USD" } });
+    // Made on the trial, with a cost and a markup.
+    const sheet = await json("POST", `/projects/${project}/bom-sheets`, owner, { doc: { sections: [{ id: "s1", name: "", items: [item("i1", 30000)] }] } });
+    expect((await req("PATCH", "/team/settings", owner, { markupPercent: 35 })).status).toBe(200);
+
+    await endTrial(teamId);
+    // Costs stay put whatever the save says; the rest of the line still edits.
+    const saved = await json("PATCH", `/bom-sheets/${sheet.id}`, owner, {
+      doc: { sections: [{ id: "s1", name: "", items: [{ ...item("i1", 1), name: "Big display" }, item("i2", 999)] }] },
+    });
+    const [kept, added] = saved.doc.sections[0].items;
+    expect(kept).toMatchObject({ name: "Big display", unitCost: { amount: 30000 } });
+    expect(added.unitCost).toBeUndefined();
+    // Markup: unchanged or cleared is fine; a new value is refused with the upgrade.
+    expect((await req("PATCH", "/team/settings", owner, { markupPercent: 35 })).status).toBe(200);
+    const refused = await req("PATCH", "/team/settings", owner, { markupPercent: 40 });
+    expect(refused.status).toBe(402);
+    expect(await refused.json()).toMatchObject({ limit: "costMargin", upgrade: true, error: expect.stringMatching(/Cost and margin is on the Pro and Team plans/) });
+    expect((await req("PATCH", "/team/settings", owner, { markupPercent: null })).status).toBe(200);
+    // Supplier price lists are a paid feature too.
+    const imported = await req("POST", "/library/import", owner, { source: "Supplier", items: [] });
+    expect(imported.status).toBe(402);
+    expect(await imported.json()).toMatchObject({ limit: "priceListImport", upgrade: true });
+    // And invoicing.
+    const invoice = await req("POST", `/projects/${project}/invoices`, owner, {});
+    expect(invoice.status).toBe(402);
+    expect(await invoice.json()).toMatchObject({ limit: "invoicing", upgrade: true });
+  });
+
   it("refuses unsigned webhooks", async () => {
     const res = await app.request("/billing/webhook", { method: "POST", body: "{}" });
     expect(res.status).toBe(401);

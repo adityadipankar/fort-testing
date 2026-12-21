@@ -153,6 +153,17 @@ function AcceptPanel({ token, data, onDone }: { token: string; data: ClientPropo
       </div>
     );
 
+  // The team's plan has no online sign-off: the client reads it here and accepts with the team.
+  if (data.canAccept === false)
+    return (
+      <div className="review-panel">
+        <h2 className="text-h4">Accepting this proposal</h2>
+        <p className="muted">
+          To accept it, or to ask for changes, reply to {data.company || "the team that sent it"} directly. You can download it as a PDF to sign.
+        </p>
+      </div>
+    );
+
   const typedName = name.trim();
   const sig = signature.trim();
   const submit = async (e: FormEvent) => {

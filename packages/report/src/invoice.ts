@@ -163,7 +163,7 @@ export function renderInvoice(input: InvoiceDocInput): InvoiceRender {
   } while (rest.length);
   if (lines.length && chunks[chunks.length - 1]!.length * ROW_MM + TOTALS_MM > H - NEXT_PAGE_TOP_MM - 12) chunks.push([]);
 
-  const madeWith = input.madeWith ? `<a class="made" href="${MADE_WITH_URL}">Made with RiggStudio</a>` : "";
+  const madeWith = input.madeWith ? `<a class="made" href="${MADE_WITH_URL}">Made with Rigg</a>` : "";
   const pages = chunks.map((rows, i) => {
     const last = i === chunks.length - 1;
     const top = i === 0 ? `<div class="inv-top">${brand}${title}</div>${parties}${fields}` : `<div class="inv-top">${brand}<div class="inv-title"><div class="no">${esc(input.number ?? "Draft")} · continued</div></div></div>`;

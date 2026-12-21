@@ -20,7 +20,6 @@ import {
   formatInvoiceNumber,
   formatMoney,
   invoiceFromBom,
-  planHasInvoicing,
   resolvePricing,
   splitSchedule,
   type Bom,
@@ -37,6 +36,7 @@ import {
   getBillingSchedule,
   getInvoice,
   getProposal,
+  assertFeature,
   getTeamBilling,
   getTeamSettings,
   invoiceByToken,
@@ -200,7 +200,8 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
   const planOf = async (teamId: string): Promise<PlanId> => (await getTeamBilling(db, teamId))?.effective ?? "free";
   const requireInvoicing = async (teamId: string | null) => {
     if (!deps.enforcePlans || !teamId) return;
-    if (!planHasInvoicing(await planOf(teamId))) throw new HTTPException(402, { message: "Invoicing is on the Pro and Team plans. Upgrade to raise invoices." });
+    // Same 402 as every plan limit: what it is, the upgrade, and that existing invoices stay.
+    await assertFeature(db, teamId, "invoicing");
   };
   const settingsOf = async (teamId: string) => {
     const s = await getTeamSettings(db, teamId);
