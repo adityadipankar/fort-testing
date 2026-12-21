@@ -264,12 +264,15 @@ export async function duplicateProject(db: Db, id: string, newId: (prefix: strin
   }
   // Independent BOMs: copies keep pointing at the copied flowmap they were unlinked from.
   const bs = await db.select().from(bomSheets).where(eq(bomSheets.projectId, id)).orderBy(asc(bomSheets.createdAt));
+  const sheetIds = new Map<string, string>();
   for (const b of bs) {
-    await db.insert(bomSheets).values({ id: newId("bm"), projectId: copyId, name: b.name, doc: b.doc, sourceOptionId: b.sourceOptionId ? (optionIds.get(b.sourceOptionId) ?? null) : null, createdBy: ownerId ?? b.createdBy });
+    const sheetId = newId("bm");
+    sheetIds.set(b.id, sheetId);
+    await db.insert(bomSheets).values({ id: sheetId, projectId: copyId, name: b.name, doc: b.doc, sourceOptionId: b.sourceOptionId ? (optionIds.get(b.sourceOptionId) ?? null) : null, createdBy: ownerId ?? b.createdBy });
   }
   const ps = await db.select().from(proposals).where(eq(proposals.projectId, id)).orderBy(asc(proposals.createdAt));
   for (const pr of ps) {
-    const doc = remapProposalDoc(ProposalDoc.parse(pr.doc), roomIds, optionIds);
+    const doc = remapProposalDoc(ProposalDoc.parse(pr.doc), roomIds, optionIds, sheetIds);
     await db.insert(proposals).values({ id: newId("pr"), projectId: copyId, name: pr.name, doc, createdBy: ownerId ?? pr.createdBy });
   }
   return row!;

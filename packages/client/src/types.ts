@@ -697,6 +697,8 @@ export interface ProposalClientLinkStatus {
   accepted: { name: string; email: string; at: string; initials?: string; signature?: string } | null;
   /** Every signed acceptance, newest first: the first is what a change order compares with. Older servers leave it out. */
   acceptances?: ProposalAcceptanceRecord[];
+  /** Flowmaps it shows whose BOM has unresolved differences from the map. Older servers leave it out. */
+  bomWarnings?: { optionId: string; name: string; bomName: string; count: number }[];
 }
 /** A client's signed acceptance: who, what they accepted, from where and when. */
 export interface ProposalAcceptanceRecord {
