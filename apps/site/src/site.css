@@ -164,7 +164,7 @@ p { margin: 0; }
 .hero-grid > .is-taller { margin-top: 0; }
 .hero-copy { display: flex; flex-direction: column; align-items: flex-start; position: relative; z-index: var(--layer-raised); }
 /* The splash mark: its R spans three pitches and its edges sit on lines of dots (the mark's box starts half a pitch out). */
-.hero-logo { position: relative; z-index: var(--layer-raised); display: flex; align-items: flex-end; gap: var(--grid-half); margin: calc(-1 * var(--grid-half)) 0 var(--grid-half) calc(-1 * var(--grid-half)); }
+.hero-logo { position: relative; z-index: var(--layer-raised); display: flex; align-items: flex-end; gap: var(--grid-half); margin: calc(-1 * var(--grid-half)) 0 calc(var(--grid-half) + var(--grid-1)) calc(-1 * var(--grid-half)); }
 /* Guide line two: along the bottom edge of the R, across the whole page. The wordmark stands on it. */
 .hero-logo > svg { position: relative; }
 .hero-logo::before { content: ""; position: absolute; top: calc(100% - var(--grid-half)); left: calc(var(--grid-half) - var(--bleed)); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
