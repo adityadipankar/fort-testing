@@ -44,3 +44,4 @@ export * from "./invoice";
 export * from "./idLock";
 export * from "./libraryTidy";
 export * from "./revisions";
+export * from "./objectStroke";

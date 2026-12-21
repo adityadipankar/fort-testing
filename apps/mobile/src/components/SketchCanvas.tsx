@@ -1,15 +1,18 @@
-import { fixtureTransform, angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
+import { clampObjectStroke, doorGaps, fixtureOpening, fixtureTransform, angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
-import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
-import { fitAreaCorner, formatRotation, formatTurn, moveFixture, moveObject, moveShape, rotateShape, setObjectRotation, shapePivot, snapRotation } from "../lib/surveyOps";
-import { colors, mono, opacity, space } from "../theme";
+import Svg, { Circle, Defs, G, Line, Mask, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
+import { fitAreaCorner, formatRotation, formatTurn, moveFixture, moveFixtureSnapped, moveObject, moveShape, rotateShape, setObjectRotation, shapePivot, snapRotation } from "../lib/surveyOps";
+import { colors, mono, opacity, sans, space, tracking, type, weight } from "../theme";
+import { PHOSPHOR } from "./phosphor";
 
 export type Selection = { kind: "object" | "shape" | "fixture" | "annotation"; id: string } | null;
 export type Tool = "select" | "draw" | "place";
 
 /** Two taps on the same handle within this long make a double-tap. */
 const DOUBLE_TAP_MS = 350;
+/** How near (screen px) a dragged or placed door or window has to come to a wall to snap onto it. */
+export const FIXTURE_SNAP_PX = space[8];
 
 export interface SketchCanvasProps {
   design: RoomDesign;
@@ -32,6 +35,10 @@ export interface SketchCanvasProps {
   onAngleTap?: (s: NonNullable<Selection>) => void;
   /** True while an object is being turned or dragged or a shape reshaped, so the screen can hide its menus. */
   onBusy?: (busy: boolean) => void;
+  /** Where the finger is (page coordinates) while an item is dragged; null when the drag ends. */
+  onItemDrag?: (item: NonNullable<Selection>, at: Point | null) => void;
+  /** An item was dropped at this page point: return true if the screen handled it (dropped on the delete zone). */
+  onItemDrop?: (item: NonNullable<Selection>, at: Point) => boolean;
 }
 
 const TAP_SLOP = 6;
@@ -61,12 +68,20 @@ interface Gesture {
   turn?: { from: RoomDesign; pivot: Point; reach: number };
   /** A touch that began on the angle label: a tap on it edits the angle. */
   angleTap?: NonNullable<Selection>;
+  /** The wall a dragged door or window is snapped to, so a new snap ticks once. */
+  wall?: string | null;
 }
 
-/** The angle label beside a rotate handle: fixed size on screen at every zoom. */
-function anglePill(handle: Point, label: string) {
-  const w = label.length * 7 + 12;
-  return { x: handle.x + ROTATE_HANDLE_R + 6, y: handle.y - 11, w, h: 22 };
+/**
+ * The angle label by a rotate handle: fixed size on screen at every zoom, up and to the right of the
+ * handle at 45°, so the finger turning it never covers it (Aditya, 2026-12-21).
+ */
+function anglePill(handle: Point, label: string, big = false) {
+  // While turning it grows (Aditya, 2026-12-21): bigger type, taller pill.
+  const w = big ? label.length * 10 + 20 : label.length * 7 + 12;
+  const h = big ? 32 : 22;
+  const d = (ROTATE_HANDLE_R + space[5]) * Math.SQRT1_2;
+  return { x: handle.x + d, y: handle.y - d - h, w, h };
 }
 
 /** An area's rotate handle sits straight below its middle, under its bottom edge, clear of its menu above. */
@@ -85,9 +100,11 @@ function polar(c: Point, reach: number, deg: number): Point {
 
 /** The rotate handle sits this far out from the selection ring, on the side the object faces. */
 const ROTATE_HANDLE_GAP = 22;
+/** How far an object's rotate handle sits out from its selection ring: three times an area's (Aditya, 2026-12-21). */
+const OBJECT_HANDLE_GAP = ROTATE_HANDLE_GAP * 3;
 const ROTATE_HANDLE_R = 14;
 /** How much room above a selection its rotate handle takes, for menus placed over it. */
-export const ROTATE_HANDLE_CLEARANCE = ROTATE_HANDLE_GAP + ROTATE_HANDLE_R * 2 + space[3];
+export const ROTATE_HANDLE_CLEARANCE = OBJECT_HANDLE_GAP + ROTATE_HANDLE_R * 2 + space[3];
 /** The object shadow: many very faint layers spreading out to space[4], so its edge fades softly. */
 const SHADOW_LAYERS = [space[1], space[2], space[2] + space[1], space[3], space[3] + space[1], space[4]] as const;
 const SHADOW_OPACITY = opacity.faint / 15;
@@ -95,7 +112,7 @@ const SHADOW_OPACITY = opacity.faint / 15;
 /** Snap ticks. Loaded lazily so a build without the haptics module still runs (it just doesn't tick). */
 type HapticsModule = typeof import("expo-haptics");
 let haptics: HapticsModule | null | undefined;
-function tick(strong: boolean) {
+function tick(strong: boolean | "medium") {
   if (haptics === undefined) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -105,18 +122,44 @@ function tick(strong: boolean) {
     }
   }
   try {
-    if (strong) void haptics?.impactAsync(haptics.ImpactFeedbackStyle.Light);
+    if (strong === "medium") void haptics?.impactAsync(haptics.ImpactFeedbackStyle.Medium);
+    else if (strong) void haptics?.impactAsync(haptics.ImpactFeedbackStyle.Light);
     else void haptics?.selectionAsync();
   } catch {
     haptics = null;
   }
 }
 
+/** Areas, the same as the web sketch and flowmap (web ui/areaStyle.ts): dash, hatch and outline width in screen px. */
+const AREA_DASH = [space[2], space[1] * 1.25];
+const AREA_HATCH = { spacing: space[3], stroke: space[1] * 1.5, angleDeg: 45 } as const;
+const AREA_STROKE = 1;
+/** The area icon beside an area's name. */
+const AREA_TAG_ICON = space[5];
+/** How far from a wall a door or window still breaks it, in screen px (as on the web). */
+const DOOR_ON_EDGE_PX = space[3];
+
+/** The selected object's dashed outline: the same 4 / 2.5 dash as an area's outline. */
+const SELECTION_DASH = AREA_DASH;
+
+/** The radius of a selected object's dashed ring: clear of the symbol by a few points (Aditya, 2026-12-21). */
+function selectionRing(r: number): number {
+  return r + Math.max(4, 7 * (r / 12)) + space[3];
+}
+
+/** The selected object's dashed ring radius on screen at this zoom, so the screen can sit its menu just above. */
+export function objectSelectionRadius(scale: number): number {
+  return selectionRing(objectRadiusPx(scale));
+}
+
+/** An object's rotate handle hangs below it, like an area's (Aditya, 2026-12-21). */
+const OBJECT_HANDLE_DEG = 180;
+
 /** Where a selected object's rotate handle is, on screen. */
 function rotateHandleAt(c: Point, scale: number, deg: number): Point {
   const r = objectRadiusPx(scale);
-  const reach = r + Math.max(4, 7 * (r / 12)) + ROTATE_HANDLE_GAP;
-  const a = (deg * Math.PI) / 180;
+  const reach = selectionRing(r) + OBJECT_HANDLE_GAP;
+  const a = ((deg + OBJECT_HANDLE_DEG) * Math.PI) / 180;
   return { x: c.x + reach * Math.sin(a), y: c.y - reach * Math.cos(a) };
 }
 
@@ -390,14 +433,21 @@ export function SketchCanvas(p: SketchCanvasProps) {
             case "drag-item": {
               const it = cur.item!;
               const d = props.design;
+              const t = e.nativeEvent.touches[0] ?? e.nativeEvent;
+              props.onItemDrag?.(it, { x: t.pageX, y: t.pageY });
               if (it.kind === "object") {
                 const o = d.objects.find((x) => x.id === it.id);
                 const at = o && objectPosition(o);
                 if (at)
                   setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
               } else if (it.kind === "fixture") {
+                // Doors and windows snap onto the nearest wall and run along it (Aditya, 2026-12-21).
                 const f = d.sketch.fixtures.find((x) => x.id === it.id)!;
-                setLive(moveFixture(d, it.id, { x: f.position.x + dx, y: f.position.y + dy }));
+                const [oa, ob] = fixtureOpening(f);
+                const r = moveFixtureSnapped(d, it.id, { x: (oa.x + ob.x) / 2 + dx, y: (oa.y + ob.y) / 2 + dy }, FIXTURE_SNAP_PX / view.scale);
+                if (r.wall && r.wall !== cur.wall) tick("medium"); // Medium, Aditya 2026-12-21
+                cur.wall = r.wall;
+                setLive(r.design);
               } else if (it.kind === "annotation") {
                 const a = d.sketch.annotations.find((x) => x.id === it.id)!;
                 setLive({
@@ -423,7 +473,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
               const o = props.design.objects.find((x) => x.id === id);
               const at = o && objectPosition(o);
               if (!at) break;
-              const deg = snapRotation(bearing(toScreen(at, view), pt));
+              const deg = snapRotation(bearing(toScreen(at, view), pt) - OBJECT_HANDLE_DEG);
               if (deg !== rotatingRef.current?.deg) {
                 // A firmer tick on right angles and diagonals, a light one on each step.
                 tick(deg % 45 === 0);
@@ -488,6 +538,13 @@ export function SketchCanvas(p: SketchCanvasProps) {
           if (cur.mode === "drag-item" || cur.mode === "drag-vertex") {
             setGuides([]);
             guideKey.current = "";
+            if (cur.mode === "drag-item" && cur.moved && cur.item) {
+              props.onItemDrag?.(cur.item, null);
+              if (props.onItemDrop?.(cur.item, { x: cur.last.x + origin.current.x, y: cur.last.y + origin.current.y })) {
+                setLive(null);
+                return;
+              }
+            }
             if (cur.moved && liveRef.current) props.onChange(liveRef.current);
             else if (cur.mode === "drag-vertex" && cur.vertex) {
               // A double-tap on a corner handle of a rectangle area snaps that corner to the objects inside.
@@ -552,7 +609,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
     liveViewportRef.current = liveViewport;
   });
 
-  const onLayout = (_: LayoutChangeEvent) => {
+  // The drawing is sized in numbers, not "100%": on iOS a percentage kept the first (portrait)
+  // size after the sketch turned to landscape, so the dot grid stopped halfway across.
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width: w, height: h } = e.nativeEvent.layout;
+    setBox((b) => (b && b.w === w && b.h === h ? b : { w, h }));
     viewRef.current?.measureInWindow((x, y) => (origin.current = { x, y }));
   };
 
@@ -568,24 +630,38 @@ export function SketchCanvas(p: SketchCanvasProps) {
       : {};
 
   const selShape = selection?.kind === "shape" ? shown.sketch.shapes.find((s) => s.id === selection.id) : undefined;
+  const doorGapLines = doorGaps(shown.sketch, DOOR_ON_EDGE_PX / vp.scale).map(([a, b]) => [toScreen(a, vp), toScreen(b, vp)] as const);
 
   return (
     <View ref={viewRef} style={StyleSheet.absoluteFill} onLayout={onLayout} {...responder.panHandlers} {...webProps}>
-      <Svg width="100%" height="100%">
+      <Svg width={box?.w ?? "100%"} height={box?.h ?? "100%"}>
         <Defs>
-          <Pattern id="hatch" width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <Line x1={0} y1={0} x2={0} y2={7} stroke={colors.hatch} strokeWidth={1} />
+          {/* An area's faint fill and 45° hatch, the same as the web sketch and flowmap (web ui/areaStyle.ts). */}
+          <Pattern id="hatch" width={AREA_HATCH.spacing} height={AREA_HATCH.spacing} patternUnits="userSpaceOnUse" patternTransform={`rotate(${AREA_HATCH.angleDeg})`}>
+            <Rect width={AREA_HATCH.spacing} height={AREA_HATCH.spacing} fill={colors.borderStrong} fillOpacity={opacity.faint} />
+            <Line x1={0} y1={0} x2={0} y2={AREA_HATCH.spacing} stroke={colors.borderStrong} strokeOpacity={opacity.faint} strokeWidth={AREA_HATCH.stroke} />
           </Pattern>
+          {/* Walls break under doors and windows, as on an architect's plan. */}
+          {doorGapLines.length > 0 && (
+            <Mask id="doorGaps" maskUnits="userSpaceOnUse" x={-1e5} y={-1e5} width={2e5} height={2e5}>
+              <Rect x={-1e5} y={-1e5} width={2e5} height={2e5} fill="white" />
+              {doorGapLines.map(([a, b], i) => (
+                <Line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="black" strokeWidth={space[3]} strokeLinecap="butt" />
+              ))}
+            </Mask>
+          )}
           {/* The dot grid behind the plan, the same as the web canvases: fixed to the screen. */}
           <Pattern id="dots" width={space[5]} height={space[5]} patternUnits="userSpaceOnUse">
             <Circle cx={space[5] / 2} cy={space[5] / 2} r={1} fill={colors.mapGrid} />
           </Pattern>
         </Defs>
-        <Rect x={0} y={0} width="100%" height="100%" fill="url(#dots)" />
+        <Rect x={0} y={0} width={box?.w ?? "100%"} height={box?.h ?? "100%"} fill="url(#dots)" />
 
-        {shown.sketch.shapes.map((s) => (
-          <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} />
-        ))}
+        <G mask={doorGapLines.length ? "url(#doorGaps)" : undefined}>
+          {shown.sketch.shapes.map((s) => (
+            <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} />
+          ))}
+        </G>
         {shown.areas.map((a) => {
           const s = shown.sketch.shapes.find((x) => x.id === a.shapeId);
           if (!s) return null;
@@ -593,12 +669,13 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const pos = toScreen({ x: b.minX, y: b.minY }, vp);
           const kind = areaKindLabel(a.kind);
           const label = (a.name.trim().toLowerCase() === kind.toLowerCase() || !a.name.trim() ? kind : a.name).toUpperCase();
-          const w = label.length * 7 + 24;
+          // As on the web: the area icon and its name in caption caps, no fill; green when selected.
+          const tone = s.id === selShape?.id ? colors.brand : colors.text;
+          const icon = AREA_TAG_ICON / 256;
           return (
-            <G key={a.id} opacity={s.id === selShape?.id ? 0.45 : 1}>
-              <Rect x={pos.x - 1} y={pos.y - 19} width={w} height={18} fill={colors.ink} />
-              <Rect x={pos.x + 5} y={pos.y - 13.5} width={7} height={7} fill="none" stroke={colors.onInk} strokeWidth={1} />
-              <SvgText x={pos.x + 17} y={pos.y - 6} fontSize={10} fill={colors.onInk} fontWeight="600">
+            <G key={a.id}>
+              <Path d={PHOSPHOR.room} fill={tone} transform={`translate(${pos.x} ${pos.y - AREA_TAG_ICON - space[2]}) scale(${icon})`} />
+              <SvgText x={pos.x + AREA_TAG_ICON + space[2]} y={pos.y - space[2] - space[1]} fontSize={type.caption} fontFamily={sans} letterSpacing={tracking.wide} fontWeight={weight.semibold} fill={tone}>
                 {label}
               </SvgText>
             </G>
@@ -662,7 +739,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const deg = o.rotationDeg ?? 0;
           const turning = rotating?.id === o.id;
           const handle = sel && !o.locked ? rotateHandleAt(c, vp.scale, deg) : null;
-          const ring = r + Math.max(4, 7 * k);
+          const ring = selectionRing(r);
+          // The outline thins as the plan zooms out and thickens as it zooms in, within 1–3 px, as on the web.
+          const sw = clampObjectStroke(k * 2.5);
           return (
             <G key={o.id}>
               {turning && (
@@ -678,9 +757,10 @@ export function SketchCanvas(p: SketchCanvasProps) {
                   strokeDasharray={[6, 4]}
                 />
               )}
-              {sel && <Circle cx={c.x} cy={c.y} r={ring} fill="none" stroke={colors.brand} strokeWidth={1.5} />}
+              {/* Dashed like an area's outline (Aditya, 2026-12-21), and so is the line to the rotate handle. */}
+              {sel && <Circle cx={c.x} cy={c.y} r={ring} fill="none" stroke={colors.brand} strokeWidth={1.5} strokeDasharray={SELECTION_DASH} />}
               {/* A soft shadow under the symbol: the shadow token's offset, spread in a few faint layers. */}
-              <G transform={`translate(0 ${space[1] * k})${deg ? ` rotate(${deg} ${c.x} ${c.y})` : ""}`} pointerEvents="none">
+              <G transform={`translate(0 ${space[1] * k}) rotate(${deg} ${c.x} ${c.y})`} pointerEvents="none">
                 {SHADOW_LAYERS.map((grow) =>
                   square ? (
                     <Rect key={grow} x={c.x - r - grow * k} y={c.y - r - grow * k} width={(r + grow * k) * 2} height={(r + grow * k) * 2} rx={grow * k} fill={colors.shadow} fillOpacity={SHADOW_OPACITY} />
@@ -689,19 +769,21 @@ export function SketchCanvas(p: SketchCanvasProps) {
                   ),
                 )}
               </G>
-              <G transform={deg ? `rotate(${deg} ${c.x} ${c.y})` : undefined}>
+              {/* Always a transform, even at 0°: react-native-svg keeps a removed transform, so an object
+                  turned and turned back drew its symbol rotated about its old centre once the plan moved. */}
+              <G transform={`rotate(${deg} ${c.x} ${c.y})`}>
                 {square ? (
-                  <Rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={1} />
+                  <Rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={sw} />
                 ) : (
-                  <Circle cx={c.x} cy={c.y} r={r} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={1} />
+                  <Circle cx={c.x} cy={c.y} r={r} fill={colors.surface} stroke={sel ? colors.brand : colors.text} strokeWidth={sw} />
                 )}
-                {wall && <Path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} stroke={colors.text} strokeWidth={1} />}
+                {wall && <Path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} stroke={sel ? colors.brand : colors.text} strokeWidth={sw} />}
                 {/* Which way it faces, once turned. */}
                 {!!deg && !wall && <Path d={`M${c.x - 3 * k},${c.y - r - 1} L${c.x},${c.y - r - 5 * k} L${c.x + 3 * k},${c.y - r - 1} Z`} fill={sel ? colors.brand : colors.text} />}
               </G>
               {handle && (
                 <G>
-                  <Line x1={c.x + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.x - c.x)} y1={c.y + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.y - c.y)} x2={handle.x} y2={handle.y} stroke={colors.brand} strokeWidth={1} />
+                  <Line x1={c.x + (ring / (ring + OBJECT_HANDLE_GAP)) * (handle.x - c.x)} y1={c.y + (ring / (ring + OBJECT_HANDLE_GAP)) * (handle.y - c.y)} x2={handle.x} y2={handle.y} stroke={colors.brand} strokeWidth={1} strokeDasharray={SELECTION_DASH} />
                   <RotateHandle at={handle} />
                 </G>
               )}
@@ -723,7 +805,8 @@ export function SketchCanvas(p: SketchCanvasProps) {
                 </G>
               )}
               {sel && (
-                <SvgText x={c.x} y={c.y + r + Math.max(4, 7 * k) + 13} fontSize={10} fontFamily={mono} textAnchor="middle" fill={colors.brand}>
+                // The reference sits to the right of the ring, leaving above it for the menu and below for the handle.
+                <SvgText x={c.x + ring + space[3]} y={c.y + 3.5} fontSize={10} fontFamily={mono} textAnchor="start" fill={colors.brand}>
                   {o.ref}
                 </SvgText>
               )}
@@ -807,17 +890,27 @@ function ChipSvg({ at, text, live }: { at: Point; text: string; live?: boolean }
 }
 
 /** A drawn outline. Areas are hatched; a plain object (a table, a pillar) is just its outline. */
+/**
+ * A drawn outline, as on the web sketch: an area has a 1 px dashed outline, a faint fill and a hatch,
+ * with square corners; a plain object (a table, a pillar) is just its solid outline. Green when selected.
+ */
 function ShapeView({ shape, v, selected, area = true }: { shape: Shape; v: Viewport; selected: boolean; area?: boolean }) {
-  const stroke = colors.ink;
-  const fill = area ? "url(#hatch)" : "none";
+  const isArea = area && (isClosedShape(shape) || shape.kind === "circle");
+  const look = {
+    fill: isArea ? "url(#hatch)" : "none",
+    stroke: selected ? colors.brand : isArea ? colors.borderStrong : colors.text,
+    strokeWidth: selected ? AREA_STROKE * 2 : AREA_STROKE,
+    strokeDasharray: isArea ? AREA_DASH : undefined,
+    strokeLinejoin: "miter" as const,
+  };
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const sc = toScreen(c, v);
-    return <Circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} fill={fill} stroke={stroke} strokeWidth={selected ? 2.5 : 1.5} />;
+    return <Circle cx={sc.x} cy={sc.y} r={distance(c, e) * v.scale} {...look} />;
   }
   const pts = shapeVertices(shape).map((p) => toScreen(p, v));
   const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ") + (isClosedShape(shape) ? " Z" : "");
-  return <Path d={d} fill={isClosedShape(shape) ? fill : "none"} stroke={stroke} strokeWidth={selected ? 2.5 : 1.5} />;
+  return <Path d={d} {...look} fill={isClosedShape(shape) ? look.fill : "none"} />;
 }
 
 function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {
@@ -848,29 +941,30 @@ function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
   );
 }
 
-/** The angle beside a rotate handle; dark while turning, light (and tappable to type an angle) otherwise. */
+/** The angle beside a rotate handle; big and green while turning, light (and tappable to type an angle) otherwise. */
 function AnglePill({ at, label, active }: { at: Point; label: string; active: boolean }) {
-  const r = anglePill(at, label);
+  const r = anglePill(at, label, active);
   return (
     <G pointerEvents="none">
-      <Rect x={r.x} y={r.y} width={r.w} height={r.h} rx={r.h / 2} fill={active ? colors.text : colors.surface} stroke={active ? colors.text : colors.border} strokeWidth={1} />
-      <SvgText x={r.x + r.w / 2} y={r.y + r.h / 2 + 4} fontSize={12} fontFamily={mono} textAnchor="middle" fill={active ? colors.surface : colors.text}>
+      {/* While turning: green, bigger, so it stands out above the finger. */}
+      <Rect x={r.x} y={r.y} width={r.w} height={r.h} rx={r.h / 2} fill={active ? colors.brand : colors.surface} stroke={active ? colors.brand : colors.border} strokeWidth={1} />
+      <SvgText x={r.x + r.w / 2} y={r.y + r.h / 2 + (active ? 6 : 4)} fontSize={active ? 17 : 12} fontWeight={active ? "600" : undefined} fontFamily={mono} textAnchor="middle" fill={active ? colors.onBrand : colors.text}>
         {label}
       </SvgText>
     </G>
   );
 }
 
-/** The handle held to rotate: a solid brand-green disc with a white turn arrow, ringed in the surface colour. */
+/** The handle held to rotate: a solid brand-green disc, no outline, its turn arrow in the canvas colour (light and dark). */
 function RotateHandle({ at }: { at: Point }) {
   return (
     <G pointerEvents="none">
       <Circle cx={at.x} cy={at.y + space[1]} r={ROTATE_HANDLE_R + 1} fill={colors.shadow} fillOpacity={opacity.faint} />
-      <Circle cx={at.x} cy={at.y} r={ROTATE_HANDLE_R} fill={colors.brand} stroke={colors.surface} strokeWidth={2} />
+      <Circle cx={at.x} cy={at.y} r={ROTATE_HANDLE_R} fill={colors.brand} />
       <Path
         d={`M${at.x + 6},${at.y} a6,6 0 1 1 -1.8,-4.3 M${at.x + 4.6},${at.y - 7} v3.4 h-3.4`}
         fill="none"
-        stroke={colors.onBrand}
+        stroke={colors.canvas}
         strokeWidth={1.8}
         strokeLinecap="round"
         strokeLinejoin="round"

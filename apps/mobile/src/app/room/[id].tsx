@@ -4,6 +4,8 @@ import {
   fitViewport,
   boundsOf,
   shapeBounds,
+  sketchHasContent,
+  toWorld,
   toScreen,
   type AreaKind,
   type Bounds,
@@ -23,9 +25,9 @@ import { canScanRoom, scanRoom } from "../../../modules/rigg-room-scan";
 import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
-import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
-import { useSyncStatus } from "../../components/SyncBadge";
-import { CircleButton, ContextPill, LandscapeAllowed, PromptSheet } from "../../components/ui";
+import { FIXTURE_SNAP_PX, ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectSelectionRadius, type Selection, type Tool } from "../../components/SketchCanvas";
+import { SyncBar, useSyncStatus } from "../../components/SyncBadge";
+import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { lerpViewport, revealViewport } from "../../lib/reveal";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
@@ -33,6 +35,7 @@ import {
   addAnnotation,
   addAreaForShape,
   addFixture,
+  moveFixtureSnapped,
   addShape,
   areaForShape,
   commit,
@@ -44,11 +47,9 @@ import {
   duplicateObject,
   historyOf,
   objectPosition,
-  sketchHasContent,
   placeObject,
   redo,
   rotateFixture,
-  rotateObject,
   rotateShape,
   setObjectRotation,
   setEdgeLength,
@@ -58,7 +59,7 @@ import {
   updateObject,
   type History,
 } from "../../lib/surveyOps";
-import { colors, line, mono, motion, radius, sans, shadow, size, space, themed, type, weight } from "../../theme";
+import { colors, mono, motion, radius, sans, shadow, size, space, themed, type } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
 function designBounds(d: RoomDesign) {
@@ -88,12 +89,23 @@ export default function RoomScreen() {
   const [tool, setTool] = useState<Tool>("select");
   const [drawTool, setDrawTool] = useState<ShapeKind>("rectangle");
   const [placing, setPlacing] = useState<Placing | null>(null);
+  const placingState = placing;
   const [selection, setSelection] = useState<Selection>(null);
-  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "object" | "areaEdit" | "edge" | "annotation" | "angle">(null);
+  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "rename" | "object" | "areaEdit" | "edge" | "annotation" | "angle">(null);
   const [edge, setEdge] = useState<{ shapeId: string; index: number } | null>(null);
   const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info"; id?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const syncStatus = useSyncStatus();
+  /** The "Not synced" bar takes the top of the screen while it shows: the canvas chrome slides down under it. */
+  const [barAnim] = useState(() => new Animated.Value(syncStatus.attention ? 1 : 0));
+  const barShift = barAnim.interpolate({ inputRange: [0, 1], outputRange: [0, size["control-lg"]] });
+  /** The same gap above the top row (Back, name, menu) as below the palette and scale bar (Aditya, 2026-12-21). */
+  const rim = Math.max(insets.top, insets.bottom) + space[3];
+  /** The palette and scale bar sit just above the home indicator (Aditya, 2026-12-21: 42 pt on iPhone 16). */
+  const floor = insets.bottom + space[3];
+  /** Draw and Objects pop up just above the tool palette, right-aligned with it (Aditya, 2026-12-21). */
+  const popOpen = sheet === "draw" || sheet === "add";
+  const popAnchor = { bottom: floor + size["m-cta"] + space[3] * 2 + space[3], right: space[5] + insets.right };
 
   // Start editing from the stored survey once it is available, and pick up a
   // newer survey pulled by sync while nothing has been edited here yet.
@@ -188,6 +200,9 @@ export default function RoomScreen() {
 
   // The object's menu steps aside while it is being turned, dragged or reshaped, and fades back after.
   const [busy, setBusy] = useState(false);
+  /** The object menu's measured width, to centre it on the selection. */
+  const [menuW, setMenuW] = useState(0);
+  const [menuH, setMenuH] = useState(0);
   /** The object or area whose angle is being typed in. */
   const [angleFor, setAngleFor] = useState<NonNullable<Selection> | null>(null);
   const [menuOpacity] = useState(() => new Animated.Value(1));
@@ -198,6 +213,38 @@ export default function RoomScreen() {
     },
     [menuOpacity],
   );
+
+  // Drag to delete (Aditya, 2026-12-21, like Instagram Stories): while something is dragged, the
+  // toolbar and scale step aside and a round bin sits at the bottom centre; drop it there to delete.
+  const [dragging, setDragging] = useState(false);
+  const [overBin, setOverBin] = useState(false);
+  const overBinRef = useRef(false);
+  const binCentre = { x: width / 2, y: height - (insets.bottom + space[3]) - size["m-cta"] / 2 };
+  const isOverBin = (at: Point) => Math.hypot(at.x - binCentre.x, at.y - binCentre.y) <= size["m-cta"];
+  const onItemDrag = (_item: NonNullable<Selection>, at: Point | null) => {
+    const over = !!at && isOverBin(at);
+    if (over && !overBinRef.current) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    overBinRef.current = over;
+    setOverBin(over);
+    setDragging(!!at);
+  };
+  const onItemDrop = (item: NonNullable<Selection>, at: Point): boolean => {
+    overBinRef.current = false;
+    setOverBin(false);
+    setDragging(false);
+    if (!design || !isOverBin(at)) return false;
+    const next =
+      item.kind === "object" ? deleteObject(design, item.id)
+      : item.kind === "fixture" ? deleteFixture(design, item.id)
+      : item.kind === "annotation" ? deleteAnnotation(design, item.id)
+      : deleteShape(design, item.id);
+    const inside = item.kind === "shape" ? design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === areaForShape(design, item.id)?.id).length : 0;
+    apply(next);
+    setSelection(null);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    showToast(inside ? `Deleted the area and ${inside} object${inside === 1 ? "" : "s"} in it. Undo brings them back` : "Deleted. Undo brings it back");
+    return true;
+  };
 
   const selectedObject = selection?.kind === "object" ? design?.objects.find((o) => o.id === selection.id) : undefined;
   const selectedShape = selection?.kind === "shape" ? design?.sketch.shapes.find((s) => s.id === selection.id) : undefined;
@@ -219,6 +266,10 @@ export default function RoomScreen() {
   }, [design, viewport, selection, selectedShape]);
 
   // Shakes the "Tap to place" pill each time an object is picked.
+  // An empty sketch points at the toolbar: a ring that flashes twice and a "Draw an area or add an
+  // object" tip above it, until something is drawn or placed (Aditya, 2026-12-21).
+  const coach = !!design && !sketchHasContent(design) && tool === "select" && sheet === null;
+  const coachAnim = useCoach(coach);
   const nudge = useHintNudge(tool === "place" && placing ? placing.label : null);
 
   if (!local || !design || !viewport) {
@@ -248,7 +299,7 @@ export default function RoomScreen() {
     showToast(`Added ${area.name}. Tap Area to rename it.`);
   };
 
-  const onPlace = (w: Point) => {
+  const onPlace = (w: Point, placing: Placing | null = placingState, snapAnyWall = false) => {
     if (!placing) return;
     if (placing.kind === "object") {
       const r = placeObject(design, placing.objectType, w, () => newId("ob"));
@@ -256,12 +307,19 @@ export default function RoomScreen() {
       apply(r.design);
       setSelection({ kind: "object", id: r.object.id });
     } else if (placing.kind === "fixture") {
+      // Straight onto the nearest wall, running along it, with a tick (Aditya, 2026-12-21). From the
+      // Objects pop-up any wall will do; a tap on the plan snaps only when it lands near one.
       const fid = newId("fx");
-      apply(addFixture(design, { id: fid, kind: placing.fixture, position: w, rotationDeg: 0, widthMm: placing.fixture === "door" ? 900 : 1200 }));
+      const widthMm = placing.fixture === "door" ? 900 : 1200;
+      const added = addFixture(design, { id: fid, kind: placing.fixture, position: w, rotationDeg: 0, widthMm });
+      const snapped = moveFixtureSnapped(added, fid, w, snapAnyWall ? Infinity : FIXTURE_SNAP_PX / viewport.scale);
+      if (snapped.wall) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      apply(snapped.design);
       setSelection({ kind: "fixture", id: fid });
     } else {
       setPendingNote({ position: w, kind: placing.annotation });
-      setSheet("annotation");
+      // After the Objects pop-up has finished closing: iOS won't present one sheet while another leaves.
+      setTimeout(() => setSheet("annotation"), motion.slow);
     }
     setPlacing(null);
     setTool("select");
@@ -281,27 +339,15 @@ export default function RoomScreen() {
           showToast(locked ? "Unlocked: drag to move" : "Locked in place");
         },
       },
-      ...(locked ? [] : [{ icon: "rotate" as const, label: "Rotate 90°", onPress: () => apply(rotateObject(design, selection.id)) }]),
+      // No Rotate 90° here (Aditya, 2026-12-21): the rotate handle and the typed angle cover it.
       { icon: "copy", label: "Duplicate", onPress: () => apply(duplicateObject(design, selection.id, () => newId("ob"))) },
-      { icon: "trash", label: "Delete", danger: true, onPress: () => (apply(deleteObject(design, selection.id)), setSelection(null)) },
+      // No Delete here: drag the object onto the bin at the bottom (Aditya, 2026-12-21).
     );
   } else if (selection?.kind === "shape") {
-    if (selectedArea) actions.push({ icon: "gear", label: "Area details", text: "Area", onPress: () => setSheet("areaEdit") });
-    else if (selectedShape?.kind !== "line") actions.push({ icon: "plus", label: "Make area", text: "Make area", onPress: () => makeArea(design, selectedShape!.id) });
-    actions.push({
-      icon: "trash",
-      label: "Delete",
-      danger: true,
-      onPress: () => {
-        const n = design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === selectedArea?.id).length;
-        const doDelete = () => (apply(deleteShape(design, selection.id)), setSelection(null));
-        if (n === 0) return doDelete();
-        Alert.alert("Delete area?", `This also deletes the ${n} object${n === 1 ? "" : "s"} in it.`, [
-          { text: "Cancel", style: "cancel" },
-          { text: "Delete", style: "destructive", onPress: doDelete },
-        ]);
-      },
-    });
+    // Icons only, like the object menu (Aditya, 2026-12-21); the label is kept for VoiceOver.
+    if (selectedArea) actions.push({ icon: "pencil", label: "Area details", onPress: () => setSheet("areaEdit") });
+    else if (selectedShape?.kind !== "line") actions.push({ icon: "plus", label: "Make area", onPress: () => makeArea(design, selectedShape!.id) });
+    // No Delete here: drag the area onto the bin at the bottom, as with objects (Aditya, 2026-12-21).
   } else if (selection?.kind === "fixture") {
     actions.push(
       { icon: "rotate", label: "Rotate", onPress: () => apply(rotateFixture(design, selection.id)) },
@@ -338,16 +384,20 @@ export default function RoomScreen() {
   const POINT_PAD = 72;
   const objectPos = selectedObject && objectPosition(selectedObject);
 
-  const empty = !sketchHasContent(design) && tool === "select";
   // How far a selected object's symbol reaches past its default 12 px size, so its toolbar clears it.
-  // The menu sits clear of the selection and of an object's rotate handle (an area's handle is below it).
+  // The menu sits clear of the selection and of the rotate handle, which can turn to any side.
   const handleRoom = selection?.kind === "object" ? (selectedObject?.locked ? 0 : ROTATE_HANDLE_CLEARANCE) : 0;
-  const reach = (selection?.kind === "object" ? Math.max(0, objectRadiusPx(viewport.scale) * 1.6 - 19) : 0) + handleRoom;
+  // The handle hangs below an unturned object, so it only pushes the menu up once turned past 90°.
+  // The menu sits space[3] (8 pt) above the dashed selection outline, an object's ring or an area's top edge (Aditya, 2026-12-21).
+  const symbolReach = selection?.kind === "object" ? objectSelectionRadius(viewport.scale) : 0;
+  const turnedDeg = ((selectedObject?.rotationDeg ?? 0) % 360 + 360) % 360;
+  const handleUp = turnedDeg > 90 && turnedDeg < 270;
+  const reachUp = symbolReach + (handleUp ? handleRoom : 0);
+  const reachDown = symbolReach + (handleUp ? 0 : handleRoom);
   const edgeShape = edge ? design.sketch.shapes.find((s) => s.id === edge.shapeId) : undefined;
   const editingNote = pendingNote?.id ? design.sketch.annotations.find((a) => a.id === pendingNote.id) : undefined;
 
   return (
-    <LandscapeAllowed.Provider value>
     <View style={st.root}>
       <SketchCanvas
         design={design}
@@ -363,26 +413,31 @@ export default function RoomScreen() {
         onEdgeTap={(shapeId, index) => (setEdge({ shapeId, index }), setSheet("edge"))}
         newId={() => newId("shp")}
         onBusy={onBusy}
+        onItemDrag={onItemDrag}
+        onItemDrop={onItemDrop}
         onAngleTap={(sel) => (setAngleFor(sel), setSheet("angle"))}
       />
 
-      {empty && (
-        <View style={st.empty} pointerEvents="none">
-          <Text style={st.emptyText}>Draw an area for a wall, floor or ceiling, or drop objects and markers straight onto the room.</Text>
-        </View>
-      )}
-
       {/* Top chrome */}
-      <View style={[st.top, { top: insets.top + 6, left: space[5] + insets.left, right: space[5] + insets.right }]} pointerEvents="box-none">
-        <CircleButton icon="back" label="Back" onPress={() => router.back()} />
+      <View style={[st.syncBar, { top: insets.top, left: insets.left, right: insets.right }]} pointerEvents="box-none">
+        <SyncBar floating anim={barAnim} />
+      </View>
+      <Animated.View style={[st.top, { top: rim, left: space[5] + insets.left, right: space[5] + insets.right, transform: [{ translateY: barShift }] }]} pointerEvents="box-none">
+        <CircleButton
+          icon="back"
+          label="Back"
+          // Opened straight onto the sketch (a link, or a fresh launch) there is nothing to go back
+          // to: land on the room's project instead.
+          onPress={() => (router.canGoBack() ? router.back() : router.replace(`/project/${local.meta.projectId}`))}
+        />
         <View style={{ flex: 1, alignItems: "center", gap: space[3] }} pointerEvents="box-none">
-          <ContextPill icon="pencil" label={local.meta.name} />
+          <ContextPill icon="pencil" label={local.meta.name} onPress={() => setSheet("rename")} />
         </View>
         <CircleButton icon="more" label="Survey menu" onPress={() => setSheet("menu")} />
-      </View>
+      </Animated.View>
 
       {/* Undo / redo / fit */}
-      <View style={[st.undo, { top: insets.top + 64, left: space[5] + insets.left }]}>
+      <Animated.View style={[st.undo, { top: rim + size["control-xl"] + space[4], left: space[5] + insets.left, transform: [{ translateY: barShift }] }]}>
         <Pressable disabled={!history?.past.length} onPress={() => step(undo)} style={st.undoBtn} accessibilityLabel="Undo">
           <Icon name="undo" size={18} color={history?.past.length ? colors.text : colors.textFaint} />
         </Pressable>
@@ -394,11 +449,15 @@ export default function RoomScreen() {
         <Pressable onPress={() => setViewport(fitViewport(designBounds(design), width, height - 200, 40, insets.top + 120))} style={st.undoBtn} accessibilityLabel="Fit to screen">
           <Icon name="fit" size={17} />
         </Pressable>
-      </View>
+      </Animated.View>
 
       {/* Object toolbar */}
       {anchor && actions.length > 0 && (
-        <Animated.View pointerEvents={busy ? "none" : "auto"} style={[{ opacity: menuOpacity }, st.actions, { left: Math.max(8, Math.min(width - 290, anchor.x - 135)), top: anchor.y - reach < insets.top + 180 ? anchor.y + reach + 30 : anchor.y - reach - 72 }]}>
+        <Animated.View
+          pointerEvents={busy ? "none" : "auto"}
+          onLayout={(e) => (setMenuW(e.nativeEvent.layout.width), setMenuH(e.nativeEvent.layout.height))}
+          // Centred on the selected item (Aditya, 2026-12-21), kept on screen.
+          style={[{ opacity: menuOpacity }, st.actions, { left: Math.max(space[3], Math.min(width - menuW - space[3], anchor.x - menuW / 2)), top: anchor.y - reachUp - menuH - space[3] < insets.top + 180 ? anchor.y + reachDown + space[7] : anchor.y - reachUp - menuH - space[3] }]}>
           {actions.map((a, i) => (
             <View key={a.label} style={{ flexDirection: "row", alignItems: "center" }}>
               {a.danger && i > 0 && <View style={st.actionDivider} />}
@@ -413,10 +472,11 @@ export default function RoomScreen() {
 
       {(hint || toast) && (
         <Animated.View
-          style={[st.hint, { bottom: Math.max(insets.bottom, 12) + 72, transform: [{ translateX: nudge }] }]}
+          // Just above the toolbar, from the scale bar's left edge to the toolbar's right edge (Aditya, 2026-12-21).
+          style={[st.hint, { bottom: popAnchor.bottom, left: space[6] + insets.left, right: space[5] + insets.right, transform: [{ translateX: nudge }] }]}
           pointerEvents={toast ? "none" : "box-none"}
         >
-          <Text style={st.hintText}>{toast ?? hint}</Text>
+          <Text style={[st.hintText, { flex: 1 }]}>{toast ?? hint}</Text>
           {!toast && (tool === "place" || tool === "draw") && (
             <Pressable onPress={() => (setTool("select"), setPlacing(null))} accessibilityLabel="Cancel" style={{ paddingLeft: space[4] }}>
               <Text style={[st.hintText, { color: colors.onDarkAccent }]}>Cancel</Text>
@@ -425,14 +485,26 @@ export default function RoomScreen() {
         </Animated.View>
       )}
 
-      {/* Scale bar, bottom left; the tool palette sits to the right of it. */}
-      <ScaleBar scale={viewport.scale} bottom={Math.max(insets.bottom, 12)} left={space[6] + insets.left} />
+      {/* Scale bar, bottom left, level with the bottom of the tool palette. */}
+      {!dragging && <ScaleBar scale={viewport.scale} bottom={floor} left={space[6] + insets.left} />}
+      {dragging && (
+        <View style={[st.bin, overBin && st.binOver, { bottom: floor, left: width / 2 - size["m-cta"] / 2 }]} pointerEvents="none" accessibilityLabel="Drop here to delete">
+          <Icon name="trash" size={overBin ? 26 : 22} color={overBin ? colors.onBrand : colors.text} />
+        </View>
+      )}
 
-      {/* Tool palette */}
-      <View style={[st.palette, { bottom: Math.max(insets.bottom, 12), right: space[5] + insets.right }]}>
-        <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
-        <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
-        <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
+      {/* Tool palette, bottom right; the scale bar shares its bottom line. While Draw or Objects
+          is popped up, its button is the highlighted one. */}
+      {coach && (
+        <Animated.View style={[st.coachTip, { bottom: popAnchor.bottom, right: popAnchor.right, opacity: coachAnim.tip }]} pointerEvents="none">
+          <Text style={st.hintText}>Draw an area or add an object</Text>
+        </Animated.View>
+      )}
+      <View style={[st.palette, { bottom: floor, right: space[5] + insets.right }, dragging && { opacity: 0 }]} pointerEvents={dragging ? "none" : "auto"}>
+        {coach && <Animated.View style={[st.coachRing, { opacity: coachAnim.ring }]} pointerEvents="none" />}
+        <PaletteButton icon="select" label="Select" active={tool === "select" && !popOpen} onPress={() => (setTool("select"), setPlacing(null))} />
+        <PaletteButton icon="pencil" label="Draw" active={sheet === "draw" || (tool === "draw" && !popOpen)} onPress={() => setSheet("draw")} />
+        <PaletteButton icon="cube" label="Objects" active={sheet === "add" || (tool === "place" && !popOpen)} onPress={() => setSheet("add")} />
       </View>
 
       <DrawSheet
@@ -445,16 +517,28 @@ export default function RoomScreen() {
           setSheet(null);
         }}
         onScan={canScan ? startScan : undefined}
+        anchor={popAnchor}
       />
       <AddSheet
         visible={sheet === "add"}
         onClose={() => setSheet(null)}
         onPick={(p) => {
-          setPlacing(p);
-          setTool("place");
-          setSelection(null);
+          // Straight onto the middle of the screen, selected, ready to drag into place (Aditya, 2026-12-21);
+          // stepped down and right past anything already sitting there.
           setSheet(null);
+          const step = space[10] / viewport.scale;
+          let w = toWorld({ x: width / 2, y: height / 2 }, viewport);
+          const taken = (q: Point) =>
+            design.objects.some((o) => {
+              const at = objectPosition(o);
+              return !!at && Math.hypot(at.x - q.x, at.y - q.y) < step / 2;
+            }) ||
+            design.sketch.fixtures.some((f) => Math.hypot(f.position.x - q.x, f.position.y - q.y) < step / 2) ||
+            design.sketch.annotations.some((a) => Math.hypot(a.position.x - q.x, a.position.y - q.y) < step / 2);
+          for (let i = 0; i < 20 && taken(w); i++) w = { x: w.x + step, y: w.y + step };
+          onPlace(w, p, true);
         }}
+        anchor={popAnchor}
       />
       <AreaSheet
         visible={sheet === "areaEdit"}
@@ -477,6 +561,18 @@ export default function RoomScreen() {
         onClose={() => setSheet(null)}
         onSave={(o) => {
           apply(updateObject(design, o.id, o));
+          setSheet(null);
+        }}
+      />
+      <PromptSheet
+        visible={sheet === "rename"}
+        title="Rename room"
+        label="Room name"
+        initial={local.meta.name}
+        placeholder="e.g. Conference Room 4.02"
+        onClose={() => setSheet(null)}
+        onSubmit={(v) => {
+          store.renameRoom(id, v);
           setSheet(null);
         }}
       />
@@ -534,7 +630,7 @@ export default function RoomScreen() {
       <MenuSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
-        status={[syncStatus]}
+        anchor={{ top: rim + size["control-xl"] + space[3] + (syncStatus.attention ? size["control-lg"] : 0), right: space[5] + insets.right }}
         items={[
           {
             label: "Share survey PDF",
@@ -547,19 +643,32 @@ export default function RoomScreen() {
             },
           },
           ...(canScan ? [{ label: "Scan room", icon: "scan" as const, onPress: startScan }] : []),
-          { label: "Sync now", icon: "sync" as const, onPress: () => (setSheet(null), void store.sync()) },
+          // Only when something is waiting or the last sync failed (Aditya, 2026-12-21).
+          ...(syncStatus.attention ? [{ label: "Sync now", icon: "sync" as const, onPress: () => (setSheet(null), void store.sync()) }] : []),
         ]}
       />
     </View>
-    </LandscapeAllowed.Provider>
   );
 }
 
+/** Icons only (Aditya, 2026-12-21); a long press shows the tool's name above it. */
 function PaletteButton({ icon, label, active, onPress }: { icon: IconName; label: string; active: boolean; onPress: () => void }) {
+  const [named, setNamed] = useState(false);
   return (
-    <Pressable onPress={onPress} style={[st.paletteBtn, active && { backgroundColor: colors.brandSoft }]} accessibilityLabel={label} accessibilityState={{ selected: active }}>
-      <Icon name={icon} size={20} color={active ? colors.brand : colors.textMuted} />
-      <Text style={[st.paletteText, active && { color: colors.brand, fontWeight: weight.semibold }]}>{label}</Text>
+    <Pressable
+      onPress={onPress}
+      onLongPress={() => (setNamed(true), void Haptics.selectionAsync().catch(() => {}))}
+      onPressOut={() => setNamed(false)}
+      style={[st.paletteBtn, active && { backgroundColor: colors.brandSoft }]}
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
+    >
+      <Icon name={icon} size={24} color={active ? colors.brand : colors.textMuted} filled={active} cutColor={colors.brandSoft} />
+      {named ? (
+        <View style={st.paletteTip} pointerEvents="none">
+          <Text style={st.hintText} numberOfLines={1}>{label}</Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -567,18 +676,23 @@ function PaletteButton({ icon, label, active, onPress }: { icon: IconName; label
 const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   top: { position: "absolute", left: space[5], right: space[5], flexDirection: "row", alignItems: "flex-start" },
+  syncBar: { position: "absolute", left: 0, right: 0 },
   undo: { position: "absolute", left: space[5], backgroundColor: colors.surface, borderRadius: radius.full, width: size["control-xl"], alignItems: "center", ...shadow },
   undoBtn: { width: size["control-xl"], height: size["m-undo-btn"], alignItems: "center", justifyContent: "center" },
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  empty: { position: "absolute", top: 0, bottom: 0, left: space[9], right: space[9], alignItems: "center", justifyContent: "center" },
-  emptyText: { fontFamily: sans, fontSize: type.label, color: colors.markFaint, textAlign: "center", lineHeight: line.label },
-  palette: { position: "absolute", right: space[5], flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
-  scale: { position: "absolute", left: space[6], height: size["m-cta"] + space[3] * 2, justifyContent: "center", gap: space[2] },
+  palette: { position: "absolute", flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
+  /** Its bar sits on the same bottom line as the tool palette. */
+  scale: { position: "absolute", left: space[6], justifyContent: "flex-end", gap: space[2] },
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
   scaleBar: { height: space[3], borderLeftWidth: StyleSheet.hairlineWidth * 3, borderRightWidth: StyleSheet.hairlineWidth * 3, borderBottomWidth: StyleSheet.hairlineWidth * 3, borderColor: colors.text },
-  paletteBtn: { width: size["m-palette-btn"], height: size["m-cta"], borderRadius: radius.lg, alignItems: "center", justifyContent: "center", gap: 3 },
-  paletteText: { fontFamily: sans, fontSize: type.caption2, color: colors.textMuted },
-  hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
+  paletteBtn: { width: size["m-cta"], height: size["m-cta"], borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
+  bin: { position: "absolute", width: size["m-cta"], height: size["m-cta"], borderRadius: radius.full, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", ...shadow },
+  binOver: { backgroundColor: colors.danger, transform: [{ scale: 1.25 }] },
+  coachTip: { position: "absolute", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
+  coachRing: { position: "absolute", top: -space[1], bottom: -space[1], left: -space[1], right: -space[1], borderRadius: radius.xl + space[1], borderWidth: space[1] / 2, borderColor: colors.brand },
+  /** The long-press name, a dark pill above the button like the "Tap to place" hint. */
+  paletteTip: { position: "absolute", bottom: size["m-cta"] + space[5], alignSelf: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
+  hint: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
   hintText: { color: colors.onBrand, fontSize: type.caption, fontFamily: mono },
   actions: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[2], ...shadow },
   action: { flexDirection: "row", alignItems: "center", gap: space[3], minWidth: space[10], height: space[10], paddingHorizontal: space[4], justifyContent: "center" },
@@ -605,6 +719,45 @@ function ScaleBar({ scale, bottom, left }: { scale: number; bottom: number; left
  * object is picked, so it is clear the next step is a tap on the sketch. Still when the phone
  * asks for reduced motion.
  */
+/**
+ * The empty-sketch coach (Aditya, 2026-12-21): the ring flashes twice and stops, and the tip
+ * fades in, stays a few seconds, then fades out, once per visit. Under reduced motion nothing flashes; the tip
+ * still shows for the same time.
+ */
+function useCoach(on: boolean): { ring: Animated.Value; tip: Animated.Value } {
+  const [ring] = useState(() => new Animated.Value(0));
+  const [tip] = useState(() => new Animated.Value(0));
+  // Once per visit: closing a sheet or pop-up doesn't play it again.
+  const played = useRef(false);
+  useEffect(() => {
+    if (!on || played.current) return;
+    played.current = true;
+    let anim: Animated.CompositeAnimation | undefined;
+    let cancelled = false;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduce) => {
+        if (cancelled) return;
+        const to = (v: Animated.Value, x: number, duration: number) =>
+          Animated.timing(v, { toValue: x, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+        const flash = Animated.sequence([to(ring, 1, motion.slow), to(ring, 0, motion.slow)]);
+        const tipShow = Animated.sequence([to(tip, 1, motion.normal), Animated.delay(motion.linger), to(tip, 0, motion.slow)]);
+        anim = reduce
+          ? Animated.sequence([Animated.delay(motion.slow), tipShow])
+          : Animated.sequence([Animated.delay(motion.slow), Animated.parallel([Animated.sequence([flash, flash]), tipShow])]);
+        anim.start();
+      });
+    return () => {
+      cancelled = true;
+      if (!anim) played.current = false; // torn down before it began (a dev double mount): let it play
+      anim?.stop();
+      ring.setValue(0);
+      tip.setValue(0);
+    };
+  }, [on, ring, tip]);
+  return { ring, tip };
+}
+
 function useHintNudge(key: string | null): Animated.Value {
   const [x] = useState(() => new Animated.Value(0));
   useEffect(() => {

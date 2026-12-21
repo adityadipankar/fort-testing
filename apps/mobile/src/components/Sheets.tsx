@@ -1,9 +1,13 @@
 import type { AreaKind, ShapeKind } from "@signal/core";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { Icon, type IconName } from "./Icon";
 import { AREA_NAME, isDefaultName } from "../lib/surveyOps";
 import { colors, radius, sans, size, space, type } from "../theme";
-import { Button, Eyebrow, Field, Input, Sheet, Tile } from "./ui";
+import { Button, Eyebrow, Field, Input, Popover, Sheet, Tile } from "./ui";
+
+/** Where a toolbar pop-up sits: its distance from the screen's bottom and right edges. */
+export type Anchor = { bottom: number; right: number };
 
 export type Placing =
   | { kind: "object"; objectType: string; label: string }
@@ -11,10 +15,10 @@ export type Placing =
   | { kind: "annotation"; annotation: "text" | "info"; label: string };
 
 /** The "Add" sheet from the mockups: technical objects, power outlets, architectural, annotations. */
-export function AddSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (p: Placing) => void }) {
+export function AddSheet({ visible, onClose, onPick, anchor }: { visible: boolean; onClose: () => void; onPick: (p: Placing) => void; anchor: Anchor }) {
   return (
-    <Sheet visible={visible} title="Add" onClose={onClose}>
-      <Eyebrow>Technical object</Eyebrow>
+    <Popover visible={visible} onClose={onClose} width={size["popover-md"]} {...anchor}>
+      <Eyebrow first>Technical object</Eyebrow>
       <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="wallObj" label="Wall" onPress={() => onPick({ kind: "object", objectType: "wall_object", label: "wall object" })} />
         <Tile icon="ceilingObj" label="Ceiling" onPress={() => onPick({ kind: "object", objectType: "ceiling_object", label: "ceiling object" })} />
@@ -36,14 +40,14 @@ export function AddSheet({ visible, onClose, onPick }: { visible: boolean; onClo
         <Tile icon="text" label="Text" onPress={() => onPick({ kind: "annotation", annotation: "text", label: "text note" })} />
         <Tile icon="info" label="Info" onPress={() => onPick({ kind: "annotation", annotation: "info", label: "info marker" })} />
       </View>
-    </Sheet>
+    </Popover>
   );
 }
 
-export function DrawSheet({ visible, onClose, onPick, onScan }: { visible: boolean; onClose: () => void; onPick: (k: ShapeKind) => void; onScan?: () => void }) {
+export function DrawSheet({ visible, onClose, onPick, onScan, anchor }: { visible: boolean; onClose: () => void; onPick: (k: ShapeKind) => void; onScan?: () => void; anchor: Anchor }) {
   return (
-    <Sheet visible={visible} title="Draw" onClose={onClose}>
-      <View style={{ flexDirection: "row", gap: space[3], marginTop: space[2] }}>
+    <Popover visible={visible} onClose={onClose} width={size["popover-md"]} {...anchor}>
+      <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="rect" label="Rectangle" onPress={() => onPick("rectangle")} />
         <Tile icon="polygon" label="Polygon" onPress={() => onPick("polygon")} />
       </View>
@@ -57,7 +61,7 @@ export function DrawSheet({ visible, onClose, onPick, onScan }: { visible: boole
           <Tile icon="scan" label="Scan room" onPress={onScan} />
         </View>
       )}
-    </Sheet>
+    </Popover>
   );
 }
 
@@ -135,31 +139,27 @@ export function MenuSheet({
   visible,
   onClose,
   items,
-  status,
+  anchor,
 }: {
   visible: boolean;
   onClose: () => void;
-  items: { label: string; icon: Parameters<typeof Button>[0]["icon"]; onPress: () => void; kind?: "primary" | "secondary" | "danger" }[];
-  /** Short status lines shown above the actions, each with a coloured dot. */
-  status?: { label: string; tone: string }[];
+  items: { label: string; icon: IconName; onPress: () => void }[];
+  /** A pop-up under the ⋯ button, like the toolbar's Draw and Objects (Aditya, 2026-12-21). */
+  anchor: { top: number; right: number };
 }) {
   return (
-    <Sheet visible={visible} title="Survey" onClose={onClose} maxHeight="60%">
-      {status && status.length > 0 && (
-        <View style={{ gap: space[3], marginTop: space[1], marginBottom: space[3] }}>
-          {status.map((s) => (
-            <View key={s.label} style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
-              <View style={{ width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full, backgroundColor: s.tone }} />
-              <Text style={{ fontFamily: sans, fontSize: type.footnote, color: colors.textMuted }}>{s.label}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-      <View style={{ gap: space[3], marginTop: space[2] }}>
-        {items.map((i) => (
-          <Button key={i.label} label={i.label} icon={i.icon} kind={i.kind ?? "secondary"} onPress={i.onPress} />
-        ))}
-      </View>
-    </Sheet>
+    <Popover visible={visible} onClose={onClose} {...anchor}>
+      {items.map((i) => (
+        <Pressable
+          key={i.label}
+          onPress={i.onPress}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space[4], height: size["control-xl"], paddingLeft: space[3], paddingRight: space[6], borderRadius: radius.lg, backgroundColor: pressed ? colors.surfaceSubtle : undefined })}
+        >
+          <Icon name={i.icon} size={20} color={colors.text} />
+          <Text style={{ fontFamily: sans, fontSize: type.subhead, color: colors.text }}>{i.label}</Text>
+        </Pressable>
+      ))}
+    </Popover>
   );
 }

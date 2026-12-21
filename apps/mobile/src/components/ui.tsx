@@ -73,11 +73,20 @@ export function Sheet({
   const landscape = useContext(LandscapeAllowed);
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={landscape ? LANDSCAPE_ONLY : PORTRAIT_ONLY}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
-        <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]} onLayout={onTop && ((e) => onTop(e.nativeEvent.layout.y))}>
-          <View style={s.grab} />
+    // On the landscape sketch the sheet is a panel on the right half, full height, so the drawing
+    // stays in view on the left (Aditya, 2026-12-21); elsewhere it rises from the bottom.
+    <Modal visible={visible} transparent animationType={landscape ? "fade" : "slide"} onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={landscape ? LANDSCAPE_ONLY : PORTRAIT_ONLY}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[s.modalRoot, landscape && s.modalRootSide]}>
+        <Pressable style={[s.scrim, landscape && s.scrimSide]} onPress={onClose} accessibilityLabel="Close" />
+        <View
+          style={
+            landscape
+              ? [s.sheet, s.sheetSide, { paddingTop: insets.top, paddingBottom: footer ? 0 : insets.bottom + 12 }]
+              : [s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]
+          }
+          onLayout={!landscape && onTop ? (e) => onTop(e.nativeEvent.layout.y) : undefined}
+        >
+          {!landscape && <View style={s.grab} />}
           <View style={s.sheetHeader}>
             {header ?? <Text style={s.sheetTitle}>{title}</Text>}
             <Pressable onPress={onClose} style={s.close} accessibilityLabel="Close">
@@ -90,6 +99,45 @@ export function Sheet({
           {footer && <View style={[s.footer, { paddingBottom: insets.bottom + 12 }]}>{footer}</View>}
         </View>
       </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/**
+ * A small card that pops up over the control that opened it (Aditya, 2026-12-21: the sketch's
+ * Draw and Objects pickers sit over the toolbar, not in a bottom sheet). `bottom` and `right` are
+ * the card's distance from the screen's bottom and right edges; a tap outside closes it.
+ */
+export function Popover({
+  visible,
+  title,
+  onClose,
+  bottom,
+  top,
+  right,
+  width,
+  children,
+}: {
+  visible: boolean;
+  title?: string;
+  onClose: () => void;
+  /** Distance from the screen's bottom (a pop-up above a toolbar) or top (a menu under a button). */
+  bottom?: number;
+  top?: number;
+  right: number;
+  /** Fixed width for a grid of tiles; leave out to fit the content (a menu). */
+  width?: number;
+  children: ReactNode;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={PORTRAIT_ONLY}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[s.popover, { bottom, top, right, width, maxHeight: size["popover-max-h"] }]}>
+        {title ? <Text style={s.popoverTitle}>{title}</Text> : null}
+        <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: space[1] }} bounces={false}>
+          {children}
+        </ScrollView>
+      </View>
     </Modal>
   );
 }
@@ -109,8 +157,8 @@ export function SectionLabel({ children, count, action }: { children: ReactNode;
   );
 }
 
-export function Eyebrow({ children }: { children: ReactNode }) {
-  return <Text style={s.eyebrow}>{children}</Text>;
+export function Eyebrow({ children, first }: { children: ReactNode; first?: boolean }) {
+  return <Text style={[s.eyebrow, first && { marginTop: 0 }]}>{children}</Text>;
 }
 
 /** Tile used in the Add and Draw sheets. */
@@ -297,7 +345,13 @@ export const s = themed(() => StyleSheet.create({
   pill: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surface, borderRadius: radius.full, paddingHorizontal: space[4], height: size["m-pill"], maxWidth: size["m-pill-max"], ...shadow },
   pillText: { fontFamily: sans, fontSize: type.footnote, color: colors.text, fontWeight: weight.medium },
   modalRoot: { flex: 1, justifyContent: "flex-end" },
+  popover: { position: "absolute", backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[4], ...shadow },
+  popoverTitle: { fontFamily: sans, fontSize: type.label, fontWeight: weight.semibold, color: colors.text, marginBottom: space[1] },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  /** Landscape: the panel sits on the right half; the drawing on the left stays clear (no dimming). */
+  modalRootSide: { flexDirection: "row", justifyContent: "flex-end", alignItems: "stretch" },
+  scrimSide: { backgroundColor: undefined },
+  sheetSide: { width: "50%", borderTopRightRadius: radius.none, borderTopLeftRadius: radius.xl, borderBottomLeftRadius: radius.xl, ...shadow },
   sheet: { backgroundColor: colors.sheet, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, overflow: "hidden" },
   grab: { alignSelf: "center", width: size["dock-btn"], height: space[2], borderRadius: radius.xs, backgroundColor: colors.grab, marginTop: space[3] },
   sheetHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: space[6], paddingTop: space[4], paddingBottom: space[3] },

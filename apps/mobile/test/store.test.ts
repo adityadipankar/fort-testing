@@ -84,6 +84,10 @@ describe("store sync", () => {
     await store.sync();
     expect(store.getState().sync.state).toBe("offline");
     expect(store.pendingCount()).toBe(1);
+    // Failures are counted so the app only asks for attention once syncing keeps failing.
+    expect(store.getState().sync.failures).toBe(1);
+    await store.sync();
+    expect(store.getState().sync.failures).toBe(2);
 
     // Reload from storage (app restart), point at the server, sync.
     const again = createStore(kv, { apiUrl: url, userName: "Asha" });
@@ -91,10 +95,24 @@ describe("store sync", () => {
     await again.updateSettings({ apiUrl: url });
     await again.sync();
     expect(again.getState().sync.state).toBe("idle");
+    expect(again.getState().sync.failures).toBe(0);
     expect(again.pendingCount()).toBe(0);
     const server = await remoteApi.room(roomId);
     expect(server.survey.objects[0]!.ref).toBe("FP-01");
     expect(server.surveyStatus).toBe("submitted");
+  });
+
+  it("renames a room on the phone and sends the name on sync", async () => {
+    const store = createStore(signedInKv(), { apiUrl: url, userName: "Asha" });
+    await store.load();
+    await store.sync();
+    store.renameRoom("rm_cr402", "Board Room 4.02");
+    expect(store.getState().rooms["rm_cr402"]!.meta.name).toBe("Board Room 4.02");
+    expect(store.pendingCount()).toBe(1);
+    await store.sync();
+    expect(store.pendingCount()).toBe(0);
+    expect((await remoteApi.room("rm_cr402")).name).toBe("Board Room 4.02");
+    expect(store.getState().rooms["rm_cr402"]!.meta.name).toBe("Board Room 4.02");
   });
 
   it("merges when someone else saved the survey first", async () => {

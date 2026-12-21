@@ -49,6 +49,8 @@ const refs = {
   onInk: ["neutral.0", "neutral.950"],
   inkSoft: ["info.150", "info.900"],
   hatch: ["info.150", "info.950"],
+  /** Area outlines, fill and hatch, as on the web sketch and flowmap (--border-strong). */
+  borderStrong: ["neutral.400", "neutral.500"],
   danger: ["error.550", "error.350"],
   dangerSoft: ["warning.100", "error.950"],
   /** File-type tiles, as on the web (KindTile): a sketch is warm paper with dark ink and a hairline border; a flowmap is solid blue. */

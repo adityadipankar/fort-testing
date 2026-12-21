@@ -32,6 +32,8 @@ export interface LocalRoom {
   dirty: boolean;
   pendingCreate: boolean;
   pendingStatus: SurveyStatus | null;
+  /** A new room name typed on this phone, not yet sent to the server. */
+  pendingName?: string;
 }
 
 export interface LocalOption {
@@ -41,6 +43,8 @@ export interface LocalOption {
 }
 
 export type SyncState = "idle" | "syncing" | "offline" | "error";
+/** Syncs failed in a row before the app shows "Not synced" and a Sync button (Aditya, 2026-12-21). */
+export const SYNC_STRUGGLING = 3;
 
 /**
  * How the phone hands survey media to storage: `has` says whether a file is on
@@ -77,7 +81,8 @@ export interface State {
   catalog: Product[];
   /** null: signed out (show the login screen). */
   auth: Auth | null;
-  sync: { state: SyncState; message: string; lastSyncedAt: string | null };
+  /** `failures`: syncs failed in a row (offline included); the app only asks for attention after a few. */
+  sync: { state: SyncState; message: string; lastSyncedAt: string | null; failures?: number };
 }
 
 const K = {
@@ -193,7 +198,7 @@ export function createStore(
 
   function pendingCount(): number {
     return (
-      Object.values(state.rooms).filter((r) => r.dirty || r.pendingCreate || r.pendingStatus || toUpload(r).length > 0).length +
+      Object.values(state.rooms).filter((r) => r.dirty || r.pendingCreate || r.pendingStatus || r.pendingName !== undefined || toUpload(r).length > 0).length +
       Object.values(state.options).filter((o) => o.dirty).length
     );
   }
@@ -234,6 +239,14 @@ export function createStore(
     putRoom({ ...r, survey, dirty: true });
   }
 
+  /** Renames the room on this phone now; the server gets the name on the next sync. */
+  function renameRoom(roomId: string, name: string) {
+    const r = state.rooms[roomId];
+    const trimmed = name.trim();
+    if (!r || !trimmed || trimmed === r.meta.name) return;
+    putRoom({ ...r, meta: { ...r.meta, name: trimmed }, pendingName: trimmed });
+  }
+
   function submitSurvey(roomId: string) {
     const r = state.rooms[roomId];
     if (!r) return;
@@ -257,8 +270,10 @@ export function createStore(
   function storeServerRoom(room: Room, local?: LocalRoom) {
     const { survey, ...meta } = room;
     const parsed = RoomDesign.parse(survey);
+    const pendingName = local?.pendingName;
     putRoom({
-      meta,
+      meta: pendingName !== undefined ? { ...meta, name: pendingName } : meta,
+      pendingName,
       survey: parsed,
       base: parsed,
       dirty: false,
@@ -277,6 +292,16 @@ export function createStore(
         r = { ...r, pendingCreate: false };
       }
       putRoom(r);
+    }
+    if (r.pendingName !== undefined) {
+      const name = r.pendingName;
+      await client.renameRoom(r.meta.id, name);
+      r = state.rooms[r.meta.id]!;
+      // Typed again while the request was out: keep the newer name pending.
+      if (r.pendingName === name) {
+        r = { ...r, pendingName: undefined };
+        putRoom(r);
+      }
     }
     r = await uploadMedia(client, r);
     if (r.dirty) {
@@ -348,7 +373,7 @@ export function createStore(
       set({ sync: { ...state.sync, state: "syncing", message: "" } });
       const client = api();
       try {
-        for (const r of Object.values(state.rooms)) if (r.dirty || r.pendingCreate || r.pendingStatus || toUpload(r).length > 0) await pushRoom(client, r);
+        for (const r of Object.values(state.rooms)) if (r.dirty || r.pendingCreate || r.pendingStatus || r.pendingName !== undefined || toUpload(r).length > 0) await pushRoom(client, r);
         for (const o of Object.values(state.options)) if (o.dirty) await pushOption(client, o);
 
         const [projects, shared, catalog, files] = await Promise.all([client.projects(), client.sharedProjects(), client.products(), client.myFiles()]);
@@ -377,15 +402,18 @@ export function createStore(
             }
         }
         const message = mediaError ? `A photo or voice note didn't upload (${mediaError}). It will try again on the next sync.` : "";
-        set({ sync: { state: "idle", message, lastSyncedAt: new Date().toISOString() } });
+        set({ sync: { state: "idle", message, lastSyncedAt: new Date().toISOString(), failures: 0 } });
         // Keep the cached session fresh (name, team, role changes).
         const session = await client.me().catch(() => null);
         if (session && state.auth) await setAuth({ token: state.auth.token, session });
       } catch (e) {
         const offline = e instanceof TypeError || (e instanceof Error && e.name === "AbortError");
+        const relogin = e instanceof ApiError && e.status === 401;
         set({
           sync: {
             ...state.sync,
+            // Signed out needs the person now; anything else is retried quietly first.
+            failures: relogin ? SYNC_STRUGGLING : (state.sync.failures ?? 0) + 1,
             state: offline ? "offline" : "error",
             message: offline
               ? "Offline. Changes are saved on this device."
@@ -586,6 +614,7 @@ export function createStore(
     createRoom,
     updateSurvey,
     submitSurvey,
+    renameRoom,
     updateOptionDesign,
     updateSettings,
     sync,
