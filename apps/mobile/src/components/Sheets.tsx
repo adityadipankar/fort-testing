@@ -1,6 +1,7 @@
 import type { AreaKind, ShapeKind } from "@signal/core";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { Icon, type IconName } from "./Icon";
 import { AREA_NAME, isDefaultName } from "../lib/surveyOps";
 import { colors, radius, sans, size, space, type } from "../theme";
 import { Button, Eyebrow, Field, Input, Popover, Sheet, Tile } from "./ui";
@@ -139,17 +140,20 @@ export function MenuSheet({
   onClose,
   items,
   status,
+  anchor,
 }: {
   visible: boolean;
   onClose: () => void;
-  items: { label: string; icon: Parameters<typeof Button>[0]["icon"]; onPress: () => void; kind?: "primary" | "secondary" | "danger" }[];
+  items: { label: string; icon: IconName; onPress: () => void }[];
   /** Short status lines shown above the actions, each with a coloured dot. */
   status?: { label: string; tone: string }[];
+  /** A pop-up under the ⋯ button, like the toolbar's Draw and Objects (Aditya, 2026-12-21). */
+  anchor: { top: number; right: number };
 }) {
   return (
-    <Sheet visible={visible} title="Survey" onClose={onClose} maxHeight="60%">
+    <Popover visible={visible} onClose={onClose} {...anchor}>
       {status && status.length > 0 && (
-        <View style={{ gap: space[3], marginTop: space[1], marginBottom: space[3] }}>
+        <View style={{ gap: space[3], paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: space[3] }}>
           {status.map((s) => (
             <View key={s.label} style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
               <View style={{ width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full, backgroundColor: s.tone }} />
@@ -158,11 +162,17 @@ export function MenuSheet({
           ))}
         </View>
       )}
-      <View style={{ gap: space[3], marginTop: space[2] }}>
-        {items.map((i) => (
-          <Button key={i.label} label={i.label} icon={i.icon} kind={i.kind ?? "secondary"} onPress={i.onPress} />
-        ))}
-      </View>
-    </Sheet>
+      {items.map((i) => (
+        <Pressable
+          key={i.label}
+          onPress={i.onPress}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space[4], height: size["control-xl"], paddingHorizontal: space[3], borderRadius: radius.lg, backgroundColor: pressed ? colors.surfaceSubtle : undefined })}
+        >
+          <Icon name={i.icon} size={20} color={colors.text} />
+          <Text style={{ fontFamily: sans, fontSize: type.subhead, color: colors.text }}>{i.label}</Text>
+        </Pressable>
+      ))}
+    </Popover>
   );
 }

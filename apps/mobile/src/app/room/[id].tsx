@@ -565,6 +565,7 @@ export default function RoomScreen() {
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
         status={[syncStatus]}
+        anchor={{ top: rim + size["control-xl"] + space[3] + (syncStatus.attention ? size["control-lg"] : 0), right: space[5] + insets.right }}
         items={[
           {
             label: "Share survey PDF",
@@ -596,7 +597,7 @@ function PaletteButton({ icon, label, active, onPress }: { icon: IconName; label
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
     >
-      <Icon name={icon} size={20} color={active ? colors.brand : colors.textMuted} />
+      <Icon name={icon} size={20} color={active ? colors.brand : colors.textMuted} filled={active} cutColor={colors.brandSoft} />
       {named ? (
         <View style={st.paletteTip} pointerEvents="none">
           <Text style={st.hintText} numberOfLines={1}>{label}</Text>

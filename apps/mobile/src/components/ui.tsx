@@ -113,20 +113,23 @@ export function Popover({
   title,
   onClose,
   bottom,
+  top,
   right,
   children,
 }: {
   visible: boolean;
   title?: string;
   onClose: () => void;
-  bottom: number;
+  /** Distance from the screen's bottom (a pop-up above a toolbar) or top (a menu under a button). */
+  bottom?: number;
+  top?: number;
   right: number;
   children: ReactNode;
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={PORTRAIT_ONLY}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-      <View style={[s.popover, { bottom, right, maxHeight: size["popover-max-h"] }]}>
+      <View style={[s.popover, { bottom, top, right, maxHeight: size["popover-max-h"] }]}>
         {title ? <Text style={s.popoverTitle}>{title}</Text> : null}
         <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: space[1] }} bounces={false}>
           {children}
