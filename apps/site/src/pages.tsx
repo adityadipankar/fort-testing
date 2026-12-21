@@ -62,7 +62,6 @@ function BrandMark({ size = 36, inset = false }: { size?: number; inset?: boolea
 const NAV = [
   { path: "/features", label: "Features" },
   { path: "/pricing", label: "Pricing" },
-  { path: "/tools", label: "Free tools" },
   { path: "/download", label: "Download" },
 ];
 
