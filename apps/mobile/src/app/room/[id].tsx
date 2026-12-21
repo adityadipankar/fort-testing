@@ -25,7 +25,7 @@ import { canScanRoom, scanRoom } from "../../../modules/rigg-room-scan";
 import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
-import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
+import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectSelectionRadius, type Selection, type Tool } from "../../components/SketchCanvas";
 import { SyncBar, useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
@@ -392,7 +392,8 @@ export default function RoomScreen() {
   // The menu sits clear of the selection and of the rotate handle, which can turn to any side.
   const handleRoom = selection?.kind === "object" ? (selectedObject?.locked ? 0 : ROTATE_HANDLE_CLEARANCE) : 0;
   // The handle hangs below an unturned object, so it only pushes the menu up once turned past 90°.
-  const symbolReach = selection?.kind === "object" ? Math.max(0, objectRadiusPx(viewport.scale) * 1.6 - 19) : 0;
+  // An object's menu sits space[3] (8 pt) above its dashed selection ring (Aditya, 2026-12-21).
+  const symbolReach = selection?.kind === "object" ? objectSelectionRadius(viewport.scale) - space[4] + space[3] : 0;
   const turnedDeg = ((selectedObject?.rotationDeg ?? 0) % 360 + 360) % 360;
   const handleUp = turnedDeg > 90 && turnedDeg < 270;
   const reachUp = symbolReach + (handleUp ? handleRoom : 0);

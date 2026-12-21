@@ -132,6 +132,11 @@ function selectionRing(r: number): number {
   return r + Math.max(4, 7 * (r / 12)) + space[3];
 }
 
+/** The selected object's dashed ring radius on screen at this zoom, so the screen can sit its menu just above. */
+export function objectSelectionRadius(scale: number): number {
+  return selectionRing(objectRadiusPx(scale));
+}
+
 /** An object's rotate handle hangs below it, like an area's (Aditya, 2026-12-21). */
 const OBJECT_HANDLE_DEG = 180;
 
@@ -765,8 +770,8 @@ export function SketchCanvas(p: SketchCanvasProps) {
                 </G>
               )}
               {sel && (
-                // The reference sits on the side away from the rotate handle (which hangs below until turned).
-                <SvgText x={c.x} y={handle && handle.y < c.y ? c.y + ring + 13 : c.y - ring - 6} fontSize={10} fontFamily={mono} textAnchor="middle" fill={colors.brand}>
+                // The reference sits to the right of the ring, leaving above it for the menu and below for the handle.
+                <SvgText x={c.x + ring + space[3]} y={c.y + 3.5} fontSize={10} fontFamily={mono} textAnchor="start" fill={colors.brand}>
                   {o.ref}
                 </SvgText>
               )}
