@@ -6,6 +6,7 @@ import { api } from "../api";
 import { linkProps } from "../router";
 import { Icon } from "../ui/Icon";
 import { ObjectIcon } from "../ui/ObjectIcon";
+import { SurveyMedia } from "../ui/SurveyMedia";
 import { toast } from "../ui/Toast";
 
 /**
@@ -127,7 +128,7 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true, embedded 
             </div>
           )}
 
-          {shown && <SiteSketch design={shown} picked={picked} onPick={setPicked} />}
+          {shown && <SiteSketch optionId={optionId} design={shown} picked={picked} onPick={setPicked} />}
 
           <a className="btn site-edit" {...linkProps(`/rooms/${site.roomId}/survey`)} title="Open the sketch. A new version is kept when a flowmap is made from it or marked reviewed.">
             <Icon name="pencil" size="sm" /> Edit sketch
@@ -139,7 +140,7 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true, embedded 
 }
 
 /** The drawing (click a marker for its details) and the areas with their objects. */
-function SiteSketch({ design, picked, onPick }: { design: RoomDesign; picked: string | null; onPick: (id: string | null) => void }) {
+function SiteSketch({ optionId, design, picked, onPick }: { optionId: string; design: RoomDesign; picked: string | null; onPick: (id: string | null) => void }) {
   const svg = useMemo(() => sketchSvg(design, { width: 560, height: 380 }), [design]);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -169,7 +170,7 @@ function SiteSketch({ design, picked, onPick }: { design: RoomDesign; picked: st
             </div>
             {a.notes && <p className="muted text-caption site-notes">{a.notes}</p>}
             {inArea(a.id).map((o) => (
-              <SiteObject key={o.id} object={o} open={picked === o.id} onToggle={() => onPick(picked === o.id ? null : o.id)} />
+              <SiteObject key={o.id} optionId={optionId} object={o} open={picked === o.id} onToggle={() => onPick(picked === o.id ? null : o.id)} />
             ))}
           </section>
         ))}
@@ -177,7 +178,7 @@ function SiteSketch({ design, picked, onPick }: { design: RoomDesign; picked: st
           <section>
             <div className="site-area-name">In the room</div>
             {loose.map((o) => (
-              <SiteObject key={o.id} object={o} open={picked === o.id} onToggle={() => onPick(picked === o.id ? null : o.id)} />
+              <SiteObject key={o.id} optionId={optionId} object={o} open={picked === o.id} onToggle={() => onPick(picked === o.id ? null : o.id)} />
             ))}
           </section>
         )}
@@ -189,13 +190,11 @@ function SiteSketch({ design, picked, onPick }: { design: RoomDesign; picked: st
 
 const MOUNT: Record<string, string> = { wall: "Wall", ceiling: "Ceiling", floor: "Floor", table: "Table", rack: "Rack", other: "Other" };
 
-function SiteObject({ object: o, open, onToggle }: { object: DeviceObject; open: boolean; onToggle: () => void }) {
+function SiteObject({ optionId, object: o, open, onToggle }: { optionId: string; object: DeviceObject; open: boolean; onToggle: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [open]);
-  const photos = o.media.filter((m) => m.kind === "photo");
-  const shown = photos.filter((m) => m.uploaded && /^(https?:|\/)/.test(m.uri));
   return (
     <div ref={ref} className={`site-obj${open ? " on" : ""}`}>
       <button type="button" className="site-obj-row" onClick={onToggle} aria-expanded={open}>
@@ -220,16 +219,7 @@ function SiteObject({ object: o, open, onToggle }: { object: DeviceObject; open:
             </div>
           )}
           {o.notes && <p>{o.notes}</p>}
-          {shown.length > 0 && (
-            <div className="site-photos">
-              {shown.map((m) => (
-                <a key={m.id} href={m.uri} target="_blank" rel="noreferrer" title={m.name || "Photo"}>
-                  <img src={m.uri} alt={m.name || `Photo of ${o.name}`} />
-                </a>
-              ))}
-            </div>
-          )}
-          {photos.length > shown.length && <div className="faint">{photos.length - shown.length} photo(s) not uploaded from the phone yet</div>}
+          <SurveyMedia on="options" id={optionId} media={o.media} objectName={o.name} />
           {!o.notes && !o.mount && o.heightAffMm === undefined && o.media.length === 0 && <div className="faint">No details recorded.</div>}
         </div>
       )}

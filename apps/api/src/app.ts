@@ -40,6 +40,12 @@ import {
   clientPricing,
   ProjectPricing,
   designImageKeys,
+  isSurveyMediaType,
+  MediaKind,
+  SURVEY_MEDIA_MAX_BYTES,
+  SURVEY_MEDIA_PREFIX,
+  SURVEY_MEDIA_TYPES,
+  surveyMediaKeys,
   ProposalDoc,
   defaultProposalDoc,
   ProposalInclude,
@@ -558,6 +564,15 @@ const DEV_MEDIA_TYPES: Record<string, string> = {
   woff: "font/woff",
   ttf: "font/ttf",
   otf: "font/otf",
+  // Survey media from Rigg Survey.
+  heic: "image/heic",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
 };
 
 export function createApp(db: Db, opts: AppOptions = {}) {
@@ -2450,6 +2465,34 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/options/:id/images/upload", imageUpload);
   app.get("/rooms/:id/image", async (c) => imageLink(c, (await getRoom(db, c.req.param("id"))).survey));
   app.get("/options/:id/image", async (c) => imageLink(c, (await getOption(db, c.req.param("id"))).design));
+  // Photos, videos and voice notes from Rigg Survey: the phone asks for a signed
+  // form per file and uploads it straight to storage under survey-media/<project>/,
+  // then saves the key in the survey. Anyone who can open the project can read
+  // its survey media (the Site panel shows old sketch versions too); a copied
+  // project reads the files its own designs name.
+  app.post("/rooms/:id/media/upload", async (c) => {
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    const { kind, contentType } = await body(c, z.object({ kind: MediaKind, contentType: z.string().max(100) }));
+    if (!isSurveyMediaType(kind, contentType)) throw new HTTPException(400, { message: `That kind of ${kind} file can't be uploaded.` });
+    const key = `${SURVEY_MEDIA_PREFIX}${c.var.access.projectId}/${c.req.param("id")}/${randomUUID()}.${SURVEY_MEDIA_TYPES[kind][contentType]}`;
+    const maxBytes = SURVEY_MEDIA_MAX_BYTES[kind];
+    return c.json({ key, maxBytes, ...(await media.uploadForm(key, contentType, maxBytes)) });
+  });
+  const surveyMediaLink = async (c: Context<Env>, named: () => Promise<RoomDesign[]>) => {
+    const key = c.req.query("key") ?? "";
+    if (!key.startsWith(SURVEY_MEDIA_PREFIX) || key.includes("..")) throw new NotFoundError("No such file");
+    const ours = key.startsWith(`${SURVEY_MEDIA_PREFIX}${c.var.access.projectId}/`);
+    if (!ours && !(await named()).some((d) => surveyMediaKeys(d).has(key))) throw new NotFoundError("No such file");
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    return c.json({ url: await media.readUrl(key) });
+  };
+  app.get("/rooms/:id/media", async (c) => surveyMediaLink(c, async () => [(await getRoom(db, c.req.param("id"))).survey]));
+  app.get("/options/:id/media", async (c) =>
+    surveyMediaLink(c, async () => {
+      const option = await getOption(db, c.req.param("id"));
+      return [option.design, (await getRoom(db, option.roomId)).survey];
+    }),
+  );
   app.post("/rooms/:id/survey/status", async (c) => {
     const { status } = await body(c, SurveyStatusInput);
     // Kept for Rigg Survey builds that still submit: a submit keeps the sketch as a version.

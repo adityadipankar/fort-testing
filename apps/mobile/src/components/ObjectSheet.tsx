@@ -2,7 +2,7 @@ import { OBJECT_TYPES, getObjectType, type DeviceObject, type MediaRef, type Mou
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 import { useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { formatDuration, keepRecording, pickMedia } from "../lib/media";
+import { formatDuration, keepRecording, pickMedia, useMediaSource } from "../lib/media";
 import { defaultObjectName, isDefaultName } from "../lib/surveyOps";
 import { colors, mono, radius, size, space, themed, type, weight } from "../theme";
 import { Icon } from "./Icon";
@@ -150,7 +150,7 @@ export function ObjectSheet({
       <View style={st.thumbs}>
         {photos.map((m) => (
           <Pressable key={m.id} onLongPress={() => removeMedia(m.id)} style={st.thumb} accessibilityLabel={`${m.name}. Long press to remove`}>
-            <Image source={{ uri: m.uri }} style={StyleSheet.absoluteFill} />
+            <Thumb media={m} roomId={roomId} />
           </Pressable>
         ))}
         <Pressable onPress={() => setSource("photo")} style={[st.thumb, st.addThumb]} accessibilityLabel="Add photo">
@@ -163,7 +163,7 @@ export function ObjectSheet({
       </SectionLabel>
       {rec.isRecording && <Text style={st.recording}>Recording… {formatDuration(rec.durationMillis / 1000) || "0:00"}</Text>}
       {audio.map((m) => (
-        <AudioRow key={m.id} media={m} onRemove={() => removeMedia(m.id)} />
+        <AudioRow key={m.id} media={m} roomId={roomId} onRemove={() => removeMedia(m.id)} />
       ))}
 
       <SectionLabel count={videos.length} action={<AddButton label="Add video" onPress={() => setSource("video")} />}>
@@ -203,8 +203,13 @@ function AddButton({ label, onPress, recording }: { label: string; onPress: () =
   );
 }
 
-function AudioRow({ media, onRemove }: { media: MediaRef; onRemove: () => void }) {
-  const player = useAudioPlayer(media.uri);
+function Thumb({ media, roomId }: { media: MediaRef; roomId: string }) {
+  const uri = useMediaSource(roomId, media);
+  return uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} /> : null;
+}
+
+function AudioRow({ media, roomId, onRemove }: { media: MediaRef; roomId: string; onRemove: () => void }) {
+  const player = useAudioPlayer(useMediaSource(roomId, media));
   const status = useAudioPlayerStatus(player);
   const toggle = () => {
     if (status.playing) player.pause();

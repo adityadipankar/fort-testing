@@ -587,6 +587,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
           />
         </div>
         <SurveyPanel
+          roomId={roomId}
           design={design}
           selection={liveSelection}
           apply={ed.apply}

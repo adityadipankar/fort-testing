@@ -1,3 +1,4 @@
+import { SurveyMedia } from "../ui/SurveyMedia";
 import {
   AreaKind,
   OBJECT_TYPES,
@@ -65,6 +66,8 @@ const MOUNTS: { value: Mount; label: string }[] = [
 const TYPE_OPTIONS = OBJECT_TYPES.filter((t) => t.group !== "rack");
 
 export interface SurveyPanelProps {
+  /** The room whose sketch this is (survey media is read through it). */
+  roomId: string;
   design: RoomDesign;
   selection: SurveySelection;
   apply: (d: RoomDesign) => void;
@@ -229,6 +232,7 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
           <span>Video</span>
           <span>{videos}</span>
         </div>
+        <SurveyMedia on="rooms" id={p.roomId} media={o.media} objectName={o.name} />
         <p className="hint">Photos, voice notes and video are captured on site with the Rigg Survey app.</p>
       </div>
       <div className="section">

@@ -29,6 +29,7 @@ export * from "./roomTemplate";
 export * from "./snap";
 export * from "./routing";
 export * from "./images";
+export * from "./surveyMedia";
 export * from "./proposal";
 export * from "./roomScan";
 export * from "./starterTemplates";

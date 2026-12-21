@@ -1,8 +1,10 @@
 import { Directory, File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { Platform } from "react-native";
-import type { MediaRef } from "@signal/core";
-import { newId } from "./StoreContext";
+import { isSurveyMediaType, type MediaRef } from "@signal/core";
+import { useEffect, useState } from "react";
+import { newId, useStoreApi } from "./StoreContext";
+import type { MediaFiles } from "./store";
 
 /**
  * Keep captured media in the app's document directory so it survives cache
@@ -48,6 +50,8 @@ export async function pickMedia(
       name: asset.fileName ?? (kind === "photo" ? "Site photo" : "Site video"),
       durationS: asset.duration ? asset.duration / 1000 : undefined,
       uploaded: false,
+      // Else worked out from the file extension when it uploads.
+      ...(asset.mimeType && isSurveyMediaType(kind, asset.mimeType) ? { contentType: asset.mimeType } : {}),
     });
   }
   return out;
@@ -68,4 +72,56 @@ export function formatDuration(s?: number): string {
   if (!s) return "";
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+}
+
+/**
+ * Survey media on this phone, for the store's sync: a file is here if the app
+ * kept it (media taken on another phone, or before the app was reinstalled,
+ * isn't), and uploads go straight to storage with the server's signed form.
+ */
+export const mediaFiles: MediaFiles = {
+  has(uri) {
+    if (/^(blob|data):/.test(uri)) return Platform.OS === "web";
+    if (!uri.startsWith("file:")) return false;
+    try {
+      return new File(uri).exists;
+    } catch {
+      return false;
+    }
+  },
+  async upload(form, file) {
+    const data = new FormData();
+    for (const [k, v] of Object.entries(form.fields)) data.append(k, v);
+    // The file goes last: storage ignores fields after it.
+    if (Platform.OS === "web") data.append("file", await (await fetch(file.uri)).blob(), file.name);
+    else data.append("file", { uri: file.uri, name: file.name, type: file.contentType } as unknown as Blob);
+    const res = await fetch(form.url, { method: "POST", body: data });
+    if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+  },
+};
+
+/**
+ * Where to show or play a media file from: the phone's own copy if it has one,
+ * else (taken on another phone) a short-lived link to the uploaded file; null
+ * while that link is fetched or if there's none.
+ */
+export function useMediaSource(roomId: string, m: MediaRef): string | null {
+  const store = useStoreApi();
+  const local = mediaFiles.has(m.uri);
+  const [remote, setRemote] = useState<string | null>(null);
+  useEffect(() => {
+    if (local || !m.key) return;
+    let live = true;
+    store
+      .api()
+      .surveyMediaUrl("rooms", roomId, m.key)
+      .then(
+        (r) => live && setRemote(r.url),
+        () => {},
+      );
+    return () => {
+      live = false;
+    };
+  }, [local, m.key, roomId, store]);
+  return local ? m.uri : remote;
 }

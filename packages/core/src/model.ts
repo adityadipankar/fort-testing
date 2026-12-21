@@ -359,11 +359,15 @@ export const MediaKind = z.enum(["photo", "audio", "video"]);
 export const MediaRef = z.object({
   id: Id,
   kind: MediaKind,
-  /** Local file URI on the device until uploaded, then a storage URL. */
+  /** Where the phone that took it keeps the file (a local file URI). Other devices read it by `key`. */
   uri: z.string().min(1),
   name: z.string().default(""),
   durationS: z.number().nonnegative().optional(),
   uploaded: z.boolean().default(false),
+  /** Storage key once Rigg Survey has uploaded it (survey-media/<project>/...); read through a short-lived signed link. */
+  key: z.string().min(1).optional(),
+  /** MIME type it was uploaded as, so a browser knows how to play it. */
+  contentType: z.string().optional(),
 });
 export type MediaRef = z.infer<typeof MediaRef>;
 
