@@ -14,6 +14,8 @@ import {
   ITEM_TYPES,
   CABLE_TYPES,
   keepCosting,
+  freezeCosts,
+  freezeSheetCosts,
   keepProducts,
   bomToCsv,
   generateBom,
@@ -1415,7 +1417,19 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.patch("/team/settings", async (c) => {
     requireAdmin(c);
     const input = await body(c, TeamSettingsInput);
-    return c.json(await updateTeamSettings(db, c.var.session.team.id, input));
+    const teamId = c.var.session.team.id;
+    // Markup, margin targets and what labour costs are cost-and-margin settings (paid plans).
+    // Clearing them, or saving them unchanged, is always fine.
+    if (!(await featureOpen(teamId, "costMargin"))) {
+      const held = await getTeamSettings(db, teamId);
+      const oldCost = new Map((held.labourRates ?? []).map((r) => [r.id, r.cost]));
+      const changed =
+        (input.markupPercent != null && input.markupPercent !== held.markupPercent) ||
+        (input.minMarginPercent != null && input.minMarginPercent !== held.minMarginPercent) ||
+        (input.labourRates ?? []).some((r) => r.cost !== undefined && r.cost !== oldCost.get(r.id));
+      if (changed) await limitFeature(teamId, "costMargin");
+    }
+    return c.json(await updateTeamSettings(db, teamId, input));
   });
   app.patch("/team", async (c) => {
     requireAdmin(c);
@@ -2336,6 +2350,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     let design = keepProducts(current.design, input.design);
     // Nor costs and install hours, which older apps drop when they parse a design.
     design = keepCosting(current.design, design);
+    // On a plan without cost and margin, costs stay as stored: kept, but not added or changed.
+    if (!(await featureOpen(c.var.access.teamId, "costMargin"))) design = freezeCosts(current.design, design);
     // Nor do they know a BOM's extra lines or the warnings a re-linked BOM left: keep those too.
     if (design.bom === undefined && current.design.bom) design = { ...design, bom: current.design.bom };
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
@@ -2497,7 +2513,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/bom-sheets/:id", async (c) => c.json({ ...(await getBomSheet(db, c.req.param("id"))), access: accessOf(c), pricing: await projectPricing(db, c.var.access.projectId) }));
   app.patch("/bom-sheets/:id", async (c) => {
     const input = await body(c, BomSheetInput.omit({ sourceOptionId: true }));
-    return c.json(await updateBomSheet(db, c.req.param("id"), { name: input.name, doc: input.doc }));
+    let doc = input.doc;
+    // On a plan without cost and margin, unit costs stay as stored.
+    if (doc && !(await featureOpen(c.var.access.teamId, "costMargin"))) doc = freezeSheetCosts((await getBomSheet(db, c.req.param("id"))).doc, doc);
+    return c.json(await updateBomSheet(db, c.req.param("id"), { name: input.name, doc }));
   });
   app.post("/bom-sheets/:id/duplicate", async (c) => {
     const src = await getBomSheet(db, c.req.param("id"));

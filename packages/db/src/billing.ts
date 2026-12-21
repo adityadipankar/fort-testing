@@ -4,7 +4,7 @@ import {
   ACTIVE_SUBSCRIPTION,
   effectivePlan,
   onTrial,
-  PAID_FEATURES,
+  featureLimitText,
   PLANS,
   proposalMonth,
   proposalMonthEnd,
@@ -180,8 +180,7 @@ export async function uncountNewProposal(db: Db, teamId: string, now: Date = new
 }
 
 /** The message for a paid-only feature a team's plan doesn't include. */
-export const featureLimitMessage = (feature: PaidFeature, planName = PLANS.free.name) =>
-  `${PAID_FEATURES[feature].name} is on the Pro and Team plans, not ${planName}. Upgrade to ${PAID_FEATURES[feature].does}. Anything you already have stays as it is.`;
+export const featureLimitMessage = featureLimitText;
 
 /** True when the team's plan includes a paid-only feature. */
 export async function teamHasFeature(db: Db, teamId: string, feature: PaidFeature): Promise<boolean> {

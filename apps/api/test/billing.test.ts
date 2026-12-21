@@ -287,6 +287,31 @@ describe("billing", () => {
     expect((await (await app.request(`/p/${status.link.token}`)).json()).canAccept).toBe(true);
   });
 
+  it("keeps costs a Free team already has, but doesn't let it add or change them", async () => {
+    const owner = (await signUp("costs@billing.test", { teamName: "Cost Co" })).token;
+    const teamId = (await json("GET", "/billing", owner)).checkout.customData.team_id;
+    const project = (await json("POST", "/projects", owner, { name: "Job" })).id;
+    const item = (id: string, cost: number) => ({ id, name: "Display", quantity: 1, unitPrice: { amount: 50000, currency: "USD" }, unitCost: { amount: cost, currency: "USD" } });
+    // Made on the trial, with a cost and a markup.
+    const sheet = await json("POST", `/projects/${project}/bom-sheets`, owner, { doc: { sections: [{ id: "s1", name: "", items: [item("i1", 30000)] }] } });
+    expect((await req("PATCH", "/team/settings", owner, { markupPercent: 35 })).status).toBe(200);
+
+    await endTrial(teamId);
+    // Costs stay put whatever the save says; the rest of the line still edits.
+    const saved = await json("PATCH", `/bom-sheets/${sheet.id}`, owner, {
+      doc: { sections: [{ id: "s1", name: "", items: [{ ...item("i1", 1), name: "Big display" }, item("i2", 999)] }] },
+    });
+    const [kept, added] = saved.doc.sections[0].items;
+    expect(kept).toMatchObject({ name: "Big display", unitCost: { amount: 30000 } });
+    expect(added.unitCost).toBeUndefined();
+    // Markup: unchanged or cleared is fine; a new value is refused with the upgrade.
+    expect((await req("PATCH", "/team/settings", owner, { markupPercent: 35 })).status).toBe(200);
+    const refused = await req("PATCH", "/team/settings", owner, { markupPercent: 40 });
+    expect(refused.status).toBe(402);
+    expect(await refused.json()).toMatchObject({ limit: "costMargin", upgrade: true, error: expect.stringMatching(/Cost and margin is on the Pro and Team plans/) });
+    expect((await req("PATCH", "/team/settings", owner, { markupPercent: null })).status).toBe(200);
+  });
+
   it("refuses unsigned webhooks", async () => {
     const res = await app.request("/billing/webhook", { method: "POST", body: "{}" });
     expect(res.status).toBe(401);

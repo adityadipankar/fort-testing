@@ -3,7 +3,7 @@ import { finishBom, itemHasContent, itemLine, lineMargin, unitShort, type Bom, t
 import { BomItem, Id, Product as ProductSchema, type BomFlag, type DeviceObject, type Money, type PriceUnit, type Product, type RoomDesign } from "./model";
 import { removeObject } from "./mapping";
 import { OBJECT_TYPES } from "./objectTypes";
-import { nextName, nextRef, putProduct } from "./ops";
+import { nextName, nextRef, putProduct, withCost } from "./ops";
 import { marginPercent, percentText, priceForMargin, type Pricing } from "./pricing";
 
 /**
@@ -621,4 +621,10 @@ export function pastedRows(table: string[][], startCol: number, visible: readonl
       });
       return out;
     });
+}
+
+/** A sheet's unit costs as they were stored, whatever a save says (see freezeCosts). */
+export function freezeSheetCosts(stored: BomSheetDoc, incoming: BomSheetDoc): BomSheetDoc {
+  const old = new Map(stored.sections.flatMap((s) => s.items.map((i) => [i.id, i.unitCost] as const)));
+  return { ...incoming, sections: incoming.sections.map((s) => ({ ...s, items: s.items.map((i) => withCost(i, old.get(i.id))) })) };
 }

@@ -20,6 +20,7 @@ import {
   type BomLine,
   type Product,
 } from "@signal/core";
+import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 
@@ -158,7 +159,10 @@ export function BomGrid(p: Props) {
   const activeRow = active ? cells[active.r] : undefined;
   activeKey.current = activeRow ? keyOf(activeRow) : null;
 
-  const editable = (r: CellRow | undefined, f: BomField) => !!r && r.kind === "item" && !readOnly && !BOM_COMPUTED.has(f);
+  // Cost and margin are on paid plans: costs already typed still show, but can't be changed.
+  const costOpen = usePlanIncludes("costMargin");
+  const costLocked = (f: BomField) => !costOpen && (f === "unitCost" || f === "margin");
+  const editable = (r: CellRow | undefined, f: BomField) => !!r && r.kind === "item" && !readOnly && !BOM_COMPUTED.has(f) && !costLocked(f);
   const textOf = (r: CellRow, f: BomField) => (r.kind === "item" ? itemCellText(r.item, f) : lineCellText(r.line, f));
 
   const range = useMemo(() => {
@@ -274,6 +278,7 @@ export function BomGrid(p: Props) {
     const f = F[active.c]!;
     if (readOnly) return p.onMessage("You can view this BOM, not edit it.");
     if (f === "total") return p.onMessage("The total is the quantity times the unit price.");
+    if (costLocked(f)) return p.onMessage(featureLockedText("costMargin"));
     if (f === "margin" && activeRow.kind === "item" && !activeRow.item.unitCost?.amount && !readOnly) return p.onMessage("Enter the unit cost first; typing a margin then sets the price.");
     if (activeRow.kind === "line") {
       // Typing on a counted line starts a new typed row instead, when there's somewhere to put it.

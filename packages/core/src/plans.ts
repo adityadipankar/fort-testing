@@ -175,3 +175,7 @@ export const proposalMonth = (at: Date = new Date()): string => at.toISOString()
 
 /** When the month that `at` falls in ends (00:00 UTC on the next 1st), when the allowance starts again. */
 export const proposalMonthEnd = (at: Date = new Date()): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
+
+/** What a team on a plan without a paid-only feature is told: what it is, where it is, and that nothing it has is lost. */
+export const featureLimitText = (feature: PaidFeature, planName: string = PLANS.free.name) =>
+  `${PAID_FEATURES[feature].name} is on the Pro and Team plans, not ${planName}. Upgrade to ${PAID_FEATURES[feature].does}. Anything you already have stays as it is.`;
