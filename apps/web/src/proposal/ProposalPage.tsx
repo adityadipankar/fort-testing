@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
+import { BillingDialog } from "../invoice/BillingDialog";
 import { ClientLinkDialog } from "./ClientLinkDialog";
 import {
   COVER_PRESETS,
@@ -60,6 +61,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [shareMenu, setShareMenu] = useState<{ x: number; y: number } | null>(null);
   const [clientLinkOpen, setClientLinkOpen] = useState(false);
+  const [billingOpen, setBillingOpen] = useState(false);
   // Whether the client accepted it by its link: the acceptance page then carries their name and the date.
   const [clientStatus, setClientStatus] = useState<ProposalClientLinkStatus | null>(null);
   useEffect(() => {
@@ -385,10 +387,12 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             items={[
               { label: "Team access…", onSelect: () => shareProject({ projectId: proposal.projectId, item: "This proposal", path: `/proposals/${proposal.id}` }) },
               { label: clientStatus?.accepted ? `Client link (accepted by ${clientStatus.accepted.name})…` : clientStatus?.link ? "Client link (sent)…" : "Client link…", onSelect: () => setClientLinkOpen(true) },
+              ...(clientStatus?.accepted ? [{ label: "Billing and invoices…", onSelect: () => setBillingOpen(true) }] : []),
             ]}
           />
         )}
         {clientLinkOpen && <ClientLinkDialog proposalId={proposal.id} canEdit={canEdit} onClose={() => setClientLinkOpen(false)} onChange={setClientStatus} />}
+        {billingOpen && <BillingDialog proposalId={proposal.id} projectId={proposal.projectId} canEdit={canEdit} onClose={() => setBillingOpen(false)} />}
       </Topbar>
 
       <div className="workspace pp-workspace">

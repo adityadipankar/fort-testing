@@ -1,3 +1,4 @@
+import { InvoicesView } from "../invoice/InvoicesView";
 import type { MyFile, MyFiles, Project, ProjectSummary, TrashItem } from "@signal/client";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { useExitAnimation } from "../ui/useExitAnimation";
@@ -35,16 +36,17 @@ export function ago(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-export type HomeView = "recent" | "projects" | "shared" | "library" | "favorites" | "search" | "trash";
+export type HomeView = "recent" | "projects" | "shared" | "library" | "invoices" | "favorites" | "search" | "trash";
 
 const VIEWS: { view: HomeView; path: string; label: string; icon: IconName }[] = [
   { view: "recent", path: "/", label: "Recent", icon: "clock" },
   { view: "projects", path: "/projects", label: "Projects", icon: "folder" },
   { view: "shared", path: "/shared", label: "Shared with me", icon: "users" },
   { view: "library", path: "/library", label: "Library", icon: "library" },
+  { view: "invoices", path: "/invoices", label: "Invoices", icon: "invoice" },
   { view: "trash", path: "/trash", label: "Recently Deleted", icon: "trash" },
 ];
-const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", shared: "Shared with me", library: "Library", favorites: "Favorites", search: "Search", trash: "Recently Deleted" };
+const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", shared: "Shared with me", library: "Library", invoices: "Invoices", favorites: "Favorites", search: "Search", trash: "Recently Deleted" };
 
 /** Where a starred file opens. */
 const filePath = (f: MyFile) => (f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`);
@@ -264,7 +266,7 @@ export function HomePage({ view }: { view: HomeView }) {
           />
         )}
         {view === "search" && <SearchResultsView q={q} ago={ago} />}
-        {view !== "search" && view !== "library" && loading && <div className="empty">Loading…</div>}
+        {view !== "search" && view !== "library" && view !== "invoices" && loading && <div className="empty">Loading…</div>}
         {view === "shared" &&
           shared &&
           (shared.length ? (
@@ -278,10 +280,10 @@ export function HomePage({ view }: { view: HomeView }) {
               <p className="muted">Projects from other teams show up here when someone invites you by email or sends you a link to one.</p>
             </div>
           ))}
-        {view !== "search" && view !== "shared" && view !== "library" && projects && files && noProjects && !viewerSeat && (
+        {view !== "search" && view !== "shared" && view !== "library" && view !== "invoices" && projects && files && noProjects && !viewerSeat && (
           <NewProject first onSample={(p) => navigate(`/projects/${p.id}`)} />
         )}
-        {view !== "search" && view !== "shared" && view !== "library" && projects && files && noProjects && viewerSeat && (
+        {view !== "search" && view !== "shared" && view !== "library" && view !== "invoices" && projects && files && noProjects && viewerSeat && (
           <div className="home-empty">
             <span className="tile lg sketch">
               <Icon name="users" />
@@ -317,6 +319,7 @@ export function HomePage({ view }: { view: HomeView }) {
         )}
         {view === "trash" && <TrashView onChanged={reload} />}
         {view === "library" && <LibraryView />}
+        {view === "invoices" && <InvoicesView />}
         {menu.element}
       </main>
     </div>

@@ -22,3 +22,4 @@ export * from "./demo";
 export * from "./deletion";
 export * from "./fonts";
 export * from "./notifications";
+export * from "./invoices";

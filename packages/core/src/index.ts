@@ -35,3 +35,4 @@ export * from "./starterTemplates";
 export * from "./bomSheet";
 export * from "./priceList";
 export * from "./roomTypes";
+export * from "./invoice";
