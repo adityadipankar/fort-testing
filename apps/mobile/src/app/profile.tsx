@@ -94,6 +94,7 @@ const st = themed(() => StyleSheet.create({
   value: { fontSize: type.body, color: colors.text, marginTop: space[1] },
   row: { alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderRadius: radius.lg, height: size["control-xl"] + space[4], borderWidth: 1, borderColor: colors.border },
   danger: { fontSize: type.body, color: colors.danger, fontWeight: weight.semibold },
-  deleteLink: { alignSelf: "center", paddingVertical: space[3] },
+  /** Well clear of Log out, so neither is tapped by mistake. */
+  deleteLink: { alignSelf: "center", paddingVertical: space[3], marginTop: space[11] },
   deleteText: { fontSize: type.callout, color: colors.textMuted },
 }));
