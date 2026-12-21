@@ -433,8 +433,14 @@ a.store:hover { opacity: var(--opacity-soft); }
 .products-band .section-title { line-height: var(--grid-1); margin-bottom: 0; }
 .products-band .body-lg { line-height: var(--grid-1); }
 .products-band .products {
-  --card-w: round(down, (var(--wrap-w) - var(--grid-1) * 3) / 4, var(--grid-1));
-  position: relative; grid-template-columns: repeat(4, var(--card-w)); gap: var(--grid-1); margin-top: var(--grid-1);
+  /*
+   * The cards fill the content width exactly, edges on dots: four cards and
+   * three gaps in whole grid steps. The content width is an even number of
+   * steps, so the gaps are two steps when that leaves equal cards, else four.
+   */
+  --gap: calc(var(--grid-2) * (1 + sign(mod(var(--wrap-w) - var(--grid-6), var(--grid-4)))));
+  --card-w: calc((var(--wrap-w) - var(--gap) * 3) / 4);
+  position: relative; grid-template-columns: repeat(4, var(--card-w)); gap: var(--gap); margin-top: var(--grid-1);
 }
 .products-band .products::before, .products-band .products::after { content: ""; position: absolute; left: calc(-1 * var(--bleed)); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
 .products-band .products::before { top: 0; }
@@ -449,7 +455,7 @@ a.store:hover { opacity: var(--opacity-soft); }
 /* The step number as a tile, like the icon tiles on the "Why Rigg" cards. */
 .products-band .step-n { display: inline-grid; place-items: center; width: var(--size-control-lg); height: var(--size-control-lg); padding: 0; border-radius: var(--radius-md); background: var(--bg-surface-raised); color: var(--text-link); margin-bottom: var(--grid-half); }
 /* Ports on a dot row, one grid step down; the cable fills the one-step gap. */
-.products-band .step:not(:last-child)::after { top: var(--grid-1); left: calc(100% + 1px); }
+.products-band .step:not(:last-child)::after { top: var(--grid-1); left: calc(100% + 1px); width: calc(var(--gap) - 2px); }
 .products-band .step:not(:last-child)::before, .products-band .step:not(:first-child) .step-n::before { top: calc(var(--grid-1) - var(--size-map-dot) / 2 + 0.75px); background: var(--bg-canvas); }
 .products-band .step:not(:last-child)::before { right: calc(-1 * var(--size-map-dot) / 2 - 1px); }
 .products-band .step:not(:first-child) .step-n::before { left: calc(-1 * var(--size-map-dot) / 2 - 1px); }
