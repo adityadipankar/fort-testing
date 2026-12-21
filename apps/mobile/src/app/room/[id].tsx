@@ -99,12 +99,6 @@ export default function RoomScreen() {
   const barShift = barAnim.interpolate({ inputRange: [0, 1], outputRange: [0, size["control-lg"]] });
   /** The same gap above the top row (Back, name, menu) as below the palette and scale bar (Aditya, 2026-12-21). */
   const rim = Math.max(insets.top, insets.bottom) + space[3];
-  /**
-   * The palette sits right in the bottom-right corner (Aditya, 2026-12-21). It ignores the safe
-   * area on purpose: in landscape the Dynamic Island is mid-edge and the home bar is thin, so the
-   * corner itself is clear.
-   */
-  const corner = { bottom: space[3], right: space[3] };
 
   // Start editing from the stored survey once it is available, and pick up a
   // newer survey pulled by sync while nothing has been edited here yet.
@@ -427,7 +421,7 @@ export default function RoomScreen() {
 
       {(hint || toast) && (
         <Animated.View
-          style={[st.hint, { bottom: rim + size["m-cta"] + space[5], transform: [{ translateX: nudge }] }]}
+          style={[st.hint, { bottom: rim + space[5], transform: [{ translateX: nudge }] }]}
           pointerEvents={toast ? "none" : "box-none"}
         >
           <Text style={st.hintText}>{toast ?? hint}</Text>
@@ -440,13 +434,15 @@ export default function RoomScreen() {
       )}
 
       {/* Scale bar, bottom left, level with the bottom of the tool palette. */}
-      <ScaleBar scale={viewport.scale} bottom={corner.bottom} left={space[6] + insets.left} />
+      <ScaleBar scale={viewport.scale} bottom={rim} left={space[6] + insets.left} />
 
-      {/* Tool palette, in the bottom-right corner; the scale bar shares its bottom line. */}
-      <View style={[st.palette, corner]}>
+      {/* Tool palette: a vertical rail flush with the right edge, centred (Aditya, 2026-12-21). Its buttons keep clear of the Dynamic Island. */}
+      <View style={st.paletteDock} pointerEvents="box-none">
+      <View style={[st.palette, { paddingRight: space[3] + insets.right }]}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
+      </View>
       </View>
 
       <DrawSheet
@@ -599,7 +595,8 @@ const st = themed(() => StyleSheet.create({
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   empty: { position: "absolute", top: 0, bottom: 0, left: space[9], right: space[9], alignItems: "center", justifyContent: "center" },
   emptyText: { fontFamily: sans, fontSize: type.label, color: colors.markFaint, textAlign: "center", lineHeight: line.label },
-  palette: { position: "absolute", flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
+  paletteDock: { position: "absolute", top: 0, bottom: 0, right: 0, justifyContent: "center" },
+  palette: { flexDirection: "column", gap: space[2], backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderBottomLeftRadius: radius.xl, padding: space[3], ...shadow },
   /** Its bar sits on the same bottom line as the tool palette. */
   scale: { position: "absolute", left: space[6], justifyContent: "flex-end", gap: space[2] },
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
