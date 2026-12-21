@@ -316,14 +316,20 @@ export const PRODUCTS: Product[] = [
 ];
 
 /** Why teams pick Rigg: the homepage's pitch. */
+/**
+ * The eight beliefs (selling-points doc, framed as infrastructure). Each card
+ * shows a small living visual (`art`, a mode of src/living.ts), never the product.
+ */
 export const WHY = [
-  { icon: "stack" as IconName, title: "One source of truth per job", text: "Survey, design, quote and proposal stay in step. Nothing is retyped." },
-  { icon: "phone" as IconName, title: "Get it right on site", text: "The survey is part of the project, even with no signal." },
-  { icon: "users" as IconName, title: "Your whole team on it", text: "Only designers pay; reviewers and clients are free." },
-  { icon: "tag" as IconName, title: "Your gear, your prices", text: "No stale catalog in charge of your quotes." },
-  { icon: "checks" as IconName, title: "Fewer mistakes reach site", text: "Drawings that route and check themselves." },
-  { icon: "filePdf" as IconName, title: "Win more work", text: "Proposals in minutes, signed from a link." },
-];
+  { art: "chain", title: "One source of truth per job", text: "Survey, design, quote and proposal stay in step. Nothing is retyped." },
+  { art: "survey", title: "Get it right on site", text: "The survey is part of the project, even with no signal." },
+  { art: "team", title: "Your whole team on it", text: "Engineers, sales and PMs in one file, live." },
+  { art: "seats", title: "Only designers pay", text: "Reviewers and clients are free." },
+  { art: "bom", title: "Your gear, your prices", text: "No stale catalog in charge of your quotes." },
+  { art: "flowmap", title: "No CAD specialist needed", text: "Drawings that route and check themselves." },
+  { art: "proposals", title: "Win more work", text: "Proposals in minutes, signed from a link." },
+  { art: "install", title: "A design installers can use", text: "Cable IDs, labels and rack totals from the same drawing." },
+] as const;
 
 /** The homepage headline (Aditya, 2026-12-21). */
 export const HERO_TITLE = "Project infrastructure for AV integrators.";

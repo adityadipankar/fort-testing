@@ -63,7 +63,6 @@ const NAV = [
   { path: "/pricing", label: "Pricing" },
   { path: "/tools", label: "Free tools" },
   { path: "/about", label: "About" },
-  { path: "/contact", label: "Contact" },
   { path: "/download", label: "Download" },
 ];
 
@@ -679,9 +678,9 @@ function Home(c: SiteConfig) {
         <ul className="why">
           {WHY.map((w) => (
             <li key={w.title}>
-              <span className="feature-icon">
-                <Icon name={w.icon} />
-              </span>
+              <div className="why-shot">
+                <canvas data-living={w.art} aria-hidden="true" />
+              </div>
               <h3>{w.title}</h3>
             </li>
           ))}

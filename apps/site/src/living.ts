@@ -11,11 +11,15 @@
  *   flowmap   devices with ports, cable runs and a rack
  *   bom       a rack filling up as devices are wired in
  *   proposals a sheet the layout draws itself onto, then a tick
+ *   chain     a room, its device and its rack, one run end to end
+ *   team      a flowmap with teammates' cursors drifting over it
+ *   seats     a field of open ports, a few lit: only designers pay
+ *   install   a flowmap whose cables carry their ID tags
  * Visitors who ask for reduced motion get one finished frame.
  */
 import { grid, motion as ramp } from "@signal/tokens";
 
-type Mode = "hero" | "survey" | "flowmap" | "bom" | "proposals";
+type Mode = "hero" | "survey" | "flowmap" | "bom" | "proposals" | "chain" | "team" | "seats" | "install";
 type P = { x: number; y: number };
 type Kind = "speaker" | "display" | "camera";
 type Device = P & { kind: Kind; reach: number; at: number; dir: number };
@@ -35,6 +39,10 @@ const SHOW: Record<Mode, { areas: boolean; coverage: boolean; cables: boolean; r
   flowmap: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
   bom: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
   proposals: { areas: true, coverage: true, cables: false, rack: false, sheet: true },
+  chain: { areas: true, coverage: true, cables: true, rack: true, sheet: false },
+  team: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
+  seats: { areas: false, coverage: false, cables: false, rack: false, sheet: false },
+  install: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
 };
 
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -93,11 +101,22 @@ function cardLayout(mode: Mode, cols: number, rows: number): Layout {
     if (mode === "survey" && w > 2) L.devices.push(dev(x0 + rnd(1, w - 1), y0, "display", L.devices.length, 1));
     return L;
   }
-  // flowmap and bom: devices down the left, each on its own lane into a rack on the right.
-  const n = mode === "bom" ? Math.min(rows - 3, 4) : 3;
+  if (mode === "chain") {
+    const h = Math.min(3, rows - 2);
+    L.areas.push({ x: 1, y: 1, w: 2, h, at: 0 });
+    const y = 1 + Math.floor(h / 2);
+    L.devices.push(dev(2, y, "speaker", 0));
+    L.rack = { x: cols - 2, y: 1, h, w: 1 };
+    const pts: P[] = [{ x: 2, y }, { x: cols - 2, y }];
+    L.cables.push({ pts, len: pathLen(pts), at: T.cables, dev: 0, port: y });
+    return L;
+  }
+  if (mode === "seats") return L;
+  // flowmap, bom, team and install: devices down the left, each on its own lane into a rack on the right.
+  const n = mode === "bom" ? Math.min(rows - 3, 4) : Math.min(3, rows - 2);
   const rack = { x: cols - 2, y: 1, h: rows - 2, w: 1 };
-  if (mode === "flowmap") rack.y = Math.max(1, Math.floor((rows - n) / 2));
-  if (mode === "flowmap") rack.h = n;
+  if (mode !== "bom") rack.y = Math.max(1, Math.floor((rows - n) / 2));
+  if (mode !== "bom") rack.h = n;
   L.rack = rack;
   const kinds: Kind[] = ["display", "speaker", "camera", "speaker"];
   ys(n, 1, rows - 2).forEach((y, i) => L.devices.push(dev(1, y, kinds[i % kinds.length]!, i)));
@@ -207,6 +226,11 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
   let ox = 0; // canvas px of grid unit 0
   let oy = 0;
   let L: Layout | null = null;
+  let cursors: { color: string; path: P[] }[] = [];
+  const newCursors = () => {
+    const colors = ["bg-stage-sketch", "bg-stage-flowmap", "bg-stage-project"].map((n) => getComputedStyle(canvas).getPropertyValue(`--${n}`).trim());
+    cursors = colors.slice(0, 2).map((color) => ({ color, path: Array.from({ length: 5 }, () => ({ x: rnd(1, Math.max(1, cols - 1)), y: rnd(1, Math.max(1, rows - 1)) })) }));
+  };
   // Cards start at different points of the cycle, so they never move in step.
   let t0 = performance.now() - (mode === "hero" ? 0 : Math.random() * T.fade);
   let raf = 0;
@@ -232,12 +256,16 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
   const px = (n: number) => n * dpr;
 
   const frame = (now: number) => {
-    if (!L) L = layout(mode, cols, rows);
+    if (!L) {
+      L = layout(mode, cols, rows);
+      newCursors();
+    }
     let t = now - t0;
     if (still) t = T.live + LINGER;
     if (t > T.end) {
       t0 = now;
       L = layout(mode, cols, rows);
+      newCursors();
       t = 0;
     }
     const fade = 1 - span(t, T.fade, T.end - T.fade);
@@ -403,6 +431,73 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
         }
       }
     }
+    // Seats: a field of open ports; a few light up and stay lit (the designers).
+    if (mode === "seats") {
+      const lit = new Set([`${Math.floor(cols / 2)},${Math.floor(rows / 2)}`, `${Math.floor(cols / 2) - 2},${Math.floor(rows / 2) - 1}`]);
+      for (let x = 1; x < cols; x++)
+        for (let y = 1; y < rows; y++) {
+          const k = span(t, (x + y) * (DRAW / 10), DRAW);
+          if (k <= 0) continue;
+          const on = lit.has(`${x},${y}`) && span(t, T.cables, DRAW) > 0;
+          ctx.globalAlpha = fade * k;
+          port({ x, y }, on, k);
+          if (on && !still) {
+            const r = (((t - T.cables) % LINGER) / LINGER) * PITCH * 0.6;
+            ctx.globalAlpha = fade * (1 - r / (PITCH * 0.6)) * 0.6;
+            ctx.strokeStyle = pal.made;
+            ctx.lineWidth = px(1);
+            ctx.beginPath();
+            ctx.arc(X(x), Y(y), px(3 + r), 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      ctx.globalAlpha = fade;
+    }
+
+    // Install: every run carries its ID tag, on the lane where installers read it.
+    if (mode === "install")
+      for (const c of L.cables) {
+        const k = span(t, c.at + DRAW, DRAW / 2);
+        if (k <= 0) continue;
+        const p = pointAt(c.pts, c.len * 0.35);
+        ctx.globalAlpha = fade * k;
+        ctx.fillStyle = pal.surface;
+        ctx.strokeStyle = pal.live;
+        ctx.lineWidth = px(1);
+        ctx.beginPath();
+        ctx.rect(X(p.x) - px(9), Y(p.y) - px(5), px(18), px(10));
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(X(p.x) - px(5), Y(p.y));
+        ctx.lineTo(X(p.x) + px(5), Y(p.y));
+        ctx.stroke();
+        ctx.globalAlpha = fade;
+      }
+
+    // Team: teammates' cursors drift from dot to dot over the work.
+    if (mode === "team" && !still)
+      cursors.forEach((cur, i) => {
+        const k = span(t, T.devices + i * DRAW / 2, DRAW);
+        if (k <= 0) return;
+        const hop = LINGER / 2;
+        const step = Math.floor((t + i * 1300) / hop);
+        const f = ease(((t + i * 1300) % hop) / (hop * 0.6));
+        const a = cur.path[step % cur.path.length]!;
+        const b = cur.path[(step + 1) % cur.path.length]!;
+        const x = X(a.x + (b.x - a.x) * f);
+        const y = Y(a.y + (b.y - a.y) * f);
+        ctx.globalAlpha = fade * k;
+        ctx.fillStyle = cur.color;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + px(13));
+        ctx.lineTo(x + px(3.5), y + px(9.5));
+        ctx.lineTo(x + px(9), y + px(9.5));
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = fade;
+      });
     ctx.globalAlpha = 1;
   };
 

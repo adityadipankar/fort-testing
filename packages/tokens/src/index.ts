@@ -307,7 +307,7 @@ export const size = {
   "measure-lg": 880,
   /** Marketing site: header height and page width. */
   "site-head": 64,
-  "site-w": 1152,
+  "site-w": 1080,
   /** Marketing site: the mobile menu button and its dropdown. */
   "site-menu-btn": 36,
   "site-menu-w": 200,
