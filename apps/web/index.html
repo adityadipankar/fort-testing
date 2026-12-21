@@ -25,7 +25,9 @@
       .boot-lines { fill: #ffffff; }
       /* The words stay for crawlers, screen readers and site reviewers, out of sight. */
       .boot-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
-      html[data-theme="dark"] body { background: #212c28; }
+      /* The app's canvas colour (bg-canvas), on the boot screen only, so it never paints over the app. */
+      .boot { background: #f0f4f3; }
+      html[data-theme="dark"] .boot { background: #111815; }
       @keyframes boot-in { to { opacity: 1; } }
     </style>
   </head>
