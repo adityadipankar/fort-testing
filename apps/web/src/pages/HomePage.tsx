@@ -16,6 +16,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { CardFoot, KindTile } from "../ui/KindTile";
 import { StarButton } from "../ui/StarButton";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
+import { TemplateStrip, TemplatesDialog, type TemplatePick } from "../ui/Templates";
 import { DashboardSearch, SearchResultsView } from "./Search";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -146,6 +147,29 @@ export function HomePage({ view }: { view: HomeView }) {
   const viewerSeat = useSession()?.seat === "viewer";
   const showNew = view === "projects" && projects && !noProjects && !viewerSeat;
 
+  // Starter templates: a top strip on Recent and Projects (like Figma's community
+  // strip) and a Templates button for all of them. Picking one makes a project
+  // with one room from it and opens its flowmap.
+  const showTemplates = (view === "recent" || view === "projects") && !!projects && !viewerSeat;
+  const [allTemplates, setAllTemplates] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const startFromTemplate = async (templateId: string, name: string) => {
+    setStarting(true);
+    try {
+      const made = await api.projectFromTemplate(templateId);
+      navigate(made.optionId ? `/options/${made.optionId}` : `/projects/${made.projectId}`);
+    } catch (e) {
+      toast(e instanceof ApiError && e.status !== 0 ? e.message : `Couldn't start "${name}". Check the connection and try again.`);
+    } finally {
+      setStarting(false);
+    }
+  };
+  const pickTemplate = async (p: TemplatePick) => {
+    if (p.kind === "blank") return;
+    setAllTemplates(false);
+    await startFromTemplate(p.id, p.name);
+  };
+
   const projectGrid = (list: ProjectSummary[]) => (
     <div className="sheets project-sheets">
       {list.map((p) => (
@@ -212,6 +236,12 @@ export function HomePage({ view }: { view: HomeView }) {
         <div className="main-head">
           <HistoryArrows />
           <h1 className="text-h4 grow ellipsis">{title}</h1>
+          {showTemplates && (
+            <button type="button" className="btn" disabled={starting} onClick={() => setAllTemplates(true)} title="Start a project from one of the built-in flowmaps or your team's templates">
+              <Icon name="template" size="sm" />
+              Templates
+            </button>
+          )}
           {showNew && (
             <button type="button" className="btn primary" onClick={() => setCreating(true)}>
               <Icon name="plus" size="sm" />
@@ -220,6 +250,15 @@ export function HomePage({ view }: { view: HomeView }) {
           )}
         </div>
         {error && <div className="gaps">Couldn't reach the server. Refresh to try again.</div>}
+        {showTemplates && <TemplateStrip busy={starting} onPick={(t) => void startFromTemplate(t.id, t.name)} onSeeAll={() => setAllTemplates(true)} />}
+        {allTemplates && (
+          <TemplatesDialog
+            title="Start from a template"
+            note="Makes a new project with a room, its sketch and a ready flowmap: devices, ports, cables and a rack to change as you like."
+            onPick={pickTemplate}
+            onClose={() => setAllTemplates(false)}
+          />
+        )}
         {view === "search" && <SearchResultsView q={q} ago={ago} />}
         {view !== "search" && loading && <div className="empty">Loading…</div>}
         {view === "shared" &&

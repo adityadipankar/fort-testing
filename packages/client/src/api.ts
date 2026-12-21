@@ -207,6 +207,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveRoomAsTemplate: (roomId: string, name: string) => call<RoomTemplate>("POST", `/rooms/${encodeURIComponent(roomId)}/template`, { name }),
     roomFromTemplate: (projectId: string, templateId: string, name?: string) =>
       call<Room>("POST", `/projects/${encodeURIComponent(projectId)}/rooms/from-template`, { templateId, name }),
+    /** A new project with one room made from a template (built-in or the team's), to open its flowmap at once. */
+    projectFromTemplate: (templateId: string, name?: string) =>
+      call<{ projectId: string; roomId: string; optionId: string | null }>("POST", "/templates/new-project", { templateId, name }),
     renameTemplate: (id: string, name: string) => call<RoomTemplate>("PATCH", `/templates/${encodeURIComponent(id)}`, { name }),
     deleteTemplate: (id: string) => call<{ ok: true }>("DELETE", `/templates/${encodeURIComponent(id)}`),
     /** A project's proposals; a new one starts from its rooms' sketches and default flowmaps. */
@@ -273,7 +276,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Option>("PUT", `/options/${id}/design`, { baseVersion, design, ...(liveId ? { liveId } : {}) }),
     /** A one-use ticket for the map's live room; ticket null when the server has no live editing. */
     liveTicket: (id: string) => call<{ ticket: string | null; url: string | null }>("POST", `/options/${id}/live`),
-    createOption: (roomId: string, option: { id?: string; name: string }) => call<Option>("POST", `/rooms/${roomId}/options`, option),
+    /** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the room's sketch. */
+    createOption: (roomId: string, option: { id?: string; name: string; templateId?: string }) => call<Option>("POST", `/rooms/${roomId}/options`, option),
     setOptionStatus: (id: string, status: OptionStatus) => call<Option>("POST", `/options/${id}/status`, { status }),
     issues: (id: string) => call<Issue[]>("GET", `/options/${id}/issues`),
     // Client approval links

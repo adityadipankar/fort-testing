@@ -131,13 +131,13 @@ function micDefs(): DeviceDef[] {
 function speakerDefs(): DeviceDef[] {
   return [
     { key: "ceiling_speaker_6", name: '6.5" ceiling speaker, 70/100 V', category: "speaker", price: 150,
-      ports: [port("SPK IN", "speaker", "in")] },
+      ports: [port("SPK IN", "speaker", "in"), port("SPK THRU", "speaker", "out")] },
     { key: "ceiling_speaker_poe", name: "PoE ceiling speaker, Dante", category: "speaker", price: 600,
       ports: [POE_IN, port("Dante", "dante", "in")] },
     { key: "pendant_speaker", name: "Pendant speaker, 70/100 V", category: "speaker", price: 300,
-      ports: [port("SPK IN", "speaker", "in")] },
+      ports: [port("SPK IN", "speaker", "in"), port("SPK THRU", "speaker", "out")] },
     { key: "surface_speaker", name: "Surface-mount speaker, 8 ohm / 70 V", category: "speaker", price: 350,
-      ports: [port("SPK IN", "speaker", "in")] },
+      ports: [port("SPK IN", "speaker", "in"), port("SPK THRU", "speaker", "out")] },
     { key: "soundbar", name: "Powered soundbar", category: "speaker", price: 500,
       ports: [port("HDMI ARC", "hdmi", "in"), port("Line IN", "analog_audio", "in"), POWER] },
     { key: "subwoofer", name: "Passive subwoofer", category: "speaker", price: 700,
@@ -382,6 +382,7 @@ export const CABLE_DEFS: CableDef[] = [
   { key: "bulk_coax_rg6", name: "RG6 coax (SDI / RF)", signal: "sdi", perMeterCents: 100 },
   { key: "bulk_fiber_om3_12", name: "Fiber trunk, OM3 12-core", signal: "other", perMeterCents: 450 },
   { key: "bulk_fiber_os2_12", name: "Fiber trunk, OS2 12-core", signal: "other", perMeterCents: 350 },
+  { key: "bulk_fire_2c", name: "Fire alarm cable 2-core, fire-rated (FPLR / FP200)", signal: "control", perMeterCents: 150 },
   { key: "bulk_power_3c", name: "Power cable 3-core 2.5 mm² / 14 AWG", signal: "power", perMeterCents: 250 },
 ];
 

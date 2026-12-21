@@ -32,6 +32,7 @@ import {
   ProposalDoc,
   defaultProposalDoc,
   proposalImageKeys,
+  STARTER_TEMPLATES,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -136,6 +137,8 @@ import {
   projectOfProposal,
   saveRoomAsTemplate,
   createRoomFromTemplate,
+  createOptionFromTemplate,
+  createProjectFromTemplate,
   renameRoomTemplate,
   deleteRoomTemplate,
   listProjects,
@@ -222,6 +225,8 @@ const RoomInput = z.object({
 });
 const NameInput = z.object({ name: z.string().trim().min(1).max(200) });
 const MoveInput = z.object({ projectId: z.string().min(1).max(100) });
+/** A built-in starter template's name, by its id ("starter:<id>"). */
+const templateName = (id: string) => STARTER_TEMPLATES.find((t) => t.id === id)?.name;
 const FromTemplateInput = z.object({ templateId: z.string().min(1).max(100), name: z.string().trim().max(200).optional() });
 /** A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…). */
 const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional() });
@@ -230,7 +235,8 @@ const RenameRoomInput = z
   .refine((v) => v.name !== undefined || v.sketchName !== undefined, { message: "Give a name or a sketchName." });
 const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
-const OptionInput = z.object({ id: ClientId, name: z.string().min(1) });
+/** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the sketch. */
+const OptionInput = z.object({ id: ClientId, name: z.string().min(1), templateId: z.string().min(1).max(100).optional() });
 /** liveId: the saver's live connection, so its own save isn't echoed back to it. */
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional() });
 const OptionStatusInput = z.object({ status: OptionStatus });
@@ -1618,6 +1624,18 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await audit.item(c.var.session.user, "project", row.id, "project.created");
     return c.json(row, 201);
   });
+  // A new project from a template (the dashboard's "Start from a template"):
+  // one room with the template's sketch and flowmap, opened straight away.
+  app.post("/templates/new-project", async (c) => {
+    const { templateId, name } = await body(c, FromTemplateInput);
+    const teamId = c.var.session.team.id;
+    const template = templateName(templateId) ?? (await listRoomTemplates(db, teamId)).find((t) => t.id === templateId)?.name;
+    if (!template) throw new NotFoundError("Template not found");
+    await limit(teamId, "projects");
+    const made = await createProjectFromTemplate(db, { templateId, teamId, ownerId: c.var.session.user.id, name, newId });
+    await audit.item(c.var.session.user, "project", made.projectId, "project.created", { fromTemplate: template });
+    return c.json(made, 201);
+  });
   // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
   app.post("/sample-project", async (c) => {
     await limit(c.var.session.team.id, "projects");
@@ -1721,10 +1739,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/projects/:id/rooms/from-template", async (c) => {
     const { templateId, name } = await body(c, FromTemplateInput);
     const teamId = c.var.session.team.id;
-    const template = (await listRoomTemplates(db, teamId)).find((t) => t.id === templateId);
+    const template = templateName(templateId) ?? (await listRoomTemplates(db, teamId)).find((t) => t.id === templateId)?.name;
     if (!template) throw new NotFoundError("Template not found");
-    const row = await createRoomFromTemplate(db, { templateId, teamId, projectId: c.req.param("id"), name, newId });
-    await audit.item(c.var.session.user, "sketch", row.id, "sketch.created", { fromTemplate: template.name });
+    const { optionIds: _ids, ...row } = await createRoomFromTemplate(db, { templateId, teamId, projectId: c.req.param("id"), name, newId });
+    await audit.item(c.var.session.user, "sketch", row.id, "sketch.created", { fromTemplate: template });
     return c.json(row, 201);
   });
   app.post("/rooms/:id/template", async (c) => {
@@ -1796,13 +1814,16 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   // Options: signal flow maps derived from the survey
   app.post("/rooms/:id/options", async (c) => {
-    const input = await body(c, OptionInput);
+    const { templateId, ...input } = await body(c, OptionInput);
     // The sketch as it is now is kept as a version, and the flowmap records it.
     const { user } = c.var.session;
-    const { versionCreated, ...row } = await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId: c.req.param("id") }, user.name);
+    const roomId = c.req.param("id");
+    const { versionCreated, ...row } = templateId
+      ? await createOptionFromTemplate(db, { templateId, teamId: c.var.session.team.id, roomId, name: input.name, newId: (p) => (p === "opt" && input.id) || newId(p), by: user.name })
+      : await createOption(db, { ...input, id: input.id ?? newId("opt"), roomId }, user.name);
     const room = await getRoom(db, row.roomId);
     if (versionCreated) await audit.item(user, "sketch", room.id, "sketch.version_created", { version: row.basedOnRev });
-    await audit.item(user, "flowmap", row.id, "flowmap.created", { sketch: room.sketchName || "Sketch", version: row.basedOnRev });
+    await audit.item(user, "flowmap", row.id, "flowmap.created", { sketch: room.sketchName || "Sketch", version: row.basedOnRev, ...(templateId ? { fromTemplate: templateId } : {}) });
     return c.json(row, 201);
   });
 
