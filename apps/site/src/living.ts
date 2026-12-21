@@ -30,9 +30,9 @@ type Layout = { areas: { x: number; y: number; w: number; h: number; at: number 
 /** A colour at zero alpha, so a gradient fades in the colour itself and not through black. */
 export function clear(c: string) {
   const h = c.trim();
-  if (/^#[0-9a-f]{6}$/i.test(h)) return `rgba(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)}, 0)`;
+  if (/^#[0-9a-f]{6}$/i.test(h)) return `rgba(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)}, 0)`; // ramp-exempt: converts a token colour to zero alpha
   const m = h.match(/^rgba?\(([^,]+),([^,]+),([^,)]+)/);
-  return m ? `rgba(${m[1]},${m[2]},${m[3]}, 0)` : h;
+  return m ? `rgba(${m[1]},${m[2]},${m[3]}, 0)` : h; // ramp-exempt: converts a token colour to zero alpha
 }
 
 const PITCH = grid[1];
