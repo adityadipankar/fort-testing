@@ -52,7 +52,7 @@ export default function ProfileScreen() {
                 <Text style={st.value}>{auth.session.user.email}</Text>
               </View>
             </View>
-            <View style={[st.meta, { marginTop: space[4] }]}>
+            <View style={[st.meta, { marginTop: space[7] }]}>
               <Icon name="phTeam" size={size["icon-md"]} color={colors.textMuted} />
               <View>
                 <Text style={st.label}>Team</Text>
