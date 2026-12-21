@@ -124,6 +124,10 @@ export const billingEvents = pgTable("billing_events", {
 export interface TeamSettings extends TeamPricing {
   /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */
   cableIdPattern?: string;
+  /** Security: only people with an email at one of these domains can join (e.g. ["acme.com"]). Missing = anyone with an invite. */
+  allowedDomains?: string[];
+  /** Security: false turns "Anyone with the link" off for every project in the team. Missing = allowed. */
+  linkSharing?: boolean;
 }
 
 export const teamMembers = pgTable(

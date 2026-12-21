@@ -1,6 +1,6 @@
 import type { BillingInfo, TeamInfo, TeamProject, TeamRole, TeamSeat } from "@signal/client";
-import { DEFAULT_CABLE_ID_PATTERN, PLANS, formatCableId, isCableIdPattern } from "@signal/core";
-import { useCallback, useEffect, useState } from "react";
+import { DEFAULT_CABLE_ID_PATTERN, PLANS, domainAllowed, formatCableId, isCableIdPattern } from "@signal/core";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
 import { setSession, useSession } from "../session";
@@ -11,6 +11,8 @@ import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { RemoveMemberDialog, TeamActivity, TeamProjects } from "./TeamAdmin";
 import { TeamIntegrations } from "./TeamIntegrations";
+import { SecurityPanel, TeamOverviewPanel, TeamReports } from "./TeamOverview";
+import { timeAgo } from "../editor/Comments";
 import { PricingBlock } from "./TeamPricing";
 import { confirmDialog } from "../ui/Dialog";
 
@@ -32,22 +34,35 @@ const seatOf = (m: Member): TeamSeat => (m.role === "member" && m.seat === "view
 
 export const inviteUrl = (code: string) => `${location.origin}/join?invite=${encodeURIComponent(code)}`;
 
-type Tab = "members" | "projects" | "activity" | "integrations";
-const ADMIN_TABS: Tab[] = ["projects", "activity", "integrations"];
+/** The team admin area's sections, in the left menu's order. Members see only the plain team page. */
+export type TeamSection = "overview" | "people" | "projects" | "activity" | "reports" | "settings" | "security" | "integrations";
+const SECTIONS: { section: TeamSection; label: string; icon: "chart" | "users" | "folder" | "history" | "download" | "settings" | "lock" | "plugs" }[] = [
+  { section: "overview", label: "Overview", icon: "chart" },
+  { section: "people", label: "People", icon: "users" },
+  { section: "projects", label: "Projects", icon: "folder" },
+  { section: "activity", label: "Activity log", icon: "history" },
+  { section: "reports", label: "Reports", icon: "download" },
+  { section: "settings", label: "Settings", icon: "settings" },
+  { section: "security", label: "Security", icon: "lock" },
+  { section: "integrations", label: "API and webhooks", icon: "plugs" },
+];
+export const TEAM_SECTIONS = SECTIONS.map((s) => s.section);
+const sectionPath = (s: TeamSection) => (s === "overview" ? "/team" : `/team/${s}`);
+/** Links from before the admin area (/team?tab=…) still land in the right place. */
+const OLD_TABS: Record<string, TeamSection> = { members: "people", projects: "projects", activity: "activity", integrations: "integrations" };
 
-/** Team settings: members and their roles, invite links; for owners and admins also every project and the activity log. */
-export function TeamPage() {
+/**
+ * The team: for owners and admins a console with a left menu (Overview,
+ * People, Projects, Activity log, Reports, Settings, Security, API and
+ * webhooks); for members a single page with the team's people and their seat.
+ */
+export function TeamPage({ section = "overview" }: { section?: TeamSection }) {
   const session = useSession()!;
   const { query } = useLocation();
   const [projects, setProjects] = useState<TeamProject[] | null>(null);
   const [removing, setRemoving] = useState<TeamInfo["members"][number] | null>(null);
   const [info, setInfo] = useState<TeamInfo | null>(null);
   const [error, setError] = useState("");
-  const [link, setLink] = useState<{ url: string; copied: boolean } | null>(null);
-  const [inviteRole, setInviteRole] = useState<TeamRole>("member");
-  const [inviteSeat, setInviteSeat] = useState<TeamSeat>("editor");
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [name, setName] = useState<string | null>(null);
   const [billing, setBilling] = useState<BillingInfo | null>(null);
 
   const load = useCallback(() => {
@@ -69,261 +84,443 @@ export function TeamPage() {
   };
 
   const isAdmin = session.role !== "member";
-  const isOwner = session.role === "owner";
-  const tab: Tab = isAdmin && ADMIN_TABS.includes(query.get("tab") as Tab) ? (query.get("tab") as Tab) : "members";
+  const oldTab = query.get("tab");
+  useEffect(() => {
+    if (oldTab && OLD_TABS[oldTab]) {
+      const q = new URLSearchParams(query);
+      q.delete("tab");
+      navigate(`${sectionPath(OLD_TABS[oldTab]!)}${q.size ? `?${q}` : ""}`, { replace: true });
+    }
+  }, [oldTab, query]);
   const loadProjects = useCallback(() => {
     if (isAdmin) api.teamProjects().then(setProjects, () => setProjects([]));
   }, [isAdmin]);
   useEffect(() => {
     loadProjects();
-  }, [loadProjects, session.team.id, tab]);
+  }, [loadProjects, session.team.id, section]);
   const owned = (userId: string) => (projects ?? []).filter((p) => p.owner?.id === userId).length;
 
-  return (
-    <div className="page-narrow" data-clarity-mask="true">
-      <div className="row page-narrow-head">
-        <a className="icon-btn" title="Back to the dashboard" {...linkProps("/")}>
-          <Icon name="back" />
-        </a>
-        <h1 className="grow text-h2">
-          Team
-        </h1>
-        <AccountMenu />
+  const removeDialog = info && removing && (
+    <RemoveMemberDialog
+      member={removing}
+      members={info.members}
+      owned={owned(removing.id)}
+      meId={session.user.id}
+      teamName={info.team.name}
+      onClose={() => setRemoving(null)}
+      onRemove={async (to) => {
+        await run(async () => {
+          const r = await api.removeMember(removing.id, to);
+          if (r.projectsMoved) toast(`${r.projectsMoved} project${r.projectsMoved === 1 ? "" : "s"} handed over.`);
+          loadProjects();
+        });
+        setRemoving(null);
+      }}
+    />
+  );
+  const errorBox = error && (
+    <div className="auth-error" role="alert">
+      <Icon name="alert" />
+      <span>{error}</span>
+    </div>
+  );
+
+  if (!isAdmin)
+    return (
+      <div className="page-narrow" data-clarity-mask="true">
+        <div className="row page-narrow-head">
+          <a className="icon-btn" title="Back to the dashboard" {...linkProps("/")}>
+            <Icon name="back" />
+          </a>
+          <h1 className="grow text-h2">Team</h1>
+          <AccountMenu />
+        </div>
+        {errorBox}
+        {!info && !error && <div className="empty">Loading…</div>}
+        {removeDialog}
+        {info && (
+          <>
+            <TeamNameBlock info={info} canEdit={false} run={run} />
+            {session.seat === "viewer" && <MySeatBlock requested={!!info.members.find((m) => m.id === session.user.id)?.seatRequestedAt} run={run} />}
+            <CableIdBlock current={info.settings?.cableIdPattern} canEdit={false} run={run} />
+            <PricingBlock settings={info.settings} canEdit={false} run={run} />
+            <MembersList info={info} onRemove={setRemoving} run={run} />
+          </>
+        )}
       </div>
-      {isAdmin && (
-        <div className="seg team-tabs" role="tablist">
-          {(
-            [
-              ["members", "Members", "users"],
-              ["projects", "Projects", "folder"],
-              ["activity", "Activity log", "history"],
-              ["integrations", "API and webhooks", "plugs"],
-            ] as const
-          ).map(([t, label, icon]) => (
-            <a key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} {...linkProps(t === "members" ? "/team" : `/team?tab=${t}`)}>
-              <Icon name={icon} /> {label}
+    );
+
+  const current = SECTIONS.find((s) => s.section === section) ?? SECTIONS[0]!;
+  const seatRequests = info?.members.filter((m) => seatOf(m) === "viewer" && m.seatRequestedAt).length ?? 0;
+  return (
+    <div className="home admin-page team-admin" data-clarity-mask="true">
+      <aside className="side home-side">
+        <div className="side-brand">
+          <span className="tile team-admin-mark" aria-hidden>
+            {initials(session.team.name)}
+          </span>
+          <span className="grow ellipsis w-semibold" title={session.team.name}>
+            {session.team.name}
+          </span>
+          <AccountMenu />
+        </div>
+        <nav className="side-nav" aria-label="Team admin">
+          {SECTIONS.map((s) => (
+            <a key={s.section} className={`nav-item ${current.section === s.section ? "on" : ""}`} aria-current={current.section === s.section ? "page" : undefined} {...linkProps(sectionPath(s.section))}>
+              <Icon name={s.icon} /> <span className="grow">{s.label}</span>
+              {s.section === "people" && info && (seatRequests ? <span className="chip warn" title="Asking for an editor seat">{seatRequests}</span> : <span className="faint">{info.members.length}</span>)}
             </a>
+          ))}
+          <a className="nav-item" {...linkProps("/billing")}>
+            <Icon name="coins" /> <span className="grow">Plan and billing</span>
+            {billing && billing.effective !== "free" && <span className="faint">{PLANS[billing.effective].name}</span>}
+          </a>
+        </nav>
+        <div className="grow" />
+        <a className="nav-item admin-back" {...linkProps("/")}>
+          <Icon name="back" /> <span className="grow">Back to RiggStudio</span>
+        </a>
+      </aside>
+      <main className="main">
+        <div className="admin-main">
+          <div className="main-head row admin-head">
+            <h1 className="text-h4 grow ellipsis">{current.label}</h1>
+          </div>
+          {errorBox}
+          {!info && !error && <div className="empty">Loading…</div>}
+          {removeDialog}
+          {info && current.section === "overview" && <TeamOverviewPanel info={info} billing={billing} run={run} />}
+          {info && current.section === "people" && (
+            <>
+              <SeatsBlock members={info.members} billing={billing} run={run} />
+              <InviteBlock info={info} billing={billing} run={run} />
+              <PeopleTable info={info} projects={projects} onRemove={setRemoving} run={run} />
+            </>
+          )}
+          {info && current.section === "projects" && <TeamProjects members={info.members} projects={projects} reload={loadProjects} />}
+          {info && current.section === "activity" && <TeamActivity members={info.members} projects={projects} />}
+          {info && current.section === "reports" && <TeamReports info={info} />}
+          {info && current.section === "settings" && (
+            <>
+              <TeamNameBlock info={info} canEdit run={run} />
+              <CableIdBlock current={info.settings?.cableIdPattern} canEdit run={run} />
+              <PricingBlock settings={info.settings} canEdit run={run} />
+            </>
+          )}
+          {info && current.section === "security" && <SecurityPanel info={info} run={run} />}
+          {info && current.section === "integrations" && <TeamIntegrations />}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function TeamNameBlock({ info, canEdit, run }: { info: TeamInfo; canEdit: boolean; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  const [name, setName] = useState<string | null>(null);
+  return (
+    <div className="card-block">
+      <div className="field">
+        <label>Team name</label>
+        <div className="row">
+          <input className="input" disabled={!canEdit} value={name ?? info.team.name} onChange={(e) => setName(e.target.value)} />
+          {canEdit && name !== null && name.trim() && name !== info.team.name && (
+            <button
+              className="btn primary"
+              onClick={() =>
+                run(async () => {
+                  await api.renameTeam(name.trim());
+                  setSession(await api.me());
+                  setName(null);
+                })
+              }
+            >
+              Save
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Owners and admins: make an invite link with a role and a seat; the open invites. */
+function InviteBlock({ info, billing, run }: { info: TeamInfo; billing: BillingInfo | null; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  const session = useSession()!;
+  const isOwner = session.role === "owner";
+  const [link, setLink] = useState<{ url: string; copied: boolean } | null>(null);
+  const [inviteRole, setInviteRole] = useState<TeamRole>("member");
+  const [inviteSeat, setInviteSeat] = useState<TeamSeat>("editor");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const domains = info.settings.allowedDomains ?? [];
+  return (
+    <div className="card-block">
+      <h3>Invite a teammate</h3>
+      <p className="muted text-caption">
+        Make a link and send it to them however you like. It works once and expires in 14 days.
+        {domains.length > 0 && <> Only {domains.map((d) => `@${d}`).join(" or ")} addresses can join (Security).</>}
+      </p>
+      {billing?.enabled && (billing.effective !== "free" || billing.limits.editors !== null) && (
+        <p className="muted text-caption">
+          {billing.effective === "free" ? (
+            <>
+              The Free plan has 1 editor. <a className="link-btn" {...linkProps("/billing")}>Upgrade</a> to add teammates; people you share a project with stay free.
+            </>
+          ) : billing.trialing ? (
+            <>
+              Add as many teammates as you like during your free trial. After it, the Free plan has 1 editor unless you{" "}
+              <a className="link-btn" {...linkProps("/billing")}>upgrade</a>.
+            </>
+          ) : (
+            <>Each editor seat adds an editor to your {PLANS[billing.effective].name} plan, prorated. Viewer seats, and people you share a project with, are free.</>
+          )}
+        </p>
+      )}
+      <div className="row wrap">
+        <input className="input wide" type="email" placeholder="Their email (optional, just a reminder)" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
+        <select className="input auto" value={inviteRole} aria-label="Role" onChange={(e) => setInviteRole(e.target.value as TeamRole)}>
+          <option value="member">Member</option>
+          <option value="admin">Admin</option>
+          {isOwner && <option value="owner">Owner</option>}
+        </select>
+        <select
+          className="input auto"
+          aria-label="Seat"
+          title={inviteRole === "member" ? SEAT_HELP[inviteSeat] : "Owners and admins always have an editor seat"}
+          disabled={inviteRole !== "member"}
+          value={inviteRole === "member" ? inviteSeat : "editor"}
+          onChange={(e) => setInviteSeat(e.target.value as TeamSeat)}
+        >
+          <option value="editor">Editor seat</option>
+          <option value="viewer">Viewer seat (free)</option>
+        </select>
+        <button
+          className="btn primary"
+          onClick={() =>
+            run(async () => {
+              const { code } = await api.createInvite({ role: inviteRole, seat: inviteRole === "member" ? inviteSeat : "editor", email: inviteEmail.trim() || undefined });
+              setLink({ url: inviteUrl(code), copied: false });
+              setInviteEmail("");
+            })
+          }
+        >
+          <Icon name="link" /> Create invite link
+        </button>
+      </div>
+      {link && (
+        <div className="invite-link">
+          <input className="input mono" readOnly value={link.url} onFocus={(e) => e.target.select()} />
+          <button
+            className="btn"
+            onClick={async () => {
+              await navigator.clipboard?.writeText(link.url).catch(() => {});
+              setLink({ ...link, copied: true });
+            }}
+          >
+            {link.copied ? <Icon name="check" /> : null}
+            {link.copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+      )}
+      {info.invites.length > 0 && (
+        <div className="invite-list">
+          <div className="muted text-caption">Open invites</div>
+          {info.invites.map((inv) => (
+            <div key={inv.id} className="member-row">
+              <span className="grow">{inv.email || <span className="faint">Anyone with the link</span>}</span>
+              <span className="chip">{ROLE_LABEL[inv.role]}</span>
+              <span className="chip" title={SEAT_HELP[inv.seat ?? "editor"]}>
+                {SEAT_LABEL[inv.role === "member" ? (inv.seat ?? "editor") : "editor"]}
+              </span>
+              <span className="faint text-caption">expires {new Date(inv.expiresAt).toLocaleDateString()}</span>
+              <button className="btn ghost small danger" onClick={() => run(() => api.revokeInvite(inv.id))}>
+                Revoke
+              </button>
+            </div>
           ))}
         </div>
       )}
-      {error && <div className="auth-error">{error}</div>}
-      {!info && !error && <div className="empty">Loading…</div>}
-      {info && tab === "projects" && <TeamProjects members={info.members} projects={projects} reload={loadProjects} />}
-      {info && tab === "activity" && <TeamActivity members={info.members} projects={projects} />}
-      {info && tab === "integrations" && <TeamIntegrations />}
-      {info && removing && (
-        <RemoveMemberDialog
-          member={removing}
-          members={info.members}
-          owned={owned(removing.id)}
-          meId={session.user.id}
-          teamName={info.team.name}
-          onClose={() => setRemoving(null)}
-          onRemove={async (to) => {
-            await run(async () => {
-              const r = await api.removeMember(removing.id, to);
-              if (r.projectsMoved) toast(`${r.projectsMoved} project${r.projectsMoved === 1 ? "" : "s"} handed over.`);
-              loadProjects();
-            });
-            setRemoving(null);
-          }}
-        />
-      )}
-      {info && tab === "members" && (
-        <>
-          <div className="card-block">
-            <div className="field">
-              <label>Team name</label>
-              <div className="row">
-                <input className="input" disabled={!isAdmin} value={name ?? info.team.name} onChange={(e) => setName(e.target.value)} />
-                {isAdmin && name !== null && name.trim() && name !== info.team.name && (
-                  <button
-                    className="btn primary"
-                    onClick={() =>
-                      run(async () => {
-                        await api.renameTeam(name.trim());
-                        setSession(await api.me());
-                        setName(null);
-                      })
-                    }
-                  >
-                    Save
-                  </button>
-                )}
+    </div>
+  );
+}
+
+/** What a member sees: everyone in the team, their seat and role; leave the team. */
+function MembersList({ info, onRemove, run }: { info: TeamInfo; onRemove: (m: Member) => void; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  const session = useSession()!;
+  return (
+    <div className="card-block">
+      <h3>
+        Members <span className="chip">{info.members.length}</span>
+      </h3>
+      <p className="muted text-caption">
+        The seat decides what someone can do: editors make and change designs; viewers open every team project and comment, for free. The role decides who manages the team.
+      </p>
+      {info.members.map((m) => {
+        const me = m.id === session.user.id;
+        return (
+          <div key={m.id} className="member-row">
+            <Avatar id={m.id} name={m.name || m.email} avatar={m.avatar} />
+            <div className="grow min-w-0">
+              <div className="ellipsis">
+                {m.name || m.email} {me && <span className="faint">(you)</span>}
               </div>
+              <div className="faint ellipsis text-caption copyable">{m.email}</div>
             </div>
+            <span className={`chip${seatOf(m) === "editor" ? " match" : ""}`} title={m.role === "member" ? SEAT_HELP[seatOf(m)] : "Owners and admins always have an editor seat"}>
+              {SEAT_LABEL[seatOf(m)]}
+            </span>
+            <span className="chip" title={ROLE_HELP[m.role]}>
+              {ROLE_LABEL[m.role]}
+            </span>
+            {me && <LeaveButton info={info} run={run} onRemove={() => onRemove(m)} />}
           </div>
+        );
+      })}
+    </div>
+  );
+}
 
-          {session.seat === "viewer" && <MySeatBlock requested={!!info.members.find((m) => m.id === session.user.id)?.seatRequestedAt} run={run} />}
-          {isAdmin && <SeatsBlock members={info.members} billing={billing} run={run} />}
+function LeaveButton({ info, run }: { info: TeamInfo; run: (f: () => Promise<unknown>) => Promise<void>; onRemove: () => void }) {
+  const session = useSession()!;
+  return (
+    <button
+      className="btn ghost small danger"
+      onClick={async () => {
+        if (!(await confirmDialog({ title: `Leave ${info.team.name}?`, body: "Projects you own here go to one of its owners.", action: "Leave team", danger: true }))) return;
+        run(async () => {
+          await api.removeMember(session.user.id);
+          setSession(await api.me().catch(() => null));
+        });
+      }}
+    >
+      Leave
+    </button>
+  );
+}
 
-          <CableIdBlock current={info.settings?.cableIdPattern} canEdit={isAdmin} run={run} />
-          <PricingBlock settings={info.settings} canEdit={isAdmin} run={run} />
+const lastActiveWords = (iso: string | null | undefined) => (iso ? timeAgo(iso) : "Not recently");
 
-          {isAdmin && (
-            <div className="card-block">
-              <h3>Invite a teammate</h3>
-              <p className="muted text-caption">
-                Make a link and send it to them however you like. It works once and expires in 14 days.
-              </p>
-              {billing?.enabled && (billing.effective !== "free" || billing.limits.editors !== null) && (
-                <p className="muted text-caption">
-                  {billing.effective === "free" ? (
-                    <>
-                      The Free plan has 1 editor. <a className="link-btn" {...linkProps("/billing")}>Upgrade</a> to add teammates; people you share a project with stay free.
-                    </>
-                  ) : billing.trialing ? (
-                    <>
-                      Add as many teammates as you like during your free trial. After it, the Free plan has 1 editor unless you{" "}
-                      <a className="link-btn" {...linkProps("/billing")}>upgrade</a>.
-                    </>
-                  ) : (
-                    <>Each editor seat adds an editor to your {PLANS[billing.effective].name} plan, prorated. Viewer seats, and people you share a project with, are free.</>
-                  )}
-                </p>
-              )}
-              <div className="row wrap">
-                <input className="input wide" type="email" placeholder="Their email (optional, just a reminder)" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
-                <select className="input auto" value={inviteRole} aria-label="Role" onChange={(e) => setInviteRole(e.target.value as TeamRole)}>
-                  <option value="member">Member</option>
-                  <option value="admin">Admin</option>
-                  {isOwner && <option value="owner">Owner</option>}
-                </select>
-                <select
-                  className="input auto"
-                  aria-label="Seat"
-                  title={inviteRole === "member" ? SEAT_HELP[inviteSeat] : "Owners and admins always have an editor seat"}
-                  disabled={inviteRole !== "member"}
-                  value={inviteRole === "member" ? inviteSeat : "editor"}
-                  onChange={(e) => setInviteSeat(e.target.value as TeamSeat)}
-                >
-                  <option value="editor">Editor seat</option>
-                  <option value="viewer">Viewer seat (free)</option>
-                </select>
-                <button
-                  className="btn primary"
-                  onClick={() =>
-                    run(async () => {
-                      const { code } = await api.createInvite({ role: inviteRole, seat: inviteRole === "member" ? inviteSeat : "editor", email: inviteEmail.trim() || undefined });
-                      setLink({ url: inviteUrl(code), copied: false });
-                      setInviteEmail("");
-                    })
-                  }
-                >
-                  <Icon name="link" /> Create invite link
-                </button>
-              </div>
-              {link && (
-                <div className="invite-link">
-                  <input className="input mono" readOnly value={link.url} onFocus={(e) => e.target.select()} />
-                  <button
-                    className="btn"
-                    onClick={async () => {
-                      await navigator.clipboard?.writeText(link.url).catch(() => {});
-                      setLink({ ...link, copied: true });
-                    }}
-                  >
-                    {link.copied ? <Icon name="check" /> : null}
-                    {link.copied ? "Copied" : "Copy"}
-                  </button>
-                </div>
-              )}
-              {info.invites.length > 0 && (
-                <div className="invite-list">
-                  <div className="muted text-caption">
-                    Open invites
-                  </div>
-                  {info.invites.map((inv) => (
-                    <div key={inv.id} className="member-row">
-                      <span className="grow">{inv.email || <span className="faint">Anyone with the link</span>}</span>
-                      <span className="chip">{ROLE_LABEL[inv.role]}</span>
-                      <span className="chip" title={SEAT_HELP[inv.seat ?? "editor"]}>
-                        {SEAT_LABEL[inv.role === "member" ? (inv.seat ?? "editor") : "editor"]}
-                      </span>
-                      <span className="faint text-caption">
-                        expires {new Date(inv.expiresAt).toLocaleDateString()}
-                      </span>
-                      <button className="btn ghost small danger" onClick={() => run(() => api.revokeInvite(inv.id))}>
-                        Revoke
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="card-block">
-            <h3>
-              Members <span className="chip">{info.members.length}</span>
-            </h3>
-            <p className="muted text-caption">
-              The seat decides what someone can do: editors make and change designs; viewers open every team project and comment, for free. The role decides who manages the team.
-            </p>
-            {info.members.map((m) => {
+/**
+ * Owners and admins: everyone in the team in one table, with when they were
+ * last active and how many projects they own; change seats and roles, remove.
+ */
+function PeopleTable({ info, projects, onRemove, run }: { info: TeamInfo; projects: TeamProject[] | null; onRemove: (m: Member) => void; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  const session = useSession()!;
+  const isOwner = session.role === "owner";
+  const [q, setQ] = useState("");
+  const [seat, setSeat] = useState<"" | TeamSeat>("");
+  const domains = info.settings.allowedDomains ?? [];
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return info.members.filter((m) => (!t || `${m.name} ${m.email}`.toLowerCase().includes(t)) && (!seat || seatOf(m) === seat));
+  }, [info.members, q, seat]);
+  const ownedBy = (id: string) => (projects ?? []).filter((p) => !p.deletedAt && p.owner?.id === id).length;
+  return (
+    <section className="card-block">
+      <div className="row admin-table-head">
+        <h3 className="grow">
+          Members <span className="chip">{info.members.length}</span>
+        </h3>
+        <select className="input auto" aria-label="Seat" value={seat} onChange={(e) => setSeat(e.target.value as "" | TeamSeat)}>
+          <option value="">All seats</option>
+          <option value="editor">Editors</option>
+          <option value="viewer">Viewers</option>
+        </select>
+        <input className="input admin-search" type="search" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" />
+      </div>
+      <p className="text-caption">The seat decides what someone can do: editors make and change designs; viewers open every team project and comment, for free. The role decides who manages the team.</p>
+      <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th>Person</th>
+              <th>Seat</th>
+              <th>Role</th>
+              <th className="num">Projects</th>
+              <th>Last active</th>
+              <th>Joined</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((m) => {
               const me = m.id === session.user.id;
+              const outside = domains.length > 0 && !domainAllowed(domains, m.email);
               return (
-                <div key={m.id} className="member-row">
-                  <Avatar id={m.id} name={m.name || m.email} avatar={m.avatar} />
-                  <div className="grow" style={{ minWidth: 0 }}>
-                    <div className="ellipsis">
-                      {m.name || m.email} {me && <span className="faint">(you)</span>}
+                <tr key={m.id}>
+                  <td>
+                    <div className="row team-person">
+                      <Avatar id={m.id} name={m.name || m.email} avatar={m.avatar} />
+                      <div className="min-w-0">
+                        <div className="ellipsis">
+                          {m.name || m.email} {me && <span className="faint">(you)</span>}
+                        </div>
+                        <div className="faint ellipsis text-caption copyable">
+                          {m.email}
+                          {outside && (
+                            <span className="chip warn team-person-chip" title="Not at one of the team's allowed domains (Security). They keep access until you remove them.">
+                              Outside domains
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <div className="faint ellipsis text-caption copyable">
-                      {m.email}
-                    </div>
-                  </div>
-                  {isAdmin && m.role === "member" ? (
-                    <select
-                      className="input auto"
-                      aria-label={`Seat for ${m.name || m.email}`}
-                      value={seatOf(m)}
-                      title={SEAT_HELP[seatOf(m)]}
-                      onChange={(e) => run(() => api.setSeat(m.id, e.target.value as TeamSeat))}
-                    >
-                      <option value="editor">Editor</option>
-                      <option value="viewer">Viewer</option>
-                    </select>
-                  ) : (
-                    <span className={`chip${seatOf(m) === "editor" ? " match" : ""}`} title={m.role === "member" ? SEAT_HELP[seatOf(m)] : "Owners and admins always have an editor seat"}>
-                      {SEAT_LABEL[seatOf(m)]}
-                    </span>
-                  )}
-                  {isOwner ? (
-                    <select className="input auto" aria-label={`Role for ${m.name || m.email}`} value={m.role} title={ROLE_HELP[m.role]} onChange={(e) => run(() => api.setRole(m.id, e.target.value as TeamRole))}>
-                      {(["owner", "admin", "member"] as const).map((r) => (
-                        <option key={r} value={r}>
-                          {ROLE_LABEL[r]}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <span className="chip" title={ROLE_HELP[m.role]}>
-                      {ROLE_LABEL[m.role]}
-                    </span>
-                  )}
-                  {(me || (isAdmin && (m.role !== "owner" || isOwner))) && (
-                    <button
-                      className="btn ghost small danger"
-                      onClick={async () => {
-                        if (!me) return setRemoving(m);
-                        if (!(await confirmDialog({ title: `Leave ${info.team.name}?`, body: "Projects you own here go to one of its owners.", action: "Leave team", danger: true }))) return;
-                        run(async () => {
-                          await api.removeMember(m.id);
-                          if (me) setSession(await api.me().catch(() => null));
-                        });
-                      }}
-                    >
-                      {me ? "Leave" : "Remove"}
-                    </button>
-                  )}
-                </div>
+                  </td>
+                  <td>
+                    {m.role === "member" ? (
+                      <select className="input auto" aria-label={`Seat for ${m.name || m.email}`} value={seatOf(m)} title={SEAT_HELP[seatOf(m)]} onChange={(e) => run(() => api.setSeat(m.id, e.target.value as TeamSeat))}>
+                        <option value="editor">Editor</option>
+                        <option value="viewer">Viewer</option>
+                      </select>
+                    ) : (
+                      <span className="chip match" title="Owners and admins always have an editor seat">
+                        Editor
+                      </span>
+                    )}
+                    {m.seatRequestedAt && seatOf(m) === "viewer" && (
+                      <span className="chip warn team-person-chip" title={`Asked ${new Date(m.seatRequestedAt).toLocaleDateString()}`}>
+                        Asked for editor
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    {isOwner ? (
+                      <select className="input auto" aria-label={`Role for ${m.name || m.email}`} value={m.role} title={ROLE_HELP[m.role]} onChange={(e) => run(() => api.setRole(m.id, e.target.value as TeamRole))}>
+                        {(["owner", "admin", "member"] as const).map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_LABEL[r]}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="chip" title={ROLE_HELP[m.role]}>
+                        {ROLE_LABEL[m.role]}
+                      </span>
+                    )}
+                  </td>
+                  <td className="num">{projects ? ownedBy(m.id) : "…"}</td>
+                  <td className="faint" title={m.lastActiveAt ? new Date(m.lastActiveAt).toLocaleString() : "No session in use since they last signed out"}>
+                    {lastActiveWords(m.lastActiveAt)}
+                  </td>
+                  <td className="faint">{new Date(m.joinedAt).toLocaleDateString()}</td>
+                  <td className="num">
+                    {me ? (
+                      <LeaveButton info={info} run={run} onRemove={() => onRemove(m)} />
+                    ) : (
+                      (m.role !== "owner" || isOwner) && (
+                        <button className="btn ghost small danger" onClick={() => onRemove(m)}>
+                          Remove
+                        </button>
+                      )
+                    )}
+                  </td>
+                </tr>
               );
             })}
-          </div>
-        </>
-      )}
-    </div>
+          </tbody>
+        </table>
+        {!shown.length && <div className="empty compact">No one matches.</div>}
+      </div>
+    </section>
   );
 }
 

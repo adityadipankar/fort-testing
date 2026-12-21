@@ -1,6 +1,6 @@
 import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -139,6 +139,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     invite: (code: string) => call<{ teamName: string; email: string; role: TeamRole }>("GET", `/auth/invites/${encodeURIComponent(code)}`),
     acceptInvite: (code: string) => call<Session>("POST", `/auth/invites/${encodeURIComponent(code)}/accept`, {}),
     team: () => call<TeamInfo>("GET", "/team"),
+    /** Owners and admins: every project's stage and value, and client approvals. */
+    teamOverview: () => call<TeamOverview>("GET", "/team/overview"),
     // RiggStudio staff only (404 for everyone else)
     insights: (days: InsightRange, includeInternal = false) =>
       call<Insights>("GET", `/admin/insights?days=${days}${includeInternal ? "&internal=include" : ""}`),

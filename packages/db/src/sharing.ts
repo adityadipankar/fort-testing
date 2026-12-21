@@ -179,6 +179,8 @@ export interface ProjectSharing {
   projectId: string;
   projectName: string;
   teamName: string;
+  /** False when the team turned off "Anyone with the link" (TeamSettings.linkSharing). */
+  linkSharing: boolean;
   generalAccess: GeneralAccess;
   generalRole: ProjectRole;
   members: ShareMember[];
@@ -190,7 +192,7 @@ export interface ProjectSharing {
 
 export async function getSharing(db: Db, projectId: string): Promise<ProjectSharing> {
   const [p] = await db
-    .select({ id: projects.id, name: projects.name, teamId: projects.teamId, ownerId: projects.ownerId, teamName: teams.name, generalAccess: projects.generalAccess, generalRole: projects.generalRole })
+    .select({ id: projects.id, name: projects.name, teamId: projects.teamId, ownerId: projects.ownerId, teamName: teams.name, teamSettings: teams.settings, generalAccess: projects.generalAccess, generalRole: projects.generalRole })
     .from(projects)
     .innerJoin(teams, eq(teams.id, projects.teamId))
     .where(eq(projects.id, projectId));
@@ -216,6 +218,7 @@ export async function getSharing(db: Db, projectId: string): Promise<ProjectShar
     projectId: p.id,
     projectName: p.name,
     teamName: p.teamName,
+    linkSharing: p.teamSettings.linkSharing !== false,
     generalAccess: p.generalAccess as GeneralAccess,
     generalRole: p.generalRole as ProjectRole,
     members: rows.map((r) => {

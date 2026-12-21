@@ -9,7 +9,7 @@ import { HomePage } from "./pages/HomePage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { SurveyPage } from "./pages/SurveyPage";
 import { ForgotPage, ResetPage, VerifyBanner, VerifyPage } from "./pages/RecoverPages";
-import { JoinPage, TeamPage } from "./pages/TeamPage";
+import { JoinPage, TEAM_SECTIONS, TeamPage, type TeamSection } from "./pages/TeamPage";
 import { BillingPage, PayPage } from "./pages/BillingPage";
 import { AdminPage } from "./pages/AdminPage";
 import { match, useLocation } from "./router";
@@ -106,7 +106,8 @@ export function App() {
 function Routes({ path }: { path: string }) {
   let m: Record<string, string> | null;
   if (path === "/join") return <JoinPage />;
-  if (path === "/team") return <TeamPage />;
+  if (path === "/team") return <TeamPage section="overview" />;
+  if ((m = match("/team/:section", path)) && TEAM_SECTIONS.includes(m.section as TeamSection)) return <TeamPage section={m.section as TeamSection} />;
   if (path === "/billing") return <BillingPage />;
   if (path === "/admin") return <AdminPage section="overview" />;
   if (path === "/admin/users") return <AdminPage section="users" />;

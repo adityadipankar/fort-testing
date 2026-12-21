@@ -22,6 +22,10 @@ import {
   PASSWORD_MAX,
   OnboardingAnswers,
   isCableIdPattern,
+  cleanDomain,
+  domainAllowed,
+  isDomain,
+  MAX_ALLOWED_DOMAINS,
   CABLE_ID_PATTERN_MAX,
   DEFAULT_CABLE_ID_PATTERN,
   CurrencyCode,
@@ -237,6 +241,8 @@ import {
   type Db,
   demoSignIn,
   getTeamBilling,
+  teamOverview,
+  endLinkSharing,
 } from "@signal/db";
 import { webhookUrlProblem } from "./webhooks";
 
@@ -346,6 +352,13 @@ const WebhookUpdateInput = z.object({
   active: z.boolean().optional(),
 });
 const TeamSettingsInput = z.object({
+  allowedDomains: z
+    .array(z.string().transform(cleanDomain).refine(isDomain, "Enter a domain like acme.com"))
+    .max(MAX_ALLOWED_DOMAINS, `Up to ${MAX_ALLOWED_DOMAINS} domains`)
+    .transform((d) => [...new Set(d)])
+    .nullable()
+    .optional(),
+  linkSharing: z.boolean().nullable().optional(),
   cableIdPattern: z
     .string()
     .trim()
@@ -831,7 +844,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (st.invite) await limitJoin(st.invite);
       account = await googleAccount(db, profile, st.invite);
     } catch (e) {
-      if (e instanceof AuthError || e instanceof PlanLimitError) return fail(e.message);
+      if (e instanceof AuthError || e instanceof PlanLimitError || e instanceof ForbiddenError) return fail(e.message);
       throw e;
     }
     if (joining) await billing.syncSeats(joining);
@@ -1268,10 +1281,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // ------------------------------------------------------------------ team
   app.get("/team", async (c) => {
     const teamId = c.var.session.team.id;
+    const members = await listMembers(db, teamId);
     return c.json({
       team: c.var.session.team,
       role: c.var.session.role,
-      members: await listMembers(db, teamId),
+      // When someone was last active is for the team's owners and admins.
+      members: isAdmin(c) ? members : members.map(({ lastActiveAt: _, ...m }) => m),
       invites: isAdmin(c) ? await listInvites(db, teamId) : [],
       settings: await getTeamSettings(db, teamId),
     });
@@ -1279,7 +1294,26 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.patch("/team/settings", async (c) => {
     requireAdmin(c);
     const input = await body(c, TeamSettingsInput);
-    return c.json(await updateTeamSettings(db, c.var.session.team.id, input));
+    const teamId = c.var.session.team.id;
+    const before = await getTeamSettings(db, teamId);
+    // Defaults are stored as "missing": every domain allowed, link sharing on.
+    const patch = { ...input, ...(input.allowedDomains?.length === 0 ? { allowedDomains: null } : {}), ...(input.linkSharing === true ? { linkSharing: null } : {}) };
+    const after = await updateTeamSettings(db, teamId, patch);
+    // Turning links off ends them on every project now, not just new ones.
+    const linksEnded = after.linkSharing === false && before.linkSharing !== false ? await endLinkSharing(db, teamId) : 0;
+    const domains = (s: typeof before) => (s.allowedDomains ?? []).join(", ");
+    if (domains(before) !== domains(after) || (before.linkSharing !== false) !== (after.linkSharing !== false))
+      await audit.team(teamId, c.var.session.user, "team.security_changed", { kind: "team", id: teamId, name: c.var.session.team.name }, {
+        allowedDomains: { from: before.allowedDomains ?? [], to: after.allowedDomains ?? [] },
+        linkSharing: { from: before.linkSharing !== false, to: after.linkSharing !== false },
+        linksEnded: linksEnded || undefined,
+      });
+    return c.json(after);
+  });
+  // The team admin's Overview: every project's stage and value, client approvals.
+  app.get("/team/overview", async (c) => {
+    requireAdmin(c);
+    return c.json(await teamOverview(db, c.var.session.team.id, productLookup(await listProducts(db))));
   });
   app.patch("/team", async (c) => {
     requireAdmin(c);
@@ -1294,6 +1328,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const input = await body(c, InviteInput);
     if (input.role === "owner" && c.var.session.role !== "owner") throw new ForbiddenError("Only owners can invite owners.");
     const seat = input.role === "member" ? input.seat : "editor";
+    if (input.email) {
+      const { allowedDomains } = await getTeamSettings(db, c.var.session.team.id);
+      if (!domainAllowed(allowedDomains, input.email))
+        throw new HTTPException(400, { message: `Only ${allowedDomains!.map((d) => `@${d}`).join(" or ")} addresses can join this team. Change it in Team > Security.` });
+    }
     if (seat === "editor") await limit(c.var.session.team.id, "editors");
     const made = await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, seat, email: input.email || undefined });
     await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_created", { kind: "invite", id: made.invite.id, name: made.invite.email }, { role: made.invite.role, seat: made.invite.seat });
@@ -1907,6 +1946,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.put("/projects/:id/share", async (c) => {
     const { generalAccess, generalRole } = await body(c, GeneralAccessInput);
     const before = await getSharing(db, c.req.param("id"));
+    if (generalAccess === "link" && before.generalAccess !== "link" && !before.linkSharing)
+      throw new HTTPException(400, { message: `${before.teamName}'s admins have turned off sharing by link. Invite people by email instead.` });
     await setGeneralAccess(db, c.req.param("id"), generalAccess, generalRole);
     if (before.generalAccess !== generalAccess || before.generalRole !== generalRole)
       await audit.item(c.var.session.user, "project", c.req.param("id"), "project.access_changed", {

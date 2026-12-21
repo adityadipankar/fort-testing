@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./client";
-import { trialEnd } from "@signal/core";
+import { domainAllowed, trialEnd } from "@signal/core";
 import type { EmailTokenKind, TeamSettings } from "./schema";
 import { emailTokens, invites, loginCodes, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole, type TeamSeat } from "./schema";
 
@@ -176,6 +176,7 @@ export async function signUp(db: Db, input: SignUpInput): Promise<SignedIn> {
   if (taken) throw new AuthError("An account with this email already exists. Log in instead.");
   const invite = input.inviteCode ? await findInvite(db, input.inviteCode) : null;
   if (input.inviteCode && !invite) throw new AuthError("This invite link is invalid or has expired.");
+  if (invite) await checkJoinDomain(db, invite.teamId, email);
 
   // Invited people (to a team, or to a project) skip the onboarding questions.
   const invited = !!invite || (await invitedByEmail(db, email));
@@ -293,6 +294,8 @@ async function providerAccount(db: Db, provider: "google" | "apple", profile: { 
       linked = true;
     }
   }
+
+  if (invite) await checkJoinDomain(db, invite.teamId, user?.email ?? email);
 
   let newTeam = false;
   const created = !user;
@@ -543,12 +546,16 @@ export async function listMembers(db: Db, teamId: string) {
       seat: teamMembers.seat,
       seatRequestedAt: teamMembers.seatRequestedAt,
       joinedAt: teamMembers.createdAt,
+      // Last use of any of their sessions (signing out everywhere forgets it).
+      lastActiveAt: sql<string | null>`(select max(${sessions.lastSeenAt}) from ${sessions} where ${sessions.userId} = ${users.id})`,
     })
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
     .where(eq(teamMembers.teamId, teamId))
     .orderBy(asc(users.name), asc(users.email))
-    .then((rows) => rows.map(({ avatarKey, ...m }) => ({ ...m, avatar: avatarVersion(avatarKey) })));
+    .then((rows) =>
+      rows.map(({ avatarKey, lastActiveAt, ...m }) => ({ ...m, lastActiveAt: lastActiveAt ? new Date(lastActiveAt).toISOString() : null, avatar: avatarVersion(avatarKey) })),
+    );
 }
 
 export async function renameTeam(db: Db, teamId: string, name: string) {
@@ -676,6 +683,17 @@ async function invitedByEmail(db: Db, email: string): Promise<boolean> {
   return !!team;
 }
 
+/**
+ * A team can limit who joins to emails at its own domains (Team > Security).
+ * Throws when this email may not join the team the invite is for.
+ */
+export async function checkJoinDomain(db: Db, teamId: string, email: string) {
+  const [t] = await db.select({ name: teams.name, settings: teams.settings }).from(teams).where(eq(teams.id, teamId));
+  const domains = t?.settings.allowedDomains;
+  if (!domainAllowed(domains, email))
+    throw new ForbiddenError(`${t!.name} only lets people with ${domains!.map((d) => `@${d}`).join(" or ")} email addresses join. Ask its admin to invite an address there.`);
+}
+
 async function findInvite(db: Db, code: string) {
   const [row] = await db
     .select()
@@ -696,6 +714,9 @@ export async function describeInvite(db: Db, code: string) {
 export async function acceptInvite(db: Db, sessionToken: string, userId: string, code: string): Promise<string> {
   const inv = await findInvite(db, code);
   if (!inv) throw new AuthError("This invite link is invalid or has expired.");
+  const [me] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
+  const already = await db.select({ u: teamMembers.userId }).from(teamMembers).where(and(eq(teamMembers.teamId, inv.teamId), eq(teamMembers.userId, userId)));
+  if (!already.length) await checkJoinDomain(db, inv.teamId, me?.email ?? "");
   await db.insert(teamMembers).values({ teamId: inv.teamId, userId, role: inv.role, seat: seatFor(inv.role, inv.seat) }).onConflictDoNothing();
   await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: userId, updatedAt: new Date() }).where(eq(invites.id, inv.id));
   // Joining a teammate's team counts as onboarded (no questions for invited people).

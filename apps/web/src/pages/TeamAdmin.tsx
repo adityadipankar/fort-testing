@@ -293,6 +293,14 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "asked for an editor seat", target: "", rest: "" };
     case "team.seat_request_declined":
       return { verb: "declined the editor seat request from", target: t, rest: "" };
+    case "team.security_changed": {
+      const dom = d.allowedDomains as { from?: string[]; to?: string[] } | undefined;
+      const links = d.linkSharing as { from?: boolean; to?: boolean } | undefined;
+      const parts: string[] = [];
+      if (dom && (dom.from ?? []).join() !== (dom.to ?? []).join()) parts.push(dom.to?.length ? `only ${dom.to.map((x) => `@${x}`).join(", ")} can join` : "anyone with an invite can join");
+      if (links && links.from !== links.to) parts.push(links.to ? "sharing by link turned on" : `sharing by link turned off${d.linksEnded ? ` (${d.linksEnded} project(s) moved to team access)` : ""}`);
+      return { verb: "changed security:", target: "", rest: ` ${parts.join("; ")}` };
+    }
     case "team.role_changed":
       return { verb: `changed the role of`, target: t, rest: ` from ${ROLE_WORD[str(d.from)] ?? str(d.from)} to ${ROLE_WORD[str(d.to)] ?? str(d.to)}` };
   }
@@ -351,7 +359,7 @@ export function TeamActivity({ members, projects }: { members: Member[]; project
     const q = new URLSearchParams(query);
     if (v) q.set(k, v);
     else q.delete(k);
-    navigate(`/team?${q.toString()}`, { replace: true });
+    navigate(`/team/activity${q.size ? `?${q}` : ""}`, { replace: true });
   };
   const download = async () => {
     try {
