@@ -12,6 +12,10 @@ on:
   schedule:
     - cron: "30 20 * * *" # 02:00 India time
   workflow_dispatch:
+  # Also runs once when this file changes on main, so a change is tested straight away.
+  push:
+    branches: [main]
+    paths: [".github/workflows/db-backup.yml"]
 
 permissions:
   id-token: write
