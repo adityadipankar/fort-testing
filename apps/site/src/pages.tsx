@@ -799,7 +799,7 @@ function Features(c: SiteConfig) {
             </thead>
             <tbody>
               <tr className="compare-cost">
-                <th scope="row">A team of 10, first year</th>
+                <th scope="row">Cost per year, team of 10</th>
                 {([COMPARE_TEAM.rigg, COMPARE_TEAM.xten, COMPARE_TEAM.dtools] as const).map((c, i) => (
                   <td key={i} className={i === 0 ? "is-rigg" : undefined}>
                     <strong className="cost">{c.total}</strong>
@@ -829,7 +829,7 @@ function Features(c: SiteConfig) {
         </div>
         <p className="compare-note">
           From each company's public website and help pages, checked {COMPARE_CHECKED}. Prices in US dollars before tax and subject to change. The team of 10 is
-          10 people who all design and quote, on each company's cheapest yearly plan that fits them. "Not listed" means we
+          10 people who all design and quote, on each company's cheapest yearly plan that fits them. Setup fees come on top. "Not listed" means we
           found no public mention. XTEN-AV and D-Tools are trademarks of their owners.
         </p>
       </section>

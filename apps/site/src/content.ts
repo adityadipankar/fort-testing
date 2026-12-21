@@ -420,7 +420,7 @@ type Cell = { v: Verdict; note?: string };
 export const COMPARE_CLAIMS: { title: string; text: string }[] = [
   { title: "One project from site walk to invoice", text: "A survey app with room drawing, the design, the BOM, the proposal and the invoice. Neither of the others draws on site." },
   { title: "Only editors pay", text: "Viewers, clients and field staff who only look are free. The others charge for every user, or for every field user." },
-  { title: "A team of 10 for $3,480 a year", text: "Against $10,278 for D-Tools Cloud and $13,440 for XTEN-AV in the first year. No setup fee, and a free plan to start." },
+  { title: "A team of 10 for $3,480 a year", text: "Against $9,528 for D-Tools Cloud and $13,440 for XTEN-AV, before their setup fees. Rigg has none, and a free plan to start." },
 ];
 /** Rows where Rigg differs; rows where all three do the same are left out. */
 export const COMPARE: { area: string; rigg: Cell; xten: Cell; dtools: Cell }[] = [
@@ -468,11 +468,11 @@ export const COMPARE_PRICE = {
   dtools: "From $99 a month, plus a $250 to $2,500 setup fee",
 };
 /**
- * What a team of 10 people who all design and quote pays in its first year,
+ * What a team of 10 people who all design and quote pays a year,
  * on each company's cheapest yearly list price that covers 10 such users.
  */
 export const COMPARE_TEAM = {
   rigg: { total: "$3,480", how: "Pro, 10 editors at $29 a month. Viewers and clients free on top." },
   xten: { total: "$13,440", how: "Business, 10 users at $112 a month (Basic is for one user)." },
-  dtools: { total: "$10,278", how: "Team plan at $314 a month plus 6 office users at $80, and a $750 setup fee. Accounting sync is $50 a month more." },
+  dtools: { total: "$9,528", how: "Team plan at $314 a month plus 6 office users at $80. A $750 setup fee and $50 a month accounting sync come on top." },
 };
