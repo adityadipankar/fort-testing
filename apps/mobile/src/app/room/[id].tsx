@@ -229,10 +229,10 @@ export default function RoomScreen() {
   }, [design, viewport, selection, selectedShape]);
 
   // Shakes the "Tap to place" pill each time an object is picked.
-  // An empty sketch points at the toolbar: a soft pulsing ring and a "Draw an area or add an
+  // An empty sketch points at the toolbar: a ring that flashes twice and a "Draw an area or add an
   // object" tip above it, until something is drawn or placed (Aditya, 2026-12-21).
   const coach = !!design && !sketchHasContent(design) && tool === "select" && sheet === null;
-  const coachPulse = useCoachPulse(coach);
+  const coachAnim = useCoach(coach);
   const nudge = useHintNudge(tool === "place" && placing ? placing.label : null);
 
   if (!local || !design || !viewport) {
@@ -440,12 +440,12 @@ export default function RoomScreen() {
       {/* Tool palette, bottom right; the scale bar shares its bottom line. While Draw or Objects
           is popped up, its button is the highlighted one. */}
       {coach && (
-        <View style={[st.coachTip, { bottom: popAnchor.bottom, right: popAnchor.right }]} pointerEvents="none">
+        <Animated.View style={[st.coachTip, { bottom: popAnchor.bottom, right: popAnchor.right, opacity: coachAnim.tip }]} pointerEvents="none">
           <Text style={st.hintText}>Draw an area or add an object</Text>
-        </View>
+        </Animated.View>
       )}
       <View style={[st.palette, { bottom: floor, right: space[5] + insets.right }]}>
-        {coach && <Animated.View style={[st.coachRing, { opacity: coachPulse }]} pointerEvents="none" />}
+        {coach && <Animated.View style={[st.coachRing, { opacity: coachAnim.ring }]} pointerEvents="none" />}
         <PaletteButton icon="select" label="Select" active={tool === "select" && !popOpen} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={sheet === "draw" || (tool === "draw" && !popOpen)} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={sheet === "add" || (tool === "place" && !popOpen)} onPress={() => setSheet("add")} />
@@ -650,9 +650,14 @@ function ScaleBar({ scale, bottom, left }: { scale: number; bottom: number; left
  * object is picked, so it is clear the next step is a tap on the sketch. Still when the phone
  * asks for reduced motion.
  */
-/** A slow, soft pulse (0 to 1 and back) while `on`; held half-lit under reduced motion. */
-function useCoachPulse(on: boolean): Animated.Value {
-  const [v] = useState(() => new Animated.Value(0));
+/**
+ * The empty-sketch coach (Aditya, 2026-12-21): the ring flashes twice and stops, and the tip
+ * fades in, stays a few seconds, then fades out. Under reduced motion nothing flashes; the tip
+ * still shows for the same time.
+ */
+function useCoach(on: boolean): { ring: Animated.Value; tip: Animated.Value } {
+  const [ring] = useState(() => new Animated.Value(0));
+  const [tip] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!on) return;
     let anim: Animated.CompositeAnimation | undefined;
@@ -661,19 +666,23 @@ function useCoachPulse(on: boolean): Animated.Value {
       .catch(() => false)
       .then((reduce) => {
         if (cancelled) return;
-        if (reduce) return v.setValue(0.5);
-        const to = (x: number) => Animated.timing(v, { toValue: x, duration: motion.draw / 2, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
-        v.setValue(0);
-        anim = Animated.loop(Animated.sequence([to(1), to(0.15)]));
+        const to = (v: Animated.Value, x: number, duration: number) =>
+          Animated.timing(v, { toValue: x, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+        const flash = Animated.sequence([to(ring, 1, motion.slow), to(ring, 0, motion.slow)]);
+        const tipShow = Animated.sequence([to(tip, 1, motion.normal), Animated.delay(motion.linger), to(tip, 0, motion.slow)]);
+        anim = reduce
+          ? Animated.sequence([Animated.delay(motion.slow), tipShow])
+          : Animated.sequence([Animated.delay(motion.slow), Animated.parallel([Animated.sequence([flash, flash]), tipShow])]);
         anim.start();
       });
     return () => {
       cancelled = true;
       anim?.stop();
-      v.setValue(0);
+      ring.setValue(0);
+      tip.setValue(0);
     };
-  }, [on, v]);
-  return v;
+  }, [on, ring, tip]);
+  return { ring, tip };
 }
 
 function useHintNudge(key: string | null): Animated.Value {
