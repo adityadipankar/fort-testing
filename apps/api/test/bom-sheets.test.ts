@@ -90,6 +90,10 @@ describe("BOM sheets", () => {
     expect(out.differences).toBe(3);
     const after = await json("GET", `/options/${opt.id}`, me);
     expect(after.design.bomExtras.map((e: { name: string }) => e.name)).toEqual(["Shipping"]);
+    // Linking back gives the flowmap a linked BOM, named after the sheet.
+    expect(after.design.bom?.name).toBe(sheet.name);
+    const tree = await json("GET", `/projects/${p.id}`, me);
+    expect(tree.rooms.flatMap((r: { options: { id: string; bomName: string | null }[] }) => r.options).find((o: { id: string }) => o.id === opt.id)?.bomName).toBe(sheet.name);
     // The price change went to the map; the deleted line is flagged for someone to look at.
     expect(after.design.bomFlags.map((f: { kind: string }) => f.kind)).toEqual(["removed"]);
     const line = generateBom(after.design, productLookup([])).lines.find((l) => l.key === first!.from);

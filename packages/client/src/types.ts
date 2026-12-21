@@ -241,6 +241,8 @@ export interface OptionSummary {
   objectCount: number;
   connectionCount: number;
   grandTotal: Money | null;
+  /** The name of its linked BOM; null until someone creates one. */
+  bomName: string | null;
   updatedAt: string;
   /** The sketch version it was based on (null: started from a sketch never submitted). */
   basedOnRev: number | null;

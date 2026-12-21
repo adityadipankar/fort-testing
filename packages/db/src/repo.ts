@@ -149,6 +149,8 @@ export type OptionSummary = Omit<RoomOptionRow, "design"> & {
   connectionCount: number;
   /** BOM grand total, when a catalog lookup is given and the currency is uniform. */
   grandTotal: Money | null;
+  /** Its linked BOM's name; null until one is created. */
+  bomName: string | null;
 };
 export interface ProjectTree extends ProjectRow {
   rooms: RoomSummary[];
@@ -199,6 +201,7 @@ export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup)
         objectCount: design.objects.length,
         connectionCount: design.connections.length,
         grandTotal: lookup ? generateBom(design, lookup, pricing).grandTotal : null,
+        bomName: design.bom?.name ?? null,
       })),
     });
   }

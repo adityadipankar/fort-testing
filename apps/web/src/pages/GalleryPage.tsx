@@ -447,8 +447,8 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   <FlowThumb optionId={o.id} version={o.version} title={room.name} />
                 </SheetCard>
               ))}
-              {/* Each flowmap's BOM, a file of its own beside it, linked to the map. */}
-              {room.options.map((o) => (
+              {/* A flowmap's linked BOM, once someone has made one: a file of its own beside it. */}
+              {room.options.filter((o) => o.bomName).map((o) => (
                 <div key={`bom:${o.id}`} className="project-card">
                   <SelectCard
                     selected={selProposal === `bom:${o.id}`}
@@ -460,7 +460,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                     <div className="sheet proposal-sheet">
                       <BomThumb eyebrow={`Linked · ${o.name}`} total={o.grandTotal ? formatMoney(o.grandTotal) : undefined} />
                     </div>
-                    <CardFoot kind="bom" name={`${o.name} BOM`} sub={`${tree.name} · Edited ${ago(o.updatedAt)}`} />
+                    <CardFoot kind="bom" name={o.bomName ?? `${o.name} BOM`} sub={`${tree.name} · Edited ${ago(o.updatedAt)}`} />
                   </SelectCard>
                 </div>
               ))}
