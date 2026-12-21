@@ -102,6 +102,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .btn.small { height: var(--size-control-sm); padding: 0 var(--inset-sm); gap: var(--gap-xs); }
 .btn:disabled { opacity: var(--opacity-disabled); cursor: var(--cursor-arrow); }
 .btn-row { display: flex; gap: var(--gap-sm); }
+/* A split button: the main action, then an arrow that opens the rest, joined by a hairline. */
+.btn-split { display: inline-flex; flex: none; }
+.btn-split > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.btn-split > .btn + .btn { padding: 0 var(--inset-sm); border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: var(--border-default); }
 .icon-btn { width: var(--size-control-md); height: var(--size-control-md); display: inline-grid; place-items: center; padding: 0; border-radius: var(--radius-md); border: 0; background: transparent; color: var(--icon-default); flex: none; transition: background var(--motion-fast), color var(--motion-fast); }
 .icon-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
 .icon-btn:active:not(:disabled), .icon-btn[aria-expanded="true"] { background: var(--bg-pressed); color: var(--text-primary); }
