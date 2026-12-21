@@ -308,6 +308,8 @@ export interface Proposal extends ProposalSummary {
   images: Record<string, string>;
   /** The project's team is on the free plan: pages carry a "Made with RiggStudio" footer. Older servers leave it out. */
   madeWith?: boolean;
+  /** A signed link to the owning team's logo, for the acceptance page. */
+  logoUrl?: string | null;
   access?: { role: ProjectRole; canShare: boolean };
 }
 
@@ -380,6 +382,8 @@ export interface TeamInfo {
   }[];
   invites: Invite[];
   settings: TeamSettings;
+  /** A signed link to the team's logo, or null. */
+  logoUrl: string | null;
 }
 
 /** Team-wide preferences. Missing fields use the app's defaults. */
@@ -590,6 +594,32 @@ export interface Insights {
   onboarding: { organization: InsightCount[]; teamSize: InsightCount[]; explore: InsightCount[] };
   signups: InsightUser[];
   subscriptions: InsightSubscription[];
+}
+
+/** A proposal's client link as the team sees it (token and url empty for viewers). */
+export interface ProposalClientLink {
+  id: string;
+  token: string;
+  url: string;
+  createdByName: string;
+  createdAt: string;
+  accepted: { name: string; email: string; at: string } | null;
+}
+export interface ProposalClientLinkStatus {
+  link: ProposalClientLink | null;
+  /** The latest acceptance by any of its links, withdrawn ones included. */
+  accepted: { name: string; email: string; at: string } | null;
+}
+/** What a client sees at /p/<token>: the proposal drawn as it prints. */
+export interface ClientProposal {
+  name: string;
+  project: { name: string; client: string };
+  company: string;
+  html: string;
+  pageCount: number;
+  widthMm: number;
+  heightMm: number;
+  accepted: { name: string; at: string } | null;
 }
 
 /** A font the team uploaded (Settings > Account > Team fonts). */

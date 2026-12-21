@@ -116,6 +116,65 @@ describe("renderProposal", () => {
     expect(plain).toContain("<p class=\"dnote\" data-note>Each area is a column of devices");
   });
 
+  it("leaves hidden text off a drawing page and gives the drawing the room", () => {
+    const blocks = base.blocks.map((b) => (b.kind === "sketch" || b.kind === "flowmap" ? { ...b, note: "Secret note", hide: ["note" as const] } : b));
+    const r = renderProposal(input({ blocks }));
+    for (const kind of ["sketch", "flowmap"] as const) expect(r.pages.find((p) => p.kind === kind)!.html).not.toContain("Secret note");
+    const bare = base.blocks.map((b) => (b.kind === "sketch" ? { ...b, hide: ["note" as const, "legend" as const, "kind" as const] } : b));
+    const sketch = renderProposal(input({ blocks: bare })).pages.find((p) => p.kind === "sketch")!.html;
+    expect(sketch).not.toContain("dcol");
+    expect(sketch).not.toContain('class="dkind"');
+    expect(sketch).toContain('class="fig" style="left:7mm;');
+  });
+
+  it("draws the split cover: the picture on one half, the title and details on the other", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const cover = renderProposal({
+        ...input({ orientation, cover: { ...base.cover, template: "split", preset: "meeting-room" } }),
+        images: { "preset:meeting-room": "https://example.test/meeting.webp" },
+      }).pages[0]!.html;
+      expect(cover).toContain('class="fig split-img"');
+      expect(cover).toContain('<img src="https://example.test/meeting.webp"');
+      expect(cover).toContain("<h1>Frankfurt HQ Refit</h1>");
+      expect(cover).toContain(orientation === "landscape" ? "left:0;width:50%" : "top:50%");
+    }
+  });
+
+  it("puts the title, the words and both signatures on the left, and the studio's name bottom right", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const page = renderProposal({ ...input({ orientation }), companyName: "Northlight AV", preparedBy: "Maya Rao" }).pages.at(-1)!;
+      expect(page.kind).toBe("acceptance");
+      const order = ["<h2 class=\"big\">Acceptance</h2>", "By signing below", "Accepted for Demo client", "Prepared by", "Maya Rao", "class=\"abs wordmark\""].map((s) => page.html.indexOf(s));
+      expect(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]!))).toBe(true);
+      expect(page.html).toContain(">Northlight AV</div>");
+      expect(page.html).toContain(orientation === "landscape" ? "left:7mm;width:" : "left:7mm;right:7mm");
+    }
+    const noClient = renderProposal({ ...input(), project: { ...input().project, client: "" } }).pages.at(-1)!.html;
+    expect(noClient).toContain("Accepted for the client");
+  });
+
+  it("shows the team's logo bottom right of the acceptance page in place of its name, and who accepted online", () => {
+    const page = renderProposal({
+      ...input(),
+      companyName: "Northlight AV",
+      companyLogo: "https://bucket.test/teams/t1/logo-1.png?signed&x=1",
+      accepted: { name: "Dana Reyes", at: "2026-12-21T02:00:00Z" },
+    }).pages.at(-1)!.html;
+    expect(page).toContain('<img class="abs logo" src="https://bucket.test/teams/t1/logo-1.png?signed&amp;x=1" alt="Northlight AV"');
+    expect(page).not.toContain('class="abs wordmark"');
+    expect(page).toContain("Dana Reyes");
+    expect(page).toContain("Accepted online");
+  });
+
+  it("gives drawings the full width in portrait, with the legend and note in a band underneath", () => {
+    const r = renderProposal(input({ orientation: "portrait" }));
+    for (const kind of ["sketch", "flowmap"]) {
+      const html = r.pages.find((p) => p.kind === kind)!.html;
+      expect(html).toContain('class="abs side dcol band both"');
+      expect(html).toContain('class="fig" style="left:7mm;');
+    }
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));

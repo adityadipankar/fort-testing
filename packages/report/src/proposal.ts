@@ -371,7 +371,7 @@ export function proposalHtml(input: ProposalInput): string {
             : `<colgroup><col style="width:7%"><col style="width:23%"><col style="width:22%"><col style="width:18%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc.</th><th>Location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`,
           rows: bom.lines,
           row: (l, n) => {
-            const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : ""}`;
+            const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""}`;
             const item = esc(clip(productLabel(l), 44));
             return portrait
               ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(`${l.name} · ${l.location}`, 50))}</td><td class="num">${qty}</td><td class="num">${esc(

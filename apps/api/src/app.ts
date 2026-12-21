@@ -13,10 +13,13 @@ import {
   RoomDesign,
   ITEM_TYPES,
   CABLE_TYPES,
+  keepCosting,
   keepProducts,
   bomToCsv,
   generateBom,
   productLookup,
+  COVER_PRESETS,
+  emptyDesign,
   validateDesign,
   checkPassword,
   PASSWORD_MAX,
@@ -27,10 +30,15 @@ import {
   CurrencyCode,
   DEFAULT_CURRENCY,
   TaxRate,
+  LabourRate,
+  withoutCosts,
+  clientPricing,
   ProjectPricing,
   designImageKeys,
   ProposalDoc,
   defaultProposalDoc,
+  ProposalInclude,
+  PAPER_SIZE_IDS,
   proposalImageKeys,
   STARTER_TEMPLATES,
   BomSheetDoc,
@@ -149,6 +157,17 @@ import {
   createProject,
   createRoom,
   getOption,
+  activeProposalLink,
+  proposalAcceptance,
+  createProposalLink,
+  revokeProposalLink,
+  proposalLinkByToken,
+  acceptProposalLink,
+  ProposalAlreadyAcceptedError,
+  teamNameOfProject,
+  teamBrandOfProject,
+  teamLogoKey,
+  setTeamLogo,
   getProjectTree,
   getRoom,
   renameRoom,
@@ -241,6 +260,7 @@ import {
   getTeamBilling,
 } from "@signal/db";
 import { webhookUrlProblem } from "./webhooks";
+import { renderProposal, type ProposalDocInput } from "@signal/report";
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
@@ -369,6 +389,14 @@ const TeamSettingsInput = z.object({
     .array(TaxRate)
     .max(20)
     .refine((ts) => new Set(ts.map((t) => t.id)).size === ts.length, "Each tax rate needs its own id")
+    .nullable()
+    .optional(),
+  markupPercent: z.number().min(0).max(1000).nullable().optional(),
+  minMarginPercent: z.number().min(0).max(99).nullable().optional(),
+  labourRates: z
+    .array(LabourRate)
+    .max(20)
+    .refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, "Each labour rate needs its own id")
     .nullable()
     .optional(),
 });
@@ -903,7 +931,17 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/review/:token", async (c) => {
     const review = await getApprovalReview(db, c.req.param("token"));
     if (!review) return c.json({ error: "This link is invalid. Check you copied all of it, or ask the team for a new one." }, 404);
-    return c.json(review);
+    // Clients see prices, never what things cost the team or its margins.
+    const s = review.snapshot;
+    return c.json({
+      ...review,
+      snapshot: {
+        ...s,
+        room: { ...s.room, survey: withoutCosts(s.room.survey) },
+        flowmap: { ...s.flowmap, design: withoutCosts(s.flowmap.design) },
+        ...(s.pricing ? { pricing: clientPricing(s.pricing) } : {}),
+      },
+    });
   });
   app.post("/review/:token/decision", async (c) => {
     const ip = clientIp(c);
@@ -945,6 +983,39 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       }
     }
     return c.json(await getApprovalReview(db, c.req.param("token")));
+  });
+
+  // ------------------------------------------------- client proposal links
+  // A client opens /p/<token> without an account, reads the proposal as it
+  // is now (proposals are never locked) and can accept it. Who accepted, from
+  // where and when goes on the link and into the team's audit log.
+  const PROPOSAL_LINK_GONE = "This link is invalid or has been withdrawn. Ask the team for a new one.";
+  app.get("/p/:token", async (c) => {
+    const link = await proposalLinkByToken(db, c.req.param("token"));
+    if (!link) return c.json({ error: PROPOSAL_LINK_GONE }, 404);
+    return c.json(await proposalForClient(c, link.proposalId, link.accepted));
+  });
+  const AcceptInput = z.object({ name: z.string().trim().min(1).max(200), email: z.union([z.string().trim().email().max(320), z.literal("")]).optional() });
+  app.post("/p/:token/accept", async (c) => {
+    const ip = clientIp(c);
+    if (!allowDecision(`proposal:${ip}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    const input = await body(c, AcceptInput);
+    let done;
+    try {
+      done = await acceptProposalLink(db, c.req.param("token"), { name: input.name, email: input.email, ip, userAgent: c.req.header("user-agent") ?? "" });
+    } catch (e) {
+      if (e instanceof ProposalAlreadyAcceptedError) throw new HTTPException(409, { message: e.message });
+      if (e instanceof NotFoundError) return c.json({ error: PROPOSAL_LINK_GONE }, 404);
+      throw e;
+    }
+    const p = await getProposal(db, done.proposalId);
+    await audit.item({ id: "", name: input.name, email: input.email ?? "" }, "project", p.projectId, "project.proposal_accepted", {
+      proposalId: p.id,
+      proposal: p.name,
+      ip,
+      linkId: done.id,
+    });
+    return c.json(await proposalForClient(c, done.proposalId, done.accepted));
   });
 
   // ------------------------------------------------------------ public API
@@ -1281,7 +1352,35 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       members: await listMembers(db, teamId),
       invites: isAdmin(c) ? await listInvites(db, teamId) : [],
       settings: await getTeamSettings(db, teamId),
+      logoUrl: await logoUrlOf(teamId),
     });
+  });
+  const logoUrlOf = async (teamId: string) => {
+    const key = await teamLogoKey(db, teamId);
+    return key && media ? await media.readUrl(key).catch(() => null) : null;
+  };
+  // The team's logo, shown on its proposals: the browser asks for a signed upload
+  // form, sends the file straight to storage, then saves the key here (null removes it).
+  app.post("/team/logo/upload", async (c) => {
+    requireAdmin(c);
+    if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]]) }));
+    const key = `teams/${c.var.session.team.id}/logo-${randomUUID()}.${IMAGE_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_IMAGE_BYTES, ...(await media.uploadForm(key, contentType, MAX_IMAGE_BYTES)) });
+  });
+  app.put("/team/logo", async (c) => {
+    requireAdmin(c);
+    const teamId = c.var.session.team.id;
+    const { key } = await body(c, z.object({ key: z.string().max(300).nullable() }));
+    if (key !== null) {
+      if (!media) throw new HTTPException(503, { message: "Image uploads aren't available yet." });
+      if (!key.startsWith(`teams/${teamId}/logo-`) || key.includes("..")) throw new HTTPException(400, { message: "That image doesn't belong to this team." });
+      if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
+    }
+    const previous = await setTeamLogo(db, teamId, key);
+    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    await audit.team(teamId, c.var.session.user, "team.logo_changed", { kind: "team", id: teamId, name: c.var.session.team.name }, { removed: key === null });
+    return c.json({ logoUrl: await logoUrlOf(teamId) });
   });
   app.patch("/team/settings", async (c) => {
     requireAdmin(c);
@@ -1609,13 +1708,21 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     // decides, not the viewer's; with no billing record (sample project) it counts as free.
     const owner = await teamOfProject(db, p.projectId);
     const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
-    return { ...p, images, madeWith, access: accessOf(c) };
+    // The owning team's logo, for the acceptance page.
+    const { logoKey } = await teamBrandOfProject(db, p.projectId);
+    const logoUrl = logoKey && media ? await media.readUrl(logoKey).catch(() => null) : null;
+    return { ...p, images, madeWith, logoUrl, access: accessOf(c) };
   };
   const ProposalInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: ProposalDoc.optional() });
+  const NewProposalInput = ProposalInput.extend({
+    include: ProposalInclude.optional(),
+    paper: z.enum(PAPER_SIZE_IDS).optional(),
+    orientation: z.enum(["portrait", "landscape"]).optional(),
+  });
   app.get("/projects/:id/proposals", async (c) => c.json(await listProposals(db, c.req.param("id"))));
   app.post("/projects/:id/proposals", async (c) => {
     const projectId = c.req.param("id");
-    const input = await body(c, ProposalInput);
+    const input = await body(c, NewProposalInput);
     let doc = input.doc;
     if (!doc) {
       const tree = await getProjectTree(db, projectId, productLookup(await listProducts(db)));
@@ -1628,8 +1735,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
           })),
         },
         newId,
+        input.include,
       );
     }
+    if (input.paper) doc = { ...doc, paper: input.paper };
+    if (input.orientation) doc = { ...doc, orientation: input.orientation };
     const existing = await listProposals(db, projectId);
     const name = input.name ?? (existing.length ? `Proposal ${existing.length + 1}` : "Proposal");
     const p = await createProposal(db, { id: newId("pr"), projectId, name, doc: cleanProposalDoc(projectId, doc), userId: c.var.session.user.id });
@@ -1648,6 +1758,88 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const p = await createProposal(db, { id: newId("pr"), projectId: src.projectId, name: `${src.name} copy`, doc: src.doc, userId: c.var.session.user.id });
     return c.json(await proposalOut(c, p), 201);
   });
+  // The proposal's client link (see the public /p routes). Only people who can edit see its token.
+  const linkOut = async (c: Context<Env>, link: Awaited<ReturnType<typeof activeProposalLink>>) => {
+    const accepted = await proposalAcceptance(db, c.req.param("id")!);
+    const editable = c.var.access.role === "edit";
+    return { link: link && { ...link, token: editable ? link.token : "", url: editable ? `${appUrl(c)}/p/${link.token}` : "" }, accepted };
+  };
+  app.get("/proposals/:id/client-link", async (c) => c.json(await linkOut(c, await activeProposalLink(db, c.req.param("id")))));
+  app.post("/proposals/:id/client-link", async (c) => {
+    const { user } = c.var.session;
+    const { link, created } = await createProposalLink(db, { proposalId: c.req.param("id"), createdBy: { id: user.id, name: user.name || user.email } });
+    if (created) await audit.item(user, "project", c.var.access.projectId, "project.proposal_link_created", { proposalId: c.req.param("id"), linkId: link.id });
+    return c.json(await linkOut(c, link), created ? 201 : 200);
+  });
+  app.delete("/proposals/:id/client-link", async (c) => {
+    const link = await revokeProposalLink(db, c.req.param("id"));
+    if (!link) throw new NotFoundError("This proposal has no client link to withdraw.");
+    await audit.item(c.var.session.user, "project", c.var.access.projectId, "project.proposal_link_revoked", { proposalId: c.req.param("id"), linkId: link.id });
+    return c.json(await linkOut(c, null));
+  });
+  /**
+   * The proposal drawn as it prints, for its client link: the same document
+   * the editor draws, with its images signed. Parts whose room or flowmap is
+   * gone are left out, as in the editor.
+   */
+  const STATUS_WORD: Record<string, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
+  const proposalForClient = async (c: Context, proposalId: string, accepted: { name: string; at: string } | null) => {
+    const p = await getProposal(db, proposalId);
+    const lookup = productLookup(await listProducts(db));
+    const tree = await getProjectTree(db, p.projectId, lookup);
+    const rooms: ProposalDocInput["rooms"] = {};
+    for (const r of tree.rooms) rooms[r.id] = { name: r.name, code: r.code, description: r.description, survey: emptyDesign() };
+    const flowmaps: ProposalDocInput["flowmaps"] = {};
+    const keep = await Promise.all(
+      p.doc.blocks.map(async (b) => {
+        try {
+          if (b.kind === "sketch") {
+            const r = await getRoom(db, b.roomId);
+            if (r.projectId !== p.projectId || r.deletedAt) return false;
+            rooms[r.id] = { ...rooms[r.id]!, survey: { ...r.survey, comments: [] } };
+          } else if (b.kind === "flowmap" || b.kind === "bom") {
+            const o = await getOption(db, b.optionId);
+            if (o.deletedAt || !rooms[o.roomId]) return false;
+            flowmaps[o.id] = { name: o.name, roomId: o.roomId, status: STATUS_WORD[o.status] ?? o.status, version: o.version, design: { ...o.design, comments: [] } };
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      }),
+    );
+    const images: Record<string, string> = Object.fromEntries(COVER_PRESETS.map((x) => [`preset:${x.id}`, `${appUrl(c)}/proposal-covers/${x.id}.webp`]));
+    if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
+    const owner = await teamOfProject(db, p.projectId);
+    const madeWith = (owner ? (await getTeamBilling(db, owner))?.effective ?? "free" : "free") === "free";
+    const { name: companyName, logoKey } = await teamBrandOfProject(db, p.projectId);
+    const companyLogo = logoKey && media ? await media.readUrl(logoKey).catch(() => "") : "";
+    const render = renderProposal({
+      doc: { ...p.doc, blocks: p.doc.blocks.filter((_, i) => keep[i]) },
+      name: p.name,
+      companyName: companyName || undefined,
+      companyLogo: companyLogo || undefined,
+      preparedBy: p.createdByName || undefined,
+      project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
+      rooms,
+      flowmaps,
+      lookup,
+      pricing: tree.resolvedPricing,
+      images,
+      madeWith,
+      accepted: accepted ?? undefined,
+    });
+    return {
+      name: p.name,
+      project: { name: tree.name, client: tree.client },
+      company: companyName,
+      html: render.html,
+      pageCount: render.pages.length,
+      widthMm: render.widthMm,
+      heightMm: render.heightMm,
+      accepted,
+    };
+  };
   app.delete("/proposals/:id", async (c) => {
     // Images stay in storage: a copy of the proposal may still use them.
     await deleteProposal(db, c.var.access.projectId, c.req.param("id"));
@@ -2116,6 +2308,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const current = await getOption(db, c.req.param("id"));
     // An app from before products lived in the design drops them on save: keep the stored ones.
     let design = keepProducts(current.design, input.design);
+    // Nor costs and install hours, which older apps drop when they parse a design.
+    design = keepCosting(current.design, design);
     // Nor do they know a BOM's extra lines or the warnings a re-linked BOM left: keep those too.
     if (design.bom === undefined && current.design.bom) design = { ...design, bom: current.design.bom };
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };

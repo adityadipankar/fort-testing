@@ -17,6 +17,7 @@
     "@hono/node-server": "^2.1.0",
     "@signal/core": "workspace:*",
     "@signal/db": "workspace:*",
+    "@signal/report": "workspace:*",
     "hono": "^4.10.0",
     "ws": "^8.23.3",
     "zod": "^4.1.0"

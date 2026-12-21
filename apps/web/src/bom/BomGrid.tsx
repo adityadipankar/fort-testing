@@ -1,9 +1,15 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  BOM_COMPUTED,
   BOM_FIELDS,
   BOM_FIELD_LABEL,
   formatMoney,
   itemCellText,
+  itemMargin,
+  lineCellText,
+  lineMargin,
+  percentText,
+  unitShort,
   parseClipboardTable,
   pastedRows,
   productLabel,
@@ -66,6 +72,10 @@ interface Props {
   products: Product[];
   foot?: ReactNode;
   empty?: ReactNode;
+  /** The columns, in order: BOM_FIELDS, or BOM_COST_FIELDS for the team's view with cost, margin and hours. */
+  fields?: readonly BomField[];
+  /** Margins under this (percent) are marked. */
+  minMargin?: number;
 }
 
 type Row =
@@ -80,28 +90,28 @@ interface Pos {
   c: number;
 }
 
-const NUMERIC = new Set<BomField>(["quantity", "unitPrice", "total"]);
+const NUMERIC = new Set<BomField>(["quantity", "unitCost", "unitPrice", "total", "margin", "labourHours"]);
 const LOOKUP = new Set<BomField>(["name", "model", "brand"]);
-
-function lineText(l: BomLine, f: BomField): string {
-  switch (f) {
-    case "quantity":
-      return l.priceUnit === "meter" ? l.quantity.toFixed(1) : String(l.quantity);
-    case "priceUnit":
-      return l.priceUnit === "meter" ? "m" : "ea";
-    case "unitPrice":
-      return l.unitPrice.amount ? (l.unitPrice.amount / 100).toFixed(2) : "";
-    case "total":
-      return (l.total.amount / 100).toFixed(2);
-    case "notes":
-      return l.notes ?? l.refs.join(", ");
-    default:
-      return l[f];
-  }
-}
+/** Column classes (widths) per field. */
+const COL: Record<BomField, string> = {
+  name: "col-item",
+  brand: "col-brand",
+  model: "col-model",
+  quantity: "col-qty",
+  priceUnit: "col-unit",
+  unitCost: "col-cost",
+  unitPrice: "col-price",
+  total: "col-total",
+  margin: "col-margin",
+  labourHours: "col-hours",
+  notes: "col-notes",
+};
 
 export function BomGrid(p: Props) {
   const { groups, readOnly } = p;
+  const F = p.fields ?? BOM_FIELDS;
+  const costs = F.includes("unitCost");
+  const lowMargin = (m: number | null) => m !== null && p.minMargin !== undefined && m < p.minMargin;
   const rows = useMemo(() => {
     const out: Row[] = [];
     let n = 0;
@@ -148,8 +158,8 @@ export function BomGrid(p: Props) {
   const activeRow = active ? cells[active.r] : undefined;
   activeKey.current = activeRow ? keyOf(activeRow) : null;
 
-  const editable = (r: CellRow | undefined, f: BomField) => !!r && r.kind === "item" && !readOnly && f !== "total";
-  const textOf = (r: CellRow, f: BomField) => (r.kind === "item" ? itemCellText(r.item, f) : lineText(r.line, f));
+  const editable = (r: CellRow | undefined, f: BomField) => !!r && r.kind === "item" && !readOnly && !BOM_COMPUTED.has(f);
+  const textOf = (r: CellRow, f: BomField) => (r.kind === "item" ? itemCellText(r.item, f) : lineCellText(r.line, f));
 
   const range = useMemo(() => {
     if (!active) return null;
@@ -161,7 +171,7 @@ export function BomGrid(p: Props) {
   const go = useCallback(
     (pos: Pos, extend = false) => {
       const r = Math.max(0, Math.min(cells.length - 1, pos.r));
-      const c = Math.max(0, Math.min(BOM_FIELDS.length - 1, pos.c));
+      const c = Math.max(0, Math.min(F.length - 1, pos.c));
       if (extend) setAnchor((a) => a ?? active);
       else setAnchor(null);
       setActive({ r, c });
@@ -221,6 +231,8 @@ export function BomGrid(p: Props) {
       brand: prod.brand,
       model: prod.model,
       unitPrice: prod.unitPrice.amount ? prod.unitPrice : r.item.unitPrice,
+      ...(prod.unitCost?.amount ? { unitCost: prod.unitCost } : {}),
+      ...(prod.labourHours ? { labourHours: prod.labourHours } : {}),
       priceUnit: prod.priceUnit,
       category: prod.category,
     };
@@ -228,7 +240,7 @@ export function BomGrid(p: Props) {
   };
 
   // ── Lookup while typing an item or model ───────────────────────────────
-  const lookupRow = editing && activeRow?.kind === "item" && active && LOOKUP.has(BOM_FIELDS[active.c]!) ? activeRow : null;
+  const lookupRow = editing && activeRow?.kind === "item" && active && LOOKUP.has(F[active.c]!) ? activeRow : null;
   const matches = useMemo(() => {
     const q = editing?.text.trim().toLowerCase();
     if (!lookupRow || !q || q.length < 2) return [];
@@ -248,7 +260,7 @@ export function BomGrid(p: Props) {
       setEditing(null);
       return;
     }
-    const f = BOM_FIELDS[active.c]!;
+    const f = F[active.c]!;
     const pick = editing.pick >= 0 ? matches[editing.pick] : undefined;
     if (pick) pickProduct(activeRow, pick);
     else if (editing.text !== itemCellText(activeRow.item, f)) setCells([{ gid: activeRow.g.id, itemId: activeRow.item.id, f, text: editing.text }]);
@@ -259,9 +271,10 @@ export function BomGrid(p: Props) {
 
   const startEdit = (initial?: string) => {
     if (!active || !activeRow) return;
-    const f = BOM_FIELDS[active.c]!;
+    const f = F[active.c]!;
     if (readOnly) return p.onMessage("You can view this BOM, not edit it.");
     if (f === "total") return p.onMessage("The total is the quantity times the unit price.");
+    if (f === "margin" && activeRow.kind === "item" && !activeRow.item.unitCost?.amount && !readOnly) return p.onMessage("Enter the unit cost first; typing a margin then sets the price.");
     if (activeRow.kind === "line") {
       // Typing on a counted line starts a new typed row instead, when there's somewhere to put it.
       if (initial !== undefined && p.fallbackGroupId) {
@@ -284,8 +297,8 @@ export function BomGrid(p: Props) {
   const right = (pos: Pos, back = false) => {
     let { r, c } = pos;
     c += back ? -1 : 1;
-    if (c >= BOM_FIELDS.length) (c = 0), r++;
-    if (c < 0) (c = BOM_FIELDS.length - 1), r--;
+    if (c >= F.length) (c = 0), r++;
+    if (c < 0) (c = F.length - 1), r--;
     if (r < 0 || r >= cells.length) return;
     go({ r, c });
   };
@@ -320,7 +333,7 @@ export function BomGrid(p: Props) {
     for (let r = range.r0; r <= range.r1; r++) {
       const row = cells[r]!;
       const line: string[] = [];
-      for (let c = range.c0; c <= range.c1; c++) line.push(textOf(row, BOM_FIELDS[c]!));
+      for (let c = range.c0; c <= range.c1; c++) line.push(textOf(row, F[c]!));
       out.push(line);
     }
     return tableToClipboard(out);
@@ -332,7 +345,7 @@ export function BomGrid(p: Props) {
     for (let r = range.r0; r <= range.r1; r++) {
       const row = cells[r]!;
       if (row.kind !== "item") continue;
-      for (let c = range.c0; c <= range.c1; c++) if (BOM_FIELDS[c] !== "total") changes.push({ gid: row.g.id, itemId: row.item.id, f: BOM_FIELDS[c]!, text: BOM_FIELDS[c] === "priceUnit" ? "ea" : "" });
+      for (let c = range.c0; c <= range.c1; c++) if (!BOM_COMPUTED.has(F[c]!) && F[c] !== "margin") changes.push({ gid: row.g.id, itemId: row.item.id, f: F[c]!, text: F[c] === "priceUnit" ? "ea" : "" });
     }
     if (changes.length) setCells(changes);
     else p.onMessage(p.lockedHint);
@@ -353,7 +366,7 @@ export function BomGrid(p: Props) {
     }
     if (mod && e.key.toLowerCase() === "a") {
       e.preventDefault();
-      if (cells.length) (setAnchor({ r: 0, c: 0 }), setActive({ r: cells.length - 1, c: BOM_FIELDS.length - 1 }));
+      if (cells.length) (setAnchor({ r: 0, c: 0 }), setActive({ r: cells.length - 1, c: F.length - 1 }));
       return;
     }
     if (!active) {
@@ -364,7 +377,7 @@ export function BomGrid(p: Props) {
     if (step[e.key]) {
       e.preventDefault();
       const [dr, dc] = step[e.key]!;
-      const jump = mod ? (dr ? (dr > 0 ? cells.length : -cells.length) : dc > 0 ? BOM_FIELDS.length : -BOM_FIELDS.length) : 0;
+      const jump = mod ? (dr ? (dr > 0 ? cells.length : -cells.length) : dc > 0 ? F.length : -F.length) : 0;
       go({ r: active.r + (jump && dr ? jump : dr), c: active.c + (jump && dc ? jump : dc) }, e.shiftKey);
     } else if (e.key === "Tab") {
       e.preventDefault();
@@ -372,7 +385,7 @@ export function BomGrid(p: Props) {
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (e.shiftKey) go({ r: active.r - 1, c: active.c });
-      else if (editable(activeRow, BOM_FIELDS[active.c]!)) startEdit();
+      else if (editable(activeRow, F[active.c]!)) startEdit();
       else {
         if (activeRow?.kind === "line" && !readOnly) p.onMessage(p.lockedHint);
         down(active);
@@ -385,7 +398,7 @@ export function BomGrid(p: Props) {
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       // Whole rows picked (every column): remove the rows; else clear the cells.
-      if (range && range.c0 === 0 && range.c1 === BOM_FIELDS.length - 1 && !readOnly) {
+      if (range && range.c0 === 0 && range.c1 === F.length - 1 && !readOnly) {
         const ids = new Set(cells.slice(range.r0, range.r1 + 1).flatMap((r) => (r.kind === "item" ? [r.item.id] : [])));
         if (ids.size) removeRows(ids);
         else p.onMessage(p.lockedHint);
@@ -422,7 +435,7 @@ export function BomGrid(p: Props) {
 
   const paste = (table: string[][]) => {
     const startC = active?.c ?? 0;
-    const values = pastedRows(table, startC);
+    const values = pastedRows(table, startC, F);
     if (!values.length) return;
     // Where the rows go: the typed group the cursor is in (from its row down), else the fallback group's end.
     const here = activeRow?.kind === "item" ? activeRow : null;
@@ -476,7 +489,7 @@ export function BomGrid(p: Props) {
     setEditing(null);
     if (e.shiftKey && active) setAnchor((a) => a ?? { r: active.r, c: 0 });
     else setAnchor({ r, c: 0 });
-    setActive({ r, c: BOM_FIELDS.length - 1 });
+    setActive({ r, c: F.length - 1 });
   };
 
   const inRange = (r: number, c: number) => !!range && r >= range.r0 && r <= range.r1 && c >= range.c0 && c <= range.c1;
@@ -484,9 +497,9 @@ export function BomGrid(p: Props) {
   const cellClass = (f: BomField, extra = "") => `${NUMERIC.has(f) ? "num mono" : ""} ${f === "model" ? "mono" : ""} ${extra}`;
 
   const renderCell = (row: CellRow, ri: number, ci: number) => {
-    const f = BOM_FIELDS[ci]!;
+    const f = F[ci]!;
     const isActive = active?.r === ri && active.c === ci;
-    const cls = `cell ${cellClass(f)} ${inRange(ri, ci) ? "in-range" : ""} ${isActive ? "active" : ""} ${row.kind === "line" || f === "total" ? "locked" : ""}`;
+    const cls = `cell ${cellClass(f)} ${inRange(ri, ci) ? "in-range" : ""} ${isActive ? "active" : ""} ${row.kind === "line" || BOM_COMPUTED.has(f) ? "locked" : ""}`;
     let shown: ReactNode;
     if (isActive && editing && row.kind === "item") {
       return (
@@ -526,14 +539,23 @@ export function BomGrid(p: Props) {
         </td>
       );
     }
+    let low = false;
     if (row.kind === "line") {
       const l = row.line;
+      low = f === "margin" && lowMargin(lineMargin(l));
       shown =
         f === "name" ? (
           <span className="row">
-            <Logo brand={l.brand || l.name} size="sm" />
+            {l.labour ? <Icon name="clock" size="sm" /> : <Logo brand={l.brand || l.name} size="sm" />}
             <span className="ellipsis">{l.name}</span>
           </span>
+        ) : f === "unitCost" ? (
+          l.unitCost?.amount ? formatMoney(l.unitCost) : "—"
+        ) : f === "margin" ? (
+          (() => {
+            const m = lineMargin(l);
+            return m === null ? "—" : percentText(m);
+          })()
         ) : f === "unitPrice" ? (
           <>
             {l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}
@@ -542,11 +564,12 @@ export function BomGrid(p: Props) {
         ) : f === "total" ? (
           formatMoney(l.total)
         ) : (
-          lineText(l, f)
+          lineCellText(l, f)
         );
     } else {
       const it = row.item;
       const line = row.g.lineOf?.get(it.id);
+      low = f === "margin" && lowMargin(itemMargin(it));
       shown =
         f === "unitPrice" ? (
           it.unitPrice.amount ? (
@@ -560,13 +583,15 @@ export function BomGrid(p: Props) {
         ) : f === "total" ? (
           line ? formatMoney(line.total) : it.unitPrice.amount ? formatMoney({ amount: Math.round(it.unitPrice.amount * it.quantity), currency: it.unitPrice.currency }) : ""
         ) : f === "priceUnit" ? (
-          it.priceUnit === "meter" ? "m" : "ea"
+          unitShort(it.priceUnit)
+        ) : f === "unitCost" ? (
+          it.unitCost?.amount ? formatMoney(it.unitCost) : ""
         ) : (
           itemCellText(it, f)
         );
     }
     return (
-      <td key={f} className={cls} data-cell={`${ri}:${ci}`} onMouseDown={(e) => onCellDown(e, { r: ri, c: ci })} onMouseEnter={() => onCellEnter({ r: ri, c: ci })} onDoubleClick={() => startEdit()}>
+      <td key={f} className={`${cls}${low ? " low-margin" : ""}`} title={low ? `Below the team's ${percentText(p.minMargin!)} minimum margin` : undefined} data-cell={`${ri}:${ci}`} onMouseDown={(e) => onCellDown(e, { r: ri, c: ci })} onMouseEnter={() => onCellEnter({ r: ri, c: ci })} onDoubleClick={() => startEdit()}>
         <div className="cell-text">{shown}</div>
       </td>
     );
@@ -575,7 +600,7 @@ export function BomGrid(p: Props) {
   return (
     <div
       ref={wrap}
-      className={`bom-grid${readOnly ? " read-only" : ""}`}
+      className={`bom-grid${readOnly ? " read-only" : ""}${costs ? " costs" : ""}`}
       tabIndex={0}
       role="grid"
       aria-label="Bill of materials"
@@ -591,19 +616,14 @@ export function BomGrid(p: Props) {
       <table>
         <colgroup>
           <col className="col-n" />
-          <col className="col-item" />
-          <col className="col-brand" />
-          <col className="col-model" />
-          <col className="col-qty" />
-          <col className="col-unit" />
-          <col className="col-price" />
-          <col className="col-total" />
-          <col className="col-notes" />
+          {F.map((f) => (
+            <col key={f} className={COL[f]} />
+          ))}
         </colgroup>
         <thead>
           <tr>
             <th className="n" aria-label="Row" />
-            {BOM_FIELDS.map((f) => (
+            {F.map((f) => (
               <th key={f} className={NUMERIC.has(f) ? "num" : ""}>
                 {BOM_FIELD_LABEL[f]}
               </th>
@@ -616,18 +636,18 @@ export function BomGrid(p: Props) {
               return (
                 <tr key={`g:${row.g.id}`} className="loc">
                   <td className="n" />
-                  <td colSpan={6}>
+                  <td colSpan={F.indexOf("total")}>
                     <GroupLabel group={row.g} canEdit={!readOnly && row.g.kind === "items" && !!row.g.section} onRename={p.onRenameGroup} onRemove={p.onRemoveGroup} />
                   </td>
                   <td className="num mono">{row.g.subtotal ?? ""}</td>
-                  <td />
+                  <td colSpan={F.length - F.indexOf("total") - 1} />
                 </tr>
               );
             if (row.kind === "add")
               return (
                 <tr key={`a:${row.g.id}`} className="add-row">
                   <td className="n" />
-                  <td colSpan={8}>
+                  <td colSpan={F.length}>
                     <button className="link-btn" onClick={() => addRow(row.g.id, null, 0, "")}>
                       <Icon name="plus" size="xs" /> Add a row
                     </button>
@@ -653,14 +673,14 @@ export function BomGrid(p: Props) {
                       </button>
                     )}
                   </td>
-                  {BOM_FIELDS.map((_, ci) => renderCell(row, ri, ci))}
+                  {F.map((_, ci) => renderCell(row, ri, ci))}
                 </tr>
               </Fragment>
             );
           })}
           {!cells.length && p.empty && (
             <tr>
-              <td colSpan={9} className="empty">
+              <td colSpan={F.length + 1} className="empty">
                 {p.empty}
               </td>
             </tr>

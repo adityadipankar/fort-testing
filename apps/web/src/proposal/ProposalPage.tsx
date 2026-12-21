@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import type { Option, Proposal, ProjectTree, Room } from "@signal/client";
+import type { Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
+import { ClientLinkDialog } from "./ClientLinkDialog";
 import {
   COVER_PRESETS,
   PAPER_SIZES,
@@ -57,6 +58,13 @@ type Selection = { kind: "cover" } | { kind: "block"; id: string } | null;
 export function ProposalPage({ proposalId }: { proposalId: string }) {
   const session = useSession();
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [shareMenu, setShareMenu] = useState<{ x: number; y: number } | null>(null);
+  const [clientLinkOpen, setClientLinkOpen] = useState(false);
+  // Whether the client accepted it by its link: the acceptance page then carries their name and the date.
+  const [clientStatus, setClientStatus] = useState<ProposalClientLinkStatus | null>(null);
+  useEffect(() => {
+    api.proposalClientLink(proposalId).then(setClientStatus, () => undefined);
+  }, [proposalId]);
   const [doc, setDoc] = useState<ProposalDoc | null>(null);
   const [name, setName] = useState("");
   const [tree, setTree] = useState<ProjectTree | null>(null);
@@ -170,6 +178,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       doc: ready,
       name,
       companyName: session?.team.name,
+      companyLogo: proposal?.logoUrl ?? undefined,
       preparedBy: session?.user.name,
       project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
       rooms: roomMap,
@@ -178,9 +187,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       pricing: tree.resolvedPricing,
       images: { ...PRESET_IMAGES, ...images },
       madeWith: proposal?.madeWith ?? false,
+      accepted: clientStatus?.accepted ?? undefined,
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith]);
+  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, clientStatus?.accepted]);
   const render = drawn?.render;
 
   // ── Downloads ───────────────────────────────────────────────────────────
@@ -356,9 +366,29 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         <button className="btn" disabled={busy} onClick={() => void download("pages")} title="Save the proposal as a PDF (opens the print dialog: choose Save as PDF)">
           <Icon name="pdf" size="sm" /> Download PDF
         </button>
-        <button className="btn primary" onClick={() => shareProject({ projectId: proposal.projectId, item: "This proposal", path: `/proposals/${proposal.id}` })} title="Who has access to this project">
+        <button
+          className="btn primary"
+          aria-haspopup="menu"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setShareMenu({ x: r.right - 220, y: r.bottom + 4 });
+          }}
+          title="Share with your team, or send your client a link to read and accept it"
+        >
           <Icon name="share" size="sm" /> Share
         </button>
+        {shareMenu && (
+          <ContextMenu
+            at={shareMenu}
+            label="Share"
+            onClose={() => setShareMenu(null)}
+            items={[
+              { label: "Team access…", onSelect: () => shareProject({ projectId: proposal.projectId, item: "This proposal", path: `/proposals/${proposal.id}` }) },
+              { label: clientStatus?.accepted ? `Client link (accepted by ${clientStatus.accepted.name})…` : clientStatus?.link ? "Client link (sent)…" : "Client link…", onSelect: () => setClientLinkOpen(true) },
+            ]}
+          />
+        )}
+        {clientLinkOpen && <ClientLinkDialog proposalId={proposal.id} canEdit={canEdit} onClose={() => setClientLinkOpen(false)} onChange={setClientStatus} />}
       </Topbar>
 
       <div className="workspace pp-workspace">
@@ -863,6 +893,24 @@ function CoverSettings({
         </div>
       </div>
       <div className="section pp-stack">
+        <h3>Template</h3>
+        <div className="pp-templates" role="radiogroup" aria-label="Cover template">
+          {(["classic", "split"] as const).map((t) => {
+            const on = doc.cover.template === t;
+            return (
+              <button key={t} type="button" role="radio" aria-checked={on} className={on ? "pp-template on" : "pp-template"} disabled={!canEdit} onClick={() => set({ template: t })}>
+                <span className={`pp-template-art ${t}`} aria-hidden="true">
+                  <i className="img" />
+                  <i className="title" />
+                  <i className="meta" />
+                </span>
+                <span>{t === "classic" ? "Full width" : "Split"}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="section pp-stack">
         <h3>Cover image</h3>
         <div className="seg pp-cover-tabs" role="tablist" aria-label="Cover image source">
           {(["upload", "gallery"] as const).map((t) => (
@@ -920,7 +968,7 @@ function CoverSettings({
             )}
           </div>
         )}
-        {hasImage && (
+        {hasImage && doc.cover.template === "classic" && (
           <Field label="Layout">
             <div className="seg" role="radiogroup" aria-label="Cover layout">
               {(["framed", "full"] as const).map((f) => (
@@ -1018,6 +1066,34 @@ function BlockSettings({
         </div>
       )}
       {(block.kind === "sketch" || block.kind === "flowmap") && (
+        <div className="section pp-stack">
+          <h3>Show on page</h3>
+          {(
+            [
+              ["kind", block.kind === "sketch" ? "Sketch line under the room's name" : "Flowmap line under the room's name"],
+              [block.kind === "sketch" ? "legend" : "details", block.kind === "sketch" ? "Legend" : "Racks and counts"],
+              ["note", "Page note"],
+            ] as const
+          ).map(([item, label]) => {
+            const shown = !block.hide?.includes(item);
+            return (
+              <label key={item} className="check-label">
+                <input
+                  type="checkbox"
+                  checked={shown}
+                  disabled={!canEdit}
+                  onChange={(e) => {
+                    const rest = (block.hide ?? []).filter((h) => h !== item);
+                    patch({ hide: e.target.checked ? rest : [...rest, item] });
+                  }}
+                />
+                {label}
+              </label>
+            );
+          })}
+        </div>
+      )}
+      {(block.kind === "sketch" || block.kind === "flowmap") && !block.hide?.includes("note") && (
         <div className="section">
           <div className="field stacked">
             <label htmlFor="pp-page-note">Page note</label>

@@ -235,3 +235,44 @@ export function surveyOnly(design: RoomDesign): RoomDesign {
 export function productLabel(p: Pick<Product, "brand" | "model" | "name">): string {
   return [p.brand, p.model].filter(Boolean).join(" ") || p.name;
 }
+
+const COSTING = ["unitCost", "labourHours", "labourRateId"] as const;
+
+/**
+ * Keep costs, install hours and labour rates a client left out. App builds
+ * from before products had them drop the fields when they parse and save a
+ * design; this app clears them as zero or "" rather than removing them, so a
+ * missing field always means "this client didn't know", and the stored value
+ * is kept. Applies to products and to the BOM's typed extra lines.
+ */
+export function keepCosting(stored: RoomDesign, incoming: RoomDesign): RoomDesign {
+  const fill = <T extends Record<string, unknown>>(next: T, old: Record<string, unknown> | undefined): T => {
+    if (!old) return next;
+    let out = next;
+    for (const k of COSTING) if (out[k] === undefined && old[k] !== undefined) out = { ...out, [k]: old[k] };
+    return out;
+  };
+  let changed = false;
+  const products: Record<string, Product> = {};
+  for (const [id, p] of Object.entries(incoming.products)) {
+    const kept = fill(p, stored.products[id]);
+    if (kept !== p) changed = true;
+    products[id] = kept;
+  }
+  const oldExtras = new Map((stored.bomExtras ?? []).map((e) => [e.id, e]));
+  const bomExtras = incoming.bomExtras?.map((e) => {
+    const kept = fill(e, oldExtras.get(e.id));
+    if (kept !== e) changed = true;
+    return kept;
+  });
+  return changed ? { ...incoming, products, ...(bomExtras ? { bomExtras } : {}) } : incoming;
+}
+
+/**
+ * A design as a client may see it: products and typed lines without what
+ * they cost the team (install hours and the rate stay, as labour is sold).
+ */
+export function withoutCosts(design: RoomDesign): RoomDesign {
+  const products = Object.fromEntries(Object.entries(design.products ?? {}).map(([id, { unitCost: _c, ...p }]) => [id, p as Product]));
+  return { ...design, products, ...(design.bomExtras ? { bomExtras: design.bomExtras.map(({ unitCost: _c, ...e }) => e) } : {}) };
+}

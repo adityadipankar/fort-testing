@@ -1,6 +1,6 @@
 import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -153,6 +153,10 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** Paddle.js settings for the public payment page (no session needed). */
     paddleJs: () => call<{ environment: "sandbox" | "production"; clientToken: string } | null>("GET", "/billing/paddle-js"),
     renameTeam: (name: string) => call<{ id: string; name: string }>("PATCH", "/team", { name }),
+    teamLogoUpload: (contentType: string) =>
+      call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", "/team/logo/upload", { contentType }),
+    /** Save an uploaded logo's key, or null to remove the logo. */
+    setTeamLogo: (key: string | null) => call<{ logoUrl: string | null }>("PUT", "/team/logo", { key }),
     /** Change team preferences (owners and admins); null puts a field back to its default. */
     updateTeamSettings: (patch: { [K in keyof TeamSettings]?: TeamSettings[K] | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
     createInvite: (input: { role?: TeamRole; seat?: TeamSeat; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
@@ -241,7 +245,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     deleteTemplate: (id: string) => call<{ ok: true }>("DELETE", `/templates/${encodeURIComponent(id)}`),
     /** A project's proposals; a new one starts from its rooms' sketches and default flowmaps. */
     proposals: (projectId: string) => call<ProposalSummary[]>("GET", `/projects/${encodeURIComponent(projectId)}/proposals`),
-    createProposal: (projectId: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc } = {}) =>
+    createProposal: (projectId: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc; include?: import("@signal/core").ProposalInclude; paper?: import("@signal/core").PaperSize; orientation?: "portrait" | "landscape" } = {}) =>
       call<Proposal>("POST", `/projects/${encodeURIComponent(projectId)}/proposals`, input),
     proposal: (id: string) => call<Proposal>("GET", `/proposals/${encodeURIComponent(id)}`),
     saveProposal: (id: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc }) => call<Proposal>("PATCH", `/proposals/${encodeURIComponent(id)}`, input),
@@ -330,6 +334,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     review: (token: string) => call<ApprovalReview>("GET", `/review/${encodeURIComponent(token)}`),
     decide: (token: string, input: { decision: ApprovalDecision; name: string; email: string; comment?: string }) =>
       call<ApprovalReview>("POST", `/review/${encodeURIComponent(token)}/decision`, input),
+    proposalClientLink: (id: string) => call<ProposalClientLinkStatus>("GET", `/proposals/${encodeURIComponent(id)}/client-link`),
+    createProposalClientLink: (id: string) => call<ProposalClientLinkStatus>("POST", `/proposals/${encodeURIComponent(id)}/client-link`),
+    revokeProposalClientLink: (id: string) => call<ProposalClientLinkStatus>("DELETE", `/proposals/${encodeURIComponent(id)}/client-link`),
+    /** Public: a proposal by its client link (no account). */
+    clientProposal: (token: string) => call<ClientProposal>("GET", `/p/${encodeURIComponent(token)}`),
+    acceptProposal: (token: string, input: { name: string; email?: string }) => call<ClientProposal>("POST", `/p/${encodeURIComponent(token)}/accept`, input),
     bomCsv: (id: string) => call<string>("GET", `/options/${id}/bom?format=csv`, undefined, true),
   };
 }
