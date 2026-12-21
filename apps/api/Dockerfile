@@ -10,11 +10,15 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/api/package.json apps/api/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
+COPY packages/report/package.json packages/report/
+COPY packages/tokens/package.json packages/tokens/
 RUN pnpm install --frozen-lockfile --filter @signal/api... --filter signal-mapping
 COPY tsconfig.base.json ./
 COPY scripts/build-api.mjs scripts/
 COPY packages/core packages/core
 COPY packages/db packages/db
+COPY packages/report packages/report
+COPY packages/tokens packages/tokens
 COPY apps/api apps/api
 RUN node scripts/build-api.mjs
 
