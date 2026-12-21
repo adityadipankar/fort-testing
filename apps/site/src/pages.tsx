@@ -1111,7 +1111,7 @@ const PRODUCT_PAGES: Page[] = PRODUCTS.map((p) => ({
 }));
 
 export const PAGES: Page[] = [
-  { path: "/", file: "index", title: `${SITE_NAME}: AV design software, from site survey to BOM`, description: DESCRIPTION, render: Home, jsonLd: homeJsonLd, script: "home" },
+  { path: "/", file: "index", title: `${SITE_NAME}: project infrastructure and design software for AV integrators`, description: DESCRIPTION, render: Home, jsonLd: homeJsonLd, script: "home" },
   {
     path: "/features",
     file: "features",
