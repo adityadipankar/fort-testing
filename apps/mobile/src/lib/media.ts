@@ -21,6 +21,20 @@ async function persist(uri: string, roomId: string, ext: string): Promise<string
   return target.uri;
 }
 
+/**
+ * Where a kept media file is now. iOS gives the app a new container folder
+ * when it is updated or reinstalled from a backup, so a saved absolute
+ * file:// path goes stale; files kept under Documents/media are found again
+ * under today's document folder.
+ */
+export function localMediaUri(uri: string): string {
+  if (Platform.OS === "web" || !uri.startsWith("file:")) return uri;
+  const m = /\/Documents\/(media\/.+)$/.exec(uri);
+  if (!m) return uri;
+  const base = Paths.document.uri.endsWith("/") ? Paths.document.uri : `${Paths.document.uri}/`;
+  return `${base}${m[1]}`;
+}
+
 function extOf(uri: string, fallback: string): string {
   const m = /\.([a-z0-9]{2,5})(?:\?|$)/i.exec(uri);
   return m ? m[1]!.toLowerCase() : fallback;
@@ -85,7 +99,7 @@ export const mediaFiles: MediaFiles = {
     if (/^(blob|data):/.test(uri)) return Platform.OS === "web";
     if (!uri.startsWith("file:")) return false;
     try {
-      return new File(uri).exists;
+      return new File(localMediaUri(uri)).exists;
     } catch {
       return false;
     }
@@ -95,7 +109,7 @@ export const mediaFiles: MediaFiles = {
       // Expo's fetch rejects React Native's { uri, name, type } form parts, so the
       // phone streams the file from disk with the native multipart uploader
       // (signed fields first, file last, as storage expects).
-      const res = await uploadAsync(form.url, file.uri, {
+      const res = await uploadAsync(form.url, localMediaUri(file.uri), {
         httpMethod: "POST",
         uploadType: FileSystemUploadType.MULTIPART,
         fieldName: "file",
@@ -137,5 +151,5 @@ export function useMediaSource(roomId: string, m: MediaRef): string | null {
       live = false;
     };
   }, [local, m.key, roomId, store]);
-  return local ? m.uri : remote;
+  return local ? localMediaUri(m.uri) : remote;
 }
