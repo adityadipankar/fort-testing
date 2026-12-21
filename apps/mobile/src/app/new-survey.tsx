@@ -1,4 +1,4 @@
-import { DEFAULT_ROOM_TYPE, ROOM_TYPES, nextSketchName, type RoomType } from "@signal/core";
+import { DEFAULT_ROOM_TYPE, ROOM_TYPES, nextRoomCode, nextSketchName, type RoomType } from "@signal/core";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -39,6 +39,8 @@ export default function NewSurveyScreen() {
   const [name, setName] = useState(() => firstName(recent));
   const [nameEdited, setNameEdited] = useState(false);
   const [code, setCode] = useState("");
+  // The code follows the room name ("Boardroom" → "BO-01") until it is typed in.
+  const [codeEdited, setCodeEdited] = useState(false);
   const [roomType, setRoomType] = useState<RoomType>(DEFAULT_ROOM_TYPE);
   const [newProject, setNewProject] = useState("");
   const [error, setError] = useState("");
@@ -68,13 +70,14 @@ export default function NewSurveyScreen() {
   const projectName = projectId ? store.projectName(projectId) : "";
   const trimmed = name.trim();
   const existing = rooms.find((r) => r.name.trim().toLowerCase() === trimmed.toLowerCase());
+  const roomCode = codeEdited ? code : trimmed ? nextRoomCode(trimmed, rooms.map((r) => r.code)) : "";
   const sketchName = existing?.sketchName || nextSketchName(projectName, rooms.map((r) => r.sketchName));
 
   const create = () => {
     if (!projectId || !trimmed) return;
     if (existing) return router.replace(`/room/${existing.id}`);
     const roomId = newId("rm");
-    store.createRoom(projectId, roomId, trimmed, code.trim(), roomType);
+    store.createRoom(projectId, roomId, trimmed, roomCode.trim(), roomType);
     void store.sync();
     router.replace(`/room/${roomId}`);
   };
@@ -134,8 +137,8 @@ export default function NewSurveyScreen() {
             <Input value={name} onChangeText={(v) => (setName(v), setNameEdited(true))} placeholder="e.g. Conference Room 4.02" selectTextOnFocus />
           </Field>
           {!existing && (
-            <Field label="Room code (optional)">
-              <Input value={code} onChangeText={setCode} placeholder="e.g. CR-402" autoCapitalize="characters" autoCorrect={false} />
+            <Field label="Room code">
+              <Input value={roomCode} onChangeText={(v) => (setCode(v), setCodeEdited(true))} placeholder="e.g. CR-402" autoCapitalize="characters" autoCorrect={false} />
             </Field>
           )}
           {!existing && (

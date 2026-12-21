@@ -36,6 +36,8 @@ const refs = {
   text: ["neutral.900", "neutral.100"],
   textMuted: ["neutral.550", "neutral.350"],
   textFaint: ["neutral.400", "neutral.450"],
+  /** The quietest marks: the icon and dashed outline of an empty canvas, a step under `textFaint`. */
+  markFaint: ["neutral.300", "neutral.650"],
   brand: ["primary.800", "primary.700"], // selection, primary actions
   brandSoft: ["primary.100", "primary.950"],
   /** Text and icons on brand, danger, warning and dark fills. */
