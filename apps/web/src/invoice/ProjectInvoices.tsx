@@ -36,7 +36,7 @@ export function ProjectInvoices({ projectId, canEdit }: { projectId: string; can
     );
 
   return (
-    <section className="room" aria-label="Invoices">
+    <section className="room project-invoices" aria-label="Invoices">
       <div className="room-head">
         {figures && data.invoices.some((i) => i.state === "sent") && (
           <span className="muted">
@@ -59,7 +59,7 @@ export function ProjectInvoices({ projectId, canEdit }: { projectId: string; can
               : "No invoices yet."}
         </div>
       ) : (
-        <table className="admin-table inv-table compact">
+        <table className="admin-table inv-table">
           <thead>
             <tr>
               <th>Number</th>
