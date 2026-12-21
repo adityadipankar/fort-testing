@@ -253,16 +253,8 @@ export const WHY = [
   { icon: "export" as IconName, title: "Fits the tools you already use", text: "PDF, DXF, Visio, CSV and Excel out, a read API and webhooks for your other systems." },
 ];
 
-/**
- * The homepage pitch, drawn as a signal chain: each line is a node on the
- * page's dot grid, joined by one cable, with the product that does it as its
- * port label.
- */
-export const HERO_CHAIN = [
-  { line: "Walk the room.", port: "Rigg Survey · on site" },
-  { line: "Wire the system.", port: "Rigg Flowmap · in the studio" },
-  { line: "Win the job.", port: "Rigg BOM + Proposals · to the client" },
-] as const;
+/** The homepage headline (Aditya, 2026-12-21). */
+export const HERO_TITLE = "From survey to proposals in a breeze.";
 
 export const HERO_LEDE =
   "Rigg is the design canvas for AV teams. One drawing carries the job from the site walk to the client's signature, so nothing is redrawn or retyped.";

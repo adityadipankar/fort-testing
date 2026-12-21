@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_CHAIN, HERO_LEDE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_LEDE, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, GooglePlay, Icon, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
@@ -516,16 +516,7 @@ function Home(c: SiteConfig) {
         </div>
         <div className="wrap hero-grid">
           <div className="hero-copy">
-            <h1 className="chain">
-              {HERO_CHAIN.map((n) => (
-                <span key={n.line} className="chain-node">
-                  <span className="chain-port" aria-hidden="true">
-                    {n.port}
-                  </span>
-                  <span className="chain-line">{n.line}</span>
-                </span>
-              ))}
-            </h1>
+            <h1 className="hero-title">{HERO_TITLE}</h1>
             <p className="lede">{HERO_LEDE}</p>
             <div className="ctas">
               <a className="btn btn-primary" href={app(c, "/?signup")}>
