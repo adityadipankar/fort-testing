@@ -152,14 +152,18 @@ export function objectSelectionRadius(scale: number): number {
   return selectionRing(objectRadiusPx(scale));
 }
 
-/** An object's rotate handle hangs below it, like an area's (Aditya, 2026-12-21). */
+/**
+ * An object's rotate handle hangs straight below it on screen, like an area's (Aditya, 2026-12-21),
+ * whichever way the object faces: a wall object turned 270° would otherwise push it sideways into
+ * its neighbours. While turning, it follows the finger round from there.
+ */
 const OBJECT_HANDLE_DEG = 180;
 
-/** Where a selected object's rotate handle is, on screen. */
-function rotateHandleAt(c: Point, scale: number, deg: number): Point {
+/** Where a selected object's rotate handle is, on screen; `turn` is how far the current drag has turned it. */
+function rotateHandleAt(c: Point, scale: number, turn = 0): Point {
   const r = objectRadiusPx(scale);
   const reach = selectionRing(r) + OBJECT_HANDLE_GAP;
-  const a = ((deg + OBJECT_HANDLE_DEG) * Math.PI) / 180;
+  const a = ((turn + OBJECT_HANDLE_DEG) * Math.PI) / 180;
   return { x: c.x + reach * Math.sin(a), y: c.y - reach * Math.cos(a) };
 }
 
@@ -189,7 +193,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
   /** The object being turned by its handle, and the angle it is at, for the readout and the axis. */
   /** Alignment guides for a corner being dragged. */
   const [guides, setGuides] = useState<SnapGuide[]>([]);
-  const [rotating, setRotating] = useState<{ id: string; deg: number; pivot?: Point; reach?: number } | null>(null);
+  const [rotating, setRotating] = useState<{ id: string; deg: number; from?: number; pivot?: Point; reach?: number } | null>(null);
 
   const shown = live ?? design;
   const vp = liveViewport ?? v;
@@ -273,7 +277,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
       const o = state.current.shown.objects.find((x) => x.id === sel.id);
       const at = o && !o.locked && objectPosition(o);
       if (!at) return;
-      handle = rotateHandleAt(toScreen(at, view), view.scale, o.rotationDeg ?? 0);
+      handle = rotateHandleAt(toScreen(at, view), view.scale);
       label = formatRotation(o.rotationDeg ?? 0);
     }
     if (!handle || !sel) return;
@@ -296,7 +300,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
     const at = o && !o.locked && objectPosition(o);
     if (!at) return;
     const view = state.current.vp;
-    const h = rotateHandleAt(toScreen(at, view), view.scale, o.rotationDeg ?? 0);
+    const h = rotateHandleAt(toScreen(at, view), view.scale);
     return distance(h, pt) <= HIT ? o.id : undefined;
   };
 
@@ -363,7 +367,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
             base.mode = "rotate";
             base.item = { kind: "object", id: turning };
             const o = state.current.shown.objects.find((x) => x.id === turning);
-            setRotating({ id: turning, deg: o?.rotationDeg ?? 0 });
+            setRotating({ id: turning, deg: o?.rotationDeg ?? 0, from: o?.rotationDeg ?? 0 });
             props.onBusy?.(true);
           } else if (props.tool === "select") {
             const vx = vertexAt(pt);
@@ -473,11 +477,13 @@ export function SketchCanvas(p: SketchCanvasProps) {
               const o = props.design.objects.find((x) => x.id === id);
               const at = o && objectPosition(o);
               if (!at) break;
-              const deg = snapRotation(bearing(toScreen(at, view), pt) - OBJECT_HANDLE_DEG);
+              // Relative to where the turn began: the handle starts below the object whichever way it faces.
+              const from = rotatingRef.current?.from ?? o.rotationDeg ?? 0;
+              const deg = snapRotation(from + bearing(toScreen(at, view), pt) - OBJECT_HANDLE_DEG);
               if (deg !== rotatingRef.current?.deg) {
                 // A firmer tick on right angles and diagonals, a light one on each step.
                 tick(deg % 45 === 0);
-                setRotating({ id, deg });
+                setRotating({ id, deg, from });
                 setLive(setObjectRotation(props.design, id, deg));
               }
               break;
@@ -738,7 +744,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
           const showText = r >= 7;
           const deg = o.rotationDeg ?? 0;
           const turning = rotating?.id === o.id;
-          const handle = sel && !o.locked ? rotateHandleAt(c, vp.scale, deg) : null;
+          const handle = sel && !o.locked ? rotateHandleAt(c, vp.scale, turning ? deg - (rotating?.from ?? deg) : 0) : null;
           const ring = selectionRing(r);
           // The outline thins as the plan zooms out and thickens as it zooms in, within 1–3 px, as on the web.
           const sw = clampObjectStroke(k * 2.5);

@@ -387,13 +387,11 @@ export default function RoomScreen() {
   // How far a selected object's symbol reaches past its default 12 px size, so its toolbar clears it.
   // The menu sits clear of the selection and of the rotate handle, which can turn to any side.
   const handleRoom = selection?.kind === "object" ? (selectedObject?.locked ? 0 : ROTATE_HANDLE_CLEARANCE) : 0;
-  // The handle hangs below an unturned object, so it only pushes the menu up once turned past 90°.
+  // The handle always hangs below the object on screen, so it never pushes the menu up.
   // The menu sits space[3] (8 pt) above the dashed selection outline, an object's ring or an area's top edge (Aditya, 2026-12-21).
   const symbolReach = selection?.kind === "object" ? objectSelectionRadius(viewport.scale) : 0;
-  const turnedDeg = ((selectedObject?.rotationDeg ?? 0) % 360 + 360) % 360;
-  const handleUp = turnedDeg > 90 && turnedDeg < 270;
-  const reachUp = symbolReach + (handleUp ? handleRoom : 0);
-  const reachDown = symbolReach + (handleUp ? 0 : handleRoom);
+  const reachUp = symbolReach;
+  const reachDown = symbolReach + handleRoom;
   const edgeShape = edge ? design.sketch.shapes.find((s) => s.id === edge.shapeId) : undefined;
   const editingNote = pendingNote?.id ? design.sketch.annotations.find((a) => a.id === pendingNote.id) : undefined;
 
