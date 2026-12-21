@@ -1,5 +1,7 @@
 import { forwardRef, type ComponentProps, type ReactElement } from "react";
 import {
+  Books,
+  UploadSimple,
   TextB,
   TextItalic,
   TextUnderline,
@@ -268,6 +270,9 @@ const ICONS = {
   /** An @mention. */
   at: At,
   userPlus: UserPlus,
+  /** The team library: devices, racks and cables the team keeps for reuse. */
+  library: Books,
+  upload: UploadSimple,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;

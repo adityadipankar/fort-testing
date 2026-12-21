@@ -73,7 +73,8 @@ export type AuditAction =
   | "team.template_saved"
   | "team.template_deleted"
   | "team.font_added"
-  | "team.font_removed";
+  | "team.font_removed"
+  | "team.price_list_imported";
 
 export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exported" | "team" | "other";
 

@@ -131,9 +131,20 @@ export const Product = z.object({
   name: z.string().min(1), // "65\" flat panel"
   category: ProductCategory,
   description: z.string().optional(),
-  /** Zero while nobody has entered a price yet. */
+  /** Sell price: what the client pays per unit (per metre for per-metre cables). Zero while nobody has entered a price yet. */
   unitPrice: Money.default({ amount: 0, currency: "USD" }),
   priceUnit: PriceUnit.default("each"),
+  /**
+   * What one unit costs the team (per metre for per-metre cables). Zero or
+   * missing while unknown. Shown to the team only, never on client pages.
+   * Cleared costs are saved as zero, not removed, so a save from an app that
+   * doesn't know this field can be told apart (see keepCosting).
+   */
+  unitCost: Money.optional(),
+  /** Hours to install one unit (one metre for per-metre cables). 0 = none. */
+  labourHours: z.number().min(0).max(1000).optional(),
+  /** Which of the team's labour rates the hours are charged at; missing or "" = the team's default. */
+  labourRateId: z.string().max(40).optional(),
   ports: z.array(PortSpec).default([]),
   /** Height in rack units, for rack-mountable devices. */
   rackUnits: z.number().int().positive().optional(),
@@ -151,6 +162,10 @@ export const Product = z.object({
   /** Shipping weight of one unit in kilograms. */
   weightKg: z.number().positive().optional(),
   source: ProductSource.optional(),
+  /** When the price was last confirmed: a supplier price list import, or someone typing it in the team library. ISO date-time. */
+  priceUpdatedAt: z.string().max(40).optional(),
+  /** Where that price came from: the supplier or file name of the price list, or "Edited by hand". */
+  priceSource: z.string().max(120).optional(),
 });
 export type Product = z.infer<typeof Product>;
 export type ProductInput = z.input<typeof Product>;
@@ -169,6 +184,12 @@ export const BomItem = z.object({
   quantity: z.number().nonnegative().max(10_000_000).default(1),
   priceUnit: PriceUnit.default("each"),
   unitPrice: Money.default({ amount: 0, currency: "USD" }),
+  /** What one unit costs the team; zero or missing while unknown. */
+  unitCost: Money.optional(),
+  /** Hours of labour per unit. */
+  labourHours: z.number().min(0).max(1000).optional(),
+  /** The labour rate the hours are charged at (from the product it came from); missing = the team's default. */
+  labourRateId: z.string().max(40).optional(),
   category: ProductCategory.default("accessory"),
   notes: z.string().max(1000).default(""),
   /**
