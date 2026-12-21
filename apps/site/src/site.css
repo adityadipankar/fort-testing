@@ -182,8 +182,6 @@ p { margin: 0; }
 .hero h1 { font-size: var(--text-display-xl-size); line-height: var(--text-display-xl-line); letter-spacing: var(--tracking-tightest); max-width: var(--size-measure-lg); margin-bottom: var(--space-7); }
 .hero .lede { line-height: var(--text-lede-line); margin-bottom: var(--grid-1); }
 .hero .ctas { gap: 0 var(--space-4); }
-/* The calls to action stand on the logo line at the right end of the logo row (Aditya, 2026-12-21). */
-.hero-ctas { margin: 0 0 var(--grid-half) auto; flex-wrap: nowrap; }
 .hero .ctas > * { margin-block: calc((var(--grid-2) - var(--size-control-xl)) / 2); }
 
 /* The headline: set tight (display-xl's own line height); home-client pads its bottom so the next line starts on a grid step. */

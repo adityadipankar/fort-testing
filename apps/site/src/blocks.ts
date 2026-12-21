@@ -10,7 +10,7 @@ import { grid, motion as ramp } from "@signal/tokens";
 
 type Fill = "wash" | "hatch" | "dots" | "solid";
 type Dir = "right" | "left" | "down" | "up";
-type Block = { x: number; y: number; w: number; h: number; fill: Fill; dir: Dir; at: number; hold: number };
+type Block = { x: number; y: number; w: number; h: number; fill: Fill; dir: Dir; at: number; hold: number; lead: number };
 
 const PITCH = grid[1];
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
@@ -36,7 +36,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
   let blocks: Block[] = [];
   let raf = 0;
   let visible = true;
-  let col = { line: "", tile: "", made: "" };
+  let col = { line: "", tile: "", made: "", guide: "" };
   /** Grid cells kept clear: the elements named by data-avoid (the hero's copy and logo), plus a step around them. */
   let avoid: { x: number; y: number; w: number; h: number }[] = [];
 
@@ -52,7 +52,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
     rows = Math.floor((r.height - oy) / PITCH);
     const cs = getComputedStyle(canvas);
     const v = (n: string) => cs.getPropertyValue(`--${n}`).trim();
-    col = { line: v("text-tertiary"), tile: v("logo-tile"), made: v("map-port-made") };
+    col = { line: v("text-tertiary"), tile: v("logo-tile"), made: v("map-port-made"), guide: v("site-guide") };
     const sel = canvas.dataset.avoid;
     avoid = sel
       ? Array.from(document.querySelectorAll(sel)).map((el) => {
@@ -67,7 +67,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
   const Y = (gy: number) => (oy + gy * PITCH) * dpr;
   const px = (n: number) => n * dpr;
 
-  const life = (b: Block) => b.at + DRAW * 2 + b.hold + DRAW;
+  const life = (b: Block) => b.at + b.lead + DRAW * 2 + b.hold + DRAW;
   const target = () => Math.max(3, Math.round((cols * rows * DENSITY) / 100));
 
   /** A new block somewhere free (a step of clear grid around it), or null. */
@@ -82,7 +82,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
       const clear = blocks.every((o) => x + w + 1 <= o.x || o.x + o.w + 1 <= x || y + h + 1 <= o.y || o.y + o.h + 1 <= y);
       if (!clear) continue;
       const fill = w * h <= 2 && Math.random() < 0.5 ? "solid" : FILLS[Math.floor(Math.random() * FILLS.length)]!;
-      return { x, y, w, h, fill, dir: DIRS[Math.floor(Math.random() * DIRS.length)]!, at, hold: LINGER * (0.5 + Math.random()) };
+      return { x, y, w, h, fill, dir: DIRS[Math.floor(Math.random() * DIRS.length)]!, at, hold: LINGER * (0.5 + Math.random()), lead: Math.random() < 0.25 ? DRAW : 0 };
     }
     return null;
   };
@@ -175,10 +175,35 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
     ctx.lineCap = "square";
     ctx.lineJoin = "miter";
     for (const b of blocks) {
-      const trace = span(now, b.at, DRAW);
+      // Some blocks are set out first, like a drawing: faint guides run out
+      // along its edges across the hero, the block is drawn on them, and the
+      // guides fade once it is in.
+      if (b.lead) {
+        const out = span(now, b.at, DRAW);
+        const off = span(now, b.at + b.lead + DRAW * 1.5, DRAW);
+        if (out > 0 && off < 1) {
+          ctx.globalAlpha = 1 - off;
+          ctx.strokeStyle = col.guide;
+          ctx.lineWidth = px(1);
+          ctx.beginPath();
+          for (const gy of [b.y, b.y + b.h]) {
+            const c = b.x + b.w / 2;
+            ctx.moveTo(X(c - (c + 1) * out), Y(gy));
+            ctx.lineTo(X(c + (cols - c + 1) * out), Y(gy));
+          }
+          for (const gx of [b.x, b.x + b.w]) {
+            const c = b.y + b.h / 2;
+            ctx.moveTo(X(gx), Y(c - (c + 1) * out));
+            ctx.lineTo(X(gx), Y(c + (rows - c + 1) * out));
+          }
+          ctx.stroke();
+        }
+      }
+      const at = b.at + b.lead;
+      const trace = span(now, at, DRAW);
       if (trace <= 0) continue;
-      const fill = span(now, b.at + DRAW * 0.8, DRAW);
-      const gone = span(now, b.at + DRAW * 2 + b.hold, DRAW);
+      const fill = span(now, at + DRAW * 0.8, DRAW);
+      const gone = span(now, at + DRAW * 2 + b.hold, DRAW);
       ctx.globalAlpha = 1 - gone;
       ctx.strokeStyle = col.line;
       ctx.lineWidth = px(1);

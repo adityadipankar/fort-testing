@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS } from "@signal/core";
-import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_LEDE, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { DESCRIPTION, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_TITLE_ALTS, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
@@ -62,7 +62,6 @@ const NAV = [
   { path: "/features", label: "Features" },
   { path: "/pricing", label: "Pricing" },
   { path: "/tools", label: "Free tools" },
-  { path: "/about", label: "About" },
   { path: "/download", label: "Download" },
 ];
 
@@ -602,7 +601,7 @@ function Home(c: SiteConfig) {
         {/* The splash, played once on the page's own dot grid: dots, guides, the R traced and filled, then the name. */}
         <svg className="hero-stage" aria-hidden="true" />
         {/* The abstract hero: blocks drawn on the dot grid behind everything, kept clear of the copy and logo (src/blocks.ts). */}
-        <canvas className="hero-blocks" data-blocks="" data-avoid=".hero-logo > svg, .hero-ctas, .hero-copy > *" aria-hidden="true" />
+        <canvas className="hero-blocks" data-blocks="" data-avoid=".hero-logo > svg, .hero-copy > *" aria-hidden="true" />
         <div className="wrap">
           <div className="hero-logo">
             <svg className="hero-mark" viewBox="0 0 24 24" aria-hidden="true">
@@ -614,17 +613,18 @@ function Home(c: SiteConfig) {
                 <path key={d} d={d} />
               ))}
             </svg>
-              <div className="ctas hero-ctas">
-                <a className="btn btn-primary" href={app(c, "/?signup")}>
-                  Get started free <Arrow />
-                </a>
-              </div>
           </div>
         </div>
         <div className="wrap hero-grid">
           <div className="hero-copy">
-            <h1 className="hero-title">{HERO_TITLE}</h1>
-            <p className="lede">{HERO_LEDE}</p>
+            <h1 className="hero-title" data-alts={JSON.stringify(HERO_TITLE_ALTS)}>
+              {HERO_TITLE}
+            </h1>
+            <div className="ctas">
+              <a className="btn btn-primary" href={app(c, "/?signup")}>
+                Get started free <Arrow />
+              </a>
+            </div>
             <p className="hero-note">
               <Tick /> Try Pro free for 14 days, no card needed.
             </p>
