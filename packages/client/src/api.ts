@@ -100,6 +100,15 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     appleSignIn: (p: { identityToken: string; nonce: string; name?: string; inviteCode?: string }) =>
       call<{ session: Session; token?: string }>("POST", "/auth/apple", p),
     logOut: () => call<{ ok: true }>("POST", "/auth/logout", {}),
+    /** What deleting the account would do: teams deleted with it, teams left, and anything blocking it. */
+    deletionPlan: () =>
+      call<{
+        blockers: string[];
+        teamsDeleted: { id: string; name: string; projects: number; subscriptionId: string | null }[];
+        teamsLeft: { id: string; name: string; heir: string | null; projects: number }[];
+      }>("GET", "/me/deletion"),
+    /** Deletes the signed-in account for good. */
+    deleteAccount: () => call<{ ok: true; teamsDeleted: number; teamsLeft: number }>("POST", "/me/delete", { confirm: "DELETE" }),
     me: () => call<Session>("GET", "/auth/me"),
     switchTeam: (teamId: string) => call<Session>("POST", "/auth/team", { teamId }),
     invite: (code: string) => call<{ teamName: string; email: string; role: TeamRole }>("GET", `/auth/invites/${encodeURIComponent(code)}`),
