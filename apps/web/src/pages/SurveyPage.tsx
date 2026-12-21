@@ -32,7 +32,7 @@ import {
   type Viewport,
   scaleBarIn,
   SCALE_BAR_STEPS_MM,
-  fixtureOnEdge,
+  moveFixtureSnapped,
   gridStepMm,
   nudgeItem,
   unitSuffix,
@@ -52,7 +52,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, newId } from "../api";
 import { linkProps, useLocation } from "../router";
 import { useSketchView, type SketchView } from "../survey/viewPrefs";
-import { SurveyCanvas, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
+import { SurveyCanvas, WALL_SNAP_PX, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
+import { trackpadTick } from "../ui/desktopHaptic";
 import { SurveyPanel } from "../survey/SurveyPanel";
 import { PlanSection, ScalePane } from "../survey/PlanControls";
 import { PLAN_ACCEPT, isPdf, pdfPageCount, planImage, rememberPlan, uploadPlan, usePlanUrl } from "../survey/floorPlan";
@@ -77,8 +78,6 @@ import { confirmDialog, confirmDeleteArea, formDialog, promptDialog } from "../u
 const UNIT_MM: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, "ft-in": 25.4, ft: 30.48, pt: 25.4 / 72 };
 const NUDGE_BURST_MS = 800;
 
-/** A door or window dropped this near (screen px) a wall lands on it. */
-const FIXTURE_SNAP_PX = 24;
 
 /** What a click on the plan adds: the Rigg Survey app's "Add" sheet, as toolbar buttons. */
 type Placing =
@@ -280,9 +279,11 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     } else if (placing.kind === "fixture") {
       const fid = newId("fx");
       const widthMm = placing.fixture === "door" ? 900 : 1200;
-      // Onto the wall under the pointer, running along it.
-      const at = fixtureOnEdge(design, placing.fixture, w, widthMm, FIXTURE_SNAP_PX / (viewport?.scale ?? 0.1));
-      ed.apply(addFixture(design, { id: fid, kind: placing.fixture, ...at, widthMm }));
+      // Dropped near a wall it lands on it, centred on the click and running along it (the same rule as Rigg Survey).
+      const added = addFixture(design, { id: fid, kind: placing.fixture, position: w, rotationDeg: 0, widthMm });
+      const r = moveFixtureSnapped(added, fid, w, WALL_SNAP_PX / (viewport?.scale ?? 0.1));
+      ed.apply(r.design);
+      if (r.wall) onWallSnap(r.wall);
       select({ kind: "fixture", id: fid });
     } else {
       setSelection(null);
@@ -290,6 +291,13 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     }
     setPlacing(null);
     setTool("select");
+  };
+
+  /** A door or window snapped onto a wall: the wall lights up briefly, and the Mac app taps the trackpad. */
+  const [wallFlash, setWallFlash] = useState<{ wall: string; n: number } | null>(null);
+  const onWallSnap = (wall: string) => {
+    setWallFlash((f) => ({ wall, n: (f?.n ?? 0) + 1 }));
+    trackpadTick("alignment");
   };
 
   const onPlaceRef = useRef(onPlace);
@@ -503,6 +511,8 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             onChange={ed.apply}
             onShapeDrawn={onShapeDrawn}
             onPlace={onPlace}
+            wallFlash={wallFlash}
+            onWallSnap={onWallSnap}
             onEdgeClick={(shapeId, index) => setFocusEdge((f) => ({ shapeId, index, n: (f?.n ?? 0) + 1 }))}
             pendingNote={pendingNote?.position ?? null}
             newId={() => newId("shp")}
