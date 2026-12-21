@@ -13,7 +13,7 @@ by Claude with read access he grants for that one task.
 
 | Piece | Where | Notes |
 | --- | --- | --- |
-| Database | Neon project `riggstudio-production`, branch **`staging`** (`br-weathered-water-biajx1rk`), compute `ep-weathered-moon-bil6n6za` | Created **schema-only**, so it never held unmasked rows. Its `neondb_owner` password is its own (reset on creation), so the staging address can't be used to reach production. Connection string in AWS SSM `/riggstudio/staging/database-url`. |
+| Database | Neon project **`riggstudio-staging`** (`silent-wave-89605698`, Singapore, Free plan, made through Vercel's Neon integration, not linked to any Vercel project) | Separate from production: it shares no roles or passwords with it, and the Neon connector can be scoped to it alone. Holds only masked data. Connection string in AWS SSM `/riggstudio/staging/database-url` (and in `/riggstudio/staging/api-env`). |
 | Refresh | GitHub Actions `.github/workflows/staging-refresh.yml` | Mondays 03:30 India time, by hand from the Actions tab, and whenever `deploy/staging/**` changes on `main`. |
 | API | AWS Lightsail `riggstudio-api-staging` (Singapore, 1 GB, $7/month), static IP `riggstudio-api-staging-ip`, `api-staging.rigg.design` | Docker + Caddy (TLS). `.github/workflows/staging-deploy.yml` builds and ships the API on every push to the git branch `staging`. See "The staging server". |
 | Web | Vercel project `signal-survey-demo`, custom environment **`staging`**, `staging.rigg.design` | Deploys from the git branch `staging`; `API_ORIGIN=https://api-staging.rigg.design`. |
@@ -79,7 +79,7 @@ file names are kept because they are what testing needs; they are usually like
 ## Using staging
 
 - Sign in at `https://staging.rigg.design` with any masked account's email and
-  the staging password. To find an account: Neon console > `staging` branch >
+  the staging password. To find an account: Neon console > `riggstudio-staging` >
   SQL editor > `select u.email, t.name from users u join team_members m on m.user_id = u.id join teams t on t.id = m.team_id;`
 - No email is sent (no Postmark token), so "Forgot password" is hidden; sign-in
   with Google and Apple is off; billing is Paddle sandbox or off.
@@ -119,7 +119,7 @@ file names are kept because they are what testing needs; they are usually like
 
 | Service | Production | Staging |
 | --- | --- | --- |
-| Neon | None, or read-only with Aditya's OK for one task | Full (the `staging` branch) |
+| Neon | None, or read-only with Aditya's OK for one task | Full (project `riggstudio-staging`) |
 | AWS | No reading of `riggstudio-media-prod` or the backups | Staging bucket, staging server |
 | Cloud 66 / Vercel | Deploy and settings only, no data | Full (Lightsail server via AWS) |
 | Sentry | Errors only (no bodies, user id only) | Full |
