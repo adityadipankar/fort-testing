@@ -228,3 +228,61 @@ productStories();
 if (new URLSearchParams(location.search).get("hero") === "system") document.querySelector(".hero-blocks")?.remove();
 else document.querySelector(".hero-living canvas")?.remove();
 startLiving();
+
+/**
+ * Everything on the dot grid (Aditya, 2026-12-21): text is set in whole grid
+ * steps of line height, so once one baseline sits on a row of dots, every line
+ * does. This finds each block's first baseline and nudges the text (translate,
+ * no layout change) to the nearest dot row. Buttons are one step tall (CSS) and
+ * widened here to whole steps, so both their edges land on dot columns.
+ */
+const SNAP_TEXT = [
+  ".hero-title",
+  ".hero-note",
+  ".grid-band .section-title",
+  ".grid-band .body-lg",
+  ".products-band .step h3",
+  ".products-band .step p",
+  ".why-band .why h3",
+  ".download-band li h3",
+  ".download-band li p",
+].join(", ");
+const SNAP_BOX = ".hero .btn, .hero-nav .nav-login, .download-band .btn, .download-band .store";
+
+function snapToGrid() {
+  const run = () => {
+    for (const el of document.querySelectorAll<HTMLElement>(SNAP_BOX)) {
+      el.style.removeProperty("width");
+      const w = el.getBoundingClientRect().width;
+      el.style.width = `${Math.ceil(w / PITCH - 0.01) * PITCH}px`;
+    }
+    for (const el of document.querySelectorAll<HTMLElement>(SNAP_TEXT)) {
+      el.style.removeProperty("translate");
+      if (!el.offsetParent) continue;
+      // A zero-size inline-block sits on the first line's baseline.
+      const probe = document.createElement("span");
+      probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+      el.prepend(probe);
+      const y = probe.getBoundingClientRect().top + scrollY;
+      probe.remove();
+      // The first baseline goes one step above the foot of its line box (a
+      // one-step line: on the row at its foot), so the text keeps to its box.
+      const cs = getComputedStyle(el);
+      const lh = parseFloat(cs.lineHeight) || PITCH;
+      const top = el.getBoundingClientRect().top + scrollY + parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth);
+      // A box starting halfway between rows takes the row above (ties round up the page).
+      const want = Math.round((top + Math.max(PITCH, lh - PITCH) - 1) / PITCH) * PITCH;
+      const shift = want - y;
+      if (Math.abs(shift) > 0.25) el.style.translate = `0 ${shift.toFixed(2)}px`;
+    }
+  };
+  run();
+  addEventListener("resize", run);
+  addEventListener("load", run);
+  document.fonts?.ready.then(run);
+  // Stories unfold in whole steps, but re-run after one opens or closes in case.
+  document.addEventListener("transitionend", (e) => {
+    if ((e.target as HTMLElement).closest?.(".story")) run();
+  });
+}
+snapToGrid();
