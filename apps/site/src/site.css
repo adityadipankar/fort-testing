@@ -203,6 +203,9 @@ a.store:hover { opacity: var(--opacity-soft); }
 .hero-note svg { color: var(--logo-tile); }
 /* The scene: the flowmap frame runs off the right edge of the page; the phone sits over its corner. */
 .hero-scene { position: relative; margin-right: calc(-1 * var(--bleed)); }
+/* The living system (src/living.ts): a canvas over the page's own dots, running off the right edge. */
+.hero-living { height: calc(var(--grid-1) * 14); }
+canvas[data-living] { display: block; width: 100%; height: 100%; }
 .hero-flowmap .screen { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .hero-phone { position: absolute; left: calc(-1 * var(--grid-1)); bottom: calc(-1 * var(--grid-3)); width: var(--grid-7); z-index: var(--layer-above); }
 
@@ -464,8 +467,8 @@ a.store:hover { opacity: var(--opacity-soft); }
 }
 .products-band .step:hover { box-shadow: inset 0 0 0 1px var(--border-selected); }
 /* Each card leads with a picture of the product: seven grid steps tall, edge to edge. */
-.product-shot { display: block; align-self: stretch; height: var(--grid-7); margin: calc(-1 * var(--grid-half)) calc(-1 * var(--grid-half)) var(--grid-half); overflow: hidden; border-bottom: 1px solid var(--site-guide); background: var(--bg-surface-raised); }
-.product-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.product-shot { display: block; align-self: stretch; height: var(--grid-7); margin: calc(-1 * var(--grid-half)) calc(-1 * var(--grid-half)) var(--grid-half); overflow: hidden; border-bottom: 1px solid var(--site-guide); }
+.product-shot canvas { display: block; }
 .products-band .step h3 { line-height: var(--grid-1); margin: 0; }
 .products-band .step p { flex: none; margin: 0 0 var(--grid-half); }
 .products-band .platforms { margin-top: auto; }

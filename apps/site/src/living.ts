@@ -1,0 +1,497 @@
+/**
+ * The living system: Rigg's own drawing language (areas, speakers with their
+ * coverage, displays and cameras, ports in and out, cable runs, a rack) drawn
+ * on the page's dot grid, forever forming, working and fading. No text.
+ *
+ * Every point is a dot of the page grid (x = 50% ± n·pitch, y = n·pitch from
+ * the top of the document), so the drawing lands on the faint dots behind it.
+ * One canvas per `[data-living]`; the value picks what it shows:
+ *   hero      everything: areas, devices, coverage, cables, rack
+ *   survey    areas, devices and coverage
+ *   flowmap   devices with ports, cable runs and a rack
+ *   bom       a rack filling up as devices are wired in
+ *   proposals a sheet the layout draws itself onto, then a tick
+ * Visitors who ask for reduced motion get one finished frame.
+ */
+import { grid, motion as ramp } from "@signal/tokens";
+
+type Mode = "hero" | "survey" | "flowmap" | "bom" | "proposals";
+type P = { x: number; y: number };
+type Kind = "speaker" | "display" | "camera";
+type Device = P & { kind: Kind; reach: number; at: number; dir: number };
+type Cable = { pts: P[]; len: number; at: number; dev: number; port: number };
+type Layout = { areas: { x: number; y: number; w: number; h: number; at: number }[]; devices: Device[]; cables: Cable[]; rack: { x: number; y: number; h: number; w: number } | null; sheet: { x: number; y: number; w: number; h: number } | null };
+
+const PITCH = grid[1];
+const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
+const DRAW = ms(ramp.draw);
+const LINGER = ms(ramp.linger);
+/** One cycle: form (areas, devices, cables), live, fade. Slow on purpose. */
+const T = { areas: 0, devices: DRAW, cables: DRAW * 2, live: DRAW * 4, fade: DRAW * 4 + LINGER * 2, end: DRAW * 6 + LINGER * 2 };
+
+const SHOW: Record<Mode, { areas: boolean; coverage: boolean; cables: boolean; rack: boolean; sheet: boolean }> = {
+  hero: { areas: true, coverage: true, cables: true, rack: true, sheet: false },
+  survey: { areas: true, coverage: true, cables: false, rack: false, sheet: false },
+  flowmap: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
+  bom: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
+  proposals: { areas: true, coverage: true, cables: false, rack: false, sheet: true },
+};
+
+const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const span = (now: number, from: number, dur: number) => ease((now - from) / dur);
+const rnd = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = <X>(xs: readonly X[]) => xs[Math.floor(Math.random() * xs.length)]!;
+
+function pathLen(pts: P[]) {
+  let l = 0;
+  for (let i = 1; i < pts.length; i++) l += Math.abs(pts[i]!.x - pts[i - 1]!.x) + Math.abs(pts[i]!.y - pts[i - 1]!.y);
+  return l;
+}
+function pointAt(pts: P[], d: number): P {
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    const l = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+    if (d <= l) return { x: a.x + Math.sign(b.x - a.x) * d, y: a.y + Math.sign(b.y - a.y) * d };
+    d -= l;
+  }
+  return pts[pts.length - 1]!;
+}
+
+/** A small composition for a product card: the same language, arranged to fit a card. */
+function cardLayout(mode: Mode, cols: number, rows: number): Layout {
+  const L: Layout = { areas: [], devices: [], cables: [], rack: null, sheet: null };
+  const dev = (x: number, y: number, kind: Kind, i: number, dir = 0): Device => ({ x, y, kind, dir, reach: kind === "speaker" ? rnd(2, 3) : kind === "camera" ? 3 : 0, at: T.devices + i * (DRAW / 4) });
+  const ys = (n: number, top: number, bottom: number) => {
+    const all: number[] = [];
+    for (let y = top; y <= bottom; y++) all.push(y);
+    const out: number[] = [];
+    while (out.length < n && all.length) out.push(all.splice(Math.floor(Math.random() * all.length), 1)[0]!);
+    return out.sort((a, b) => a - b);
+  };
+  if (mode === "survey" || mode === "proposals") {
+    let x0 = 1;
+    let y0 = 1;
+    let w = cols - 2;
+    let h = rows - 2;
+    if (mode === "proposals") {
+      L.sheet = { x: 1, y: 1, w: cols - 2, h: rows - 2 };
+      x0 = 2;
+      y0 = 2;
+      w = cols - 4;
+      h = rows - 5;
+    }
+    L.areas.push({ x: x0, y: y0, w, h, at: 0 });
+    const spots: P[] = [];
+    for (let x = x0 + 1; x < x0 + w; x++) for (let y = y0 + 1; y < y0 + h; y++) spots.push({ x, y });
+    const n = mode === "survey" ? 3 : 2;
+    for (let i = 0; i < n * 8 && L.devices.length < n && spots.length; i++) {
+      const p = pick(spots);
+      if (L.devices.some((d) => Math.abs(d.x - p.x) + Math.abs(d.y - p.y) < 2)) continue;
+      L.devices.push(dev(p.x, p.y, "speaker", L.devices.length));
+    }
+    if (mode === "survey" && w > 2) L.devices.push(dev(x0 + rnd(1, w - 1), y0, "display", L.devices.length, 1));
+    return L;
+  }
+  // flowmap and bom: devices down the left, each on its own lane into a rack on the right.
+  const n = mode === "bom" ? Math.min(rows - 3, 4) : 3;
+  const rack = { x: cols - 2, y: 1, h: rows - 2, w: 1 };
+  if (mode === "flowmap") rack.y = Math.max(1, Math.floor((rows - n) / 2));
+  if (mode === "flowmap") rack.h = n;
+  L.rack = rack;
+  const kinds: Kind[] = ["display", "speaker", "camera", "speaker"];
+  ys(n, 1, rows - 2).forEach((y, i) => L.devices.push(dev(1, y, kinds[i % kinds.length]!, i)));
+  L.devices.forEach((d, k) => {
+    const port = mode === "bom" ? rack.y + rnd(0, rack.h - 1) : rack.y + k;
+    const lane = rack.x - n + k;
+    const pts: P[] = [{ x: d.x, y: d.y }, { x: lane, y: d.y }, { x: lane, y: port }, { x: rack.x, y: port }].filter(
+      (p, j, all) => j === 0 || p.x !== all[j - 1]!.x || p.y !== all[j - 1]!.y,
+    );
+    L.cables.push({ pts, len: pathLen(pts), at: T.cables + k * (DRAW / 3), dev: k, port });
+  });
+  return L;
+}
+
+/** A new venue: grid units, inside cols × rows. */
+function layout(mode: Mode, cols: number, rows: number): Layout {
+  if (mode !== "hero") return cardLayout(mode, cols, rows);
+  const m = mode as Mode;
+  const show = SHOW[m];
+  const L: Layout = { areas: [], devices: [], cables: [], rack: null, sheet: null };
+  let left = 1;
+  let right = cols - 1;
+  let top = 1;
+  let bottom = rows - 1;
+  if (show.sheet) {
+    const w = Math.min(cols - 2, Math.round((rows - 2) * 1.4));
+    L.sheet = { x: Math.floor((cols - w) / 2), y: 1, w, h: rows - 2 };
+    left = L.sheet.x + 1;
+    right = L.sheet.x + w - 1;
+    top = 2;
+    bottom = rows - 2;
+  }
+  if (show.rack) {
+    L.rack = { x: 0, y: 0, h: 0, w: 2 }; // placed once the devices are
+    right = Math.max(left + 3, cols - 3 - (m === "hero" ? 8 : 5));
+  }
+  if (right - left < 3) right = left + 3;
+  // Areas: one or two rooms, sometimes an L of two.
+  if (show.areas || m === "hero") {
+    const w1 = Math.max(3, Math.min(right - left, m === "hero" ? rnd(7, 10) : rnd(4, 8)));
+    const h1 = Math.max(3, Math.min(bottom - top, m === "hero" ? rnd(4, 6) : rnd(3, 6)));
+    L.areas.push({ x: left, y: top, w: w1, h: h1, at: 0 });
+    if (bottom - top - h1 >= 3 && right - left >= 5 && Math.random() < 0.8) {
+      const w2 = Math.max(3, Math.min(right - left - 1, rnd(3, 6)));
+      L.areas.push({ x: left + rnd(0, right - left - w2), y: top + h1, w: w2, h: Math.min(bottom - top - h1, rnd(3, 4)), at: DRAW / 3 });
+    }
+  }
+  // Devices on the walls and ceilings of the areas (or free on the canvas).
+  const spots: { p: P; kind: Kind; dir: number }[] = [];
+  const zones = L.areas.length ? L.areas : [{ x: left, y: top, w: Math.max(2, right - left), h: Math.max(2, bottom - top), at: 0 }];
+  for (const a of zones) {
+    for (let x = a.x + 1; x < a.x + a.w; x++) for (let y = a.y + 1; y < a.y + a.h; y++) spots.push({ p: { x, y }, kind: "speaker", dir: 0 });
+    for (let x = a.x + 1; x < a.x + a.w; x++) spots.push({ p: { x, y: a.y }, kind: "display", dir: 1 });
+    for (let y = a.y + 1; y < a.y + a.h; y++) spots.push({ p: { x: a.x, y }, kind: "camera", dir: 0 });
+  }
+  const want = m === "hero" ? rnd(5, 7) : rnd(3, 4);
+  const taken = new Set<string>();
+  for (let i = 0; i < want * 6 && L.devices.length < want && spots.length; i++) {
+    const s = pick(spots);
+    const key = `${s.p.x},${s.p.y}`;
+    const near = L.devices.some((d) => Math.abs(d.x - s.p.x) + Math.abs(d.y - s.p.y) < 2 || (show.cables && d.y === s.p.y));
+    if (taken.has(key) || near) continue;
+    taken.add(key);
+    const kind: Kind = m === "survey" || m === "proposals" ? (s.kind === "camera" && Math.random() < 0.5 ? "speaker" : s.kind) : s.kind;
+    L.devices.push({ ...s.p, kind, dir: s.dir, reach: kind === "speaker" ? rnd(2, 3) : kind === "camera" ? 3 : 0, at: T.devices + L.devices.length * (DRAW / 4) });
+  }
+  // The rack sits just past the rooms; cables leave each device on its own row,
+  // drop down their own lane of dots, and enter the rack a unit each.
+  if (show.rack && L.rack) {
+    const n = Math.max(1, L.devices.length);
+    const edge = Math.max(...L.devices.map((d) => d.x), ...L.areas.map((a) => a.x + a.w), left);
+    const h = Math.max(3, Math.min(rows - 2, n + (m === "bom" ? 2 : 1)));
+    const ys = L.devices.map((d) => d.y);
+    const mid = ys.length ? Math.round((Math.min(...ys) + Math.max(...ys)) / 2) : Math.floor(rows / 2);
+    const x = Math.min(cols - 3, edge + 2 + (show.cables ? n : 0));
+    L.rack = { x, y: Math.max(1, Math.min(rows - 1 - h, mid - Math.floor(h / 2))), h, w: 2 };
+  }
+  if (show.cables && L.rack) {
+    const r = L.rack;
+    const order = L.devices.map((d, i) => ({ d, i })).sort((a, b) => a.d.y - b.d.y);
+    order.forEach(({ d, i }, k) => {
+      const port = r.y + k;
+      const lane = r.x - order.length + k;
+      const pts: P[] = [{ x: d.x, y: d.y }, { x: lane, y: d.y }, { x: lane, y: port }, { x: r.x, y: port }].filter(
+        (p, j, all) => j === 0 || p.x !== all[j - 1]!.x || p.y !== all[j - 1]!.y,
+      );
+      L.cables[i] = { pts, len: pathLen(pts), at: T.cables + k * (DRAW / 3), dev: i, port };
+    });
+  }
+  return L;
+}
+
+type Palette = { line: string; quiet: string; live: string; made: string; tile: string; surface: string; rack: string; dot: string };
+function palette(el: Element): Palette {
+  const cs = getComputedStyle(el);
+  const v = (n: string) => cs.getPropertyValue(`--${n}`).trim();
+  return { line: v("text-tertiary"), quiet: v("map-cable-rest"), live: v("map-cable"), made: v("map-port-made"), tile: v("logo-tile"), surface: v("bg-surface-raised"), rack: v("bg-stage-flowmap"), dot: v("site-dot") };
+}
+
+function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  let pal = palette(canvas);
+  let dpr = 1;
+  let cols = 0;
+  let rows = 0;
+  let ox = 0; // canvas px of grid unit 0
+  let oy = 0;
+  let L: Layout | null = null;
+  // Cards start at different points of the cycle, so they never move in step.
+  let t0 = performance.now() - (mode === "hero" ? 0 : Math.random() * T.fade);
+  let raf = 0;
+  let visible = true;
+
+  const measure = () => {
+    const r = canvas.getBoundingClientRect();
+    dpr = Math.min(2, devicePixelRatio || 1);
+    canvas.width = Math.round(r.width * dpr);
+    canvas.height = Math.round(r.height * dpr);
+    // The first page dot inside the canvas, in canvas px.
+    const docX = r.left + scrollX;
+    const docY = r.top + scrollY;
+    const cx = document.documentElement.clientWidth / 2;
+    ox = (((cx - docX) % PITCH) + PITCH) % PITCH;
+    oy = ((-docY % PITCH) + PITCH) % PITCH;
+    cols = Math.floor((r.width - ox) / PITCH);
+    rows = Math.floor((r.height - oy) / PITCH);
+    pal = palette(canvas);
+  };
+  const X = (gx: number) => (ox + gx * PITCH) * dpr;
+  const Y = (gy: number) => (oy + gy * PITCH) * dpr;
+  const px = (n: number) => n * dpr;
+
+  const frame = (now: number) => {
+    if (!L) L = layout(mode, cols, rows);
+    let t = now - t0;
+    if (still) t = T.live + LINGER;
+    if (t > T.end) {
+      t0 = now;
+      L = layout(mode, cols, rows);
+      t = 0;
+    }
+    const fade = 1 - span(t, T.fade, T.end - T.fade);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = fade;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const show = SHOW[mode];
+
+    // The sheet (proposals): a page with margins, drawn first.
+    if (L.sheet) {
+      const s = L.sheet;
+      const k = span(t, 0, DRAW);
+      ctx.fillStyle = pal.surface;
+      ctx.globalAlpha = fade * k;
+      ctx.fillRect(X(s.x), Y(s.y), px(s.w * PITCH), px(s.h * PITCH));
+      ctx.strokeStyle = pal.quiet;
+      ctx.lineWidth = px(1);
+      ctx.strokeRect(X(s.x), Y(s.y), px(s.w * PITCH), px(s.h * PITCH));
+      ctx.globalAlpha = fade;
+    }
+
+    // Areas: their dots wake, the dashed outline traces round, a faint hatch fills in.
+    for (const a of L.areas) {
+      const k = span(t, a.at, DRAW);
+      if (k <= 0) continue;
+      ctx.fillStyle = pal.tile;
+      for (let x = a.x; x <= a.x + a.w; x++)
+        for (let y = a.y; y <= a.y + a.h; y++) {
+          ctx.globalAlpha = fade * k * 0.35;
+          ctx.beginPath();
+          ctx.arc(X(x), Y(y), px(1.5), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      ctx.globalAlpha = fade * k * 0.05;
+      ctx.fillRect(X(a.x), Y(a.y), px(a.w * PITCH), px(a.h * PITCH));
+      ctx.globalAlpha = fade;
+      const per = 2 * (a.w + a.h);
+      const ring: P[] = [{ x: a.x, y: a.y }, { x: a.x + a.w, y: a.y }, { x: a.x + a.w, y: a.y + a.h }, { x: a.x, y: a.y + a.h }, { x: a.x, y: a.y }];
+      ctx.strokeStyle = pal.line;
+      ctx.lineWidth = px(1);
+      ctx.setLineDash([px(4), px(2.5)]);
+      polyline(ring, per * k);
+      ctx.setLineDash([]);
+    }
+
+    // The rack: units light as their cable arrives.
+    if (L.rack) {
+      const r = L.rack;
+      const k = span(t, T.devices, DRAW);
+      if (k > 0) {
+        ctx.globalAlpha = fade * k;
+        ctx.fillStyle = pal.surface;
+        ctx.fillRect(X(r.x), Y(r.y) - px(PITCH / 2), px(r.w * PITCH), px(r.h * PITCH));
+        for (const c of L.cables) {
+          const lit = span(t, c.at + DRAW, DRAW / 2);
+          if (lit <= 0) continue;
+          ctx.globalAlpha = fade * k * lit * 0.18;
+          ctx.fillStyle = pal.rack;
+          ctx.fillRect(X(r.x), Y(c.port) - px(PITCH / 2), px(r.w * PITCH), px(PITCH));
+        }
+        ctx.globalAlpha = fade * k;
+        ctx.strokeStyle = pal.line;
+        ctx.lineWidth = px(1);
+        ctx.strokeRect(X(r.x), Y(r.y) - px(PITCH / 2), px(r.w * PITCH), px(r.h * PITCH));
+        ctx.globalAlpha = fade * k * 0.4;
+        for (let u = 1; u < r.h; u++) {
+          ctx.beginPath();
+          ctx.moveTo(X(r.x), Y(r.y + u) - px(PITCH / 2));
+          ctx.lineTo(X(r.x + r.w), Y(r.y + u) - px(PITCH / 2));
+          ctx.stroke();
+        }
+        ctx.globalAlpha = fade;
+      }
+    }
+
+    // Coverage: speakers' and cameras' reach, breathing slowly.
+    if (show.coverage)
+      for (const d of L.devices) {
+        if (!d.reach) continue;
+        const k = span(t, d.at + DRAW / 2, DRAW);
+        if (k <= 0) continue;
+        const breathe = 0.85 + 0.15 * Math.sin((t + d.x * 700 + d.y * 400) / (LINGER / 2));
+        const R = px(d.reach * PITCH) * k * breathe;
+        const g = ctx.createRadialGradient(X(d.x), Y(d.y), 0, X(d.x), Y(d.y), R);
+        g.addColorStop(0, pal.tile);
+        g.addColorStop(1, "transparent");
+        ctx.globalAlpha = fade * 0.16;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        if (d.kind === "camera") {
+          ctx.moveTo(X(d.x), Y(d.y));
+          ctx.arc(X(d.x), Y(d.y), R, -Math.PI / 5, Math.PI / 5);
+        } else ctx.arc(X(d.x), Y(d.y), R, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = fade;
+      }
+
+    // Cables: drawn out from the device's out-port, then signals run along them.
+    for (const c of L.cables) {
+      const k = span(t, c.at, DRAW);
+      if (k <= 0) continue;
+      const done = span(t, c.at + DRAW, DRAW / 2);
+      ctx.strokeStyle = pal.quiet;
+      ctx.lineWidth = px(1.5);
+      polyline(c.pts, c.len * k);
+      if (done > 0) {
+        ctx.globalAlpha = fade * done * 0.55;
+        ctx.strokeStyle = pal.live;
+        polyline(c.pts, c.len);
+        ctx.globalAlpha = fade;
+        // A pulse every so often, gliding towards the rack.
+        const speed = c.len / (LINGER / 2);
+        const at = ((t - c.at + c.dev * 900) * speed) % (c.len * 2);
+        if (at < c.len && !still) {
+          const p = pointAt(c.pts, at);
+          ctx.save();
+          ctx.shadowColor = pal.live;
+          ctx.shadowBlur = px(8);
+          ctx.fillStyle = pal.live;
+          ctx.globalAlpha = fade * done;
+          ctx.beginPath();
+          ctx.arc(X(p.x), Y(p.y), px(2.5), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      // Ports: out at the device end, in at the rack.
+      port(c.pts[c.pts.length - 1]!, done > 0, span(t, c.at + DRAW, DRAW / 3));
+    }
+
+    // Devices, on top.
+    for (const [i, d] of L.devices.entries()) {
+      const k = span(t, d.at, DRAW / 2);
+      if (k <= 0) continue;
+      ctx.globalAlpha = fade * k;
+      device(d, k);
+      if (show.cables) {
+        const c = L.cables[i];
+        if (c) port({ x: d.x, y: d.y }, span(t, c.at + DRAW, DRAW / 3) > 0, k, true);
+      }
+      ctx.globalAlpha = fade;
+    }
+
+    // Proposals: a tick in a ring, drawn once the page is complete.
+    if (L.sheet) {
+      const k = span(t, T.live, DRAW);
+      if (k > 0) {
+        const cx = X(L.sheet.x + L.sheet.w - 1);
+        const cy = Y(L.sheet.y + L.sheet.h - 1);
+        ctx.strokeStyle = pal.made;
+        ctx.lineWidth = px(2);
+        ctx.beginPath();
+        ctx.arc(cx, cy, px(PITCH / 3), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
+        ctx.stroke();
+        const tick = span(t, T.live + DRAW / 2, DRAW / 2);
+        if (tick > 0) {
+          ctx.beginPath();
+          ctx.moveTo(cx - px(5), cy);
+          ctx.lineTo(cx - px(5) + px(3.5) * Math.min(1, tick * 2), cy + px(3.5) * Math.min(1, tick * 2));
+          if (tick > 0.5) ctx.lineTo(cx - px(1.5) + px(7) * (tick - 0.5) * 2, cy + px(3.5) - px(7) * (tick - 0.5) * 2);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  function polyline(pts: P[], upTo: number) {
+    if (upTo <= 0 || !ctx) return;
+    ctx.beginPath();
+    ctx.moveTo(X(pts[0]!.x), Y(pts[0]!.y));
+    let left = upTo;
+    for (let i = 1; i < pts.length && left > 0; i++) {
+      const a = pts[i - 1]!;
+      const b = pts[i]!;
+      const l = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+      const f = Math.min(1, left / l);
+      ctx.lineTo(X(a.x + (b.x - a.x) * f), Y(a.y + (b.y - a.y) * f));
+      left -= l;
+    }
+    ctx.stroke();
+  }
+  function port(p: P, made: boolean, k: number, out = false) {
+    if (!ctx || k <= 0) return;
+    const x = X(p.x) + (out ? px(PITCH / 3) : 0);
+    ctx.beginPath();
+    ctx.arc(x, Y(p.y), px(3), 0, Math.PI * 2);
+    ctx.fillStyle = made ? pal.made : pal.surface;
+    ctx.fill();
+    ctx.strokeStyle = made ? pal.made : pal.quiet;
+    ctx.lineWidth = px(1.5);
+    ctx.stroke();
+  }
+  function device(d: Device, k: number) {
+    if (!ctx) return;
+    const x = X(d.x);
+    const y = Y(d.y);
+    const s = px(PITCH / 3) * (0.6 + 0.4 * k);
+    ctx.fillStyle = pal.surface;
+    ctx.strokeStyle = pal.line;
+    ctx.lineWidth = px(1.5);
+    ctx.beginPath();
+    if (d.kind === "speaker") {
+      ctx.arc(x, y, s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, s / 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (d.kind === "display") {
+      ctx.rect(x - s * 1.6, y - s / 2.5, s * 3.2, s / 1.25);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.rect(x - s / 1.4, y - s / 1.8, s * 1.1, s * 1.1);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + s * 0.4, y);
+      ctx.lineTo(x + s, y - s / 2);
+      ctx.lineTo(x + s, y + s / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  const loop = (now: number) => {
+    frame(now);
+    if (!still && visible) raf = requestAnimationFrame(loop);
+  };
+  const go = () => {
+    cancelAnimationFrame(raf);
+    if (visible || still) raf = requestAnimationFrame(loop);
+  };
+  measure();
+  go();
+  new ResizeObserver(() => {
+    measure();
+    L = null;
+    go();
+  }).observe(canvas);
+  new IntersectionObserver(([e]) => {
+    visible = !!e?.isIntersecting && !document.hidden;
+    go();
+  }).observe(canvas);
+  document.addEventListener("visibilitychange", () => {
+    visible = !document.hidden;
+    go();
+  });
+}
+
+export function startLiving() {
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  for (const c of Array.from(document.querySelectorAll<HTMLCanvasElement>("canvas[data-living]"))) start(c, c.dataset.living as Mode, still);
+}

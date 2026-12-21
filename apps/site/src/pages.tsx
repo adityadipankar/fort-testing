@@ -627,15 +627,8 @@ function Home(c: SiteConfig) {
               <Tick /> Try Pro free for 14 days, no card needed.
             </p>
           </div>
-          <div className="hero-scene">
-            <Frame name="Flowmap / Northlight AV, Boardroom" className="hero-flowmap">
-              <Screen name="flowmap" w={1440} h={900} eager alt="The RiggStudio flowmap editor: layers on the left, device cards connected by cables in the middle, checks and comments on the right" />
-              <HeroNotes on="flowmap" />
-            </Frame>
-            <div className="hero-phone">
-              <IPhone name="phone-sketch" alt="Rigg Survey on an iPhone: a room sketched with AV objects in it" />
-              <HeroNotes on="phone" />
-            </div>
+          <div className="hero-scene hero-living">
+            <canvas data-living="hero" aria-hidden="true" />
           </div>
         </div>
       </section>
@@ -648,9 +641,9 @@ function Home(c: SiteConfig) {
         <ol className="steps products">
           {PRODUCTS.map((p) => (
             <li key={p.slug} className={p.story ? "step can-open" : "step"}>
-              <picture className="product-shot">
-                <img src={`${ASSETS}/${p.shot.src}`} alt="" loading="lazy" style={{ objectPosition: p.shot.at }} />
-              </picture>
+              <div className="product-shot">
+                <canvas data-living={p.slug.replace("rigg-", "")} aria-hidden="true" />
+              </div>
               <h3>
                 {p.story ? (
                   <button type="button" className="step-open" aria-expanded="false" aria-controls={`story-${p.slug}`}>

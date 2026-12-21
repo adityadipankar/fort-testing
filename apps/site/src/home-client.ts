@@ -7,6 +7,7 @@
  * Visitors who ask for reduced motion get the finished mark at once.
  */
 import { grid, motion as ramp, opacity } from "@signal/tokens";
+import { startLiving } from "./living";
 
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
 const m = Object.fromEntries(Object.entries(ramp).map(([k, v]) => [k, ms(v)])) as { [K in keyof typeof ramp]: number };
@@ -196,3 +197,5 @@ function productStories() {
   });
 }
 productStories();
+
+startLiving();
