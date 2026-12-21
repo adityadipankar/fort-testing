@@ -1,10 +1,10 @@
-import { nextSketchName } from "@signal/core";
+import { DEFAULT_ROOM_TYPE, ROOM_TYPES, nextSketchName, type RoomType } from "@signal/core";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
-import { Button, Field, Input } from "../components/ui";
+import { Button, Field, Input, Select } from "../components/ui";
 import { newId, useStore, useStoreApi } from "../lib/StoreContext";
 import { nextName } from "../lib/surveyOps";
 import { useTheme } from "../lib/ThemeContext";
@@ -39,6 +39,7 @@ export default function NewSurveyScreen() {
   const [name, setName] = useState(() => firstName(recent));
   const [nameEdited, setNameEdited] = useState(false);
   const [code, setCode] = useState("");
+  const [roomType, setRoomType] = useState<RoomType>(DEFAULT_ROOM_TYPE);
   const [newProject, setNewProject] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -73,7 +74,7 @@ export default function NewSurveyScreen() {
     if (!projectId || !trimmed) return;
     if (existing) return router.replace(`/room/${existing.id}`);
     const roomId = newId("rm");
-    store.createRoom(projectId, roomId, trimmed, code.trim());
+    store.createRoom(projectId, roomId, trimmed, code.trim(), roomType);
     void store.sync();
     router.replace(`/room/${roomId}`);
   };
@@ -135,6 +136,11 @@ export default function NewSurveyScreen() {
           {!existing && (
             <Field label="Room code (optional)">
               <Input value={code} onChangeText={setCode} placeholder="e.g. CR-402" autoCapitalize="characters" autoCorrect={false} />
+            </Field>
+          )}
+          {!existing && (
+            <Field label="Room type">
+              <Select title="Room type" value={roomType} options={ROOM_TYPES.map((t) => ({ value: t.id, label: t.label }))} onChange={setRoomType} />
             </Field>
           )}
           {trimmed ? (

@@ -1,5 +1,5 @@
 import type { NotificationPrefs, NotificationReason } from "@signal/core";
-import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
+import type { Money, OptionStatus, Pricing, Product, ProjectPricing, RoomDesign, RoomType, SurveyStatus, TaxRate, TeamPricing } from "@signal/core";
 
 /** Shapes of the API's JSON responses (dates arrive as ISO strings). */
 
@@ -184,6 +184,8 @@ export interface RoomMeta {
   projectId: string;
   name: string;
   code: string;
+  /** What kind of place it is ("room", "stage", "venue"…); missing from older servers, read as "room". */
+  type?: RoomType;
   /** The sketch's name, e.g. "FHR Sketch 01". */
   sketchName: string;
   description: string;

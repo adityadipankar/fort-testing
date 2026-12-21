@@ -1,5 +1,5 @@
 import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
-import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, SurveyStatus } from "@signal/core";
+import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SurveyStatus } from "@signal/core";
 import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person } from "./types";
 
 export class ApiError extends Error {
@@ -282,7 +282,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/projects/${encodeURIComponent(projectId)}/cover/upload`, { contentType }),
     /** Use an uploaded image as the project's cover; null goes back to the map snapshot. */
     setCover: (projectId: string, key: string | null) => call<ProjectSummary>("PUT", `/projects/${encodeURIComponent(projectId)}/cover`, { key }),
-    createRoom: (projectId: string, room: { id: string; name: string; code?: string; surveyedBy?: string }) =>
+    createRoom: (projectId: string, room: { id: string; name: string; code?: string; type?: RoomType; surveyedBy?: string }) =>
       call<Room>("POST", `/projects/${projectId}/rooms`, room),
     room: (id: string) => call<Room>("GET", `/rooms/${id}`),
     /** A signed form to upload a floor plan image for a room's sketch (straight to storage). */
@@ -303,6 +303,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     sketchHistory: (id: string) => call<{ events: AuditEvent[] }>("GET", `/rooms/${encodeURIComponent(id)}/history`),
     moveRoom: (id: string, projectId: string) => call<Room>("POST", `/rooms/${encodeURIComponent(id)}/move`, { projectId }),
     renameSketch: (id: string, sketchName: string) => call<Room>("PATCH", `/rooms/${id}`, { sketchName }),
+    setRoomType: (id: string, type: RoomType) => call<Room>("PATCH", `/rooms/${id}`, { type }),
     saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>
       call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey }),
     setSurveyStatus: (id: string, status: SurveyStatus) => call<Room>("POST", `/rooms/${id}/survey/status`, { status }),

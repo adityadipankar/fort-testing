@@ -1,5 +1,5 @@
 import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
-import { formatMoney } from "@signal/core";
+import { DEFAULT_ROOM_TYPE, ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type RoomType } from "@signal/core";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { api, newId } from "../api";
 import { linkProps, navigate } from "../router";
@@ -101,6 +101,17 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     } catch {
       setName(room.name);
       toast("Couldn't rename the room. Check the connection and try again.");
+    }
+  };
+
+  const setRoomType = async (room: RoomSummary, type: RoomType) => {
+    const set = (t: RoomType | undefined) => setTree((tr) => tr && { ...tr, rooms: tr.rooms.map((r) => (r.id === room.id ? { ...r, type: t } : r)) });
+    set(type);
+    try {
+      await api.setRoomType(room.id, type);
+    } catch {
+      set(room.type);
+      toast("Couldn't change the room type. Check the connection and try again.");
     }
   };
 
@@ -407,6 +418,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               <strong className="room-name grow" title={canEdit ? "Double-click to rename. Right-click for more." : undefined}>
                 <EditableName value={room.name} readOnly={!canEdit} onRename={(name) => void renameRoom(room, name)} editKey={editKey(`room:${room.id}`)} />
                 {room.code && <span className="faint mono w-regular">{room.code}</span>}
+                {room.type && room.type !== DEFAULT_ROOM_TYPE && <span className="faint w-regular">{roomTypeLabel(room.type)}</span>}
               </strong>
             </div>
             <div className="sheets">
@@ -578,6 +590,14 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           onClose={closeRoomMenu}
           items={[
             { label: "Rename", onSelect: () => setRenaming({ key: `room:${roomMenu.room.id}`, n: (renaming?.n ?? 0) + 1 }) },
+            {
+              label: "Room type",
+              items: ROOM_TYPES.map((t) => ({
+                label: t.label,
+                checked: toRoomType(roomMenu.room.type) === t.id,
+                onSelect: () => void setRoomType(roomMenu.room, t.id),
+              })),
+            },
             { label: "Duplicate room", onSelect: () => void duplicateRoom(roomMenu.room) },
             { label: "Save as Template…", onSelect: () => void saveTemplate(roomMenu.room) },
             "separator",

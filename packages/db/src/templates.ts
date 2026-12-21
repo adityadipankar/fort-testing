@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
-import { RoomDesign, deriveOptionDesign, isStarterTemplateId, starterTemplateContent, surveyOnly, templateDesign, type RoomTemplateContent } from "@signal/core";
+import { RoomDesign, deriveOptionDesign, isStarterTemplateId, starterTemplateContent, surveyOnly, templateDesign, toRoomType, type RoomTemplateContent } from "@signal/core";
 import type { Db } from "./client";
 import { NotFoundError, createOption, createProject, createRoom, getRoom, saveSurvey, type RoomRow } from "./repo";
 import { roomOptions, roomTemplates, users } from "./schema";
@@ -70,6 +70,7 @@ export async function saveRoomAsTemplate(
     .orderBy(asc(roomOptions.createdAt));
   const data: RoomTemplateContent = {
     description: room.description,
+    type: room.type,
     sketch: templateDesign(room.survey),
     flowmaps: options.map((o) => ({ name: o.name, design: templateDesign(o.design) })),
   };
@@ -112,6 +113,7 @@ export async function createRoomFromTemplate(
     id: input.newId("rm"),
     projectId: input.projectId,
     name: input.name?.trim() || t.name,
+    type: toRoomType(t.type),
     description: t.description,
     survey: RoomDesign.parse(t.sketch),
   });

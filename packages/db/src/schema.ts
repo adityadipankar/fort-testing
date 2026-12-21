@@ -1,4 +1,4 @@
-import type { NotificationPrefs, NotificationReason } from "@signal/core";
+import type { NotificationPrefs, NotificationReason, RoomType } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
   boolean,
@@ -331,6 +331,8 @@ export const rooms = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(), // "Conference Room 4.02"
     code: text("code").notNull().default(""), // "CR-402"
+    /** What kind of place it is: "room", "stage", "venue", "outdoor"… (ROOM_TYPES in core). */
+    type: text("type").$type<RoomType>().notNull().default("room"),
     /** The room's sketch, named from the project's initials and a serial: "FHR Sketch 01". Editable. */
     sketchName: text("sketch_name").notNull().default(""),
     description: text("description").notNull().default(""),

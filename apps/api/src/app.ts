@@ -39,6 +39,7 @@ import {
   relinkDiff,
   NotificationPrefs,
   wantsEmail,
+  RoomType,
   type Comment,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
@@ -255,6 +256,7 @@ const RoomInput = z.object({
   id: ClientId,
   name: z.string().min(1),
   code: z.string().optional(),
+  type: RoomType.optional(),
   description: z.string().optional(),
   surveyedBy: z.string().optional(),
   assignedTo: z.string().optional(),
@@ -267,8 +269,8 @@ const FromTemplateInput = z.object({ templateId: z.string().min(1).max(100), nam
 /** A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…). */
 const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional() });
 const RenameRoomInput = z
-  .object({ name: z.string().trim().min(1).max(200).optional(), sketchName: z.string().trim().min(1).max(200).optional() })
-  .refine((v) => v.name !== undefined || v.sketchName !== undefined, { message: "Give a name or a sketchName." });
+  .object({ name: z.string().trim().min(1).max(200).optional(), sketchName: z.string().trim().min(1).max(200).optional(), type: RoomType.optional() })
+  .refine((v) => v.name !== undefined || v.sketchName !== undefined || v.type !== undefined, { message: "Give a name, a sketchName or a type." });
 const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
 /** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the sketch. */
@@ -1982,8 +1984,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ...room, access: accessOf(c) });
   });
   app.patch("/rooms/:id", async (c) => {
-    const { name, sketchName } = await body(c, RenameRoomInput);
-    return c.json(await renameRoom(db, c.req.param("id"), { name, sketchName }));
+    const { name, sketchName, type } = await body(c, RenameRoomInput);
+    return c.json(await renameRoom(db, c.req.param("id"), { name, sketchName, type }));
   });
   app.put("/rooms/:id/survey", async (c) => {
     const { baseVersion, survey } = await body(c, SaveSurveyInput);
