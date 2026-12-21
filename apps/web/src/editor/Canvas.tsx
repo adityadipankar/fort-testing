@@ -180,7 +180,7 @@ const MICRO = textStyle["mono-micro"];
 /** Cables bend with rounded corners. */
 const CABLE_RADIUS = radius.md;
 /** Screen px of a cable's stub in Hint mode (View › Cables on the map › Hint). */
-const CABLE_STUB = space[7];
+const CABLE_STUB = space[10];
 /** How cables route: lead out of a port, space from cards, space between parallel cables. */
 const ROUTING = { lead: sizes["map-cable-lead"], clearance: sizes["map-cable-clear"], lane: sizes["map-cable-lane"], labelGap: sizes["map-cable-label-gap"] };
 /** Dragged things snap into line when an edge or centre comes within this many screen px. */
@@ -2193,6 +2193,7 @@ function Cables({
                     <defs>
                       <linearGradient id={`${id}-g`} gradientUnits="userSpaceOnUse" x1={a.x} y1={a.y} x2={b.x} y2={b.y}>
                         <stop offset="0" stopColor="white" />
+                        <stop offset="0.4" stopColor="white" />
                         <stop offset="1" stopColor="white" stopOpacity="0" />
                       </linearGradient>
                       <mask id={id} maskUnits="userSpaceOnUse" x={0} y={0} width={size.w} height={size.h + 80}>
