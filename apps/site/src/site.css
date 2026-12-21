@@ -84,7 +84,10 @@ p { margin: 0; }
   color: var(--text-primary); text-decoration: none;
   transition: background var(--motion-instant) var(--ease-standard), color var(--motion-instant) var(--ease-standard);
 }
-.site-nav a:hover, .link-quiet:hover { color: var(--text-primary); background: var(--bg-hover); }
+/* On the canvas, bg-hover is the canvas colour itself, so the site's nav uses one step darker to show the hover. */
+.site-nav a:hover, .link-quiet:hover, .nav-products:hover > a, .nav-products:focus-within > a { color: var(--text-primary); background: var(--bg-pressed); }
+.site-nav a:active, .link-quiet:active { background: var(--bg-rail); }
+.site-nav .nav-panel a:hover { background: var(--bg-hover); }
 .site-nav a[aria-current="page"] { color: var(--text-primary); }
 /* The Products menu: a panel of the four products under the nav item. */
 .nav-products { position: relative; }
