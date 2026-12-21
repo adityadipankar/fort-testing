@@ -217,18 +217,30 @@ export function routeTransport(apns: PushTransport | null, fcm: PushTransport | 
   };
 }
 
+/**
+ * The .p8 key as pasted into an env var: with real newlines, "\n" escapes, or
+ * squashed onto one line by a single-line input. Rebuilt into a valid PEM.
+ */
+export function pemFromEnv(raw: string, label = "PRIVATE KEY"): string {
+  const body = raw
+    .replace(/\\n/g, "\n")
+    .replace(/-----(BEGIN|END) [A-Z ]+-----/g, "")
+    .replace(/\s+/g, "");
+  return `-----BEGIN ${label}-----\n${body.match(/.{1,64}/g)?.join("\n") ?? ""}\n-----END ${label}-----\n`;
+}
+
 /** Keys from the environment; a side whose keys are missing stays off. */
 export function pushFromEnv(env: Record<string, string | undefined> = process.env): PushTransport | null {
   if (env.VITEST || env.PUSH === "off") return null;
   let apns: PushTransport | null = null;
   if (env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID) {
-    apns = apnsTransport({ key: env.APNS_KEY.replace(/\\n/g, "\n"), keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: env.APNS_TOPIC || "com.signalmapping.sitesurvey" });
+    apns = apnsTransport({ key: pemFromEnv(env.APNS_KEY), keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: env.APNS_TOPIC || "com.signalmapping.sitesurvey" });
   }
   let fcm: PushTransport | null = null;
   if (env.FCM_SERVICE_ACCOUNT) {
     try {
       const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT) as { project_id: string; client_email: string; private_key: string };
-      fcm = fcmTransport({ projectId: sa.project_id, clientEmail: sa.client_email, privateKey: sa.private_key });
+      fcm = fcmTransport({ projectId: sa.project_id, clientEmail: sa.client_email, privateKey: pemFromEnv(sa.private_key) });
     } catch {
       console.error("FCM_SERVICE_ACCOUNT is not valid JSON: Android pushes are off.");
     }
