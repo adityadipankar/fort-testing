@@ -89,9 +89,11 @@ function polar(c: Point, reach: number, deg: number): Point {
 
 /** The rotate handle sits this far out from the selection ring, on the side the object faces. */
 const ROTATE_HANDLE_GAP = 22;
+/** How far an object's rotate handle sits out from its selection ring: twice an area's (Aditya, 2026-12-21). */
+const OBJECT_HANDLE_GAP = ROTATE_HANDLE_GAP * 2;
 const ROTATE_HANDLE_R = 14;
 /** How much room above a selection its rotate handle takes, for menus placed over it. */
-export const ROTATE_HANDLE_CLEARANCE = ROTATE_HANDLE_GAP + ROTATE_HANDLE_R * 2 + space[3];
+export const ROTATE_HANDLE_CLEARANCE = OBJECT_HANDLE_GAP + ROTATE_HANDLE_R * 2 + space[3];
 /** The object shadow: many very faint layers spreading out to space[4], so its edge fades softly. */
 const SHADOW_LAYERS = [space[1], space[2], space[2] + space[1], space[3], space[3] + space[1], space[4]] as const;
 const SHADOW_OPACITY = opacity.faint / 15;
@@ -125,7 +127,7 @@ const OBJECT_HANDLE_DEG = 180;
 /** Where a selected object's rotate handle is, on screen. */
 function rotateHandleAt(c: Point, scale: number, deg: number): Point {
   const r = objectRadiusPx(scale);
-  const reach = r + Math.max(4, 7 * (r / 12)) + ROTATE_HANDLE_GAP;
+  const reach = r + Math.max(4, 7 * (r / 12)) + OBJECT_HANDLE_GAP;
   const a = ((deg + OBJECT_HANDLE_DEG) * Math.PI) / 180;
   return { x: c.x + reach * Math.sin(a), y: c.y - reach * Math.cos(a) };
 }
@@ -726,7 +728,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
               </G>
               {handle && (
                 <G>
-                  <Line x1={c.x + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.x - c.x)} y1={c.y + (ring / (ring + ROTATE_HANDLE_GAP)) * (handle.y - c.y)} x2={handle.x} y2={handle.y} stroke={colors.brand} strokeWidth={1} strokeDasharray={SELECTION_DASH} />
+                  <Line x1={c.x + (ring / (ring + OBJECT_HANDLE_GAP)) * (handle.x - c.x)} y1={c.y + (ring / (ring + OBJECT_HANDLE_GAP)) * (handle.y - c.y)} x2={handle.x} y2={handle.y} stroke={colors.brand} strokeWidth={1} strokeDasharray={SELECTION_DASH} />
                   <RotateHandle at={handle} />
                 </G>
               )}
