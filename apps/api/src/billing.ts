@@ -11,6 +11,7 @@ import {
   setSeats,
   teamOfSubscription,
   teamUsage,
+  teamViewers,
   type Db,
   type SessionInfo,
 } from "@signal/db";
@@ -23,7 +24,7 @@ type Authed = Context<{ Variables: { session: SessionInfo } }>;
 export interface BillingHooks {
   /** Registers the signed-in billing routes (call after the session middleware). */
   routes: (isAdmin: (c: Authed) => boolean) => void;
-  /** Bills a paid team for exactly as many editors as it has (after someone joins or leaves). */
+  /** Bills a paid team for exactly as many editor seats as it has (after someone joins, leaves or changes seat). */
   syncSeats: (teamId: string) => Promise<void>;
 }
 
@@ -139,6 +140,7 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
         cancelAt: b.cancelAt,
         hasSubscription: !!b.subscriptionId && b.status !== "canceled",
         usage,
+        editorSeats: { used: usage.editors, limit: plan.maxEditors, viewers: await teamViewers(db, team.id) },
         limits: paddle?.enforceLimits
           ? { editors: plan.maxEditors, projects: plan.maxProjects }
           : { editors: null, projects: null },

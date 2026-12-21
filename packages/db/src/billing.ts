@@ -54,28 +54,47 @@ export async function getTeamBilling(db: Db, teamId: string): Promise<TeamBillin
   };
 }
 
-/** Editors (team members) and active projects (not in the Trash). */
+/** Editors (members with an editor seat; viewers are free) and active projects (not in the Trash). */
 export async function teamUsage(db: Db, teamId: string): Promise<{ editors: number; projects: number }> {
   const [[e], [p]] = await Promise.all([
-    db.select({ n: count() }).from(teamMembers).where(eq(teamMembers.teamId, teamId)),
+    db
+      .select({ n: count() })
+      .from(teamMembers)
+      .where(and(eq(teamMembers.teamId, teamId), or(eq(teamMembers.seat, "editor"), inArray(teamMembers.role, ["owner", "admin"])))),
     db.select({ n: count() }).from(projects).where(and(eq(projects.teamId, teamId), isNull(projects.deletedAt))),
   ]);
   return { editors: Number(e?.n ?? 0), projects: Number(p?.n ?? 0) };
 }
 
+/** Members on a free viewer seat. */
+export async function teamViewers(db: Db, teamId: string): Promise<number> {
+  const [v] = await db
+    .select({ n: count() })
+    .from(teamMembers)
+    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.seat, "viewer"), eq(teamMembers.role, "member")));
+  return Number(v?.n ?? 0);
+}
+
 /** The team an open invite code is for, or null. */
 export async function inviteTeamId(db: Db, code: string): Promise<string | null> {
+  return (await inviteFor(db, code))?.teamId ?? null;
+}
+
+/** The team an open invite code is for and whether it gives an editor seat (which counts against the plan). */
+export async function inviteFor(db: Db, code: string): Promise<{ teamId: string; editor: boolean } | null> {
   const [row] = await db
-    .select({ teamId: invites.teamId })
+    .select({ teamId: invites.teamId, role: invites.role, seat: invites.seat })
     .from(invites)
     .where(and(eq(invites.codeHash, createHash("sha256").update(code).digest("hex")), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())));
-  return row?.teamId ?? null;
+  return row ? { teamId: row.teamId, editor: row.role !== "member" || row.seat !== "viewer" } : null;
 }
 
 /**
- * Throws PlanLimitError when the team's plan doesn't allow one more editor or
- * project. Paid plans have no limit: a new editor adds a seat to the bill.
- * Nothing here ever hides or locks what a team already has.
+ * Throws PlanLimitError when the team's plan doesn't allow one more editor
+ * seat or project. Within the limit a new editor adds a seat to the bill;
+ * viewer seats are free and never limited. Nothing here ever hides or locks
+ * what a team already has: a team over its limit (after a downgrade) keeps
+ * its editors but can't add more.
  */
 export async function assertCanAdd(db: Db, teamId: string, what: "editors" | "projects"): Promise<void> {
   const billing = await getTeamBilling(db, teamId);
@@ -87,7 +106,9 @@ export async function assertCanAdd(db: Db, teamId: string, what: "editors" | "pr
   if (used < max) return;
   throw new PlanLimitError(
     what === "editors"
-      ? `The ${plan.name} plan includes ${max} editor. Upgrade to Pro to add teammates who edit. People you share a project with stay free.`
+      ? billing.effective === "free"
+        ? `The ${plan.name} plan includes ${max} editor seat. Upgrade to Pro to add teammates who edit, or give them a free viewer seat. People you share a project with stay free.`
+        : `The ${plan.name} plan includes up to ${max} editor seats and all ${used} are taken. Move someone to a viewer seat, or upgrade to Team for unlimited editors.`
       : `The ${plan.name} plan includes ${max} active projects. Upgrade to Pro for unlimited projects, or delete one.`,
     what,
   );
