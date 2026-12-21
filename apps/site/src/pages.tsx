@@ -341,19 +341,98 @@ export function StoreBadges() {
  * and the frame's Dynamic Island covers the screenshot's.
  */
 const FRAME = { w: 1470, h: 3000, x: 75, y: 66, sw: 1320, sh: 2868, r: 160 } as const;
-function IPhone({ name, alt }: { name: string; alt: string }) {
-  const id = `scr-${name}`;
+function IPhone({ name, alt, demo }: { name: string; alt: string; demo?: readonly string[] }) {
+  const id = `scr-${name}${demo ? "-demo" : ""}`;
+  const screens = demo ?? [name];
   return (
     // ramp-exempt: device geometry in the frame's own pixels (an SVG viewport)
-    <svg className="iphone" viewBox={`0 0 ${FRAME.w} ${FRAME.h}`} role="img" aria-label={alt}>
+    <svg className={demo ? "iphone is-demo" : "iphone"} viewBox={`0 0 ${FRAME.w} ${FRAME.h}`} role="img" aria-label={alt} style={demo ? { ["--demo-n" as string]: demo.length } : undefined}>
       <defs>
         <clipPath id={id}>
           <rect x={FRAME.x} y={FRAME.y} width={FRAME.sw} height={FRAME.sh} rx={FRAME.r} />
         </clipPath>
       </defs>
-      <image href={`${ASSETS}/shot-${name}.webp`} x={FRAME.x} y={FRAME.y} width={FRAME.sw} height={FRAME.sh} preserveAspectRatio="xMidYMin slice" clipPath={`url(#${id})`} />
+      {screens.map((s, i) => (
+        <image
+          key={s}
+          href={`${ASSETS}/shot-${s}.webp`}
+          x={FRAME.x}
+          y={FRAME.y}
+          width={FRAME.sw}
+          height={FRAME.sh}
+          preserveAspectRatio="xMidYMin slice"
+          clipPath={`url(#${id})`}
+          className={demo ? "demo-screen" : undefined}
+          style={demo ? { ["--demo-i" as string]: i } : undefined}
+        />
+      ))}
       <image href={`${ASSETS}/iphone-17-frame.webp`} width={FRAME.w} height={FRAME.h} />
     </svg>
+  );
+}
+
+/**
+ * A homepage product card opened full width on the dot grid: the pitch and a
+ * live demo, then a chapter per step with its screen, then the features.
+ * Rendered closed; home-client.ts opens it from the card it belongs to.
+ */
+function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
+  const st = p.story!;
+  const group = FEATURE_GROUPS.find((g) => g.id === p.group);
+  return (
+    <div className="story" id={`story-${p.slug}`} role="dialog" aria-modal="true" aria-labelledby={`story-${p.slug}-title`} hidden>
+      <div className="story-bar wrap">
+        <span className="story-name">
+          <Icon name={p.icon} />
+          {p.name}
+          <PlatformIcons platforms={p.platforms} />
+        </span>
+        <button type="button" className="story-close" aria-label="Close">
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="wrap story-body">
+        <div className="story-head">
+          <div className="story-copy">
+            <p className="eyebrow">{p.kind}</p>
+            <h2 id={`story-${p.slug}-title`} className="section-title">
+              {p.title}
+            </h2>
+            <p className="lede">{st.lede}</p>
+            {p.platforms.some((x) => x === "iphone" || x === "android") ? <StoreBadges /> : null}
+          </div>
+          <div className="story-demo">
+            <IPhone name={st.demo[0]!} alt={`${p.name} in use`} demo={st.demo} />
+          </div>
+        </div>
+        <ol className="story-chapters">
+          {st.chapters.map((ch) => (
+            <li key={ch.title}>
+              <IPhone name={ch.shot} alt="" />
+              <h3>{ch.title}</h3>
+              <p>{ch.text}</p>
+            </li>
+          ))}
+        </ol>
+        {group ? (
+          <ul className="story-features">
+            {group.features.map((f) => (
+              <li key={f.title}>
+                <span className="feature-icon">
+                  <Icon name={f.icon} />
+                </span>
+                {f.title}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="story-more">
+          <a className="btn btn-quiet" href={href(c, `/products/${p.slug}`)}>
+            More about {p.name} <Arrow />
+          </a>
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -564,18 +643,27 @@ function Home(c: SiteConfig) {
         </h2>
         <ol className="steps products">
           {PRODUCTS.map((p) => (
-            <li key={p.slug} className="step">
+            <li key={p.slug} className={p.story ? "step can-open" : "step"}>
               <picture className="product-shot">
                 <img src={`${ASSETS}/${p.shot.src}`} alt="" loading="lazy" style={{ objectPosition: p.shot.at }} />
               </picture>
               <h3>
-                <a href={href(c, `/products/${p.slug}`)}>{p.name}</a>
+                {p.story ? (
+                  <button type="button" className="step-open" aria-haspopup="dialog" aria-controls={`story-${p.slug}`}>
+                    {p.name}
+                  </button>
+                ) : (
+                  <a href={href(c, `/products/${p.slug}`)}>{p.name}</a>
+                )}
               </h3>
               <p>{p.tag}</p>
               <PlatformIcons platforms={p.platforms} />
             </li>
           ))}
         </ol>
+        {PRODUCTS.filter((p) => p.story).map((p) => (
+          <ProductStoryPanel key={p.slug} p={p} c={c} />
+        ))}
       </section>
 
       <section className="section wrap grid-band why-band" aria-labelledby="why">

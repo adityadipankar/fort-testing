@@ -39,6 +39,7 @@ import {
   PercentIcon,
   MonitorIcon,
   ArrowsOutLineVerticalIcon,
+  XIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import type { IconName } from "./content";
 
@@ -65,6 +66,7 @@ const ICONS = {
   lock: LockKeyIcon,
   eye: EyeIcon,
   cursor: CursorIcon,
+  close: XIcon,
 } as const;
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {

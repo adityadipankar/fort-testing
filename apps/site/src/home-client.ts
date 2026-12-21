@@ -149,3 +149,66 @@ function snapHero() {
   addEventListener("load", fit);
 }
 snapHero();
+
+/**
+ * Product cards that open into a story (Stripe-style): the panel grows out of
+ * the card's rectangle to the full window, and shrinks back into it on close
+ * (the close button, Escape, or the browser's Back).
+ */
+function productStories() {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const after = (el: HTMLElement, done: () => void) => {
+    if (reduce) return done();
+    let ran = false;
+    const end = () => {
+      if (ran) return;
+      ran = true;
+      done();
+    };
+    el.addEventListener("transitionend", end, { once: true });
+    setTimeout(end, ms(ramp.slow) + ms(ramp.normal));
+  };
+  const insetOf = (card: Element) => {
+    const r = card.getBoundingClientRect();
+    return `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px)`;
+  };
+  let open: { panel: HTMLElement; card: HTMLElement; button: HTMLButtonElement } | null = null;
+
+  const close = (fromHistory = false) => {
+    if (!open) return;
+    const { panel, card, button } = open;
+    open = null;
+    panel.style.setProperty("--from", insetOf(card));
+    panel.classList.add("is-card");
+    after(panel, () => {
+      panel.hidden = true;
+      document.documentElement.classList.remove("is-story");
+      button.focus({ preventScroll: true });
+    });
+    if (!fromHistory && history.state?.story) history.back();
+  };
+
+  for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>(".step-open"))) {
+    const panel = document.getElementById(button.getAttribute("aria-controls") ?? "");
+    const card = button.closest<HTMLElement>(".step");
+    if (!panel || !card) continue;
+    panel.querySelector(".story-close")?.addEventListener("click", () => close());
+    button.addEventListener("click", () => {
+      open = { panel, card, button };
+      panel.style.setProperty("--from", insetOf(card));
+      panel.classList.add("is-card");
+      panel.hidden = false;
+      panel.scrollTop = 0;
+      document.documentElement.classList.add("is-story");
+      void panel.offsetWidth; // start from the card's rectangle
+      panel.classList.remove("is-card");
+      panel.querySelector<HTMLElement>(".story-close")?.focus({ preventScroll: true });
+      history.pushState({ story: panel.id }, "");
+    });
+  }
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && open) close();
+  });
+  addEventListener("popstate", () => close(true));
+}
+productStories();

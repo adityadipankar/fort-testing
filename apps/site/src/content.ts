@@ -39,7 +39,8 @@ export type IconName =
   | "moon"
   | "lock"
   | "eye"
-  | "cursor";
+  | "cursor"
+  | "close";
 
 export const STEPS = [
   {
@@ -194,6 +195,16 @@ export type Product = {
   group?: string;
   features?: Feature[];
   icon: IconName;
+  /** The homepage card opens into this, full width on the dot grid (Stripe-style). */
+  story?: ProductStory;
+};
+
+/** A product's expanded homepage card: a short lede, a live demo, and a few chapters with a picture each. */
+export type ProductStory = {
+  lede: string;
+  /** Phone screens (public/shot-<name>.webp) the demo plays through, in order. */
+  demo: readonly string[];
+  chapters: readonly { title: string; text: string; shot: string }[];
 };
 
 export const PRODUCTS: Product[] = [
@@ -210,6 +221,16 @@ export const PRODUCTS: Product[] = [
       "Rigg Survey is the phone app for the person walking the room. Sketch the space with measurements, drop in what goes on each wall, floor and ceiling, add photos and voice notes, and send it to engineering when you're done.",
     group: "survey",
     icon: "phone",
+    story: {
+      lede: "Walk the room with your phone. Draw it, drop in every device, and hand engineering a survey they can build from, even in a basement with no signal.",
+      demo: ["phone-sketch", "phone-objects", "phone-object", "phone-project"],
+      chapters: [
+        { title: "Draw the room as you walk it", text: "Walls, ceilings and furniture with real measurements. On iPhone, scan the room and the walls are drawn for you.", shot: "phone-sketch" },
+        { title: "Put every device where it goes", text: "Screens, speakers, cameras and outlets go on the wall, ceiling or floor, named as you place them.", shot: "phone-objects" },
+        { title: "Capture what you saw", text: "Photos, voice notes and clips on any object, so nobody has to go back to site.", shot: "phone-object" },
+        { title: "Send it to engineering", text: "It syncs when you're back online and becomes the start of the flowmap in RiggStudio.", shot: "phone-project" },
+      ],
+    },
   },
   {
     slug: "rigg-flowmap",
