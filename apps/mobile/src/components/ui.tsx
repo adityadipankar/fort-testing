@@ -188,13 +188,14 @@ export function Button({
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const bg = { primary: colors.brand, secondary: colors.surfaceSubtle, danger: colors.danger, ghost: "transparent" }[kind];
-  const fg = kind === "primary" || kind === "danger" ? colors.onBrand : kind === "ghost" ? colors.brand : colors.text;
+  // Disabled is plainly off (grey fill, faint label), not a washed-out version of the live colour.
+  const bg = disabled && kind !== "ghost" ? colors.surfaceSubtle : { primary: colors.brand, secondary: colors.surfaceSubtle, danger: colors.danger, ghost: "transparent" }[kind];
+  const fg = disabled ? colors.textFaint : kind === "primary" || kind === "danger" ? colors.onBrand : kind === "ghost" ? colors.brand : colors.text;
   return (
     <Pressable
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [s.button, { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.8 : 1 }, style]}
+      style={({ pressed }) => [s.button, { backgroundColor: bg, opacity: !disabled && pressed ? 0.8 : 1 }, style]}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
