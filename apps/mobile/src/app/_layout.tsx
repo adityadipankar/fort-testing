@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useRef } from "react";
 import { StatusBar } from "expo-status-bar";
+import { ScreenStack, ScreenStackItem } from "react-native-screens";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LoginScreen } from "../components/LoginScreen";
 import { Splash } from "../components/Splash";
@@ -46,7 +47,15 @@ function Gate() {
   const signedIn = useStore((s) => s.auth !== null);
   const userId = useStore((s) => s.auth?.session.user.id ?? null);
   useEffect(() => setErrorUser(userId), [userId]);
-  if (loaded && !signedIn) return <LoginScreen />;
+  // Signed out, the login screen sits in a one-screen native stack so it is locked to portrait too.
+  if (loaded && !signedIn)
+    return (
+      <ScreenStack style={{ flex: 1 }}>
+        <ScreenStackItem screenId="login" screenOrientation="portrait_up" headerConfig={{ hidden: true }} style={{ flex: 1 }}>
+          <LoginScreen />
+        </ScreenStackItem>
+      </ScreenStack>
+    );
   return (
     // Every screen is locked to portrait except the sketch canvas, which is locked to landscape
     // either way round (Aditya, 2026-12-21). The native stack turns the phone on the way in and out.
