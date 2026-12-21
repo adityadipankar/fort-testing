@@ -1,6 +1,6 @@
 {
-  "id": "7b5b5dc8-c384-4e79-85ea-c4327de09dfc",
-  "prevId": "840ec0b8-7603-4d3f-8473-1583496dc93f",
+  "id": "3c856e38-b0f5-481c-8ba5-37b5de509c78",
+  "prevId": "5e3f6600-1584-4f2d-b9af-3e09899a02fa",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -639,6 +639,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'member'"
+        },
+        "seat": {
+          "name": "seat",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'editor'"
         },
         "email": {
           "name": "email",
@@ -2186,6 +2193,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'member'"
+        },
+        "seat": {
+          "name": "seat",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'editor'"
+        },
+        "seat_requested_at": {
+          "name": "seat_requested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

@@ -52,6 +52,8 @@ import {
   createInvite,
   createLoginCode,
   googleAccount,
+  planAccountDeletion,
+  deleteAccount,
   appleAccount,
   openSession,
   redeemLoginCode,
@@ -176,6 +178,10 @@ import {
   INSIGHT_RANGES,
   type InsightRange,
   inviteTeamId,
+  inviteFor,
+  memberSeat,
+  setMemberSeat,
+  setSeatRequest,
   teamOfProject,
   createApprovalLink,
   listApprovalLinks,
@@ -275,6 +281,7 @@ const SignUpInput = z.object({
   inviteCode: z.string().max(200).optional(),
   client: z.literal("app").optional(),
 });
+const DeleteAccountInput = z.object({ confirm: z.string().max(20) });
 const AppleSignInInput = z.object({
   identityToken: z.string().min(1).max(8000),
   nonce: z.string().min(16).max(200),
@@ -287,7 +294,10 @@ const ResetInput = z.object({ token: z.string().min(1).max(200), password: Passw
 const VerifyInput = z.object({ token: z.string().min(1).max(200) });
 const SwitchTeamInput = z.object({ teamId: z.string().min(1) });
 const OnboardingInput = OnboardingAnswers.extend({ skipped: z.boolean().optional() });
-const InviteInput = z.object({ role: Role.default("member"), email: z.union([Email, z.literal("")]).optional() });
+const Seat = z.enum(["editor", "viewer"]);
+const InviteInput = z.object({ role: Role.default("member"), seat: Seat.default("editor"), email: z.union([Email, z.literal("")]).optional() });
+const SeatInput = z.object({ seat: Seat });
+const SeatRequestInput = z.object({ asked: z.boolean() });
 const RoleInput = z.object({ role: Role });
 const TeamInput = z.object({ name: z.string().trim().min(1).max(100) });
 const ApiKeyInput = z.object({ name: z.string().trim().min(1, "Name the key").max(100) });
@@ -559,6 +569,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const limit = async (teamId: string, what: "editors" | "projects") => {
     if (paddle && paddle.enforceLimits) await assertCanAdd(db, teamId, what);
   };
+  /** Joining by an invite that gives an editor seat needs a free editor seat on the plan; viewer seats are always free. */
+  const limitJoin = async (code: string) => {
+    const inv = await inviteFor(db, code);
+    if (inv?.editor) await limit(inv.teamId, "editors");
+  };
   const billing: BillingHooks = billingRoutes(app, db, paddle || null);
 
   // ------------------------------------------------------------------ auth
@@ -619,7 +634,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         message: "This password has appeared in a known data breach. Choose a different one.",
       });
     const joining = input.inviteCode ? await inviteTeamId(db, input.inviteCode) : null;
-    if (joining) await limit(joining, "editors");
+    if (input.inviteCode) await limitJoin(input.inviteCode);
     const s = await signUp(db, { ...input, userAgent: c.req.header("User-Agent") });
     if (joining) await billing.syncSeats(joining);
     if (s.newTeam && opts.sampleProject === true)
@@ -779,7 +794,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     let account;
     const joining = st.invite ? await inviteTeamId(db, st.invite) : null;
     try {
-      if (joining) await limit(joining, "editors");
+      if (st.invite) await limitJoin(st.invite);
       account = await googleAccount(db, profile, st.invite);
     } catch (e) {
       if (e instanceof AuthError || e instanceof PlanLimitError) return fail(e.message);
@@ -812,7 +827,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       throw e;
     }
     const joining = input.inviteCode ? await inviteTeamId(db, input.inviteCode) : null;
-    if (joining) await limit(joining, "editors");
+    if (input.inviteCode) await limitJoin(input.inviteCode);
     const email = claims.email && yes(claims.email_verified ?? true) ? claims.email : undefined;
     const account = await appleAccount(db, { sub: claims.sub, email, name: input.name ?? "" }, input.inviteCode);
     if (joining) await billing.syncSeats(joining);
@@ -1002,6 +1017,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/options/:id", ownOption);
   app.use("/proposals/:id/*", ownProposal);
   app.use("/proposals/:id", ownProposal);
+  // A viewer seat opens and comments; making projects or changing the team's
+  // library and templates needs an editor seat (project writes are capped in sharing.ts).
+  const VIEWER_SEAT_BLOCKED = /^\/(projects|sample-project|library\/[^/]+|templates\/[^/]+)$/;
+  app.use("*", async (c, next) => {
+    if (c.var.session.seat === "viewer" && c.req.method !== "GET" && VIEWER_SEAT_BLOCKED.test(c.req.path))
+      throw new ForbiddenError("You have a viewer seat in this team. Ask a team admin for an editor seat to make or change designs.");
+    await next();
+  });
   /** The projects this person can open, in any team. */
   const allowedIds = async (c: Context<Env>, edit = false) =>
     new Set([...(await accessibleProjects(db, viewer(c))).values()].filter((a) => !edit || a.role === "edit").map((a) => a.projectId));
@@ -1061,7 +1084,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { skipped, ...answers } = await body(c, OnboardingInput);
     const { user, team } = c.var.session;
     let next = "/";
-    if (!skipped && answers.roomType) {
+    if (!skipped && answers.roomType && c.var.session.seat !== "viewer") {
       const first = await createFirstDesign(db, team.id, answers.roomType, user.id);
       await audit.item(user, "project", first.projectId, "project.created", { firstDesign: true });
       next = firstDesignPath(first, answers.explore);
@@ -1077,7 +1100,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/auth/invites/:code/accept", async (c) => {
     const code = c.req.param("code");
     const joining = await inviteTeamId(db, code);
-    if (joining && !c.var.session.teams.some((t) => t.id === joining)) await limit(joining, "editors");
+    if (joining && !c.var.session.teams.some((t) => t.id === joining)) await limitJoin(code);
     const teamId = await acceptInvite(db, c.var.token, c.var.session.user.id, code);
     const u = c.var.session.user;
     await audit.team(teamId, u, "team.member_joined", { kind: "member", id: u.id, name: u.name || u.email });
@@ -1141,9 +1164,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     requireAdmin(c);
     const input = await body(c, InviteInput);
     if (input.role === "owner" && c.var.session.role !== "owner") throw new ForbiddenError("Only owners can invite owners.");
-    await limit(c.var.session.team.id, "editors");
-    const made = await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, email: input.email || undefined });
-    await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_created", { kind: "invite", id: made.invite.id, name: made.invite.email }, { role: made.invite.role });
+    const seat = input.role === "member" ? input.seat : "editor";
+    if (seat === "editor") await limit(c.var.session.team.id, "editors");
+    const made = await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, seat, email: input.email || undefined });
+    await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_created", { kind: "invite", id: made.invite.id, name: made.invite.email }, { role: made.invite.role, seat: made.invite.seat });
     return c.json(made, 201);
   });
   app.delete("/team/invites/:id", async (c) => {
@@ -1158,10 +1182,56 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { role } = await body(c, RoleInput);
     const teamId = c.var.session.team.id;
     const target = (await listMembers(db, teamId)).find((m) => m.id === c.req.param("userId"));
+    // Owners and admins always have an editor seat, so promoting a viewer takes one.
+    const gainsSeat = !!target && role !== "member" && target.role === "member" && target.seat === "viewer";
+    if (gainsSeat) await limit(teamId, "editors");
     const row = await setMemberRole(db, teamId, c.req.param("userId"), role);
     if (target && target.role !== role)
       await audit.team(teamId, c.var.session.user, "team.role_changed", { kind: "member", id: target.id, name: target.name || target.email }, { email: target.email, from: target.role, to: role });
+    if (gainsSeat) {
+      await audit.team(teamId, c.var.session.user, "team.seat_changed", { kind: "member", id: target.id, name: target.name || target.email }, { email: target.email, from: "viewer", to: "editor" });
+      await billing.syncSeats(teamId);
+    }
     return c.json(row);
+  });
+  // Seats, like Figma's: owners and admins move members between an editor seat
+  // (billed, counts against the plan's limit) and a free viewer seat.
+  app.put("/team/members/:userId/seat", async (c) => {
+    requireAdmin(c);
+    const { seat } = await body(c, SeatInput);
+    const teamId = c.var.session.team.id;
+    const target = (await listMembers(db, teamId)).find((m) => m.id === c.req.param("userId"));
+    if (!target) throw new NotFoundError("Member not found");
+    const before = target.role !== "member" ? "editor" : target.seat;
+    if (seat === "editor" && before !== "editor") await limit(teamId, "editors");
+    const row = await setMemberSeat(db, teamId, target.id, seat);
+    if (before !== seat) {
+      await audit.team(teamId, c.var.session.user, "team.seat_changed", { kind: "member", id: target.id, name: target.name || target.email }, { email: target.email, from: before, to: seat });
+      await billing.syncSeats(teamId);
+    } else if (target.seatRequestedAt) {
+      await audit.team(teamId, c.var.session.user, "team.seat_request_declined", { kind: "member", id: target.id, name: target.name || target.email }, { email: target.email });
+    }
+    return c.json(row);
+  });
+  // A member on a viewer seat asks the admins for an editor seat (asked: false withdraws it).
+  app.post("/team/seat-request", async (c) => {
+    const { asked } = await body(c, SeatRequestInput);
+    const { team, user } = c.var.session;
+    const mine = await memberSeat(db, team.id, user.id);
+    if (!mine || mine.seat !== "viewer") throw new HTTPException(400, { message: "You already have an editor seat." });
+    await setSeatRequest(db, team.id, user.id, asked);
+    if (asked && !mine.seatRequestedAt) await audit.team(team.id, user, "team.seat_requested", { kind: "member", id: user.id, name: user.name || user.email });
+    return c.json(await getSession(db, c.var.token));
+  });
+  // An admin turns a seat request down: the person stays a viewer and may ask again.
+  app.delete("/team/members/:userId/seat-request", async (c) => {
+    requireAdmin(c);
+    const teamId = c.var.session.team.id;
+    const target = (await listMembers(db, teamId)).find((m) => m.id === c.req.param("userId"));
+    if (!target?.seatRequestedAt) return c.json({ ok: true });
+    await setSeatRequest(db, teamId, target.id, false);
+    await audit.team(teamId, c.var.session.user, "team.seat_request_declined", { kind: "member", id: target.id, name: target.name || target.email }, { email: target.email });
+    return c.json({ ok: true });
   });
   app.delete("/team/members/:userId", async (c) => {
     const target = c.req.param("userId");
@@ -1562,6 +1632,33 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json((await listTrash(db, c.var.session.team.id)).filter((t) => editable.has(t.projectId)));
   });
   // Take a file off this person's Recent list.
+  // Delete my account. GET says what will happen (teams deleted, teams left,
+  // anything blocking it); POST, with { confirm: "DELETE" }, does it: paid
+  // subscriptions of teams that go with the account are cancelled first.
+  app.get("/me/deletion", async (c) => c.json(await planAccountDeletion(db, c.var.session.user.id)));
+  app.post("/me/delete", async (c) => {
+    const { confirm } = await body(c, DeleteAccountInput);
+    if (confirm !== "DELETE") throw new HTTPException(400, { message: 'Type DELETE to confirm.' });
+    const me = c.var.session.user;
+    const plan = await planAccountDeletion(db, me.id);
+    if (plan.blockers.length) throw new HTTPException(409, { message: plan.blockers.join(" ") });
+    for (const t of plan.teamsDeleted) {
+      if (!t.subscriptionId) continue;
+      try {
+        await billing.cancelNow(t.subscriptionId);
+      } catch (e) {
+        console.error("delete account: cancel subscription", t.id, e);
+        throw new HTTPException(409, { message: `Couldn't cancel ${t.name}'s subscription. Cancel it in Billing on the web, then delete your account.` });
+      }
+    }
+    for (const t of plan.teamsLeft)
+      await audit.team(t.id, me, "team.member_left", { kind: "member", id: me.id, name: me.name || me.email }, { email: me.email, accountDeleted: true, projectsMoved: t.projects });
+    await deleteAccount(db, me.id, plan);
+    for (const t of plan.teamsLeft) await billing.syncSeats(t.id);
+    console.info("account deleted", { user: me.id, teamsDeleted: plan.teamsDeleted.map((t) => t.id), teamsLeft: plan.teamsLeft.map((t) => t.id) });
+    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    return c.json({ ok: true, teamsDeleted: plan.teamsDeleted.length, teamsLeft: plan.teamsLeft.length });
+  });
   app.delete("/me/recent/:kind/:id", async (c) => {
     const kind = z.enum(["project", "survey", "option"]).parse(c.req.param("kind"));
     await clearOpened(db, c.var.session.user.id, kind, c.req.param("id"));

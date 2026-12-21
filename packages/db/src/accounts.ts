@@ -3,7 +3,10 @@ import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Db } from "./client";
 import { trialEnd } from "@signal/core";
 import type { EmailTokenKind, TeamSettings } from "./schema";
-import { emailTokens, invites, loginCodes, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole } from "./schema";
+import { emailTokens, invites, loginCodes, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole, type TeamSeat } from "./schema";
+
+/** The seat someone really has: owners and admins always have an editor seat. */
+export const seatFor = (role: TeamRole, seat: string | null | undefined): TeamSeat => (role !== "member" || seat !== "viewer" ? "editor" : "viewer");
 
 /**
  * Accounts: users sign in with email and password; everything they make
@@ -61,6 +64,8 @@ export interface SessionInfo {
   user: PublicUser;
   team: { id: string; name: string };
   role: TeamRole;
+  /** This person's seat in the current team: viewers can open and comment, not edit. */
+  seat: TeamSeat;
   teams: { id: string; name: string; role: TeamRole }[];
   expiresAt: Date;
 }
@@ -74,7 +79,7 @@ async function startSession(db: Db, userId: string, teamId: string, userAgent = 
 
 export async function teamsOf(db: Db, userId: string) {
   return db
-    .select({ id: teams.id, name: teams.name, role: teamMembers.role })
+    .select({ id: teams.id, name: teams.name, role: teamMembers.role, seat: teamMembers.seat })
     .from(teamMembers)
     .innerJoin(teams, eq(teams.id, teamMembers.teamId))
     .where(eq(teamMembers.userId, userId))
@@ -100,7 +105,14 @@ export async function getSession(db: Db, sessionToken: string): Promise<SessionI
     expiresAt = new Date(Date.now() + SESSION_DAYS * DAY);
     await db.update(sessions).set({ expiresAt, teamId: current.id, updatedAt: new Date() }).where(eq(sessions.id, sid));
   }
-  return { user: publicUser(row.u), team: { id: current.id, name: current.name }, role: current.role, teams: memberships, expiresAt };
+  return {
+    user: publicUser(row.u),
+    team: { id: current.id, name: current.name },
+    role: current.role,
+    seat: seatFor(current.role, current.seat),
+    teams: memberships.map(({ id, name, role }) => ({ id, name, role })),
+    expiresAt,
+  };
 }
 
 export async function logOut(db: Db, sessionToken: string): Promise<void> {
@@ -157,7 +169,7 @@ export async function signUp(db: Db, input: SignUpInput): Promise<SignedIn> {
   let teamId: string;
   if (invite) {
     teamId = invite.teamId;
-    await db.insert(teamMembers).values({ teamId, userId: user!.id, role: invite.role });
+    await db.insert(teamMembers).values({ teamId, userId: user!.id, role: invite.role, seat: seatFor(invite.role, invite.seat) });
     await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: user!.id, updatedAt: new Date() }).where(eq(invites.id, invite.id));
   } else {
     teamId = id("team");
@@ -280,7 +292,7 @@ async function providerAccount(db: Db, provider: "google" | "apple", profile: { 
     }
   }
   if (invite) {
-    await db.insert(teamMembers).values({ teamId: invite.teamId, userId: user!.id, role: invite.role }).onConflictDoNothing();
+    await db.insert(teamMembers).values({ teamId: invite.teamId, userId: user!.id, role: invite.role, seat: seatFor(invite.role, invite.seat) }).onConflictDoNothing();
     await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: user!.id, updatedAt: new Date() }).where(eq(invites.id, invite.id));
     await db.update(users).set({ onboardedAt: new Date() }).where(and(eq(users.id, user!.id), isNull(users.onboardedAt)));
   }
@@ -408,7 +420,15 @@ export async function verifyEmail(db: Db, t: string): Promise<PublicUser> {
 
 export async function listMembers(db: Db, teamId: string) {
   return db
-    .select({ id: users.id, email: users.email, name: users.name, role: teamMembers.role, joinedAt: teamMembers.createdAt })
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      role: teamMembers.role,
+      seat: teamMembers.seat,
+      seatRequestedAt: teamMembers.seatRequestedAt,
+      joinedAt: teamMembers.createdAt,
+    })
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
     .where(eq(teamMembers.teamId, teamId))
@@ -456,13 +476,44 @@ async function owners(db: Db, teamId: string) {
 export async function setMemberRole(db: Db, teamId: string, userId: string, role: TeamRole) {
   const os = await owners(db, teamId);
   if (role !== "owner" && os.length === 1 && os[0]!.userId === userId) throw new ForbiddenError("A team needs at least one owner.");
+  // Owners and admins always have an editor seat.
   const [row] = await db
     .update(teamMembers)
-    .set({ role, updatedAt: new Date() })
+    .set({ role, ...(role !== "member" ? { seat: "editor" as const, seatRequestedAt: null } : {}), updatedAt: new Date() })
     .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)))
     .returning();
   if (!row) throw new ForbiddenError("Not a member of this team");
   return row;
+}
+
+/** One member's seat in a team, or null when they aren't in it. */
+export async function memberSeat(db: Db, teamId: string, userId: string): Promise<{ role: TeamRole; seat: TeamSeat; seatRequestedAt: Date | null } | null> {
+  const [m] = await db
+    .select({ role: teamMembers.role, seat: teamMembers.seat, seatRequestedAt: teamMembers.seatRequestedAt })
+    .from(teamMembers)
+    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
+  return m ? { ...m, seat: seatFor(m.role, m.seat) } : null;
+}
+
+/** Gives a member an editor or a viewer seat (and closes any seat request). Owners and admins keep an editor seat. */
+export async function setMemberSeat(db: Db, teamId: string, userId: string, seat: TeamSeat) {
+  const m = await memberSeat(db, teamId, userId);
+  if (!m) throw new ForbiddenError("Not a member of this team");
+  if (seat === "viewer" && m.role !== "member") throw new ForbiddenError("Owners and admins always have an editor seat. Make them a member first.");
+  const [row] = await db
+    .update(teamMembers)
+    .set({ seat, seatRequestedAt: null, updatedAt: new Date() })
+    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)))
+    .returning();
+  return row!;
+}
+
+/** A viewer asks the team's admins for an editor seat (asked = false withdraws or declines it). */
+export async function setSeatRequest(db: Db, teamId: string, userId: string, asked: boolean) {
+  await db
+    .update(teamMembers)
+    .set({ seatRequestedAt: asked ? new Date() : null, updatedAt: new Date() })
+    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId), eq(teamMembers.seat, "viewer")));
 }
 
 export async function removeMember(db: Db, teamId: string, userId: string) {
@@ -472,7 +523,7 @@ export async function removeMember(db: Db, teamId: string, userId: string) {
   await db.delete(sessions).where(and(eq(sessions.teamId, teamId), eq(sessions.userId, userId)));
 }
 
-export async function createInvite(db: Db, teamId: string, createdBy: string, opts: { role?: TeamRole; email?: string } = {}) {
+export async function createInvite(db: Db, teamId: string, createdBy: string, opts: { role?: TeamRole; seat?: TeamSeat; email?: string } = {}) {
   const code = token();
   const [row] = await db
     .insert(invites)
@@ -481,6 +532,7 @@ export async function createInvite(db: Db, teamId: string, createdBy: string, op
       teamId,
       codeHash: sha256(code),
       role: opts.role ?? "member",
+      seat: seatFor(opts.role ?? "member", opts.seat ?? "editor"),
       email: opts.email ? normalizeEmail(opts.email) : "",
       createdBy,
       expiresAt: new Date(Date.now() + INVITE_DAYS * DAY),
@@ -533,14 +585,14 @@ export async function describeInvite(db: Db, code: string) {
   const inv = await findInvite(db, code);
   if (!inv) return null;
   const [team] = await db.select().from(teams).where(eq(teams.id, inv.teamId));
-  return { teamName: team?.name ?? "", email: inv.email, role: inv.role };
+  return { teamName: team?.name ?? "", email: inv.email, role: inv.role, seat: seatFor(inv.role, inv.seat) };
 }
 
 /** A signed-in user accepts an invite to another team; the session moves to it. */
 export async function acceptInvite(db: Db, sessionToken: string, userId: string, code: string): Promise<string> {
   const inv = await findInvite(db, code);
   if (!inv) throw new AuthError("This invite link is invalid or has expired.");
-  await db.insert(teamMembers).values({ teamId: inv.teamId, userId, role: inv.role }).onConflictDoNothing();
+  await db.insert(teamMembers).values({ teamId: inv.teamId, userId, role: inv.role, seat: seatFor(inv.role, inv.seat) }).onConflictDoNothing();
   await db.update(invites).set({ acceptedAt: new Date(), acceptedBy: userId, updatedAt: new Date() }).where(eq(invites.id, inv.id));
   // Joining a teammate's team counts as onboarded (no questions for invited people).
   await db.update(users).set({ onboardedAt: new Date() }).where(and(eq(users.id, userId), isNull(users.onboardedAt)));

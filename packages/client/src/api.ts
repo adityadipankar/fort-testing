@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, SurveyStatus } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -100,6 +100,15 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     appleSignIn: (p: { identityToken: string; nonce: string; name?: string; inviteCode?: string }) =>
       call<{ session: Session; token?: string }>("POST", "/auth/apple", p),
     logOut: () => call<{ ok: true }>("POST", "/auth/logout", {}),
+    /** What deleting the account would do: teams deleted with it, teams left, and anything blocking it. */
+    deletionPlan: () =>
+      call<{
+        blockers: string[];
+        teamsDeleted: { id: string; name: string; projects: number; subscriptionId: string | null }[];
+        teamsLeft: { id: string; name: string; heir: string | null; projects: number }[];
+      }>("GET", "/me/deletion"),
+    /** Deletes the signed-in account for good. */
+    deleteAccount: () => call<{ ok: true; teamsDeleted: number; teamsLeft: number }>("POST", "/me/delete", { confirm: "DELETE" }),
     me: () => call<Session>("GET", "/auth/me"),
     switchTeam: (teamId: string) => call<Session>("POST", "/auth/team", { teamId }),
     invite: (code: string) => call<{ teamName: string; email: string; role: TeamRole }>("GET", `/auth/invites/${encodeURIComponent(code)}`),
@@ -125,7 +134,13 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     setTeamLogo: (key: string | null) => call<{ logoUrl: string | null }>("PUT", "/team/logo", { key }),
     /** Change team preferences (owners and admins); null puts a field back to its default. */
     updateTeamSettings: (patch: { [K in keyof TeamSettings]?: TeamSettings[K] | null }) => call<TeamSettings>("PATCH", "/team/settings", patch),
-    createInvite: (input: { role?: TeamRole; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
+    createInvite: (input: { role?: TeamRole; seat?: TeamSeat; email?: string }) => call<{ invite: Invite; code: string }>("POST", "/team/invites", input),
+    /** Owners and admins: move a member to an editor or a viewer seat (closes any seat request). */
+    setSeat: (userId: string, seat: TeamSeat) => call<unknown>("PUT", `/team/members/${userId}/seat`, { seat }),
+    /** A viewer asks the team's admins for an editor seat, or withdraws the request. Returns the session. */
+    requestSeat: (asked = true) => call<Session>("POST", "/team/seat-request", { asked }),
+    /** Owners and admins: turn a seat request down. */
+    declineSeatRequest: (userId: string) => call<unknown>("DELETE", `/team/members/${userId}/seat-request`),
     revokeInvite: (id: string) => call<{ ok: true }>("DELETE", `/team/invites/${id}`),
     setRole: (userId: string, role: TeamRole) => call<unknown>("PATCH", `/team/members/${userId}`, { role }),
     /** Remove someone (or leave). Their projects go to `transferTo`, else to whoever removes them (or, leaving, to a team owner). */

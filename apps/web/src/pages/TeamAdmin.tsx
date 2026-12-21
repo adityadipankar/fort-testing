@@ -252,7 +252,7 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
     case "team.renamed":
       return { verb: "renamed the team to", target: t, rest: d.from ? ` (was ${str(d.from)})` : "" };
     case "team.invite_created":
-      return { verb: "made an invite link", target: e.target.name ? `for ${e.target.name}` : "", rest: ` (${ROLE_WORD[str(d.role)] ?? str(d.role)})` };
+      return { verb: "made an invite link", target: e.target.name ? `for ${e.target.name}` : "", rest: ` (${ROLE_WORD[str(d.role)] ?? str(d.role)}${d.seat === "viewer" ? ", viewer seat" : ""})` };
     case "team.invite_revoked":
       return { verb: "revoked an invite link", target: e.target.name ? `for ${e.target.name}` : "", rest: "" };
     case "team.member_joined":
@@ -279,6 +279,12 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "saved the room template", target: t, rest: d.fromRoom ? ` from ${str(d.fromRoom)}` : "" };
     case "team.template_deleted":
       return { verb: "deleted the room template", target: t, rest: "" };
+    case "team.seat_changed":
+      return { verb: d.to === "viewer" ? "moved" : "gave", target: t, rest: d.to === "viewer" ? " to a viewer seat" : " an editor seat" };
+    case "team.seat_requested":
+      return { verb: "asked for an editor seat", target: "", rest: "" };
+    case "team.seat_request_declined":
+      return { verb: "declined the editor seat request from", target: t, rest: "" };
     case "team.role_changed":
       return { verb: `changed the role of`, target: t, rest: ` from ${ROLE_WORD[str(d.from)] ?? str(d.from)} to ${ROLE_WORD[str(d.to)] ?? str(d.to)}` };
   }

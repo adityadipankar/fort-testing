@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEve
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { api, ApiError } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
+import { useSession } from "../session";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark, OrgName } from "../ui/Brand";
@@ -141,7 +142,9 @@ export function HomePage({ view }: { view: HomeView }) {
   const q = view === "search" ? (query.get("q") ?? "") : "";
   const title = view === "search" && q.trim() ? `Results for “${q.trim()}”` : TITLES[view];
   const starredList = (files?.starredProjects ?? []).map((id) => projects?.find((p) => p.id === id)).filter((p): p is ProjectSummary => !!p);
-  const showNew = view === "projects" && projects && !noProjects;
+  // A viewer seat opens and comments; making projects needs an editor seat.
+  const viewerSeat = useSession()?.seat === "viewer";
+  const showNew = view === "projects" && projects && !noProjects && !viewerSeat;
 
   const projectGrid = (list: ProjectSummary[]) => (
     <div className="sheets project-sheets">
@@ -232,8 +235,19 @@ export function HomePage({ view }: { view: HomeView }) {
               <p className="muted">Projects from other teams show up here when someone invites you by email or sends you a link to one.</p>
             </div>
           ))}
-        {view !== "search" && view !== "shared" && projects && files && noProjects && (
+        {view !== "search" && view !== "shared" && projects && files && noProjects && !viewerSeat && (
           <NewProject first onSample={(p) => navigate(`/projects/${p.id}`)} />
+        )}
+        {view !== "search" && view !== "shared" && projects && files && noProjects && viewerSeat && (
+          <div className="home-empty">
+            <span className="tile lg sketch">
+              <Icon name="users" />
+            </span>
+            <strong>No team projects to open yet</strong>
+            <p className="muted">
+              You have a viewer seat, so you can open and comment on your team's projects once they make some. To make your own, <a className="link-btn" {...linkProps("/team")}>ask for an editor seat</a>.
+            </p>
+          </div>
         )}
         {projects && files && !noProjects && view === "recent" &&
           (files.recent.length ? (

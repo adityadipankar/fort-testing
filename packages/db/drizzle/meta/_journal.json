@@ -166,15 +166,22 @@
     {
       "idx": 25,
       "version": "7",
-      "when": 1797819609382,
-      "tag": "0025_proposal_links",
+      "when": 1797821733260,
+      "tag": "0025_seats",
       "breakpoints": true
     },
     {
-      "idx": 26,
+      "idx": 28,
       "version": "7",
-      "when": 1797821071182,
-      "tag": "0026_team_logo",
+      "when": 1797825419114,
+      "tag": "0028_proposal_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797825419530,
+      "tag": "0029_team_logo",
       "breakpoints": true
     }
   ]

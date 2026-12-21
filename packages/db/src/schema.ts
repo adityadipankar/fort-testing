@@ -51,6 +51,8 @@ export const products = pgTable(
 // ------------------------------------------------------------- accounts
 
 export type TeamRole = "owner" | "admin" | "member";
+/** A team member's seat: editors (paid) change designs; viewers (free) open and comment. */
+export type TeamSeat = "editor" | "viewer";
 
 export const users = pgTable(
   "users",
@@ -130,6 +132,10 @@ export const teamMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: text("role").$type<TeamRole>().notNull().default("member"),
+    /** Editor (billed) or viewer (free). Owners and admins always have an editor seat. */
+    seat: text("seat").$type<TeamSeat>().notNull().default("editor"),
+    /** A viewer asked an admin for an editor seat (null = no open request). */
+    seatRequestedAt: timestamp("seat_requested_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
@@ -208,6 +214,8 @@ export const invites = pgTable(
       .references(() => teams.id, { onDelete: "cascade" }),
     codeHash: text("code_hash").notNull(),
     role: text("role").$type<TeamRole>().notNull().default("member"),
+    /** The seat the person gets on joining. */
+    seat: text("seat").$type<TeamSeat>().notNull().default("editor"),
     /** Optional: who it is for (shown in the team page; any email may accept). */
     email: text("email").notNull().default(""),
     createdBy: text("created_by").references(() => users.id, {

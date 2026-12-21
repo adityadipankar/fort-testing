@@ -1,6 +1,6 @@
-import type { BillingInfo, TeamInfo, TeamProject, TeamRole } from "@signal/client";
+import type { BillingInfo, TeamInfo, TeamProject, TeamRole, TeamSeat } from "@signal/client";
 import { DEFAULT_CABLE_ID_PATTERN, PLANS, formatCableId, isCableIdPattern } from "@signal/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { api, ApiError } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
 import { setSession, useSession } from "../session";
@@ -20,6 +20,15 @@ const ROLE_HELP: Record<TeamRole, string> = {
   member: "Survey, map and edit projects",
 };
 
+const SEAT_LABEL: Record<TeamSeat, string> = { editor: "Editor", viewer: "Viewer" };
+const SEAT_HELP: Record<TeamSeat, string> = {
+  editor: "Paid seat: makes and changes surveys, flowmaps, BOMs and proposals",
+  viewer: "Free seat: opens every team project and comments, but can't change anything",
+};
+type Member = TeamInfo["members"][number];
+/** Owners and admins always have an editor seat; older servers send no seat (= editor). */
+const seatOf = (m: Member): TeamSeat => (m.role === "member" && m.seat === "viewer" ? "viewer" : "editor");
+
 export const inviteUrl = (code: string) => `${location.origin}/join?invite=${encodeURIComponent(code)}`;
 
 type Tab = "members" | "projects" | "activity" | "integrations";
@@ -35,14 +44,17 @@ export function TeamPage() {
   const [error, setError] = useState("");
   const [link, setLink] = useState<{ url: string; copied: boolean } | null>(null);
   const [inviteRole, setInviteRole] = useState<TeamRole>("member");
+  const [inviteSeat, setInviteSeat] = useState<TeamSeat>("editor");
   const [inviteEmail, setInviteEmail] = useState("");
   const [name, setName] = useState<string | null>(null);
   const [billing, setBilling] = useState<BillingInfo | null>(null);
 
-  const load = useCallback(() => api.team().then(setInfo, (e) => setError(e instanceof ApiError ? e.message : "Couldn't load the team.")), []);
+  const load = useCallback(() => {
+    api.billing().then(setBilling, () => setBilling(null));
+    return api.team().then(setInfo, (e) => setError(e instanceof ApiError ? e.message : "Couldn't load the team."));
+  }, []);
   useEffect(() => {
     load();
-    api.billing().then(setBilling, () => setBilling(null));
   }, [load, session.team.id]);
 
   const run = async (f: () => Promise<unknown>) => {
@@ -141,6 +153,9 @@ export function TeamPage() {
             </div>
           </div>
 
+          {session.seat === "viewer" && <MySeatBlock requested={!!info.members.find((m) => m.id === session.user.id)?.seatRequestedAt} run={run} />}
+          {isAdmin && <SeatsBlock members={info.members} billing={billing} run={run} />}
+
           <TeamLogoBlock logoUrl={info.logoUrl} canEdit={isAdmin} run={run} />
 
           <CableIdBlock current={info.settings?.cableIdPattern} canEdit={isAdmin} run={run} />
@@ -164,22 +179,33 @@ export function TeamPage() {
                       <a className="link-btn" {...linkProps("/billing")}>upgrade</a>.
                     </>
                   ) : (
-                    <>Each teammate adds an editor to your {PLANS[billing.effective].name} plan, prorated. People you share a project with are free.</>
+                    <>Each editor seat adds an editor to your {PLANS[billing.effective].name} plan, prorated. Viewer seats, and people you share a project with, are free.</>
                   )}
                 </p>
               )}
               <div className="row wrap">
                 <input className="input wide" type="email" placeholder="Their email (optional, just a reminder)" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
-                <select className="input auto" value={inviteRole} onChange={(e) => setInviteRole(e.target.value as TeamRole)}>
+                <select className="input auto" value={inviteRole} aria-label="Role" onChange={(e) => setInviteRole(e.target.value as TeamRole)}>
                   <option value="member">Member</option>
                   <option value="admin">Admin</option>
                   {isOwner && <option value="owner">Owner</option>}
+                </select>
+                <select
+                  className="input auto"
+                  aria-label="Seat"
+                  title={inviteRole === "member" ? SEAT_HELP[inviteSeat] : "Owners and admins always have an editor seat"}
+                  disabled={inviteRole !== "member"}
+                  value={inviteRole === "member" ? inviteSeat : "editor"}
+                  onChange={(e) => setInviteSeat(e.target.value as TeamSeat)}
+                >
+                  <option value="editor">Editor seat</option>
+                  <option value="viewer">Viewer seat (free)</option>
                 </select>
                 <button
                   className="btn primary"
                   onClick={() =>
                     run(async () => {
-                      const { code } = await api.createInvite({ role: inviteRole, email: inviteEmail.trim() || undefined });
+                      const { code } = await api.createInvite({ role: inviteRole, seat: inviteRole === "member" ? inviteSeat : "editor", email: inviteEmail.trim() || undefined });
                       setLink({ url: inviteUrl(code), copied: false });
                       setInviteEmail("");
                     })
@@ -212,6 +238,9 @@ export function TeamPage() {
                     <div key={inv.id} className="member-row">
                       <span className="grow">{inv.email || <span className="faint">Anyone with the link</span>}</span>
                       <span className="chip">{ROLE_LABEL[inv.role]}</span>
+                      <span className="chip" title={SEAT_HELP[inv.seat ?? "editor"]}>
+                        {SEAT_LABEL[inv.role === "member" ? (inv.seat ?? "editor") : "editor"]}
+                      </span>
                       <span className="faint text-caption">
                         expires {new Date(inv.expiresAt).toLocaleDateString()}
                       </span>
@@ -229,6 +258,9 @@ export function TeamPage() {
             <h3>
               Members <span className="chip">{info.members.length}</span>
             </h3>
+            <p className="muted text-caption">
+              The seat decides what someone can do: editors make and change designs; viewers open every team project and comment, for free. The role decides who manages the team.
+            </p>
             {info.members.map((m) => {
               const me = m.id === session.user.id;
               return (
@@ -242,8 +274,24 @@ export function TeamPage() {
                       {m.email}
                     </div>
                   </div>
+                  {isAdmin && m.role === "member" ? (
+                    <select
+                      className="input auto"
+                      aria-label={`Seat for ${m.name || m.email}`}
+                      value={seatOf(m)}
+                      title={SEAT_HELP[seatOf(m)]}
+                      onChange={(e) => run(() => api.setSeat(m.id, e.target.value as TeamSeat))}
+                    >
+                      <option value="editor">Editor</option>
+                      <option value="viewer">Viewer</option>
+                    </select>
+                  ) : (
+                    <span className={`chip${seatOf(m) === "editor" ? " match" : ""}`} title={m.role === "member" ? SEAT_HELP[seatOf(m)] : "Owners and admins always have an editor seat"}>
+                      {SEAT_LABEL[seatOf(m)]}
+                    </span>
+                  )}
                   {isOwner ? (
-                    <select className="input auto" value={m.role} title={ROLE_HELP[m.role]} onChange={(e) => run(() => api.setRole(m.id, e.target.value as TeamRole))}>
+                    <select className="input auto" aria-label={`Role for ${m.name || m.email}`} value={m.role} title={ROLE_HELP[m.role]} onChange={(e) => run(() => api.setRole(m.id, e.target.value as TeamRole))}>
                       {(["owner", "admin", "member"] as const).map((r) => (
                         <option key={r} value={r}>
                           {ROLE_LABEL[r]}
@@ -382,6 +430,112 @@ function CableIdBlock({ current, canEdit, run }: { current?: string; canEdit: bo
           "Put one run of # where the number goes, e.g. C-### or CBL-####"
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Seats at a glance for owners and admins, like Figma's admin page: editor
+ * seats used against the plan's limit, free viewer seats, and anyone who has
+ * asked for an editor seat.
+ */
+function SeatsBlock({ members, billing, run }: { members: Member[]; billing: BillingInfo | null; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  const editors = members.filter((m) => seatOf(m) === "editor").length;
+  const viewers = members.length - editors;
+  const plan = billing ? PLANS[billing.effective] : null;
+  const limit = billing?.editorSeats ? billing.editorSeats.limit : (plan?.maxEditors ?? null);
+  const over = limit !== null && editors > limit;
+  const full = limit !== null && editors >= limit;
+  const requests = members.filter((m) => seatOf(m) === "viewer" && m.seatRequestedAt);
+  return (
+    <div className="card-block">
+      <div className="row">
+        <h3 className="grow">Seats</h3>
+        {plan && (
+          <a className="link-btn text-caption" {...linkProps("/billing")}>
+            {plan.name} plan{billing?.trialing ? " (trial)" : ""}
+          </a>
+        )}
+      </div>
+      <div className="seat-summary">
+        <div>
+          <div className="faint text-caption">Editor seats</div>
+          <div className="text-body">
+            {limit === null ? `${editors} used, no limit` : `${editors} of ${limit} used`}
+          </div>
+          {limit !== null && (
+            <span className="seat-meter" aria-hidden="true">
+              <span className={over ? "over" : ""} style={{ width: `${Math.min(100, (editors / Math.max(1, limit)) * 100)}%` }} />
+            </span>
+          )}
+        </div>
+        <div>
+          <div className="faint text-caption">Viewer seats</div>
+          <div className="text-body">{viewers} (free)</div>
+        </div>
+        {billing && billing.effective !== "free" && !billing.trialing && billing.seats > 0 && (
+          <div>
+            <div className="faint text-caption">Billed</div>
+            <div className="text-body">
+              {billing.seats} editor {billing.seats === 1 ? "seat" : "seats"}
+            </div>
+          </div>
+        )}
+      </div>
+      {over ? (
+        <p className="billing-note warn">
+          You have more editors than the {plan?.name} plan includes. Everyone keeps their seat, but no one else can get an editor seat until you move some people to viewer seats or{" "}
+          <a className="link-btn" {...linkProps("/billing")}>upgrade</a>.
+        </p>
+      ) : full ? (
+        <p className="billing-note">
+          Every editor seat on the {plan?.name} plan is taken. Add teammates as viewers for free, or <a className="link-btn" {...linkProps("/billing")}>upgrade</a> for more editor seats.
+        </p>
+      ) : null}
+      {requests.length > 0 && (
+        <div className="seat-requests">
+          <div className="muted text-caption">Asking for an editor seat</div>
+          {requests.map((m) => (
+            <div key={m.id} className="member-row">
+              <span className="avatar">{initials(m.name || m.email)}</span>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="ellipsis">{m.name || m.email}</div>
+                <div className="faint ellipsis text-caption">asked {new Date(m.seatRequestedAt!).toLocaleDateString()}</div>
+              </div>
+              <button className="btn ghost small" onClick={() => run(() => api.declineSeatRequest(m.id))}>
+                Decline
+              </button>
+              <button className="btn primary small" disabled={full && billing?.limits.editors !== null} title={full ? "No editor seats left on this plan" : undefined} onClick={() => run(() => api.setSeat(m.id, "editor"))}>
+                Give editor seat
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** For someone on a viewer seat: what it means, and a way to ask for an editor seat. */
+function MySeatBlock({ requested, run }: { requested: boolean; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  return (
+    <div className="card-block">
+      <h3>You have a viewer seat</h3>
+      <p className="muted text-caption">
+        You can open every project your team shares and leave comments. To make or change surveys, flowmaps and BOMs, a team owner or admin needs to give you an editor seat.
+      </p>
+      {requested ? (
+        <div className="row">
+          <span className="chip match">Request sent</span>
+          <button className="btn ghost small" onClick={() => run(async () => setSession(await api.requestSeat(false)))}>
+            Withdraw request
+          </button>
+        </div>
+      ) : (
+        <button className="btn primary" onClick={() => run(async () => setSession(await api.requestSeat(true)))}>
+          Ask for an editor seat
+        </button>
+      )}
     </div>
   );
 }

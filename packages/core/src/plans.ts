@@ -17,7 +17,7 @@ export interface PlanInfo {
   blurb: string;
   /** USD per editor per month; yearly is billed as 12 × this. */
   price: { month: number; year: number };
-  /** null = no limit. */
+  /** Editor seats the plan allows (null = no limit). Viewer seats are free and unlimited on every plan. */
   maxEditors: number | null;
   maxProjects: number | null;
   features: string[];
@@ -45,11 +45,11 @@ export const PLANS: Record<PlanId, PlanInfo> = {
     name: "Pro",
     blurb: "For designers and small integrators",
     price: { month: 36, year: 29 },
-    maxEditors: null,
+    maxEditors: 10,
     maxProjects: null,
     features: [
       "Unlimited projects",
-      "Add as many editors as you need",
+      "Up to 10 editors",
       "Live co-editing and comments",
       "Proposals and branded PDFs",
       "Team library of your own products",
@@ -65,10 +65,11 @@ export const PLANS: Record<PlanId, PlanInfo> = {
     maxProjects: null,
     features: [
       "Everything in Pro",
+      "Unlimited editors",
       "Priority support",
       "An onboarding call for your team",
       "Help moving your existing drawings over",
-      "Audit log and admin controls (coming soon)",
+      "Audit log and admin controls",
     ],
   },
 };
@@ -117,3 +118,13 @@ export function effectivePlan(
   if (onTrial(trialEndsAt, now)) return TRIAL_PLAN;
   return "free";
 }
+
+/**
+ * Seats in a team, like Figma's: an editor seat (billed) changes designs; a
+ * viewer seat (free) opens projects and comments. Owners and admins always
+ * have an editor seat.
+ */
+export type SeatType = "editor" | "viewer";
+
+/** How many editor seats a plan allows; null = no limit. */
+export const editorSeatLimit = (plan: PlanId): number | null => PLANS[plan].maxEditors;
