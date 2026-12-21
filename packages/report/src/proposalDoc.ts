@@ -160,7 +160,7 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .cover-meta span { display: block; opacity: .8; margin-top: ${print.space[1]}mm; }
 /* Split cover: the picture on one half, the words on the other. */
 .split-img img { object-fit: cover; }
-.split-text { display: flex; flex-direction: column; padding: 5mm 7mm 9mm; }
+.split-text { display: flex; flex-direction: column; padding: ${print.space[7]}mm ${print.space[9]}mm ${print.space[9]}mm; }
 .split-hd { display: flex; justify-content: space-between; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; }
 .split-sub { margin-top: ${print.space[8]}mm; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; }
 .split-sub .gap { height: 3mm; }
@@ -229,11 +229,14 @@ tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bot
 .rich img { display: block; max-width: 100%; max-height: 90mm; }
 
 /* Acceptance */
-.who { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[10]}mm; }
-.who .lbl { font-size: ${print.type["caption"]}pt; text-transform: uppercase; }
-.who .name { font-size: ${print.type["subtitle"]}pt; margin: ${print.space[3]}mm 0 ${print.space[13]}mm; }
-.who .lines { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; }
-.who .lines span { border-top: ${print.rule}pt solid ${palette.print.ink}; padding-top: ${print.space[2]}mm; }
+.accept { display: flex; flex-direction: column; }
+.accept > p { margin-top: ${print.space[10]}mm; max-width: 120mm; }
+.signs { margin-top: auto; display: flex; flex-direction: column; row-gap: ${print.space[11]}mm; }
+.sign .lbl { font-size: ${print.type["caption"]}pt; text-transform: uppercase; }
+.sign .name { font-size: ${print.type["subtitle"]}pt; margin: ${print.space[3]}mm 0 ${print.space[13]}mm; }
+.sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; }
+.sign .lines span { border-top: ${print.rule}pt solid ${palette.print.ink}; padding-top: ${print.space[2]}mm; }
+.wordmark { font-size: ${print.type["subtitle-lg"]}pt; font-weight: ${fontWeight.semibold}; letter-spacing: ${print.tracking.display}; color: ${palette.print.ink}; }
 `;
 }
 
@@ -662,22 +665,25 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       }
 
       case "acceptance": {
-        const accept = `<div class="who"><div><div class="lbl">Accepted for ${esc(project.client || "the client")}</div><div class="name">&nbsp;</div><div class="lines"><span>Signature</span><span>Date</span></div></div>
-          <div><div class="lbl">Prepared by</div><div class="name">${esc(input.preparedBy || company)}</div><div class="lines"><span>Signature</span><span>Date</span></div></div></div>`;
-        const intro = `By signing below, ${project.client || "the client"} accepts the design, scope and indicative investment set out in this proposal, subject to final quotation.`;
+        const client = project.client?.trim();
+        const sign = (label: string, name: string) =>
+          `<div class="sign"><div class="lbl">${esc(label)}</div><div class="name">${name ? esc(name) : "&nbsp;"}</div><div class="lines"><span>Signature</span><span>Date</span></div></div>`;
+        const intro = `By signing below, ${client || "the client"} accepts the design, scope and indicative investment set out in this proposal, subject to final quotation.`;
+        // The left half (all of the width in portrait) runs top to bottom: the title, the
+        // words, then who accepts and who prepared it. The studio's name sits bottom right.
+        const col = portrait ? "left:7mm;right:7mm" : `left:7mm;width:${mm(W / 2 - 14)}`;
         drafts.push({
           blockId: b.id,
           kind: "acceptance",
           label: "Acceptance",
           section: "Acceptance",
           toc: { title: "Acceptance" },
-          html: portrait
-            ? `<div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">Acceptance</h2></div>
-               <div class="abs" style="left:7mm;right:7mm;top:${mm(30 + 14 * k)}"><p>${esc(intro)}</p></div>
-               <div class="abs" style="left:7mm;right:7mm;bottom:${mm(H * 0.12)}">${accept}</div>`
-            : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm"><h2 class="big">Acceptance</h2></div>
-               <div class="abs" style="left:50%;right:7mm;top:16mm"><p>${esc(intro)}</p></div>
-               <div class="abs" style="left:7mm;right:7mm;bottom:${mm(H * 0.12)}">${accept}</div>`,
+          html: `<div class="abs accept" style="${col};top:16mm;bottom:${portrait ? "26mm" : mm(H * 0.1)}">
+              <h2 class="big">Acceptance</h2>
+              <p>${esc(intro)}</p>
+              <div class="signs">${sign(client ? `Accepted for ${client}` : "Accepted for the client", "")}${sign("Prepared by", input.preparedBy || company)}</div>
+            </div>
+            <div class="abs wordmark" style="right:7mm;bottom:12mm">${esc(company)}</div>`,
         });
         break;
       }

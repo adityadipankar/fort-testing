@@ -140,6 +140,19 @@ describe("renderProposal", () => {
     }
   });
 
+  it("puts the title, the words and both signatures on the left, and the studio's name bottom right", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const page = renderProposal({ ...input({ orientation }), companyName: "Northlight AV", preparedBy: "Maya Rao" }).pages.at(-1)!;
+      expect(page.kind).toBe("acceptance");
+      const order = ["<h2 class=\"big\">Acceptance</h2>", "By signing below", "Accepted for Demo client", "Prepared by", "Maya Rao", "class=\"abs wordmark\""].map((s) => page.html.indexOf(s));
+      expect(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]!))).toBe(true);
+      expect(page.html).toContain(">Northlight AV</div>");
+      expect(page.html).toContain(orientation === "landscape" ? "left:7mm;width:" : "left:7mm;right:7mm");
+    }
+    const noClient = renderProposal({ ...input(), project: { ...input().project, client: "" } }).pages.at(-1)!.html;
+    expect(noClient).toContain("Accepted for the client");
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));
