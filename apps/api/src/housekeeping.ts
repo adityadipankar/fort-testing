@@ -22,7 +22,9 @@ export const MEDIA_GRACE_DAYS = 7;
  */
 export const ORPHAN_BACKUP_PREFIX = "backup/orphans-before-first-sweep/";
 // Outside the backup folder: its 30-day expiry rule must not delete the marker, or the backup would run again.
-const ORPHAN_BACKUP_DONE = "backup/first-sweep-backup-done.txt";
+// v2: the first version only backed up files already past the grace period (none on 21 Dec), so files
+// orphaned shortly before the sweep went live would have been deleted later without a copy.
+const ORPHAN_BACKUP_DONE = "backup/first-sweep-backup-v2-done.txt";
 const DAY = 24 * 60 * 60 * 1000;
 
 export interface SweepResult {
@@ -43,7 +45,8 @@ export async function sweepMedia(db: Db, media: MediaStore, now = new Date(), op
   const used = await referencedMediaKeys(db);
   const cutoff = now.getTime() - MEDIA_GRACE_DAYS * DAY;
   const all = (await Promise.all(MEDIA_PREFIXES.map((p) => media.list(p)))).flat();
-  const unused = all.filter((o) => !used.has(o.key) && o.modifiedAt.getTime() < cutoff);
+  const unreferenced = all.filter((o) => !used.has(o.key));
+  const unused = unreferenced.filter((o) => o.modifiedAt.getTime() < cutoff);
   if (unused.length > 20 && unused.length > all.length / 2) {
     const refused = `media sweep would remove ${unused.length} of ${all.length} files; not removing any`;
     reportError(new Error(refused), { job: "media sweep" });
@@ -52,9 +55,11 @@ export async function sweepMedia(db: Db, media: MediaStore, now = new Date(), op
   if (opts.dryRun) return { checked: all.length, removed: 0 };
   let backedUp: number | undefined;
   if (!(await media.exists(ORPHAN_BACKUP_DONE))) {
-    for (const o of unused) await media.copy(o.key, `${ORPHAN_BACKUP_PREFIX}${o.key}`);
-    await media.put(ORPHAN_BACKUP_DONE, new TextEncoder().encode(`${now.toISOString()} ${unused.length} files\n`), "text/plain");
-    backedUp = unused.length;
+    // Everything nothing refers to, still in its grace period or not: those files would otherwise be
+    // deleted on a later run, after the one-off backup is done.
+    for (const o of unreferenced) await media.copy(o.key, `${ORPHAN_BACKUP_PREFIX}${o.key}`);
+    await media.put(ORPHAN_BACKUP_DONE, new TextEncoder().encode(`${now.toISOString()} ${unreferenced.length} files\n`), "text/plain");
+    backedUp = unreferenced.length;
   }
   for (const o of unused) await media.remove(o.key);
   return { checked: all.length, removed: unused.length, ...(backedUp === undefined ? {} : { backedUp }) };
