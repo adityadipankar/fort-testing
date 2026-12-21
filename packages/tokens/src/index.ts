@@ -165,10 +165,11 @@ const semanticRefs = {
   "map-rack-free": ["info.600", "info.400"],
   "map-port-made": ["success.600", "success.400"],
   "map-port-open": ["neutral.300", "neutral.650"],
-  // Object card (Figma "Object Card", 7858:16022), pinned like the rack.
-  "map-card-bg": ["neutral.50", "neutral.900"],
+  // Object card (Figma "Object Card", 7858:16022), pinned like the rack. Same face as a
+  // device in a rack (Aditya, 2026-12-21), so a device looks alike wherever it sits.
+  "map-card-bg": ["neutral.0", "neutral.800"],
   "map-card-band": ["neutral.75", "neutral.875"],
-  "map-card-divider": ["neutral.100", "neutral.800"],
+  "map-card-divider": ["neutral.100", "neutral.750"],
   "map-card-border": ["neutral.400", "neutral.600"],
   "map-port-soft": ["neutral.200", "neutral.700"],
   // Live editing: each teammate on a map gets one of these for their cursor,
