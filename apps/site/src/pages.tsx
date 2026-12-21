@@ -725,7 +725,7 @@ function Home(c: SiteConfig) {
         </ul>
       </section>
 
-      <section className="section wrap" aria-labelledby="all">
+      <section className="section wrap grid-band" aria-labelledby="all">
         <h2 id="all" className="section-title">
           All the features, at a glance
         </h2>
@@ -748,7 +748,7 @@ function Home(c: SiteConfig) {
         </div>
       </section>
 
-      <section className="section wrap" aria-labelledby="faq">
+      <section className="section wrap grid-band" aria-labelledby="faq">
         <h2 id="faq" className="section-title">
           Frequently asked
         </h2>

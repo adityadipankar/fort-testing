@@ -779,3 +779,5 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .grid-band .section-title { font-weight: var(--weight-extralight); }
 /* Section heads run on one line across the content width (no measure), so the lifecycle heading doesn't break. */
 .grid-band .section-title { max-width: none; }
+/* "All the features" and the FAQ take the same section heads as the bands above (Aditya, 2026-12-21), with a step before their content. */
+.grid-band .section-title + .all-features, .grid-band .section-title + .faq { margin-top: var(--grid-1); }
