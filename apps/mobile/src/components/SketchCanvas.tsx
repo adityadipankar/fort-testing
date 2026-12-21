@@ -116,11 +116,14 @@ function tick(strong: boolean) {
   }
 }
 
+/** An object's rotate handle hangs below it, like an area's (Aditya, 2026-12-21). */
+const OBJECT_HANDLE_DEG = 180;
+
 /** Where a selected object's rotate handle is, on screen. */
 function rotateHandleAt(c: Point, scale: number, deg: number): Point {
   const r = objectRadiusPx(scale);
   const reach = r + Math.max(4, 7 * (r / 12)) + ROTATE_HANDLE_GAP;
-  const a = (deg * Math.PI) / 180;
+  const a = ((deg + OBJECT_HANDLE_DEG) * Math.PI) / 180;
   return { x: c.x + reach * Math.sin(a), y: c.y - reach * Math.cos(a) };
 }
 
@@ -429,7 +432,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
               const o = props.design.objects.find((x) => x.id === id);
               const at = o && objectPosition(o);
               if (!at) break;
-              const deg = snapRotation(bearing(toScreen(at, view), pt));
+              const deg = snapRotation(bearing(toScreen(at, view), pt) - OBJECT_HANDLE_DEG);
               if (deg !== rotatingRef.current?.deg) {
                 // A firmer tick on right angles and diagonals, a light one on each step.
                 tick(deg % 45 === 0);

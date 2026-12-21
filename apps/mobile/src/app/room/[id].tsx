@@ -385,7 +385,7 @@ export default function RoomScreen() {
   const objectPos = selectedObject && objectPosition(selectedObject);
 
   // How far a selected object's symbol reaches past its default 12 px size, so its toolbar clears it.
-  // The menu sits clear of the selection and of an object's rotate handle (an area's handle is below it).
+  // The menu sits clear of the selection and of the rotate handle, which can turn to any side.
   const handleRoom = selection?.kind === "object" ? (selectedObject?.locked ? 0 : ROTATE_HANDLE_CLEARANCE) : 0;
   const reach = (selection?.kind === "object" ? Math.max(0, objectRadiusPx(viewport.scale) * 1.6 - 19) : 0) + handleRoom;
   const edgeShape = edge ? design.sketch.shapes.find((s) => s.id === edge.shapeId) : undefined;
