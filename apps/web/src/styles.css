@@ -745,6 +745,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .ctx-item.danger { color: var(--text-error); }
 .ctx-item.open { background: var(--bg-hover); }
 .ctx-check { display: inline-flex; width: var(--size-icon-sm); margin-right: var(--gap-sm); flex: none; }
+.ctx-icon { display: inline-flex; margin-right: var(--gap-sm); flex: none; color: var(--icon-default); }
 .ctx-sep { height: 1px; background: var(--border-default); margin: var(--gap-xs) var(--inset-xs); }
 
 /* -------------------------------------------- Properties panel content */

@@ -20,7 +20,7 @@ import { newBomSheet } from "../bom/newBomSheet";
 import { PAPER_SIZES, type PaperSize } from "@signal/core";
 import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { HistoryArrows } from "../ui/HistoryArrows";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
 import { CardFoot, type FileKind } from "../ui/KindTile";
 import { Popover, type Anchor } from "../ui/Popover";
@@ -271,17 +271,17 @@ export function GalleryPage({ projectId }: { projectId: string }) {
    * room the room's own files come first, on Proposals or Invoices that kind
    * does. The split button's main half runs the first one in one click.
    */
-  type NewItem = { id: string; label: string; title: string; disabled?: boolean; run: (at: Anchor) => void };
+  type NewItem = { id: string; label: string; icon: IconName; title: string; disabled?: boolean; run: (at: Anchor) => void };
   const newItems = (() => {
     const rooms = tree?.rooms.length ?? 0;
     const pid = tree?.id ?? projectId;
     const all: Record<string, NewItem> = {
-      room: { id: "room", label: "Room", title: "A new room in this project", run: () => void newRoom(false) },
-      sketch: { id: "sketch", label: "Sketch", title: "A new room, straight into drawing its sketch", run: () => void newRoom(true) },
-      flowmap: { id: "flowmap", label: "Flowmap", title: rooms ? "A new flowmap" : "Add a room first", disabled: !rooms, run: (at) => headerFlowmap(at) },
-      bom: { id: "bom", label: "BOM", title: "A bill of materials on its own, not linked to a flowmap: type, paste from Excel or look up products like a spreadsheet", run: () => void newBomSheet(pid) },
-      proposal: { id: "proposal", label: "Proposal", title: "A PDF document of the project's sketches, flowmaps and bills of materials, with your own pages", run: () => void newProposal(pid) },
-      invoice: { id: "invoice", label: "Invoice", title: "An invoice for this project", run: () => void newInvoice(pid) },
+      room: { id: "room", icon: "area", label: "Room", title: "A new room in this project", run: () => void newRoom(false) },
+      sketch: { id: "sketch", icon: "sketch", label: "Sketch", title: "A new room, straight into drawing its sketch", run: () => void newRoom(true) },
+      flowmap: { id: "flowmap", icon: "flow", label: "Flowmap", title: rooms ? "A new flowmap" : "Add a room first", disabled: !rooms, run: (at) => headerFlowmap(at) },
+      bom: { id: "bom", icon: "bom", label: "BOM", title: "A bill of materials on its own, not linked to a flowmap: type, paste from Excel or look up products like a spreadsheet", run: () => void newBomSheet(pid) },
+      proposal: { id: "proposal", icon: "proposal", label: "Proposal", title: "A PDF document of the project's sketches, flowmaps and bills of materials, with your own pages", run: () => void newProposal(pid) },
+      invoice: { id: "invoice", icon: "invoice", label: "Invoice", title: "An invoice for this project", run: () => void newInvoice(pid) },
     };
     const order =
       tab === "proposals" ? ["proposal", "invoice", "room", "sketch", "flowmap", "bom"]
@@ -294,9 +294,9 @@ export function GalleryPage({ projectId }: { projectId: string }) {
     const menu: MenuItem[] = [];
     list.forEach((it, i) => {
       if (i > 0 && roomFilter && tab === "rooms" && roomish.has(list[i - 1]!.id) !== roomish.has(it.id)) menu.push("separator");
-      menu.push({ label: it.label, disabled: it.disabled, onSelect: () => it.run(newMenu ?? { x: 0, y: 0 }) });
+      menu.push({ label: it.label, icon: it.icon, disabled: it.disabled, onSelect: () => it.run(newMenu ?? { x: 0, y: 0 }) });
     });
-    menu.push("separator", { label: "From Template…", onSelect: () => setRoomTemplates(true) });
+    menu.push("separator", { label: "From Template…", icon: "template", onSelect: () => setRoomTemplates(true) });
     return { main: list[0]!, menu };
   })();
 
