@@ -1,6 +1,6 @@
-import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -36,6 +36,8 @@ export interface MediaStore {
   remove(key: string): Promise<void>;
   /** Every object under `prefix`, with when it was last written (for the media sweep). */
   list(prefix: string): Promise<{ key: string; modifiedAt: Date }[]>;
+  /** Copy an object to another key in the same store (the one-off orphan backup). */
+  copy(from: string, to: string): Promise<void>;
 }
 
 /** S3 storage. Credentials come from the usual AWS chain (env keys or the server's role). */
@@ -69,6 +71,9 @@ export function s3Media(bucket: string, region: string): MediaStore {
     },
     async remove(key) {
       await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    },
+    async copy(from, to) {
+      await s3.send(new CopyObjectCommand({ Bucket: bucket, Key: to, CopySource: `${bucket}/${from.split("/").map(encodeURIComponent).join("/")}` }));
     },
     async list(prefix) {
       const out: { key: string; modifiedAt: Date }[] = [];
@@ -116,6 +121,10 @@ export function diskMedia(dir: string, base: string): DiskMediaStore {
     },
     async remove(key) {
       await rm(file(key), { force: true });
+    },
+    async copy(from, to) {
+      await mkdir(dirname(file(to)), { recursive: true });
+      await copyFile(file(from), file(to));
     },
     async list(prefix) {
       const root = join(dir, prefix);

@@ -11,6 +11,7 @@ const media: MediaStore = {
   put: async () => {},
   remove: async () => undefined,
   list: async () => [],
+  copy: async () => undefined,
 };
 
 let h: DbHandle;

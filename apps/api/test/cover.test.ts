@@ -13,6 +13,7 @@ const media: MediaStore = {
   put: async (key, body) => void (stored.add(key), puts.set(key, new TextDecoder().decode(body))),
   remove: async (key) => void (stored.delete(key), removed.push(key)),
   list: async () => [],
+  copy: async () => undefined,
 };
 const puts = new Map<string, string>();
 

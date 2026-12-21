@@ -13,11 +13,23 @@ import { reportError } from "./sentry";
  * whose record hasn't been saved yet (a phone mid-sync) is never caught.
  */
 export const MEDIA_GRACE_DAYS = 7;
+/**
+ * Before the first sweep deletes anything, every file it would delete is
+ * copied once under this folder (Aditya, 2026-12-21: one backup of the files
+ * left behind before deletion was complete). The marker file stops it
+ * happening again; the folder is never swept. An S3 lifecycle rule
+ * (expire-orphan-backup-30d) deletes the backup 30 days after it is made.
+ */
+export const ORPHAN_BACKUP_PREFIX = "backup/orphans-before-first-sweep/";
+// Outside the backup folder: its 30-day expiry rule must not delete the marker, or the backup would run again.
+const ORPHAN_BACKUP_DONE = "backup/first-sweep-backup-done.txt";
 const DAY = 24 * 60 * 60 * 1000;
 
 export interface SweepResult {
   checked: number;
   removed: number;
+  /** Files copied to the one-off backup on this run. */
+  backedUp?: number;
   /** Set when the sweep stopped itself instead of deleting. */
   refused?: string;
 }
@@ -37,8 +49,15 @@ export async function sweepMedia(db: Db, media: MediaStore, now = new Date(), op
     reportError(new Error(refused), { job: "media sweep" });
     return { checked: all.length, removed: 0, refused };
   }
-  if (!opts.dryRun) for (const o of unused) await media.remove(o.key);
-  return { checked: all.length, removed: opts.dryRun ? 0 : unused.length };
+  if (opts.dryRun) return { checked: all.length, removed: 0 };
+  let backedUp: number | undefined;
+  if (!(await media.exists(ORPHAN_BACKUP_DONE))) {
+    for (const o of unused) await media.copy(o.key, `${ORPHAN_BACKUP_PREFIX}${o.key}`);
+    await media.put(ORPHAN_BACKUP_DONE, new TextEncoder().encode(`${now.toISOString()} ${unused.length} files\n`), "text/plain");
+    backedUp = unused.length;
+  }
+  for (const o of unused) await media.remove(o.key);
+  return { checked: all.length, removed: unused.length, ...(backedUp === undefined ? {} : { backedUp }) };
 }
 
 export async function runHousekeeping(db: Db, media: MediaStore | null, now = new Date()) {

@@ -17,6 +17,7 @@ const bucket: MediaStore = {
   put: async () => {},
   remove: async () => undefined,
   list: async () => [],
+  copy: async () => undefined,
 };
 
 function memoryKv(): KeyValue & { data: Map<string, string> } {
