@@ -5,6 +5,7 @@ import {
   boundsOf,
   shapeBounds,
   sketchHasContent,
+  toWorld,
   toScreen,
   type AreaKind,
   type Bounds,
@@ -87,6 +88,7 @@ export default function RoomScreen() {
   const [tool, setTool] = useState<Tool>("select");
   const [drawTool, setDrawTool] = useState<ShapeKind>("rectangle");
   const [placing, setPlacing] = useState<Placing | null>(null);
+  const placingState = placing;
   const [selection, setSelection] = useState<Selection>(null);
   const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "rename" | "object" | "areaEdit" | "edge" | "annotation" | "angle">(null);
   const [edge, setEdge] = useState<{ shapeId: string; index: number } | null>(null);
@@ -295,7 +297,7 @@ export default function RoomScreen() {
     showToast(`Added ${area.name}. Tap Area to rename it.`);
   };
 
-  const onPlace = (w: Point) => {
+  const onPlace = (w: Point, placing: Placing | null = placingState) => {
     if (!placing) return;
     if (placing.kind === "object") {
       const r = placeObject(design, placing.objectType, w, () => newId("ob"));
@@ -308,7 +310,8 @@ export default function RoomScreen() {
       setSelection({ kind: "fixture", id: fid });
     } else {
       setPendingNote({ position: w, kind: placing.annotation });
-      setSheet("annotation");
+      // After the Objects pop-up has finished closing: iOS won't present one sheet while another leaves.
+      setTimeout(() => setSheet("annotation"), motion.slow);
     }
     setPlacing(null);
     setTool("select");
@@ -522,10 +525,20 @@ export default function RoomScreen() {
         visible={sheet === "add"}
         onClose={() => setSheet(null)}
         onPick={(p) => {
-          setPlacing(p);
-          setTool("place");
-          setSelection(null);
+          // Straight onto the middle of the screen, selected, ready to drag into place (Aditya, 2026-12-21);
+          // stepped down and right past anything already sitting there.
           setSheet(null);
+          const step = space[10] / viewport.scale;
+          let w = toWorld({ x: width / 2, y: height / 2 }, viewport);
+          const taken = (q: Point) =>
+            design.objects.some((o) => {
+              const at = objectPosition(o);
+              return !!at && Math.hypot(at.x - q.x, at.y - q.y) < step / 2;
+            }) ||
+            design.sketch.fixtures.some((f) => Math.hypot(f.position.x - q.x, f.position.y - q.y) < step / 2) ||
+            design.sketch.annotations.some((a) => Math.hypot(a.position.x - q.x, a.position.y - q.y) < step / 2);
+          for (let i = 0; i < 20 && taken(w); i++) w = { x: w.x + step, y: w.y + step };
+          onPlace(w, p);
         }}
         anchor={popAnchor}
       />
@@ -652,7 +665,7 @@ function PaletteButton({ icon, label, active, onPress }: { icon: IconName; label
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
     >
-      <Icon name={icon} size={20} color={active ? colors.brand : colors.textMuted} filled={active} cutColor={colors.brandSoft} />
+      <Icon name={icon} size={24} color={active ? colors.brand : colors.textMuted} filled={active} cutColor={colors.brandSoft} />
       {named ? (
         <View style={st.paletteTip} pointerEvents="none">
           <Text style={st.hintText} numberOfLines={1}>{label}</Text>
