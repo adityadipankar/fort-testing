@@ -7,40 +7,83 @@ const listeners = new Set<() => void>();
  * Where we are in this tab's history, for the dashboard's back and forward
  * arrows. Each entry we push carries its index; the furthest index is kept
  * for the tab (sessionStorage) so a reload still knows there is a "forward".
+ * Which entries are dashboard pages (not editors) is kept too: the arrows
+ * step only between pages and skip any sketch, flowmap, BOM, proposal or
+ * invoice opened in between (Aditya, 2026-12-21).
  */
 const MAX_KEY = "rigg.history.max";
+const PAGES_KEY = "rigg.history.pages";
 let index = 0;
 let maxIndex = 0;
+/** For each history index: true for a dashboard page, false for an editor. */
+let pages: boolean[] = [];
 const stateIndex = () => (history.state && typeof history.state.idx === "number" ? (history.state.idx as number) : null);
+
+/** Editors and canvases: everything the dashboard's arrows step over. */
+const EDITOR = /^\/(rooms\/[^/]+\/survey|proposals\/|invoices\/|boms\/|options\/)/;
+export const isDashboardPage = (path: string) => !EDITOR.test(path);
+
+const save = () => {
+  try {
+    sessionStorage.setItem(MAX_KEY, String(maxIndex));
+    sessionStorage.setItem(PAGES_KEY, JSON.stringify(pages.slice(0, maxIndex + 1)));
+  } catch {
+    // Private mode: forward just isn't remembered across a reload.
+  }
+};
+const mark = (path: string) => {
+  pages[index] = isDashboardPage(path);
+  save();
+};
 if (typeof window !== "undefined") {
   const known = stateIndex();
   if (known === null) history.replaceState({ ...(history.state ?? {}), idx: 0 }, "");
   index = known ?? 0;
   maxIndex = Math.max(index, Number(sessionStorage.getItem(MAX_KEY)) || 0);
+  try {
+    const kept: unknown = JSON.parse(sessionStorage.getItem(PAGES_KEY) ?? "[]");
+    if (Array.isArray(kept)) pages = kept.map((v) => v !== false);
+  } catch {
+    pages = [];
+  }
+  mark(location.pathname);
 }
-let snapshot = { canBack: index > 0, canForward: index < maxIndex };
+
+/** The nearest dashboard page before or after this entry, as a step count for history.go, or null. */
+const pageStep = (dir: -1 | 1): number | null => {
+  for (let i = index + dir; i >= 0 && i <= maxIndex; i += dir) if (pages[i] !== false) return i - index;
+  return null;
+};
+const snap = () => ({ canBack: pageStep(-1) !== null, canForward: pageStep(1) !== null });
+let snapshot = snap();
 const notify = () => {
-  snapshot = { canBack: index > 0, canForward: index < maxIndex };
+  snapshot = snap();
   listeners.forEach((l) => l());
 };
 if (typeof window !== "undefined")
   window.addEventListener("popstate", () => {
     index = stateIndex() ?? 0;
+    mark(location.pathname);
     notify();
   });
+
+/** Back or forward to the nearest dashboard page, skipping editors in between. */
+export function goPage(dir: -1 | 1): boolean {
+  const step = pageStep(dir);
+  if (step === null) return false;
+  history.go(step);
+  return true;
+}
 
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
   if (opts.replace) history.replaceState({ idx: index }, "", to);
   else {
     index += 1;
     maxIndex = index;
-    try {
-      sessionStorage.setItem(MAX_KEY, String(maxIndex));
-    } catch {
-      // Private mode: forward just isn't remembered across a reload.
-    }
+    pages = pages.slice(0, index);
     history.pushState({ idx: index }, "", to);
   }
+  mark(new URL(to, location.origin).pathname);
   notify();
 }
 
@@ -49,7 +92,7 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-/** Whether this tab can go back or forward (pages pushed by the app). */
+/** Whether this tab can go back or forward to another dashboard page. */
 export function useHistoryNav(): { canBack: boolean; canForward: boolean } {
   return useSyncExternalStore(subscribe, () => snapshot);
 }

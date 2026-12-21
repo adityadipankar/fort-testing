@@ -1,9 +1,10 @@
-import { navigate, useHistoryNav } from "../router";
+import { goPage, navigate, useHistoryNav } from "../router";
 import { Icon } from "./Icon";
 
 /**
- * Back and forward through pages opened from the dashboard (the browser's
- * own history), at the top left of the right-hand pane. With nothing to go
+ * Back and forward through dashboard pages (the browser's own history),
+ * at the top left of the right-hand pane. They never open an editor: a
+ * sketch, flowmap, BOM, proposal or invoice in between is skipped. With nothing to go
  * back to, Back opens `fallback` (e.g. a project opened from a link goes
  * to All projects).
  */
@@ -17,11 +18,11 @@ export function HistoryArrows({ fallback }: { fallback?: string }) {
         title="Back"
         aria-label="Back"
         disabled={!canBack && !fallback}
-        onClick={() => (canBack ? history.back() : fallback && navigate(fallback))}
+        onClick={() => (canBack ? goPage(-1) : fallback && navigate(fallback))}
       >
         <Icon name="arrowLeft" />
       </button>
-      <button type="button" className="icon-btn" title="Forward" aria-label="Forward" disabled={!canForward} onClick={() => history.forward()}>
+      <button type="button" className="icon-btn" title="Forward" aria-label="Forward" disabled={!canForward} onClick={() => goPage(1)}>
         <Icon name="arrowRight" />
       </button>
     </div>

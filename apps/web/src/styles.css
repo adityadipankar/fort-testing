@@ -98,6 +98,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .btn.danger { color: var(--text-error); }
 .btn.danger-solid { background: var(--bg-error-subtle); color: var(--text-error); box-shadow: inset 0 0 0 1px var(--border-error); }
 .dialog-modal { width: min(var(--size-modal-w), 92vw); }
+/* A one-field prompt (New room, Rename…) is half a standard modal (Aditya). */
+.dialog-modal.narrow { width: min(calc(var(--size-modal-w) / 2), 92vw); }
 .dialog-body { margin: 0; white-space: pre-wrap; }
 .btn.small { height: var(--size-control-sm); padding: 0 var(--inset-sm); gap: var(--gap-xs); }
 .btn:disabled { opacity: var(--opacity-disabled); cursor: var(--cursor-arrow); }
@@ -745,6 +747,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .ctx-item.danger { color: var(--text-error); }
 .ctx-item.open { background: var(--bg-hover); }
 .ctx-check { display: inline-flex; width: var(--size-icon-sm); margin-right: var(--gap-sm); flex: none; }
+.ctx-detail { margin-left: var(--gap-sm); color: var(--text-link); }
 .ctx-icon { display: inline-flex; margin-right: var(--gap-sm); flex: none; color: var(--icon-default); }
 .ctx-sep { height: 1px; background: var(--border-default); margin: var(--gap-xs) var(--inset-xs); }
 

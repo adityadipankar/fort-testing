@@ -766,6 +766,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             { label: "Rename", onSelect: () => setRenaming({ key: `room:${roomMenu.room.id}`, n: (renaming?.n ?? 0) + 1 }) },
             {
               label: "Room type",
+              detail: roomTypeLabel(roomMenu.room.type),
               items: ROOM_TYPES.map((t) => ({
                 label: t.label,
                 checked: toRoomType(roomMenu.room.type) === t.id,
