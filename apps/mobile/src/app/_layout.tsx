@@ -1,14 +1,20 @@
 import { Stack } from "expo-router";
+import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LoginScreen } from "../components/LoginScreen";
 import { Splash } from "../components/Splash";
 import { UpdateBanner } from "../components/UpdateBanner";
+import { setErrorUser, startErrorTracking, withErrorTracking } from "../lib/sentry";
 import { StoreProvider, useStore } from "../lib/StoreContext";
 import { ThemeProvider, useTheme } from "../lib/ThemeContext";
 import { colors } from "../theme";
 
-export default function RootLayout() {
+startErrorTracking();
+
+export default withErrorTracking(RootLayout);
+
+function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
@@ -32,6 +38,8 @@ function Gate() {
   useTheme();
   const loaded = useStore((s) => s.loaded);
   const signedIn = useStore((s) => s.auth !== null);
+  const userId = useStore((s) => s.auth?.session.user.id ?? null);
+  useEffect(() => setErrorUser(userId), [userId]);
   if (loaded && !signedIn) return <LoginScreen />;
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>

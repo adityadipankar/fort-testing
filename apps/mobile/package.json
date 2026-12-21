@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@sentry/react-native": "~8.28.1",
     "@signal/client": "workspace:*",
     "@signal/core": "workspace:*",
     "@signal/report": "workspace:*",

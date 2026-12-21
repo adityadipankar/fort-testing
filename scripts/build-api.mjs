@@ -20,7 +20,7 @@ await build({
   outfile: `${out}/server.mjs`,
   external: ["pg-native"],
   sourcemap: true,
-  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  banner: { js: "import { createRequire as __bundleRequire } from 'node:module'; const require = __bundleRequire(import.meta.url);" },
 });
 cpSync("packages/db/drizzle", `${out}/drizzle`, { recursive: true });
 const pgliteDist = dirname(createRequire(join(process.cwd(), "packages/db/package.json")).resolve("@electric-sql/pglite"));

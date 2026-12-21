@@ -36,6 +36,10 @@ const live = process.env.VERCEL_ENV === "production";
 const previewDemo = process.env.VERCEL_ENV === "preview" && !apiOrigin && !process.env.DATABASE_URL && !process.env.POSTGRES_URL;
 const gaId = live ? process.env.GA_MEASUREMENT_ID?.trim() ?? "" : "";
 const clarityId = live ? process.env.CLARITY_PROJECT_ID?.trim() ?? "" : "";
+// Sentry error tracking (apps/web/src/sentry.ts, apps/mobile/src/lib/sentry.ts): production deploys only.
+// DSNs are public client keys (Sentry org rigg-3d); SENTRY_DSN_WEB / SENTRY_DSN_MOBILE override them.
+const sentryWeb = live ? process.env.SENTRY_DSN_WEB?.trim() ?? "https://76f291ed31dac07a10c0bcb76c3b7625@o4512639543541760.ingest.us.sentry.io/4512639547670528" : "";
+const sentrySurvey = live ? process.env.SENTRY_DSN_MOBILE?.trim() ?? "https://9d675fa8acdf5414e7617b65574227d6@o4512639543541760.ingest.us.sentry.io/4512639547801600" : "";
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
@@ -43,18 +47,18 @@ execSync(`npx vite build --outDir ../../${out}/static --emptyOutDir`, {
   cwd: "apps/web",
   stdio: "inherit",
   // Live editing sockets go straight to the API server: the /api proxy can't carry a WebSocket.
-  env: { ...process.env, VITE_APP_VERSION: appVersion, VITE_API_URL: "/api", VITE_GA_ID: gaId, VITE_CLARITY_ID: clarityId, VITE_PREVIEW_DEMO: previewDemo ? "1" : "", ...(apiOrigin ? { VITE_LIVE_URL: `${apiOrigin.replace(/^http/, "ws")}/live` } : {}) },
+  env: { ...process.env, VITE_APP_VERSION: appVersion, VITE_API_URL: "/api", VITE_GA_ID: gaId, VITE_CLARITY_ID: clarityId, VITE_PREVIEW_DEMO: previewDemo ? "1" : "", VITE_SENTRY_DSN: sentryWeb, ...(apiOrigin ? { VITE_LIVE_URL: `${apiOrigin.replace(/^http/, "ws")}/live` } : {}) },
 });
 execSync(`npx expo export --platform web --output-dir ../../${out}/static/survey`, {
   cwd: "apps/mobile",
   stdio: "inherit",
-  env: { ...process.env, EXPO_PUBLIC_APP_VERSION: appVersion, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "/survey" },
+  env: { ...process.env, EXPO_PUBLIC_APP_VERSION: appVersion, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "/survey", EXPO_PUBLIC_SENTRY_DSN: sentrySurvey, EXPO_PUBLIC_SENTRY_ENVIRONMENT: "web" },
 });
 if (surveyHost) {
   execSync(`npx expo export --platform web --output-dir ../../${out}/static/_survey-host`, {
     cwd: "apps/mobile",
     stdio: "inherit",
-    env: { ...process.env, EXPO_PUBLIC_APP_VERSION: appVersion, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "" },
+    env: { ...process.env, EXPO_PUBLIC_APP_VERSION: appVersion, EXPO_PUBLIC_API_URL: "/api", EXPO_BASE_URL: "", EXPO_PUBLIC_SENTRY_DSN: sentrySurvey, EXPO_PUBLIC_SENTRY_ENVIRONMENT: "web" },
   });
 }
 // The public website: plain HTML pages rendered at build time.
@@ -118,7 +122,7 @@ await build({
   target: "node22",
   outfile: `${fn}/index.mjs`,
   external: ["pg-native"],
-  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  banner: { js: "import { createRequire as __bundleRequire } from 'node:module'; const require = __bundleRequire(import.meta.url);" },
 });
 cpSync("packages/db/drizzle", `${fn}/drizzle`, { recursive: true });
 // PGlite's engine files, for the in-memory fallback when no DATABASE_URL is set.

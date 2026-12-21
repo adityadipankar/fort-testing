@@ -24,6 +24,9 @@ RUN node scripts/build-api.mjs
 
 FROM node:22-slim
 ENV NODE_ENV=production PORT=8787 MIGRATIONS_DIR=/app/drizzle
+# Error tracking (src/sentry.ts): the RiggStudio API project's public client key.
+# Set SENTRY_DSN to an empty value in the host's variables to turn it off.
+ENV SENTRY_DSN=https://cbc82f409de9eda82eea97cf5ce5cf32@o4512639543541760.ingest.us.sentry.io/4512639547539456
 WORKDIR /app
 COPY --from=build /repo/apps/api/dist ./
 USER node

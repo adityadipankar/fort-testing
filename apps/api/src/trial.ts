@@ -1,6 +1,7 @@
 import { PLANS, TRIAL_PLAN } from "@signal/core";
 import { claimTrialReminders, unclaimTrialReminder, type Db } from "@signal/db";
 import { linkEmail, type Mail, type Mailer } from "./mail";
+import { reportError } from "./sentry";
 
 const fmtDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
@@ -29,6 +30,7 @@ export async function sendTrialReminders(db: Db, mailer: Mailer, appUrl: string,
       }
     } catch (e) {
       console.error("trial reminder", r.teamId, e);
+      reportError(e, { job: "trial reminder" });
       await unclaimTrialReminder(db, r.teamId);
     }
   }
@@ -37,7 +39,10 @@ export async function sendTrialReminders(db: Db, mailer: Mailer, appUrl: string,
 
 /** Checks for due trial reminders now and then every `everyMs` (hourly by default). */
 export function startTrialReminders(db: Db, mailer: Mailer, appUrl: string, everyMs = 3_600_000): () => void {
-  const run = () => void sendTrialReminders(db, mailer, appUrl).catch((e) => console.error("trial reminders", e));
+  const run = () => void sendTrialReminders(db, mailer, appUrl).catch((e) => {
+    console.error("trial reminders", e);
+    reportError(e, { job: "trial reminders" });
+  });
   const timer = setInterval(run, everyMs);
   (timer as { unref?: () => void }).unref?.();
   run();

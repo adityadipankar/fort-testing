@@ -10,6 +10,8 @@
 import type { Api, Session } from "@signal/client";
 import { identify, initAnalytics, normalizePath, setTraits, track, trackPage, type Params } from "@signal/analytics";
 
+import { setErrorUser } from "./sentry";
+
 export { track } from "@signal/analytics";
 
 export function startAnalytics() {
@@ -72,6 +74,7 @@ export function identifySession(s: Session | null) {
   const key = s ? `${s.user.id}/${s.team.id}/${s.role}` : "";
   if (key === identified) return;
   identified = key;
+  setErrorUser(s?.user.id ?? null);
   if (!s) return identify(null);
   identify(s.user.id, {
     team_role: s.role,
