@@ -97,6 +97,19 @@ describe("store sync", () => {
     expect(server.surveyStatus).toBe("submitted");
   });
 
+  it("renames a room on the phone and sends the name on sync", async () => {
+    const store = createStore(signedInKv(), { apiUrl: url, userName: "Asha" });
+    await store.load();
+    await store.sync();
+    store.renameRoom("rm_cr402", "Board Room 4.02");
+    expect(store.getState().rooms["rm_cr402"]!.meta.name).toBe("Board Room 4.02");
+    expect(store.pendingCount()).toBe(1);
+    await store.sync();
+    expect(store.pendingCount()).toBe(0);
+    expect((await remoteApi.room("rm_cr402")).name).toBe("Board Room 4.02");
+    expect(store.getState().rooms["rm_cr402"]!.meta.name).toBe("Board Room 4.02");
+  });
+
   it("merges when someone else saved the survey first", async () => {
     const store = createStore(signedInKv(), { apiUrl: url, userName: "Asha" });
     await store.load();

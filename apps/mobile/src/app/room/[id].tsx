@@ -24,7 +24,7 @@ import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
 import { ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectRadiusPx, type Selection, type Tool } from "../../components/SketchCanvas";
-import { useSyncStatus } from "../../components/SyncBadge";
+import { SyncBar, useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, LandscapeAllowed, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { lerpViewport, revealViewport } from "../../lib/reveal";
@@ -89,11 +89,16 @@ export default function RoomScreen() {
   const [drawTool, setDrawTool] = useState<ShapeKind>("rectangle");
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
-  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "object" | "areaEdit" | "edge" | "annotation" | "angle">(null);
+  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "rename" | "object" | "areaEdit" | "edge" | "annotation" | "angle">(null);
   const [edge, setEdge] = useState<{ shapeId: string; index: number } | null>(null);
   const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info"; id?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const syncStatus = useSyncStatus();
+  /** The "Not synced" bar takes the top of the screen while it shows: the canvas chrome slides down under it. */
+  const [barAnim] = useState(() => new Animated.Value(syncStatus.attention ? 1 : 0));
+  const barShift = barAnim.interpolate({ inputRange: [0, 1], outputRange: [0, size["control-lg"]] });
+  /** The same gap above the top row (Back, name, menu) as below the palette and scale bar (Aditya, 2026-12-21). */
+  const rim = Math.max(insets.top, insets.bottom) + space[3];
 
   // Start editing from the stored survey once it is available, and pick up a
   // newer survey pulled by sync while nothing has been edited here yet.
@@ -373,16 +378,19 @@ export default function RoomScreen() {
       )}
 
       {/* Top chrome */}
-      <View style={[st.top, { top: insets.top + 6, left: space[5] + insets.left, right: space[5] + insets.right }]} pointerEvents="box-none">
+      <View style={[st.syncBar, { top: insets.top, left: insets.left, right: insets.right }]} pointerEvents="box-none">
+        <SyncBar floating anim={barAnim} />
+      </View>
+      <Animated.View style={[st.top, { top: rim, left: space[5] + insets.left, right: space[5] + insets.right, transform: [{ translateY: barShift }] }]} pointerEvents="box-none">
         <CircleButton icon="back" label="Back" onPress={() => router.back()} />
         <View style={{ flex: 1, alignItems: "center", gap: space[3] }} pointerEvents="box-none">
-          <ContextPill icon="pencil" label={local.meta.name} />
+          <ContextPill icon="pencil" label={local.meta.name} onPress={() => setSheet("rename")} />
         </View>
         <CircleButton icon="more" label="Survey menu" onPress={() => setSheet("menu")} />
-      </View>
+      </Animated.View>
 
       {/* Undo / redo / fit */}
-      <View style={[st.undo, { top: insets.top + 64, left: space[5] + insets.left }]}>
+      <Animated.View style={[st.undo, { top: rim + size["control-xl"] + space[4], left: space[5] + insets.left, transform: [{ translateY: barShift }] }]}>
         <Pressable disabled={!history?.past.length} onPress={() => step(undo)} style={st.undoBtn} accessibilityLabel="Undo">
           <Icon name="undo" size={18} color={history?.past.length ? colors.text : colors.textFaint} />
         </Pressable>
@@ -394,7 +402,7 @@ export default function RoomScreen() {
         <Pressable onPress={() => setViewport(fitViewport(designBounds(design), width, height - 200, 40, insets.top + 120))} style={st.undoBtn} accessibilityLabel="Fit to screen">
           <Icon name="fit" size={17} />
         </Pressable>
-      </View>
+      </Animated.View>
 
       {/* Object toolbar */}
       {anchor && actions.length > 0 && (
@@ -413,7 +421,7 @@ export default function RoomScreen() {
 
       {(hint || toast) && (
         <Animated.View
-          style={[st.hint, { bottom: Math.max(insets.bottom, 12) + 72, transform: [{ translateX: nudge }] }]}
+          style={[st.hint, { bottom: rim + size["m-cta"] + space[5], transform: [{ translateX: nudge }] }]}
           pointerEvents={toast ? "none" : "box-none"}
         >
           <Text style={st.hintText}>{toast ?? hint}</Text>
@@ -426,10 +434,10 @@ export default function RoomScreen() {
       )}
 
       {/* Scale bar, bottom left, level with the bottom of the tool palette. */}
-      <ScaleBar scale={viewport.scale} bottom={Math.max(insets.bottom, 12)} left={space[6] + insets.left} />
+      <ScaleBar scale={viewport.scale} bottom={rim} left={space[6] + insets.left} />
 
-      {/* Tool palette: a column docked bottom right (the sketch is always landscape), under the menu button. */}
-      <View style={[st.palette, { bottom: Math.max(insets.bottom, 12), right: space[5] + insets.right }]}>
+      {/* Tool palette, docked in the bottom-right corner on the scale bar's line. */}
+      <View style={[st.palette, { bottom: rim, right: space[5] + insets.right }]}>
         <PaletteButton icon="select" label="Select" active={tool === "select"} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={tool === "draw"} onPress={() => setSheet("draw")} />
         <PaletteButton icon="cube" label="Objects" active={tool === "place"} onPress={() => setSheet("add")} />
@@ -477,6 +485,18 @@ export default function RoomScreen() {
         onClose={() => setSheet(null)}
         onSave={(o) => {
           apply(updateObject(design, o.id, o));
+          setSheet(null);
+        }}
+      />
+      <PromptSheet
+        visible={sheet === "rename"}
+        title="Rename room"
+        label="Room name"
+        initial={local.meta.name}
+        placeholder="e.g. Conference Room 4.02"
+        onClose={() => setSheet(null)}
+        onSubmit={(v) => {
+          store.renameRoom(id, v);
           setSheet(null);
         }}
       />
@@ -567,12 +587,13 @@ function PaletteButton({ icon, label, active, onPress }: { icon: IconName; label
 const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   top: { position: "absolute", left: space[5], right: space[5], flexDirection: "row", alignItems: "flex-start" },
+  syncBar: { position: "absolute", left: 0, right: 0 },
   undo: { position: "absolute", left: space[5], backgroundColor: colors.surface, borderRadius: radius.full, width: size["control-xl"], alignItems: "center", ...shadow },
   undoBtn: { width: size["control-xl"], height: size["m-undo-btn"], alignItems: "center", justifyContent: "center" },
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   empty: { position: "absolute", top: 0, bottom: 0, left: space[9], right: space[9], alignItems: "center", justifyContent: "center" },
   emptyText: { fontFamily: sans, fontSize: type.label, color: colors.markFaint, textAlign: "center", lineHeight: line.label },
-  palette: { position: "absolute", flexDirection: "column", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
+  palette: { position: "absolute", flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
   /** Its bar sits on the same bottom line as the tool palette. */
   scale: { position: "absolute", left: space[6], justifyContent: "flex-end", gap: space[2] },
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
