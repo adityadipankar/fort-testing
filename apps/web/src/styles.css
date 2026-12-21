@@ -1372,6 +1372,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 
 /* Team settings: tabs, the admin project list, the activity log (PR: team admin + audit log) */
 .team-tabs { margin-bottom: var(--gap-lg); }
+.project-tabs { align-self: flex-start; margin-bottom: var(--gap-lg); }
 .admin-project-icon { background: var(--bg-surface-subtle); color: var(--icon-muted); }
 .admin-project-name { gap: var(--gap-sm); min-width: 0; }
 .admin-project-name a { color: var(--text-primary); text-decoration: none; }
@@ -1860,6 +1861,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .settings-font { display: flex; flex-direction: column; gap: var(--gap-xs); min-width: 0; }
 .settings-font-sample { font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
 .settings-font-form { display: flex; flex-direction: column; gap: var(--gap-sm); padding: var(--inset-md); border-radius: var(--radius-lg); background: var(--bg-surface-subtle); }
+.settings-doc-font { display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-sm) 0; }
+.settings-doc-font > .grow { display: flex; flex-direction: column; gap: var(--gap-xs); }
 .settings-font-form .row.wrap { flex-wrap: wrap; }
 .settings-font-form .input.auto { width: auto; }
 .settings-font-form .input.wide { flex: 1 1 var(--size-field-min-w); }
@@ -1971,6 +1974,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .inv-figures strong { font-size: var(--text-h4-size); line-height: var(--text-h4-line); font-weight: var(--weight-semibold); }
 .inv-toolbar { gap: var(--gap-sm); }
 .inv-table .num { text-align: right; }
+.inv-table .num + td, .inv-table .num + th { padding-left: var(--gap-xl); }
+.project-invoices { max-width: var(--size-measure); }
 .inv-row { cursor: pointer; }
 .inv-row:hover td { background: var(--bg-hover); }
 .inv-stages { display: flex; flex-direction: column; gap: var(--gap-sm); }

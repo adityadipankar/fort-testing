@@ -63,6 +63,18 @@ type Who = { id: string; name: string; email: string };
 type Authed = Context<{ Variables: { session: SessionInfo; access: { projectId: string; role: string } } }>;
 
 /** An accepted proposal (or a change order's re-acceptance), with the priced snapshot frozen when it was accepted. */
+/** The team's typeface on proposals and invoices (see app.ts docFontOf). */
+export interface DocFontInfo {
+  family: string;
+  faces: { id: string; weight: number; style: "normal" | "italic"; format: "woff2" | "woff" | "ttf" | "otf"; url?: string }[];
+}
+
+/** Inlined faces only, as the report renderer takes them. */
+export const toDocFont = (f: DocFontInfo | null) => {
+  const faces = (f?.faces ?? []).flatMap((x) => (x.url ? [{ url: x.url, weight: x.weight, style: x.style, format: x.format }] : []));
+  return f && faces.length ? { family: f.family, faces } : null;
+};
+
 export interface AcceptedForBilling {
   id: string;
   at: string;
@@ -89,6 +101,8 @@ export interface InvoiceDeps {
   appUrl: (c: Context) => string;
   /** A signed link to the team's logo, or null. */
   logoUrl: (teamId: string) => Promise<string | null>;
+  /** The team's typeface for documents; `embed` inlines the files (pages a client opens). */
+  docFont: (teamId: string, embed: boolean) => Promise<DocFontInfo | null>;
   /** Whether plan limits are enforced (Paddle set up); without, every team may invoice. */
   enforcePlans: boolean;
   /** Acceptances of a proposal, oldest first. Empty when it isn't accepted. */
@@ -147,7 +161,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
   const who = (c: Authed): Who => c.var.session.user;
 
   /** Everything the invoice page and PDF draw, for the team and for the client link. */
-  const printable = async (inv: InvoiceRow) => {
+  const printable = async (inv: InvoiceRow, embedFont = false) => {
     const { s, inv: settings } = await settingsOf(inv.teamId);
     const project = await projectBillingInfo(db, inv.projectId);
     const madeWith = (await planOf(inv.teamId)) === "free";
@@ -158,6 +172,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
       paymentInstructions: settings.paymentInstructions ?? "",
       footer: settings.footer ?? "",
       madeWith,
+      font: await deps.docFont(inv.teamId, embedFont),
     };
   };
 
@@ -168,7 +183,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
         const inv = await invoiceByToken(db, c.req.param("token"));
         if (!inv || inv.state === "draft") return c.json({ error: "This invoice link is invalid. Check you copied all of it, or ask the team that sent it." }, 404);
         const { token: _t, createdByName: _c, payments, ...rest } = inv;
-        return c.json({ ...rest, payments: payments.map((p) => ({ amount: p.amount, date: p.date })), print: await printable(inv) });
+        return c.json({ ...rest, payments: payments.map((p) => ({ amount: p.amount, date: p.date })), print: await printable(inv, true) });
       });
     },
 

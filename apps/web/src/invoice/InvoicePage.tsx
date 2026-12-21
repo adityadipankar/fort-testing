@@ -5,7 +5,9 @@ import { ApiError, api, newId } from "../api";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark } from "../ui/Brand";
-import { ContextMenu } from "../ui/ContextMenu";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
+import { AppLoading } from "../ui/EditorLoading";
+import { FileName } from "../ui/FileMenu";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { printHtml } from "../ui/printFrame";
@@ -42,7 +44,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
     return () => void (document.title = before);
   }, [inv?.number]);
 
-  if (!inv) return <div className="empty page">{error || "Loading…"}</div>;
+  if (!inv) return error ? <div className="empty page">{error}</div> : <AppLoading />;
   const canEdit = inv.canEdit;
 
   return (
@@ -51,19 +53,16 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
           <BrandMark size={28} neutral />
         </a>
-        <nav className="crumbs">
-          <a {...linkProps("/invoices")}>Invoices</a>
-          <span>/</span>
-          <a {...linkProps(`/projects/${inv.projectId}`)}>{inv.projectName}</a>
-          <span>/</span>
-          <span>{inv.number ?? "Draft"}</span>
-        </nav>
+        <nav className="crumbs" />
+        <FileName name={invoiceName(inv)} readOnly onRename={() => undefined} menu={() => fileMenu(inv, setInv)} label="Invoice" />
         <StatusChip status={inv.status} />
         <div className="grow" />
+        {!canEdit && (
+          <span className="chip" title="You can open and read this invoice, but not change it.">
+            <Icon name="eye" size="sm" /> View only
+          </span>
+        )}
         <AccountMenu />
-        <button className="btn" onClick={() => void printHtml(invoiceHtml(inv).html)} title="Save the invoice as a PDF (opens the print dialog: choose Save as PDF)">
-          <Icon name="pdf" size="sm" /> Download PDF
-        </button>
         {canEdit && <SendButton inv={inv} onChange={setInv} />}
       </header>
       <div className="workspace no-left inv-workspace">
@@ -76,6 +75,39 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
       </div>
     </div>
   );
+}
+
+/** What the header calls an invoice: its number (or Draft) and who it's to. */
+const invoiceName = (inv: Invoice) => `${inv.number ?? "Draft invoice"}${inv.billTo.name ? ` · ${inv.billTo.name}` : ""}`;
+
+/** The invoice's name menu, as on sketches, flowmaps and proposals. */
+function fileMenu(inv: Invoice, onChange: (i: Invoice) => void): MenuItem[] {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(inv.url);
+      toast("Link copied");
+    } catch {
+      toast("Couldn't copy the link.");
+    }
+  };
+  const remove = async () => {
+    if (!(await confirmDialog({ title: "Delete this draft?", body: "It hasn't been sent, so it has no number yet.", action: "Delete", danger: true }))) return;
+    api.deleteInvoice(inv.id).then(() => navigate("/invoices", { replace: true }), (e) => toast(errText(e)));
+  };
+  const voidIt = async () => {
+    if (!(await confirmDialog({ title: `Void ${inv.number}?`, body: "It keeps its number and shows VOID on the client's link. Raise a new invoice to bill it again.", action: "Void", danger: true }))) return;
+    api.voidInvoice(inv.id).then(onChange, (e) => toast(errText(e)));
+  };
+  return [
+    { label: "Download PDF", onSelect: () => void printHtml(invoiceHtml(inv).html) },
+    ...(inv.url ? [{ label: "Copy client link", onSelect: () => void copy() }] : []),
+    "separator",
+    { label: "All invoices", onSelect: () => navigate("/invoices") },
+    { label: "Open project", onSelect: () => navigate(`/projects/${inv.projectId}`) },
+    ...(inv.canEdit && inv.state !== "void"
+      ? (["separator", inv.state === "draft" ? { label: "Delete draft", danger: true, onSelect: () => void remove() } : { label: "Void invoice", danger: true, onSelect: () => void voidIt() }] as MenuItem[])
+      : []),
+  ];
 }
 
 function SendButton({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) => void }) {
@@ -121,7 +153,8 @@ function SendButton({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
           onClose={() => setAt(null)}
           items={[
             { label: inv.billTo.email ? `Email to ${inv.billTo.email}` : "Email (add the client's email first)", disabled: !inv.billTo.email, onSelect: () => void send(true) },
-            { label: draft ? "Mark as sent and copy the link" : "Copy the client link", onSelect: () => (draft ? void send(false) : void navigator.clipboard?.writeText(inv.url).then(() => toast("Link copied"))) },
+            // Once sent, copying the link is in the invoice's name menu.
+            ...(draft ? [{ label: "Mark as sent and copy the link", onSelect: () => void send(false) }] : []),
           ]}
         />
       )}
@@ -162,23 +195,10 @@ function DraftPanel({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
   const setLine = (i: number, p: Partial<LineDraft>) => saveLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const totals = invoiceTotals(parsed.filter((l): l is InvoiceLine => !!l), frozenTaxes ? inv.taxes : taxes);
 
-  const remove = async () => {
-    if (!(await confirmDialog({ title: "Delete this draft?", body: "It hasn't been sent, so it has no number yet.", action: "Delete", danger: true }))) return;
-    try {
-      await api.deleteInvoice(inv.id);
-      navigate(`/invoices`, { replace: true });
-    } catch (e) {
-      toast(errText(e));
-    }
-  };
-
   return (
     <>
       <div className="panel-head">
         <span className="grow">Draft</span>
-        <button className="icon-btn" title="Delete draft" aria-label="Delete draft" onClick={() => void remove()}>
-          <Icon name="trash" size="sm" />
-        </button>
       </div>
       <div className="section">
         <h3>Bill to</h3>
@@ -308,24 +328,10 @@ function SentPanel({ inv, canEdit, onChange }: { inv: Invoice; canEdit: boolean;
       setBusy(false);
     }
   };
-  const voidIt = async () => {
-    if (!(await confirmDialog({ title: `Void ${inv.number}?`, body: "It keeps its number and shows VOID on the client's link. Raise a new invoice to bill it again.", action: "Void", danger: true }))) return;
-    try {
-      keep(await api.voidInvoice(inv.id));
-    } catch (e) {
-      toast(errText(e));
-    }
-  };
-
   return (
     <>
       <div className="panel-head">
         <span className="grow">{inv.number}</span>
-        {canEdit && inv.state === "sent" && (
-          <button className="btn ghost" onClick={() => void voidIt()} title="Cancel this invoice. It keeps its number.">
-            Void
-          </button>
-        )}
       </div>
       <div className="section">
         <div className="inv-totals">
