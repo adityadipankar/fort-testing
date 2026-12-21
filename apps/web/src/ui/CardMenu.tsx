@@ -63,8 +63,8 @@ export function useCardMenu(onChanged: () => void): { open: (e: MouseEvent | { c
     ];
     if (t.kind === "project")
       items.push(
-        { label: "New Proposal", onSelect: () => void newProposal(t.projectId) },
-        { label: "Currency and Tax…", onSelect: () => editProjectPricing(t.projectId, t.canEdit !== false, onChanged) },
+        { label: "Proposal…", disabled: t.canEdit === false, onSelect: () => void newProposal(t.projectId) },
+        { label: "Currency and Taxes…", disabled: t.canEdit === false, onSelect: () => editProjectPricing(t.projectId, t.canEdit !== false, onChanged) },
       );
     if (t.canEdit === false) {
       if (t.inRecent) items.push("separator", { label: "Remove from Recent", onSelect: () => api.removeRecent(t.kind, t.id).then(onChanged, fail("remove it from Recent")) });

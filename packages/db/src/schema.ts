@@ -90,6 +90,8 @@ export const teams = pgTable("teams", {
   name: text("name").notNull(),
   /** Team-wide preferences, e.g. the cable ID pattern. See TeamSettings. */
   settings: jsonb("settings").$type<TeamSettings>().notNull().default({}),
+  /** The team's logo in media storage (teams/<id>/logo-…); shown on its proposals. Null for none. */
+  logoKey: text("logo_key"),
   // Billing (Paddle). A team with no subscription is on the Free plan.
   /** What the team pays for: "free" | "pro" | "team". See effectivePlan in core for what it gets. */
   plan: text("plan").notNull().default("free"),
@@ -568,6 +570,33 @@ export const proposals = pgTable(
     ...timestamps,
   },
   (t) => [index("proposals_project_idx").on(t.projectId)],
+);
+
+/**
+ * A link a team sends its client to read a proposal and accept it, without an
+ * account. The token is the secret in the link. A proposal has at most one
+ * link that isn't revoked; the proposal stays live, so the client always sees
+ * the latest. Accepting records who, when and from where.
+ */
+export const proposalLinks = pgTable(
+  "proposal_links",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull(),
+    proposalId: text("proposal_id")
+      .notNull()
+      .references(() => proposals.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull().default(""),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    acceptedName: text("accepted_name").notNull().default(""),
+    acceptedEmail: text("accepted_email").notNull().default(""),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedIp: text("accepted_ip").notNull().default(""),
+    acceptedUserAgent: text("accepted_user_agent").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("proposal_links_token_idx").on(t.token), index("proposal_links_proposal_idx").on(t.proposalId)],
 );
 
 // ------------------------------------------------------------- BOM sheets

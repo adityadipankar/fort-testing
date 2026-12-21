@@ -18,6 +18,8 @@ import { ToastHost } from "./ui/Toast";
 import { ShareHost } from "./ui/ShareDialog";
 import { PricingHost } from "./ui/PricingDialog";
 import { MoveHost } from "./ui/MoveDialog";
+import { ClientProposalPage } from "./pages/ClientProposalPage";
+import { NewProposalHost } from "./proposal/newProposal";
 import { DialogHost } from "./ui/Dialog";
 import { ExportHost } from "./ui/ExportDialog";
 import { ReviewPage } from "./pages/ReviewPage";
@@ -52,9 +54,9 @@ export function App() {
     startInbox();
     loadTeamFonts();
   }, [signedIn]);
-  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" ? "Onboarding" : undefined;
+  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" ? "Onboarding" : undefined;
   useEffect(() => {
-    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/")) return;
+    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/")) return;
     pageView(path, screen);
   }, [path, screen, session === undefined]);
   // Back from Google sign-in: the API marks whether it was a sign-up.
@@ -81,6 +83,9 @@ export function App() {
   // A client approval link: no account needed, signed in or not.
   const review = match("/review/:token", path);
   if (review) return <ReviewPage token={review.token!} />;
+  // A proposal's client link: read it and accept it, no account needed.
+  const clientLink = match("/p/:token", path);
+  if (clientLink) return <ClientProposalPage token={clientLink.token!} />;
   if (session === undefined) return <div className="empty">Loading…</div>;
   if (session === null) return <AuthPage />;
   // New accounts answer a few questions first (once; "Skip for now" counts).
@@ -95,6 +100,7 @@ export function App() {
       <ExportHost />
       <PricingHost />
       <MoveHost />
+      <NewProposalHost />
       <DialogHost />
       <ApprovalHost />
       <SettingsHost />

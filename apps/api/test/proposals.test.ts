@@ -28,6 +28,26 @@ async function signUp(email: string) {
 }
 
 describe("proposals", () => {
+  it("start with only what was picked, in room order, ignoring ids from other projects", async () => {
+    const me = await signUp("prop-pick@studio.test");
+    const p = await json("POST", "/projects", me, { name: "Pick" });
+    const hall = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Hall" });
+    const a = await json("POST", `/rooms/${hall.id}/options`, me, { name: "Option A" });
+    const b = await json("POST", `/rooms/${hall.id}/options`, me, { name: "Option B" });
+    const elsewhere = await json("POST", "/projects", me, { name: "Elsewhere" });
+    const far = await json("POST", `/rooms/${(await json("POST", `/projects/${elsewhere.id}/rooms`, me, { name: "Far" })).id}/options`, me, { name: "Far A" });
+
+    const prop = await json("POST", `/projects/${p.id}/proposals`, me, {
+      include: { sketches: [hall.id], flowmaps: [b.id, far.id], boms: [a.id, b.id], contents: false, investment: true, acceptance: false },
+      paper: "Letter",
+      orientation: "portrait",
+    });
+    expect([prop.doc.paper, prop.doc.orientation]).toEqual(["Letter", "portrait"]);
+    const blocks = prop.doc.blocks.map((x: { kind: string; optionId?: string }) => `${x.kind}${x.optionId ? `:${x.optionId === a.id ? "A" : x.optionId === b.id ? "B" : "?"}` : ""}`);
+    // The hall's sketch is empty, so it isn't added; Far A is another project's.
+    expect(blocks).toEqual(["bom:A", "flowmap:B", "bom:B", "investment"]);
+  });
+
   it("start from the project's rooms, save edits, and stay inside the project", async () => {
     const me = await signUp("prop-owner@studio.test");
     const other = await signUp("prop-other@elsewhere.test");
@@ -107,5 +127,58 @@ describe("proposals", () => {
     expect(copied.doc.cover).toMatchObject({ preset: "town-hall", imageFit: "full" });
     // The original is untouched.
     expect((await json("GET", `/proposals/${prop.id}`, me)).doc.blocks).toHaveLength(doc.blocks.length);
+  });
+});
+
+describe("proposal client links", () => {
+  const open = (method: string, path: string, body?: unknown) =>
+    app.request(path, {
+      method,
+      headers: { "x-forwarded-for": "203.0.113.9", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  it("let a client read the proposal and accept it without an account, until the link is withdrawn", async () => {
+    const me = await signUp("link-owner@studio.test");
+    const stranger = await signUp("link-stranger@elsewhere.test");
+    const p = await json("POST", "/projects", me, { name: "Atrium", client: "Northwind" });
+    const prop = await json("POST", `/projects/${p.id}/proposals`, me, {});
+
+    // Someone outside the project can't make one (it looks missing to them).
+    expect((await req("POST", `/proposals/${prop.id}/client-link`, stranger)).status).toBe(404);
+
+    const made = await req("POST", `/proposals/${prop.id}/client-link`, me);
+    expect(made.status).toBe(201);
+    const { link } = await made.json();
+    expect(link.token).toMatch(/^[A-Za-z0-9_-]{20,}$/);
+    expect(link.url).toContain(`/p/${link.token}`);
+    // Asking again returns the same link.
+    expect((await json("POST", `/proposals/${prop.id}/client-link`, me)).link.token).toBe(link.token);
+
+    const view = await open("GET", `/p/${link.token}`);
+    expect(view.status).toBe(200);
+    const page = await view.json();
+    expect(page.project.name).toBe("Atrium");
+    expect(page.html).toContain("Accepted for Northwind");
+    expect(page.accepted).toBeNull();
+
+    expect((await open("POST", `/p/${link.token}/accept`, { name: "" })).status).toBe(400);
+    const accepted = await (await open("POST", `/p/${link.token}/accept`, { name: "Dana Reyes", email: "dana@northwind.test" })).json();
+    expect(accepted.accepted.name).toBe("Dana Reyes");
+    expect(accepted.html).toContain("Dana Reyes");
+    expect((await open("POST", `/p/${link.token}/accept`, { name: "Someone else" })).status).toBe(409);
+
+    // The team sees it, and the audit log has who, and from where.
+    const status = await json("GET", `/proposals/${prop.id}/client-link`, me);
+    expect(status.accepted.name).toBe("Dana Reyes");
+    const log = await json("GET", "/team/audit", me);
+    const line = log.events.find((e: { action: string }) => e.action === "project.proposal_accepted");
+    expect(line.details.ip).toBe("203.0.113.9");
+
+    expect((await req("DELETE", `/proposals/${prop.id}/client-link`, me)).status).toBe(200);
+    expect((await open("GET", `/p/${link.token}`)).status).toBe(404);
+    expect((await open("POST", `/p/${link.token}/accept`, { name: "Late" })).status).toBe(404);
+    // Withdrawing doesn't undo the acceptance.
+    expect((await json("GET", `/proposals/${prop.id}/client-link`, me)).accepted.name).toBe("Dana Reyes");
   });
 });
