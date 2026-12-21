@@ -1335,6 +1335,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-cov-stop.to { stop-opacity: var(--opacity-wash); }
 .sk-coverage.sel .sk-cov-stop.from { stop-opacity: var(--opacity-disabled); }
 .sk-coverage.sel .sk-cov-stop.to { stop-opacity: var(--opacity-faint); }
+.sk-wall-flash { stroke: var(--border-focus); stroke-width: calc(3 * var(--size-map-stroke)); stroke-linecap: round; pointer-events: none; animation: fade-out var(--motion-slow) var(--ease-standard) var(--motion-slow) forwards; }
 .sk-guide { stroke: var(--border-focus); stroke-width: 1; opacity: var(--opacity-muted); pointer-events: none; }
 /* Rulers along the sketch's top and left (as in Figma), and the guides dragged out of them. */
 .sk-rulers { position: absolute; inset: 0; pointer-events: none; overflow: visible; }

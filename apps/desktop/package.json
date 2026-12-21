@@ -1,7 +1,7 @@
 {
   "name": "rigg-desktop",
   "productName": "RiggStudio",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "RiggStudio for Mac: the RiggStudio web app in its own window.",
   "author": "Rigg <hey@rigg.design>",
   "homepage": "https://rigg.design",
@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "node-api-headers": "1.9.0"
   }
 }

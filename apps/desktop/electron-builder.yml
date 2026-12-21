@@ -12,6 +12,9 @@ files:
   - dist/**
   - package.json
 asar: true
+# Native code can't load from inside app.asar.
+asarUnpack:
+  - dist/haptic.node
 mac:
   category: public.app-category.graphics-design
   target:
@@ -23,6 +26,8 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   artifactName: RiggStudio-${version}-mac.${ext}
   minimumSystemVersion: "12.0"
+  # haptic.node is already universal, so it is the same file in the Intel and Apple silicon builds.
+  x64ArchFiles: "**/haptic.node"
 dmg:
   title: RiggStudio
   artifactName: RiggStudio-${version}-mac.${ext}

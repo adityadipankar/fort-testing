@@ -6,10 +6,11 @@
  * windows that remember where they were, and a page for when the Mac is
  * offline. Sign-in cookies live in the app's own persistent session.
  */
-import { app, BrowserWindow, Menu, nativeTheme, session, shell, systemPreferences, WebContentsView, type MenuItemConstructorOptions, type WebContents } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, session, shell, systemPreferences, WebContentsView, type MenuItemConstructorOptions, type WebContents } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { colors } from "../../../packages/tokens/src/index";
+import { createTapper, HAPTIC_CHANNEL, loadNativeHaptics } from "./haptic";
 import { classify, DEFAULT_APP_URL, userAgent } from "./links";
 import { HOLD, motion, TOTAL } from "./splash-timeline";
 
@@ -82,6 +83,15 @@ function guard(contents: WebContents) {
 }
 
 // ---------------------------------------------------------------------------
+// Trackpad haptics: the web app asks for a tap when something snaps into place
+// (a door or window onto a wall). Only the app's own pages may ask.
+
+const tap = createTapper(loadNativeHaptics(__dirname));
+ipcMain.on(HAPTIC_CHANNEL, (e, kind: unknown) => {
+  if (classify(e.senderFrame?.url ?? "", APP_URL) === "app") tap(kind);
+});
+
+// ---------------------------------------------------------------------------
 // Windows.
 
 const background = () => colors(nativeTheme.shouldUseDarkColors ? "dark" : "light")["bg-canvas"];
@@ -100,6 +110,7 @@ function windowOptions(): Electron.BrowserWindowConstructorOptions {
       sandbox: true,
       nodeIntegration: false,
       spellcheck: true,
+      preload: join(__dirname, "preload.js"),
     },
   };
 }
