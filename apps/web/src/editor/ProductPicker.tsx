@@ -45,7 +45,8 @@ export function ProductPicker({
   const libIds = new Set(library.map((p) => p.id));
   const groups: [string, Product[], "lib" | "own" | "type"][] = [
     ["In this flowmap", devices(inDesign).filter((p) => !libIds.has(p.id)).filter(f), "own"],
-    ["Team library", devices(library).filter(f), "lib"],
+    // Discontinued items last: still there for repairs and matching, but not the first choice.
+    ["Team library", devices(library).filter(f).sort((a, b) => Number(!!a.discontinued) - Number(!!b.discontinued)), "lib"],
     [types.others.length ? `Item types · ${getObjectType(object.objectType)?.label ?? object.name}` : "Item types", types.matches.filter(f), "type"],
     ["Other item types", types.others.filter(f), "type"],
   ];
@@ -68,7 +69,8 @@ export function ProductPicker({
         <div className="model ellipsis">{kind === "type" ? p.name : productTitle(p)}</div>
         <div className="sub ellipsis">
           {kind === "type" ? `${p.ports.length} typical port${p.ports.length === 1 ? "" : "s"}${p.rackUnits ? ` · ${p.rackUnits}U` : ""}` : `${p.name} · ${p.ports.length} ports`}
-          {kind === "lib" && priceAge(p)?.stale && <span className="stale"> · price {priceAgeText(priceAge(p)!.days)}</span>}
+          {p.discontinued && <span className="stale"> · discontinued</span>}
+          {kind === "lib" && !p.discontinued && priceAge(p)?.stale && <span className="stale"> · price {priceAgeText(priceAge(p)!.days)}</span>}
         </div>
       </span>
       {kind !== "type" && <span className="price">{productPrice(p)}</span>}

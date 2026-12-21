@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gap, inset } from "@signal/tokens";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 
 export type MenuItem =
   | {
@@ -12,6 +12,10 @@ export type MenuItem =
       hint?: string;
       /** A submenu, opened by hovering the item, clicking it or pressing →. */
       items?: MenuItem[];
+      /** The current value, shown after the label in the accent colour (e.g. a room's type beside "Room type"). */
+      detail?: string;
+      /** An icon before the label, e.g. the kind of thing a New menu adds. */
+      icon?: IconName;
       /** Shown with a check mark (a view that is on). */
       checked?: boolean;
     }
@@ -111,7 +115,11 @@ export function ContextMenu({ at, items, label, onClose }: { at: { x: number; y:
             }}
           >
             {item.checked !== undefined && <span className="ctx-check">{item.checked && <Icon name="check" size="xs" />}</span>}
-            <span className="grow">{item.label}</span>
+            {item.icon && <span className="ctx-icon"><Icon name={item.icon} size="sm" /></span>}
+            <span className="grow">
+              {item.label}
+              {item.detail && <span className="ctx-detail">{item.detail}</span>}
+            </span>
             {item.hint && <span className="ctx-hint">{item.hint}</span>}
             {item.items && <Icon name="right" size="xs" />}
           </button>
@@ -168,7 +176,11 @@ function SubMenu({ at, items, label, onClose, onBack }: { at: { x: number; y: nu
             }}
           >
             {item.checked !== undefined && <span className="ctx-check">{item.checked && <Icon name="check" size="xs" />}</span>}
-            <span className="grow">{item.label}</span>
+            {item.icon && <span className="ctx-icon"><Icon name={item.icon} size="sm" /></span>}
+            <span className="grow">
+              {item.label}
+              {item.detail && <span className="ctx-detail">{item.detail}</span>}
+            </span>
             {item.hint && <span className="ctx-hint">{item.hint}</span>}
           </button>
         ),

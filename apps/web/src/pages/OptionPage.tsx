@@ -1,5 +1,10 @@
 import {
   AreaKind,
+  latestRevision,
+  lockIds,
+  isMapLocked,
+  mapLockOf,
+  setMapLocked,
   OBJECT_TYPES,
   SignalType,
   addAreaObject,
@@ -59,7 +64,9 @@ import {
   percentText,
   unitShort,
   type BomField,
+  addTemplateToDesign,
 } from "@signal/core";
+import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
 import { EditorLoading } from "../ui/EditorLoading";
 import { DROP_MAX_PX, DROP_STEP_PX, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
 import { getMapView, setMapView, useMapView } from "../editor/mapView";
@@ -109,6 +116,8 @@ import { confirmDialog } from "../ui/Dialog";
 import { toast } from "../ui/Toast";
 import { DRAWING_FORMATS, exportBom, exportFlowmap, type DrawingFormat, type DrawingOptions } from "../editor/exports";
 import { advancedExport } from "../ui/ExportDialog";
+import { revisionsDialog } from "../ui/RevisionsDialog";
+import { useSession } from "../session";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
@@ -195,6 +204,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const [selection, setSelection] = useState<Selection>(null);
   /** Several things selected at once (then `selection` is null). */
   const [multiSel, setMultiSel] = useState<MapItem[]>([]);
+  const [addingTemplate, setAddingTemplate] = useState(false);
   const [popup, setPopup] = useState<Popup>(null);
   /** The right-click menu on the map. */
   const [mapMenu, setMapMenu] = useState<{ at: Anchor; items: MenuItem[]; label: string } | null>(null);
@@ -428,8 +438,12 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const removeSelected = useCallback(() => {
     if (design && liveMulti.length > 1 && !readOnly) {
       let next = design;
+      // Locked things (and what's in a locked area or rack) stay.
+      const free = liveMulti.filter((i) => !isMapLocked(design, i.id));
+      if (!free.length) return flash(`Locked. Unlock to delete ${hint("Mod", "Shift", "L")}`);
+      if (free.length < liveMulti.length) flash(`Kept ${liveMulti.length - free.length} locked`);
       // Objects first, then the areas and racks (which take their own contents along).
-      for (const i of [...liveMulti].sort((a, b) => (a.kind === "object" ? 0 : 1) - (b.kind === "object" ? 0 : 1))) {
+      for (const i of [...free].sort((a, b) => (a.kind === "object" ? 0 : 1) - (b.kind === "object" ? 0 : 1))) {
         if (i.kind === "object" && next.objects.some((o) => o.id === i.id)) next = removeObject(next, i.id);
         if (i.kind === "area" && next.areas.some((a) => a.id === i.id)) next = removeArea(next, i.id);
         if (i.kind === "rack" && next.racks.some((r) => r.id === i.id)) next = removeRack(next, i.id);
@@ -439,6 +453,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       return;
     }
     if (!design || !liveSelection || readOnly) return;
+    if (liveSelection.kind !== "connection" && isMapLocked(design, liveSelection.id)) return flash(`Locked. Unlock to delete ${hint("Mod", "Shift", "L")}`);
     if (liveSelection.kind === "object") apply(removeObject(design, liveSelection.id));
     if (liveSelection.kind === "connection") apply(disconnect(design, liveSelection.id));
     if (liveSelection.kind === "rack") apply(removeRack(design, liveSelection.id));
@@ -616,6 +631,43 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     apply({ ...design, groups: (design.groups ?? []).filter((g) => !hit.includes(g.id)) });
     flash("Ungrouped");
   }
+  /**
+   * Lock or unlock (⇧⌘L, the menus, the layers panel). Locked things don't move, resize or get
+   * deleted on the map; what's in a locked area or rack is held with it.
+   */
+  function lockNow(ids: string[], locked: boolean) {
+    if (!design || !canEditNow() || !ids.length) return;
+    const next = setMapLocked(design, ids, locked);
+    if (next === design) return;
+    apply(next);
+    const one = ids.length === 1 ? (design.areas.find((a) => a.id === ids[0])?.name ?? design.racks.find((r) => r.id === ids[0])?.name ?? design.objects.find((o) => o.id === ids[0])?.name) : undefined;
+    flash(`${locked ? "Locked" : "Unlocked"} ${one ?? `${ids.length} items`}`);
+  }
+  /** ⇧⌘L on the selection: lock it, or unlock it when it's all locked already. */
+  function toggleLockSelected() {
+    if (!design) return;
+    const ids = liveMulti.length > 1 ? liveMulti.map((i) => i.id) : liveSelection && liveSelection.kind !== "connection" ? [liveSelection.id] : [];
+    if (!ids.length) return flash("Select something to lock it");
+    // Something held only by its area or rack: unlock that instead.
+    if (ids.length === 1 && mapLockOf(design, ids[0]!) === "parent") return lockNow([parentOf(ids[0]!)!], false);
+    lockNow(ids, !ids.every((id) => mapLockOf(design, id) === "self"));
+  }
+  /** The area or rack an object sits in. */
+  const parentOf = (id: string) => {
+    const p = design?.objects.find((o) => o.id === id)?.placement;
+    return p?.kind === "area" ? p.areaId : p?.kind === "rack" ? p.rackId : undefined;
+  };
+  /** The Lock / Unlock menu item for one or more things. */
+  function lockItem(ids: string[], edit: boolean): MenuItem {
+    const k = hint("Mod", "Shift", "L").slice(1, -1);
+    if (ids.length === 1 && mapLockOf(design!, ids[0]!) === "parent") {
+      const pid = parentOf(ids[0]!)!;
+      const pname = design!.areas.find((a) => a.id === pid)?.name ?? design!.racks.find((r) => r.id === pid)?.name ?? "";
+      return { label: `Unlock ${pname}`, hint: k, disabled: !edit, onSelect: () => lockNow([pid], false) };
+    }
+    const all = ids.every((id) => mapLockOf(design!, id) === "self");
+    return { label: all ? "Unlock" : "Lock", hint: k, disabled: !edit, onSelect: () => lockNow(ids, !all) };
+  }
   const arrangeSelected = (op: ArrangeOp) => !readOnly && liveMulti.length > 1 && controls.current?.arrange(liveMulti, op);
 
   const canEditNow = () => {
@@ -707,8 +759,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         group && (!inMulti || selectedGroup)
           ? { label: "Ungroup", hint: k("Mod", "Shift", "G"), disabled: !edit, onSelect: ungroupSelected }
           : { label: "Group selection", hint: k("Mod", "G"), disabled: !edit, onSelect: groupSelected },
+        lockItem(many.map((i) => i.id), edit),
         "separator",
-        { label: `Delete ${many.length} items`, hint: k("Delete"), danger: true, disabled: !edit, onSelect: removeSelected },
+        { label: `Delete ${many.length} items`, hint: k("Delete"), danger: true, disabled: !edit || many.every((i) => isMapLocked(design, i.id)), onSelect: removeSelected },
       );
       return setMapMenu({ at, items, label: "Selection" });
     }
@@ -725,7 +778,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       { label: "Comment", hint: "C", onSelect: () => (setSelection(target), setTool("comment")) },
       { label: "Zoom to", hint: k("Shift", "2"), onSelect: () => controls.current?.zoomToItem(target.id) },
       "separator",
-      { label: "Delete", hint: k("Delete"), danger: true, disabled: !edit, onSelect: () => {
+      lockItem([target.id], edit),
+      { label: "Delete", hint: k("Delete"), danger: true, disabled: !edit || isMapLocked(design, target.id), onSelect: () => {
         if (target.kind === "object") apply(removeObject(design, target.id));
         if (target.kind === "rack") apply(removeRack(design, target.id));
         if (target.kind === "area") apply(removeArea(design, target.id));
@@ -782,6 +836,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
           ...design.racks.map((r): MapItem => ({ kind: "rack", id: r.id })),
           ...design.objects.filter((o) => o.placement.kind === "room").map((o): MapItem => ({ kind: "object", id: o.id })),
         ]);
+      } else if (key === "l" && e.shiftKey) {
+        stop();
+        toggleLockSelected();
       } else if (key === "g") {
         stop();
         if (!canEdit()) return;
@@ -890,6 +947,30 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     else if (design.racks.some((r) => r.id === id)) select({ kind: "rack", id });
   }
 
+  // "Add from template…" in the name menu: a template's areas, devices, racks
+  // and cables go in below what's on the map, as one group, selected.
+  const addTemplate = async (pick: TemplatePick) => {
+    if (pick.kind === "blank" || readOnly) return;
+    const cur = designRef.current;
+    const spot = controls.current?.spotBelow();
+    if (!cur || !spot) return;
+    let source: RoomDesign;
+    try {
+      source = await api.templateDesign(pick.id);
+    } catch {
+      return void toast("Couldn't load that template. Try again.");
+    }
+    const { pins, ...opts } = spot;
+    const { design: next, added } = addTemplateToDesign({ ...cur, layout: { ...cur.layout, ...pins } }, source, newId, opts);
+    if (!added.length) return void toast(`${pick.name} has nothing to add.`);
+    apply(next);
+    setAddingTemplate(false);
+    const kindOf = (id: string): MapItem["kind"] => (next.areas.some((a) => a.id === id) ? "area" : next.racks.some((r) => r.id === id) ? "rack" : "object");
+    setMany(added.map((id) => ({ kind: kindOf(id), id })));
+    setTimeout(() => controls.current?.reveal(added[0]!), 200);
+    toast(`Added ${pick.name}. It's grouped, so it moves as one.`);
+  };
+
   const summary = <MapSummary editor={ed} design={design} />;
 
   return (
@@ -901,6 +982,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         followId={followed?.id ?? null}
         onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
         onHistory={openHistory}
+        onAddTemplate={view === "map" && !readOnly ? () => setAddingTemplate(true) : undefined}
       />
       {view === "map" ? (
         <div className={`workspace${panels.layers ? "" : " no-left"}${!panels.props ? " no-right" : wideRight ? " with-site" : ""}`} style={{ "--left-w": `${panelW.width("left")}px`, "--right-w": `${panelW.width(rightSide)}px` } as CSSProperties}>
@@ -919,6 +1001,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               onFreeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
               onHover={setHoverId}
               onRename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : kind === "rack" ? updateRack(design, id, { name }) : updateObject(design, id, { name }))}
+              onMenu={openMapMenu}
+              onLock={(id, locked) => lockNow([id], locked)}
             />
           )}
           <div className="stage" onMouseDownCapture={followed ? stopFollowing : undefined} onWheelCapture={followed ? stopFollowing : undefined}>
@@ -1224,6 +1308,14 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         />
       )}
       {helpOpen && <ShortcutsModal onClose={closeHelp} />}
+      {addingTemplate && (
+        <TemplatesDialog
+          title="Add from template"
+          note="Its areas, devices, racks and cables go in below what's on this flowmap, grouped."
+          onPick={(p) => addTemplate(p)}
+          onClose={() => setAddingTemplate(false)}
+        />
+      )}
       {mapMenu && <ContextMenu at={mapMenu.at} items={mapMenu.items} label={`${mapMenu.label} actions`} onClose={closeMapMenu} />}
       {ed.message && <div className="toast">{ed.message}</div>}
     </div>
@@ -1244,12 +1336,15 @@ function TopBar({
   followId,
   onFollow,
   onHistory,
+  onAddTemplate,
 }: {
   editor: Editor;
   view: EditorView;
   followId: string | null;
   onFollow: (peerId: string) => void;
   onHistory: () => void;
+  /** Open the template picker to add a template into this flowmap (map view, editors only). */
+  onAddTemplate?: () => void;
 }) {
   const option = ed.option!;
   const roomSummary = ed.tree?.rooms.find((r) => r.id === option.roomId);
@@ -1265,6 +1360,7 @@ function TopBar({
   const drawing = (format: DrawingFormat, opts?: DrawingOptions) => () => exportFlowmap(format, ed.design!, ed.lookup, { ...ctx, pricing: ed.pricing }, opts);
   const bom = (format: "csv" | "xlsx") => () => exportBom(format, ed.design!, ed.lookup, { ...ctx, grouping: bomGrouping(), pricing: ed.pricing });
   const star = useStar("option", option.id);
+  const me = useSession()?.user.name ?? "";
   const run = (f: () => void | Promise<void>) => () =>
     void Promise.resolve()
       .then(f)
@@ -1318,6 +1414,7 @@ function TopBar({
       ],
     },
     { label: "Show Version History", onSelect: onHistory },
+    ...(onAddTemplate ? ["separator" as const, { label: "Add from Template…", onSelect: onAddTemplate } as MenuItem] : []),
     "separator",
     ...bomItems(),
     "separator",
@@ -1331,6 +1428,20 @@ function TopBar({
         { label: "BOM as CSV", onSelect: run(bom("csv")) },
         { label: "BOM as Excel", onSelect: run(bom("xlsx")) },
       ],
+    },
+    {
+      label: "Revisions…",
+      detail: latestRevision(ed.design?.revisions)?.rev,
+      disabled: !ed.design,
+      onSelect: () =>
+        ed.design &&
+        revisionsDialog({
+          what: "Flowmap",
+          revisions: ed.design.revisions ?? [],
+          readOnly: ed.viewOnly,
+          idsLocked: !!ed.design.idLock,
+          onSave: (revisions, lock) => ed.updateRecords({ revisions, ...(lock && ed.design ? { idLock: lockIds(ed.design, me ? `${me}, issuing a revision` : "Issuing a revision").idLock } : {}) }),
+        }),
     },
     { label: "Send for Client Approval…", onSelect: () => clientApproval({ optionId: option.id, name: option.name, version: option.version, canEdit: !ed.viewOnly }) },
     "separator",

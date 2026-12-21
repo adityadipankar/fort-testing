@@ -7,6 +7,9 @@
  * Visitors who ask for reduced motion get the finished mark at once.
  */
 import { grid, motion as ramp, opacity } from "@signal/tokens";
+import { startLiving } from "./living";
+// Text and buttons on the dot grid, shared with every page.
+import "./grid-client";
 
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
 const m = Object.fromEntries(Object.entries(ramp).map(([k, v]) => [k, ms(v)])) as { [K in keyof typeof ramp]: number };
@@ -135,11 +138,31 @@ function snapHero() {
   const b = g.children[1] as HTMLElement | undefined;
   if (!a || !b) return;
   const pitch = grid[1];
+  const tight = Array.from(g.querySelectorAll<HTMLElement>(".hero-title, .lede"));
   const fit = () => {
+    // The headline and lede are set at their own (tight) line heights, a few
+    // pixels off the grid: pad each to the next step so what follows is on it.
+    for (const el of tight) {
+      el.style.removeProperty("padding-bottom");
+      const h = el.offsetHeight;
+      el.style.paddingBottom = `${Math.ceil(h / pitch) * pitch - h}px`;
+    }
     g.style.removeProperty("--hero-shift");
     a.classList.remove("is-taller");
     b.classList.remove("is-taller");
-    if (getComputedStyle(g).gridTemplateColumns.split(" ").length < 2) return;
+    if (getComputedStyle(g).gridTemplateColumns.split(" ").length < 2) {
+      // One column: centre the copy block between the logo line and the hero's foot, snapped to the grid.
+      const hero = g.closest<HTMLElement>(".hero");
+      const logo = document.querySelector<HTMLElement>(".hero-logo");
+      if (!hero || !logo) return;
+      a.style.setProperty("--copy-top", "0px");
+      const line = logo.getBoundingClientRect().bottom - pitch / 2;
+      const end = hero.getBoundingClientRect().bottom;
+      const top = a.getBoundingClientRect().top;
+      const want = line + Math.round((end - line - a.offsetHeight) / 2 / pitch) * pitch;
+      a.style.setProperty("--copy-top", `${Math.max(0, want - top)}px`);
+      return;
+    }
     const [ha, hb] = [a.offsetHeight, b.offsetHeight];
     (ha >= hb ? a : b).classList.add("is-taller");
     g.style.setProperty("--hero-shift", `${Math.max(0, Math.round(Math.abs(ha - hb) / 2 / pitch)) * pitch}px`);
@@ -149,3 +172,62 @@ function snapHero() {
   addEventListener("load", fit);
 }
 snapHero();
+
+/**
+ * Product cards that open into a story (Stripe-style): the story unfolds in
+ * the products section, under the cards, pushing the rest of the page down.
+ * The card stays selected while it is open; clicking it again, the close
+ * button or Escape folds it away.
+ */
+function productStories() {
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".step-open"));
+  const panelOf = (b: HTMLButtonElement) => document.getElementById(b.getAttribute("aria-controls") ?? "");
+  let current: HTMLButtonElement | null = null;
+
+  const set = (b: HTMLButtonElement, open: boolean) => {
+    const panel = panelOf(b);
+    if (!panel) return;
+    b.setAttribute("aria-expanded", String(open));
+    b.closest(".step")?.classList.toggle("is-open", open);
+    panel.classList.toggle("is-open", open);
+    panel.inert = !open;
+  };
+  const close = () => {
+    if (!current) return;
+    const b = current;
+    current = null;
+    set(b, false);
+    b.focus({ preventScroll: true });
+  };
+  for (const b of buttons) {
+    panelOf(b)?.querySelector(".story-close")?.addEventListener("click", close);
+    b.addEventListener("click", () => {
+      if (current === b) return close();
+      if (current) set(current, false);
+      current = b;
+      set(b, true);
+      const panel = panelOf(b);
+      // Once it has unfolded, bring its top into view if it opened below the fold.
+      setTimeout(() => {
+        const top = panel?.getBoundingClientRect().top ?? 0;
+        if (panel && top > innerHeight * 0.6) panel.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      }, ms(ramp.slow));
+    });
+  }
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") close();
+  });
+}
+productStories();
+
+// The mini header slides in once the big header (the hero's logo row) has scrolled out of view.
+{
+  const head = document.querySelector(".site-head.is-home");
+  const big = document.querySelector(".hero-logo");
+  if (head && big) new IntersectionObserver(([e]) => head.classList.toggle("is-shown", !e?.isIntersecting)).observe(big);
+}
+// The hero shows the abstract blocks; ?hero=system brings back the living system to compare.
+if (new URLSearchParams(location.search).get("hero") === "system") document.querySelector(".hero-blocks")?.remove();
+else document.querySelector(".hero-living canvas")?.remove();
+startLiving();
+

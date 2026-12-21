@@ -1,5 +1,5 @@
 {
-  "id": "b98be203-10c3-4674-8453-3901cd773085",
+  "id": "9b8f1090-5bd4-4643-ae2d-15d871315331",
   "prevId": "626ba2e5-1275-4d6a-a03e-1eb0796c8a17",
   "version": "7",
   "dialect": "postgresql",
@@ -818,12 +818,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'editor'"
-        },
-        "rights": {
-          "name": "rights",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "email": {
           "name": "email",
@@ -2143,6 +2137,160 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.proposal_acceptances": {
+      "name": "proposal_acceptances",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "proposal_id": {
+          "name": "proposal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "link_id": {
+          "name": "link_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "initials": {
+          "name": "initials",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "signature": {
+          "name": "signature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "terms": {
+          "name": "terms",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "valid_until": {
+          "name": "valid_until",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "ip": {
+          "name": "ip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "html_hash": {
+          "name": "html_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proposal_acceptances_proposal_idx": {
+          "name": "proposal_acceptances_proposal_idx",
+          "columns": [
+            {
+              "expression": "proposal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "accepted_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proposal_acceptances_proposal_id_proposals_id_fk": {
+          "name": "proposal_acceptances_proposal_id_proposals_id_fk",
+          "tableFrom": "proposal_acceptances",
+          "tableTo": "proposals",
+          "columnsFrom": [
+            "proposal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "proposal_acceptances_link_id_proposal_links_id_fk": {
+          "name": "proposal_acceptances_link_id_proposal_links_id_fk",
+          "tableFrom": "proposal_acceptances",
+          "tableTo": "proposal_links",
+          "columnsFrom": [
+            "link_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.proposal_links": {
       "name": "proposal_links",
       "schema": "",
@@ -3121,12 +3269,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'editor'"
-        },
-        "rights": {
-          "name": "rights",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "seat_requested_at": {
           "name": "seat_requested_at",

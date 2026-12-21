@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SAMPLE_PRODUCTS, embedProducts, productLookup, sampleDesign } from "@signal/core";
 import { openDb, seed, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
+import { acceptancesForBilling } from "../src/invoices";
 
 let h: DbHandle;
 let app: ReturnType<typeof createApp>;
@@ -137,6 +139,7 @@ describe("proposal client links", () => {
       headers: { "x-forwarded-for": "203.0.113.9", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  const sign = (name: string) => ({ name, initials: name.split(" ").map((w) => w[0]).join(""), signature: name, agree: true as const });
 
   it("let a client read the proposal and accept it without an account, until the link is withdrawn", async () => {
     const me = await signUp("link-owner@studio.test");
@@ -163,10 +166,14 @@ describe("proposal client links", () => {
     expect(page.accepted).toBeNull();
 
     expect((await open("POST", `/p/${link.token}/accept`, { name: "" })).status).toBe(400);
-    const accepted = await (await open("POST", `/p/${link.token}/accept`, { name: "Dana Reyes", email: "dana@northwind.test" })).json();
+    // Without initials, a signature or ticking the terms, nothing is accepted.
+    expect((await open("POST", `/p/${link.token}/accept`, { name: "Dana Reyes", signature: "Dana Reyes", agree: true })).status).toBe(400);
+    expect((await open("POST", `/p/${link.token}/accept`, { name: "Dana Reyes", initials: "DR", agree: true })).status).toBe(400);
+    expect((await open("POST", `/p/${link.token}/accept`, { name: "Dana Reyes", initials: "DR", signature: "Dana Reyes", agree: false })).status).toBe(400);
+    const accepted = await (await open("POST", `/p/${link.token}/accept`, { ...sign("Dana Reyes"), email: "dana@northwind.test" })).json();
     expect(accepted.accepted.name).toBe("Dana Reyes");
     expect(accepted.html).toContain("Dana Reyes");
-    expect((await open("POST", `/p/${link.token}/accept`, { name: "Someone else" })).status).toBe(409);
+    expect((await open("POST", `/p/${link.token}/accept`, sign("Someone else"))).status).toBe(409);
 
     // The team sees it, and the audit log has who, and from where.
     const status = await json("GET", `/proposals/${prop.id}/client-link`, me);
@@ -177,8 +184,100 @@ describe("proposal client links", () => {
 
     expect((await req("DELETE", `/proposals/${prop.id}/client-link`, me)).status).toBe(200);
     expect((await open("GET", `/p/${link.token}`)).status).toBe(404);
-    expect((await open("POST", `/p/${link.token}/accept`, { name: "Late" })).status).toBe(404);
+    expect((await open("POST", `/p/${link.token}/accept`, sign("Late"))).status).toBe(404);
     // Withdrawing doesn't undo the acceptance.
     expect((await json("GET", `/proposals/${prop.id}/client-link`, me)).accepted.name).toBe("Dana Reyes");
+  });
+
+  it("keep a signed record with the terms, a hash and the priced lines, refuse expired proposals and take a new baseline after a change", async () => {
+    const me = await signUp("link-signed@studio.test");
+    const p = await json("POST", "/projects", me, { name: "Signed", client: "Contoso" });
+    const room = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Boardroom" });
+    const opt = await json("POST", `/rooms/${room.id}/options`, me, { name: "Option A" });
+    const design = embedProducts(sampleDesign(), productLookup(SAMPLE_PRODUCTS));
+    await json("PUT", `/options/${opt.id}/design`, me, { baseVersion: opt.version, design });
+    const prop = await json("POST", `/projects/${p.id}/proposals`, me, {});
+    const terms = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Net 30 from handover." }] }] };
+    // Expired yesterday: the client sees it, but can't accept.
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    await json("PATCH", `/proposals/${prop.id}`, me, { doc: { ...prop.doc, validUntil: yesterday, terms } });
+    const { link } = await json("POST", `/proposals/${prop.id}/client-link`, me);
+    const ip = (n: number) => ({ "x-forwarded-for": `198.51.100.${n}` });
+    const at = (method: string, path: string, body: unknown, n: number) =>
+      app.request(path, { method, headers: { ...ip(n), "Content-Type": "application/json", "User-Agent": "TestBrowser/1.0" }, body: JSON.stringify(body) });
+    const page = await (await app.request(`/p/${link.token}`)).json();
+    expect(page).toMatchObject({ expired: true, validUntil: yesterday, accepted: null });
+    expect(page.termsHtml).toBe("<p>Net 30 from handover.</p>");
+    const late = await at("POST", `/p/${link.token}/accept`, sign("Erin Cho"), 1);
+    expect(late.status).toBe(410);
+    expect((await late.json()).error).toContain("expired");
+
+    // Valid for a year: accepted, with the whole record.
+    const later = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+    const now = (await json("GET", `/proposals/${prop.id}`, me)).doc;
+    await json("PATCH", `/proposals/${prop.id}`, me, { doc: { ...now, validUntil: later } });
+    const ok = await at("POST", `/p/${link.token}/accept`, { ...sign("Erin Cho"), email: "Erin@Contoso.test" }, 2);
+    expect(ok.status).toBe(200);
+    const done = await ok.json();
+    expect(done.accepted).toMatchObject({ name: "Erin Cho", initials: "EC" });
+    expect(done.changedSinceAccepted).toBe(false);
+    expect(done.html).toContain('<div class="name signature">Erin Cho</div>');
+
+    const status = await json("GET", `/proposals/${prop.id}/client-link`, me);
+    expect(status.acceptances).toHaveLength(1);
+    const rec = status.acceptances[0];
+    expect(rec).toMatchObject({ name: "Erin Cho", initials: "EC", email: "erin@contoso.test", signature: "Erin Cho", terms: "Net 30 from handover.", validUntil: later, ip: "198.51.100.2", userAgent: "TestBrowser/1.0" });
+    expect(rec.htmlHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(rec.snapshot.groups).toHaveLength(1);
+    expect(rec.snapshot.groups[0].optionId).toBe(opt.id);
+    expect(rec.snapshot.groups[0].lines.length).toBeGreaterThan(0);
+    expect(rec.snapshot.total.amount).toBeGreaterThan(0);
+    // Once accepted, accepting again is refused until something changes.
+    expect((await at("POST", `/p/${link.token}/accept`, sign("Erin Cho"), 3)).status).toBe(409);
+
+    // The flowmap changes and the team adds a change order: the client accepts again, and that's the new baseline.
+    const o = await json("GET", `/options/${opt.id}`, me);
+    const fewer = { ...o.design, objects: o.design.objects.slice(1) };
+    await json("PUT", `/options/${opt.id}/design`, me, { baseVersion: o.version, design: fewer });
+    const withCo = (await json("GET", `/proposals/${prop.id}`, me)).doc;
+    await json("PATCH", `/proposals/${prop.id}`, me, { doc: { ...withCo, blocks: [...withCo.blocks, { id: "co1", kind: "changeOrder", acceptanceId: rec.id }] } });
+    const before = await (await app.request(`/p/${link.token}`)).json();
+    expect(before.changedSinceAccepted).toBe(true);
+    expect(before.html).toContain("Change order 1");
+    expect((await at("POST", `/p/${link.token}/accept`, sign("Erin Cho"), 4)).status).toBe(200);
+    const after = await json("GET", `/proposals/${prop.id}/client-link`, me);
+    expect(after.acceptances).toHaveLength(2);
+    expect(after.acceptances[1].id).toBe(rec.id);
+    expect(after.acceptances[0].snapshot.total.amount).toBeLessThan(rec.snapshot.total.amount);
+    expect((await (await app.request(`/p/${link.token}`)).json()).changedSinceAccepted).toBe(false);
+
+    // Invoicing reads the same acceptances: the first is what's billed in stages, the second a change order.
+    const first = after.acceptances[1];
+    const second = after.acceptances[0];
+    const billing = await json("GET", `/proposals/${prop.id}/billing`, me);
+    expect(billing.accepted).toMatchObject({ id: first.id, total: first.snapshot.total.amount, currency: first.snapshot.total.currency });
+    expect(billing.changeOrders).toHaveLength(1);
+    expect(billing.changeOrders[0]).toMatchObject({ id: second.id, index: 1, delta: { total: second.snapshot.total.amount - first.snapshot.total.amount } });
+    const deposit = await req("POST", `/proposals/${prop.id}/billing/${billing.schedule.stages[0].id}/invoice`, me);
+    expect(deposit.status).toBe(201);
+    expect(await deposit.json()).toMatchObject({ kind: "stage", acceptanceId: first.id });
+    const co = await req("POST", `/projects/${p.id}/invoices`, me, { proposalId: prop.id, acceptanceId: second.id });
+    expect(co.status).toBe(201);
+    expect(await co.json()).toMatchObject({ kind: "change_order", acceptanceId: second.id, total: second.snapshot.total.amount - first.snapshot.total.amount });
+    // The original acceptance isn't a change order.
+    expect((await req("POST", `/projects/${p.id}/invoices`, me, { proposalId: prop.id, acceptanceId: first.id })).status).toBe(409);
+  });
+
+  it("turn stored acceptances into billing entries: oldest first, change orders with their difference", () => {
+    const usd = (amount: number) => ({ amount, currency: "USD" });
+    const snap = (sub: number) => ({ groups: [], subtotal: usd(sub), taxes: [{ name: "Tax", percent: 10, amount: usd(sub / 10) }], total: usd(sub + sub / 10) });
+    const rows = acceptancesForBilling([
+      { id: "b", at: "2026-12-22T00:00:00Z", name: "B", email: "", snapshot: snap(12_000) },
+      { id: "a", at: "2026-12-21T00:00:00Z", name: "A", email: "a@x.test", snapshot: snap(10_000) },
+    ]);
+    expect(rows.map((r) => [r.id, r.index])).toEqual([["a", 0], ["b", 1]]);
+    expect(rows[0]).toMatchObject({ currency: "USD", subtotal: 10_000, total: 11_000, taxes: [{ name: "Tax", percent: 10, amount: 1_000 }] });
+    expect(rows[0]!.delta).toBeUndefined();
+    expect(rows[1]!.delta).toEqual({ subtotal: 2_000, taxes: [{ name: "Tax", percent: 10, amount: 200 }], total: 2_200 });
   });
 });

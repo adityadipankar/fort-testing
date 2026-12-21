@@ -33,7 +33,7 @@ import {
   designLoads,
   tidyCables,
 } from "@signal/core";
-import { formatLength } from "@signal/core";
+import { formatLength, mapLockOf, setMapLocked } from "@signal/core";
 import { useLengthUnit } from "../survey/unit";
 import { useMemo, useState, type ReactNode } from "react";
 import { ThreadView, initials, timeAgo, useThreads, type CommentActions } from "./Comments";
@@ -85,7 +85,10 @@ interface Props {
 }
 
 /** Text input that commits on blur or Enter, so typing doesn't flood the undo history. */
-export function TextField({ value, onCommit, mono, disabled, type = "text", placeholder }: { value: string; onCommit: (v: string) => void; mono?: boolean; disabled?: boolean; type?: string; placeholder?: string }) {
+/** Tooltip on ID fields while the flowmap's IDs are locked (core idLock.ts). */
+export const ID_LOCKED = "IDs are locked because they've been issued. Unlock them in the Cables tab to change one.";
+
+export function TextField({ value, onCommit, mono, disabled, type = "text", placeholder, title }: { value: string; onCommit: (v: string) => void; mono?: boolean; disabled?: boolean; type?: string; placeholder?: string; title?: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft !== null && draft !== value) onCommit(draft);
@@ -98,6 +101,7 @@ export function TextField({ value, onCommit, mono, disabled, type = "text", plac
       type={type}
       placeholder={placeholder}
       disabled={disabled}
+      title={title}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -287,7 +291,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           <TextField value={o.name} disabled={readOnly} onCommit={(name) => name.trim() && set({ name: name.trim() })} />
         </Field>
         <Field label="Reference">
-          <TextField value={o.ref} mono disabled={readOnly} onCommit={(ref) => ref.trim() && set({ ref: ref.trim().toUpperCase() })} />
+          <TextField value={o.ref} mono disabled={readOnly || !!design.idLock} title={design.idLock ? ID_LOCKED : undefined} onCommit={(ref) => ref.trim() && set({ ref: ref.trim().toUpperCase() })} />
         </Field>
         <Field label="Type">
           <Select disabled={readOnly} value={o.objectType} onChange={(e) => set({ objectType: e.target.value })}>
@@ -433,7 +437,8 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
       </div>
       {objIssues.length > 0 && <IssuesList issues={objIssues} design={design} select={p.select} title="Issues" />}
       <Comments {...p} target={{ kind: "object", objectId: o.id }} title="Comments" />
-      {!readOnly && (
+      {!readOnly && mapLockOf(design, o.id) && <LockedNote design={design} id={o.id} apply={apply} />}
+      {!readOnly && !mapLockOf(design, o.id) && (
         <div className="section">
           <button className="btn danger ghost" onClick={() => (apply(removeObject(design, o.id)), p.select(null))}>
             <Icon name="trash" /> Delete {o.ref}
@@ -500,7 +505,8 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             value={c.cable.tag ?? ""}
             mono
             placeholder="Numbered automatically"
-            disabled={readOnly}
+            disabled={readOnly || !!design.idLock}
+            title={design.idLock ? ID_LOCKED : undefined}
             onCommit={(v) => set({ cable: { ...c.cable, tag: v.trim().slice(0, 40) || undefined } })}
           />
         </Field>
@@ -600,7 +606,7 @@ function RackProps(p: Props & { rack: Rack }) {
           <TextField value={rack.name} disabled={readOnly} onCommit={(v) => v.trim() && set({ name: v.trim() })} />
         </Field>
         <Field label="Reference">
-          <TextField value={rack.ref} mono disabled={readOnly} onCommit={(v) => v.trim() && set({ ref: v.trim().toUpperCase() })} />
+          <TextField value={rack.ref} mono disabled={readOnly || !!design.idLock} title={design.idLock ? ID_LOCKED : undefined} onCommit={(v) => v.trim() && set({ ref: v.trim().toUpperCase() })} />
         </Field>
         <Field label="Rack type">
           <Select
@@ -651,7 +657,8 @@ function RackProps(p: Props & { rack: Rack }) {
         </Field>
       </div>
       {loads && <LoadRows totals={loads} title="Totals" />}
-      {!readOnly && (
+      {!readOnly && rack.mapLocked && <LockedNote design={design} id={rack.id} apply={apply} />}
+      {!readOnly && !rack.mapLocked && (
         <div className="section">
           <button className="btn danger ghost" onClick={() => (apply(removeRack(design, rack.id)), p.select(null))}>
             <Icon name="trash" /> Delete rack{count ? ` and its ${count} device${count > 1 ? "s" : ""}` : ""}
@@ -686,7 +693,7 @@ function AreaProps(p: Props & { area: Area }) {
         <Field label="Notes">
           <TextField value={area.notes} disabled={readOnly} placeholder="e.g. plasterboard, 2.7 m high" onCommit={(v) => set({ notes: v })} />
         </Field>
-        {!readOnly && (
+        {!readOnly && !area.mapLocked && (
           <div className="hint">
             Drag the area by any empty spot to move it, and by its bottom-right corner to resize it (double-click the corner to fit it to its objects). Drag an object out of it to take it out of the area.
             {box?.w || box?.h ? (
@@ -711,7 +718,8 @@ function AreaProps(p: Props & { area: Area }) {
           </button>
         ))}
       </div>
-      {!readOnly && (
+      {!readOnly && area.mapLocked && <LockedNote design={design} id={area.id} apply={apply} />}
+      {!readOnly && !area.mapLocked && (
         <div className="section">
           <button className="btn danger ghost" onClick={() => (apply(removeArea(design, area.id)), p.select(null))}>
             <Icon name="trash" /> Delete area
@@ -864,6 +872,26 @@ function NewGeneral({ placeholder, onPost }: { placeholder: string; onPost: (tex
       <button className="btn" onClick={add} disabled={!text.trim()}>
         Post
       </button>
+    </div>
+  );
+}
+
+/**
+ * In place of Delete while something is locked on the map: say so, with an Unlock button (for an
+ * object in a locked area or rack, it unlocks that area or rack).
+ */
+function LockedNote({ design, id, apply }: { design: RoomDesign; id: string; apply: (d: RoomDesign) => void }) {
+  const lock = mapLockOf(design, id);
+  if (!lock) return null;
+  const pl = design.objects.find((o) => o.id === id)?.placement;
+  const parentId = lock === "parent" ? (pl?.kind === "area" ? pl.areaId : pl?.kind === "rack" ? pl.rackId : undefined) : undefined;
+  const parent = parentId ? (design.areas.find((a) => a.id === parentId)?.name ?? design.racks.find((r) => r.id === parentId)?.name) : undefined;
+  return (
+    <div className="section">
+      <button className="btn ghost" onClick={() => apply(setMapLocked(design, [parentId ?? id], false))}>
+        <Icon name="unlock" /> {parent ? `Unlock ${parent}` : "Unlock"}
+      </button>
+      <div className="hint">{parent ? `Locked with ${parent}: it can't be moved or deleted until that's unlocked.` : "Locked: it can't be moved, resized or deleted on the map until it's unlocked."}</div>
     </div>
   );
 }

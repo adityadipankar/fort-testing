@@ -1,4 +1,5 @@
 import type { ClientInvoice, Invoice } from "@signal/client";
+import { docFont } from "../ui/docFont";
 import { INVOICE_STATUS_LABEL, formatMoney, type InvoiceStatus } from "@signal/core";
 import { renderInvoice } from "@signal/report";
 import { palette, print } from "@signal/tokens";
@@ -45,6 +46,7 @@ export function invoiceHtml(inv: Invoice | ClientInvoice) {
     notes: inv.notes,
     footer: p.footer,
     madeWith: p.madeWith,
+    font: docFont(p.font),
   });
 }
 

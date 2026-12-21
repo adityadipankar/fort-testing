@@ -354,6 +354,21 @@ function FontsSection() {
   const input = useRef<HTMLInputElement>(null);
   const load = useCallback(() => api.fonts().then((f) => (setFonts(f), registerTeamFonts(f)), () => setFonts([])), []);
   useEffect(() => void load(), [load]);
+  // Which family proposals and invoices are set in ("" = Merriweather Sans, the default).
+  const [docFamily, setDocFamily] = useState<string | null>(null);
+  useEffect(() => void api.team().then((t) => setDocFamily(t.settings?.documentFont ?? ""), () => setDocFamily("")), []);
+  const families = [...new Set((fonts ?? []).map((f) => f.family))].sort((a, b) => a.localeCompare(b));
+  const chooseDocFamily = async (family: string) => {
+    const before = docFamily;
+    setDocFamily(family);
+    try {
+      await api.updateTeamSettings({ documentFont: family || null });
+      toast(family ? `Proposals and invoices now use ${family}` : "Proposals and invoices now use Merriweather Sans");
+    } catch (err) {
+      setDocFamily(before);
+      setError(message(err));
+    }
+  };
 
   const pick = (f: File) => {
     setError("");
@@ -475,7 +490,24 @@ function FontsSection() {
             </button>
           </div>
         ))}
-      {!canManage && <p className="faint text-caption settings-note">Team owners and admins add and remove fonts.</p>}
+      {fonts && docFamily !== null && (families.length > 0 || docFamily) && (
+        <label className="settings-doc-font">
+          <span className="grow">
+            <span className="w-semibold">Proposals and invoices</span>
+            <span className="faint text-caption">The typeface on proposals and invoices, on screen, in client links and in PDFs.</span>
+          </span>
+          <select className="input auto" aria-label="Typeface for proposals and invoices" disabled={!canManage} value={docFamily} onChange={(e) => void chooseDocFamily(e.target.value)}>
+            <option value="">Merriweather Sans (default)</option>
+            {families.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+            {docFamily && !families.includes(docFamily) && <option value={docFamily}>{docFamily} (removed)</option>}
+          </select>
+        </label>
+      )}
+      {!canManage && <p className="faint text-caption settings-note">Team owners and admins add and remove fonts and choose the one for proposals and invoices.</p>}
       <input
         ref={input}
         type="file"

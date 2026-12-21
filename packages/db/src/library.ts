@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { Product } from "@signal/core";
+import { Product, mergeLibraryItems } from "@signal/core";
 import type { Db } from "./client";
 import { libraryItems } from "./schema";
 import { NotFoundError } from "./repo";
@@ -91,5 +91,30 @@ export async function importLibraryItems(db: Db, teamId: string, items: Product[
       }
     }
     return { added, updated };
+  });
+}
+
+/**
+ * Merge duplicates in the team's library into one item (core
+ * mergeLibraryItems): `keepId` stays and takes what it lacks from the others,
+ * which are removed. Flowmaps keep their own copies, so nothing else changes.
+ * Every id must be the team's.
+ */
+export async function mergeLibrary(db: Db, teamId: string, keepId: string, otherIds: string[]): Promise<Product> {
+  const ids = [...new Set(otherIds)].filter((id) => id !== keepId);
+  if (!ids.length) throw new Error("Pick at least two items to merge");
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: libraryItems.id, data: libraryItems.data })
+      .from(libraryItems)
+      .where(and(eq(libraryItems.teamId, teamId), inArray(libraryItems.id, [keepId, ...ids])));
+    const byId = new Map(rows.map((r) => [r.id, r.data]));
+    const keep = byId.get(keepId);
+    const others = ids.map((id) => byId.get(id));
+    if (!keep || others.some((o) => !o)) throw new NotFoundError("Library item not found");
+    const data = Product.parse(mergeLibraryItems(keep, others as Product[]));
+    await tx.update(libraryItems).set({ data, category: data.category, updatedAt: new Date() }).where(and(eq(libraryItems.id, keepId), eq(libraryItems.teamId, teamId)));
+    await tx.delete(libraryItems).where(and(eq(libraryItems.teamId, teamId), inArray(libraryItems.id, ids)));
+    return data;
   });
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Revision } from "./model";
 
 /**
  * Proposals: a project-level document that collects sketches, flowmaps and
@@ -93,6 +94,12 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
   z.object({ id, kind: z.literal("acceptance") }),
   /** An empty page: no header, no contents entry. */
   z.object({ id, kind: z.literal("blank") }),
+  /**
+   * What changed in price since the client accepted: lines added, removed or
+   * changed, and the new total against the accepted one. `acceptanceId` is the
+   * accepted version it compares with; unset, the latest.
+   */
+  z.object({ id, kind: z.literal("changeOrder"), acceptanceId: id.optional() }),
 ]);
 export type ProposalBlock = z.infer<typeof ProposalBlock>;
 export type ProposalBlockKind = ProposalBlock["kind"];
@@ -150,6 +157,15 @@ export const ProposalDoc = z.object({
   sectionsOnRight: z.boolean().default(false),
   cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, template: "classic" }),
   blocks: z.array(ProposalBlock).max(500).default([]),
+  /** The last day the client can accept it (YYYY-MM-DD); unset, it doesn't expire. */
+  validUntil: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  /** The terms the client accepts, printed on the acceptance page and shown before they accept. */
+  terms: RichNodeSchema.optional(),
+  /** The revision table on the contents page, oldest first: a row each time the proposal goes out. Absent: none. */
+  revisions: z.array(Revision).max(200).optional(),
 })
   // The contents page carries the summary figures, so a proposal with contents drops
   // its separate summary page (older proposals had both).
@@ -167,7 +183,28 @@ export const PROPOSAL_BLOCK_LABEL: Record<ProposalBlockKind, string> = {
   investment: "Investment",
   acceptance: "Acceptance",
   blank: "Blank page",
+  changeOrder: "Change order",
 };
+
+/** The terms printed when the team hasn't written its own. */
+export const DEFAULT_PROPOSAL_TERMS =
+  "Prices are indicative and confirmed by quotation. Installation and programming are included only where listed. Changes after acceptance are agreed by change order.";
+
+/** Whether a proposal valid until `validUntil` (YYYY-MM-DD, the last day) has expired at `now`. */
+export function proposalExpired(validUntil: string | undefined, now: Date = new Date()): boolean {
+  return !!validUntil && now.toISOString().slice(0, 10) > validUntil;
+}
+
+/** Rich text as plain text: paragraphs and list items on lines of their own. */
+export function richPlainText(n: RichNode | undefined): string {
+  if (!n) return "";
+  if (n.type === "text") return n.text ?? "";
+  if (n.type === "hardBreak") return "\n";
+  const inner = (n.content ?? []).map(richPlainText);
+  const block = ["paragraph", "heading", "listItem", "blockquote"].includes(n.type);
+  const out = n.type === "doc" || n.type === "bulletList" || n.type === "orderedList" ? inner.join("\n") : inner.join("");
+  return block && n.type === "listItem" ? `• ${out.trim()}` : out;
+}
 
 /** The rooms and flowmaps a new proposal can start from. */
 export interface ProposalSource {

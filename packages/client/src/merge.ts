@@ -79,5 +79,8 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
     bom: same(local.bom, base.bom) ? remote.bom : local.bom,
     bomExtras: optionalById(base.bomExtras, local.bomExtras, remote.bomExtras),
     bomFlags: optionalById(base.bomFlags, local.bomFlags, remote.bomFlags),
+    // Locked or unlocked here wins, else theirs.
+    idLock: same(local.idLock, base.idLock) ? remote.idLock : local.idLock,
+    revisions: optionalById(base.revisions, local.revisions, remote.revisions),
   });
 }

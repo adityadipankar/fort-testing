@@ -831,7 +831,7 @@ function RightsEditor({ initial, onSave, onCancel }: { initial: SeatRights; onSa
   );
 }
 
-const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 
 /** The team's logo: shown bottom right on the acceptance page of its proposals. */
 function TeamLogoBlock({ logoUrl, canEdit, run }: { logoUrl: string | null; canEdit: boolean; run: (f: () => Promise<unknown>) => Promise<void> }) {
@@ -840,9 +840,17 @@ function TeamLogoBlock({ logoUrl, canEdit, run }: { logoUrl: string | null; canE
   const [error, setError] = useState("");
   const upload = async (file: File) => {
     setError("");
-    if (!LOGO_TYPES.includes(file.type)) return setError("Use a PNG, JPG or WebP image. A PNG with a transparent background looks best.");
+    const svg = file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
+    if (!svg && !LOGO_TYPES.includes(file.type)) return setError("Use an SVG, PNG, JPG or WebP image. An SVG or a PNG with a transparent background looks best.");
     setBusy(true);
     try {
+      if (svg) {
+        if (file.size > 1024 * 1024) throw new Error("SVG logos can be up to 1 MB.");
+        const text = await file.text();
+        await run(() => api.setTeamSvgLogo(text));
+        toast("Logo saved");
+        return;
+      }
       const form = await api.teamLogoUpload(file.type);
       if (file.size > form.maxBytes) throw new Error(`Logos can be up to ${Math.round(form.maxBytes / 1024 / 1024)} MB.`);
       const data = new FormData();
@@ -867,12 +875,12 @@ function TeamLogoBlock({ logoUrl, canEdit, run }: { logoUrl: string | null; canE
   return (
     <div className="card-block">
       <h3>Logo</h3>
-      <p className="text-caption">Shown bottom right on the acceptance page of your proposals. Without one, they show the team's name.</p>
+      <p className="text-caption">Shown bottom right on the acceptance page of your proposals. Without one, they show the team's name. SVG, PNG, JPG or WebP; SVGs are cleaned of scripts and links when you upload them.</p>
       <div className="team-logo">
         <div className="team-logo-preview">{logoUrl ? <img src={logoUrl} alt="Team logo" /> : <span className="text-caption">No logo</span>}</div>
         {canEdit && (
           <div className="row">
-            <input ref={input} type="file" accept={LOGO_TYPES.join(",")} hidden onChange={(e) => (e.target.files?.[0] && void upload(e.target.files[0]), (e.target.value = ""))} />
+            <input ref={input} type="file" accept={[...LOGO_TYPES, ".svg"].join(",")} hidden onChange={(e) => (e.target.files?.[0] && void upload(e.target.files[0]), (e.target.value = ""))} />
             <button className="btn" disabled={busy} onClick={() => input.current?.click()}>
               <Icon name="plan" size="sm" /> {busy ? "Saving…" : logoUrl ? "Change logo" : "Upload logo"}
             </button>

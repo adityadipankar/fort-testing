@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   BillTo,
   BillingSchedule,
+  BomInvoiceDetail,
   CompanyDetails,
   CurrencyCode,
   DEFAULT_INVOICE_NUMBER_PATTERN,
@@ -18,9 +19,12 @@ import {
   defaultBillingSchedule,
   formatInvoiceNumber,
   formatMoney,
+  invoiceFromBom,
   planHasInvoicing,
   resolvePricing,
   splitSchedule,
+  type Bom,
+  type Money,
   type PlanId,
 } from "@signal/core";
 import {
@@ -63,6 +67,18 @@ type Who = { id: string; name: string; email: string };
 type Authed = Context<{ Variables: { session: SessionInfo; access: { projectId: string; role: string } } }>;
 
 /** An accepted proposal (or a change order's re-acceptance), with the priced snapshot frozen when it was accepted. */
+/** The team's typeface on proposals and invoices (see app.ts docFontOf). */
+export interface DocFontInfo {
+  family: string;
+  faces: { id: string; weight: number; style: "normal" | "italic"; format: "woff2" | "woff" | "ttf" | "otf"; url?: string }[];
+}
+
+/** Inlined faces only, as the report renderer takes them. */
+export const toDocFont = (f: DocFontInfo | null) => {
+  const faces = (f?.faces ?? []).flatMap((x) => (x.url ? [{ url: x.url, weight: x.weight, style: x.style, format: x.format }] : []));
+  return f && faces.length ? { family: f.family, faces } : null;
+};
+
 export interface AcceptedForBilling {
   id: string;
   at: string;
@@ -78,6 +94,47 @@ export interface AcceptedForBilling {
   delta?: { subtotal: number; taxes: { name: string; percent: number; amount: number }[]; total: number };
 }
 
+type Snap = import("@signal/core").PricedSnapshot;
+/**
+ * A proposal's signed acceptances (newest first, as stored) for billing:
+ * oldest first, the first the original acceptance and each later one a change
+ * order, with what it adds to the one before (pre-tax, each tax, total).
+ * Unpriced acceptances (no single total) come through with null totals.
+ */
+export function acceptancesForBilling(history: { id: string; at: string; name: string; email: string; snapshot: Snap }[]): AcceptedForBilling[] {
+  const oldest = [...history].reverse();
+  const currencyOf = (s: Snap) => s.total?.currency ?? s.subtotal?.currency ?? s.groups.flatMap((g) => g.lines)[0]?.total.currency ?? "USD";
+  const taxesOf = (s: Snap) => s.taxes.map((t) => ({ name: t.name, percent: t.percent, amount: t.amount.amount }));
+  return oldest.map((a, index) => {
+    const s = a.snapshot;
+    const out: AcceptedForBilling = {
+      id: a.id,
+      at: a.at,
+      name: a.name,
+      email: a.email,
+      index,
+      currency: currencyOf(s),
+      subtotal: s.subtotal?.amount ?? (null as unknown as number),
+      taxes: taxesOf(s),
+      total: s.total?.amount ?? (null as unknown as number),
+    };
+    const prev = oldest[index - 1]?.snapshot;
+    if (prev && s.total && prev.total && s.subtotal && prev.subtotal && s.total.currency === prev.total.currency) {
+      const was = taxesOf(prev);
+      const now = taxesOf(s);
+      const key = (t: { name: string; percent: number }) => `${t.name}|${t.percent}`;
+      const taxes = [...new Set([...now, ...was].map(key))].map((k) => {
+        const n = now.find((t) => key(t) === k);
+        const w = was.find((t) => key(t) === k);
+        const t = (n ?? w)!;
+        return { name: t.name, percent: t.percent, amount: (n?.amount ?? 0) - (w?.amount ?? 0) };
+      });
+      out.delta = { subtotal: s.subtotal.amount - prev.subtotal.amount, taxes, total: s.total.amount - prev.total.amount };
+    }
+    return out;
+  });
+}
+
 export interface InvoiceDeps {
   db: Db;
   body: <T extends z.ZodType>(c: { req: { json: () => Promise<unknown> } }, schema: T) => Promise<z.infer<T>>;
@@ -89,13 +146,26 @@ export interface InvoiceDeps {
   appUrl: (c: Context) => string;
   /** A signed link to the team's logo, or null. */
   logoUrl: (teamId: string) => Promise<string | null>;
+  /** The team's typeface for documents; `embed` inlines the files (pages a client opens). */
+  docFont: (teamId: string, embed: boolean) => Promise<DocFontInfo | null>;
   /** Whether plan limits are enforced (Paddle set up); without, every team may invoice. */
   enforcePlans: boolean;
   /** Acceptances of a proposal, oldest first. Empty when it isn't accepted. */
   acceptances: (proposalId: string) => Promise<AcceptedForBilling[]>;
   /** Projects this person can open (and edit, with edit = true). */
   allowedProjects: (c: Authed, edit?: boolean) => Promise<Set<string>>;
+  /** The project's flowmaps and standalone BOMs an invoice can take its lines from. */
+  invoiceSources: (projectId: string) => Promise<InvoiceSources>;
+  /** A flowmap's BOM (kind flowmap or bom) or a standalone BOM (sheet) in the project, priced; null when it isn't there. */
+  sourceBom: (projectId: string, kind: InvoiceSourceKind, id: string) => Promise<{ title: string; bom: Bom } | null>;
 }
+
+export type InvoiceSourceKind = "flowmap" | "bom" | "sheet";
+export interface InvoiceSources {
+  flowmaps: { id: string; name: string; room: string; bomName: string | null; total: Money | null }[];
+  sheets: { id: string; name: string; lineCount: number; total: Money | null }[];
+}
+const FillInput = z.object({ kind: z.enum(["flowmap", "bom", "sheet"]), id: z.string().min(1).max(80), detail: BomInvoiceDetail.default("lines") });
 
 const LineInput = InvoiceLine.extend({ description: z.string().trim().max(500).default("") });
 const DraftInput = z.object({
@@ -147,7 +217,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
   const who = (c: Authed): Who => c.var.session.user;
 
   /** Everything the invoice page and PDF draw, for the team and for the client link. */
-  const printable = async (inv: InvoiceRow) => {
+  const printable = async (inv: InvoiceRow, embedFont = false) => {
     const { s, inv: settings } = await settingsOf(inv.teamId);
     const project = await projectBillingInfo(db, inv.projectId);
     const madeWith = (await planOf(inv.teamId)) === "free";
@@ -158,6 +228,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
       paymentInstructions: settings.paymentInstructions ?? "",
       footer: settings.footer ?? "",
       madeWith,
+      font: await deps.docFont(inv.teamId, embedFont),
     };
   };
 
@@ -168,7 +239,7 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
         const inv = await invoiceByToken(db, c.req.param("token"));
         if (!inv || inv.state === "draft") return c.json({ error: "This invoice link is invalid. Check you copied all of it, or ask the team that sent it." }, 404);
         const { token: _t, createdByName: _c, payments, ...rest } = inv;
-        return c.json({ ...rest, payments: payments.map((p) => ({ amount: p.amount, date: p.date })), print: await printable(inv) });
+        return c.json({ ...rest, payments: payments.map((p) => ({ amount: p.amount, date: p.date })), print: await printable(inv, true) });
       });
     },
 
@@ -248,6 +319,32 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
           if (e instanceof InvoiceLockedError) throw new HTTPException(409, { message: e.message });
           throw e;
         }
+      });
+      // ------------------------------------- lines from a flowmap or a BOM
+      app.get("/projects/:id/invoice-sources", async (c: Authed) => c.json(await deps.invoiceSources(c.req.param("id")!)));
+      /** The names a fill writes into "For", so a later fill can replace them. */
+      const sourceTitles = async (projectId: string) => {
+        const { flowmaps, sheets } = await deps.invoiceSources(projectId);
+        return new Set([...flowmaps.flatMap((f) => [`${f.room} · ${f.name}`, ...(f.bomName ? [`${f.room} · ${f.bomName}`] : [])]), ...sheets.map((sh) => sh.name)]);
+      };
+      app.post("/invoices/:id/fill", async (c: Authed) => {
+        const input = await body(c, FillInput);
+        const current = await getInvoice(db, c.req.param("id")!);
+        if (current.state !== "draft") throw new HTTPException(409, { message: "Only a draft's lines can change." });
+        if (current.kind !== "manual") throw new HTTPException(409, { message: "This invoice bills a proposal stage or change order, so its lines come from there." });
+        const src = await deps.sourceBom(current.projectId, input.kind, input.id);
+        if (!src) throw new NotFoundError(input.kind === "sheet" ? "BOM not found" : "Flowmap not found");
+        const made = invoiceFromBom(src.bom, src.title, input.detail);
+        if (!made.ok) throw new HTTPException(409, { message: made.problem });
+        const inv = await updateInvoiceDraft(db, current.id, {
+          lines: made.lines,
+          taxes: made.taxes,
+          currency: made.currency,
+          // "For" follows the source, unless someone typed their own.
+          ...(!current.reference || (await sourceTitles(current.projectId)).has(current.reference) ? { reference: src.title } : {}),
+        });
+        await audit.item(who(c), "project", current.projectId, "project.invoice_filled", { invoiceId: inv.id, from: input.kind, sourceId: input.id, detail: input.detail, lines: made.lines.length });
+        return c.json({ ...out(c, inv, true), skipped: made.skipped });
       });
       app.delete("/invoices/:id", async (c: Authed) => {
         try {

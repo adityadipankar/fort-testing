@@ -215,8 +215,15 @@
     {
       "idx": 32,
       "version": "7",
-      "when": 1797837861402,
-      "tag": "0032_seat_rights",
+      "when": 1797837877837,
+      "tag": "0032_proposal_acceptances",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797849858821,
+      "tag": "0033_seat_rights",
       "breakpoints": true
     }
   ]

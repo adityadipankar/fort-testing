@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { exchangeRate, generateBom, resolvePricing, stageOf, type OptionStatus, type ProductLookup, type TrackStep } from "@signal/core";
 import type { Db } from "./client";
-import { approvalLinks, bomSheets, invoicePayments, invoices, projectLinkVisits, projects, proposalLinks, proposals, roomOptions, rooms, teams, users } from "./schema";
+import { approvalLinks, bomSheets, invoicePayments, invoices, projectLinkVisits, projects, proposalAcceptances, proposalLinks, proposals, roomOptions, rooms, teams, users } from "./schema";
 
 /**
  * The team admin's Overview: every live project with the stage it has reached
@@ -91,6 +91,9 @@ export async function teamOverview(db: Db, teamId: string, lookup: ProductLookup
         .from(proposalLinks)
         .where(inArray(proposalLinks.proposalId, proposalIds))
     : [];
+  const acceptanceRows = proposalIds.length
+    ? await db.select({ proposalId: proposalAcceptances.proposalId, acceptedAt: proposalAcceptances.acceptedAt }).from(proposalAcceptances).where(inArray(proposalAcceptances.proposalId, proposalIds))
+    : [];
   const invoiceRows = ids.length
     ? await db
         .select({ id: invoices.id, projectId: invoices.projectId, state: invoices.state, total: invoices.total, sentAt: invoices.sentAt })
@@ -135,7 +138,7 @@ export async function teamOverview(db: Db, teamId: string, lookup: ProductLookup
     set("bom", first([...myOptions.map((o) => o.design.bom?.createdAt), ...sheetRows.filter((x) => x.projectId === p.id).map((x) => x.createdAt)]));
     set("proposal", first(myProposals.map((x) => x.createdAt)));
     set("sent", first(myLinks.filter((l) => !l.revokedAt || l.acceptedAt).map((l) => l.createdAt)));
-    set("accepted", first(myLinks.map((l) => l.acceptedAt)));
+    set("accepted", first([...myLinks.map((l) => l.acceptedAt), ...acceptanceRows.filter((a) => proposalProject.get(a.proposalId) === p.id).map((a) => a.acceptedAt)]));
     set("invoiced", first(myInvoices.map((i) => i.sentAt)));
     const invoiced = myInvoices.reduce((sum, i) => sum + i.total, 0);
     const paid = myInvoices.reduce((sum, i) => sum + Math.min(i.total, paidOn.get(i.id) ?? 0), 0);

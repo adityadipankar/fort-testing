@@ -315,6 +315,8 @@ export interface Proposal extends ProposalSummary {
   madeWith?: boolean;
   /** A signed link to the owning team's logo, for the acceptance page. */
   logoUrl?: string | null;
+  /** The team's typeface for proposals, when it chose one. */
+  font?: DocFontInfo | null;
   access?: { role: ProjectRole; canShare: boolean };
 }
 
@@ -405,6 +407,8 @@ export interface TeamSettings extends TeamPricing {
   /** Printed beside the logo on proposals and invoices. */
   company?: CompanyDetails;
   invoicing?: InvoiceSettings;
+  /** Family of an uploaded team font used on proposals and invoices; unset = Merriweather Sans. */
+  documentFont?: string;
   /** Only people with an email at one of these domains can join the team. Missing = anyone with an invite. */
   allowedDomains?: string[];
   /** false: "Anyone with the link" is turned off for the team's projects. Missing = allowed. */
@@ -466,6 +470,12 @@ export interface TeamOverview {
   unowned: { id: string; name: string }[];
   /** Link-shared projects: how many, so Security can say what turning links off changes. */
   linkShared: number;
+}
+
+/** The team's typeface on proposals and invoices: its files, by id (read from /team/fonts/:id/file) or inlined. */
+export interface DocFontInfo {
+  family: string;
+  faces: { id: string; weight: number; style: "normal" | "italic"; format: "woff2" | "woff" | "ttf" | "otf"; url?: string }[];
 }
 
 export type { Product };
@@ -684,7 +694,29 @@ export interface ProposalClientLink {
 export interface ProposalClientLinkStatus {
   link: ProposalClientLink | null;
   /** The latest acceptance by any of its links, withdrawn ones included. */
-  accepted: { name: string; email: string; at: string } | null;
+  accepted: { name: string; email: string; at: string; initials?: string; signature?: string } | null;
+  /** Every signed acceptance, newest first: the first is what a change order compares with. Older servers leave it out. */
+  acceptances?: ProposalAcceptanceRecord[];
+}
+/** A client's signed acceptance: who, what they accepted, from where and when. */
+export interface ProposalAcceptanceRecord {
+  id: string;
+  linkId: string | null;
+  name: string;
+  initials: string;
+  email: string;
+  signature: string;
+  /** The terms as they read them. */
+  terms: string;
+  /** The last valid day then (YYYY-MM-DD), or "". */
+  validUntil: string;
+  /** Empty for viewers. */
+  ip: string;
+  userAgent: string;
+  /** SHA-256 of the proposal as drawn for them. */
+  htmlHash: string;
+  snapshot: import("@signal/core").PricedSnapshot;
+  at: string;
 }
 /** What a client sees at /p/<token>: the proposal drawn as it prints. */
 export interface ClientProposal {
@@ -695,7 +727,14 @@ export interface ClientProposal {
   pageCount: number;
   widthMm: number;
   heightMm: number;
-  accepted: { name: string; at: string } | null;
+  accepted: { name: string; at: string; initials: string } | null;
+  /** Accepted, but the proposal changed since (a change order): it can be accepted again. */
+  changedSinceAccepted: boolean;
+  /** The last day it can be accepted (YYYY-MM-DD), or null. */
+  validUntil: string | null;
+  expired: boolean;
+  /** The terms to accept, as safe HTML. */
+  termsHtml: string;
 }
 
 /** A font the team uploaded (Settings > Account > Team fonts). */
@@ -797,6 +836,7 @@ export interface InvoicePrint {
   paymentInstructions: string;
   footer: string;
   madeWith: boolean;
+  font?: DocFontInfo | null;
 }
 
 export interface Invoice extends InvoiceSummary {
@@ -813,6 +853,13 @@ export interface Invoice extends InvoiceSummary {
   emailed?: boolean;
   overpaid?: boolean;
 }
+
+/** What a new invoice's lines can come from: the project's flowmaps (and their linked BOMs) and standalone BOMs. */
+export interface InvoiceSources {
+  flowmaps: { id: string; name: string; room: string; bomName: string | null; total: Money | null }[];
+  sheets: { id: string; name: string; lineCount: number; total: Money | null }[];
+}
+export type InvoiceSourceKind = "flowmap" | "bom" | "sheet";
 
 export interface InvoiceList {
   invoices: InvoiceSummary[];

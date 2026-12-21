@@ -1,5 +1,6 @@
 import {
   addAnnotation,
+  latestRevision,
   flipFixture,
   flipShape,
   LENGTH_UNITS,
@@ -63,6 +64,7 @@ import { toast } from "../ui/Toast";
 import { HistoryPanel } from "../editor/HistoryPanel";
 import { DRAWING_FORMATS, exportSketch, type DrawingFormat, type DrawingOptions } from "../editor/exports";
 import { advancedExport } from "../ui/ExportDialog";
+import { revisionsDialog } from "../ui/RevisionsDialog";
 import { BrandMark } from "../ui/Brand";
 import { AccountMenu } from "../ui/AccountMenu";
 import { SaveStatus } from "../ui/SaveStatus";
@@ -711,6 +713,14 @@ function SurveyTopBar({
         ...DRAWING_FORMATS.map((f) => ({ label: `Sketch as ${f.label}`, onSelect: run(sketch(f.format)) })),
         { label: "Advanced…", onSelect: () => advancedExport({ what: "Sketch", run: (format, opts) => sketch(format, opts)() }) },
       ],
+    },
+    {
+      label: "Revisions…",
+      detail: latestRevision(ed.design?.revisions)?.rev,
+      disabled: !ed.design,
+      onSelect: () =>
+        ed.design &&
+        revisionsDialog({ what: "Sketch", revisions: ed.design.revisions ?? [], readOnly: ed.viewOnly, onSave: (revisions) => ed.design && ed.apply({ ...ed.design, revisions }) }),
     },
     "separator",
     ...fileActions({ kind: "survey", id: room.id, name: room.sketchName || room.name, roomId: room.id, projectId: room.projectId, canEdit: !ed.viewOnly, star }),

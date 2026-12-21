@@ -8,6 +8,7 @@ import {
   CABLE_TYPES,
   ITEM_TYPES,
   assignCableIds,
+  keepLockedIds,
   canTransition,
   designLookup,
   productLookup,
@@ -117,7 +118,13 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
       let base = server.current;
       try {
         const saved = await api.saveDesign(optionId, base.version, design, live.current?.id ?? undefined);
-        server.current = { version: saved.version, design };
+        // The server may have changed it (locked IDs put back, deleted IDs retired): take its copy when nothing moved on here.
+        const stored = RoomDesign.parse(saved.design);
+        if (latest.current === design && !same(stored, RoomDesign.parse(design))) {
+          server.current = { version: saved.version, design: stored };
+          latest.current = stored;
+          setHistory((h) => (h ? { ...h, present: stored } : h));
+        } else server.current = { version: saved.version, design };
         setOption(saved);
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 409)) throw e;
@@ -230,8 +237,10 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
   const readOnly = option?.status === "approved" || viewOnly;
 
   const apply = useCallback(
-    (next: RoomDesign) => {
+    (change: RoomDesign) => {
       if (readOnly) return;
+      // Locked cable and device IDs stay as issued (the server holds to it too).
+      const next = latest.current ? keepLockedIds(latest.current, change) : change;
       latest.current = next;
       setHistory((h) => (h ? { past: [...h.past, { before: h.present, after: next }].slice(-100), present: next, future: [] } : h));
       schedule();
@@ -270,6 +279,24 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
       schedule();
     },
     [schedule],
+  );
+
+  /**
+   * Record-keeping outside undo/redo that is allowed on an approved flowmap
+   * too (not for viewers): the revision table, and locking the IDs.
+   */
+  const updateRecords = useCallback(
+    (patch: Pick<RoomDesign, "revisions" | "idLock">) => {
+      if (viewOnly) return;
+      setHistory((h) => {
+        if (!h) return h;
+        const present = { ...h.present, ...patch };
+        latest.current = present;
+        return { ...h, present };
+      });
+      schedule();
+    },
+    [schedule, viewOnly],
   );
 
   const undo = useCallback(() => {
@@ -385,6 +412,7 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     canUndo: (history?.past.length ?? 0) > 0,
     canRedo: (history?.future.length ?? 0) > 0,
     apply,
+    updateRecords,
     undo,
     redo,
     setStatus,

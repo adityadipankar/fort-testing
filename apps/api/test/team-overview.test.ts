@@ -58,7 +58,7 @@ describe("team overview", () => {
     expect((await track()).stage).toBe("proposal");
     const { link } = await json("POST", `/proposals/${prop.id}/client-link`, owner);
     expect((await track()).stage).toBe("sent");
-    const accept = await app.request(`/p/${link.token}/accept`, { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.9" }, body: JSON.stringify({ name: "Dana Reyes" }) });
+    const accept = await app.request(`/p/${link.token}/accept`, { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.9" }, body: JSON.stringify({ name: "Dana Reyes", initials: "DR", signature: "Dana Reyes", agree: true }) });
     expect(accept.status).toBe(200);
     expect((await track()).stage).toBe("accepted");
     const inv = await json("POST", `/projects/${designed.id}/invoices`, owner, { lines: [{ id: "l1", description: "Install", quantity: 1, unitAmount: 10_000 }] });
