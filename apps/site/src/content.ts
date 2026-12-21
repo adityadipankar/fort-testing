@@ -206,7 +206,7 @@ export type ProductStory = {
   device: "phone" | "screen";
   demo: readonly string[];
   /** The card's three selling points, each with its picture (same kind as the demo). */
-  chapters: readonly { title: string; text: string; shot: string }[];
+  chapters: readonly { title: string; text: string; shot: string; at?: string }[];
 };
 
 export const PRODUCTS: Product[] = [
@@ -252,9 +252,9 @@ export const PRODUCTS: Product[] = [
       device: "screen",
       demo: ["shot-survey-light.webp", "shot-flowmap-light.webp", "shot-flowmapzoom-light.webp"],
       chapters: [
-        { title: "Starts from the survey", text: "Every device from the site is already on the map, grouped by area.", shot: "shot-survey-light.webp" },
-        { title: "Cables route themselves", text: "Routes tidy themselves, and Checks flag signal, port and power mistakes.", shot: "shot-flowmapzoom-light.webp" },
-        { title: "Edit together, live", text: "Two engineers on one flowmap at once, like Figma.", shot: "shot-flowmap-light.webp" },
+        { title: "Starts from the survey", text: "Every device from the site is already on the map, grouped by area.", shot: "shot-survey-light.webp", at: "25% 30%" },
+        { title: "Cables route themselves", text: "Routes tidy themselves, and Checks flag signal, port and power mistakes.", shot: "shot-flowmapzoom-light.webp", at: "15% 15%" },
+        { title: "Edit together, live", text: "Two engineers on one flowmap at once, like Figma.", shot: "shot-flowmap-light.webp", at: "45% 35%" },
       ],
     },
   },
@@ -276,9 +276,9 @@ export const PRODUCTS: Product[] = [
       device: "screen",
       demo: ["shot-flowmap-light.webp", "shot-bom-light.webp"],
       chapters: [
-        { title: "Built from the design", text: "Change a product on the map and the BOM follows.", shot: "shot-flowmap-light.webp" },
-        { title: "Any currency, your taxes", text: "Exchange rates and tax rates per project.", shot: "shot-bom-light.webp" },
-        { title: "Cables, labels and rack totals", text: "A cable schedule, printable labels, and rack power and heat totals.", shot: "shot-flowmapzoom-light.webp" },
+        { title: "Built from the design", text: "Change a product on the map and the BOM follows.", shot: "shot-flowmap-light.webp", at: "55% 30%" },
+        { title: "Any currency, your taxes", text: "Exchange rates and tax rates per project.", shot: "shot-bom-light.webp", at: "0% 0%" },
+        { title: "Cables, labels and rack totals", text: "A cable schedule, printable labels, and rack power and heat totals.", shot: "shot-flowmapzoom-light.webp", at: "70% 40%" },
       ],
     },
   },
@@ -299,9 +299,9 @@ export const PRODUCTS: Product[] = [
       device: "screen",
       demo: ["sheet-proposal-cover.webp", "sheet-proposal-summary.webp", "sheet-proposal-flow.webp", "sheet-proposal-bom.webp"],
       chapters: [
-        { title: "One live document", text: "Cover, contents, drawings and BOM, always up to date with the design.", shot: "sheet-proposal-summary.webp" },
-        { title: "Any paper size", text: "Print it as it is, or as a booklet.", shot: "sheet-proposal-flow.webp" },
-        { title: "Approved by link", text: "Your client approves from any phone, no account needed.", shot: "sheet-proposal-bom.webp" },
+        { title: "One live document", text: "Cover, contents, drawings and BOM, always up to date with the design.", shot: "sheet-proposal-summary.webp", at: "50% 40%" },
+        { title: "Any paper size", text: "Print it as it is, or as a booklet.", shot: "sheet-proposal-flow.webp", at: "50% 50%" },
+        { title: "Approved by link", text: "Your client approves from any phone, no account needed.", shot: "sheet-proposal-bom.webp", at: "50% 60%" },
       ],
     },
     features: [

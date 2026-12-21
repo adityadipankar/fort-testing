@@ -374,7 +374,7 @@ function IPhone({ name, alt, demo }: { name: string; alt: string; demo?: readonl
 /** Desktop pictures on the canvas as a frame; with several, they play through on a loop. */
 function ScreenDemo({ shots, alt }: { shots: readonly string[]; alt: string }) {
   return (
-    <div className={shots.length > 1 ? "screen-demo is-demo" : "screen-demo"} role="img" aria-label={alt || undefined} aria-hidden={alt ? undefined : true} style={shots.length > 1 ? { ["--demo-n" as string]: shots.length } : undefined}>
+    <div className={`screen-demo${shots.length > 1 ? " is-demo" : ""}${shots.every((f) => f.startsWith("sheet-")) ? " is-pages" : ""}`} role="img" aria-label={alt || undefined} aria-hidden={alt ? undefined : true} style={shots.length > 1 ? { ["--demo-n" as string]: shots.length } : undefined}>
       {shots.map((f, i) => (
         <img key={f} src={`${ASSETS}/${f}`} alt="" loading="lazy" className={shots.length > 1 ? "demo-screen" : undefined} style={shots.length > 1 ? { ["--demo-i" as string]: i } : undefined} />
       ))}
@@ -423,7 +423,15 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
         <ol className="story-chapters">
           {st.chapters.map((ch) => (
             <li key={ch.title} className={`is-${st.device}`}>
-              {st.device === "phone" ? <IPhone name={ch.shot} alt="" /> : <ScreenDemo shots={[ch.shot]} alt="" />}
+              {ch.shot.startsWith("sheet-") ? (
+                <div className="chapter-shot is-page">
+                  <img src={`${ASSETS}/${ch.shot}`} alt="" loading="lazy" />
+                </div>
+              ) : (
+                <div className="chapter-shot" style={st.device === "screen" ? { backgroundImage: `url(${ASSETS}/${ch.shot})`, backgroundPosition: ch.at ?? "0% 0%" } : undefined}>
+                  {st.device === "phone" ? <IPhone name={ch.shot} alt="" /> : null}
+                </div>
+              )}
               <h3>{ch.title}</h3>
               <p>{ch.text}</p>
             </li>
