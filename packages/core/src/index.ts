@@ -33,6 +33,7 @@ export * from "./proposal";
 export * from "./roomScan";
 export * from "./starterTemplates";
 export * from "./bomSheet";
+export * from "./priceList";
 export * from "./roomTypes";
 export * from "./teamPolicy";
 export * from "./seatRights";

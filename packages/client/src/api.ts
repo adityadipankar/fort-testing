@@ -235,6 +235,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     library: () => call<Product[]>("GET", "/library"),
     saveLibraryItem: (item: Product) => call<Product>("PUT", `/library/${encodeURIComponent(item.id)}`, item),
     deleteLibraryItem: (id: string) => call<{ ok: true }>("DELETE", `/library/${encodeURIComponent(id)}`),
+    /** Save the new and changed items of a supplier price list together (see core planPriceListImport). */
+    importLibrary: (input: { source: string; fileName?: string; items: Product[] }) => call<{ added: number; updated: number }>("POST", "/library/import", input),
     /** The team's room templates: a room's sketch and flowmaps, saved to start new rooms from. */
     templates: () => call<RoomTemplate[]>("GET", "/templates"),
     saveRoomAsTemplate: (roomId: string, name: string) => call<RoomTemplate>("POST", `/rooms/${encodeURIComponent(roomId)}/template`, { name }),

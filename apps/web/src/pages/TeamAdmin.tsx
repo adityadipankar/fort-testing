@@ -286,6 +286,12 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "deleted the room template", target: t, rest: "" };
     case "team.font_added":
       return { verb: "uploaded the font", target: t, rest: `${d.licence ? ` (licence: ${str(d.licence)})` : ""} and confirmed the team is licensed to use it` };
+    case "team.price_list_imported":
+      return {
+        verb: "imported the price list",
+        target: t,
+        rest: ` into the team library${typeof d.added === "number" ? `: ${d.added} added, ${d.updated} updated` : ""}${d.fileName ? ` (${str(d.fileName)})` : ""}`,
+      };
     case "team.font_removed":
       return { verb: "removed the font", target: t, rest: "" };
     case "team.seat_changed": {

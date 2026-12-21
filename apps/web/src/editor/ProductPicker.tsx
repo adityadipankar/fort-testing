@@ -1,4 +1,4 @@
-import { ITEM_TYPES, getObjectType, productsFor, type DeviceObject, type Product, type RoomDesign } from "@signal/core";
+import { ITEM_TYPES, getObjectType, priceAge, priceAgeText, productsFor, type DeviceObject, type Product, type RoomDesign } from "@signal/core";
 import { useMemo, useState } from "react";
 import { FilterChip } from "../ui/FilterChip";
 import { Icon } from "../ui/Icon";
@@ -68,6 +68,7 @@ export function ProductPicker({
         <div className="model ellipsis">{kind === "type" ? p.name : productTitle(p)}</div>
         <div className="sub ellipsis">
           {kind === "type" ? `${p.ports.length} typical port${p.ports.length === 1 ? "" : "s"}${p.rackUnits ? ` · ${p.rackUnits}U` : ""}` : `${p.name} · ${p.ports.length} ports`}
+          {kind === "lib" && priceAge(p)?.stale && <span className="stale"> · price {priceAgeText(priceAge(p)!.days)}</span>}
         </div>
       </span>
       {kind !== "type" && <span className="price">{productPrice(p)}</span>}

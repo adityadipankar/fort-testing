@@ -54,6 +54,11 @@ import {
   canvasImages,
   dropBox,
   setCanvasImages,
+  BOM_COST_FIELDS,
+  BOM_FIELDS,
+  percentText,
+  unitShort,
+  type BomField,
 } from "@signal/core";
 import { EditorLoading } from "../ui/EditorLoading";
 import { DROP_MAX_PX, DROP_STEP_PX, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
@@ -62,7 +67,7 @@ import { CABLE_MODES, nextCableMode } from "../editor/cableView";
 import { sketchUnit, UnitProvider } from "../survey/unit";
 import { sketchSvg } from "@signal/report";
 import { size as sizes } from "@signal/tokens";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
@@ -1061,6 +1066,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               selection={liveSelection}
               readOnly={readOnly}
               currency={ed.pricing.currency}
+              pricing={ed.pricing}
               issues={ed.issues}
               openChecks={openChecks}
               apply={apply}
@@ -1811,6 +1817,8 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
   const setGrouping = (g: "area" | "product") => (setGroupingState(g), localStorage.setItem(BOM_GROUP_KEY, g));
   const option = ed.option!;
   const extras = design.bomExtras ?? [];
+  const [showCosts, toggleCosts] = useBomCosts();
+  const fields = showCosts ? BOM_COST_FIELDS : BOM_FIELDS;
   // A linked BOM: lines counted from the map can't be edited here; extra lines (shipping, labour, services) are typed in.
   const groups = useMemo((): GridGroup[] => {
     const counted = bom.lines.filter((l) => !l.itemId);
@@ -1895,6 +1903,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         <button className="btn" onClick={() => download("xlsx")} title="Download the BOM as an Excel workbook, by area and by product">
           <Icon name="download" /> Excel
         </button>
+        <CostsToggle on={showCosts} onToggle={toggleCosts} />
         {!ed.viewOnly && (
           <button className="btn" disabled={unlinking} onClick={() => void unlink()} title="Make an independent copy of this BOM to edit freely, as its own file in the project">
             <Icon name="split" /> Unlink
@@ -1967,7 +1976,9 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         onUndo={ed.undo}
         onRedo={ed.redo}
         products={[...ed.library, ...Object.values(design.products)]}
-        foot={<BomSums bom={bom} cols={9} />}
+        fields={fields}
+        minMargin={ed.pricing.minMarginPercent}
+        foot={<BomSums bom={bom} fields={fields} minMargin={ed.pricing.minMarginPercent} />}
       />
       <LoadsTable design={design} lookup={ed.lookup} />
       <div className="bom-foot">
@@ -1986,6 +1997,22 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
 }
 
 const EXTRAS_GROUP = "extras";
+
+const BOM_COSTS_KEY = "rigg.bom.costs";
+/** Whether BOMs show cost, margin and install hours (the team's view), remembered on this device. On unless turned off. */
+export function useBomCosts(): [boolean, () => void] {
+  const [on, setOn] = useState(() => localStorage.getItem(BOM_COSTS_KEY) !== "off");
+  return [on, () => setOn((v) => (localStorage.setItem(BOM_COSTS_KEY, v ? "off" : "on"), !v))];
+}
+
+/** Shows or hides the cost, margin and hours columns. Clients never see them, whatever this says. */
+export function CostsToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button className={`btn${on ? " on" : ""}`} aria-pressed={on} onClick={onToggle} title={on ? "Hide cost, margin and install hours" : "Show cost, margin and install hours (for the team; clients never see them)"}>
+      <Icon name="chart" /> {on ? "Hide costs" : "Show costs"}
+    </button>
+  );
+}
 const FLAG_TEXT: Record<"added" | "removed" | "changed", string> = {
   added: "the BOM had it, the flowmap doesn't",
   removed: "the BOM left it out, the flowmap still has it",
@@ -2048,29 +2075,62 @@ const GAP_TEXT: Record<string, string> = {
   cable_without_length: "cable length missing",
   unknown_product: "product details missing",
   product_without_price: "no price entered",
+  labour_without_rate: "install hours with no labour rate; owners and admins add one under Team, Pricing",
 };
 
-/** Subtotal, each tax and the total under a BOM table, when there are taxes. */
-export function BomSums({ bom, cols = 8 }: { bom: Bom; cols?: number }) {
-  if (!bom.subtotal || !bom.taxes.length || !bom.grandTotal) return null;
+/**
+ * Subtotal, each tax and the total under a BOM table, when there are taxes;
+ * with `fields` that include costs (the team's view), also what the job
+ * costs, its margin and its install hours. `cols` is the table's column
+ * count for tables without `fields` (the total sits second from the right).
+ */
+export function BomSums({ bom, cols = 8, fields, minMargin }: { bom: Bom; cols?: number; fields?: readonly BomField[]; minMargin?: number }) {
+  const costs = !!fields?.includes("unitCost");
+  if (!bom.subtotal || !bom.grandTotal || (!bom.taxes.length && !costs)) return null;
+  // Columns before the total (with the grid's row-number column), and after it.
+  const width = fields ? fields.length + 1 : cols;
+  const before = fields ? fields.indexOf("total") + 1 : cols - 2;
   const converted = bom.lines.some((l) => l.sourceUnitPrice);
-  const row = (label: string, m: Money, cls = "") => (
-    <tr className={cls}>
-      <td colSpan={cols - 2}>{label}</td>
-      <td className="num mono">{formatMoney(m)}</td>
-      <td />
-    </tr>
-  );
+  const at = (f: BomField) => (fields ? fields.indexOf(f) - fields.indexOf("total") - 1 : -1);
+  const row = (label: string, m: Money | string, cls = "", after: Partial<Record<BomField, ReactNode>> = {}, title?: string) => {
+    const tail: ReactNode[] = Array.from({ length: width - before - 1 }, () => null);
+    for (const [f, v] of Object.entries(after) as [BomField, ReactNode][]) if (at(f) >= 0) tail[at(f)] = v;
+    return (
+      <tr className={cls} title={title}>
+        <td colSpan={before}>{label}</td>
+        <td className="num mono">{typeof m === "string" ? m : formatMoney(m)}</td>
+        {tail.map((v, i) => (
+          <td key={i} className={v !== null ? "num mono" : undefined}>
+            {v}
+          </td>
+        ))}
+      </tr>
+    );
+  };
+  const low = bom.marginPercent !== null && minMargin !== undefined && bom.marginPercent < minMargin;
+  const hours = bom.labourHours ? `${Number(bom.labourHours.toFixed(2))} h` : null;
   return (
     <tfoot>
-      {row("Subtotal", bom.subtotal, "sub")}
+      {bom.taxes.length > 0 && row("Subtotal", bom.subtotal, "sub")}
       {bom.taxes.map((t) => (
         <Fragment key={t.id}>{row(taxLabel(t), t.amount)}</Fragment>
       ))}
-      {row("Total", bom.grandTotal, "total")}
+      {row("Total", bom.grandTotal, "total", costs && hours ? { labourHours: hours } : {}, costs && hours ? "Install hours on the whole BOM" : undefined)}
+      {costs && bom.cost && bom.margin && (
+        <>
+          {row(bom.uncosted ? `Cost (${bom.uncosted} line${bom.uncosted === 1 ? "" : "s"} without a cost)` : "Cost", bom.cost, "cost")}
+          {row(
+            "Margin, before tax",
+            bom.margin,
+            `margin${low ? " low-margin" : ""}`,
+            { margin: bom.marginPercent === null ? null : percentText(bom.marginPercent) },
+            low ? `Below the team's ${percentText(minMargin!)} minimum margin` : undefined,
+          )}
+        </>
+      )}
       {converted && (
         <tr className="note">
-          <td colSpan={cols} className="muted text-caption">
+          <td colSpan={width} className="muted text-caption">
             * Entered in another currency and converted at the team's rate.
           </td>
         </tr>
@@ -2101,7 +2161,7 @@ export function GroupRows({ location, lines }: { location: string; lines: Return
           <td>{l.brand}</td>
           <td className="mono">{l.model}</td>
           <td className="num mono">{l.priceUnit === "meter" ? l.quantity.toFixed(1) : l.quantity}</td>
-          <td className="muted">{l.priceUnit === "meter" ? "m" : "ea"}</td>
+          <td className="muted">{unitShort(l.priceUnit)}</td>
           <td className="num mono" title={l.sourceUnitPrice ? `Entered as ${formatMoney(l.sourceUnitPrice)}, converted at the team's rate` : undefined}>
             {l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}
             {l.sourceUnitPrice && <span className="converted" aria-label={`converted from ${l.sourceUnitPrice.currency}`}>*</span>}
