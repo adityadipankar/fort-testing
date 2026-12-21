@@ -357,6 +357,8 @@ function ActivePeople({ members }: { members: Member[] }) {
 
 // ------------------------------------------------------------------- Tracker
 
+/** The client filter's value for projects with no client named. */
+const NO_CLIENT = "\u0000none";
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 /**
@@ -370,13 +372,17 @@ export function TeamTracker() {
   const stageParam = query.get("stage");
   const stage = PROJECT_STAGES.some((s) => s.stage === stageParam) ? (stageParam as ProjectStage) : null;
   const [owner, setOwner] = useState("");
+  const [client, setClient] = useState("");
   const [q, setQ] = useState("");
   const projects = data?.projects ?? [];
   const owners = useMemo(() => [...new Set(projects.map((p) => p.ownerName).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [projects]);
+  const clients = useMemo(() => [...new Set(projects.map((p) => p.client.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [projects]);
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return projects.filter((p) => (!stage || p.stage === stage) && (!owner || p.ownerName === owner) && (!t || `${p.name} ${p.client}`.toLowerCase().includes(t)));
-  }, [projects, stage, owner, q]);
+    return projects.filter(
+      (p) => (!stage || p.stage === stage) && (!owner || p.ownerName === owner) && (!client || (client === NO_CLIENT ? !p.client.trim() : p.client.trim() === client)) && (!t || `${p.name} ${p.client}`.toLowerCase().includes(t)),
+    );
+  }, [projects, stage, owner, client, q]);
   const count = (s: ProjectStage) => projects.filter((p) => p.stage === s).length;
   const pick = (s: ProjectStage | null) => navigate(s ? `/team/tracker?stage=${s}` : "/team/tracker", { replace: true });
 
@@ -403,6 +409,17 @@ export function TeamTracker() {
         </div>
         <div className="row admin-table-head">
           <p className="text-caption grow">Each project sits at the furthest step it has reached. The dates are when it first got there.</p>
+          {clients.length > 0 && (
+            <select className="input auto" aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)}>
+              <option value="">Every client</option>
+              {clients.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+              {projects.some((p) => !p.client.trim()) && <option value={NO_CLIENT}>No client</option>}
+            </select>
+          )}
           {owners.length > 1 && (
             <select className="input auto" aria-label="Owner" value={owner} onChange={(e) => setOwner(e.target.value)}>
               <option value="">Every owner</option>
