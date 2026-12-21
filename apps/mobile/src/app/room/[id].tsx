@@ -197,6 +197,8 @@ export default function RoomScreen() {
 
   // The object's menu steps aside while it is being turned, dragged or reshaped, and fades back after.
   const [busy, setBusy] = useState(false);
+  /** The object menu's measured width, to centre it on the selection. */
+  const [menuW, setMenuW] = useState(0);
   /** The object or area whose angle is being typed in. */
   const [angleFor, setAngleFor] = useState<NonNullable<Selection> | null>(null);
   const [menuOpacity] = useState(() => new Animated.Value(1));
@@ -445,7 +447,11 @@ export default function RoomScreen() {
 
       {/* Object toolbar */}
       {anchor && actions.length > 0 && (
-        <Animated.View pointerEvents={busy ? "none" : "auto"} style={[{ opacity: menuOpacity }, st.actions, { left: Math.max(8, Math.min(width - 290, anchor.x - 135)), top: anchor.y - reach < insets.top + 180 ? anchor.y + reach + 30 : anchor.y - reach - 72 }]}>
+        <Animated.View
+          pointerEvents={busy ? "none" : "auto"}
+          onLayout={(e) => setMenuW(e.nativeEvent.layout.width)}
+          // Centred on the selected item (Aditya, 2026-12-21), kept on screen.
+          style={[{ opacity: menuOpacity }, st.actions, { left: Math.max(space[3], Math.min(width - menuW - space[3], anchor.x - menuW / 2)), top: anchor.y - reach < insets.top + 180 ? anchor.y + reach + 30 : anchor.y - reach - 72 }]}>
           {actions.map((a, i) => (
             <View key={a.label} style={{ flexDirection: "row", alignItems: "center" }}>
               {a.danger && i > 0 && <View style={st.actionDivider} />}
