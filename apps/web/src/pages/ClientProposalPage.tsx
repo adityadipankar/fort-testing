@@ -196,7 +196,7 @@ function AcceptPanel({ token, data, onDone }: { token: string; data: ClientPropo
       ) : (
         <p className="muted text-caption">
           Read the proposal and the terms below, then sign here{data.project.client ? ` for ${data.project.client}` : ""}. Your name, initials, the time and your IP address are
-          recorded with your acceptance.
+          recorded with your acceptance and kept for {data.company || "the team that sent it"} by RiggStudio (<a href="https://rigg.design/privacy#clients" target="_blank" rel="noreferrer">privacy</a>).
         </p>
       )}
       {data.validUntil && <p className="text-caption">Valid until {fmtDay(data.validUntil)}</p>}

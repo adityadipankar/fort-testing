@@ -122,5 +122,10 @@ describe("deleting an account", () => {
     expect(JSON.stringify(await getSharing(h.db, other.id))).not.toContain("leaver@delete.test");
     const events = (await json("GET", "/team/audit", owner)).events as { action: string; details?: { accountDeleted?: boolean } }[];
     expect(events.find((e) => e.action === "team.member_left")?.details?.accountDeleted).toBe(true);
+    // The team keeps its history, but not the deleted person's name or email.
+    const log = JSON.stringify(events);
+    expect(log).not.toContain("leaver@delete.test");
+    expect(log).toContain("Deleted user");
+    expect(events.filter((e) => (e as { actor?: { name: string } }).actor?.name === "leaver")).toEqual([]);
   });
 });

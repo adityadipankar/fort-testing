@@ -4,7 +4,7 @@ import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
 import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
-import { CONTACT, DeleteAccountContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, TermsContent } from "./legal";
+import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
 import { SOLUTION_PAGES } from "./solutions";
 import { SOLUTIONS } from "./solutions-content";
@@ -199,6 +199,8 @@ function Footer({ c }: { c: SiteConfig }) {
           <a href={href(c, "/terms")}>Terms</a>
           <a href={href(c, "/refunds")}>Refunds</a>
           <a href={href(c, "/delete-account")}>Delete account</a>
+          <a href={href(c, "/dpa")}>DPA</a>
+          <a href={href(c, "/subprocessors")}>Subprocessors</a>
           {c.analytics && (
             <a href={href(c, "/privacy#cookies")} data-consent-settings="">
               Cookie settings
@@ -1279,6 +1281,22 @@ export const PAGES: Page[] = [
     title: "Refund policy | RiggStudio",
     description: "Full refunds within 14 days of your first payment or a yearly renewal, how to cancel, and how to ask for a refund.",
     render: () => Legal(LEGAL_TITLES.refunds, <RefundContent />),
+  },
+  {
+    path: "/dpa",
+    file: "dpa",
+    updated: LEGAL_UPDATED_ISO,
+    title: "Data processing agreement | RiggStudio",
+    description: "RiggStudio's data processing agreement (GDPR Article 28), with the EU Standard Contractual Clauses and the UK addendum built in.",
+    render: () => Legal(LEGAL_TITLES.dpa, <DpaContent />),
+  },
+  {
+    path: "/subprocessors",
+    file: "subprocessors",
+    updated: LEGAL_UPDATED_ISO,
+    title: "Subprocessors | RiggStudio",
+    description: "The companies that handle personal data for RiggStudio, what each does, and where.",
+    render: () => Legal(LEGAL_TITLES.subprocessors, <SubprocessorsContent />),
   },
 ];
 

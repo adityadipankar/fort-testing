@@ -12,6 +12,7 @@ const media: MediaStore = {
   readUrl: async (key) => `https://bucket.test/${key}?signed`,
   put: async (key, body) => void (stored.add(key), puts.set(key, new TextDecoder().decode(body))),
   remove: async (key) => void (stored.delete(key), removed.push(key)),
+  list: async () => [],
 };
 const puts = new Map<string, string>();
 

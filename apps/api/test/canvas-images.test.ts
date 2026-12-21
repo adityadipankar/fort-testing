@@ -10,6 +10,7 @@ const media: MediaStore = {
   readUrl: async (key) => `https://bucket.test/${key}?signed`,
   put: async () => {},
   remove: async () => undefined,
+  list: async () => [],
 };
 
 let h: DbHandle;

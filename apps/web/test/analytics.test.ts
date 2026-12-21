@@ -68,3 +68,11 @@ describe("screenName", () => {
     expect(screenName("/something")).toBe("/something");
   });
 });
+
+describe("Clarity masking", () => {
+  it("masks the whole app, so customer data stays out of session recordings", async () => {
+    const { readFileSync } = await import("node:fs");
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    expect(html).toMatch(/<body[^>]*data-clarity-mask="true"/);
+  });
+});

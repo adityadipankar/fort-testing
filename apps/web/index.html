@@ -31,7 +31,8 @@
       @keyframes boot-in { to { opacity: 1; } }
     </style>
   </head>
-  <body>
+  <!-- Clarity masks all text and images in the app: projects hold customers' own (and their clients') data, which must not end up in session recordings. Layout, clicks and scrolls still record. -->
+  <body data-clarity-mask="true">
     <div id="root">
       <!-- Shown until the app loads, and to crawlers and site reviewers that don't run scripts. React replaces it. -->
       <div class="boot" aria-busy="true">

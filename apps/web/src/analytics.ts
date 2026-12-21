@@ -47,6 +47,8 @@ export function screenName(path: string): string {
     "/privacy": "Privacy",
     "/terms": "Terms",
     "/refunds": "Refunds",
+    "/dpa": "DPA",
+    "/subprocessors": "Subprocessors",
     "/delete-account": "Delete account",
     "/checkout": "Checkout",
     "/pay": "Pay invoice",
