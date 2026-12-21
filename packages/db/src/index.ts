@@ -16,3 +16,4 @@ export * from "./integrations";
 export * from "./templates";
 export * from "./insights";
 export * from "./proposals";
+export * from "./demo";

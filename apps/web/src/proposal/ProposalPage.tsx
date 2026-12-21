@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Option, Proposal, ProjectTree, Room } from "@signal/client";
 import {
+  COVER_PRESETS,
   PAPER_SIZES,
   PAPER_SIZE_IDS,
   PROPOSAL_BLOCK_LABEL,
@@ -9,6 +10,7 @@ import {
   type PaperSize,
   type Product,
   type ProposalBlock,
+  type CoverPresetId,
   type ProposalDoc,
   type RichNode,
 } from "@signal/core";
@@ -38,6 +40,9 @@ const PX_PER_MM = 96 / 25.4;
 const THUMB_W = 132;
 let seq = 0;
 const newBlockId = () => `pb_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/** Where a built-in cover picture is served (apps/web/public/proposal-covers). Absolute, so printing frames load it too. */
+const presetUrl = (id: CoverPresetId) => new URL(`/proposal-covers/${id}.webp`, window.location.origin).href;
+const PRESET_IMAGES: Record<string, string> = Object.fromEntries(COVER_PRESETS.map((p) => [`preset:${p.id}`, presetUrl(p.id)]));
 const EMPTY_TEXT: RichNode = { type: "doc", content: [{ type: "paragraph" }] };
 
 /** What's picked in the page list: the cover, a block, or nothing (document settings). */
@@ -171,10 +176,11 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       flowmaps,
       lookup,
       pricing: tree.resolvedPricing,
-      images,
+      images: { ...PRESET_IMAGES, ...images },
+      madeWith: proposal?.madeWith ?? false,
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, lookup, images, name, session]);
+  }, [shownDoc, tree, rooms, options, lookup, images, name, session, proposal?.madeWith]);
   const render = drawn?.render;
 
   // ── Downloads ───────────────────────────────────────────────────────────
@@ -267,13 +273,13 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const has = (kind: ProposalBlock["kind"]) => !!doc?.blocks.some((b) => b.kind === kind);
   const addItems: MenuItem[] = [
     { label: "Text page", onSelect: () => insert({ id: newBlockId(), kind: "text", title: "New page", body: EMPTY_TEXT }) },
+    { label: "Blank page", onSelect: () => insert({ id: newBlockId(), kind: "blank" }) },
     "separator",
     { label: "Sketch", items: (tree?.rooms ?? []).map((r) => ({ label: r.name, onSelect: () => insert({ id: newBlockId(), kind: "sketch", roomId: r.id }) })), disabled: !tree?.rooms.length },
     { label: "Flowmap", items: flowmapItems("flowmap"), disabled: !flowmapItems("flowmap").length },
     { label: "Bill of materials", items: flowmapItems("bom"), disabled: !flowmapItems("bom").length },
     "separator",
-    { label: "Contents", onSelect: () => insert({ id: newBlockId(), kind: "contents" }), disabled: has("contents") },
-    { label: "Summary", onSelect: () => insert({ id: newBlockId(), kind: "summary" }) },
+    { label: "Contents & Summary", onSelect: () => insert({ id: newBlockId(), kind: "contents" }), disabled: has("contents") },
     { label: "Investment", onSelect: () => insert({ id: newBlockId(), kind: "investment" }) },
     { label: "Acceptance", onSelect: () => insert({ id: newBlockId(), kind: "acceptance" }) },
   ];
@@ -380,7 +386,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         </aside>
 
         <main className="stage pp-stage">
-          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} onPick={(blockId, kind) => setSel(kind === "cover" ? { kind: "cover" } : blockId ? { kind: "block", id: blockId } : null)} sel={sel} />
+          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} onPick={(blockId, kind) => setSel(kind === "cover" ? { kind: "cover" } : blockId ? { kind: "block", id: blockId } : null)}
+            onNote={canEdit ? (id, text) => update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === id && (b.kind === "sketch" || b.kind === "flowmap") ? { ...b, note: text } : b)) })) : null}
+            sel={sel}
+          />
         </main>
 
         <aside className="panel right pp-inspector" aria-label="Settings">
@@ -599,6 +608,7 @@ const Preview = function Preview({
   pxW,
   sel,
   onPick,
+  onNote,
 }: {
   ref: React.Ref<PreviewHandle>;
   head: string;
@@ -606,13 +616,23 @@ const Preview = function Preview({
   pxW: number;
   sel: Selection;
   onPick: (blockId: string | null, kind: DrawnPage["kind"]) => void;
+  /** A drawing page's paragraph, edited in place; null when nobody can edit. */
+  onNote: ((blockId: string, text: string) => void) | null;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const noted = useRef(onNote);
+  noted.current = onNote;
+  // While a paragraph is being typed in, the pages aren't redrawn (it would lose the caret); they catch up on blur.
+  const editing = useRef(false);
+  const latest = useRef(pages);
+  latest.current = pages;
   const [ready, setReady] = useState(false);
   const [width, setWidth] = useState(0);
   const picked = useRef(onPick);
   picked.current = onPick;
-  const desk = `body{background:${palette.print.hatch};padding:${print.space[10]}mm 0;}.page{margin:0 auto ${print.space[10]}mm;cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}`;
+  const desk = `body{background:${palette.print.hatch};padding:${print.space[10]}mm 0;}.page{margin:0 auto ${print.space[10]}mm;cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}${
+    onNote ? `[data-note]{cursor:text;}[data-note]:hover,[data-note][contenteditable]{outline:${print.rule}pt dashed ${palette.print.grey};outline-offset:${print.space[2]}mm;}[data-note][contenteditable]:focus{outline-style:solid;outline-color:${palette.print.ink};}` : ""
+  }`;
 
   useEffect(() => {
     const el = frame.current?.parentElement;
@@ -628,7 +648,7 @@ const Preview = function Preview({
   }, [head, ready, desk]);
   useEffect(() => {
     const d = frame.current?.contentDocument;
-    if (!ready || !d) return;
+    if (!ready || !d || editing.current) return;
     d.body.innerHTML = pages.map((p) => p.html).join("");
   }, [pages, ready]);
   useEffect(() => {
@@ -663,6 +683,22 @@ const Preview = function Preview({
       onLoad={() => {
         const d = frame.current?.contentDocument;
         d?.addEventListener("click", (e) => {
+          const note = (e.target as HTMLElement).closest("[data-note]") as HTMLElement | null;
+          const owner = note?.closest(".page") as HTMLElement | null;
+          if (note && owner?.dataset.block && noted.current && !note.isContentEditable) {
+            const blockId = owner.dataset.block;
+            editing.current = true;
+            note.contentEditable = "plaintext-only";
+            note.focus();
+            const done = () => {
+              note.removeAttribute("contenteditable");
+              editing.current = false;
+              d.body.innerHTML = latest.current.map((p) => p.html).join("");
+            };
+            note.addEventListener("input", () => noted.current?.(blockId, note.innerText));
+            note.addEventListener("keydown", (k) => k.key === "Escape" && note.blur());
+            note.addEventListener("blur", done, { once: true });
+          }
           const page = (e.target as HTMLElement).closest(".page") as HTMLElement | null;
           if (!page) return;
           const i = [...d.querySelectorAll(".page")].indexOf(page);
@@ -802,14 +838,17 @@ function CoverSettings({
     if (!f) return;
     setUploading(true);
     try {
-      set({ imageKey: await uploadProposalImage(proposalId, f, setImages) });
+      set({ imageKey: await uploadProposalImage(proposalId, f, setImages), preset: null });
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't upload the picture.");
     } finally {
       setUploading(false);
     }
   };
-  const img = doc.cover.imageKey ? images[doc.cover.imageKey] : undefined;
+  const uploaded = doc.cover.imageKey ? images[doc.cover.imageKey] : undefined;
+  const hasImage = !!(doc.cover.imageKey || doc.cover.preset);
+  // Opens on the tab the current picture came from.
+  const [tab, setTab] = useState<"upload" | "gallery">(!doc.cover.imageKey && doc.cover.preset ? "gallery" : "upload");
   return (
     <>
       <div className="section">
@@ -823,23 +862,65 @@ function CoverSettings({
           <input id="pp-cover-sub" className="input" value={doc.cover.subtitle} placeholder="Proposal for the client" disabled={!canEdit} onChange={(e) => set({ subtitle: e.target.value })} />
         </div>
       </div>
-      <div className="section">
+      <div className="section pp-stack">
         <h3>Cover image</h3>
-        {img ? <img className="pp-cover-img" src={img} alt="Cover" /> : <p className="faint pp-note pp-cover-note">Without an image, the cover shows the first sketch in the proposal.</p>}
-        {canEdit && (
-          <div className="row">
-            <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
-              <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : img ? "Change image" : "Choose image"}
+        <div className="seg pp-cover-tabs" role="tablist" aria-label="Cover image source">
+          {(["upload", "gallery"] as const).map((t) => (
+            <button key={t} type="button" role="tab" id={`pp-cover-tab-${t}`} aria-selected={tab === t} aria-controls={`pp-cover-panel-${t}`} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+              {t === "upload" ? "Upload" : "From gallery"}
             </button>
-            {doc.cover.imageKey && (
-              <button className="btn ghost" onClick={() => set({ imageKey: null })}>
-                Remove
-              </button>
+          ))}
+        </div>
+        {tab === "upload" ? (
+          <div className="pp-stack" role="tabpanel" id="pp-cover-panel-upload" aria-labelledby="pp-cover-tab-upload">
+            {uploaded ? <img className="pp-cover-img" src={uploaded} alt="Cover" /> : <p className="faint pp-note pp-cover-note">{doc.cover.preset ? "The cover uses a gallery picture. Upload one of your own to replace it." : "Without an image, the cover shows the first sketch in the proposal."}</p>}
+            {canEdit && (
+              <div className="row">
+                <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
+                  <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : doc.cover.imageKey ? "Change image" : "Upload image"}
+                </button>
+                {doc.cover.imageKey && (
+                  <button className="btn ghost" onClick={() => set({ imageKey: null, preset: null })}>
+                    Remove
+                  </button>
+                )}
+                <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void pickImage(e.target.files?.[0]), (e.target.value = ""))} />
+              </div>
             )}
-            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void pickImage(e.target.files?.[0]), (e.target.value = ""))} />
+          </div>
+        ) : (
+          <div className="pp-stack" role="tabpanel" id="pp-cover-panel-gallery" aria-labelledby="pp-cover-tab-gallery">
+            <p className="faint pp-note">Pick one to fill the cover. Your title sits on top.</p>
+            <div className="pp-presets" role="radiogroup" aria-label="Gallery cover pictures">
+              {COVER_PRESETS.map((p) => {
+                const on = !doc.cover.imageKey && doc.cover.preset === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className={on ? "pp-preset on" : "pp-preset"}
+                    title={p.covers}
+                    disabled={!canEdit}
+                    onClick={() => set({ preset: p.id, imageKey: null, imageFit: "full" })}
+                  >
+                    <img src={presetUrl(p.id)} alt="" loading="lazy" />
+                    <span>{p.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {canEdit && !doc.cover.imageKey && doc.cover.preset && (
+              <div className="row">
+                <button className="btn ghost" onClick={() => set({ preset: null })}>
+                  Remove
+                </button>
+              </div>
+            )}
           </div>
         )}
-        {doc.cover.imageKey && (
+        {hasImage && (
           <Field label="Layout">
             <div className="seg" role="radiogroup" aria-label="Cover layout">
               {(["framed", "full"] as const).map((f) => (
@@ -877,10 +958,11 @@ function BlockSettings({
   setImages: (f: (m: Record<string, string>) => Record<string, string>) => void;
 }) {
   const about: Partial<Record<ProposalBlock["kind"], string>> = {
-    contents: "Lists every part with its page number. It updates as pages move.",
+    contents: "The rooms, flowmaps, devices and cable runs in the proposal, then every part with its page number. It updates as pages move.",
     summary: "The project's description, client and site, counts, and the indicative total of every BOM in the proposal.",
     investment: "The total of each flowmap's BOM in the proposal, and the overall total with taxes.",
     acceptance: "Signature and date lines for the client and for your team.",
+    blank: "An empty page with no header and no line in the contents, for notes by hand or to start the next part on a fresh page.",
   };
   return (
     <>
@@ -933,6 +1015,23 @@ function BlockSettings({
           <p className="faint pp-note">
             {block.kind === "flowmap" ? "Shows the signal flow drawing as the flowmap is now." : "Lists the flowmap's bill of materials as it is now, priced in the project's currency."}
           </p>
+        </div>
+      )}
+      {(block.kind === "sketch" || block.kind === "flowmap") && (
+        <div className="section">
+          <div className="field stacked">
+            <label htmlFor="pp-page-note">Page note</label>
+            <textarea
+              id="pp-page-note"
+              className="textarea"
+              value={block.note ?? ""}
+              maxLength={2000}
+              placeholder={block.kind === "sketch" ? "The room's description, or a line saying the sketch isn't to scale" : "How to read the drawing"}
+              disabled={!canEdit}
+              onChange={(e) => patch({ note: e.target.value })}
+            />
+          </div>
+          <p className="faint pp-note">Or click the paragraph on the page to write it there.</p>
         </div>
       )}
       {about[block.kind] && (

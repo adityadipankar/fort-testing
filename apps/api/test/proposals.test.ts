@@ -40,8 +40,9 @@ describe("proposals", () => {
     expect(created.status).toBe(201);
     const prop = await created.json();
     expect(prop.name).toBe("Proposal");
+    expect(prop.madeWith).toBe(false); // a new team starts on the Pro trial, so no "Made with" footer
     const kinds = prop.doc.blocks.map((b: { kind: string }) => b.kind);
-    expect(kinds).toEqual(["contents", "summary", "flowmap", "bom", "investment", "acceptance"]);
+    expect(kinds).toEqual(["contents", "flowmap", "bom", "investment", "acceptance"]);
 
     const doc = {
       ...prop.doc,
@@ -80,11 +81,12 @@ describe("proposals", () => {
         { id: "f1", kind: "flowmap", optionId: kept.id },
         { id: "b1", kind: "bom", optionId: kept.id },
         { id: "s1", kind: "sketch", roomId: room.id },
+        { id: "bl1", kind: "blank" },
         { id: "f2", kind: "flowmap", optionId: binned.id },
         { id: "t1", kind: "text", title: "Scope", body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Lobby screens" }] }] } },
       ],
     };
-    await json("PATCH", `/proposals/${prop.id}`, me, { name: "For the board", doc });
+    await json("PATCH", `/proposals/${prop.id}`, me, { name: "For the board", doc: { ...doc, cover: { ...doc.cover, preset: "town-hall", imageFit: "full" } } });
     expect((await req("POST", `/options/${binned.id}/trash`, me)).status).toBe(200);
 
     const copy = await json("POST", `/projects/${p.id}/duplicate`, me);
@@ -101,6 +103,8 @@ describe("proposals", () => {
     expect(blocks.filter((b) => b.optionId).map((b) => b.optionId)).toEqual([newOption.id, newOption.id]);
     expect(blocks.find((b) => b.kind === "sketch")?.roomId).toBe(newRoom.id);
     expect(blocks.find((b) => b.kind === "text")?.title).toBe("Scope");
+    expect(blocks.filter((b) => b.kind === "blank")).toHaveLength(1);
+    expect(copied.doc.cover).toMatchObject({ preset: "town-hall", imageFit: "full" });
     // The original is untouched.
     expect((await json("GET", `/proposals/${prop.id}`, me)).doc.blocks).toHaveLength(doc.blocks.length);
   });
