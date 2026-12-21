@@ -448,7 +448,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .grid-band .eyebrow { line-height: var(--grid-half); margin-bottom: var(--grid-half); }
 .grid-band .section-title { line-height: var(--grid-1); margin-bottom: 0; }
 .grid-band .body-lg { line-height: var(--grid-1); }
-.products-band .products, .why-band .why {
+.products-band .products, .why-band .why, .download-band .downloads {
   /*
    * Four cards filling the content width exactly, every edge on a dot: gaps of
    * two grid steps when that leaves whole-step cards, else four. At full width
@@ -476,6 +476,20 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .platforms { margin-top: auto; }
 /* No ports or cables between the product cards (Aditya, 2026-12-21). */
 .products-band .step::before, .products-band .step::after { content: none; }
+/* Download: the four ways in (web, Mac, iPhone, Android), cards on the same four-across rule, guide lines along their top and bottom. */
+.download-band .downloads { display: grid; list-style: none; padding: 0; }
+.download-band .downloads::before, .download-band .downloads::after { content: ""; position: absolute; left: calc(-1 * var(--bleed)); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
+.download-band .downloads::before { top: 0; }
+.download-band .downloads::after { bottom: 0; transform: translateY(1px); }
+.download-band li {
+  box-sizing: border-box; height: var(--grid-6); padding: var(--grid-half); display: flex; flex-direction: column; align-items: flex-start;
+  background: color-mix(in srgb, var(--logo-tile) calc(var(--opacity-faint) * 100%), transparent);
+  border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide);
+}
+.download-band .platforms { display: flex; height: var(--grid-1); align-items: center; color: var(--icon-muted); }
+.download-band li h3 { line-height: var(--grid-1); margin: 0; }
+.download-band li p { line-height: var(--grid-1); margin: 0; color: var(--text-secondary); }
+.download-band li > .btn, .download-band .stores { margin-top: auto; }
 /*
  * "Why Rigg": the eight beliefs as cards, four across like the products (the
  * shared rule above), each leading with its own small living visual
@@ -527,7 +541,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .steps, .why { grid-template-columns: 1fr 1fr; }
   .products-band .products { grid-template-columns: 1fr 1fr; }
   .products-band .step { height: auto; min-height: var(--grid-7); }
-  .why-band .why { grid-template-columns: 1fr 1fr; column-gap: var(--grid-1); }
+  .why-band .why, .download-band .downloads { grid-template-columns: 1fr 1fr; column-gap: var(--grid-1); }
+  .download-band li { height: auto; min-height: var(--grid-6); }
   .why-band .why li { height: auto; min-height: var(--grid-7); }
   .why-band .why li::before, .why-band .why li::after { display: none; }
   .nav-panel { grid-template-columns: 1fr; width: var(--size-popover-w); }
@@ -559,7 +574,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .section-title, .cta-band h2 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
   .steps, .why, .feature-grid, .faq, .pricing, .contact-grid { grid-template-columns: 1fr; }
   .products-band .products { grid-template-columns: 1fr; }
-  .why-band .why { grid-template-columns: 1fr; }
+  .why-band .why, .download-band .downloads { grid-template-columns: 1fr; }
   .download-pointer { display: none; }
   .all-features { grid-template-columns: 1fr; }
   .plan { padding: var(--space-8) var(--space-7); }

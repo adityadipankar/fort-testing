@@ -305,10 +305,10 @@ function Frame({ name, size, selected = false, className = "", children }: { nam
 }
 
 /** Rigg Survey's store badges; a store that isn't live yet shows "Coming soon" instead of a link. */
-export function StoreBadges() {
+export function StoreBadges({ only }: { only?: "App Store" | "Google Play" } = {}) {
   return (
     <div className="stores">
-      {MOBILE_APPS.map((a) => {
+      {MOBILE_APPS.filter((a) => !only || a.store === only).map((a) => {
         const inner = (
           <>
             {a.store === "App Store" ? <Apple /> : <GooglePlay />}
@@ -616,9 +616,6 @@ function Home(c: SiteConfig) {
                 <a className="btn btn-primary" href={app(c, "/?signup")}>
                   Get started free <Arrow />
                 </a>
-                <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
-                  <Apple /> Download for Mac
-                </a>
               </div>
           </div>
         </div>
@@ -626,10 +623,6 @@ function Home(c: SiteConfig) {
           <div className="hero-copy">
             <h1 className="hero-title">{HERO_TITLE}</h1>
             <p className="lede">{HERO_LEDE}</p>
-            <div className="hero-apps">
-              <span>Rigg Survey for phones</span>
-              <StoreBadges />
-            </div>
             <p className="hero-note">
               <Tick /> Try Pro free for 14 days, no card needed.
             </p>
@@ -684,6 +677,43 @@ function Home(c: SiteConfig) {
               <h3>{w.title}</h3>
             </li>
           ))}
+        </ul>
+      </section>
+
+      <section className="section wrap grid-band download-band" aria-labelledby="get">
+        <p className="eyebrow">Download</p>
+        <h2 id="get" className="section-title">
+          In the office, on the road, on site
+        </h2>
+        <ul className="downloads">
+          <li>
+            <PlatformIcons platforms={["web"]} />
+            <h3>RiggStudio on the web</h3>
+            <p>Nothing to install, just a browser.</p>
+            <a className="btn btn-primary" href={app(c, "/?signup")}>
+              Get started free <Arrow />
+            </a>
+          </li>
+          <li>
+            <PlatformIcons platforms={["mac"]} />
+            <h3>RiggStudio for Mac</h3>
+            <p>The whole studio as a desktop app.</p>
+            <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
+              <Apple /> Download for Mac
+            </a>
+          </li>
+          <li>
+            <PlatformIcons platforms={["iphone"]} />
+            <h3>Rigg Survey for iPhone</h3>
+            <p>Survey the site, even with no signal.</p>
+            <StoreBadges only="App Store" />
+          </li>
+          <li>
+            <PlatformIcons platforms={["android"]} />
+            <h3>Rigg Survey for Android</h3>
+            <p>Survey the site, even with no signal.</p>
+            <StoreBadges only="Google Play" />
+          </li>
         </ul>
       </section>
 
