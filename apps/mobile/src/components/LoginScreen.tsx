@@ -7,7 +7,7 @@ import { pendingWebGoogleResult, startGoogleSignIn, type GoogleResult } from "..
 import * as AppleAuthentication from "expo-apple-authentication";
 import { appleSignInAvailable, startAppleSignIn } from "../lib/appleSignIn";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors, line, opacity, radius, size, space, themed, tracking, type, weight } from "../theme";
+import { colors, line, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../theme";
 import { BrandMark } from "./Brand";
 import { Icon } from "./Icon";
 
@@ -351,33 +351,33 @@ const st = themed(() => StyleSheet.create({
   lockup: { flexDirection: "row", alignItems: "center", gap: space[5] },
   // centre the capitals, not the box (which includes the descenders), on the mark
   word: { transform: [{ translateY: wordmarkCapOffset(WORD_H) }] },
-  title: { fontSize: type.large, lineHeight: line.large, fontWeight: weight.light, color: colors.text, letterSpacing: tracking.tighter, marginTop: space[10] },
-  sub: { color: colors.textMuted, fontSize: type.subhead, lineHeight: line.subhead, marginTop: space[3] },
-  label: { fontSize: type.callout, lineHeight: line.callout, fontWeight: weight.medium, color: colors.text, marginBottom: space[4] },
+  title: { fontFamily: sans, fontSize: type.large, lineHeight: line.large, fontWeight: weight.light, color: colors.text, letterSpacing: tracking.tighter, marginTop: space[10] },
+  sub: { color: colors.textMuted, fontFamily: sans, fontSize: type.subhead, lineHeight: line.subhead, marginTop: space[3] },
+  label: { fontFamily: sans, fontSize: type.callout, lineHeight: line.callout, fontWeight: weight.medium, color: colors.text, marginBottom: space[4] },
   optional: { fontWeight: weight.regular, color: colors.textFaint },
   inputWrap: { flexDirection: "row", alignItems: "center", backgroundColor: colors.fieldFill, borderWidth: 1, borderColor: colors.fieldFill, borderRadius: radius.lg, minHeight: size["m-input"] },
   inputFocused: { borderColor: colors.ink2, backgroundColor: colors.surface },
-  input: { flex: 1, width: "100%", minWidth: 0, paddingHorizontal: space[4], paddingVertical: space[4], fontSize: type.body, color: colors.text },
+  input: { flex: 1, width: "100%", minWidth: 0, paddingHorizontal: space[4], paddingVertical: space[4], fontFamily: sans, fontSize: type.body, color: colors.text },
   reveal: { position: "absolute", right: 0, top: 0, bottom: 0, paddingHorizontal: space[4], justifyContent: "center" },
   error: { flexDirection: "row", gap: space[3], alignItems: "flex-start", backgroundColor: colors.dangerSoft, borderRadius: radius.lg, padding: space[4], marginTop: space[5] },
-  errorText: { color: colors.danger, flex: 1, fontSize: type.subhead, lineHeight: line.subhead },
+  errorText: { color: colors.danger, flex: 1, fontFamily: sans, fontSize: type.subhead, lineHeight: line.subhead },
   cta: { marginTop: space[8], height: size["m-cta"], borderRadius: radius.lg, backgroundColor: colors.ink2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
-  ctaText: { color: colors.onInk2, fontSize: type.body, fontWeight: weight.medium },
+  ctaText: { color: colors.onInk2, fontFamily: sans, fontSize: type.body, fontWeight: weight.medium },
   forgotRow: { flexDirection: "row", justifyContent: "flex-end", marginTop: space[5] },
-  notice: { marginTop: space[5], color: colors.textMuted, fontSize: type.label, lineHeight: line.label },
+  notice: { marginTop: space[5], color: colors.textMuted, fontFamily: sans, fontSize: type.label, lineHeight: line.label },
   switchRow: { flexDirection: "row", justifyContent: "flex-start", alignItems: "center", flexWrap: "wrap", marginTop: space[8] },
-  switchText: { color: colors.text, fontSize: type.subhead, fontWeight: weight.medium },
-  link: { color: colors.text, fontSize: type.subhead, textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: colors.textFaint },
+  switchText: { color: colors.text, fontFamily: sans, fontSize: type.subhead, fontWeight: weight.medium },
+  link: { color: colors.text, fontFamily: sans, fontSize: type.subhead, textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: colors.textFaint },
   google: { marginTop: space[8], height: size["m-cta"], borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[3] },
   apple: { marginTop: space[8], height: size["m-cta"], width: "100%" },
   afterApple: { marginTop: space[4] },
-  googleText: { color: colors.text, fontSize: type.body, fontWeight: weight.medium },
+  googleText: { color: colors.text, fontFamily: sans, fontSize: type.body, fontWeight: weight.medium },
   orRow: { flexDirection: "row", alignItems: "center", gap: space[4], marginTop: space[6], marginBottom: space[2] },
   orLine: { flex: 1, height: 1, backgroundColor: colors.border },
-  orText: { color: colors.textFaint, fontSize: type.label },
+  orText: { color: colors.textFaint, fontFamily: sans, fontSize: type.label },
   pwBars: { flexDirection: "row", gap: space[2], marginTop: space[3] },
   pwBar: { flex: 1, height: space[2], borderRadius: radius.xs, backgroundColor: colors.border },
-  pwHint: { marginTop: space[3], color: colors.textMuted, fontSize: type.label, lineHeight: line.label },
+  pwHint: { marginTop: space[3], color: colors.textMuted, fontFamily: sans, fontSize: type.label, lineHeight: line.label },
   pwLabel: { color: colors.text, fontWeight: weight.medium },
-  legal: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: "auto", paddingTop: space[8], textAlign: "left", color: colors.textFaint, fontSize: type.footnote },
+  legal: { width: "100%", maxWidth: size["m-panel-w"], alignSelf: "center", marginTop: "auto", paddingTop: space[8], textAlign: "left", color: colors.textFaint, fontFamily: sans, fontSize: type.footnote },
 }));

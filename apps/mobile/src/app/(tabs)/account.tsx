@@ -6,7 +6,7 @@ import { TabHeader } from "../../components/TabHeader";
 import { Button, Field, Input } from "../../components/ui";
 import { createApi } from "../../lib/api";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
-import { colors, opacity, radius, size, space, themed, type, weight } from "../../theme";
+import { colors, opacity, radius, sans, size, space, themed, type, weight } from "../../theme";
 import { useTheme, type Preference } from "../../lib/ThemeContext";
 import { showTour } from "../../lib/tour";
 
@@ -129,19 +129,19 @@ const st = themed(() => StyleSheet.create({
   cards: { gap: space[4] },
   dot: { width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full },
   syncRow: { flexDirection: "row", alignItems: "center", gap: space[4] },
-  count: { fontSize: type.subhead, color: colors.textMuted },
-  caption: { fontSize: type.caption2, color: colors.textMuted, marginTop: space[3], paddingHorizontal: space[2] },
-  rowText: { flex: 1, fontSize: type.body, color: colors.text },
+  count: { fontFamily: sans, fontSize: type.subhead, color: colors.textMuted },
+  caption: { fontFamily: sans, fontSize: type.caption2, color: colors.textMuted, marginTop: space[3], paddingHorizontal: space[2] },
+  rowText: { flex: 1, fontFamily: sans, fontSize: type.body, color: colors.text },
   account: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[5], borderWidth: 1, borderColor: colors.border },
-  accountName: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
+  accountName: { fontFamily: sans, fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
   muted: { color: colors.textMuted },
   profile: { padding: space[6] },
   meta: { flexDirection: "row", alignItems: "center", gap: space[3] },
   // Email and team: the name's size, in regular weight.
-  metaText: { flex: 1, fontSize: type.body, fontWeight: weight.regular, color: colors.textMuted },
+  metaText: { flex: 1, fontFamily: sans, fontSize: type.body, fontWeight: weight.regular, color: colors.textMuted },
   segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1] },
   segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.segmentOn },
-  segmentText: { fontSize: type.label, color: colors.textMuted },
+  segmentText: { fontFamily: sans, fontSize: type.label, color: colors.textMuted },
   segmentTextOn: { color: colors.text, fontWeight: weight.semibold },
 }));

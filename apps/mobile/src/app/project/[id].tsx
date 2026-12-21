@@ -11,7 +11,7 @@ import { ago, FileCard, SKETCH_THUMB } from "../../components/FileCard";
 import { STATUS_LABEL } from "../../lib/labels";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { nextName } from "../../lib/surveyOps";
-import { colors, radius, size, space, themed, type, weight } from "../../theme";
+import { colors, radius, sans, size, space, themed, type, weight } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
 /** Card previews: the web gallery's 3:2 sheet. */
@@ -184,21 +184,21 @@ const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   nav: { flexDirection: "row", alignItems: "center", height: size["control-xl"], paddingHorizontal: space[4] },
   back: { flexDirection: "row", alignItems: "center", gap: space[1], height: size["control-xl"] },
-  backText: { color: colors.brand, fontSize: type.callout },
+  backText: { color: colors.brand, fontFamily: sans, fontSize: type.callout },
   add: { width: size["control-xl"], height: size["control-xl"], alignItems: "center", justifyContent: "center" },
-  title: { fontSize: type.xl, fontWeight: weight.bold, color: colors.text },
-  client: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[2] },
+  title: { fontFamily: sans, fontSize: type.xl, fontWeight: weight.bold, color: colors.text },
+  client: { fontFamily: sans, fontSize: type.footnote, color: colors.textMuted, marginTop: space[2] },
   search: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, paddingHorizontal: space[4], height: space[9], marginTop: space[5], marginBottom: space[4] },
-  searchInput: { flex: 1, fontSize: type.callout, color: colors.text },
+  searchInput: { flex: 1, fontFamily: sans, fontSize: type.callout, color: colors.text },
   room: { paddingBottom: space[7] },
   roomSep: { paddingTop: space[7], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   roomHead: { flexDirection: "row", alignItems: "baseline", gap: space[3], marginBottom: space[4] },
-  roomName: { flexShrink: 1, fontSize: type.headline, fontWeight: weight.semibold, color: colors.text },
-  roomCode: { fontSize: type.footnote, color: colors.textFaint, fontVariant: ["tabular-nums"] },
-  roomType: { fontSize: type.footnote, color: colors.textFaint },
+  roomName: { flexShrink: 1, fontFamily: sans, fontSize: type.headline, fontWeight: weight.semibold, color: colors.text },
+  roomCode: { fontFamily: sans, fontSize: type.footnote, color: colors.textFaint, fontVariant: ["tabular-nums"] },
+  roomType: { fontFamily: sans, fontSize: type.footnote, color: colors.textFaint },
   cards: { flexDirection: "row", flexWrap: "wrap", gap: space[4] },
-  rowTitle: { fontSize: type.callout, color: colors.text },
-  rowSub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
+  rowTitle: { fontFamily: sans, fontSize: type.callout, color: colors.text },
+  rowSub: { fontFamily: sans, fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
   empty: { color: colors.textMuted, textAlign: "center", marginTop: space[9], marginBottom: space[9] },
-  pending: { alignSelf: "flex-start", fontSize: type.caption2, fontWeight: weight.medium, color: colors.warning, backgroundColor: colors.dangerSoft, borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1], marginTop: space[2], overflow: "hidden" },
+  pending: { alignSelf: "flex-start", fontFamily: sans, fontSize: type.caption2, fontWeight: weight.medium, color: colors.warning, backgroundColor: colors.dangerSoft, borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1], marginTop: space[2], overflow: "hidden" },
 }));

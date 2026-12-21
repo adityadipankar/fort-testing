@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useStore } from "../lib/StoreContext";
-import { colors, size, space, themed, type, weight } from "../theme";
+import { colors, sans, size, space, themed, type, weight } from "../theme";
 import { SyncBar, SyncStatusButton } from "./SyncBadge";
 
 /**
@@ -32,6 +32,6 @@ export function TabHeader({ title, action, syncInTitle = false }: { title: strin
 
 const st = themed(() => StyleSheet.create({
   titleRow: { flexDirection: "row", alignItems: "center", gap: space[4], paddingHorizontal: space[5], minHeight: size["control-xl"], marginBottom: space[4] },
-  title: { flex: 1, fontSize: type.display, fontWeight: weight.bold, color: colors.text },
+  title: { flex: 1, fontFamily: sans, fontSize: type.display, fontWeight: weight.bold, color: colors.text },
   message: { color: colors.warning, paddingHorizontal: space[5], marginBottom: space[3] },
 }));

@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Animated, Pressable, RefreshControl, StyleShe
 import { describeSync, pickChecking, pickNothingNew } from "../lib/labels";
 import type { Store } from "../lib/store";
 import { useStore, useStoreApi } from "../lib/StoreContext";
-import { colors, motion, opacity, radius, shadow, size, space, themed, type, weight } from "../theme";
+import { colors, motion, opacity, radius, sans, shadow, size, space, themed, type, weight } from "../theme";
 import { Icon } from "./Icon";
 
 /** Whether changes are synced to RiggStudio, as words (see describeSync) and a colour. */
@@ -204,16 +204,16 @@ const st = themed(() => StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", gap: space[3], paddingLeft: space[5], paddingRight: space[3], height: size["control-lg"], backgroundColor: colors.warningSoft },
   barFailed: { backgroundColor: colors.dangerSoft },
   barDone: { backgroundColor: colors.brand, justifyContent: "center", gap: space[2] },
-  checking: { textAlign: "center", fontSize: type.caption, color: colors.textMuted, paddingVertical: space[3] },
+  checking: { textAlign: "center", fontFamily: sans, fontSize: type.caption, color: colors.textMuted, paddingVertical: space[3] },
   floating: { ...shadow },
-  barText: { flex: 1, fontSize: type.caption, color: colors.text },
+  barText: { flex: 1, fontFamily: sans, fontSize: type.caption, color: colors.text },
   syncBtn: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-md"], paddingHorizontal: space[4], borderRadius: radius.full, backgroundColor: colors.brand },
-  syncBtnText: { fontSize: type.caption, fontWeight: weight.semibold, color: colors.onBrand },
+  syncBtnText: { fontFamily: sans, fontSize: type.caption, fontWeight: weight.semibold, color: colors.onBrand },
   dot: { width: size["status-dot"], height: size["status-dot"], borderRadius: radius.full },
-  text: { fontSize: type.caption, color: colors.textMuted },
+  text: { fontFamily: sans, fontSize: type.caption, color: colors.textMuted },
   done: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-xl"] },
-  doneText: { fontSize: type.subhead, color: colors.textMuted },
+  doneText: { fontFamily: sans, fontSize: type.subhead, color: colors.textMuted },
   round: { width: size["control-xl"], height: size["control-xl"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
   count: { position: "absolute", top: space[1], right: space[1], minWidth: size["status-dot"] * 2, height: size["status-dot"] * 2, paddingHorizontal: space[1], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
-  countText: { fontSize: type.micro, fontWeight: weight.semibold, color: colors.onBrand },
+  countText: { fontFamily: sans, fontSize: type.micro, fontWeight: weight.semibold, color: colors.onBrand },
 }));

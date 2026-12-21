@@ -7,7 +7,7 @@ import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input } from "../components/ui";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import { useTheme } from "../lib/ThemeContext";
-import { colors, radius, size, space, themed, type, weight } from "../theme";
+import { colors, radius, sans, size, space, themed, type, weight } from "../theme";
 
 /** The name on their sketches, Log out and Delete account. Opened from the card at the top of Account, which already shows the email and team. */
 export default function ProfileScreen() {
@@ -72,11 +72,11 @@ const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   nav: { flexDirection: "row", alignItems: "center", paddingRight: space[5] },
   back: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-xl"], paddingHorizontal: space[5] },
-  backText: { color: colors.brand, fontSize: type.callout },
-  title: { fontSize: type.display, fontWeight: weight.bold, color: colors.text, marginBottom: space[2] },
+  backText: { color: colors.brand, fontFamily: sans, fontSize: type.callout },
+  title: { fontFamily: sans, fontSize: type.display, fontWeight: weight.bold, color: colors.text, marginBottom: space[2] },
   row: { alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderRadius: radius.lg, height: size["control-xl"] + space[4], borderWidth: 1, borderColor: colors.border },
-  danger: { fontSize: type.body, color: colors.danger, fontWeight: weight.semibold },
+  danger: { fontFamily: sans, fontSize: type.body, color: colors.danger, fontWeight: weight.semibold },
   /** Well clear of Log out, so neither is tapped by mistake. */
   deleteLink: { alignSelf: "center", paddingVertical: space[3], marginTop: space[11] },
-  deleteText: { fontSize: type.callout, color: colors.textMuted },
+  deleteText: { fontFamily: sans, fontSize: type.callout, color: colors.textMuted },
 }));

@@ -1,7 +1,7 @@
 import { Text, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import { colors as tokenColors } from "@signal/tokens";
-import { colors, currentScheme, space, tracking, weight } from "../theme";
+import { colors, currentScheme, sans, space, tracking, weight } from "../theme";
 
 /** Aditya's mark, 24×24: five concentric cable lines, white on the brand green square. */
 export const MARK_PATH =
@@ -38,7 +38,7 @@ export function BrandLockup({ size = 32 }: { size?: number }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
       <BrandMark size={size} />
-      <Text style={{ fontSize: size * 0.62, color: colors.text, letterSpacing: tracking.tight }}>
+      <Text style={{ fontFamily: sans, fontSize: size * 0.62, color: colors.text, letterSpacing: tracking.tight }}>
         <Text style={{ fontWeight: weight.bold }}>Rigg</Text> Survey
       </Text>
     </View>

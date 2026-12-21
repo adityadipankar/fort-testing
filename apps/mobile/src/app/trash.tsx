@@ -9,7 +9,7 @@ import { Button } from "../components/ui";
 import { useStoreApi } from "../lib/StoreContext";
 import { useTheme } from "../lib/ThemeContext";
 import type { TrashItem } from "../lib/types";
-import { colors, radius, size, space, themed, type, weight } from "../theme";
+import { colors, radius, sans, size, space, themed, type, weight } from "../theme";
 
 const KIND: Record<TrashItem["kind"], string> = { project: "Project", survey: "Sketch", option: "Flowmap" };
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -90,11 +90,11 @@ const st = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   nav: { flexDirection: "row", alignItems: "center", paddingRight: space[5] },
   back: { flexDirection: "row", alignItems: "center", gap: space[2], height: size["control-xl"], paddingHorizontal: space[5] },
-  backText: { color: colors.brand, fontSize: type.callout },
-  title: { fontSize: type.display, fontWeight: weight.bold, color: colors.text, paddingHorizontal: space[5], marginBottom: space[2] },
-  lede: { fontSize: type.subhead, color: colors.textMuted, paddingHorizontal: space[5], marginBottom: space[4] },
+  backText: { color: colors.brand, fontFamily: sans, fontSize: type.callout },
+  title: { fontFamily: sans, fontSize: type.display, fontWeight: weight.bold, color: colors.text, paddingHorizontal: space[5], marginBottom: space[2] },
+  lede: { fontFamily: sans, fontSize: type.subhead, color: colors.textMuted, paddingHorizontal: space[5], marginBottom: space[4] },
   error: { color: colors.warning, paddingHorizontal: space[5], marginBottom: space[3] },
   row: { flexDirection: "row", alignItems: "center", gap: space[4], backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[4], marginBottom: space[3] },
-  name: { fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
-  sub: { fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
+  name: { fontFamily: sans, fontSize: type.body, fontWeight: weight.semibold, color: colors.text },
+  sub: { fontFamily: sans, fontSize: type.footnote, color: colors.textMuted, marginTop: space[1] },
 }));

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { colors, radius, size, space, themed, type, weight } from "../theme";
+import { colors, radius, sans, size, space, themed, type, weight } from "../theme";
 import { Icon } from "./Icon";
 import { StarButton } from "./ProjectCard";
 export { ago } from "../lib/labels";
@@ -67,13 +67,13 @@ export function FileCard({
 const st = themed(() => StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: "hidden" },
   sheet: { backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  empty: { fontSize: type.caption, color: colors.textFaint },
+  empty: { fontFamily: sans, fontSize: type.caption, color: colors.textFaint },
   starWrap: { position: "absolute", top: space[1], right: space[1] },
   foot: { flexDirection: "row", alignItems: "center", gap: space[3], padding: space[4] },
   tile: { width: size["tile-md"], height: size["tile-md"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   sketchTile: { backgroundColor: colors.sketchTile, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   flowTile: { backgroundColor: colors.flowTile },
-  name: { fontSize: type.subhead, fontWeight: weight.medium, color: colors.text },
-  sub: { fontSize: type.caption, color: colors.textMuted, marginTop: space[1] },
-  pending: { alignSelf: "flex-start", fontSize: type.caption2, fontWeight: weight.medium, color: colors.warning, backgroundColor: colors.dangerSoft, borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1], marginTop: space[2], overflow: "hidden" },
+  name: { fontFamily: sans, fontSize: type.subhead, fontWeight: weight.medium, color: colors.text },
+  sub: { fontFamily: sans, fontSize: type.caption, color: colors.textMuted, marginTop: space[1] },
+  pending: { alignSelf: "flex-start", fontFamily: sans, fontSize: type.caption2, fontWeight: weight.medium, color: colors.warning, backgroundColor: colors.dangerSoft, borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1], marginTop: space[2], overflow: "hidden" },
 }));

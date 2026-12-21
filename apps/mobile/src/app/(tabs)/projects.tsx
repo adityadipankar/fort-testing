@@ -6,7 +6,7 @@ import { usePullSync } from "../../components/SyncBadge";
 import { TabHeader } from "../../components/TabHeader";
 import { useStore } from "../../lib/StoreContext";
 import { useTheme } from "../../lib/ThemeContext";
-import { colors, radius, size, space, themed, type, weight } from "../../theme";
+import { colors, radius, sans, size, space, themed, type, weight } from "../../theme";
 
 type Filter = "all" | "shared";
 const FILTERS: { value: Filter; label: string }[] = [
@@ -64,6 +64,6 @@ const st = themed(() => StyleSheet.create({
   segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1], marginHorizontal: space[5], marginBottom: space[4] },
   segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.segmentOn },
-  segmentText: { fontSize: type.label, color: colors.textMuted },
+  segmentText: { fontFamily: sans, fontSize: type.label, color: colors.textMuted },
   segmentTextOn: { color: colors.text, fontWeight: weight.semibold },
 }));

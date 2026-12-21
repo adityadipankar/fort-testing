@@ -59,7 +59,7 @@ import {
   updateObject,
   type History,
 } from "../../lib/surveyOps";
-import { colors, line, mono, motion, radius, shadow, size, space, themed, type, weight } from "../../theme";
+import { colors, line, mono, motion, radius, sans, shadow, size, space, themed, type, weight } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
 function designBounds(d: RoomDesign) {
@@ -571,18 +571,18 @@ const st = themed(() => StyleSheet.create({
   undoBtn: { width: size["control-xl"], height: size["m-undo-btn"], alignItems: "center", justifyContent: "center" },
   undoDivider: { width: size["m-slot"], height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   empty: { position: "absolute", top: 0, bottom: 0, left: space[9], right: space[9], alignItems: "center", justifyContent: "center" },
-  emptyText: { fontSize: type.label, color: colors.markFaint, textAlign: "center", lineHeight: line.label },
+  emptyText: { fontFamily: sans, fontSize: type.label, color: colors.markFaint, textAlign: "center", lineHeight: line.label },
   palette: { position: "absolute", right: space[5], flexDirection: "row", gap: space[2], backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[3], ...shadow },
   scale: { position: "absolute", left: space[6], height: size["m-cta"] + space[3] * 2, justifyContent: "center", gap: space[2] },
   scaleText: { fontSize: type.caption2, fontFamily: mono, color: colors.text },
   scaleBar: { height: space[3], borderLeftWidth: StyleSheet.hairlineWidth * 3, borderRightWidth: StyleSheet.hairlineWidth * 3, borderBottomWidth: StyleSheet.hairlineWidth * 3, borderColor: colors.text },
   paletteBtn: { width: size["m-palette-btn"], height: size["m-cta"], borderRadius: radius.lg, alignItems: "center", justifyContent: "center", gap: 3 },
-  paletteText: { fontSize: type.caption2, color: colors.textMuted },
+  paletteText: { fontFamily: sans, fontSize: type.caption2, color: colors.textMuted },
   hint: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
   hintText: { color: colors.onBrand, fontSize: type.caption, fontFamily: mono },
   actions: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[2], ...shadow },
   action: { flexDirection: "row", alignItems: "center", gap: space[3], minWidth: space[10], height: space[10], paddingHorizontal: space[4], justifyContent: "center" },
-  actionText: { fontSize: type.subhead, color: colors.text },
+  actionText: { fontFamily: sans, fontSize: type.subhead, color: colors.text },
   actionDivider: { width: StyleSheet.hairlineWidth, height: space[7], backgroundColor: colors.border, marginHorizontal: space[1] },
 }));
 

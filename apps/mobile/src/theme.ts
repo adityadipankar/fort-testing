@@ -124,6 +124,11 @@ export function themed<T extends object>(make: () => T): T {
   });
 }
 
+/**
+ * Geist, the web app's typeface, bundled in the app (assets/fonts/geist, OFL) by the expo-font
+ * config plugin as one family; `fontWeight` picks the face. Every text style sets it.
+ */
+export const sans = Platform.select({ ios: "Geist", android: "Geist", default: '"Geist Variable", Geist, system-ui, sans-serif' });
 export const mono = Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, Menlo, monospace" });
 
 /** Radii from the token ramp (radius.md 8, lg 12, xl 16, full). */
