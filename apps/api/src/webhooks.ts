@@ -39,14 +39,23 @@ for (const [net, bits] of [
 for (const [net, bits] of [
   ["::", 128],
   ["::1", 128],
-  ["::ffff:0:0", 96],
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],
 ] as const)
   blocked.addSubnet(net, bits, "ipv6");
 
-const isPrivate = (ip: string) => blocked.check(ip, isIP(ip) === 6 ? "ipv6" : "ipv4");
+/**
+ * Whether an address is private. IPv4-mapped IPv6 (::ffff:a.b.c.d) is judged
+ * by its IPv4 part. It is not a subnet in the list: Node's BlockList checks an
+ * IPv4 address against IPv6 rules as ::ffff:a.b.c.d, so ::ffff:0:0/96 there
+ * would block every IPv4 address.
+ */
+export const isPrivate = (ip: string) => {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return blocked.check(mapped[1]!, "ipv4");
+  return blocked.check(ip, isIP(ip) === 6 ? "ipv6" : "ipv4");
+};
 
 /**
  * Why a webhook URL can't be used, or null when it can. Only https, and only
