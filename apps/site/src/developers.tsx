@@ -1,10 +1,32 @@
 /**
  * The developer docs at rigg.design/developers: the read-only API and
  * webhooks. Keep in step with apps/api/src/app.ts (the /v1 routes),
- * apps/api/src/webhooks.ts and packages/db/src/integrations.ts.
+ * apps/api/src/webhooks.ts, apps/api/src/mcp.ts (the MCP tools) and
+ * packages/db/src/integrations.ts.
  */
 
 export const API_BASE = "https://api.rigg.design/v1";
+export const MCP_URL = "https://api.rigg.design/mcp";
+
+const MCP_TOOLS: [string, string][] = [
+  ["list_projects", "The team's projects, with client, site and owner. Pages like GET /projects."],
+  ["get_project", "One project with its rooms and each room's flowmaps."],
+  ["get_sketch", "A room and its site sketch: areas, devices, doors and windows."],
+  ["get_flowmap", "A flowmap's design: devices, ports, cables, racks, products."],
+  ["get_bom", "A flowmap's bill of materials, by area, with totals."],
+  ["get_cable_schedule", "Every cable on a flowmap: cable ID, both ends, signal, type and length."],
+  ["search_library", "Search the team library of saved and imported products."],
+];
+
+const MCP_CONFIG = `{
+  "mcpServers": {
+    "rigg": {
+      "type": "http",
+      "url": "${MCP_URL}",
+      "headers": { "Authorization": "Bearer rigg_…" }
+    }
+  }
+}`;
 
 const ENDPOINTS: [string, string][] = [
   ["GET /projects", "The team's projects, by id. Pages with limit (1 to 500, default 100) and starting_after=<next>."],
@@ -88,8 +110,8 @@ export function DevelopersContent() {
   return (
     <>
       <p>
-        Connect RiggStudio to your ERP, CRM, accounting or project tools. The API reads your team&apos;s projects, sketches, flowmaps and bills of
-        materials. Webhooks tell your systems the moment a new sketch version is kept or a flowmap is approved.
+        Connect RiggStudio to your ERP, CRM, accounting or project tools, or to an AI assistant. The API and the MCP server read your team&apos;s
+        projects, sketches, flowmaps and bills of materials. Webhooks tell your systems the moment a new sketch version is kept or a flowmap is approved.
       </p>
 
       <h2>API keys</h2>
@@ -112,6 +134,17 @@ export function DevelopersContent() {
         A list answers <code>{"{ data: [...], next }"}</code>; <code>next</code> is null on the last page. A missing key or a revoked one gets 401. Things
         that don&apos;t exist, are in the Trash or belong to another team get 404. Each key can make 300 requests a minute; more get 429.
       </p>
+
+      <h2>MCP server</h2>
+      <p>
+        Let an AI assistant such as Claude, ChatGPT or Cursor read your projects through the Model Context Protocol. The MCP server is at{" "}
+        <code>{MCP_URL}</code> (Streamable HTTP) and takes the same API key and rate limit as the API. Every tool only reads.
+      </p>
+      <Table head={["Tool", "Returns"]} rows={MCP_TOOLS} />
+      <p>For clients configured with a JSON file:</p>
+      <pre className="docs-code">
+        <code>{MCP_CONFIG}</code>
+      </pre>
 
       <h2>Webhooks</h2>
       <p>

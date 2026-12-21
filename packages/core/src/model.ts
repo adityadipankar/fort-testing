@@ -166,6 +166,11 @@ export const Product = z.object({
   priceUpdatedAt: z.string().max(40).optional(),
   /** Where that price came from: the supplier or file name of the price list, or "Edited by hand". */
   priceSource: z.string().max(120).optional(),
+  /**
+   * The manufacturer no longer makes it (team library). Still usable, but the
+   * pickers and the library mark it so nobody quotes it by mistake. Absent: current.
+   */
+  discontinued: z.boolean().optional(),
 });
 export type Product = z.infer<typeof Product>;
 export type ProductInput = z.input<typeof Product>;
@@ -514,6 +519,40 @@ export type LayoutBox = z.infer<typeof LayoutBox>;
 export const Group = z.object({ id: z.string().min(1), ids: z.array(z.string().min(1)).max(500) });
 export type Group = z.infer<typeof Group>;
 
+/**
+ * One row of a drawing's or a proposal's revision table: what was issued,
+ * when, by whom. Added by hand when a version goes out ("Issue revision").
+ */
+export const Revision = z.object({
+  id: Id,
+  /** "A", "B", "1", "P2"… */
+  rev: z.string().min(1).max(12),
+  /** YYYY-MM-DD. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  description: z.string().max(300).default(""),
+  by: z.string().max(120).default(""),
+});
+export type Revision = z.infer<typeof Revision>;
+
+/**
+ * Cable and device IDs, locked once issued (printed on labels, or sent out
+ * with a revision). While locked, IDs can't be changed, and the IDs of things
+ * deleted since are retired so they are never given to something new.
+ */
+export const IdLock = z.object({
+  /** When the IDs were locked, ISO date-time. */
+  at: z.string().max(40),
+  /** Who locked them, or what did ("Printed cable labels"). */
+  by: z.string().max(200).default(""),
+  /**
+   * IDs of cables, devices and racks deleted while locked: never given to
+   * anything new. `item` is the id of the thing that had it, so undoing the
+   * delete brings it back with its own ID.
+   */
+  retired: z.array(z.object({ id: z.string().max(40), item: z.string().max(100) })).max(5000).default([]),
+});
+export type IdLock = z.infer<typeof IdLock>;
+
 export const RoomDesign = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION).default(SCHEMA_VERSION),
   sketch: Sketch.default({ shapes: [], fixtures: [], annotations: [] }),
@@ -549,6 +588,10 @@ export const RoomDesign = z.object({
   bomExtras: z.array(BomItem).max(500).optional(),
   /** Edits a re-linked BOM asked of this flowmap, shown as warnings until done or dismissed. Absent: none. */
   bomFlags: z.array(BomFlag).max(500).optional(),
+  /** Cable and device IDs locked once issued (idLock.ts). Absent or null: not locked (null kept apart so an unlock isn't undone by an older app). */
+  idLock: IdLock.nullable().optional(),
+  /** The revision table printed on drawing sheets, oldest first. Absent: none. */
+  revisions: z.array(Revision).max(200).optional(),
 });
 export type RoomDesign = z.infer<typeof RoomDesign>;
 export type RoomDesignInput = z.input<typeof RoomDesign>;

@@ -233,6 +233,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     library: () => call<Product[]>("GET", "/library"),
     saveLibraryItem: (item: Product) => call<Product>("PUT", `/library/${encodeURIComponent(item.id)}`, item),
     deleteLibraryItem: (id: string) => call<{ ok: true }>("DELETE", `/library/${encodeURIComponent(id)}`),
+    /** Merge duplicates into `keepId`, which takes what it lacks from the others; they are removed. */
+    mergeLibrary: (keepId: string, ids: string[]) => call<Product>("POST", "/library/merge", { keepId, ids }),
     /** Save the new and changed items of a supplier price list together (see core planPriceListImport). */
     importLibrary: (input: { source: string; fileName?: string; items: Product[] }) => call<{ added: number; updated: number }>("POST", "/library/import", input),
     /** The team's room templates: a room's sketch and flowmaps, saved to start new rooms from. */

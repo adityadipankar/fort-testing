@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
+import { mcpApp } from "./mcp";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import {
@@ -17,6 +18,7 @@ import {
   CABLE_TYPES,
   keepCosting,
   keepProducts,
+  keepLockedIds,
   bomToCsv,
   generateBom,
   sheetBom,
@@ -183,6 +185,7 @@ import {
   listProducts,
   listLibrary,
   importLibraryItems,
+  mergeLibrary,
   IMPORT_LIMIT,
   saveLibraryItem,
   deleteLibraryItem,
@@ -1172,6 +1175,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   v1.notFound((c) => c.json({ error: "No such endpoint" }, 404));
   app.route("/v1", v1);
+  // The same read API as MCP tools for AI assistants (mcp.ts), on the same keys and rate limit.
+  app.route("/mcp", mcpApp(db, allowApi));
 
   // Everything below needs a session.
   app.use("*", async (c, next) => {
@@ -1814,6 +1819,16 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     });
     return c.json(result);
   });
+  // Duplicates in the library merged into one item (core mergeLibraryItems), logged.
+  app.post("/library/merge", async (c) => {
+    const input = await body(c, z.object({ keepId: z.string().min(1).max(100), ids: z.array(z.string().min(1).max(100)).min(1).max(50) }));
+    if (!input.ids.some((id) => id !== input.keepId)) throw new HTTPException(400, { message: "Pick at least two items to merge" });
+    const teamId = c.var.session.team.id;
+    const merged = await mergeLibrary(db, teamId, input.keepId, input.ids);
+    const name = [merged.brand, merged.model].filter(Boolean).join(" ") || merged.name;
+    await audit.team(teamId, c.var.session.user, "team.library_merged", { kind: "team", name }, { merged: input.ids.filter((id) => id !== input.keepId).length });
+    return c.json(merged);
+  });
   app.delete("/library/:id", async (c) => {
     await deleteLibraryItem(db, c.var.session.team.id, c.req.param("id"));
     return c.json({ ok: true });
@@ -2331,7 +2346,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await renameRoom(db, c.req.param("id"), { name, sketchName, type }));
   });
   app.put("/rooms/:id/survey", async (c) => {
-    const { baseVersion, survey } = await body(c, SaveSurveyInput);
+    const { baseVersion, survey: incoming } = await body(c, SaveSurveyInput);
+    let survey = incoming;
+    // The mobile app from before revision tables drops them on save: keep the stored ones.
+    if (survey.revisions === undefined) {
+      const stored = (await getRoom(db, c.req.param("id"))).survey.revisions;
+      if (stored) survey = { ...survey, revisions: stored };
+    }
     const saved = await saveSurvey(db, c.req.param("id"), baseVersion, survey);
     await emit("sketch", saved.id, "sketch.changed", c.var.session.user);
     return c.json(saved);
@@ -2445,6 +2466,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (design.bom === undefined && current.design.bom) design = { ...design, bom: current.design.bom };
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
     if (design.bomFlags === undefined && current.design.bomFlags) design = { ...design, bomFlags: current.design.bomFlags };
+    if (design.revisions === undefined && current.design.revisions) design = { ...design, revisions: current.design.revisions };
+    // Locked cable and device IDs stay as issued; IDs of deleted things are retired (core idLock.ts).
+    design = keepLockedIds(current.design, design);
     // People who can view may add and answer comments, and change nothing else.
     if (c.var.access.role === "view") {
       const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined });

@@ -1,4 +1,4 @@
-import { bomTable, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, productLookup, type Pricing, type ProductLookup, type RoomDesign } from "@signal/core";
+import { bomTable, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, latestRevision, productLookup, type Pricing, type ProductLookup, type RoomDesign } from "@signal/core";
 import type { ItemKind } from "@signal/client";
 import {
   designXml,
@@ -60,6 +60,12 @@ export interface DrawingContext {
   sheet?: string;
 }
 
+/** With a revision table, its newest row names the revision ("Rev B") instead of the status. */
+function withRevision<C extends DrawingContext>(ctx: C, design: RoomDesign): C {
+  const rev = latestRevision(design.revisions);
+  return rev ? { ...ctx, revision: `Rev ${rev.rev}` } : ctx;
+}
+
 const base = (c: DrawingContext) => [c.room?.code || c.room?.name, c.name];
 const title = (c: DrawingContext) => [c.project, c.room?.name, c.name].filter(Boolean).join(" · ");
 const EXT: Record<DrawingFormat, string> = { png: "png", jpeg: "jpg", svg: "svg", pdf: "pdf", dxf: "dxf", vsdx: "vsdx", html: "html", xml: "xml" };
@@ -72,6 +78,7 @@ export async function exportFlowmap(
   ctx: DrawingContext & { optionId: string; pricing?: Pricing },
   opts: DrawingOptions = {},
 ) {
+  ctx = withRevision(ctx, design);
   const name = fileName([...base(ctx), "Flowmap"], EXT[format]);
   const svg = () => flowDrawingSvg(design, lookup, { title: title(ctx), transparent: format === "png" && opts.transparent, margin: opts.margin });
   if (format === "png" || format === "jpeg") await downloadImage(name, svg(), format, opts.scale);
@@ -91,7 +98,7 @@ export async function exportFlowmap(
   } else {
     const paper = opts.paper ?? "A3";
     printHtml(
-      drawingSheetHtml({ svg: flowSheetSvg(design, lookup, paper), paper, kind: "Flowmap", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision, sheet: ctx.sheet }),
+      drawingSheetHtml({ svg: flowSheetSvg(design, lookup, paper), paper, kind: "Flowmap", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision, sheet: ctx.sheet, revisions: design.revisions }),
       name.replace(/\.pdf$/, ""),
     );
   }
@@ -100,6 +107,7 @@ export async function exportFlowmap(
 
 /** Download a site sketch drawing. DXF and Visio are to scale, in millimetres. */
 export async function exportSketch(format: DrawingFormat, design: RoomDesign, ctx: DrawingContext & { roomId: string }, opts: DrawingOptions = {}) {
+  ctx = withRevision(ctx, design);
   const name = fileName([...base(ctx), "Sketch"], EXT[format]);
   const svg = () => sketchDrawingSvg(design, { title: title(ctx), transparent: format === "png" && opts.transparent, margin: opts.margin });
   if (format === "png" || format === "jpeg") await downloadImage(name, svg(), format, opts.scale);
@@ -111,7 +119,7 @@ export async function exportSketch(format: DrawingFormat, design: RoomDesign, ct
   else {
     const paper = opts.paper ?? "A3";
     printHtml(
-      drawingSheetHtml({ svg: sketchSheetSvg(design, paper), paper, kind: "Site sketch", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision, sheet: ctx.sheet }),
+      drawingSheetHtml({ svg: sketchSheetSvg(design, paper), paper, kind: "Site sketch", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision, sheet: ctx.sheet, revisions: design.revisions }),
       name.replace(/\.pdf$/, ""),
     );
   }

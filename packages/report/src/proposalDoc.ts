@@ -4,6 +4,7 @@ import {
   generateBom,
   paperMm,
   productLabel,
+  revisionRows,
   taxLabel,
   type Bom,
   type Money,
@@ -180,6 +181,13 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 /* Contents */
 .toc div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[5]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
 .toc div.sub { padding-left: ${print.space[8]}mm; color: ${palette.print.grey}; }
+.prevs h3 { font-size: ${print.type["caption"]}pt; font-weight: ${fontWeight.medium}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; margin: 0 0 ${print.space[3]}mm; }
+.prevs table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type["caption"]}pt; }
+.prevs th, .prevs td { text-align: left; padding: ${print.space[2]}mm ${print.space[3]}mm ${print.space[4]}mm 0; border-top: ${print.rule}pt solid ${palette.print.ink}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prevs th { color: ${palette.print.grey}; font-weight: ${fontWeight.regular}; }
+.prevs .rev { width: 12%; }
+.prevs .date { width: 22%; }
+.prevs .by { width: 24%; }
 
 /* Key-value fields */
 .fields { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[8]}mm; }
@@ -772,11 +780,19 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       p.toc = undefined;
       // The contents page carries no picture: the title, and the figures and list on the right half of the page.
       const heading = `<h2 class="big">Contents &amp; Summary</h2>`;
-      p.html = portrait
+      // The revision table: bottom left of the first contents page, newest first.
+      const revs = revisionRows(doc.revisions, 8);
+      const revTable =
+        firstPart && revs.length
+          ? `<div class="abs prevs" style="left:7mm;width:${mm(W / 2 - 14)};bottom:14mm"><h3>Revisions</h3><table><tr><th class="rev">Rev</th><th class="date">Date</th><th>Description</th><th class="by">By</th></tr>${revs
+              .map((r) => `<tr><td class="rev">${esc(r.rev)}</td><td>${esc(formatDate(`${r.date}T12:00:00Z`, locale).date)}</td><td>${esc(r.description)}</td><td>${esc(r.by)}</td></tr>`)
+              .join("")}</table></div>`
+          : "";
+      p.html = revTable + (portrait
         ? `${firstPart ? `<div class="abs" style="left:7mm;right:7mm;top:16mm">${heading}</div>` : ""}
            <div class="abs" style="left:${firstPart ? "50%" : "7mm"};right:7mm;top:${firstPart ? mm(LIST_TOP) : "16mm"}">${body}</div>`
         : `<div class="abs" style="left:7mm;width:${mm(W / 2 - 14)};top:16mm">${firstPart ? heading : ""}</div>
-           <div class="abs" style="left:50%;right:7mm;top:${firstPart ? mm(LIST_TOP) : "13mm"}">${body}</div>`;
+           <div class="abs" style="left:50%;right:7mm;top:${firstPart ? mm(LIST_TOP) : "13mm"}">${body}</div>`);
     });
   }
 

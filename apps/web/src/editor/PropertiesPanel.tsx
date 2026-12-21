@@ -85,7 +85,10 @@ interface Props {
 }
 
 /** Text input that commits on blur or Enter, so typing doesn't flood the undo history. */
-export function TextField({ value, onCommit, mono, disabled, type = "text", placeholder }: { value: string; onCommit: (v: string) => void; mono?: boolean; disabled?: boolean; type?: string; placeholder?: string }) {
+/** Tooltip on ID fields while the flowmap's IDs are locked (core idLock.ts). */
+export const ID_LOCKED = "IDs are locked because they've been issued. Unlock them in the Cables tab to change one.";
+
+export function TextField({ value, onCommit, mono, disabled, type = "text", placeholder, title }: { value: string; onCommit: (v: string) => void; mono?: boolean; disabled?: boolean; type?: string; placeholder?: string; title?: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft !== null && draft !== value) onCommit(draft);
@@ -98,6 +101,7 @@ export function TextField({ value, onCommit, mono, disabled, type = "text", plac
       type={type}
       placeholder={placeholder}
       disabled={disabled}
+      title={title}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -287,7 +291,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           <TextField value={o.name} disabled={readOnly} onCommit={(name) => name.trim() && set({ name: name.trim() })} />
         </Field>
         <Field label="Reference">
-          <TextField value={o.ref} mono disabled={readOnly} onCommit={(ref) => ref.trim() && set({ ref: ref.trim().toUpperCase() })} />
+          <TextField value={o.ref} mono disabled={readOnly || !!design.idLock} title={design.idLock ? ID_LOCKED : undefined} onCommit={(ref) => ref.trim() && set({ ref: ref.trim().toUpperCase() })} />
         </Field>
         <Field label="Type">
           <Select disabled={readOnly} value={o.objectType} onChange={(e) => set({ objectType: e.target.value })}>
@@ -500,7 +504,8 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             value={c.cable.tag ?? ""}
             mono
             placeholder="Numbered automatically"
-            disabled={readOnly}
+            disabled={readOnly || !!design.idLock}
+            title={design.idLock ? ID_LOCKED : undefined}
             onCommit={(v) => set({ cable: { ...c.cable, tag: v.trim().slice(0, 40) || undefined } })}
           />
         </Field>
@@ -600,7 +605,7 @@ function RackProps(p: Props & { rack: Rack }) {
           <TextField value={rack.name} disabled={readOnly} onCommit={(v) => v.trim() && set({ name: v.trim() })} />
         </Field>
         <Field label="Reference">
-          <TextField value={rack.ref} mono disabled={readOnly} onCommit={(v) => v.trim() && set({ ref: v.trim().toUpperCase() })} />
+          <TextField value={rack.ref} mono disabled={readOnly || !!design.idLock} title={design.idLock ? ID_LOCKED : undefined} onCommit={(v) => v.trim() && set({ ref: v.trim().toUpperCase() })} />
         </Field>
         <Field label="Rack type">
           <Select

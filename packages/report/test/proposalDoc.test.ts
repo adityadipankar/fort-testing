@@ -221,3 +221,17 @@ describe("renderProposal", () => {
     expect(paginateRich(list, 100, 100, 100).length).toBeGreaterThan(1);
   });
 });
+
+describe("proposal revisions", () => {
+  it("prints the revision table on the first contents page, newest first", () => {
+    const revisions = [
+      { id: "r1", rev: "1", date: "2026-12-01", description: "First issue", by: "Asha" },
+      { id: "r2", rev: "2", date: "2026-12-18", description: "Second issue", by: "Asha" },
+    ];
+    const r = renderProposal(input({ revisions }));
+    const contents = r.pages.find((p) => p.kind === "contents")!.html;
+    expect(contents).toContain("Revisions");
+    expect(contents.indexOf("Second issue")).toBeLessThan(contents.indexOf("First issue"));
+    expect(renderProposal(input()).pages.find((p) => p.kind === "contents")!.html).not.toContain("prevs");
+  });
+});
