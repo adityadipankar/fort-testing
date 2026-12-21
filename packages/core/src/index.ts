@@ -14,6 +14,7 @@ export * from "./generic";
 export * from "./library";
 export * from "./clipboard";
 export * from "./comments";
+export * from "./notifications";
 export * from "./survey";
 export * from "./sketchDiff";
 export * from "./plans";

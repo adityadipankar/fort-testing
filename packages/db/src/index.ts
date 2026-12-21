@@ -18,3 +18,5 @@ export * from "./insights";
 export * from "./proposals";
 export * from "./demo";
 export * from "./deletion";
+export * from "./fonts";
+export * from "./notifications";

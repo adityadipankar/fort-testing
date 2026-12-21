@@ -23,6 +23,9 @@ import { ExportHost } from "./ui/ExportDialog";
 import { ReviewPage } from "./pages/ReviewPage";
 import { ProposalPage } from "./proposal/ProposalPage";
 import { ApprovalHost } from "./ui/ApprovalDialog";
+import { SettingsHost } from "./ui/SettingsDialog";
+import { startInbox } from "./ui/Inbox";
+import { loadTeamFonts } from "./ui/teamFonts";
 
 /** Pages anyone can open, signed in or not. */
 const PUBLIC = new Set(["/privacy", "/terms", "/delete-account", "/refunds", "/pay", "/checkout", "/forgot", "/reset", "/verify"]);
@@ -41,6 +44,13 @@ export function App() {
   useEffect(() => {
     if (session !== undefined) identifySession(session);
   }, [session]);
+  // Inbox polling (desktop notifications) and the team's fonts, once signed in.
+  const signedIn = session ? `${session.user.id}/${session.team.id}` : "";
+  useEffect(() => {
+    if (!signedIn) return;
+    startInbox();
+    loadTeamFonts();
+  }, [signedIn]);
   const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" ? "Onboarding" : undefined;
   useEffect(() => {
     if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/")) return;
@@ -86,6 +96,7 @@ export function App() {
       <MoveHost />
       <DialogHost />
       <ApprovalHost />
+      <SettingsHost />
       <ToastHost />
     </>
   );
