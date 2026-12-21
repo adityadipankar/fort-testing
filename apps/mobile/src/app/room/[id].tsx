@@ -681,6 +681,7 @@ function useCoach(on: boolean): { ring: Animated.Value; tip: Animated.Value } {
       });
     return () => {
       cancelled = true;
+      if (!anim) played.current = false; // torn down before it began (a dev double mount): let it play
       anim?.stop();
       ring.setValue(0);
       tip.setValue(0);
