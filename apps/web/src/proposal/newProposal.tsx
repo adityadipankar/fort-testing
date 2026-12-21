@@ -1,0 +1,200 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { OptionSummary, ProjectTree, RoomSummary } from "@signal/client";
+import { defaultFlowmapOf, PAPER_SIZE_IDS, PAPER_SIZES, type PaperSize } from "@signal/core";
+import { Select } from "../ui/Select";
+import { api } from "../api";
+import { navigate } from "../router";
+import { Icon } from "../ui/Icon";
+import { toast } from "../ui/Toast";
+import { useExitAnimation } from "../ui/useExitAnimation";
+
+let open: ((projectId: string) => void) | null = null;
+
+/** Start a proposal for a project: pick its sketches, flowmaps and BOMs, then open it to edit. */
+export function newProposal(projectId: string): void {
+  open?.(projectId);
+}
+
+/** Mount once (in App): renders the picker when something asks for it. */
+export function NewProposalHost() {
+  const [projectId, setProjectId] = useState<string | null>(null);
+  useEffect(() => {
+    open = setProjectId;
+    return () => void (open = null);
+  }, []);
+  const close = useCallback(() => setProjectId(null), []);
+  return projectId ? <NewProposalDialog key={projectId} projectId={projectId} onClose={close} /> : null;
+}
+
+const STATUS: Record<OptionSummary["status"], string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
+const hasSketch = (r: RoomSummary) => r.areaCount > 0 || r.objectCount > 0;
+/** Everything a room offers, as selection keys: s:<room> for its sketch, f:/b:<flowmap> for a flowmap and its BOM. */
+const keysOf = (r: RoomSummary) => [...(hasSketch(r) ? [`s:${r.id}`] : []), ...r.options.flatMap((o) => [`f:${o.id}`, `b:${o.id}`])];
+
+/** The usual start: each drawn sketch, and each room's approved (else latest) flowmap with its BOM. */
+function defaults(tree: ProjectTree): Set<string> {
+  const on = new Set<string>();
+  for (const r of tree.rooms) {
+    if (hasSketch(r)) on.add(`s:${r.id}`);
+    const pick = defaultFlowmapOf(r.options.map((o) => ({ ...o, approved: o.status === "approved" })));
+    if (pick) on.add(`f:${pick.id}`).add(`b:${pick.id}`);
+  }
+  return on;
+}
+
+function Check({ label, checked, mixed, onChange, hint, className }: { label: string; checked: boolean; mixed?: boolean; onChange: (on: boolean) => void; hint?: string; className?: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => void (ref.current && (ref.current.indeterminate = !!mixed)), [mixed]);
+  return (
+    <label className={`check-label ${className ?? ""}`}>
+      <input ref={ref} type="checkbox" checked={checked} aria-checked={mixed ? "mixed" : checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="ellipsis">{label}</span>
+      {hint && <span className="muted text-caption ellipsis">{hint}</span>}
+    </label>
+  );
+}
+
+function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitAnimation(ref);
+  const [tree, setTree] = useState<ProjectTree | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [on, setOn] = useState<Set<string>>(new Set());
+  const [pages, setPages] = useState({ contents: true, investment: true, acceptance: true });
+  const [paper, setPaper] = useState<PaperSize>("A4");
+  const [orientation, setOrientation] = useState<"landscape" | "portrait">("landscape");
+
+  useEffect(() => {
+    api.project(projectId).then(
+      (t) => (setTree(t), setOn(defaults(t))),
+      () => setError("Couldn't load the project. Check the connection and try again."),
+    );
+  }, [projectId]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (e.preventDefault(), onClose());
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const all = useMemo(() => tree?.rooms.flatMap(keysOf) ?? [], [tree]);
+  const set = (keys: string[], value: boolean) =>
+    setOn((prev) => {
+      const next = new Set(prev);
+      for (const k of keys) value ? next.add(k) : next.delete(k);
+      return next;
+    });
+  const picked = all.filter((k) => on.has(k)).length;
+  const pageCount = Object.values(pages).filter(Boolean).length;
+
+  const create = () => {
+    const ids = (prefix: string) => [...on].filter((k) => k.startsWith(prefix)).map((k) => k.slice(2));
+    setBusy(true);
+    api.createProposal(projectId, { paper, orientation, include: { sketches: ids("s:"), flowmaps: ids("f:"), boms: ids("b:"), ...pages } }).then(
+      (p) => (onClose(), navigate(`/proposals/${p.id}`)),
+      () => (setBusy(false), toast("Couldn't start a proposal. Check the connection and try again.")),
+    );
+  };
+
+  return (
+    <div ref={ref} className="modal-scrim" onMouseDown={onClose}>
+      <div className="modal proposal-modal" role="dialog" aria-modal="true" aria-labelledby="np-title" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div className="grow">
+            <h2 id="np-title" className="text-h4 ellipsis">
+              New proposal
+            </h2>
+            <span className="muted text-caption">Pick what goes in. You can add, remove and reorder pages afterwards.</span>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} title="Close (Esc)" aria-label="Close">
+            <Icon name="close" />
+          </button>
+        </div>
+
+        {!tree ? (
+          <div className="muted">{error || "Loading…"}</div>
+        ) : (
+          <>
+            <div className="np-page">
+              <span className="text-label">Page</span>
+              <Select value={paper} aria-label="Paper size" onChange={(e) => setPaper(e.target.value as PaperSize)}>
+                {PAPER_SIZE_IDS.map((p) => (
+                  <option key={p} value={p}>
+                    {PAPER_SIZES[p].label}
+                  </option>
+                ))}
+              </Select>
+              <div className="seg" role="radiogroup" aria-label="Orientation">
+                {(["landscape", "portrait"] as const).map((o) => (
+                  <button key={o} type="button" role="radio" aria-checked={orientation === o} className={orientation === o ? "on" : ""} onClick={() => setOrientation(o)}>
+                    <span className={`page-glyph ${o}`} aria-hidden="true" />
+                    {o === "landscape" ? "Landscape" : "Portrait"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="np-bar">
+              <span className="text-label grow">Rooms</span>
+              <button type="button" className="btn ghost small" disabled={picked === all.length} onClick={() => set(all, true)}>
+                Select all
+              </button>
+              <button type="button" className="btn ghost small" disabled={picked === 0} onClick={() => set(all, false)}>
+                Clear
+              </button>
+            </div>
+            {tree.rooms.length === 0 ? (
+              <div className="muted">This project has no rooms yet.</div>
+            ) : (
+              <ul className="proposal-rooms np-rooms" aria-label="Rooms">
+                {tree.rooms.map((r) => {
+                  const keys = keysOf(r);
+                  const n = keys.filter((k) => on.has(k)).length;
+                  return (
+                    <li key={r.id} className="proposal-room">
+                      {keys.length ? (
+                        <Check className="proposal-room-name" label={r.name} checked={n === keys.length} mixed={n > 0 && n < keys.length} onChange={(v) => set(keys, v)} />
+                      ) : (
+                        <span className="proposal-room-name">{r.name}</span>
+                      )}
+                      <div className="np-items">
+                        {hasSketch(r) && <Check label="Sketch" checked={on.has(`s:${r.id}`)} onChange={(v) => set([`s:${r.id}`], v)} />}
+                        {r.options.map((o) => (
+                          <div key={o.id} className="np-flowmap">
+                            {/* A flowmap's BOM follows it, and can still be left out on its own. */}
+                            <Check label={o.name} hint={`Flowmap · ${STATUS[o.status]} · v${o.version}`} checked={on.has(`f:${o.id}`)} onChange={(v) => set([`f:${o.id}`, `b:${o.id}`], v)} />
+                            <Check className="np-bom" label="Bill of materials" checked={on.has(`b:${o.id}`)} onChange={(v) => set([`b:${o.id}`], v)} />
+                          </div>
+                        ))}
+                        {!keys.length && <span className="muted text-caption">Nothing drawn yet</span>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="np-pages">
+              <span className="text-label">Also include</span>
+              <div className="proposal-checks">
+                <Check label="Contents & Summary" checked={pages.contents} onChange={(v) => setPages({ ...pages, contents: v })} />
+                <Check label="Investment" checked={pages.investment} onChange={(v) => setPages({ ...pages, investment: v })} />
+                <Check label="Acceptance" checked={pages.acceptance} onChange={(v) => setPages({ ...pages, acceptance: v })} />
+              </div>
+            </div>
+          </>
+        )}
+
+        <div className="proposal-foot">
+          <span className="muted text-caption grow" aria-live="polite">
+            {tree ? `${picked} of ${all.length} selected` : ""}
+          </span>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn primary" disabled={!tree || busy || picked + pageCount === 0} onClick={create}>
+            {busy ? "Creating…" : "Create proposal"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

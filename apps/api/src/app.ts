@@ -31,6 +31,8 @@ import {
   designImageKeys,
   ProposalDoc,
   defaultProposalDoc,
+  ProposalInclude,
+  PAPER_SIZE_IDS,
   proposalImageKeys,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
@@ -1297,10 +1299,15 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return { ...p, images, madeWith, access: accessOf(c) };
   };
   const ProposalInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: ProposalDoc.optional() });
+  const NewProposalInput = ProposalInput.extend({
+    include: ProposalInclude.optional(),
+    paper: z.enum(PAPER_SIZE_IDS).optional(),
+    orientation: z.enum(["portrait", "landscape"]).optional(),
+  });
   app.get("/projects/:id/proposals", async (c) => c.json(await listProposals(db, c.req.param("id"))));
   app.post("/projects/:id/proposals", async (c) => {
     const projectId = c.req.param("id");
-    const input = await body(c, ProposalInput);
+    const input = await body(c, NewProposalInput);
     let doc = input.doc;
     if (!doc) {
       const tree = await getProjectTree(db, projectId, productLookup(await listProducts(db)));
@@ -1313,8 +1320,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
           })),
         },
         newId,
+        input.include,
       );
     }
+    if (input.paper) doc = { ...doc, paper: input.paper };
+    if (input.orientation) doc = { ...doc, orientation: input.orientation };
     const existing = await listProposals(db, projectId);
     const name = input.name ?? (existing.length ? `Proposal ${existing.length + 1}` : "Proposal");
     const p = await createProposal(db, { id: newId("pr"), projectId, name, doc: cleanProposalDoc(projectId, doc), userId: c.var.session.user.id });

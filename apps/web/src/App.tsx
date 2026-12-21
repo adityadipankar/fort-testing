@@ -18,6 +18,7 @@ import { ToastHost } from "./ui/Toast";
 import { ShareHost } from "./ui/ShareDialog";
 import { PricingHost } from "./ui/PricingDialog";
 import { MoveHost } from "./ui/MoveDialog";
+import { NewProposalHost } from "./proposal/newProposal";
 import { DialogHost } from "./ui/Dialog";
 import { ExportHost } from "./ui/ExportDialog";
 import { ReviewPage } from "./pages/ReviewPage";
@@ -84,6 +85,7 @@ export function App() {
       <ExportHost />
       <PricingHost />
       <MoveHost />
+      <NewProposalHost />
       <DialogHost />
       <ApprovalHost />
       <ToastHost />

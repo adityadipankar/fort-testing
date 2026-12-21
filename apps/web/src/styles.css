@@ -1321,6 +1321,15 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .proposal-room-name { font-weight: var(--weight-medium); max-width: 100%; }
 .proposal-room .check-label { max-width: 100%; }
 .proposal-foot { display: flex; align-items: center; gap: var(--gap-sm); }
+.np-page { display: flex; align-items: center; gap: var(--gap-sm); flex-wrap: wrap; }
+.np-page > .text-label { width: var(--size-control-lg); flex: none; color: var(--text-secondary); }
+.np-page .seg button { gap: var(--gap-xs); }
+.np-bar { display: flex; align-items: center; gap: var(--gap-xs); margin-bottom: calc(-1 * var(--gap-md)); }
+.np-rooms { list-style: none; margin: 0; padding: 0; max-height: 46vh; }
+.np-items { display: flex; flex-direction: column; gap: var(--gap-xs); padding-left: var(--inset-lg); max-width: 100%; }
+.np-flowmap { display: flex; flex-direction: column; gap: var(--gap-xs); }
+.np-bom { padding-left: var(--inset-lg); }
+.np-pages { display: flex; flex-direction: column; gap: var(--gap-sm); }
 /* Hidden frame the proposal prints from. */
 .print-frame { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; }
 

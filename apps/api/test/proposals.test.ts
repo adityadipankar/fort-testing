@@ -28,6 +28,26 @@ async function signUp(email: string) {
 }
 
 describe("proposals", () => {
+  it("start with only what was picked, in room order, ignoring ids from other projects", async () => {
+    const me = await signUp("prop-pick@studio.test");
+    const p = await json("POST", "/projects", me, { name: "Pick" });
+    const hall = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Hall" });
+    const a = await json("POST", `/rooms/${hall.id}/options`, me, { name: "Option A" });
+    const b = await json("POST", `/rooms/${hall.id}/options`, me, { name: "Option B" });
+    const elsewhere = await json("POST", "/projects", me, { name: "Elsewhere" });
+    const far = await json("POST", `/rooms/${(await json("POST", `/projects/${elsewhere.id}/rooms`, me, { name: "Far" })).id}/options`, me, { name: "Far A" });
+
+    const prop = await json("POST", `/projects/${p.id}/proposals`, me, {
+      include: { sketches: [hall.id], flowmaps: [b.id, far.id], boms: [a.id, b.id], contents: false, investment: true, acceptance: false },
+      paper: "Letter",
+      orientation: "portrait",
+    });
+    expect([prop.doc.paper, prop.doc.orientation]).toEqual(["Letter", "portrait"]);
+    const blocks = prop.doc.blocks.map((x: { kind: string; optionId?: string }) => `${x.kind}${x.optionId ? `:${x.optionId === a.id ? "A" : x.optionId === b.id ? "B" : "?"}` : ""}`);
+    // The hall's sketch is empty, so it isn't added; Far A is another project's.
+    expect(blocks).toEqual(["bom:A", "flowmap:B", "bom:B", "investment"]);
+  });
+
   it("start from the project's rooms, save edits, and stay inside the project", async () => {
     const me = await signUp("prop-owner@studio.test");
     const other = await signUp("prop-other@elsewhere.test");

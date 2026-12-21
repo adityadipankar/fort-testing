@@ -198,6 +198,10 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .dcol .dnote { margin-top: ${print.space[8]}mm; white-space: pre-line; }
 .dcol > :first-child { margin-top: 0; }
 .dcol .legend { grid-template-columns: ${print.space[11]}mm 1fr; }
+.dcol .legend.three { grid-template-columns: repeat(3, ${print.space[11]}mm 1fr); }
+.dcol.band { display: grid; grid-template-columns: 1fr; column-gap: ${print.space[10]}mm; align-content: start; }
+.dcol.band.both { grid-template-columns: 3fr 1fr; }
+.dcol.band .dnote { margin-top: 0; }
 .dcol .legend.two { grid-template-columns: ${print.space[11]}mm 1fr ${print.space[11]}mm 1fr; }
 .legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: ${print.space[3]}mm; }
 
@@ -437,8 +441,22 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       label === null ? "" : `<div class="dkind"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="${GLYPH[kind]}"/></svg><span>${esc(label)}</span></div>`
     }</div>`;
   // A column down the left, under the title, its top level with the drawing's; the drawing fills the rest.
-  // With nothing in the column, the drawing takes the full width.
-  const drawingColumn = (body: string, cols: number, top: number) => {
+  // In portrait the page is too narrow for that, so the same text runs as a band across the
+  // bottom, under a full-width drawing. With nothing to show, the drawing takes the whole page.
+  const BAND_H = 30;
+  const BAND_ROWS = Math.max(3, Math.floor((BAND_H - 6) / LINE));
+  const drawingColumn = (main: string, note: string, cols: number, top: number) => {
+    const body = main + note;
+    if (portrait) {
+      const drawH = H - top - 10 - (body ? BAND_H + print.space[10] : 0);
+      const both = main && note ? " both" : "";
+      return {
+        drawLeft: 7,
+        drawW: W - 14,
+        drawH,
+        html: body ? `<div class="abs side dcol band${both}" style="left:7mm;right:7mm;bottom:10mm;height:${BAND_H}mm">${main ? `<div>${main}</div>` : ""}${note}</div>` : "",
+      };
+    }
     const w = body ? COL_W * cols : 0;
     const drawLeft = body ? 7 + w + print.space[10] : 7;
     return {
@@ -527,8 +545,9 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const objs = s.objects.filter((o) => o.placement.kind !== "rack");
         const note = b.note?.trim() ? b.note : clip(room.description || "Approximate positions for design intent, not to scale. Verify dimensions and site conditions before installation.", 200);
         // The legend runs down a column under the title; a long one takes a second column.
-        const fit = Math.max(4, Math.floor((H - DRAW_TOP - 12 - NOTE_RESERVE) / LINE) - 1);
-        const cols = objs.length > fit ? 2 : 1;
+        // In portrait it runs across the band at the bottom instead, up to three columns of it.
+        const fit = portrait ? BAND_ROWS : Math.max(4, Math.floor((H - DRAW_TOP - 12 - NOTE_RESERVE) / LINE) - 1);
+        const cols = portrait ? Math.min(3, Math.max(1, Math.ceil(objs.length / fit))) : objs.length > fit ? 2 : 1;
         const shown = objs.length > fit * cols ? objs.slice(0, fit * cols - 1) : objs;
         const legend =
           shown.map((o) => `<span class="ref">${esc(o.ref)}</span><span>${esc(clip(o.name, 24))}</span>`).join("") +
@@ -536,8 +555,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const hide = new Set(b.hide ?? []);
         const top = hide.has("kind") ? DRAW_TOP - KIND_LINE : DRAW_TOP;
         const col = drawingColumn(
-          (hide.has("legend") ? "" : `<h3>Legend</h3><div class="legend${cols === 2 ? " two" : ""}">${legend || `<span></span><span>No objects</span>`}</div>`) +
-            (hide.has("note") ? "" : `<p class="dnote" data-note>${esc(note)}</p>`),
+          hide.has("legend") ? "" : `<h3>Legend</h3><div class="legend${cols === 3 ? " three" : cols === 2 ? " two" : ""}">${legend || `<span></span><span>No objects</span>`}</div>`,
+          hide.has("note") ? "" : `<p class="dnote" data-note>${esc(note)}</p>`,
           hide.has("legend") ? 1 : cols,
           top,
         );
@@ -567,10 +586,10 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const hide = new Set(b.hide ?? []);
         const top = hide.has("kind") ? DRAW_TOP - KIND_LINE : DRAW_TOP;
         const col = drawingColumn(
-          (hide.has("details") ? "" : `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(facts.join(" · "))}</p>`) +
-            (hide.has("note")
+          hide.has("details") ? "" : `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(facts.join(" · "))}</p>`,
+          hide.has("note")
               ? ""
-              : `<p class="dnote" data-note>${esc(b.note?.trim() ? b.note : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.")}</p>`),
+              : `<p class="dnote" data-note>${esc(b.note?.trim() ? b.note : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.")}</p>`,
           1,
           top,
         );

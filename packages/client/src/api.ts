@@ -196,7 +196,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     deleteTemplate: (id: string) => call<{ ok: true }>("DELETE", `/templates/${encodeURIComponent(id)}`),
     /** A project's proposals; a new one starts from its rooms' sketches and default flowmaps. */
     proposals: (projectId: string) => call<ProposalSummary[]>("GET", `/projects/${encodeURIComponent(projectId)}/proposals`),
-    createProposal: (projectId: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc } = {}) =>
+    createProposal: (projectId: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc; include?: import("@signal/core").ProposalInclude; paper?: import("@signal/core").PaperSize; orientation?: "portrait" | "landscape" } = {}) =>
       call<Proposal>("POST", `/projects/${encodeURIComponent(projectId)}/proposals`, input),
     proposal: (id: string) => call<Proposal>("GET", `/proposals/${encodeURIComponent(id)}`),
     saveProposal: (id: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc }) => call<Proposal>("PATCH", `/proposals/${encodeURIComponent(id)}`, input),

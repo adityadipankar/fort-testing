@@ -153,6 +153,15 @@ describe("renderProposal", () => {
     expect(noClient).toContain("Accepted for the client");
   });
 
+  it("gives drawings the full width in portrait, with the legend and note in a band underneath", () => {
+    const r = renderProposal(input({ orientation: "portrait" }));
+    for (const kind of ["sketch", "flowmap"]) {
+      const html = r.pages.find((p) => p.kind === kind)!.html;
+      expect(html).toContain('class="abs side dcol band both"');
+      expect(html).toContain('class="fig" style="left:7mm;');
+    }
+  });
+
   it("uses any paper size", () => {
     for (const [paper, size] of [["A5", "148mm 210mm"], ["A3", "297mm 420mm"], ["Letter", "215.9mm 279.4mm"]] as const) {
       const r = renderProposal(input({ paper, orientation: "portrait" }));
