@@ -22,7 +22,7 @@ import { Icon } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
 import { CardFoot, type FileKind } from "../ui/KindTile";
 import { Popover, type Anchor } from "../ui/Popover";
-import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
+import { TemplateStrip, TemplatesDialog, type TemplatePick } from "../ui/Templates";
 import { ago } from "./HomePage";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { STATUS_LABEL } from "./OptionPage";
@@ -426,6 +426,8 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         {tab === "proposals" && proposals.length === 0 && (
           <div className="empty">No proposals yet.{canEdit ? " Make one with Proposal above: the project's sketches, flowmaps and BOMs in a document your client can accept." : ""}</div>
         )}
+        {/* Starter templates live inside a project (Aditya): picking one adds a room with its sketch and flowmap. */}
+        {tab === "rooms" && canEdit && !roomFilter && <TemplateStrip busy={busy} onPick={(t) => void fromTemplate({ kind: "starter", id: t.id, name: t.name })} onSeeAll={() => setRoomTemplates(true)} />}
         {tab === "rooms" && rooms.length === 0 && <div className="empty">No rooms yet. Add one with Room or Sketch above, or survey it on site with the Rigg Survey app; it appears here once synced.</div>}
         {tab === "proposals" && proposals.length > 0 && (
           <section className="room" aria-label="Proposals">

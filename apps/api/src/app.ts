@@ -201,7 +201,6 @@ import {
   saveRoomAsTemplate,
   createRoomFromTemplate,
   createOptionFromTemplate,
-  createProjectFromTemplate,
   renameRoomTemplate,
   deleteRoomTemplate,
   listProjects,
@@ -2150,18 +2149,6 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const row = await createProject(db, { ...input, id: input.id ?? newId("prj"), teamId: c.var.session.team.id, ownerId: c.var.session.user.id });
     await audit.item(c.var.session.user, "project", row.id, "project.created");
     return c.json(row, 201);
-  });
-  // A new project from a template (the dashboard's "Start from a template"):
-  // one room with the template's sketch and flowmap, opened straight away.
-  app.post("/templates/new-project", async (c) => {
-    const { templateId, name } = await body(c, FromTemplateInput);
-    const teamId = c.var.session.team.id;
-    const template = templateName(templateId) ?? (await listRoomTemplates(db, teamId)).find((t) => t.id === templateId)?.name;
-    if (!template) throw new NotFoundError("Template not found");
-    await limit(teamId, "projects");
-    const made = await createProjectFromTemplate(db, { templateId, teamId, ownerId: c.var.session.user.id, name, newId });
-    await audit.item(c.var.session.user, "project", made.projectId, "project.created", { fromTemplate: template });
-    return c.json(made, 201);
   });
   // A copy of the sample project ("Frankfurt HQ Refit") in the team, to explore.
   app.post("/sample-project", async (c) => {

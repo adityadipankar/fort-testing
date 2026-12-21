@@ -1984,3 +1984,5 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
   .inv-figures { grid-template-columns: 1fr; }
   .workspace.inv-workspace { grid-template-columns: 1fr; }
 }
+/* The dashboard's Templates page: a note, then the same gallery as the dialogs. */
+.templates-page { display: flex; flex-direction: column; gap: var(--gap-lg); }

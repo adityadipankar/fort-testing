@@ -138,6 +138,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/search") return <HomePage view="search" />;
   if (path === "/trash") return <HomePage view="trash" />;
   if (path === "/library") return <HomePage view="library" />;
+  if (path === "/templates") return <HomePage view="templates" />;
   if (path === "/shared") return <HomePage view="shared" />;
   return <HomePage view="recent" />;
 }
