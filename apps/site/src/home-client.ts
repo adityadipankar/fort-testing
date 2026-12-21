@@ -136,7 +136,15 @@ function snapHero() {
   const b = g.children[1] as HTMLElement | undefined;
   if (!a || !b) return;
   const pitch = grid[1];
+  const tight = Array.from(g.querySelectorAll<HTMLElement>(".hero-title, .lede"));
   const fit = () => {
+    // The headline and lede are set at their own (tight) line heights, a few
+    // pixels off the grid: pad each to the next step so what follows is on it.
+    for (const el of tight) {
+      el.style.removeProperty("padding-bottom");
+      const h = el.offsetHeight;
+      el.style.paddingBottom = `${Math.ceil(h / pitch) * pitch - h}px`;
+    }
     g.style.removeProperty("--hero-shift");
     a.classList.remove("is-taller");
     b.classList.remove("is-taller");
