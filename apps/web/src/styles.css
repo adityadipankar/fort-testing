@@ -1324,14 +1324,19 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .np-page { display: flex; align-items: center; gap: var(--gap-sm); flex-wrap: wrap; }
 .np-page > .text-label { width: var(--size-control-lg); flex: none; color: var(--text-secondary); }
 .np-page .seg button { gap: var(--gap-xs); }
-.np-bar { display: flex; align-items: center; gap: var(--gap-xs); margin-bottom: calc(-1 * var(--gap-md)); }
-.np-rooms { list-style: none; margin: 0; padding: 0; max-height: 46vh; }
+.np-bar { display: flex; align-items: center; gap: var(--gap-xs); margin-bottom: calc(-1 * var(--gap-lg)); }
+.np-rooms { list-style: none; margin: 0; padding: 0; max-height: 50vh; gap: 0; }
+.np-rooms .proposal-room { gap: var(--gap-sm); padding: var(--inset-md) 0; }
+.np-rooms .check-label { gap: var(--gap-sm); min-height: var(--size-control-sm); }
 .np-items { display: flex; flex-direction: column; gap: var(--gap-xs); padding-left: var(--inset-lg); max-width: 100%; }
 .np-flowmap { display: flex; flex-direction: column; gap: var(--gap-xs); }
+.proposal-modal:has(.np-rooms) { gap: var(--gap-xl); }
 .np-bom { padding-left: var(--inset-lg); }
 .np-icon { display: inline-flex; color: var(--icon-muted); flex: none; }
-.np-plain { display: inline-flex; align-items: center; gap: var(--gap-xs); }
-.np-pages { display: flex; flex-direction: column; gap: var(--gap-sm); }
+.np-plain { display: inline-flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-control-sm); }
+.np-pages { display: flex; flex-direction: column; gap: var(--gap-md); }
+.np-pages .check-label { gap: var(--gap-sm); }
+.np-pages .proposal-checks { gap: var(--gap-lg); }
 /* Hidden frame the proposal prints from. */
 .print-frame { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; }
 
