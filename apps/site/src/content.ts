@@ -367,7 +367,7 @@ export const PRODUCTS: Product[] = [
       chapters: [
         { title: "One live document", text: "Cover, contents, drawings and BOM, always up to date with the design.", shot: "sheet-proposal-summary.webp", at: "50% 40%" },
         { title: "Any paper size", text: "Print it as it is, or as a booklet.", shot: "sheet-proposal-flow.webp", at: "50% 50%" },
-        { title: "Approved by link", text: "Your client approves from any phone, no account needed.", shot: "sheet-proposal-bom.webp", at: "50% 60%" },
+        { title: "Approved by link", text: "Your client approves from any phone, no account needed.", shot: "sheet-proposal-acceptance.webp", at: "50% 100%" },
       ],
     },
     features: [
