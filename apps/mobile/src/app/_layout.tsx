@@ -29,7 +29,7 @@ function RootLayout() {
           <Bars />
           <Gate />
           <TourGate />
-          <PushGate />
+          {pushSupported && <PushGate />}
           <SplashGate />
           <UpdateBanner />
           <Toast />
@@ -98,7 +98,8 @@ function TourGate() {
  * Push notifications: once someone is signed in and the tour is out of the
  * way, ask the phone for permission (once per install) when their settings
  * want pushes, and register this phone. A tapped notification opens what
- * it's about and marks it read.
+ * it's about and marks it read. Phones only: the browser build has no
+ * notification responses, and asking for the last one throws there.
  */
 function PushGate() {
   const store = useStoreApi();

@@ -54,7 +54,7 @@ import { DROP_MAX_PX, DROP_STEP_PX, DropChoice, ImageLayer, uploadCanvasImage, u
 import { sketchUnit, UnitProvider, useLengthUnit } from "../survey/unit";
 import { Field } from "../editor/PropertiesPanel";
 import { Select } from "../ui/Select";
-import { space } from "@signal/tokens";
+import { size as sizes, space } from "@signal/tokens";
 import { surveyReportHtml } from "@signal/report";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api, newId } from "../api";
@@ -98,6 +98,8 @@ type Placing =
   | { kind: "annotation"; annotation: "text" | "info"; label: string };
 
 
+/** Room kept free under the drawing when it is fitted: the two-row toolbar and its margin. */
+const FIT_BOTTOM = 80 + sizes["dock-btn"];
 const DRAW: { kind: ShapeKind; icon: IconName; label: string }[] = [
   { kind: "rectangle", icon: "rect", label: "Rectangle" },
   { kind: "polygon", icon: "pen", label: "Pen (polygon)" },
@@ -195,9 +197,9 @@ export function SurveyPage({ roomId }: { roomId: string }) {
 
   // Fit the plan to the stage once both are known (leaving room for the toolbar).
   const fit = useCallback(() => {
-    if (design && size) setViewport(fitViewport(designBounds(design), size.w, size.h - 80, 60));
+    if (design && size) setViewport(fitViewport(designBounds(design), size.w, size.h - FIT_BOTTOM, 60));
   }, [design, size]);
-  if (design && size && !viewport) setViewport(fitViewport(designBounds(design), size.w, size.h - 80, 60));
+  if (design && size && !viewport) setViewport(fitViewport(designBounds(design), size.w, size.h - FIT_BOTTOM, 60));
 
   // A selection can point at something an undo just removed; treat it as none.
   const liveSelection: SurveySelection =
@@ -280,7 +282,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
         next = addAreaForShape(next, shapeId, "floor", defaultAreaName(next, "floor"), () => newId("ar")).design;
       }
       ed.apply(next);
-      if (size) setViewport(fitViewport(designBounds(next), size.w, size.h - 80, 60));
+      if (size) setViewport(fitViewport(designBounds(next), size.w, size.h - FIT_BOTTOM, 60));
       if (fresh || !next.sketch.background?.scaled) startScale();
       else ed.flash("Plan replaced. It keeps the old plan's place and scale.");
     } catch (e) {
@@ -776,7 +778,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
                   const next = calibrateBackground(design, a, b, mm, withSketch);
                   ed.apply(next);
                   chooseTool("select");
-                  if (size) setViewport(fitViewport(designBounds(next), size.w, size.h - 80, 60));
+                  if (size) setViewport(fitViewport(designBounds(next), size.w, size.h - FIT_BOTTOM, 60));
                   ed.flash("Scale set. Lengths on the plan are now real.");
                 }}
               />
@@ -966,6 +968,7 @@ function Overview({ editor: ed, design, apply }: { editor: SurveyEditor; design:
   );
 }
 
+/** Two rows, filled column by column: Select over Pan, Rectangle over Pen, and so on (Aditya, 2026-12-22). */
 function SurveyToolbar({
   tool,
   drawTool,
@@ -1005,58 +1008,70 @@ function SurveyToolbar({
   const pickProps = (pl: Placing) => ({ onClick: () => onPick(pl), onPointerDown: (e: React.PointerEvent) => onDragPick(e, pl) });
   const placingType = placing?.kind === "object" ? placing.objectType : placing?.kind === "fixture" ? placing.fixture : placing?.kind === "annotation" ? placing.annotation : null;
   return (
-    <div className="toolbar maptools">
-      <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select (V)" onClick={() => onTool("select")}>
-        <Icon name="select" size="lg" />
-      </button>
-      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan (H)" onClick={() => onTool("hand")}>
-        <Icon name="hand" size="lg" />
-      </button>
-      <span className="sep" />
-      {DRAW.map((d) => (
-        <button key={d.kind} className={`icon-btn ${tool === "draw" && drawTool === d.kind ? "on" : ""}`} title={d.label} onClick={() => onDraw(d.kind)}>
-          <Icon name={d.icon} size="lg" />
+    <div className="toolbar two-row maptools">
+      <div className="tool-grid">
+        <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select (V)" onClick={() => onTool("select")}>
+          <Icon name="select" size="lg" />
         </button>
-      ))}
-      <span className="sep" />
-      {OBJECTS.map((o) => (
-        <button
-          key={o.objectType}
-          className={`icon-btn ${placingType === o.objectType ? "on" : ""}`}
-          title={o.tip}
-          disabled={noAreas}
-          {...pickProps({ kind: "object", objectType: o.objectType, label: o.label })}
-        >
-          <TechIcon context={o.context} mark={o.mark} size="lg" />
+        <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan (H)" onClick={() => onTool("hand")}>
+          <Icon name="hand" size="lg" />
         </button>
-      ))}
+      </div>
       <span className="sep" />
-      <button className={`icon-btn ${placingType === "door" ? "on" : ""}`} title="Door" {...pickProps({ kind: "fixture", fixture: "door", label: "door" })}>
-        <Icon name="door" size="lg" />
-      </button>
-      <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" {...pickProps({ kind: "fixture", fixture: "window", label: "window" })}>
-        <Icon name="window" size="lg" />
-      </button>
+      <div className="tool-grid">
+        {DRAW.map((d) => (
+          <button key={d.kind} className={`icon-btn ${tool === "draw" && drawTool === d.kind ? "on" : ""}`} title={d.label} onClick={() => onDraw(d.kind)}>
+            <Icon name={d.icon} size="lg" />
+          </button>
+        ))}
+      </div>
       <span className="sep" />
-      <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" {...pickProps({ kind: "annotation", annotation: "text", label: "text note" })}>
-        <Icon name="text" size="lg" />
-      </button>
-      <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" {...pickProps({ kind: "annotation", annotation: "info", label: "info marker" })}>
-        <Icon name="info" size="lg" />
-      </button>
-      <button className="icon-btn" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>
-        <Icon name="plan" size="lg" />
-      </button>
-      <button className={`icon-btn ${tool === "scale" ? "on" : ""}`} title="Scale" disabled={!hasPlan || ed.viewOnly} onClick={onScale}>
-        <Icon name="ruler" size="lg" />
-      </button>
-      <button className={`icon-btn ${showCoverage ? "on" : ""}`} title="Coverage (C)" onClick={onCoverage}>
-        <Icon name="coverage" size="lg" />
-      </button>
+      <div className="tool-grid">
+        {OBJECTS.map((o) => (
+          <button
+            key={o.objectType}
+            className={`icon-btn ${placingType === o.objectType ? "on" : ""}`}
+            title={o.tip}
+            disabled={noAreas}
+            {...pickProps({ kind: "object", objectType: o.objectType, label: o.label })}
+          >
+            <TechIcon context={o.context} mark={o.mark} size="lg" />
+          </button>
+        ))}
+      </div>
       <span className="sep" />
-      <button className="icon-btn" title="Fit (⇧1)" onClick={onFit}>
-        <Icon name="fit" size="lg" />
-      </button>
+      <div className="tool-grid">
+        <button className={`icon-btn ${placingType === "door" ? "on" : ""}`} title="Door" {...pickProps({ kind: "fixture", fixture: "door", label: "door" })}>
+          <Icon name="door" size="lg" />
+        </button>
+        <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" {...pickProps({ kind: "fixture", fixture: "window", label: "window" })}>
+          <Icon name="window" size="lg" />
+        </button>
+      </div>
+      <span className="sep" />
+      <div className="tool-grid">
+        <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" {...pickProps({ kind: "annotation", annotation: "text", label: "text note" })}>
+          <Icon name="text" size="lg" />
+        </button>
+        <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" {...pickProps({ kind: "annotation", annotation: "info", label: "info marker" })}>
+          <Icon name="info" size="lg" />
+        </button>
+        <button className="icon-btn" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>
+          <Icon name="plan" size="lg" />
+        </button>
+        <button className={`icon-btn ${tool === "scale" ? "on" : ""}`} title="Scale" disabled={!hasPlan || ed.viewOnly} onClick={onScale}>
+          <Icon name="ruler" size="lg" />
+        </button>
+      </div>
+      <span className="sep" />
+      <div className="tool-grid">
+        <button className={`icon-btn ${showCoverage ? "on" : ""}`} title="Coverage (C)" onClick={onCoverage}>
+          <Icon name="coverage" size="lg" />
+        </button>
+        <button className="icon-btn" title="Fit (⇧1)" onClick={onFit}>
+          <Icon name="fit" size="lg" />
+        </button>
+      </div>
     </div>
   );
 }
