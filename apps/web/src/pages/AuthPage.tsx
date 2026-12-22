@@ -8,6 +8,7 @@ import {
   type PasswordCheck,
 } from "@signal/core";
 import { api, ApiError } from "../api";
+import { desktopApp, MAC_UPDATE_URL } from "../desktopApp";
 import { navigate, useLocation } from "../router";
 import { setSession } from "../session";
 import { AuthBackdrop } from "../ui/AuthBackdrop";
@@ -90,6 +91,9 @@ export function AuthPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [google, setGoogle] = useState(false);
+  // In the Mac app, Google sign-in continues in the browser.
+  const [inBrowser, setInBrowser] = useState(false);
+  const desktop = desktopApp();
   const [appleWeb, setAppleWeb] = useState<{
     clientId: string;
     redirectUri: string;
@@ -262,20 +266,36 @@ export function AuthPage() {
               Continue with Apple
             </button>
           )}
-          {google && (
+          {google && desktop === "outdated" && (
+            <a className="auth-google" href={MAC_UPDATE_URL}>
+              <img src="/google-g.svg" alt="" width={18} height={18} />
+              Update the app to use Google
+            </a>
+          )}
+          {google && desktop !== "outdated" && (
             <a
               className="auth-google"
               href={api.googleUrl({ invite: invite ? inviteCode : undefined })}
-              onClick={() =>
+              onClick={() => {
                 track("google_auth_start", {
                   invited: Boolean(invite),
                   screen: mode === "signup" ? "sign_up" : "log_in",
-                })
-              }
+                });
+                if (desktop) {
+                  setError("");
+                  setInBrowser(true);
+                }
+              }}
             >
               <img src="/google-g.svg" alt="" width={18} height={18} />
               Continue with Google
             </a>
+          )}
+          {inBrowser && !error && (
+            <p className="auth-sub" role="status">
+              Finish signing in with Google in your browser. RiggStudio opens
+              again when you're done.
+            </p>
           )}
           <div className="auth-or" role="separator">
             <span>or</span>

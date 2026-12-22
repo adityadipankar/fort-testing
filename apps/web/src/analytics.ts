@@ -55,6 +55,7 @@ export function screenName(path: string): string {
     "/forgot": "Forgot password",
     "/reset": "Reset password",
     "/verify": "Verify email",
+    "/desktop-auth": "Mac app sign-in",
   };
   return named[p] ?? p;
 }

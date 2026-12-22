@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { identifySession, pageView, track } from "./analytics";
 import { api } from "./api";
 import { AuthPage } from "./pages/AuthPage";
+import { DesktopAuthPage } from "./pages/DesktopAuthPage";
 import { GalleryPage } from "./pages/GalleryPage";
 import { DeleteAccountPage, DpaPage, PrivacyPage, RefundsPage, SubprocessorsPage, TermsPage } from "./pages/LegalPage";
 import { OptionPage } from "./pages/OptionPage";
@@ -35,7 +36,7 @@ import { startInbox } from "./ui/Inbox";
 import { loadTeamFonts } from "./ui/teamFonts";
 
 /** Pages anyone can open, signed in or not. */
-const PUBLIC = new Set(["/privacy", "/terms", "/delete-account", "/refunds", "/dpa", "/subprocessors", "/pay", "/checkout", "/forgot", "/reset", "/verify"]);
+const PUBLIC = new Set(["/privacy", "/terms", "/delete-account", "/refunds", "/dpa", "/subprocessors", "/pay", "/checkout", "/forgot", "/reset", "/verify", "/desktop-auth"]);
 
 export function App() {
   const { path, query } = useLocation();
@@ -86,6 +87,8 @@ export function App() {
   if (path === "/forgot") return <ForgotPage />;
   if (path === "/reset") return <ResetPage />;
   if (path === "/verify") return <VerifyPage />;
+  // Where a Google sign-in for the Mac app ends in the browser.
+  if (path === "/desktop-auth") return <DesktopAuthPage />;
   // A client approval link: no account needed, signed in or not.
   const review = match("/review/:token", path);
   if (review) return <ReviewPage token={review.token!} />;

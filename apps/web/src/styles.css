@@ -859,6 +859,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .auth-or + .auth-form { margin-top: var(--gap-lg); }
 .auth-google:hover { background: var(--bg-surface-subtle); }
 .auth-google + .auth-google { margin-top: var(--gap-sm); }
+.auth-google + .auth-sub { margin-top: var(--gap-md); }
 button.auth-google { cursor: pointer; }
 .auth-google img { flex: none; }
 .auth-or { display: flex; align-items: center; gap: var(--gap-md); width: 100%; margin: var(--gap-lg) 0 0; color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
