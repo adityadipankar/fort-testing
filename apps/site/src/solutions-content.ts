@@ -43,7 +43,7 @@ export const SOLUTIONS: Solution[] = [
       "RiggStudio is AV design software for audio-visual integrators and consultants. A surveyor sketches the room in the Rigg Survey phone app, an engineer turns it into a signal flowmap with real devices, ports, cables and racks, and the bill of materials, cable schedule and proposal PDF build themselves from that drawing. The whole team edits it together, live, in the browser.",
     shot: {
       name: "flowmap",
-      alt: "The RiggStudio flowmap editor: device cards with ports, cables between them, and a rack, with layers on the left and checks on the right",
+      alt: "The RiggStudio flowmap editor: device cards with ports, cables between them, and a rack, with layers on the left and totals on the right",
       w: 1440,
       h: 900,
     },
@@ -167,9 +167,9 @@ export const SOLUTIONS: Solution[] = [
       "RiggStudio's flowmap is a signal flow diagram tool for AV systems. Each device is a card with its real input and output ports. You connect ports by dragging, pick the cable type, and lay out equipment racks unit by unit. RiggStudio checks signals and ports as you draw, numbers every cable for the cable schedule and labels, and keeps the BOM and rack power totals in step with the diagram.",
     shot: {
       name: "flowmapzoom",
-      alt: "A close-up of a RiggStudio flowmap: device cards with labelled ports, connected by cables with their type shown on the line",
-      w: 811,
-      h: 750,
+      alt: "A whole RiggStudio flowmap: device cards with labelled ports, connected by cables with their type shown on the line",
+      w: 1200,
+      h: 800,
     },
     sections: [
       {
@@ -229,8 +229,8 @@ export const SOLUTIONS: Solution[] = [
     shot: {
       name: "bom",
       alt: "A RiggStudio bill of materials grouped by area, with quantities, unit prices and totals",
-      w: 1120,
-      h: 780,
+      w: 1280,
+      h: 890,
     },
     sections: [
       {

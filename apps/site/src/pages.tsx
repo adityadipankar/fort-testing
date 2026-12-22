@@ -526,21 +526,20 @@ function ProductScene({ p }: { p: Product }) {
     );
   if (p.slug === "rigg-proposals")
     return (
-      <div className="sheets">
+      <div className="proposal-sheets">
         {(
           [
-            ["cover", "The proposal cover: the project name, client and the room sketches"],
-            ["summary", "The proposal's contents and summary: rooms, flowmaps, devices, cable runs and a list of its pages"],
+            ["cover", "The proposal cover: the project name, the client and a drawing of the whole system"],
             ["bom", "The bill of materials page of a proposal, with line items, quantities and prices"],
           ] as const
         ).map(([n, alt], i) => (
-          <Frame key={n} name={`Proposal / page ${[1, 3, 6][i]}`} className={`sheet sheet-${i + 1}`}>
+          <Frame key={n} name={`Proposal / page ${[1, 4][i]}`}>
             <img src={`${ASSETS}/sheet-proposal-${n}.webp`} alt={alt} width={1120} height={792} loading="eager" decoding="async" />
           </Frame>
         ))}
       </div>
     );
-  const shot = p.slug === "rigg-flowmap" ? { name: "flowmapzoom", w: 811, h: 750, frame: "Flowmap / Rack and table box" } : { name: "bom", w: 1120, h: 780, frame: "BOM / Boardroom, Option A" };
+  const shot = p.slug === "rigg-flowmap" ? { name: "flowmapzoom", w: 1200, h: 800, frame: "Flowmap / Conference Room 4.02" } : { name: "bom", w: 1280, h: 890, frame: "BOM / Conference Room 4.02" };
   return (
     <Frame name={shot.frame} className="product-frame">
       <Screen name={shot.name} w={shot.w} h={shot.h} eager alt={`${p.name}: ${p.title}`} />
