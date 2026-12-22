@@ -65,6 +65,12 @@ function cableLabel(c: Connection, lookup: ProductLookup): string {
   return (c.cable.label ?? (p ? p.model || p.name : "") ?? "") + (c.cable.lengthM ? ` ${c.cable.lengthM}M` : "");
 }
 
+/** Two corners that take in a cable's label, whichever way it runs. */
+const labelReach = (l: NonNullable<CableRoute["label"]>): Point[] => {
+  const [dx, dy] = l.turned ? [LABEL_H, 60] : [60, LABEL_H];
+  return [{ x: l.x - dx, y: l.y - dy }, { x: l.x + dx, y: l.y + dy }];
+};
+
 /** A cable's label on the drawing, as printed on its pill. */
 const pillText = (c: Connection, lookup: ProductLookup) => clip(cableLabel(c, lookup).toUpperCase(), 22);
 const pillW = (t: string) => t.length * 3.6 + 8;
@@ -228,7 +234,7 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
   let x1 = contentW;
   let y1 = Math.max(contentH, 120);
   for (const r of routes.values())
-    for (const p of [...r.points, ...(r.label ? [{ x: r.label.x - 60, y: r.label.y - LABEL_H }, { x: r.label.x + 60, y: r.label.y + LABEL_H }] : [])]) {
+    for (const p of [...r.points, ...(r.label ? labelReach(r.label) : [])]) {
       x0 = Math.min(x0, p.x);
       y0 = Math.min(y0, p.y);
       x1 = Math.max(x1, p.x);
@@ -349,8 +355,10 @@ export function flowSvg(
     if (t && mid) {
       const w = pillW(t);
       labels.push(
+        mid.turned ? `<g transform="rotate(-90 ${mid.x.toFixed(1)} ${mid.y.toFixed(1)})">` : "<g>",
         `<rect x="${(mid.x - w / 2).toFixed(1)}" y="${(mid.y - 5).toFixed(1)}" width="${w.toFixed(1)}" height="10" rx="5" fill="${PAPER}" stroke="${INK}" stroke-width=".5"/>`,
         text(mid.x, mid.y + 2.2, t, { size: 6, mono: true, anchor: "middle" }),
+        "</g>",
       );
     }
   });
@@ -434,7 +442,11 @@ export function drawFlow<P extends DrawingPen>(d: P, design: RoomDesign, fallbac
     const done = !!c.cable.productId;
     d.polyline(done ? "CABLES" : "CABLES-UNSPECIFIED", route.points);
     const label = [c.cable.tag, cableLabel(c, lookup)].filter(Boolean).join(" ");
-    if (label && route.label) d.text("CABLE-LABELS", route.label.x, route.label.y - 2, label.toUpperCase(), 4, { align: "center" });
+    // Just above a level run, or just left of an upright one, reading up it.
+    if (label && route.label)
+      route.label.turned
+        ? d.text("CABLE-LABELS", route.label.x - 2, route.label.y, label.toUpperCase(), 4, { align: "center", rotationDeg: -90 })
+        : d.text("CABLE-LABELS", route.label.x, route.label.y - 2, label.toUpperCase(), 4, { align: "center" });
   });
   return d;
 }
