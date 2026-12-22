@@ -7,7 +7,7 @@ const mark = document.querySelector<HTMLTemplateElement>("#zoom-mark");
 
 if (dialog && mark) {
   const view = dialog.querySelector<HTMLElement>(".zoom-view")!;
-  const big = view.querySelector("img")!;
+  const big = view.appendChild(document.createElement("img"));
   const close = dialog.querySelector<HTMLButtonElement>(".zoom-close")!;
   let opener: HTMLElement | undefined;
   let size: readonly [number, number] = [0, 0];

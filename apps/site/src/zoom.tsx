@@ -22,9 +22,7 @@ export function Zoom() {
             Close
           </button>
         </div>
-        <div className="zoom-view" role="region" aria-label="Picture, scrolls sideways" tabIndex={0}>
-          <img alt="" />
-        </div>
+        <div className="zoom-view" role="region" aria-label="Picture, scrolls sideways" tabIndex={0} />
       </dialog>
     </>
   );
