@@ -83,6 +83,7 @@ import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
 import { MentionPeople, NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
+import { useOpenDevices } from "../editor/openDevices";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { ProductPicker } from "../editor/ProductPicker";
@@ -292,6 +293,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     (selection.kind === "object" ? design.objects : selection.kind === "rack" ? design.racks : selection.kind === "area" ? design.areas : design.connections).some((x) => x.id === selection.id)
       ? selection
       : null;
+  const rackDeviceSelected = liveSelection?.kind === "object" && design?.objects.find((o) => o.id === liveSelection.id)?.placement.kind === "rack";
+  const openDevices = useOpenDevices(optionId, rackDeviceSelected ? liveSelection : null);
   const exists = (id: string) => !!design && (design.objects.some((o) => o.id === id) || design.areas.some((a) => a.id === id) || design.racks.some((r) => r.id === id));
   const liveMulti = multiSel.filter((i) => exists(i.id));
   const groupMap = design ? liveGroups(design.groups, exists) : new Map<string, string[]>();
@@ -1101,6 +1104,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               selection={liveSelection}
               multi={liveMulti}
               selectMany={selectMany}
+              openDevices={openDevices}
               toggleSelect={toggleSelect}
               onMenu={openMapMenu}
               readOnly={readOnly}
