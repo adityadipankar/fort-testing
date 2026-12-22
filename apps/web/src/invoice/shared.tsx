@@ -1,13 +1,10 @@
 import type { ClientInvoice, Invoice, InvoiceSync } from "@signal/client";
 import { docFont } from "../ui/docFont";
 import { INVOICE_STATUS_LABEL, formatMoney, type InvoiceStatus } from "@signal/core";
-import { renderInvoice } from "@signal/report";
-import { palette, print } from "@signal/tokens";
+import { DESK_CSS, renderInvoice } from "@signal/report";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 const PX_PER_MM = 96 / 25.4;
-/** The page on a desk, as in the proposal preview. */
-const DESK = `body{background:${palette.print.hatch};padding:${print.space[10]}mm 0;}.page{margin:0 auto ${print.space[10]}mm;}`;
 
 export const money = (amount: number, currency: string) => formatMoney({ amount, currency });
 
@@ -83,7 +80,7 @@ export function InvoicePaper({ inv }: { inv: Invoice | ClientInvoice }) {
     if (!d.getElementById("desk")) {
       const st = d.createElement("style");
       st.id = "desk";
-      st.textContent = DESK;
+      st.textContent = DESK_CSS;
       d.head.appendChild(st);
     }
     d.documentElement.style.zoom = String(Math.min(1, (width - 48) / (r.widthMm * PX_PER_MM)));
