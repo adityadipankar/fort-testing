@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
 import { bookletOrder, paginateRich, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "../src";
+import { palette } from "@signal/tokens";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -33,6 +34,13 @@ describe("renderProposal", () => {
     expect(contents).toContain('<div class="stats toc-stats"><div><b>1</b>Room</div><div><b>1</b>Flowmap</div>');
     expect(contents).not.toContain("<span>Summary</span>");
     expect(contents).toContain(`<span>Acceptance</span><span>${String(r.pages.length).padStart(2, "0")}</span>`);
+  });
+
+  it("draws room sketches like the app's canvas: pale teal areas with a dashed outline, no sand", () => {
+    const svg = renderProposal(input()).pages.find((p) => p.kind === "sketch")!.html.match(/<svg xmlns[\s\S]*?<\/svg>/)![0];
+    expect(svg).toContain(`fill="${palette.neutral[200]}"`);
+    expect(svg).toContain(`stroke="${palette.neutral[400]}" stroke-width="1" stroke-dasharray=`);
+    expect(svg).not.toContain(palette.print.sand);
   });
 
   it("draws a blank page someone added as an empty page with no header and no contents line", () => {
