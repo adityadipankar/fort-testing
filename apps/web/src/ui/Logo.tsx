@@ -10,10 +10,8 @@ import { useState } from "react";
 const NAME_TILES: Record<string, { bg: string; fg?: string; text: string }> = {
   AVer: { bg: "#ffffff", fg: "#1f3a93", text: "AVer" },
   Biamp: { bg: "#e5482f", text: "biamp" },
-  Extron: { bg: "#004b8d", text: "Extron" },
   "Middle Atlantic": { bg: "#333a40", text: "MA" },
   QSC: { bg: "#111111", text: "QSC" },
-  Belden: { bg: "#2d4f8f", text: "B" },
 };
 
 /** Logo tile sizes from the design tokens: xs 16, sm 24, md 32, lg 40. */
