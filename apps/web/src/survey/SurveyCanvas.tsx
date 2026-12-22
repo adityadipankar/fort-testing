@@ -48,6 +48,7 @@ import { dragHasFiles, imageFiles } from "../ui/canvasImages";
 import { deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
+import { resizeCursor, vertexCursor, type ResizeCursor } from "../ui/resizeCursor";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { useChipLength, useLengthUnit } from "./unit";
 
@@ -228,7 +229,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [hoverGuide, setHoverGuide] = useState<SketchGuide | null>(null);
   /** A dimension being typed in place: an edge's measured length or a door's or window's width. */
   const [editingDim, setEditingDim] = useState<{ kind: "edge"; shapeId: string; index: number } | { kind: "fixture"; id: string } | null>(null);
-  const [hoverScale, setHoverScale] = useState<"ew" | "ns" | "nwse" | "nesw" | null>(null);
+  /** The resize pointer to show: over a handle of the selected item, and all through dragging it. */
+  const [resizing, setResizing] = useState<ResizeCursor | null>(null);
   /** Info markers whose note is open as a post-it beside them. */
   const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(new Set());
   const toggleNote = (id: string) =>
@@ -488,6 +490,20 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     return i >= 0 ? i : undefined;
   };
 
+  /** The resize pointer for what pressing here would resize (the same order as onPointerDown). */
+  const resizeCursorAt = (pt: Point): ResizeCursor | null => {
+    const vx = vertexAt(pt);
+    if (vx) return vertexCursor(selectedShape()!, vx.index);
+    const fe = fixtureEndAt(pt);
+    if (fe) {
+      const [a, b] = fixtureOpening(latest.current.shown.sketch.fixtures.find((f) => f.id === fe.id)!);
+      return resizeCursor(b.x - a.x, b.y - a.y);
+    }
+    if (chipAt(pt) !== undefined) return null;
+    const sh = scaleHandleAt(pt);
+    return sh ? resizeCursor(sh.hx, sh.hy) : null;
+  };
+
   /** A plan point on the grid, when snapping to it (⌘/Ctrl places freely). */
   const onGrid = (w: Point, free = false): Point => (latest.current.p.snapGrid && !free ? snapToGrid(w, gridStepMm(latest.current.vp.scale)) : w);
 
@@ -546,6 +562,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       base.guide = { id: grabbed.id, axis: grabbed.axis, isNew: false };
     } else if (e.button === 1 || props.tool === "hand") base.mode = "pan";
     else if (props.tool === "select") {
+      // Set again here in case the drawing changed under a still pointer since it last moved.
+      setResizing(resizeCursorAt(pt));
       const vx = vertexAt(pt);
       const fe = vx ? undefined : fixtureEndAt(pt);
       const chip = vx || fe ? undefined : chipAt(pt);
@@ -599,8 +617,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     if (!g.current) {
       const gh = props.tool === "select" ? guideAt(pt) ?? null : null;
       setHoverGuide((cur) => (cur?.id === gh?.id ? cur : gh));
-      const sh = props.tool === "select" && !gh && !vertexAt(pt) ? scaleHandleAt(pt) : undefined;
-      setHoverScale(!sh ? null : !sh.hx ? "ns" : !sh.hy ? "ew" : sh.hx === sh.hy ? "nwse" : "nesw");
+      setResizing(props.tool === "select" && !gh ? resizeCursorAt(pt) : null);
     }
     if (!g.current) {
       const h = props.tool === "select" ? hitTest(pt) : null;
@@ -730,6 +747,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           (sx = Math.sign(sx) * k), (sy = Math.sign(sy) * k);
         }
         setLive(scaleShape(d, h.shapeId, { x: ox, y: oy }, sx, sy));
+        // Pulled past the opposite side, the shape flips and so does the pointer.
+        if (h.hx && h.hy) setResizing(resizeCursor(h.hx * Math.sign(sx), h.hy * Math.sign(sy)));
         break;
       }
       case "drag-fixture-end": {
@@ -755,7 +774,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         at = { x: lines.some((l) => l.axis === "x") ? at.x : gridded.x, y: lines.some((l) => l.axis === "y") ? at.y : gridded.y };
         setGuides(lines);
         snapped = snapKeys(lines, gridOn ? at : null);
-        setLive(applyVertex(d, cur.vertex!, at));
+        const next = applyVertex(d, cur.vertex!, at);
+        setLive(next);
+        const shape = next.sketch.shapes.find((x) => x.id === cur.vertex!.shapeId);
+        if (shape?.kind === "rectangle") {
+          // Pulled past the opposite corner, the rectangle flips and so does the pointer.
+          const fixed = shapeVertices(d.sketch.shapes.find((x) => x.id === shape.id)!)[(cur.vertex!.index + 2) % 4]!;
+          if (at.x !== fixed.x && at.y !== fixed.y) setResizing(resizeCursor(Math.sign(at.x - fixed.x), Math.sign(at.y - fixed.y)));
+        } else if (shape) setResizing(vertexCursor(shape, cur.vertex!.index));
         break;
       }
       case "draw": {
@@ -866,7 +892,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     <div
       ref={root}
       tabIndex={-1}
-      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${hoverScale ? ` scale-${hoverScale}` : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
+      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${resizing && p.tool === "select" && !panning ? ` resize-${resizing}` : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
       style={gridStyle}
       onPointerDown={onPointerDown}
       onDragOver={(e) => {
