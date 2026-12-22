@@ -50,7 +50,6 @@ import { bundleCables, type MapItem, type Selection } from "./Canvas";
 import type { ArrangeOp, Pricing } from "@signal/core";
 import { hint } from "./shortcuts";
 
-type CommentTargetT = Comment["target"];
 
 interface Props {
   design: RoomDesign;
@@ -226,7 +225,7 @@ export function PropertiesPanel(p: Props) {
   return (
     <aside className="panel right">
       {p.summary}
-      <Comments {...p} target={{ kind: "canvas", position: { x: 0, y: 0 } }} title="Comments" all />
+      <Comments {...p} />
     </aside>
   );
 }
@@ -438,7 +437,6 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
         )}
       </div>
       {objIssues.length > 0 && <IssuesList issues={objIssues} design={design} select={p.select} title="Issues" />}
-      <Comments {...p} target={{ kind: "object", objectId: o.id }} title="Comments" />
       {!readOnly && mapLockOf(design, o.id) && <LockedNote design={design} id={o.id} apply={apply} />}
       {!readOnly && !mapLockOf(design, o.id) && (
         <div className="section">
@@ -582,7 +580,6 @@ function ConnectionProps(p: Props & { connectionId: string }) {
         <textarea className="textarea" placeholder="Add a note…" disabled={readOnly} defaultValue={c.note} onBlur={(e) => e.target.value !== c.note && set({ note: e.target.value })} />
       </div>
       {p.issues.some((i) => i.refs.includes(c.id)) && <IssuesList issues={p.issues.filter((i) => i.refs.includes(c.id))} design={design} select={p.select} title="Issues" />}
-      <Comments {...p} target={{ kind: "connection", connectionId: c.id }} title="Comments" />
       {!readOnly && (
         <div className="section">
           <button className="btn danger ghost" onClick={() => (apply(disconnect(design, c.id)), p.select(null))}>
@@ -775,7 +772,6 @@ function AreaProps(p: Props & { area: Area }) {
           )}
         </div>
       )}
-      <Comments {...p} target={{ kind: "area", areaId: area.id }} title="Comments" />
     </aside>
   );
 }
@@ -813,41 +809,24 @@ export function IssuesList({ issues, design, select, title = "Checks" }: { issue
   );
 }
 
-function sameTarget(a: CommentTargetT, b: CommentTargetT): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === "object" && b.kind === "object") return a.objectId === b.objectId;
-  if (a.kind === "connection" && b.kind === "connection") return a.connectionId === b.connectionId;
-  if (a.kind === "area" && b.kind === "area") return a.areaId === b.areaId;
-  return a.kind === "canvas" && b.kind === "canvas" && !a.pinned && !b.pinned;
-}
-
 /**
- * Comments in the side panel. With nothing selected: every thread on the
- * flowmap, newest activity first; a pin's thread opens on the map. With an
- * object, cable or area selected: its threads, with replies, and a box to
- * start one.
+ * Comments in the side panel, with nothing selected: every thread on the
+ * flowmap, newest activity first; a pin's thread opens on the map. Comments
+ * belong to the map, so objects, cables and areas have none of their own.
  */
-function Comments(p: Props & { target: CommentTargetT; title: string; all?: boolean }) {
+function Comments(p: Props) {
   const { design, comments: actions } = p;
   const [open, setOpen] = useState<string | null>(null);
   const threads = useThreads(design.comments);
-  const mine = p.all ? threads : threads.filter((t) => sameTarget(t.root.target, p.target));
-  const shown = mine.filter((t) => !t.root.resolved || p.showResolved || open === t.root.id);
-  const resolvedCount = mine.filter((t) => t.root.resolved).length;
+  const shown = threads.filter((t) => !t.root.resolved || p.showResolved || open === t.root.id);
+  const resolvedCount = threads.filter((t) => t.root.resolved).length;
   const where = (c: Comment) => {
-    const t = c.target;
-    if (t.kind === "object") return design.objects.find((o) => o.id === t.objectId)?.ref ?? "object";
-    if (t.kind === "connection") return "cable";
-    if (t.kind === "area") return design.areas.find((a) => a.id === t.areaId)?.name ?? "area";
-    if (t.pinned) return t.areaId ? `map · ${design.areas.find((a) => a.id === t.areaId)?.name ?? "area"}` : "map";
-    return "flowmap";
+    if (!isPin(c)) return "flowmap";
+    const { areaId } = c.target;
+    return areaId ? `map · ${design.areas.find((a) => a.id === areaId)?.name ?? "area"}` : "map";
   };
   const show = (c: Comment) => {
-    const t = c.target;
     if (isPin(c)) p.showThread(c.id);
-    else if (t.kind === "object") p.select({ kind: "object", id: t.objectId });
-    else if (t.kind === "connection") p.select({ kind: "connection", id: t.connectionId });
-    else if (t.kind === "area") p.select({ kind: "area", id: t.areaId });
     else setOpen(open === c.id ? null : c.id);
   };
   const last = (t: CommentThread) => (t.replies.length ? t.replies[t.replies.length - 1]!.createdAt : t.root.createdAt);
@@ -855,7 +834,7 @@ function Comments(p: Props & { target: CommentTargetT; title: string; all?: bool
     <div className="section">
       <h3>
         <span>
-          {p.title} {mine.length > 0 && <span className="muted">· {mine.length - resolvedCount} open</span>}
+          Comments {threads.length > 0 && <span className="muted">· {threads.length - resolvedCount} open</span>}
         </span>
         <span className="grow" />
         {resolvedCount > 0 && (
@@ -864,41 +843,35 @@ function Comments(p: Props & { target: CommentTargetT; title: string; all?: bool
           </label>
         )}
       </h3>
-      {p.all ? (
-        <>
-          {[...shown]
-            .sort((a, b) => last(b).localeCompare(last(a)))
-            .map((t) =>
-              open === t.root.id ? (
-                <ThreadView key={t.root.id} thread={t} actions={actions} compact />
-              ) : (
-                <button key={t.root.id} className={`comment-item${t.root.resolved ? " resolved" : ""}`} onClick={() => show(t.root)}>
-                  <span className="avatar small">{initials(t.root.author)}</span>
-                  <span className="comment-item-main">
-                    <span className="comment-msg-head">
-                      <span className="comment-author ellipsis">{t.root.author}</span>
-                      <span className="comment-time">{timeAgo(t.root.createdAt)}</span>
-                    </span>
-                    <span className="comment-item-text">{t.root.text}</span>
-                    <span className="comment-item-meta">
-                      on {where(t.root)}
-                      {t.replies.length ? ` · ${t.replies.length} ${t.replies.length === 1 ? "reply" : "replies"}` : ""}
-                      {t.root.resolved ? " · resolved" : ""}
-                    </span>
-                  </span>
-                </button>
-              ),
-            )}
-          {mine.length === 0 && (
-            <p className="muted comment-empty">
-              Press <kbd>C</kbd> and click anywhere on the map to leave a comment.
-            </p>
-          )}
-        </>
-      ) : (
-        shown.map((t) => <ThreadView key={t.root.id} thread={t} actions={actions} compact />)
+      {[...shown]
+        .sort((a, b) => last(b).localeCompare(last(a)))
+        .map((t) =>
+          open === t.root.id ? (
+            <ThreadView key={t.root.id} thread={t} actions={actions} compact />
+          ) : (
+            <button key={t.root.id} className={`comment-item${t.root.resolved ? " resolved" : ""}`} onClick={() => show(t.root)}>
+              <span className="avatar small">{initials(t.root.author)}</span>
+              <span className="comment-item-main">
+                <span className="comment-msg-head">
+                  <span className="comment-author ellipsis">{t.root.author}</span>
+                  <span className="comment-time">{timeAgo(t.root.createdAt)}</span>
+                </span>
+                <span className="comment-item-text">{t.root.text}</span>
+                <span className="comment-item-meta">
+                  on {where(t.root)}
+                  {t.replies.length ? ` · ${t.replies.length} ${t.replies.length === 1 ? "reply" : "replies"}` : ""}
+                  {t.root.resolved ? " · resolved" : ""}
+                </span>
+              </span>
+            </button>
+          ),
+        )}
+      {threads.length === 0 && (
+        <p className="muted comment-empty">
+          Press <kbd>C</kbd> and click anywhere on the map to leave a comment.
+        </p>
       )}
-      <NewGeneral placeholder={p.all ? "Comment on the whole flowmap…" : "Add a comment…"} onPost={(text) => actions.post(p.target, text)} />
+      <NewGeneral placeholder="Comment on the whole flowmap…" onPost={(text) => actions.post({ kind: "canvas", position: { x: 0, y: 0 } }, text)} />
     </div>
   );
 }

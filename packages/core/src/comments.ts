@@ -23,7 +23,7 @@ export function commentThreads(comments: Comment[]): CommentThread[] {
     .map((root) => ({ root, replies: (replies.get(root.id) ?? []).sort(byTime) }));
 }
 
-/** A comment pinned somewhere on the map (rather than on an object, cable, area or the flowmap as a whole). */
+/** A comment pinned somewhere on the map (rather than about the flowmap as a whole). */
 export function isPin(c: Comment): c is Comment & { target: Extract<CommentTarget, { kind: "canvas" }> } {
   return c.target.kind === "canvas" && c.target.pinned === true;
 }
@@ -79,6 +79,38 @@ export function setThreadResolved(comments: Comment[], rootId: string, resolved:
 export function moveCommentPin(comments: Comment[], rootId: string, position: { x: number; y: number }, areaId?: string): Comment[] {
   const target: CommentTarget = { kind: "canvas", pinned: true, position, ...(areaId ? { areaId } : {}) };
   return comments.map((c) => (c.id === rootId || c.parentId === rootId) && isPin(c) ? { ...c, target } : c);
+}
+
+/**
+ * Comments live on the map, not on the things drawn on it. Older ones (and ones
+ * from older phone apps) can still be attached to an object, cable or area.
+ */
+export function isAttached(c: Comment): boolean {
+  return c.target.kind !== "canvas";
+}
+
+/**
+ * Turn attached threads into pins on the map: `spots` says where, by the id of
+ * each thread's first comment. Text, replies and resolved state stay as they are.
+ */
+export function pinAttached(comments: Comment[], spots: ReadonlyMap<string, CommentTarget>): Comment[] {
+  let changed = false;
+  const next = comments.map((c) => {
+    const target = isAttached(c) ? spots.get(c.parentId ?? c.id) : undefined;
+    if (!target) return c;
+    changed = true;
+    return { ...c, target };
+  });
+  return changed ? next : comments;
+}
+
+/**
+ * Something is being deleted: comments still attached to it stay, as comments
+ * on the whole flowmap (attached ones normally became pins when the map opened).
+ */
+export function detachComments(comments: Comment[], on: (target: CommentTarget) => boolean): Comment[] {
+  if (!comments.some((c) => isAttached(c) && on(c.target))) return comments;
+  return comments.map((c) => (isAttached(c) && on(c.target) ? { ...c, target: { kind: "canvas" as const, position: { x: 0, y: 0 } } } : c));
 }
 
 /**

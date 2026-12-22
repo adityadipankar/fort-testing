@@ -262,7 +262,7 @@ const SAMPLE_DESIGN_INPUT: RoomDesignInput = {
     { id: "cn_6", from: { objectId: "ob_sw01", portId: "ob_sw01:P2" }, to: { objectId: "ob_ca01", portId: "ob_ca01:PoE 1" } },
   ],
   comments: [
-    { id: "cm_1", target: { kind: "object", objectId: "ob_ap01" }, author: "Site survey", text: "Client IT to confirm AP model", createdAt: "2026-07-28T09:30:00.000Z" },
+    { id: "cm_1", target: { kind: "canvas", pinned: true, position: { x: 320, y: 584 }, areaId: "ar_north" }, author: "Site survey", text: "Client IT to confirm AP model", createdAt: "2026-07-28T09:30:00.000Z" },
     { id: "cm_2", target: { kind: "canvas", pinned: true, position: { x: 236, y: 64 }, areaId: "ar_north" }, author: "Priya Shah", text: "Can the display move 300 mm left? The door swing clips it.", createdAt: "2026-07-29T10:00:00.000Z" },
     { id: "cm_3", parentId: "cm_2", target: { kind: "canvas", pinned: true, position: { x: 236, y: 64 }, areaId: "ar_north" }, author: "Site survey", text: "Checked on site: yes, the backing board runs the full wall.", createdAt: "2026-07-29T11:20:00.000Z" },
   ],
