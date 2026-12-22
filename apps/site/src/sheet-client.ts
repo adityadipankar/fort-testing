@@ -79,6 +79,47 @@ function lay(cols: number, rows: number, phone: boolean): Layout {
   return { across: 1, side, head: 1, boxes, words: under, rows: y };
 }
 
+/**
+ * Two landscape A4 pages, which are 7 by 5, 10 by 7, 14 by 10, 17 by 12, 20 by 14, 24 by 17 or 28 by 20 steps to
+ * within one percent: the cover, then the bill of materials. Side by side the bill of materials comes first and is as
+ * large as fits, since its logos are small; the cover and the four lines share the column beside it.
+ */
+const A4: readonly [number, number][] = [[28, 20], [24, 17], [20, 14], [17, 12], [14, 10], [10, 7], [7, 5]];
+function layPair(cols: number, rows: number, phone: boolean): Layout {
+  const lines = 4;
+  // A step between the cover and the lines, unless the sheet is too short for one.
+  for (const air of [1, 0]) {
+    for (const [w, h] of A4) {
+      if (phone || h < 10) continue;
+      // The roomiest way first: a wide margin and space under the headline, then without either.
+      for (const [side, head, top] of [[3, 2, 5], [3, 1, 3], [2, 1, 3]] as const) {
+        if (rows < top + h + 2) continue;
+        const beside = cols - side * 2 - w - 3;
+        const fits = (last: number) => A4.find(([cw, ch]) => cw >= 10 && cw <= beside && top + ch + air + lines <= last);
+        const over = rows - 3; // the title block starts here
+        const cover = fits(Math.min(top + h, over)) ?? fits(over);
+        if (!cover) continue;
+        const [cw, ch] = cover;
+        const x = cols - side - cw;
+        const from = top + ch + air;
+        const step = from + lines * 2 <= Math.min(top + h, over) ? 2 : 1;
+        return {
+          across: 4, side, head,
+          boxes: [{ x, y: top, w: cw, h: ch }, { x: side, y: top, w, h }],
+          words: [0, 1, 2, 3].map((i) => ({ x, y: from + i * step, w: cw, h: 1 })),
+          rows: Math.max(top + h, from + lines * step) + 1,
+        };
+      }
+    }
+  }
+  const side = phone ? 1 : cols < 22 ? 2 : 3;
+  const [w, h] = A4.find(([pw]) => pw <= cols - side * 2)!;
+  const words = (y: number) => [0, 1].map((i) => ({ x: side, y: y + i * 2, w: cols - side * 2, h: 2 }));
+  const top = phone ? 6 : 5;
+  const second = top + h + 6;
+  return { across: 1, side, head: 1, boxes: [{ x: side, y: top, w, h }, { x: side, y: second, w, h }], words: [...words(top + h + 1), ...words(second + h + 1)], rows: second + h + 6 };
+}
+
 /** Lines in steps, each drawn from its first end; and the crosshairs, one step out on every side. */
 function rule(svg: SVGSVGElement, lines: [number, number, number, number][], crosses: [number, number][]) {
   const px = (v: number) => v * PITCH;
@@ -118,12 +159,22 @@ if (sheet) {
   };
   /** When each piece moves, after the sketch starts; the proposal and the link land as whole objects. */
   const LANDS: Record<string, number> = { "is-proposal": 2700, "is-link": 3500 };
+  /** How long the plain pages are read before the sweep, and how long it takes, in ms. */
+  const SWEEP = { wait: 900, lasts: 3200 };
   let timers: number[] = [];
   const start = (f: HTMLIFrameElement) => {
     const root = rootOf(f);
     const piece = f.parentElement!;
     if (!root) return;
-    if (across < 4) root.style.setProperty("--at", "0s");
+    if (piece.closest("[data-swept]")) {
+      // One line crosses both pages at one speed; stacked, it crosses each as it comes into view.
+      const all = Array.from(piece.parentElement!.children, (p) => p.getBoundingClientRect());
+      const left = Math.min(...all.map((p) => p.left));
+      const wide = across < 4 ? all[0]!.width : Math.max(...all.map((p) => p.right)) - left;
+      const me = piece.getBoundingClientRect();
+      root.style.setProperty("--at", `${SWEEP.wait + (across < 4 ? 0 : (SWEEP.lasts * (me.left - left)) / wide)}ms`);
+      root.style.setProperty("--for", `${(SWEEP.lasts * me.width) / wide}ms`);
+    } else if (across < 4) root.style.setProperty("--at", "0s");
     else root.style.removeProperty("--at");
     root.classList.remove("wait", "play");
     piece.classList.remove("is-landing");
@@ -191,7 +242,7 @@ if (sheet) {
       body.style.setProperty("--head", phone.matches ? "1" : "2");
       return;
     }
-    const l = lay(cols, rows, phone.matches);
+    const l = ("swept" in body.dataset ? layPair : lay)(cols, rows, phone.matches);
     across = l.across;
     sheet.classList.toggle("is-stacked", across < 4);
     const put = (e: HTMLElement, b: Box) => {

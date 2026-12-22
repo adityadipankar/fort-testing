@@ -6,7 +6,7 @@ import { Caret, Icon } from "./icons";
  * picture. Rendered closed; sheet-client.ts opens, turns and plays them.
  */
 type Piece = { file: string; is: string; alt: string };
-type Sheet = { slug: string; name: string; title: string; /** Drafting lines along the pictures, with a crosshair wherever two meet. */ drafted?: boolean; hero?: readonly Piece[]; /** One line under each picture. */ points?: readonly { text: string; piece: string }[] };
+type Sheet = { slug: string; name: string; title: string; /** Drafting lines along the pictures, with a crosshair wherever two meet. */ drafted?: boolean; /** Two pages that one line sweeps across, plain to branded. */ swept?: boolean; hero?: readonly Piece[]; /** One line under each picture. */ points?: readonly { text: string; piece: string }[] };
 
 export const SHEETS: readonly Sheet[] = [
   {
@@ -28,7 +28,22 @@ export const SHEETS: readonly Sheet[] = [
       { piece: "link", text: "Accepted by link" },
     ],
   },
-  { slug: "credibility", name: "Credibility", title: "Every proposal looks like your best work" },
+  {
+    slug: "credibility",
+    name: "Credibility",
+    title: "Every proposal looks like your best work",
+    swept: true,
+    hero: [
+      { file: "sheet-cover", is: "cover", alt: "The cover of a proposal for Frankfurt HQ Refit, with a photo of a meeting room and Northline AV's logo." },
+      { file: "sheet-bom", is: "bom", alt: "The proposal's bill of materials: eight products with their makers' logos, $14,459.00 in all, under Northline AV's logo." },
+    ],
+    points: [
+      { piece: "cover", text: "Your logo on every page" },
+      { piece: "cover", text: "A cover to suit the job" },
+      { piece: "bom", text: "Maker logos by the products" },
+      { piece: "bom", text: "Priced from your BOM" },
+    ],
+  },
   { slug: "accuracy", name: "Accuracy", title: "Designed right, priced right" },
   { slug: "connection", name: "Connection", title: "Everyone and everything in one flow" },
   { slug: "flexibility", name: "Flexibility", title: "Changes, handled in minutes" },
@@ -43,7 +58,7 @@ export function DraftingSheets({ assets }: { assets: string }) {
       <svg className="sheet-frame" aria-hidden="true" />
       <div className="sheet-page">
         {SHEETS.map((s, n) => (
-          <section key={s.slug} className="sheet-body" data-sheet={s.slug} data-name={s.name} data-drafted={s.drafted ? "" : undefined} aria-labelledby={`sheet-${s.slug}`} hidden={n > 0}>
+          <section key={s.slug} className="sheet-body" data-sheet={s.slug} data-name={s.name} data-drafted={s.drafted ? "" : undefined} data-swept={s.swept ? "" : undefined} aria-labelledby={`sheet-${s.slug}`} hidden={n > 0}>
             <svg className="sheet-draft" aria-hidden="true" />
             <h2 id={`sheet-${s.slug}`} tabIndex={-1}>
               {s.title}
