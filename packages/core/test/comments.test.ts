@@ -6,7 +6,11 @@ import {
   editComment,
   isPin,
   moveCommentPin,
+  disconnect,
+  isAttached,
+  pinAttached,
   removeArea,
+  removeObject,
   replyToThread,
   sampleDesign,
   setThreadResolved,
@@ -66,5 +70,28 @@ describe("comment threads", () => {
     };
     const after = removeArea(withPin, area.id);
     expect(after.comments[0]!.target).toEqual({ kind: "canvas", pinned: true, position: { x: 110, y: 220 } });
+  });
+
+  it("turns comments attached to a device into pins, replies and all", () => {
+    let cs = addComment(thread(), { kind: "object", objectId: "ob_ap01" }, { id: "c5", author: "Ana", text: "Which model?", createdAt: at(5) });
+    cs = replyToThread(cs, "c5", { id: "c6", author: "Ben", text: "Asking IT", createdAt: at(6) });
+    const spot = { kind: "canvas" as const, pinned: true, position: { x: 300, y: 80 }, areaId: "ar_north" };
+    const after = pinAttached(cs, new Map([["c5", spot], ["c1", spot]]));
+    expect(after.filter((c) => isAttached(c))).toEqual([]);
+    expect(after.slice(2)).toEqual(cs.slice(2).map((c) => ({ ...c, target: spot })));
+    // Pins already on the map stay put, and there is nothing left to change.
+    expect(after.slice(0, 2)).toEqual(thread());
+    expect(pinAttached(after, new Map([["c5", spot]]))).toBe(after);
+  });
+
+  it("keeps a comment when the thing it was attached to is deleted", () => {
+    const d = sampleDesign();
+    const cable = d.connections[0]!;
+    const by = { author: "Ana", createdAt: at(1) };
+    let cs = addComment([], { kind: "object", objectId: "ob_ap01" }, { id: "o", text: "Device", ...by });
+    cs = addComment(cs, { kind: "connection", connectionId: cable.id }, { id: "w", text: "Cable", ...by });
+    cs = addComment(cs, { kind: "area", areaId: "ar_north" }, { id: "a", text: "Area", ...by });
+    const after = removeArea(disconnect(removeObject({ ...d, comments: cs }, "ob_ap01"), cable.id), "ar_north");
+    expect(after.comments.map((c) => [c.id, c.target])).toEqual(["o", "w", "a"].map((id) => [id, { kind: "canvas", position: { x: 0, y: 0 } }]));
   });
 });
