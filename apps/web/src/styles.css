@@ -160,7 +160,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .seg a, .seg button { display: inline-flex; align-items: center; gap: var(--gap-sm); height: var(--size-control-sm); padding: 0 var(--inset-md); border-radius: calc(var(--radius-md) - 2px); color: var(--text-secondary); border: 0; background: none; font-weight: var(--weight-medium); transition: color var(--motion-fast), background var(--motion-fast); }
 .seg a:hover, .seg button:hover { color: var(--text-primary); }
 .seg .on, .seg .on:hover { background: var(--bg-selected); color: var(--text-selected); box-shadow: 0 0 0 1px var(--border-selected) inset; }
-/* Panel widths: the flowmap editor sets --left-w / --right-w inline from dragged widths (ui/PanelResize.tsx). */
+/* Panel widths: the flowmap and sketch editors set --left-w / --right-w inline from dragged widths (ui/PanelResize.tsx). */
 .workspace { --left-w: var(--size-panel-w); --right-w: var(--size-panel-w); position: relative; display: grid; grid-template-columns: var(--left-w) 1fr var(--right-w); min-height: 0; }
 /* Panels hidden with ⌘\ (both) or ⌥1 (Layers): the map takes their room. */
 .workspace.no-left { grid-template-columns: 1fr var(--right-w); }
@@ -1204,13 +1204,15 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* Areas, shared by the sketch and the flowmap (sizes in ui/areaStyle.ts). */
 .sk-hatch, .area-hatch { stroke: var(--border-strong); stroke-opacity: var(--opacity-faint); }
 .sk-hatch-fill { fill: var(--border-strong); fill-opacity: var(--opacity-faint); }
-.sk-shape.sel { stroke-width: 2; }
-/* Area names: just the icon and text, in the inverse colour (light on dark, dark on light), blue when selected or hovered. */
+.sk-shape.sel, .sk-shape.closed.sel { stroke: var(--border-selected); stroke-width: 2; }
+/* Area names: just the icon and text, in the inverse colour (light on dark, dark on light), green when selected and blue when hovered. */
 .sk-tag-hit { fill: transparent; cursor: pointer; }
 .sk-tag-box { fill: none; stroke: var(--text-inverse); stroke-width: 1; }
 .sk-tag-icon { color: var(--bg-inverse); }
-.sk-area-tag.sel .sk-tag-icon, .sk-area-tag.hov .sk-tag-icon { color: var(--border-focus); }
-.sk-area-tag.sel .sk-tag-text, .sk-area-tag.hov .sk-tag-text { fill: var(--border-focus); }
+.sk-area-tag.sel .sk-tag-icon { color: var(--border-selected); }
+.sk-area-tag.sel .sk-tag-text { fill: var(--border-selected); }
+.sk-area-tag.hov .sk-tag-icon { color: var(--border-focus); }
+.sk-area-tag.hov .sk-tag-text { fill: var(--border-focus); }
 .sk-tag-text { fill: var(--bg-inverse); font-size: var(--text-caption-size); letter-spacing: var(--tracking-wide); font-weight: var(--weight-semibold); }
 .sk-fixture .door { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 2; }
 .sk-fixture .door-swing { fill: none; stroke: var(--text-primary); stroke-width: 1; }
@@ -1227,11 +1229,12 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-object .facing { fill: var(--text-primary); }
 .sk-object.sel .facing { fill: var(--border-selected); }
 .sk-object .tick { stroke: var(--text-primary); stroke-width: 3; }
-.sk-object.sel .body { stroke: var(--border-selected); }
+/* Selection, as in Rigg Survey (sizes in ui/selectionStyle.ts): green, with a dashed ring round an object. */
+.sk-object.sel .body, .sk-object.sel .tick { stroke: var(--border-selected); }
 .sk-ring { fill: none; stroke: var(--border-selected); stroke-width: 1.5; }
 /* Hover, as in Figma: the item under the pointer is outlined in the focus blue (not the selected one). */
 .sk-shape.hov { stroke: var(--border-focus); stroke-width: 1.5; }
-.sk-shape.closed.sel, .sk-shape.closed.hov { stroke: var(--border-focus); stroke-width: 1; }
+.sk-shape.closed.hov { stroke: var(--border-focus); stroke-width: 1; }
 .sk-object.hov .body, .sk-object.hov .tick { stroke: var(--border-focus); }
 .sk-fixture.hov .door, .sk-fixture.hov .window, .sk-fixture.hov .door-swing, .sk-fixture.hov .jamb { stroke: var(--border-focus); }
 .sk-info.hov circle { stroke: var(--border-focus); stroke-width: 2; }
@@ -1245,7 +1248,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-postit-close:hover { color: var(--text-primary); }
 .sk-note-hov { fill: none; stroke: var(--border-focus); stroke-width: 1.5; }
 .sk-prefix { fill: var(--text-primary); font-family: var(--font-mono); text-anchor: middle; }
-.sk-ref { fill: var(--text-link); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); text-anchor: middle; }
+.sk-ref { fill: var(--border-selected); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); }
 .sk-lock circle { fill: var(--bg-surface); stroke: var(--text-secondary); stroke-width: 0.8; }
 .sk-lock path { fill: none; stroke: var(--text-primary); stroke-width: 0.9; }
 /* The static plan (card thumbnails, the flowmap's Sketch tab) in the canvas's own colours, light or dark. */
@@ -1255,7 +1258,24 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 :is(.thumb-plan, .site-drawing) .sv-window { fill: var(--bg-surface); stroke: var(--text-primary); }
 :is(.thumb-plan, .site-drawing) .sv-object { fill: var(--bg-surface-subtle); stroke: var(--text-primary); }
 :is(.thumb-plan, .site-drawing) .sv-label { fill: var(--text-primary); }
-.sk-handles circle { fill: var(--bg-action-primary); stroke: var(--text-on-primary); stroke-width: 1.5; }
+.sk-handles circle { fill: var(--border-selected); stroke: var(--text-on-primary); stroke-width: 1.5; }
+/* The rotate handle under a selected object or outline, and its angle (click it to type one). */
+.sk-turn { pointer-events: none; }
+.sk-turn-line { stroke: var(--border-selected); stroke-width: 1; }
+.sk-turn-axis { stroke: var(--border-selected); stroke-opacity: var(--opacity-muted); stroke-width: 1; stroke-dasharray: 6 4; }
+.sk-turn-disc { fill: var(--border-selected); filter: drop-shadow(0 var(--space-1) var(--space-1) color-mix(in srgb, var(--text-primary) 10%, transparent)); }
+.sk-turn-arrow { fill: none; stroke: var(--bg-canvas); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sk-turn-pill { fill: var(--bg-surface); stroke: var(--border-default); stroke-width: 1; }
+.sketch-canvas .sk-turn-label { fill: var(--text-primary); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); text-anchor: middle; dominant-baseline: central; }
+.sketch-canvas.turn-label .sk-turn-pill { stroke: var(--border-selected); }
+.sk-turn.on .sk-turn-pill { fill: var(--border-selected); stroke: var(--border-selected); }
+.sketch-canvas .sk-turn.on .sk-turn-label { fill: var(--bg-canvas); font-size: var(--text-body-size); font-weight: var(--weight-semibold); }
+.sketch-canvas.turn-handle { cursor: grab; }
+.sketch-canvas.turning { cursor: grabbing; }
+/* The selected item's buttons, floating above it. */
+.sk-menu { --cursor-arrow: default; position: absolute; display: flex; align-items: center; gap: var(--gap-xs); padding: var(--inset-xs); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-1); cursor: var(--cursor-arrow); transition: opacity var(--motion-fast); }
+.sk-menu.hidden { opacity: 0; pointer-events: none; transition: none; }
+.sk-menu .icon-btn { width: var(--size-dock-btn); height: var(--size-dock-btn); }
 .sk-dim-input { text-align: center; }
 .sk-scale-box { fill: none; stroke: var(--border-selected); stroke-width: 1; pointer-events: none; }
 .sk-scale-corner { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 1.5; }
