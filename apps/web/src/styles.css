@@ -327,19 +327,21 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .lock-mark { flex: none; display: inline-flex; color: var(--icon-muted); }
 .area-label .lock-mark { color: inherit; }
 .area-label:hover { background: none; }
-.area.sel .area-label, .area.hover .area-label, .area-label:hover { color: var(--border-focus); }
+.area.sel .area-label, .area.hover .area-label, .area-label:hover { color: var(--text-canvas); }
 .map-name { min-width: 0; }
-.map-name-input { min-width: 0; max-width: 100%; height: var(--size-row-sm); margin: 0; padding: 0 var(--inset-xs); font: inherit; color: var(--text-primary); background: var(--bg-surface-raised); border: var(--size-map-stroke) solid var(--border-focus); border-radius: var(--radius-sm); outline: none; box-shadow: 0 0 0 calc(2 * var(--size-map-stroke)) var(--bg-info-subtle); cursor: text; }
+.map-name-input { min-width: 0; max-width: 100%; height: var(--size-row-sm); margin: 0; padding: 0 var(--inset-xs); font: inherit; color: var(--text-primary); background: var(--bg-surface-raised); border: var(--size-map-stroke) solid var(--border-canvas); border-radius: var(--radius-sm); outline: none; box-shadow: 0 0 0 calc(2 * var(--size-map-stroke)) var(--bg-info-subtle); cursor: text; }
 .area-empty { position: absolute; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); }
 .area.drop > .area-outline { color: var(--border-selected); }
 .area.drop { background: color-mix(in srgb, var(--bg-selected) 70%, transparent); }
-.area.sel > .area-outline { color: var(--border-focus); }
-.area.hover > .area-outline { color: var(--border-focus); }
-/* Hover on the map (Figma-style): a thin focus-blue outline on whatever is under the pointer, as when hovered in Layers. Not while dragging or drawing a cable. */
-.canvas.tool-select:not(.dragging):not(.wiring) .area:hover > .area-outline { color: var(--border-focus); }
+/* Hovered or selected, the outline doubles in width so the blue reads through the dashes. */
+:is(.area.sel, .area.hover, .canvas.tool-select:not(.dragging):not(.wiring) .area:hover) > .area-outline rect { stroke-width: calc(2 * var(--size-map-stroke)); }
+.area.sel > .area-outline { color: var(--border-canvas); }
+.area.hover > .area-outline { color: var(--border-canvas); }
+/* Hover on the map (Figma-style): a stark blue outline (--border-canvas) on whatever is under the pointer, as when hovered in Layers. Not while dragging or drawing a cable. */
+.canvas.tool-select:not(.dragging):not(.wiring) .area:hover > .area-outline { color: var(--border-canvas); }
 .canvas.tool-select:not(.dragging):not(.wiring) .card:hover,
 .canvas.tool-select:not(.dragging):not(.wiring) .rack:hover:not(:has(.rack-dev:hover)),
-.canvas.tool-select:not(.dragging):not(.wiring) .rack-dev:hover { border-color: var(--border-focus); }
+.canvas.tool-select:not(.dragging):not(.wiring) .rack-dev:hover { border-color: var(--border-canvas); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-canvas); }
 /* An area resizes from every edge (an invisible strip along it) and corner (a mark, shown on hover and when selected). */
 .area .resize-handle { position: absolute; }
 .area .resize-handle.edge { --grip: calc(4 * var(--size-map-stroke)); }
@@ -349,7 +351,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .area .resize-handle.s { bottom: calc(-1 * var(--grip)); }
 .area .resize-handle.w { left: calc(-1 * var(--grip)); }
 .area .resize-handle.e { right: calc(-1 * var(--grip)); }
-.area .resize-handle.corner { width: var(--inset-md); height: var(--inset-md); border: 0 solid var(--border-focus); opacity: 0; transition: opacity var(--motion-fast); }
+.area .resize-handle.corner { width: var(--inset-md); height: var(--inset-md); border: 0 solid var(--border-canvas); opacity: 0; transition: opacity var(--motion-fast); }
 .area .resize-handle:is(.nw, .ne) { top: -1px; border-top-width: calc(2 * var(--size-map-stroke)); }
 .area .resize-handle:is(.sw, .se) { bottom: -1px; border-bottom-width: calc(2 * var(--size-map-stroke)); }
 .area .resize-handle:is(.nw, .sw) { left: -1px; border-left-width: calc(2 * var(--size-map-stroke)); }
@@ -361,9 +363,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .area:hover .resize-handle.corner, .area.sel .resize-handle.corner { opacity: 1; }
 /* Object card: Figma "Object Card" (7858:16022), Stage=Product / Spec, State=Default / Selected. */
 .card { position: absolute; display: flex; flex-direction: column; background: var(--map-card-bg); border: var(--size-map-stroke) solid var(--map-card-border); border-radius: var(--radius-md); box-shadow: var(--shadow-map-card); overflow: hidden; cursor: var(--cursor-arrow); transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
-.card.sel { border-color: var(--border-focus); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-focus), var(--shadow-map-card-sel); }
-/* Hovered in the layers panel: a 1px focus outline without the selected shadow, like Figma's hover in the layers list. */
-.card.hover { border-color: var(--border-focus); }
+.card.sel { border-color: var(--border-canvas); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-canvas), var(--shadow-map-card-sel); }
+/* Hovered in the layers panel: the same 2px outline as on the map, without the selected shadow, like Figma's hover in the layers list. */
+.card.hover { border-color: var(--border-canvas); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-canvas); }
 .card.issue:not(.sel):not(.hover) { border-color: var(--border-warning); }
 .card.issue-error:not(.sel):not(.hover) { border-color: var(--border-error); }
 .card.lifted { box-shadow: var(--elevation-2); z-index: var(--layer-lifted); }
@@ -432,8 +434,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* ----------------------------------------------------------------- Rack */
 /* Equipment rack: Figma "Equipment Rack" (8519:5705) and "Rack Slot". */
 .rack { position: absolute; width: var(--size-map-rack-w); border: var(--size-map-stroke) solid var(--border-strong); border-radius: var(--radius-lg); background: var(--map-rack-bg); box-shadow: var(--shadow-map-card); overflow: hidden; cursor: var(--cursor-arrow); }
-.rack.sel { border-color: var(--border-focus); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-focus), 0 0 0 var(--ring-focus) var(--bg-info-subtle); }
-.rack.hover { border-color: var(--border-focus); }
+.rack.sel { border-color: var(--border-canvas); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-canvas), 0 0 0 var(--ring-focus) var(--bg-info-subtle); }
+.rack.hover { border-color: var(--border-canvas); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-canvas); }
 .rack-head { display: flex; flex-direction: column; gap: var(--gap-sm); padding: var(--inset-md); cursor: var(--cursor-arrow); }
 .rack-title { display: flex; align-items: center; gap: var(--gap-sm); color: var(--icon-default); }
 .rack-title .ellipsis { flex: 1; min-width: 0; font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-medium); color: var(--text-primary); }
@@ -461,9 +463,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .rack-dev.lifted { z-index: var(--layer-above); cursor: grabbing; box-shadow: var(--elevation-1); }
 /* Alignment guides while dragging on the flowmap: a faint hairline where edges or centres line up. */
 /* Several selected: a drag box while picking, then one outline around them all. Border width is set inline (1 screen px at any zoom). */
-.marquee { position: absolute; z-index: var(--layer-dragging); border: var(--size-map-stroke) solid var(--border-focus); background: color-mix(in srgb, var(--border-focus) calc(var(--opacity-faint) * 100%), transparent); pointer-events: none; }
-.multi-box { position: absolute; z-index: var(--layer-raised); border: var(--size-map-stroke) solid var(--border-focus); border-radius: var(--radius-sm); pointer-events: none; }
-.snap-guide { position: absolute; z-index: var(--layer-dragging); background: var(--border-focus); opacity: var(--opacity-muted); pointer-events: none; }
+.marquee { position: absolute; z-index: var(--layer-dragging); border: var(--size-map-stroke) solid var(--border-canvas); background: color-mix(in srgb, var(--border-canvas) calc(var(--opacity-faint) * 100%), transparent); pointer-events: none; }
+.multi-box { position: absolute; z-index: var(--layer-raised); border: var(--size-map-stroke) solid var(--border-canvas); border-radius: var(--radius-sm); pointer-events: none; }
+.snap-guide { position: absolute; z-index: var(--layer-dragging); background: var(--border-canvas); opacity: var(--opacity-muted); pointer-events: none; }
 .rack-drop { position: absolute; left: var(--size-map-u-band); right: 0; z-index: var(--layer-raised); border: var(--size-map-stroke) dashed var(--border-selected); border-radius: var(--radius-md); background: var(--bg-selected); opacity: var(--opacity-muted); pointer-events: none; }
 .rack-drop.bad { border-color: var(--border-error); background: var(--bg-error-subtle); }
 .rack-drop.left { right: calc((100% - var(--size-map-u-band)) / 2); }
@@ -474,7 +476,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .rack-wgrip.left { left: 0; right: auto; }
 .rack-wgrip.left::after { left: 2px; right: auto; }
 .rack:hover .rack-wgrip::after, .rack.sel .rack-wgrip::after { opacity: 1; }
-.rack-wgrip:hover::after, .canvas.dragging .rack-wgrip::after { background: var(--border-focus); }
+.rack-wgrip:hover::after, .canvas.dragging .rack-wgrip::after { background: var(--border-canvas); }
 /* Split units: the U band, then a left and a right bay (Figma Rack Slot, Width=Half). */
 .rack-row.split { position: relative; display: grid; grid-template-columns: var(--size-map-u-band) minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: minmax(var(--size-map-u), auto); }
 .rack-row.split .rack-u { grid-column: 1; background: var(--map-rack-rail); }
@@ -498,8 +500,8 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 .u-add:hover { background: var(--bg-selected); }
 .u-add:hover .hint { opacity: 1; }
 .canvas.dragging .u-add { pointer-events: none; }
-.rack-dev.sel { border-color: var(--border-selected); }
-.rack-dev.hover { border-color: var(--border-focus); }
+.rack-dev.sel { border-color: var(--border-canvas); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-canvas); }
+.rack-dev.hover { border-color: var(--border-canvas); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-canvas); }
 .rack-dev.issue:not(.sel):not(.hover) { border-color: var(--border-warning); }
 .rack-dev.issue-error:not(.sel):not(.hover) { border-color: var(--border-error); }
 .rack-dev .name { display: flex; align-items: center; gap: var(--gap-sm); }
@@ -1222,8 +1224,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-tag-icon { color: var(--bg-inverse); }
 .sk-area-tag.sel .sk-tag-icon { color: var(--border-selected); }
 .sk-area-tag.sel .sk-tag-text { fill: var(--border-selected); }
-.sk-area-tag.hov .sk-tag-icon { color: var(--border-focus); }
-.sk-area-tag.hov .sk-tag-text { fill: var(--border-focus); }
+.sk-area-tag.hov .sk-tag-icon { color: var(--text-canvas); }
+.sk-area-tag.hov .sk-tag-text { fill: var(--text-canvas); }
 .sk-tag-text { fill: var(--bg-inverse); font-size: var(--text-caption-size); letter-spacing: var(--tracking-wide); font-weight: var(--weight-semibold); }
 .sk-fixture .door { fill: var(--bg-surface); stroke: var(--text-primary); stroke-width: 2; }
 .sk-fixture .door-swing { fill: none; stroke: var(--text-primary); stroke-width: 1; }
@@ -1243,21 +1245,21 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* Selection, as in Rigg Survey (sizes in ui/selectionStyle.ts): green, with a dashed ring round an object. */
 .sk-object.sel .body, .sk-object.sel .tick { stroke: var(--border-selected); }
 .sk-ring { fill: none; stroke: var(--border-selected); stroke-width: 1.5; }
-/* Hover, as in Figma: the item under the pointer is outlined in the focus blue (not the selected one). */
-.sk-shape.hov { stroke: var(--border-focus); stroke-width: 1.5; }
-.sk-shape.closed.hov { stroke: var(--border-focus); stroke-width: 1; }
-.sk-object.hov .body, .sk-object.hov .tick { stroke: var(--border-focus); }
-.sk-fixture.hov .door, .sk-fixture.hov .window, .sk-fixture.hov .door-swing, .sk-fixture.hov .jamb { stroke: var(--border-focus); }
-.sk-info.hov circle { stroke: var(--border-focus); stroke-width: 2; }
+/* Hover, as in Figma: the item under the pointer is outlined in the canvas blue (not the selected one). */
+.sk-shape.hov { stroke: var(--border-canvas); stroke-width: 1.5; }
+.sk-shape.closed.hov { stroke: var(--border-canvas); stroke-width: 2; }
+.sk-object.hov .body, .sk-object.hov .tick { stroke: var(--border-canvas); }
+.sk-fixture.hov .door, .sk-fixture.hov .window, .sk-fixture.hov .door-swing, .sk-fixture.hov .jamb { stroke: var(--border-canvas); }
+.sk-info.hov circle { stroke: var(--border-canvas); stroke-width: 2; }
 /* An area's name, being renamed in place on the sketch. */
-.sk-tag-input { width: 100%; height: 100%; box-sizing: border-box; padding: 0 var(--inset-xs); border: 1px solid var(--border-focus); border-radius: var(--radius-xs); background: var(--bg-surface); color: var(--text-primary); font-size: var(--text-caption-size); font-weight: var(--weight-bold); outline: none; }
+.sk-tag-input { width: 100%; height: 100%; box-sizing: border-box; padding: 0 var(--inset-xs); border: 1px solid var(--border-canvas); border-radius: var(--radius-xs); background: var(--bg-surface); color: var(--text-primary); font-size: var(--text-caption-size); font-weight: var(--weight-bold); outline: none; }
 /* An info marker's note, open as a post-it beside it. */
 .sk-postit { position: relative; width: max-content; max-width: 100%; min-width: var(--size-row-lg); padding: var(--inset-sm) var(--inset-lg) var(--inset-sm) var(--inset-sm); background: var(--bg-warning-subtle); border: 1px solid var(--border-warning); border-radius: var(--radius-sm); box-shadow: var(--shadow-map-card); color: var(--text-primary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); cursor: default; }
 .sk-postit p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sk-postit p.empty { color: var(--text-secondary); }
 .sk-postit-close { position: absolute; top: var(--inset-xs); right: var(--inset-xs); display: inline-flex; padding: 0; border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
 .sk-postit-close:hover { color: var(--text-primary); }
-.sk-note-hov { fill: none; stroke: var(--border-focus); stroke-width: 1.5; }
+.sk-note-hov { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; }
 .sk-prefix { fill: var(--text-primary); font-family: var(--font-mono); text-anchor: middle; }
 .sk-ref { fill: var(--border-selected); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); }
 .sk-lock circle { fill: var(--bg-surface); stroke: var(--text-secondary); stroke-width: 0.8; }
@@ -1395,8 +1397,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-cov-stop.to { stop-opacity: var(--opacity-wash); }
 .sk-coverage.sel .sk-cov-stop.from { stop-opacity: var(--opacity-disabled); }
 .sk-coverage.sel .sk-cov-stop.to { stop-opacity: var(--opacity-faint); }
-.sk-wall-flash { stroke: var(--border-focus); stroke-width: calc(3 * var(--size-map-stroke)); stroke-linecap: round; pointer-events: none; animation: fade-out var(--motion-slow) var(--ease-standard) var(--motion-slow) forwards; }
-.sk-guide { stroke: var(--border-focus); stroke-width: 1; opacity: var(--opacity-muted); pointer-events: none; }
+.sk-wall-flash { stroke: var(--border-canvas); stroke-width: calc(3 * var(--size-map-stroke)); stroke-linecap: round; pointer-events: none; animation: fade-out var(--motion-slow) var(--ease-standard) var(--motion-slow) forwards; }
+.sk-guide { stroke: var(--border-canvas); stroke-width: 1; opacity: var(--opacity-muted); pointer-events: none; }
 /* Rulers along the sketch's top and left (as in Figma), and the guides dragged out of them. */
 .sk-rulers { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .sk-ruler { fill: var(--bg-surface); stroke: var(--border-default); stroke-width: 1; }
@@ -1404,7 +1406,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-ruler-tick { stroke: var(--border-strong); stroke-width: 1; }
 .sk-ruler-tick.minor { stroke: var(--border-default); }
 .sk-ruler-label { fill: var(--text-secondary); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); }
-.sk-ruler-guide { stroke: var(--border-focus); stroke-width: 1; }
+.sk-ruler-guide { stroke: var(--border-canvas); stroke-width: 1; }
 .sk-ruler-guide.active, .sk-ruler-guide.snapped { stroke-width: 2; }
 .sk-ruler-guide.deleting { stroke: var(--text-error); stroke-dasharray: var(--space-2) var(--space-2); opacity: var(--opacity-muted); }
 .sketch-canvas.guide-x { cursor: col-resize; }
@@ -1799,9 +1801,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .canvas-image-frame { pointer-events: none; }
 .canvas-image-sheet { fill: var(--bg-surface-subtle); stroke: var(--border-default); stroke-width: var(--size-map-stroke); }
 .canvas-image-hit { fill: transparent; cursor: var(--cursor-arrow); }
-.canvas-image:hover .canvas-image-sheet { stroke: var(--border-focus); }
-.canvas-image-frame { fill: none; stroke: var(--border-focus); stroke-width: calc(1.5 * var(--size-map-stroke)); }
-.canvas-image-handle { fill: var(--bg-surface-raised); stroke: var(--border-focus); stroke-width: var(--size-map-stroke); }
+.canvas-image:hover .canvas-image-sheet { stroke: var(--border-canvas); }
+.canvas-image-frame { fill: none; stroke: var(--border-canvas); stroke-width: calc(1.5 * var(--size-map-stroke)); }
+.canvas-image-handle { fill: var(--bg-surface-raised); stroke: var(--border-canvas); stroke-width: var(--size-map-stroke); }
 .canvas-image-handle.nwse { cursor: nwse-resize; }
 .canvas-image-handle.nesw { cursor: nesw-resize; }
 .map-images { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }

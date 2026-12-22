@@ -64,6 +64,8 @@ import { CHAT_MAX, type Peer } from "./live";
 import type { CanvasChecks } from "./ChecksPanel";
 
 export type Selection = { kind: "object" | "connection" | "rack" | "area"; id: string } | null;
+/** Nothing under a drag box. */
+const NONE_BOXED: ReadonlySet<string> = new Set();
 /** Something on the map that can be one of several selected: an area, rack or object. */
 export type MapItem = { kind: "object" | "rack" | "area"; id: string };
 
@@ -1379,7 +1381,9 @@ export function Canvas(p: Props) {
     const next = el?.dataset.ports ?? "";
     if (next !== hoverPorts.join("|")) setHoverPorts(next ? next.split("|") : []);
   };
-  const cardProps = { zoom: view.z, openDevices: p.openDevices, litPorts, loads, design, lookup, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
+  // As in Figma, things light up as the drag box reaches them, before it is let go.
+  const boxed: ReadonlySet<string> = marquee ? new Set(marqueeHits(marquee).map((h) => h.id)) : NONE_BOXED;
+  const cardProps = { zoom: view.z, openDevices: p.openDevices, litPorts, loads, design, lookup, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, boxed, readOnly, picking: p.picking, actions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -1397,7 +1401,7 @@ export function Canvas(p: Props) {
   const ghost = (() => {
     if (!dragging?.copy) return null;
     const drawn = mapBoxes();
-    const still = { ...cardProps, selection: null, hoverId: null };
+    const still = { ...cardProps, selection: null, hoverId: null, boxed: NONE_BOXED };
     const by = (b: Point): Point => ({ x: b.x + dragging.dx, y: b.y + dragging.dy });
     const card = (o: DeviceObject) => drawn.has(o.id) && <ObjectCard key={o.id} object={o} pos={by(drawn.get(o.id)!)} lifted {...still} />;
     if (dragging.kind === "rackdev") {
@@ -1555,7 +1559,7 @@ export function Canvas(p: Props) {
           return (
             <div
               key={a.id}
-              className={`area ${sel ? "sel" : ""} ${p.hoverId === a.id && !sel ? "hover" : ""} ${drop ? "drop" : ""} ${locked ? "locked" : ""}`}
+              className={`area ${sel ? "sel" : ""} ${(p.hoverId === a.id || boxed.has(a.id)) && !sel ? "hover" : ""} ${drop ? "drop" : ""} ${locked ? "locked" : ""}`}
               data-id={a.id}
               data-hit
               data-drag={`area|${a.id}`}
@@ -1748,6 +1752,8 @@ interface CardProps {
   zoom: number;
   design: RoomDesign;
   hoverId: string | null;
+  /** What the drag box would pick right now: outlined as if hovered. */
+  boxed: ReadonlySet<string>;
   lookup: (id: string) => Product | undefined;
   connected: Set<string>;
   /** Connected ports: the state of their cable (worst first, when several). */
@@ -1892,7 +1898,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
   const comments = c.commentCount.get(object.id) ?? 0;
   return (
     <div
-      className={`card ${sel ? "sel" : ""} ${c.hoverId === object.id && !sel ? "hover" : ""} ${issueClass(c.checks, object.id)} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
+      className={`card ${sel ? "sel" : ""} ${(c.hoverId === object.id || c.boxed.has(object.id)) && !sel ? "hover" : ""} ${issueClass(c.checks, object.id)} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
       data-id={object.id}
       data-card={object.id}
       data-route-box={object.id}
@@ -2032,7 +2038,7 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
   const lifted = c.rackDrag?.id === obj.id;
   return (
     <div
-      className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${c.hoverId === obj.id && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""} ${issueClass(c.checks, obj.id)}`}
+      className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${(c.hoverId === obj.id || c.boxed.has(obj.id)) && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""} ${issueClass(c.checks, obj.id)}`}
       data-id={obj.id}
       data-route-box={obj.id}
       data-drag={`rackdev|${obj.id}`}
@@ -2254,7 +2260,7 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
   const drop = c.rackDrop?.rackId === rack.id ? c.rackDrop : null;
   return (
     <div
-      className={`rack ${sel ? "sel" : ""} ${c.hoverId === rack.id && !sel ? "hover" : ""} ${issueClass(c.checks, rack.id)}`}
+      className={`rack ${sel ? "sel" : ""} ${(c.hoverId === rack.id || c.boxed.has(rack.id)) && !sel ? "hover" : ""} ${issueClass(c.checks, rack.id)}`}
       data-id={rack.id}
       data-card={rack.id}
       data-route-box={rack.id}
