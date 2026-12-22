@@ -52,6 +52,8 @@ const newBlockId = () => `pb_${Date.now().toString(36)}${(seq++).toString(36)}${
 /** Where a built-in cover picture is served (apps/web/public/proposal-covers). Absolute, so printing frames load it too. */
 const presetUrl = (id: CoverPresetId) => new URL(`/proposal-covers/${id}.webp`, window.location.origin).href;
 const PRESET_IMAGES: Record<string, string> = Object.fromEntries(COVER_PRESETS.map((p) => [`preset:${p.id}`, presetUrl(p.id)]));
+/** Where the brand logo library is served (apps/web/public/brand-logos), absolute for the same reason. */
+const BRAND_LOGOS = new URL("/brand-logos/", window.location.origin).href;
 const EMPTY_TEXT: RichNode = { type: "doc", content: [{ type: "paragraph" }] };
 
 /** What's picked in the page list: the cover, a block, or nothing (document settings). */
@@ -211,6 +213,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       name,
       companyName: session?.team.name,
       companyLogo: proposal?.logoUrl ?? undefined,
+      brandLogos: BRAND_LOGOS,
       preparedBy: session?.user.name,
       project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
       rooms: roomMap,

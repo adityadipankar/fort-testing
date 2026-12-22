@@ -2270,6 +2270,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       name: p.name,
       companyName: companyName || undefined,
       companyLogo: companyLogo || undefined,
+      brandLogos: `${appUrl(c)}/brand-logos/`,
       preparedBy: p.createdByName || undefined,
       project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
       rooms,
