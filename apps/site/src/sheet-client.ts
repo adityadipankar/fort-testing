@@ -235,13 +235,15 @@ if (sheet) {
   const turn = (n: number, focus = true) => {
     at = around(n, bodies.length);
     const body = bodies[at]!;
+    // Hiding the sheet that holds the focus would drop it out of the dialog.
+    const lost = bodies.some((b) => b !== body && b.contains(document.activeElement));
     bodies.forEach((b) => (b.hidden = b !== body));
     page.scrollTop = 0;
     name.textContent = body.dataset.name ?? "";
     number.textContent = String(at + 1);
     draw();
     sheet.setAttribute("aria-labelledby", body.getAttribute("aria-labelledby")!);
-    if (focus) body.querySelector("h2")?.focus({ preventScroll: true });
+    if (focus || lost) body.querySelector("h2")?.focus({ preventScroll: true });
     void play(body);
   };
 
@@ -335,7 +337,9 @@ if (sheet) {
     for (const go of resume.splice(0)) go();
     opener?.focus({ preventScroll: true });
   });
-  sheet.addEventListener("keydown", (e) => {
+  // On the document: a click on the drawing leaves the focus on nothing, and the arrows still turn the sheets.
+  document.addEventListener("keydown", (e) => {
+    if (!sheet.open) return;
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       if (e.metaKey || e.altKey || e.ctrlKey) return;
       e.preventDefault();
