@@ -19,7 +19,13 @@ import {
   deleteFixture,
   deleteObject,
   deleteShape,
+  allSketchItems,
+  deleteSketchItems,
   duplicateSketchItem,
+  rotateFixture,
+  updateObject,
+  duplicateSketchItems,
+  moveSketchItems,
   fixtureOpening,
   type SketchItem,
   fitViewport,
@@ -50,7 +56,7 @@ import { Field } from "../editor/PropertiesPanel";
 import { Select } from "../ui/Select";
 import { size as sizes, space } from "@signal/tokens";
 import { surveyReportHtml } from "@signal/report";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api, newId } from "../api";
 import { useTabTitle } from "../desktopTabs";
 import { linkProps, useLocation } from "../router";
@@ -65,6 +71,8 @@ import { shareProject } from "../ui/ShareDialog";
 import { FileName, fileActions, useStar } from "../ui/FileMenu";
 import type { MenuItem } from "../ui/ContextMenu";
 import { toast } from "../ui/Toast";
+import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
+import { hint as keyHint } from "../editor/shortcuts";
 import { HistoryPanel } from "../editor/HistoryPanel";
 import { DRAWING_FORMATS, exportSketch, type DrawingFormat, type DrawingOptions } from "../editor/exports";
 import { advancedExport } from "../ui/ExportDialog";
@@ -141,12 +149,16 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   const [tool, setTool] = useState<SurveyTool>("select");
   const [drawTool, setDrawTool] = useState<ShapeKind>("rectangle");
   const [placing, setPlacing] = useState<Placing | null>(null);
-  const [selection, setSelection] = useState<SurveySelection>(null);
+  const [selection, setOne] = useState<SurveySelection>(null);
+  /** Two or more things selected together; then there's no single `selection`. */
+  const [multi, setMulti] = useState<SketchItem[]>([]);
+  const setSelection = useCallback((s: SurveySelection) => (setOne(s), setMulti([])), []);
   const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info" } | null>(null);
   const [focusEdge, setFocusEdge] = useState<{ shapeId: string; index: number; n: number } | null>(null);
   const [spacePan, setSpacePan] = useState(false);
   const [showCoverage, setShowCoverage] = useState(true);
   const [view, setView] = useSketchView();
+  const panelW = usePanelWidths();
 
   const [scalePoints, setScalePoints] = useState<Point[]>([]);
   const [importing, setImporting] = useState(false);
@@ -192,11 +204,30 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   // A selection can point at something an undo just removed; treat it as none.
   const liveSelection: SurveySelection =
     selection && design && exists(design, selection) ? selection : null;
+  const liveMulti = useMemo(() => (design ? multi.filter((i) => exists(design, i)) : []), [design, multi]);
 
   const select = useCallback((s: SurveySelection) => {
     setSelection(s);
     setPendingNote(null);
-  }, []);
+  }, [setSelection]);
+  const selectMany = useCallback(
+    (items: SketchItem[]) => {
+      select(items.length === 1 ? items[0]! : null);
+      if (items.length > 1) setMulti(items);
+    },
+    [select],
+  );
+  /** Delete everything selected, asking first when areas take objects with them. */
+  const deleteMany = async () => {
+    if (!design) return;
+    const items = liveMulti;
+    const areas = new Set(items.map((i) => i.kind === "shape" && areaForShape(design, i.id)?.id).filter(Boolean));
+    const n = design.objects.filter((o) => o.placement.kind === "area" && areas.has(o.placement.areaId)).length;
+    if (n && !(await confirmDialog({ title: `Delete ${items.length} items?`, body: `This also deletes the ${n} object${n === 1 ? "" : "s"} in the selected areas.`, action: "Delete", danger: true }))) return;
+    if (!designNow.current) return;
+    ed.apply(deleteSketchItems(designNow.current, items));
+    select(null);
+  };
 
   // A search result links here with ?select=object:ID or area:ID: select it once the survey loads.
   const linked = useLocation().query.get("select");
@@ -360,6 +391,28 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   const lastNudge = useRef(0);
   /** The copy made last and how far it is from its original, so ⌘D can repeat the step. */
   const lastCopy = useRef<{ id: string; by: Point } | null>(null);
+  const duplicateSelection = () => {
+    if (!design) return;
+    if (liveMulti.length > 1) {
+      const last = lastCopy.current?.id === copyKey(liveMulti) ? lastCopy.current : null;
+      const by = last?.by ?? duplicateOffset(design, liveMulti[0]!);
+      const made = duplicateSketchItems(design, liveMulti, newId, by.x, by.y);
+      if (!made) return;
+      ed.apply(made.design);
+      selectMany(made.items);
+      lastCopy.current = { id: copyKey(made.items), by };
+      return;
+    }
+    if (!liveSelection || liveSelection.kind === "background") return;
+    // Beside the original, or, straight after a copy, as far again (as Figma does).
+    const last = lastCopy.current?.id === liveSelection.id ? lastCopy.current : null;
+    const by = last?.by ?? duplicateOffset(design, liveSelection as SketchItem);
+    const made = duplicateSketchItem(design, liveSelection as SketchItem, newId, by.x, by.y);
+    if (!made) return;
+    ed.apply(made.design);
+    select(made.item);
+    lastCopy.current = last && { id: made.item.id, by };
+  };
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
@@ -376,17 +429,10 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     if (mod && e.key.toLowerCase() === "d") {
       // Also keeps the browser's bookmark dialog away.
       e.preventDefault();
-      if (!liveSelection || liveSelection.kind === "background") return;
-      // Beside the original, or, straight after a copy, as far again (as Figma does).
-      const last = lastCopy.current?.id === liveSelection.id ? lastCopy.current : null;
-      const by = last?.by ?? duplicateOffset(design, liveSelection as SketchItem);
-      const made = duplicateSketchItem(design, liveSelection as SketchItem, newId, by.x, by.y);
-      if (!made) return;
-      ed.apply(made.design);
-      select(made.item);
-      lastCopy.current = last && { id: made.item.id, by };
+      duplicateSelection();
       return;
     }
+    if (mod && e.key.toLowerCase() === "a") return (e.preventDefault(), selectMany(allSketchItems(design)));
     if (mod) return;
     if (e.key === "Escape") {
       if (tool !== "select") chooseTool("select");
@@ -394,11 +440,11 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       return;
     }
     const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
-    if (arrow && liveSelection && liveSelection.kind !== "background") {
+    if (arrow && (liveMulti.length > 1 || (liveSelection && liveSelection.kind !== "background"))) {
       e.preventDefault();
       const vw = viewRef.current.view;
       const step = (e.shiftKey ? vw.nudgeBig : vw.nudgeSmall) * UNIT_MM[sketchUnit(design)];
-      const next = nudgeItem(design, liveSelection as Parameters<typeof nudgeItem>[1], arrow[0] * step, arrow[1] * step);
+      const next = liveMulti.length > 1 ? moveSketchItems(design, liveMulti, arrow[0] * step, arrow[1] * step) : nudgeItem(design, liveSelection as Parameters<typeof nudgeItem>[1], arrow[0] * step, arrow[1] * step);
       if (next === design) return;
       const now = Date.now();
       ed.apply(next, now - lastNudge.current < NUDGE_BURST_MS);
@@ -406,6 +452,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       return;
     }
     if (e.key === "Delete" || e.key === "Backspace") {
+      if (liveMulti.length > 1) return (e.preventDefault(), void deleteMany());
       const s = liveSelection;
       if (!s) return;
       e.preventDefault();
@@ -451,13 +498,20 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     else if (e.shiftKey && e.key === "!") fit();
   };
   useEffect(() => {
-    const down = (e: KeyboardEvent) => onKey.current(e);
+    const down = (e: KeyboardEvent) => {
+      // While ⌘ is down macOS never reports Space being let go, which would leave the sketch panning.
+      if (e.key === "Meta") setSpacePan(false);
+      onKey.current(e);
+    };
+    const blur = () => setSpacePan(false);
     const up = (e: KeyboardEvent) => e.key === " " && setSpacePan(false);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
     };
   }, []);
 
@@ -486,6 +540,47 @@ export function SurveyPage({ roomId }: { roomId: string }) {
           : `Drag to draw a ${drawTool}`
         : null;
 
+  /** Puts the cursor in the right pane's first text field: the selected item's name, or a note's text. */
+  const editDetails = () => {
+    setHistoryOpen(false);
+    requestAnimationFrame(() => {
+      const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(".panel.right :is(input, textarea)");
+      field?.focus();
+      field?.select();
+    });
+  };
+
+  /** The buttons above the selected item: Rigg Survey's, without Delete (the Delete key does that here). */
+  const selectionMenu = () => {
+    const s = liveSelection;
+    if (s?.kind === "object") {
+      const o = design.objects.find((x) => x.id === s.id)!;
+      return (
+        <>
+          <MenuButton icon="pencil" label="Details" onClick={editDetails} />
+          <MenuButton
+            icon={o.locked ? "lock" : "unlock"}
+            label={o.locked ? "Unlock" : "Lock in place"}
+            on={!!o.locked}
+            onClick={() => {
+              ed.apply(updateObject(design, o.id, { locked: !o.locked || undefined }));
+              ed.flash(o.locked ? "Unlocked: drag to move" : "Locked in place");
+            }}
+          />
+          <MenuButton icon="copy" label={`Duplicate ${keyHint("Mod", "D")}`} onClick={duplicateSelection} />
+        </>
+      );
+    }
+    if (s?.kind === "shape") {
+      if (areaForShape(design, s.id)) return <MenuButton icon="pencil" label="Area details" onClick={editDetails} />;
+      if (design.sketch.shapes.find((x) => x.id === s.id)?.kind === "line") return null;
+      return <MenuButton icon="plus" label="Make area" onClick={() => makeArea(design, s.id)} />;
+    }
+    if (s?.kind === "fixture") return <MenuButton icon="rotate" label="Rotate 90°" onClick={() => ed.apply(rotateFixture(design, s.id))} />;
+    if (s?.kind === "annotation") return <MenuButton icon="pencil" label="Edit note" onClick={editDetails} />;
+    return null;
+  };
+
   const openPdf = async () => {
     const products = await api.products().catch(() => []);
     const html = surveyReportHtml({
@@ -512,7 +607,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
     <div className="shell">
       <SurveyTopBar editor={ed} onPdf={() => void openPdf()} onHistory={() => setHistoryOpen(true)} view={view} setView={setView} />
       <UnitProvider value={sketchUnit(design)}>
-      <div className="workspace no-left">
+      <div className="workspace no-left" style={{ "--right-w": `${panelW.width("right")}px` } as CSSProperties}>
         <div className="stage">
           <SurveyCanvas
             images={(frame, controls) => (
@@ -537,6 +632,8 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             drawTool={drawTool}
             selection={liveSelection}
             onSelect={select}
+            multi={liveMulti}
+            onSelectMany={selectMany}
             onChange={ed.apply}
             onShapeDrawn={onShapeDrawn}
             onPlace={onPlace}
@@ -545,10 +642,10 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             onEdgeClick={(shapeId, index) => setFocusEdge((f) => ({ shapeId, index, n: (f?.n ?? 0) + 1 }))}
             pendingNote={pendingNote?.position ?? null}
             newId={(prefix) => newId(prefix ?? "shp")}
-            onDuplicate={(d, copy, by) => {
+            onDuplicate={(d, copies, by) => {
               ed.apply(d);
-              select(copy);
-              lastCopy.current = { id: copy.id, by };
+              selectMany(copies);
+              lastCopy.current = { id: copyKey(copies), by };
             }}
             onSize={setSize}
             planUrl={plan.url}
@@ -558,6 +655,8 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             snapGrid={view.snapGrid}
             snapObjects={view.snapObjects}
             rulers={view.rulers}
+            viewOnly={ed.viewOnly}
+            menu={selectionMenu()}
           />
           {dropAsk && (
             <DropChoice
@@ -608,12 +707,12 @@ export function SurveyPage({ roomId }: { roomId: string }) {
           )}
           {viewport && <ScaleBar scale={viewport.scale} />}
           <SurveyToolbar
-            tool={tool}
+            tool={spacePan ? "hand" : tool}
             drawTool={drawTool}
             placing={placing}
             noAreas={design.areas.length === 0}
             editor={ed}
-            onTool={chooseTool}
+            onTool={(t) => (setSpacePan(false), chooseTool(t))}
             onDraw={(k) => {
               setDrawTool(k);
               setTool("draw");
@@ -650,7 +749,17 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             setSelection({ kind: "annotation", id: aid });
           }}
           overview={
-            <>
+            liveMulti.length > 1 ? (
+              <div className="section">
+                <h3>{liveMulti.length} items selected</h3>
+                <div className="col gap-sm">
+                  <p className="hint">Drag to move them together. Shift-click adds or removes one.</p>
+                  <button className="btn" disabled={ed.viewOnly} onClick={() => void deleteMany()}>
+                    <Icon name="trash" /> Delete
+                  </button>
+                </div>
+              </div>
+            ) : <>
               <PlanSection design={design} apply={ed.apply} busy={importing} viewOnly={ed.viewOnly} onImport={() => planInput.current?.click()} onScale={startScale} />
               <Overview editor={ed} design={design} apply={ed.apply} />
             </>
@@ -676,12 +785,24 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             ) : undefined
           }
         />
+        <PanelHandle side="right" width={panelW.width("right")} other={0} onResize={(w) => panelW.set("right", w)} />
       </div>
       </UnitProvider>
       {ed.message && <div className="toast">{ed.message}</div>}
     </div>
   );
 }
+
+function MenuButton({ icon, label, on, onClick }: { icon: IconName; label: string; on?: boolean; onClick: () => void }) {
+  return (
+    <button className={`icon-btn${on ? " on" : ""}`} title={label} onClick={onClick}>
+      <Icon name={icon} size="md" />
+    </button>
+  );
+}
+
+/** Names a set of copies, to tell whether they are still what's selected. A single one is its id. */
+const copyKey = (items: SketchItem[]) => items.map((i) => i.id).join(" ");
 
 function exists(d: RoomDesign, s: NonNullable<SurveySelection>): boolean {
   if (s.kind === "background") return !!d.sketch.background;
