@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { Fragment, type ReactNode } from "react";
 import { EnvelopeSimpleIcon, InfoIcon, LightbulbIcon, MagnifyingGlassIcon, PlayIcon } from "@phosphor-icons/react";
 import { ARTICLES, type Article, type Block, SECTIONS, type SectionId, type VideoId, VIDEOS } from "./help-content";
+import { SHOTS, type ShotId } from "./help-shots";
 import { CONTACT } from "./legal";
 import { Arrow } from "./icons";
 import { ASSETS, breadcrumbs, href, type Page, type SiteConfig } from "./pages";
@@ -76,6 +77,22 @@ export function VideoSlot({ id }: { id: VideoId }) {
   );
 }
 
+/** A real piece of the UI, no taller or wider than it is in the app. Click it for full size. */
+export function ShotFigure({ id }: { id: ShotId }) {
+  const s = SHOTS[id];
+  const src = `${ASSETS}/help-shots/${id}.webp`;
+  return (
+    <figure className="help-shot">
+      <a href={src} target="_blank" rel="noopener" aria-label={`Open full size: ${s.alt}`}>
+        <img src={src} alt={s.alt} width={s.width} height={s.height} loading="lazy" decoding="async" />
+      </a>
+    </figure>
+  );
+}
+
+/** The words in one block, without markup, for search. */
+export const blockText = (b: Block) => plain("shot" in b ? SHOTS[b.shot].alt : Object.values(b).flat().join(" "));
+
 function Blocks({ body, c }: { body: Block[]; c: SiteConfig }) {
   return (
     <>
@@ -98,6 +115,7 @@ function Blocks({ body, c }: { body: Block[]; c: SiteConfig }) {
               ))}
             </ul>
           );
+        if ("shot" in b) return <ShotFigure key={i} id={b.shot} />;
         const tip = "tip" in b;
         return (
           <p key={i} className={`help-callout${tip ? " help-tip" : ""}`}>
@@ -207,7 +225,7 @@ function HelpHome(c: SiteConfig) {
         <h2 className="section-title">Results</h2>
         <ul className="help-cards">
           {ARTICLES.map((a) => (
-            <li key={a.slug} data-help-item={`${a.title} ${a.summary} ${sectionOf(a.section).title} ${a.body.map((b) => plain(Object.values(b).flat().join(" "))).join(" ")}`.toLowerCase()}>
+            <li key={a.slug} data-help-item={`${a.title} ${a.summary} ${sectionOf(a.section).title} ${a.body.map(blockText).join(" ")}`.toLowerCase()}>
               <a className="help-card" href={href(c, articlePath(a))}>
                 <span className="help-card-title">{a.title}</span>
                 <span className="help-card-text">{a.summary}</span>

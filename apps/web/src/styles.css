@@ -2151,7 +2151,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .inv-row { cursor: pointer; }
 .inv-row:hover td { background: var(--bg-hover); }
 .inv-stages { display: flex; flex-direction: column; gap: var(--gap-sm); }
-.inv-stage-row { display: grid; grid-template-columns: 1fr var(--size-field-min-w) auto auto auto; align-items: center; gap: var(--gap-sm); }
+.inv-stage-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--gap-sm); }
 @media (max-width: 720px) {
   .inv-figures { grid-template-columns: 1fr; }
   .workspace.inv-workspace { grid-template-columns: 1fr; }
