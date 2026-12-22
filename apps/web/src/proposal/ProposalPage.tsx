@@ -21,7 +21,7 @@ import {
   type ProposalDoc,
   type RichNode,
 } from "@signal/core";
-import { proposalPricedSnapshot, renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
+import { DESK_CSS, proposalPricedSnapshot, renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
 import { palette, print } from "@signal/tokens";
 import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
@@ -785,7 +785,7 @@ const Preview = function Preview({
   const [width, setWidth] = useState(0);
   const picked = useRef(onPick);
   picked.current = onPick;
-  const desk = `body{background:${palette.print.hatch};padding:${print.space[10]}mm 0;}.page{margin:0 auto ${print.space[10]}mm;cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}${
+  const desk = `${DESK_CSS}.page{cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}${
     onNote ? `[data-note]{cursor:text;}[data-note]:hover,[data-note][contenteditable]{outline:${print.rule}pt dashed ${palette.print.grey};outline-offset:${print.space[2]}mm;}[data-note][contenteditable]:focus{outline-style:solid;outline-color:${palette.print.ink};}` : ""
   }`;
 

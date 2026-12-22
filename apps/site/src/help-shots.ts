@@ -67,7 +67,7 @@ export const SHOTS = {
   "proposal-pages": { alt: "Page thumbnails in a proposal, with a plus button to add a page.", width: 260, height: 620 },
   "proposal-doc": { alt: "A proposal's document settings: page size, orientation, booklet, valid until and terms.", width: 420, height: 560 },
   "proposal-cover": { alt: "The cover settings: title, template, and a cover image from the gallery.", width: 420, height: 680 },
-  "proposal-share": { alt: "The Share menu on a proposal, with the client link, and billing and invoices.", width: 504, height: 166 },
+  "proposal-share": { alt: "The Share menu on a proposal, with the client link, and billing and invoices.", width: 504, height: 161 },
   "client-link": { alt: "The Client link dialog, with Copy link and Withdraw link.", width: 540, height: 230 },
   "client-proposal": { alt: "What the client sees: the proposal, with a form to sign and accept it.", width: 1280, height: 760 },
   "billing-stages": { alt: "The Billing dialog, with deposit, progress and final stages and a Raise invoice button on each.", width: 540, height: 316 },
