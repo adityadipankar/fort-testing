@@ -11,8 +11,9 @@
  *   flowmap   devices with ports, cable runs and a rack
  *   bom       a rack filling up as devices are wired in
  *   proposals a sheet the layout draws itself onto, then a tick
+ *   invoice   a sheet that fills with lines and a total, then a tick
  *   chain     a room, its device and its rack, one run end to end
- *   team      a flowmap with teammates' cursors drifting over it
+ *   team      a flowmap with teammates' cursors drifting over it (in a wide card, wired from both sides)
  *   seats     a field of open ports, a few lit: only designers pay
  *   install   a flowmap whose cables carry their ID tags
  * Visitors who ask for reduced motion get one finished frame.
@@ -20,7 +21,7 @@
 import { grid, motion as ramp, opacity } from "@signal/tokens";
 import { startBlocks } from "./blocks";
 
-type Mode = "hero" | "survey" | "flowmap" | "bom" | "proposals" | "chain" | "team" | "seats" | "install";
+type Mode = "hero" | "survey" | "flowmap" | "bom" | "proposals" | "invoice" | "chain" | "team" | "seats" | "install";
 type P = { x: number; y: number };
 type Kind = "speaker" | "display" | "camera";
 type Device = P & { kind: Kind; reach: number; at: number; dir: number };
@@ -48,6 +49,7 @@ const SHOW: Record<Mode, { areas: boolean; coverage: boolean; cables: boolean; r
   flowmap: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
   bom: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
   proposals: { areas: true, coverage: true, cables: false, rack: false, sheet: true },
+  invoice: { areas: false, coverage: false, cables: false, rack: false, sheet: true },
   chain: { areas: true, coverage: true, cables: true, rack: true, sheet: false },
   team: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
   seats: { areas: false, coverage: false, cables: false, rack: false, sheet: false },
@@ -121,8 +123,32 @@ function cardLayout(mode: Mode, cols: number, rows: number): Layout {
     return L;
   }
   if (mode === "seats") return L;
+  if (mode === "invoice") {
+    const w = Math.min(cols - 2, rows - 2);
+    L.sheet = { x: Math.floor((cols - w) / 2), y: 1, w, h: rows - 2 };
+    return L;
+  }
+  if (mode === "team" && cols > 24) {
+    // A wide card: the rack in the middle, devices wired in from both sides.
+    const n = Math.min(3, rows - 2);
+    const r = { x: Math.floor(cols / 2) - 1, y: Math.max(1, Math.floor((rows - n * 2) / 2)), h: Math.min(n * 2, rows - 2), w: 2 };
+    L.rack = r;
+    const kinds: Kind[] = ["display", "speaker", "camera"];
+    for (const side of [0, 1])
+      ys(n, 1, rows - 1).forEach((y, i) => {
+        const k = side * n + i;
+        const x = side ? cols - rnd(2, 5) : rnd(1, 4);
+        const port = r.y + Math.min(r.h - 1, i * 2 + side);
+        const lane = side ? r.x + r.w + n - i : r.x - n + i;
+        const end = side ? r.x + r.w : r.x;
+        L.devices.push(dev(x, y, kinds[(i + side) % 3]!, k));
+        const pts: P[] = [{ x, y }, { x: lane, y }, { x: lane, y: port }, { x: end, y: port }].filter((p, j, all) => j === 0 || p.x !== all[j - 1]!.x || p.y !== all[j - 1]!.y);
+        L.cables.push({ pts, len: pathLen(pts), at: T.cables + k * (DRAW / 6), dev: k, port });
+      });
+    return L;
+  }
   // flowmap, bom, team and install: devices down the left, each on its own lane into a rack on the right.
-  const n = mode === "bom" ? Math.min(rows - 3, 4) : Math.min(3, rows - 2);
+  const n = mode === "bom" ? Math.min(rows - 3, 4) : Math.min(cols > 18 ? 6 : 3, rows - 2); // a wide card has room for more
   const rack = { x: cols - 2, y: 1, h: rows - 2, w: 1 };
   if (mode !== "bom") rack.y = Math.max(1, Math.floor((rows - n) / 2));
   if (mode !== "bom") rack.h = n;
@@ -297,6 +323,33 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
       ctx.globalAlpha = fade;
     }
 
+    // The invoice: a letterhead, lines with their amounts, then the total.
+    if (mode === "invoice" && L.sheet) {
+      const s = L.sheet;
+      const bar = (x: number, y: number, w: number, at: number, color: string, thick: number) => {
+        const k = span(t, at, DRAW / 2);
+        if (k <= 0) return;
+        ctx.globalAlpha = fade * k;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = px(thick);
+        ctx.beginPath();
+        ctx.moveTo(X(x), Y(y));
+        ctx.lineTo(X(x + w * k), Y(y));
+        ctx.stroke();
+      };
+      const left = s.x + 1;
+      const right = s.x + s.w - 1;
+      bar(left, s.y + 1, 1, DRAW / 2, pal.made, 4);
+      const last = s.y + s.h - 2;
+      for (let y = s.y + 2, i = 0; y < last; y++, i++) {
+        const at = T.devices + i * (DRAW / 3);
+        bar(left, y, Math.max(1, (right - left) * (i % 2 ? 0.4 : 0.55)), at, pal.quiet, 1.5);
+        bar(right - 0.5, y, 0.5, at + DRAW / 4, pal.line, 1.5);
+      }
+      bar(left, last, right - left, T.live - DRAW, pal.line, 1);
+      ctx.globalAlpha = fade;
+    }
+
     // Areas: their dots wake, the dashed outline traces round, a faint hatch fills in.
     for (const a of L.areas) {
       const k = span(t, a.at, DRAW);
@@ -414,12 +467,12 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
       device(d, k);
       if (show.cables) {
         const c = L.cables[i];
-        if (c) port({ x: d.x, y: d.y }, span(t, c.at + DRAW, DRAW / 3) > 0, k, true);
+        if (c) port({ x: d.x, y: d.y }, span(t, c.at + DRAW, DRAW / 3) > 0, k, Math.sign(c.pts[1]!.x - d.x));
       }
       ctx.globalAlpha = fade;
     }
 
-    // Proposals: a tick in a ring, drawn once the page is complete.
+    // Proposals and invoices: a tick in a ring, drawn once the page is complete.
     if (L.sheet) {
       const k = span(t, T.live, DRAW);
       if (k > 0) {
@@ -525,9 +578,9 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
     }
     ctx.stroke();
   }
-  function port(p: P, made: boolean, k: number, out = false) {
+  function port(p: P, made: boolean, k: number, out = 0) {
     if (!ctx || k <= 0) return;
-    const x = X(p.x) + (out ? px(PITCH / 3) : 0);
+    const x = X(p.x) + out * px(PITCH / 3);
     ctx.beginPath();
     ctx.arc(x, Y(p.y), px(3), 0, Math.PI * 2);
     ctx.fillStyle = made ? pal.made : pal.surface;

@@ -386,6 +386,16 @@ export const PRODUCTS: Product[] = [
  * The eight beliefs (selling-points doc, framed as infrastructure). Each card
  * shows a small living visual (`art`, a mode of src/living.ts), never the product.
  */
+/**
+ * The two cards after the products in the homepage's bento grid (Aditya,
+ * 2026-12-22): parts of every project that aren't a product of their own.
+ * Each opens its group on the Features page.
+ */
+export const HOME_EXTRAS: readonly { art: string; name: string; tag: string; platforms: readonly Platform[]; path: string }[] = [
+  { art: "invoice", name: "Invoicing", tag: "Bill every stage of the job.", platforms: ["web", "mac"], path: "/features#invoicing" },
+  { art: "team", name: "Live co-editing", tag: "Your team on one drawing, live.", platforms: ["web", "mac"], path: "/features#collaboration" },
+];
+
 export const WHY = [
   { art: "chain", title: "One source of truth per job", text: "Survey, design, quote and proposal stay in step. Nothing is retyped." },
   { art: "survey", title: "Get it right on site", text: "The survey is part of the project, even with no signal." },

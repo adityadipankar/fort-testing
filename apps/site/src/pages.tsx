@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
-import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, HOME_EXTRAS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
@@ -664,6 +664,18 @@ function Home(c: SiteConfig) {
               </h3>
               <p>{p.tag}</p>
               <PlatformIcons platforms={p.platforms} />
+            </li>
+          ))}
+          {HOME_EXTRAS.map((x) => (
+            <li key={x.name} className="step">
+              <div className="product-shot">
+                <canvas data-living={x.art} aria-hidden="true" />
+              </div>
+              <h3>
+                <a href={href(c, x.path)}>{x.name}</a>
+              </h3>
+              <p>{x.tag}</p>
+              <PlatformIcons platforms={x.platforms} />
             </li>
           ))}
         </ol>
