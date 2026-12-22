@@ -345,6 +345,11 @@ export const size = {
   "m-tile": 72,
   /** The Rigg mark on the Mac app's loading screen, as big as Rigg Survey's splash (code only). */
   "splash-mark": 144,
+  /** The Mac app's tab strip: its height, a tab's width (it shrinks to the minimum before the strip scrolls), and the room for the window's buttons (code only). */
+  "tab-strip": 40,
+  "tab-w": 200,
+  "tab-min-w": 96,
+  "tab-lights": 80,
   "m-pill-max": 230,
   /** The size a sketch's plan preview is drawn at, then scaled into a file card's 3:2 sheet. */
   "m-thumb-w": 360,

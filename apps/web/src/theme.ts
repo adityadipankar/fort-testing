@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { desktopTabs } from "./desktopTabs";
 
 /** What the person picked: follow the computer, or always light or dark. */
 export type ThemePreference = "system" | "light" | "dark";
@@ -27,6 +28,14 @@ function apply() {
 
 export function initTheme() {
   apply();
+  desktopTabs()?.theme(preference);
+  // Picked in another tab.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY && e.key !== null) return;
+    preference = read();
+    apply();
+    listeners.forEach((l) => l());
+  });
   media?.addEventListener("change", () => {
     apply();
     listeners.forEach((l) => l());
@@ -42,6 +51,7 @@ export function setThemePreference(p: ThemePreference) {
     // Private mode: the choice lasts for this visit.
   }
   apply();
+  desktopTabs()?.theme(p);
   listeners.forEach((l) => l());
 }
 

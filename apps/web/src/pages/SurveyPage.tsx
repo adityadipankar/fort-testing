@@ -19,7 +19,9 @@ import {
   deleteFixture,
   deleteObject,
   deleteShape,
-  duplicateObject,
+  duplicateSketchItem,
+  fixtureOpening,
+  type SketchItem,
   fitViewport,
   placeObject,
   sketchHasContent,
@@ -50,6 +52,7 @@ import { space } from "@signal/tokens";
 import { surveyReportHtml } from "@signal/report";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, newId } from "../api";
+import { useTabTitle } from "../desktopTabs";
 import { linkProps, useLocation } from "../router";
 import { useSketchView, type SketchView } from "../survey/viewPrefs";
 import { SurveyCanvas, WALL_SNAP_PX, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
@@ -77,6 +80,7 @@ import { confirmDialog, confirmDeleteArea, formDialog, promptDialog } from "../u
 /** Millimetres in one of each length unit (feet and inches nudge by inches, decimal feet by tenths). */
 const UNIT_MM: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, "ft-in": 25.4, ft: 30.48, pt: 25.4 / 72 };
 const NUDGE_BURST_MS = 800;
+const DUPLICATE_MM = 400;
 
 
 /** What a click on the plan adds: the Rigg Survey app's "Add" sheet, as toolbar buttons. */
@@ -100,6 +104,15 @@ const OBJECTS: { context: TechContext; mark: TechMark; objectType: string; label
   { context: "wall", mark: "quad", objectType: "power_quad", label: "quad outlet", tip: "Quad" },
   { context: "wall", mark: "clock", objectType: "power_clock", label: "clock outlet", tip: "Clock" },
 ];
+
+/** How far (mm) ⌘D puts a copy from its original: a door or window goes on along its wall. */
+function duplicateOffset(d: RoomDesign, item: SketchItem): Point {
+  const f = item.kind === "fixture" ? d.sketch.fixtures.find((x) => x.id === item.id) : undefined;
+  if (!f) return { x: DUPLICATE_MM, y: item.kind === "object" ? 0 : DUPLICATE_MM };
+  const [a, b] = fixtureOpening(f);
+  const k = 1 + DUPLICATE_MM / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+  return { x: (b.x - a.x) * k, y: (b.y - a.y) * k };
+}
 
 function designBounds(d: RoomDesign) {
   const boxes = d.sketch.shapes.map(shapeBounds);
@@ -343,6 +356,8 @@ export function SurveyPage({ roomId }: { roomId: string }) {
 
   // Keyboard: the flowmap's shortcuts where the survey has the same thing.
   const lastNudge = useRef(0);
+  /** The copy made last and how far it is from its original, so ⌘D can repeat the step. */
+  const lastCopy = useRef<{ id: string; by: Point } | null>(null);
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
@@ -356,9 +371,19 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       return;
     }
     if (mod && e.key.toLowerCase() === "y") return (e.preventDefault(), ed.redo());
-    if (mod && e.key.toLowerCase() === "d" && liveSelection?.kind === "object") {
+    if (mod && e.key.toLowerCase() === "d") {
+      // Also keeps the browser's bookmark dialog away.
       e.preventDefault();
-      return ed.apply(duplicateObject(design, liveSelection.id, () => newId("ob")));
+      if (!liveSelection || liveSelection.kind === "background") return;
+      // Beside the original, or, straight after a copy, as far again (as Figma does).
+      const last = lastCopy.current?.id === liveSelection.id ? lastCopy.current : null;
+      const by = last?.by ?? duplicateOffset(design, liveSelection as SketchItem);
+      const made = duplicateSketchItem(design, liveSelection as SketchItem, newId, by.x, by.y);
+      if (!made) return;
+      ed.apply(made.design);
+      select(made.item);
+      lastCopy.current = last && { id: made.item.id, by };
+      return;
     }
     if (mod) return;
     if (e.key === "Escape") {
@@ -433,6 +458,8 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       window.removeEventListener("keyup", up);
     };
   }, []);
+
+  useTabTitle(ed.room && (ed.room.sketchName || `${ed.room.name} sketch`));
 
   if (ed.loadError)
     return (
@@ -515,7 +542,12 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             onWallSnap={onWallSnap}
             onEdgeClick={(shapeId, index) => setFocusEdge((f) => ({ shapeId, index, n: (f?.n ?? 0) + 1 }))}
             pendingNote={pendingNote?.position ?? null}
-            newId={() => newId("shp")}
+            newId={(prefix) => newId(prefix ?? "shp")}
+            onDuplicate={(d, copy, by) => {
+              ed.apply(d);
+              select(copy);
+              lastCopy.current = { id: copy.id, by };
+            }}
             onSize={setSize}
             planUrl={plan.url}
             onPlanError={plan.refresh}

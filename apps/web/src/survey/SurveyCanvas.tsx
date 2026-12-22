@@ -45,7 +45,7 @@ import { space } from "@signal/tokens";
 import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
 import { clampObjectStroke } from "../ui/objectStroke";
 import { dragHasFiles, imageFiles } from "../ui/canvasImages";
-import { deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
+import { alongAxis, dragRectCorner, duplicateSketchItem, evenDraw, evenScale, type SketchItem, deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { resizeCursor, vertexCursor, type ResizeCursor } from "../ui/resizeCursor";
@@ -76,6 +76,8 @@ export interface SurveyCanvasProps {
   onSelect: (s: SurveySelection) => void;
   /** A finished edit (drag, vertex move). */
   onChange: (d: RoomDesign) => void;
+  /** A copy dropped with ⌥/Alt held: the design with it in, the copy, and how far it is from its original (mm). */
+  onDuplicate: (d: RoomDesign, copy: SketchItem, by: Point) => void;
   onShapeDrawn: (shape: Shape) => void;
   /** A click while placing an object, fixture or note, or picking a scale point. */
   onPlace: (world: Point) => void;
@@ -83,7 +85,7 @@ export interface SurveyCanvasProps {
   onEdgeClick: (shapeId: string, edgeIndex: number) => void;
   /** Where the pending note (not yet saved) sits. */
   pendingNote?: Point | null;
-  newId: () => string;
+  newId: (prefix?: string) => string;
   onSize?: (size: { w: number; h: number }) => void;
   /** A link to the imported floor plan's image (sketch.background), once known. */
   planUrl?: string | null;
@@ -134,6 +136,8 @@ export function objectRadiusPx(scale: number): number {
   return Math.max(3, OBJECT_RADIUS_MM * scale);
 }
 
+/** Where the pointer is and what's held: a pointer event, or a key pressed mid-drag. */
+type PointerAt = Pick<React.PointerEvent, "clientX" | "clientY" | "altKey" | "shiftKey" | "metaKey" | "ctrlKey">;
 type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "drag-fixture-end" | "drag-scale" | "drag-guide" | "draw";
 /** A scale handle of the selected shape's box: which side it pulls (-1 left/top, 1 right/bottom, 0 that axis stays). */
 type ScaleHandle = { shapeId: string; hx: -1 | 0 | 1; hy: -1 | 0 | 1 };
@@ -149,6 +153,9 @@ interface Gesture {
   /** The wall a dragged door or window is on, so a new wall flashes once. */
   wall?: string | null;
   scale?: ScaleHandle;
+  /** ⌥/Alt held while moving: the copy being dragged and how far. Its ids stay the same through the drag. */
+  copy?: { item: SketchItem; by: Point } | null;
+  copyIds?: string[];
   guide?: { id: string; axis: "x" | "y"; isNew: boolean };
 }
 
@@ -180,7 +187,7 @@ function chipPos(a: Point, b: Point, v: Viewport): Point {
 }
 
 /** A shape being drawn. `armed`: a line, box or circle started with a click, following the pointer until the next click. */
-type Draft = { kind: ShapeKind; points: Point[]; cursor?: Point; closes?: boolean; armed?: boolean };
+type Draft = { kind: ShapeKind; points: Point[]; /** Where a box drawn from its centre (⌥/Alt) started. */ anchor?: Point; cursor?: Point; closes?: boolean; armed?: boolean };
 /** Lengths typed while drawing (CAD-style dynamic input): length/angle, width/height or radius. */
 type Typed = { fields: string[]; active: number };
 
@@ -231,6 +238,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [editingDim, setEditingDim] = useState<{ kind: "edge"; shapeId: string; index: number } | { kind: "fixture"; id: string } | null>(null);
   /** The resize pointer to show: over a handle of the selected item, and all through dragging it. */
   const [resizing, setResizing] = useState<ResizeCursor | null>(null);
+  /** ⌥/Alt is held while something is dragged: a copy is moving. */
+  const [copying, setCopying] = useState(false);
+  const lastMove = useRef<Point>({ x: 0, y: 0 });
   /** Info markers whose note is open as a post-it beside them. */
   const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(new Set());
   const toggleNote = (id: string) =>
@@ -526,16 +536,21 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     return (latest.current.shown.sketch.guides ?? []).find((gd) => Math.abs(gd.axis === "x" ? gd.at * v.scale + v.tx - pt.x : gd.at * v.scale + v.ty - pt.y) <= GUIDE_HIT_PX);
   };
 
-  const applyVertex = (d: RoomDesign, vx: { shapeId: string; index: number }, w: Point): RoomDesign => ({
+  /** A line, box or circle being drawn, with its free end at `w`: ⇧ makes it a square or a 45° line, ⌥/Alt draws a box from its centre. */
+  const drawTo = (dr: Draft, w: Point, e: { altKey: boolean; shiftKey: boolean }): Draft => {
+    const from = dr.anchor ?? dr.points[0]!;
+    const to = e.shiftKey && (dr.kind === "rectangle" || dr.kind === "line") ? evenDraw(dr.kind, from, w) : w;
+    const centred = e.altKey && dr.kind === "rectangle";
+    return { ...dr, anchor: from, points: [centred ? { x: 2 * from.x - to.x, y: 2 * from.y - to.y } : from, to] };
+  };
+
+  const applyVertex = (d: RoomDesign, vx: { shapeId: string; index: number }, w: Point, mods: { fromCentre: boolean; keepRatio: boolean }): RoomDesign => ({
     ...d,
     sketch: {
       ...d.sketch,
       shapes: d.sketch.shapes.map((s) => {
         if (s.id !== vx.shapeId) return s;
-        if (s.kind === "rectangle") {
-          const c = shapeVertices(s);
-          return { ...s, points: normaliseRect(c[(vx.index + 2) % 4]!, w) };
-        }
+        if (s.kind === "rectangle") return { ...s, points: dragRectCorner(s, vx.index, w, mods).points };
         return { ...s, points: s.points.map((pt, i) => (i === vx.index ? w : pt)) };
       }),
     },
@@ -594,7 +609,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       else if (armed?.armed) {
         // The second click of a click–click line, box or circle.
         base.mode = "none";
-        const eff = applyTyped({ ...armed, points: [armed.points[0]!, onGrid(toWorld(pt, latest.current.vp), e.metaKey || e.ctrlKey)] }, latest.current.typed, latest.current.unit);
+        const eff = applyTyped(drawTo(armed, onGrid(toWorld(pt, latest.current.vp), e.metaKey || e.ctrlKey), e), latest.current.typed, latest.current.unit);
         const [a, b] = eff.points as [Point, Point];
         setDraft(null);
         if (distance(toScreen(a, latest.current.vp), toScreen(b, latest.current.vp)) >= 12 || latest.current.typed)
@@ -609,7 +624,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
 
-  const onPointerMove = (e: React.PointerEvent) => {
+  const onPointerMove = (e: PointerAt) => {
+    lastMove.current = { x: e.clientX, y: e.clientY };
     const pt = local(e);
     const props = latest.current.p;
     const view = latest.current.vp;
@@ -647,7 +663,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       const dr = latest.current.draft;
       const free = e.metaKey || e.ctrlKey;
       const to = onGrid(toWorld(pt, view), free);
-      setDraft({ ...dr, points: [dr.points[0]!, to] });
+      setDraft(drawTo(dr, to, e));
       taps.hold(snapKeys([], props.snapGrid && !free ? to : null));
     }
     const cur = g.current;
@@ -657,9 +673,13 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     cur.last = pt;
     let dx = (pt.x - cur.start.x) / view.scale;
     let dy = (pt.y - cur.start.y) / view.scale;
+    // ⇧ holds a move to one axis.
+    const held = e.shiftKey && cur.mode === "drag-item" ? alongAxis(dx, dy) : null;
+    if (held) ({ dx, dy } = held);
     const rawDx = dx;
     const rawDy = dy;
     const d = props.design;
+    const mods = { fromCentre: e.altKey, keepRatio: e.shiftKey };
     // Things line up with the edges and centres of the rest of the sketch; hold ⌘/Ctrl to move freely.
     const free = e.metaKey || e.ctrlKey;
     const tol = SNAP_PX / view.scale;
@@ -671,16 +691,17 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       if (box) {
         const moved = { ...box, x: box.x + dx, y: box.y + dy };
         const snap = props.snapObjects ? snapBox(moved, [...sketchSnapTargets(d, cur.item), ...guideTargets(d, props.rulers)], tol) : null;
-        const lines = snap?.guides ?? [];
-        if (snap) (dx += snap.dx), (dy += snap.dy);
+        const lines = (snap?.guides ?? []).filter((l) => !held || l.axis === held.axis);
+        if (snap && held?.axis !== "y") dx += snap.dx;
+        if (snap && held?.axis !== "x") dy += snap.dy;
         let grid: Point | null = null;
         if (props.snapGrid) {
           // A shape's corner lands on the grid; a point-like item (object, door, note) its middle.
           const step = gridStepMm(view.scale);
           const ax = cur.item.kind === "shape" ? box.x + dx : box.x + box.w / 2 + dx;
           const ay = cur.item.kind === "shape" ? box.y + dy : box.y + box.h / 2 + dy;
-          if (!lines.some((l) => l.axis === "x")) dx += Math.round(ax / step) * step - ax;
-          if (!lines.some((l) => l.axis === "y")) dy += Math.round(ay / step) * step - ay;
+          if (held?.axis !== "y" && !lines.some((l) => l.axis === "x")) dx += Math.round(ax / step) * step - ax;
+          if (held?.axis !== "x" && !lines.some((l) => l.axis === "y")) dy += Math.round(ay / step) * step - ay;
           grid = snapToGrid({ x: ax, y: ay }, step);
         }
         setGuides(lines);
@@ -693,10 +714,38 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         break;
       case "drag-item": {
         const it = cur.item!;
+        cur.copy = null;
+        if (e.altKey && it.kind !== "background") {
+          // ⌥/Alt: a copy moves and the original stays, as in Figma. The same ids every move, so the copy is one thing.
+          const ids = (cur.copyIds ??= []);
+          let n = 0;
+          const made = duplicateSketchItem(d, it as SketchItem, (prefix) => (ids[n++] ??= props.newId(prefix)), dx, dy);
+          if (made) {
+            let next = made.design;
+            let by = { x: dx, y: dy };
+            const f = it.kind === "fixture" ? d.sketch.fixtures.find((x) => x.id === it.id) : undefined;
+            if (f && !free) {
+              const [a, b] = fixtureOpening(f);
+              const r = moveFixtureSnapped(next, made.item.id, { x: (a.x + b.x) / 2 + rawDx, y: (a.y + b.y) / 2 + rawDy }, WALL_SNAP_PX / view.scale);
+              if (r.wall) {
+                next = r.design;
+                const at = next.sketch.fixtures.find((x) => x.id === made.item.id)!.position;
+                by = { x: at.x - f.position.x, y: at.y - f.position.y };
+                setGuides([]);
+                snapped = [];
+                if (r.wall !== cur.wall) props.onWallSnap?.(r.wall);
+              }
+              cur.wall = r.wall;
+            }
+            cur.copy = { item: made.item, by };
+            setLive(next);
+            break;
+          }
+        }
         if (it.kind === "object") {
           const o = d.objects.find((x) => x.id === it.id);
           const at = o && objectPosition(o);
-                if (at) setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
+          if (at) setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
         } else if (it.kind === "fixture") {
           const f = d.sketch.fixtures.find((x) => x.id === it.id)!;
           // Near a wall a door or window snaps onto it and slides along it, keeping its swing side (as in Rigg Survey); ⌘/Ctrl moves it freely.
@@ -732,9 +781,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         const pulled = lines.filter((l) => (l.axis === "x" ? h.hx : h.hy));
         setGuides(pulled);
         snapped = snapKeys(pulled, gridOn ? { x: h.hx ? at.x : undefined, y: h.hy ? at.y : undefined } : null);
-        // Scale about the opposite side; a side keeps at least 10 mm.
-        const ox = h.hx === 1 ? b.minX : b.maxX;
-        const oy = h.hy === 1 ? b.minY : b.maxY;
+        // Scale about the opposite side, or the middle with ⌥/Alt (and across an edge pulled in proportion); a side keeps at least 10 mm.
+        const ox = e.altKey || !h.hx ? (b.minX + b.maxX) / 2 : h.hx === 1 ? b.minX : b.maxX;
+        const oy = e.altKey || !h.hy ? (b.minY + b.maxY) / 2 : h.hy === 1 ? b.minY : b.maxY;
         const factor = (to: number, o: number, from: number) => {
           const span = from - o;
           const f = (to - o) / span;
@@ -742,17 +791,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         };
         let sx = h.hx ? factor(at.x, ox, h.hx === 1 ? b.maxX : b.minX) : 1;
         let sy = h.hy ? factor(at.y, oy, h.hy === 1 ? b.maxY : b.minY) : 1;
-        if (e.shiftKey && h.hx && h.hy) {
-          const k = Math.max(Math.abs(sx), Math.abs(sy));
-          (sx = Math.sign(sx) * k), (sy = Math.sign(sy) * k);
-        }
+        if (e.shiftKey) ({ sx, sy } = evenScale(h, sx, sy));
         setLive(scaleShape(d, h.shapeId, { x: ox, y: oy }, sx, sy));
         // Pulled past the opposite side, the shape flips and so does the pointer.
         if (h.hx && h.hy) setResizing(resizeCursor(h.hx * Math.sign(sx), h.hy * Math.sign(sy)));
         break;
       }
       case "drag-fixture-end": {
-        const next = resizeFixture(d, cur.fixtureEnd!.id, cur.fixtureEnd!.end, onGrid(toWorld(pt, view), free));
+        const next = resizeFixture(d, cur.fixtureEnd!.id, cur.fixtureEnd!.end, onGrid(toWorld(pt, view), free), e.altKey);
         setLive(next);
         if (gridOn) snapped = [`width:${next.sketch.fixtures.find((f) => f.id === cur.fixtureEnd!.id)?.widthMm}`];
         break;
@@ -774,25 +820,62 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         at = { x: lines.some((l) => l.axis === "x") ? at.x : gridded.x, y: lines.some((l) => l.axis === "y") ? at.y : gridded.y };
         setGuides(lines);
         snapped = snapKeys(lines, gridOn ? at : null);
-        const next = applyVertex(d, cur.vertex!, at);
+        const next = applyVertex(d, cur.vertex!, at, mods);
         setLive(next);
         const shape = next.sketch.shapes.find((x) => x.id === cur.vertex!.shapeId);
         if (shape?.kind === "rectangle") {
           // Pulled past the opposite corner, the rectangle flips and so does the pointer.
-          const fixed = shapeVertices(d.sketch.shapes.find((x) => x.id === shape.id)!)[(cur.vertex!.index + 2) % 4]!;
-          if (at.x !== fixed.x && at.y !== fixed.y) setResizing(resizeCursor(Math.sign(at.x - fixed.x), Math.sign(at.y - fixed.y)));
+          const { corner, from } = dragRectCorner(d.sketch.shapes.find((x) => x.id === shape.id)!, cur.vertex!.index, at, mods);
+          if (corner.x !== from.x && corner.y !== from.y) setResizing(resizeCursor(Math.sign(corner.x - from.x), Math.sign(corner.y - from.y)));
         } else if (shape) setResizing(vertexCursor(shape, cur.vertex!.index));
         break;
       }
       case "draw": {
         const to = onGrid(toWorld(pt, view), free);
-        setDraft((dr) => (dr ? { ...dr, points: [dr.points[0]!, to] } : dr));
+        setDraft((dr) => (dr ? drawTo(dr, to, e) : dr));
         snapped = snapKeys([], gridOn ? to : null);
         break;
       }
     }
+    if (cur.mode === "drag-item") setCopying(!!cur.copy);
     if (cur.mode !== "none" && cur.mode !== "pan") taps.hold(snapped);
   };
+
+  // During a drag: pressing or letting go of a modifier counts at once, without waiting for the pointer to move, and Esc drops the drag.
+  const moveRef = useRef(onPointerMove);
+  useLayoutEffect(() => {
+    moveRef.current = onPointerMove;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const cur = g.current;
+      if (!cur || cur.mode === "none" || cur.mode === "pan") return;
+      if (e.key === "Escape" && e.type === "keydown") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        g.current = null;
+        taps.reset();
+        setLive(null);
+        setGuides([]);
+        setResizing(null);
+        setLiveGuide(null);
+        setGuideDrag(null);
+        setCopying(false);
+        if (cur.mode === "draw") setDraft(null);
+      } else if (["Alt", "Shift", "Meta", "Control"].includes(e.key)) {
+        // Alt on its own would open the browser's menu on Windows.
+        if (e.key === "Alt") e.preventDefault();
+        const { altKey, shiftKey, metaKey, ctrlKey } = e;
+        if (cur.moved) moveRef.current({ clientX: lastMove.current.x, clientY: lastMove.current.y, altKey, shiftKey, metaKey, ctrlKey });
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKey, true);
+    };
+  }, [taps]);
 
   const onPointerUp = (e: React.PointerEvent) => {
     const cur = g.current;
@@ -800,6 +883,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     taps.reset();
     if (!cur) return;
     setGuides([]);
+    setCopying(false);
     const { p: props, vp: view, live: liveDesign, liveViewport: lv, draft: dr } = latest.current;
     const pt = cur.moved ? cur.last : local(e);
     if (cur.mode === "drag-guide") {
@@ -825,7 +909,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       return;
     }
     if (cur.mode === "drag-item" || cur.mode === "drag-vertex" || cur.mode === "drag-fixture-end" || cur.mode === "drag-scale") {
-      if (cur.moved && liveDesign) props.onChange(liveDesign);
+      if (cur.moved && liveDesign && cur.copy) props.onDuplicate(liveDesign, cur.copy.item, cur.copy.by);
+      else if (cur.moved && liveDesign) props.onChange(liveDesign);
       else if (cur.mode === "drag-item") {
         props.onSelect(cur.item ?? null);
         // Clicking an info marker opens its note as a post-it beside it; clicking it again closes it.
@@ -892,7 +977,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     <div
       ref={root}
       tabIndex={-1}
-      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${resizing && p.tool === "select" && !panning ? ` resize-${resizing}` : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
+      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${copying ? " copying" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${resizing && p.tool === "select" && !panning ? ` resize-${resizing}` : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
       style={gridStyle}
       onPointerDown={onPointerDown}
       onDragOver={(e) => {

@@ -27,6 +27,10 @@ import {
   EXTRAS_LOCATION,
   sheetFromBom,
   copySelection,
+  duplicateItems,
+  holdPins,
+  type CopySpot,
+  type LayoutBox,
   pasteClip,
   type Clip,
   productsFor,
@@ -98,6 +102,7 @@ import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { HelpMenu } from "../ui/HelpMenu";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { hint, modKey } from "../editor/shortcuts";
+import { useTabTitle } from "../desktopTabs";
 import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
@@ -304,6 +309,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   /** Exactly one group is selected: its id. */
   const selectedGroup = liveMulti.length > 1 ? [...groupMap].find(([, ids]) => ids.length === liveMulti.length && ids.every((id) => liveMulti.some((i) => i.id === id)))?.[0] : undefined;
   // The latest of these for the stable select callbacks below.
+  /** The copies made last and how far they are from their originals, so ⌘D can repeat the step. */
+  const lastCopy = useRef<{ ids: string[]; by: Point } | null>(null);
   const selState = useRef({ liveMulti, liveSelection, withGroups });
   selState.current = { liveMulti, liveSelection, withGroups };
 
@@ -539,6 +546,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     return () => clearTimeout(t);
   }, [loadedDesign, linkedComment]);
 
+  useTabTitle(ed.option && (view === "bom" ? (design?.bom?.name ?? `${ed.option.name} BOM`) : ed.option.name), view);
+
   if (ed.loadError) {
     return (
       <div className="center">
@@ -713,9 +722,24 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     flash(`Copied ${clip.area?.name ?? clip.rack?.name ?? clip.objects[0]?.name ?? ""}`);
     return true;
   };
-  const duplicateNow = (sel: Selection) => {
-    const clip = sel && copySelection(design, sel);
-    if (clip && canEditNow()) pasteNow(clip, PASTE_OFFSET);
+  /** Add copies of things on the map as one undo step, and select them. `by`: how far each is from its original. */
+  function duplicateAt(spots: CopySpot[], pins: Record<string, LayoutBox>, by: Point | null, offset?: Point) {
+    if (!design || !canEditNow()) return;
+    const r = duplicateItems({ ...design, layout: { ...design.layout, ...pins } }, spots, { newId, lookup, offset });
+    if ("error" in r) return flash(r.error);
+    apply(r.design);
+    setMany(r.select);
+    lastCopy.current = by && { ids: r.select.map((s) => s.id), by };
+    // A copy that wasn't dropped by hand may have landed off screen.
+    if (offset && r.select.length === 1) requestAnimationFrame(() => controls.current?.reveal(r.select[0]!.id));
+  }
+  /** ⌘D and the menus: beside the original, or, straight after a copy, as far again (as Figma does). */
+  const duplicateNow = (items: MapItem[]) => {
+    if (!items.length) return;
+    const last = lastCopy.current;
+    const again = last && last.ids.length === items.length && items.every((i) => last.ids.includes(i.id));
+    const by = again ? last.by : { x: PASTE_OFFSET, y: PASTE_OFFSET };
+    duplicateAt(items.map((item) => ({ item })), controls.current?.spotBelow().pins ?? {}, again ? by : null, by);
   };
   const pasteInto = (sel: Selection) => {
     if (!clipboard || !canEditNow()) return;
@@ -793,6 +817,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
           : { label: "Group selection", hint: k("Mod", "G"), disabled: !edit, onSelect: groupSelected },
         lockItem(many.map((i) => i.id), edit),
         "separator",
+        { label: "Duplicate", hint: k("Mod", "D"), disabled: !edit, onSelect: () => duplicateNow(many) },
         { label: `Delete ${many.length} items`, hint: k("Delete"), danger: true, disabled: !edit || many.every((i) => isMapLocked(design, i.id)), onSelect: removeSelected },
       );
       return setMapMenu({ at, items, label: "Selection" });
@@ -805,7 +830,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     items.push(
       { label: "Copy", hint: k("Mod", "C"), onSelect: () => void copyNow(target) },
       { label: "Paste", hint: k("Mod", "V"), disabled: !clipboard || !edit, onSelect: () => pasteInto(target) },
-      { label: "Duplicate", hint: k("Mod", "D"), disabled: !edit, onSelect: () => duplicateNow(target) },
+      { label: "Duplicate", hint: k("Mod", "D"), disabled: !edit, onSelect: () => duplicateNow([target as MapItem]) },
       "separator",
       { label: "Comment", hint: "C", onSelect: () => (setSelection(target), setTool("comment")) },
       { label: "Zoom to", hint: k("Shift", "2"), onSelect: () => controls.current?.zoomToItem(target.id) },
@@ -880,7 +905,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       } else if (key === "d") {
         // Also keeps the browser's bookmark dialog away.
         stop();
-        duplicateNow(sel);
+        duplicateNow(liveMulti.length > 1 ? liveMulti : sel && sel.kind !== "connection" ? [sel as MapItem] : []);
       } else if (key === "c") {
         // Selected text copies as usual.
         if (window.getSelection()?.toString()) return;
@@ -1109,8 +1134,11 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 place: (target, at) => setPopup({ kind: "newComment", target, at }),
                 move: (id, target) => ed.updateComments((cs) => moveCommentPin(cs, id, target.position, target.areaId)),
               }}
-              onLayout={(patch, moveTo) => {
+              onDuplicate={(spots, pins, by) => duplicateAt(spots, pins, by)}
+              onLayout={(patch, moveTo, resized) => {
                 let next: RoomDesign = { ...design, layout: { ...design.layout, ...patch } };
+                // Comments in a resized area stay where they were on the map, like its cards.
+                if (resized) next = { ...next, comments: holdPins(design.comments, resized, next.layout) };
                 if (moveTo) next = moveObjectToArea(next, moveTo.objectId, moveTo.areaId);
                 apply(next);
               }}

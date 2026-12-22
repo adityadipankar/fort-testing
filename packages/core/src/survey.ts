@@ -165,6 +165,64 @@ export function duplicateObject(d: RoomDesign, objectId: string, newId: NewId, o
   return { ...d, objects: [...d.objects, copy] };
 }
 
+/** Something on the sketch that can be duplicated. */
+export type SketchItem = { kind: "object" | "shape" | "fixture" | "annotation"; id: string };
+
+/**
+ * Duplicate anything on the sketch, the copy (dx, dy) mm from the original
+ * (⌘D, or ⌥/Alt while dragging). An area's copy is a new area with copies of
+ * its objects and of the doors, windows and notes on it. Null: nothing to copy.
+ */
+export function duplicateSketchItem(d: RoomDesign, item: SketchItem, newId: (prefix: string) => string, dx = 0, dy = 0): { design: RoomDesign; item: SketchItem } | null {
+  const move = (p: Point) => translatePoint(p, dx, dy);
+  const copyObject = (from: RoomDesign, id: string, areaId?: string): RoomDesign => {
+    const next = duplicateObject(from, id, () => newId("ob"), 0);
+    if (next === from) return from;
+    const copy = next.objects[next.objects.length - 1]!;
+    const at = copy.placement.kind === "rack" ? undefined : copy.placement.position;
+    const placed: DeviceObject = areaId ? { ...copy, placement: { kind: "area", areaId, position: at && move(at) } } : copy;
+    const out = { ...next, objects: [...next.objects.slice(0, -1), placed] };
+    return areaId || !at ? out : moveObject(out, copy.id, move(at));
+  };
+  if (item.kind === "object") {
+    const design = copyObject(d, item.id);
+    return design === d ? null : { design, item: { kind: "object", id: design.objects[design.objects.length - 1]!.id } };
+  }
+  if (item.kind === "fixture") {
+    const f = d.sketch.fixtures.find((x) => x.id === item.id);
+    if (!f) return null;
+    const id = newId("fx");
+    return { design: addFixture(d, { ...f, id, position: move(f.position) }), item: { kind: "fixture", id } };
+  }
+  if (item.kind === "annotation") {
+    const a = d.sketch.annotations.find((x) => x.id === item.id);
+    if (!a) return null;
+    const id = newId("an");
+    return { design: { ...d, sketch: { ...d.sketch, annotations: [...d.sketch.annotations, { ...a, id, position: move(a.position) }] } }, item: { kind: "annotation", id } };
+  }
+  const shape = d.sketch.shapes.find((s) => s.id === item.id);
+  if (!shape) return null;
+  const id = newId("shp");
+  const on = attachedToShape(shape);
+  let next: RoomDesign = {
+    ...d,
+    sketch: {
+      ...d.sketch,
+      shapes: [...d.sketch.shapes, { ...shape, id, points: shape.points.map(move) }],
+      fixtures: [...d.sketch.fixtures, ...d.sketch.fixtures.filter((f) => on(f.position)).map((f) => ({ ...f, id: newId("fx"), position: move(f.position) }))],
+      annotations: [...d.sketch.annotations, ...d.sketch.annotations.filter((a) => on(a.position)).map((a) => ({ ...a, id: newId("an"), position: move(a.position) }))],
+    },
+  };
+  const area = areaForShape(d, shape.id);
+  if (area) {
+    const areaId = newId("ar");
+    const name = nextName(area.name.replace(/\s+\d+$/, "") || area.name, d.areas.map((a) => a.name));
+    next = { ...next, areas: [...next.areas, { ...area, id: areaId, name, shapeId: id }] };
+    for (const o of d.objects) if (o.placement.kind === "area" && o.placement.areaId === area.id) next = copyObject(next, o.id, areaId);
+  }
+  return { design: next, item: { kind: "shape", id } };
+}
+
 export function deleteObject(d: RoomDesign, objectId: string): RoomDesign {
   return {
     ...d,
@@ -673,14 +731,22 @@ function withOpening(f: Fixture, a: Point, b: Point): Fixture {
 /**
  * Drag one end of a door's or window's opening (0 = start, 1 = end) towards
  * `to`: the other end stays put and it stays on its line, so it stays on its wall.
- * Widths go in 10 mm steps.
+ * Widths go in 10 mm steps. `fromCentre` (⌥/Alt): its middle stays put and
+ * both ends move instead.
  */
-export function resizeFixture(d: RoomDesign, id: string, end: 0 | 1, to: Point): RoomDesign {
+export function resizeFixture(d: RoomDesign, id: string, end: 0 | 1, to: Point, fromCentre = false): RoomDesign {
   const f = d.sketch.fixtures.find((x) => x.id === id);
   if (!f) return d;
   const [a, b] = fixtureOpening(f);
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  if (fromCentre) {
+    const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const half = ((to.x - c.x) * u.x + (to.y - c.y) * u.y) * (end === 1 ? 1 : -1);
+    const w = Math.max(MIN_FIXTURE_WIDTH_MM, Math.round((2 * half) / 10) * 10);
+    const next = withOpening(f, { x: c.x - (u.x * w) / 2, y: c.y - (u.y * w) / 2 }, { x: c.x + (u.x * w) / 2, y: c.y + (u.y * w) / 2 });
+    return { ...d, sketch: { ...d.sketch, fixtures: d.sketch.fixtures.map((x) => (x.id === id ? next : x)) } };
+  }
   const fixed = end === 1 ? a : b;
   const along = ((to.x - fixed.x) * u.x + (to.y - fixed.y) * u.y) * (end === 1 ? 1 : -1);
   const w = Math.max(MIN_FIXTURE_WIDTH_MM, Math.round(along / 10) * 10);

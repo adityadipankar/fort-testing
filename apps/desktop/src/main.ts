@@ -2,25 +2,24 @@
  * RiggStudio for Mac. The window shows the live web app (app.rigg.design), so
  * the desktop app is always on the latest version: a new deploy shows up as
  * the web app's own "new version, refresh" prompt. The shell adds what a
- * browser tab can't: a Dock icon, a native menu with the usual shortcuts,
- * windows that remember where they were, and a page for when the Mac is
+ * browser tab can't: a Dock icon, tabs for the files that are open, a native
+ * menu with the usual shortcuts, windows that remember where they were, and a page for when the Mac is
  * offline. Sign-in cookies live in the app's own persistent session.
  */
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, session, shell, systemPreferences, WebContentsView, type MenuItemConstructorOptions, type WebContents } from "electron";
-import { readFileSync, writeFileSync } from "node:fs";
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, powerMonitor, session, shell, type MenuItemConstructorOptions, type WebContents } from "electron";
 import { join } from "node:path";
-import { colors } from "../../../packages/tokens/src/index";
+import { APP_CHANNEL, STRIP_CHANNEL } from "./channels";
 import { createTapper, HAPTIC_CHANNEL, loadNativeHaptics } from "./haptic";
 import { classify, DEFAULT_APP_URL, userAgent } from "./links";
 import { createGoogleSignIn, isGoogleStart, SCHEME } from "./signin";
-import { HOLD, motion, TOTAL } from "./splash-timeline";
+import { getState, isTheme, saveState } from "./state";
+import { cleanPath } from "./tabs";
+import { background, TabbedWindow, type Tab } from "./window";
 
 const APP_URL = process.env.RIGG_APP_URL || DEFAULT_APP_URL;
 const SITE_URL = "https://rigg.design/";
 const DOWNLOAD_URL = "https://rigg.design/download";
 const HELP_EMAIL = "mailto:hey@rigg.design";
-const OFFLINE_PAGE = join(__dirname, "offline.html");
-const SPLASH_PAGE = join(__dirname, "splash.html");
 
 app.setName("RiggStudio");
 app.setAboutPanelOptions({
@@ -31,35 +30,17 @@ app.setAboutPanelOptions({
 });
 
 // ---------------------------------------------------------------------------
-// Window size and position, kept between launches.
-
-interface Bounds { x?: number; y?: number; width: number; height: number; maximized?: boolean }
-const stateFile = () => join(app.getPath("userData"), "window-state.json");
-function loadBounds(): Bounds {
-  try {
-    const b = JSON.parse(readFileSync(stateFile(), "utf8")) as Bounds;
-    if (b.width > 0 && b.height > 0) return b;
-  } catch {}
-  return { width: 1440, height: 900 };
-}
-function saveBounds(win: BrowserWindow) {
-  try {
-    writeFileSync(stateFile(), JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() }));
-  } catch {}
-}
-
-// ---------------------------------------------------------------------------
 // Links: the app's pages stay in the window, the rest go to the browser.
 
 function openExternal(url: string) {
   if (/^(https?|mailto|tel):/i.test(url)) void shell.openExternal(url);
 }
 
-function guard(contents: WebContents) {
+function guard(contents: WebContents, win?: TabbedWindow, tab?: Tab) {
   const onNavigate = (e: { preventDefault(): void }, url: string) => {
     if (isGoogleStart(url, APP_URL)) {
       e.preventDefault();
-      signInWindow = BrowserWindow.fromWebContents(contents);
+      signInTab = win && tab ? { win, tab } : null;
       openExternal(google.start(url));
       return;
     }
@@ -75,13 +56,19 @@ function guard(contents: WebContents) {
     if (e.isMainFrame) onNavigate(e, e.url);
   });
 
-  contents.setWindowOpenHandler(({ url }) => {
+  contents.setWindowOpenHandler(({ url, disposition }) => {
     // The survey report opens a blank window and writes the printable report into it.
     if (url === "" || url === "about:blank") {
       return { action: "allow", overrideBrowserWindowOptions: { width: 900, height: 1100, backgroundColor: background(), autoHideMenuBar: true } };
     }
     if (classify(url, APP_URL) === "app") {
-      return { action: "allow", overrideBrowserWindowOptions: windowOptions() };
+      // "Open in New Tab" and Cmd+click; Shift+click opens a window.
+      const u = new URL(url);
+      const path = u.pathname + u.search + u.hash;
+      const into = win && !win.win.isDestroyed() ? win : current();
+      if (disposition === "new-window" || !into) createWindow(path);
+      else into.open(path, { after: tab, background: disposition === "background-tab", url });
+      return { action: "deny" };
     }
     openExternal(url);
     return { action: "deny" };
@@ -94,22 +81,26 @@ function guard(contents: WebContents) {
 // comes back with a riggstudio://auth link.
 
 const google = createGoogleSignIn(APP_URL, (url, init) => session.defaultSession.fetch(url, init));
-/** The window that asked, so it is the one signed in. */
-let signInWindow: BrowserWindow | null = null;
+/** The tab that asked, so it is the one signed in. */
+let signInTab: { win: TabbedWindow; tab: Tab } | null = null;
 
 async function openAppLink(link: string) {
   await app.whenReady();
   const next = await google.finish(link);
-  let win = signInWindow && !signInWindow.isDestroyed() ? signInWindow : focused();
+  const asked = signInTab && signInTab.win.tabs.includes(signInTab.tab) && !signInTab.win.win.isDestroyed() ? signInTab : null;
+  let to = asked?.win ?? current();
   if (next) {
-    signInWindow = null;
-    if (win) void win.loadURL(next);
-    else win = createWindow(next);
+    signInTab = null;
+    to ??= createWindow();
+    const { pathname, search } = new URL(next);
+    const tab = asked?.tab ?? to.home;
+    to.show(tab);
+    to.reloadAt(tab, pathname + search);
   }
   // Even a link that changes nothing was a click on "Open RiggStudio": show the app.
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
+  if (!to) return;
+  if (to.win.isMinimized()) to.win.restore();
+  to.win.show();
   app.focus({ steal: true });
 }
 
@@ -123,110 +114,97 @@ ipcMain.on(HAPTIC_CHANNEL, (e, kind: unknown) => {
 });
 
 // ---------------------------------------------------------------------------
-// Windows.
+// Windows and tabs (window.ts).
 
-const background = () => colors(nativeTheme.shouldUseDarkColors ? "dark" : "light")["bg-canvas"];
-const brand = () => colors("light")["logo-tile"];
+/** The tabbed window in front, or the last one that was. */
+const current = () => TabbedWindow.last;
 
-function windowOptions(): Electron.BrowserWindowConstructorOptions {
-  return {
-    minWidth: 1024,
-    minHeight: 640,
-    show: false,
-    backgroundColor: brand(),
-    title: "RiggStudio",
-    tabbingIdentifier: "riggstudio",
-    webPreferences: {
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      spellcheck: true,
-      preload: join(__dirname, "preload.js"),
+let quitting = false;
+function createWindow(path?: string): TabbedWindow {
+  return new TabbedWindow(
+    {
+      appUrl: APP_URL,
+      guard,
+      afterWindowClose: (closed) => {
+        // Waiting for tabs to save held up Cmd+Q; go on with it, unless the user chose to stay.
+        if (!closed) quitting = false;
+        else if (quitting) app.quit();
+      },
     },
-  };
+    path,
+  );
 }
 
-function createWindow(url = APP_URL): BrowserWindow {
-  const first = BrowserWindow.getAllWindows().length === 0;
-  const b = loadBounds();
-  const win = new BrowserWindow({
-    ...windowOptions(),
-    width: b.width,
-    height: b.height,
-    ...(first && b.x !== undefined && b.y !== undefined ? { x: b.x, y: b.y } : {}),
-  });
-  if (first && b.maximized) win.maximize();
-  win.on("close", () => saveBounds(win));
+// What the web app says about its tab (src/preload.ts).
+ipcMain.on(APP_CHANNEL, (e, type: unknown, a: unknown, b: unknown) => {
+  const from = TabbedWindow.find(e.sender);
+  if (!from || e.senderFrame !== e.sender.mainFrame || classify(e.senderFrame?.url ?? "", APP_URL) !== "app") return;
+  const { win, tab } = from;
+  const path = cleanPath(a);
+  if (type === "ready") tab.ready = true;
+  else if (type === "open" && path) win.follow(tab, path);
+  else if (type === "title" && path && typeof b === "string" && b.trim()) win.setTitle(tab, path, b.trim().slice(0, 200));
+  else if (type === "theme" && isTheme(a)) {
+    if (a === nativeTheme.themeSource) return;
+    nativeTheme.themeSource = a;
+    saveState({ theme: a });
+  } else if (type === "account" && (a === null || (typeof a === "string" && a.length < 200))) signedIn(tab, a);
+  else if (type === "signedOut") {
+    saveState({ account: null });
+    for (const w of [...TabbedWindow.all]) w.reset(tab);
+  }
+});
 
-  const wc = win.webContents;
-  guard(wc);
-  showSplash(win);
-  // If the app can't load (offline, DNS, server down), show the offline page; it retries on its own.
-  wc.on("did-fail-load", (_e, code, _desc, failedUrl, isMainFrame) => {
-    if (!isMainFrame || code === -3 /* aborted, e.g. a redirect */) return;
-    if (classify(failedUrl, APP_URL) !== "app") return;
-    void win.loadFile(OFFLINE_PAGE, { query: { retry: failedUrl } });
-  });
-  void win.loadURL(url);
-  return win;
+/** Tabs belong to one account and team: another one starts again with Home. */
+function signedIn(tab: Tab, account: string | null) {
+  tab.account = account;
+  if (account === null) return; // offline or expired: nothing closes for that
+  const before = getState().account;
+  if (before === account) {
+    // Signed back in here: the other tabs still show the sign-in page.
+    for (const w of TabbedWindow.all) for (const t of w.tabs) if (t !== tab && t.account === null) (delete t.account, w.reloadAt(t, t.path));
+    return;
+  }
+  saveState({ account });
+  if (before !== null) for (const w of [...TabbedWindow.all]) w.reset(tab);
+  else signedIn(tab, account);
 }
 
-// ---------------------------------------------------------------------------
-// Loading screen: the Rigg mark on the brand green (like Rigg Survey's splash)
-// covers the window while the R is drawn from a dot grid (src/splash-client.ts),
-// until the web app has drawn its first screen. Its spinner only shows when
-// loading is slow.
-
-// The R is drawn in full before the app appears; with Reduce Motion the mark just shows briefly.
-const splashMinMs = () => (systemPreferences.getAnimationSettings().prefersReducedMotion ? motion.spin : TOTAL + HOLD);
-const SPLASH_SETTLE_MS = 150; // lets React paint after the page has loaded
-const SPLASH_FADE_MS = 300; // --motion-slow, the page's own fade
-
-function showSplash(win: BrowserWindow) {
-  const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
-  view.setBackgroundColor(brand());
-  const fit = () => {
-    const { width, height } = win.getContentBounds();
-    view.setBounds({ x: 0, y: 0, width, height });
-  };
-  fit();
-  win.on("resize", fit);
-  win.contentView.addChildView(view);
-  view.webContents.once("did-finish-load", () => win.show());
-  void view.webContents.loadFile(SPLASH_PAGE);
-  // Never keep the window hidden if the splash page itself fails.
-  setTimeout(() => !win.isDestroyed() && !win.isVisible() && win.show(), 2000);
-
-  let closed = false;
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    win.off("resize", fit);
-    if (!win.isDestroyed()) win.contentView.removeChildView(view);
-    view.webContents.close();
-  };
-  win.on("closed", close);
-
-  const started = Date.now();
-  let gone = false;
-  const hide = () => {
-    if (gone || win.isDestroyed()) return;
-    gone = true;
-    const wait = Math.max(SPLASH_SETTLE_MS, splashMinMs() - (Date.now() - started));
-    setTimeout(async () => {
-      if (win.isDestroyed()) return;
-      await view.webContents.executeJavaScript('document.body.classList.add("out")').catch(() => {});
-      setTimeout(close, SPLASH_FADE_MS);
-    }, wait);
-  };
-  // The first page to finish (the app, or the offline page) ends the splash.
-  win.webContents.on("did-finish-load", hide);
-}
+// What was clicked in a tab strip (src/strip-preload.ts).
+ipcMain.on(STRIP_CHANNEL, (e, type: unknown, id: unknown, index: unknown) => {
+  const win = [...TabbedWindow.all].find((w) => w.win.webContents === e.sender);
+  if (!win) return;
+  if (type === "ready") return win.draw();
+  if (type === "new") return void win.open("/");
+  const tab = win.tabs.find((t) => t.id === id);
+  if (!tab) return;
+  if (type === "show") win.show(tab);
+  else if (type === "close") void win.closeTab(tab);
+  else if (type === "move" && typeof index === "number") win.move(tab, index);
+  else if (type === "menu") win.menu(tab);
+});
 
 // ---------------------------------------------------------------------------
 // Menu.
 
-const focused = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+/** The page the menu acts on: the tab in front, or a report window's own page. */
+function page(): WebContents | undefined {
+  const w = BrowserWindow.getFocusedWindow();
+  if (w && ![...TabbedWindow.all].some((t) => t.win === w)) return w.webContents;
+  return current()?.active.view?.webContents;
+}
+const zoom = (by: number) => {
+  const wc = page();
+  if (wc) wc.zoomLevel = by === 0 ? 0 : wc.zoomLevel + by;
+};
+function closeFront() {
+  const w = BrowserWindow.getFocusedWindow();
+  const tabbed = [...TabbedWindow.all].find((t) => t.win === w);
+  if (tabbed) void tabbed.closeTab(tabbed.active);
+  else w?.close();
+}
+/** A shortcut that works without showing in the menu. */
+const hidden = (accelerator: string, click: () => void): MenuItemConstructorOptions => ({ label: accelerator, accelerator, click, visible: false, acceleratorWorksWhenHidden: true });
 
 function buildMenu() {
   const template: MenuItemConstructorOptions[] = [
@@ -236,7 +214,7 @@ function buildMenu() {
         { role: "about", label: "About RiggStudio" },
         { label: "Check for Updates…", click: () => openExternal(DOWNLOAD_URL) },
         { type: "separator" },
-        { label: "Team Settings…", accelerator: "Cmd+,", click: () => void focused()?.loadURL(new URL("/team", APP_URL).toString()) },
+        { label: "Team Settings…", accelerator: "Cmd+,", click: () => (current() ?? createWindow()).goHome("/team") },
         { type: "separator" },
         { role: "services" },
         { type: "separator" },
@@ -250,22 +228,26 @@ function buildMenu() {
     {
       label: "File",
       submenu: [
-        { label: "New Window", accelerator: "Cmd+N", click: () => createWindow() },
+        { label: "New Tab", accelerator: "CmdOrCtrl+T", click: () => void (current()?.open("/") ?? createWindow()) },
+        { label: "New Window", accelerator: "CmdOrCtrl+N", click: () => void createWindow() },
+        { label: "Reopen Closed Tab", accelerator: "CmdOrCtrl+Shift+T", click: () => current()?.reopen() },
         { type: "separator" },
-        { role: "close" },
+        { label: "Close Tab", accelerator: "CmdOrCtrl+W", click: closeFront },
+        { label: "Close Window", accelerator: "CmdOrCtrl+Shift+W", click: () => BrowserWindow.getFocusedWindow()?.close() },
       ],
     },
     { role: "editMenu" },
     {
       label: "View",
       submenu: [
-        { role: "reload" },
-        { role: "forceReload" },
-        ...(app.isPackaged ? [] : [{ role: "toggleDevTools" } as MenuItemConstructorOptions]),
+        { label: "Reload", accelerator: "CmdOrCtrl+R", click: () => page()?.reload() },
+        { label: "Force Reload", accelerator: "CmdOrCtrl+Shift+R", click: () => page()?.reloadIgnoringCache() },
+        ...(app.isPackaged ? [] : [{ label: "Toggle Developer Tools", accelerator: "Alt+Cmd+I", click: () => page()?.toggleDevTools() }]),
         { type: "separator" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
+        { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => zoom(0) },
+        { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => zoom(0.5) },
+        hidden("CmdOrCtrl+=", () => zoom(0.5)),
+        { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => zoom(-0.5) },
         { type: "separator" },
         { role: "togglefullscreen" },
       ],
@@ -273,13 +255,34 @@ function buildMenu() {
     {
       label: "Go",
       submenu: [
-        { label: "Back", accelerator: "Cmd+[", click: () => focused()?.webContents.navigationHistory.goBack() },
-        { label: "Forward", accelerator: "Cmd+]", click: () => focused()?.webContents.navigationHistory.goForward() },
+        { label: "Back", accelerator: "Cmd+[", click: () => page()?.navigationHistory.goBack() },
+        { label: "Forward", accelerator: "Cmd+]", click: () => page()?.navigationHistory.goForward() },
         { type: "separator" },
-        { label: "Home", accelerator: "Cmd+Shift+H", click: () => void focused()?.loadURL(APP_URL) },
+        { label: "Home", accelerator: "Cmd+Shift+H", click: () => (current() ?? createWindow()).goHome() },
       ],
     },
-    { role: "windowMenu" },
+    {
+      role: "window",
+      submenu: [
+        { role: "minimize" },
+        { role: "zoom" },
+        { type: "separator" },
+        { label: "Show Next Tab", accelerator: "Ctrl+Tab", click: () => current()?.step(1) },
+        { label: "Show Previous Tab", accelerator: "Ctrl+Shift+Tab", click: () => current()?.step(-1) },
+        hidden("CmdOrCtrl+Shift+]", () => current()?.step(1)),
+        hidden("CmdOrCtrl+Shift+[", () => current()?.step(-1)),
+        // Cmd+1 is Home, Cmd+2 to Cmd+8 the tabs after it, Cmd+9 the last.
+        ...Array.from({ length: 9 }, (_, i) =>
+          hidden(`CmdOrCtrl+${i + 1}`, () => {
+            const win = current();
+            const tab = i === 8 ? win?.tabs.at(-1) : win?.tabs[i];
+            if (tab) win!.show(tab);
+          }),
+        ),
+        { type: "separator" },
+        { role: "front" },
+      ],
+    },
     {
       role: "help",
       submenu: [
@@ -309,10 +312,10 @@ if (!app.requestSingleInstanceLock()) {
     // Elsewhere (running from source on Linux or Windows) the link is an argument.
     const link = argv.find((a) => a.startsWith(`${SCHEME}://`));
     if (link) return void openAppLink(link);
-    const win = focused();
-    if (!win) return void createWindow();
-    if (win.isMinimized()) win.restore();
-    win.focus();
+    const front = current();
+    if (!front) return void createWindow();
+    if (front.win.isMinimized()) front.win.restore();
+    front.win.focus();
   });
 
   app.whenReady().then(() => {
@@ -323,10 +326,17 @@ if (!app.requestSingleInstanceLock()) {
     ses.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)));
     ses.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
 
+    // The theme picked in the app, so the tab strip and menus match it.
+    nativeTheme.themeSource = getState().theme;
+    nativeTheme.on("updated", () => TabbedWindow.all.forEach((w) => w.recolour()));
+    app.on("before-quit", () => void (quitting = true));
+    // Never hold up a Mac that is shutting down or logging out.
+    powerMonitor.on("shutdown", () => [...TabbedWindow.all].forEach((w) => w.forceClose()));
+
     buildMenu();
     createWindow();
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      if (!current()) createWindow();
     });
   });
 

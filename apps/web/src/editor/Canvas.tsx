@@ -31,6 +31,11 @@ import {
   type ArrangeOp,
   type SnapBox,
   type SnapGuide,
+  alongAxis,
+  pullHandle,
+  RESIZE_HANDLES,
+  type CopySpot,
+  type ResizeHandle,
   draggableSegments,
   moveSegment,
   roundedCablePath,
@@ -52,7 +57,9 @@ import { PinBubble } from "./Comments";
 import { pressOf } from "./press";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import type { Anchor } from "../ui/Popover";
+import { resizeCursor } from "../ui/resizeCursor";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
+import { keyLabel } from "./shortcuts";
 import { CHAT_MAX, type Peer } from "./live";
 import type { CanvasChecks } from "./ChecksPanel";
 
@@ -104,8 +111,10 @@ interface Props extends CanvasActions {
   onZoomChange?: (z: number) => void;
   /** select: click and drag things; hand: drag pans everywhere; comment: a click drops a pin. */
   tool: Tool;
-  /** Save new map positions and sizes; `moveTo` re-homes an object into another area, or out of every area (`null`). */
-  onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }) => void;
+  /** Save new map positions and sizes (`resized`: the area resized, as it was before); `moveTo` re-homes an object into another area, or out of every area (`null`). */
+  onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }, resized?: Record<string, LayoutBox>) => void;
+  /** Copies dropped with ⌥/Alt: where each goes, how far it was dragged (null: into a rack), and `pins` for what's auto-placed now. */
+  onDuplicate?: (spots: CopySpot[], pins: Record<string, LayoutBox>, by: Point | null) => void;
   /** A still picture of the whole map (gallery thumbnails): always fitted to the frame, no interaction. */
   snapshot?: boolean;
   /** Pictures on the map, drawn under everything; `origin` is where stored map positions start, `zoom` the map's zoom. */
@@ -199,9 +208,9 @@ interface Frame {
   y: number;
   w: number;
   h: number;
-  /** Smallest size that still holds the area's cards. */
-  minW?: number;
+  /** An area: its smallest height, and the box its cards need (padding included, from its top-left corner). */
   minH?: number;
+  hold?: SnapBox;
 }
 
 export interface CanvasControls {
@@ -255,6 +264,20 @@ interface Wire {
   /** The port the cable would land on now (a key), if any. */
   hover: string | null;
 }
+/** Something being dragged on the map, by (dx, dy) map px. */
+interface Dragging {
+  kind: string;
+  id: string;
+  dx: number;
+  dy: number;
+  /** Everything moving together when several things (or a group) are dragged. */
+  ids?: string[];
+  /** ⌥/Alt is held: what's dragged is a copy, and the original stays where it is. */
+  copy?: boolean;
+  /** Resizing an area or rack: the handle pulled, and the box as it is now. */
+  handle?: ResizeHandle;
+  box?: SnapBox;
+}
 /** A free cable end snaps to a highlighted port within this many screen px. */
 const SNAP = 24;
 /** Zoom limits (1 = 100%). */
@@ -295,11 +318,12 @@ export function Canvas(p: Props) {
   // Cards, rack devices (hard) and racks (soft) that cables route around, as drawn.
   const [boxes, setBoxes] = useState<RouteBox[]>([]);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const drag = useRef<{ mode: "pan" | "item" | "wire" | "pin" | "marquee"; kind?: string; id?: string; ids?: string[]; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number; add?: boolean; from?: Point } | null>(null);
+  const drag = useRef<{ mode: "pan" | "item" | "wire" | "pin" | "marquee"; kind?: string; id?: string; ids?: string[]; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number; add?: boolean; from?: Point; handle?: ResizeHandle } | null>(null);
   // While a rack device is dragged: the span it would land on, in its rack's slot column (unscaled px).
   const [rackDrop, setRackDrop] = useState<RackDrop | null>(null);
-  // ids: everything moving together when several things (or a group) are dragged.
-  const [dragging, setDragging] = useState<{ kind: string; id: string; dx: number; dy: number; ids?: string[] } | null>(null);
+  const [dragging, setDragging] = useState<Dragging | null>(null);
+  // Esc dropped the drag: the button is still down, so its release and click do nothing.
+  const cancelled = useRef(false);
   // A drag box selecting several things (canvas px, as drawn).
   const [marquee, setMarquee] = useState<SnapBox | null>(null);
   // Was shift held for the click being handled (shift-click adds to the selection)?
@@ -525,6 +549,7 @@ export function Canvas(p: Props) {
 
   const onDown = (e: RMouseEvent) => {
     if (e.button !== 0 && e.button !== 1) return;
+    cancelled.current = false;
     const t = e.target as HTMLElement;
     const grabbed = p.tool === "select" && !readOnly && e.button === 0 ? t.closest<HTMLElement>("[data-drag]") : null;
     // A locked thing doesn't move: a drag on it draws a selection box instead (a click still selects it).
@@ -545,10 +570,11 @@ export function Canvas(p: Props) {
       return;
     }
     if (press === "item" && handle) {
-      const [kind, id] = handle.dataset.drag!.split("|");
+      const [kind, id, hx, hy] = handle.dataset.drag!.split("|");
       // No text selection or native drag-and-drop: either would swallow the mouse moves.
       e.preventDefault();
       drag.current = { mode: "item", kind, id, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+      if (kind === "resize" || kind === "rackw") drag.current.handle = { hx: Number(hx), hy: Number(hy) } as ResizeHandle;
       if (kind === "card" || kind === "area" || kind === "rack") {
         // Several selected, or a group: they all move together.
         const ids = moveSet(id!);
@@ -575,6 +601,7 @@ export function Canvas(p: Props) {
       return;
     }
     if (!d) return;
+    lastMove.current = { x: e.clientX, y: e.clientY };
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
     if (!d.moved) return;
     if (d.mode === "marquee") {
@@ -584,18 +611,30 @@ export function Canvas(p: Props) {
       return;
     }
     if (d.mode === "pan") setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
-    else {
+    else if (d.handle) {
+      const { box, guides: lines } = resizeDrag(d.kind!, d.id!, d.handle, (e.clientX - d.x) / view.z, (e.clientY - d.y) / view.z, e);
+      setGuides(lines);
+      taps.hold(snapKeys(lines));
+      setDragging({ kind: d.kind!, id: d.id!, dx: 0, dy: 0, handle: d.handle, box });
+    } else {
       let dx = (e.clientX - d.x) / view.z;
       let dy = (e.clientY - d.y) / view.z;
+      const moves = d.kind === "card" || d.kind === "area" || d.kind === "rack";
+      // As in Figma: ⌥/Alt drags a copy, ⇧ holds the move to one axis.
+      const copy = e.altKey && !!p.onDuplicate && (moves || d.kind === "rackdev");
+      const held = e.shiftKey && moves ? alongAxis(dx, dy) : null;
+      if (held) ({ dx, dy } = held);
       // Cards, areas and racks line up with the others' edges and centres; hold ⌘/Ctrl to move freely.
-      const snap = d.mode === "item" && !(e.metaKey || e.ctrlKey) ? snapDrag(d.kind!, d.id!, dx, dy, d.ids) : null;
-      if (snap) (dx += snap.dx), (dy += snap.dy);
-      setGuides(snap?.guides ?? []);
-      if (d.kind !== "rackdev") taps.hold(snapKeys(snap?.guides ?? []));
-      setDragging({ kind: d.kind!, id: d.id!, dx, dy, ids: d.ids });
+      const snap = d.mode === "item" && !(e.metaKey || e.ctrlKey) ? snapDrag(d.kind!, d.id!, dx, dy, d.ids, copy) : null;
+      const lines = (snap?.guides ?? []).filter((l) => !held || l.axis === held.axis);
+      if (snap && held?.axis !== "y") dx += snap.dx;
+      if (snap && held?.axis !== "x") dy += snap.dy;
+      setGuides(lines);
+      if (d.kind !== "rackdev") taps.hold(snapKeys(lines));
+      setDragging({ kind: d.kind!, id: d.id!, dx, dy, ids: d.ids, copy });
     }
     if (d.mode === "item" && d.kind === "rackdev") {
-      const drop = rackDropAt(d.id!, e.clientX, e.clientY, d.grab ?? 0);
+      const drop = rackDropAt(d.id!, e.clientX, e.clientY, d.grab ?? 0, e.altKey && !!p.onDuplicate);
       setRackDrop(drop);
       taps.hold(drop?.valid ? [`${drop.rackId}:${drop.topU}:${drop.bay ?? ""}`] : []);
     }
@@ -684,24 +723,43 @@ export function Canvas(p: Props) {
     return out;
   }
   /** Where a dragged card, area or rack (or several) starts and what it can line up with (canvas px, as drawn). */
-  function snapDrag(kind: string, id: string, dx: number, dy: number, ids?: string[]) {
+  function snapDrag(kind: string, id: string, dx: number, dy: number, ids?: string[], copy = false) {
     const boxes = mapBoxes();
     const moving = ids && ids.length > 1 ? ids : kind === "card" || kind === "area" || kind === "rack" ? [id] : [];
     const start = unionBox(moving.map((m) => boxes.get(m)).filter((b): b is SnapBox => !!b));
     if (!start) return null;
-    // Not themselves, not the cards riding along with a dragged area, not the area a card sits in.
-    const skip = new Set(moving);
+    // Not themselves, not the cards riding along with a dragged area, not the area a card sits in. (A copy lines up with its original too.)
+    const skip = new Set(copy ? [] : moving);
     for (const m of moving) {
-      for (const o of areas.find((a) => a.id === m)?.objects ?? []) skip.add(o.id);
+      if (!copy) for (const o of areas.find((a) => a.id === m)?.objects ?? []) skip.add(o.id);
       const home = areaOfCard(m);
       if (home) skip.add(home);
     }
     const others = [...boxes].filter(([k]) => !skip.has(k)).map(([, b]) => b);
     return snapBox({ ...start, x: start.x + dx, y: start.y + dy }, others, SNAP_PX / view.z);
   }
+  /** An area or rack with one of its handles pulled by (dx, dy), and the lines the pulled sides snapped to. */
+  function resizeDrag(kind: string, id: string, h: ResizeHandle, dx: number, dy: number, e: Pick<MouseEvent, "altKey" | "shiftKey" | "metaKey" | "ctrlKey">): { box: SnapBox; guides: SnapGuide[] } {
+    const f = (kind === "rackw" ? layout.racks : layout.frames).find((x) => x.id === id)!;
+    const from: SnapBox = { x: f.x, y: f.y, w: f.w, h: f.h };
+    // Line up with everything but itself and what's in it; hold ⌘/Ctrl to size freely.
+    const own = new Set([id, ...(areas.find((a) => a.id === id)?.objects.map((o) => o.id) ?? [])]);
+    const others = e.metaKey || e.ctrlKey ? [] : [...mapBoxes()].filter(([k]) => !own.has(k)).map(([, b]) => b);
+    const edge = { x: (h.hx < 0 ? f.x : f.x + f.w) + dx, y: (h.hy < 0 ? f.y : f.y + f.h) + dy };
+    const snap = snapBox({ ...edge, w: 0, h: 0 }, others, SNAP_PX / view.z);
+    const limits = kind === "rackw" ? { minW: RACK_W, maxW: RACK_MAX_W } : { minW: AREA_MIN_W, minH: f.minH, hold: f.hold ? { ...f.hold, x: f.x + f.hold.x, y: f.y + f.hold.y } : null };
+    const raw = pullHandle(from, h, dx + (h.hx ? snap.dx : 0), dy + (h.hy ? snap.dy : 0), { ...limits, fromCentre: e.altKey, keepRatio: e.shiftKey && kind === "resize" });
+    const x = Math.round(raw.x);
+    const y = Math.round(raw.y);
+    const box = { x, y, w: Math.round(raw.x + raw.w) - x, h: Math.round(raw.y + raw.h) - y };
+    // Only lines a pulled side really landed on: it may have stopped short, or gone past to keep its proportions.
+    const at = { x: h.hx < 0 ? box.x : box.x + box.w, y: h.hy < 0 ? box.y : box.y + box.h };
+    const guides = snapBox(box, others, 0.5).guides.filter((g) => (g.axis === "x" ? h.hx : h.hy) && Math.abs(g.at - at[g.axis]) <= 0.5);
+    return { box, guides };
+  }
   const heightOf = (o: DeviceObject) => (o.productId ? lookup(o.productId)?.rackUnits : undefined) ?? 1;
   // Where a dragged rack device would land: the rack under the pointer, the unit under it, and whether it fits there.
-  function rackDropAt(objectId: string, x: number, y: number, grab: number): RackDrop | null {
+  function rackDropAt(objectId: string, x: number, y: number, grab: number, copy = false): RackDrop | null {
     const o = design.objects.find((q) => q.id === objectId);
     const hit = rackUnitAt(x, y);
     if (!o || !hit) return null;
@@ -724,7 +782,7 @@ export function Canvas(p: Props) {
       rackId: rack.id,
       topU,
       bay,
-      valid: rackSpanFree(design, rack.id, topU, h, lookup, objectId, bay),
+      valid: rackSpanFree(design, rack.id, topU, h, lookup, copy ? undefined : objectId, bay),
       top: (a.top - col.top) / view.z,
       height: (b.bottom - a.top) / view.z,
     };
@@ -732,6 +790,10 @@ export function Canvas(p: Props) {
   const onUp = (e: MouseEvent) => {
     const d = drag.current;
     drag.current = null;
+    if (cancelled.current) {
+      cancelled.current = false;
+      noClick();
+    }
     if (!d) return;
     if (d.mode !== "wire") taps.reset();
     if (d.mode === "wire") {
@@ -776,7 +838,7 @@ export function Canvas(p: Props) {
     if (d.mode === "item" && d.moved && dragging) {
       commitDrag(dragging);
       // A dragged group ends up selected, as in Figma.
-      if (dragging.ids && dragging.ids.length > 1 && !multiIds.has(dragging.id)) p.selectMany?.(dragging.ids.map(itemOf).filter((x): x is MapItem => !!x));
+      if (!dragging.copy && dragging.ids && dragging.ids.length > 1 && !multiIds.has(dragging.id)) p.selectMany?.(dragging.ids.map(itemOf).filter((x): x is MapItem => !!x));
     }
     setDragging(null);
     setGuides([]);
@@ -787,6 +849,38 @@ export function Canvas(p: Props) {
   useEffect(() => {
     handlers.current = { move: onMove, up: onUp };
   });
+
+  // During a drag: pressing or letting go of a modifier counts at once, without waiting for the mouse to move, and Esc drops the drag.
+  const lastMove = useRef<Point>({ x: 0, y: 0 });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const d = drag.current;
+      if (!d || (d.mode !== "item" && d.mode !== "marquee")) return;
+      if (e.key === "Escape" && e.type === "keydown") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        drag.current = null;
+        cancelled.current = true;
+        taps.reset();
+        setDragging(null);
+        setMarquee(null);
+        setGuides([]);
+        setRackDrop(null);
+      } else if (["Alt", "Shift", "Meta", "Control"].includes(e.key) && d.mode === "item") {
+        // Alt on its own would open the browser's menu on Windows.
+        if (e.key === "Alt") e.preventDefault();
+        if (!d.moved) return;
+        const { altKey, shiftKey, metaKey, ctrlKey } = e;
+        handlers.current?.move({ clientX: lastMove.current.x, clientY: lastMove.current.y, altKey, shiftKey, metaKey, ctrlKey } as MouseEvent);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKey, true);
+    };
+  }, [taps]);
 
   function noClick() {
     suppressClick.current = true;
@@ -918,6 +1012,8 @@ export function Canvas(p: Props) {
     for (const a of areas) {
       let bottom = HEAD - GAP;
       let right = AREA_MIN_W;
+      let left = Infinity;
+      let top = Infinity;
       const auto: DeviceObject[] = [];
       // Saved card positions keep inside the area's padding, and a card that has
       // grown since it was placed pushes the cards below it down, so cards in
@@ -934,19 +1030,23 @@ export function Canvas(p: Props) {
           if (sameColumn && p.y < aboveBottom + GAP) p.y = aboveBottom + GAP;
         }
         cards[p.o.id] = { x: p.x, y: p.y };
+        left = Math.min(left, p.x - PAD_X);
+        top = Math.min(top, p.y - HEAD);
         bottom = Math.max(bottom, p.y + (heights[p.o.id] ?? 120));
         right = Math.max(right, p.x + CARD_W + PAD_X);
       }
       for (const o of a.objects) if (!L[o.id]) auto.push(o);
       for (const o of auto) {
         cards[o.id] = { x: PAD_X, y: bottom + GAP };
+        left = 0;
+        top = Math.min(top, bottom + GAP - HEAD);
         bottom += GAP + (heights[o.id] ?? 120);
       }
       const minH = Math.max(bottom, HEAD + (a.objects.length ? 0 : gap.xl)) + GAP + PAD;
       const box = L[a.id];
       const pos = box ?? { x: cursor, y: MARGIN };
       const w = Math.max(right, box?.w ?? 0);
-      frames.push({ id: a.id, x: pos.x, y: pos.y, w, h: Math.max(minH, box?.h ?? 0), minW: right, minH });
+      frames.push({ id: a.id, x: pos.x, y: pos.y, w, h: Math.max(minH, box?.h ?? 0), ...(a.objects.length ? { hold: { x: left, y: top, w: Math.max(...a.objects.map((o) => cards[o.id]!.x)) + CARD_W + PAD_X - left, h: minH - top } } : { minH }) });
       cursor = Math.max(cursor, pos.x + w + COL_GAP);
     }
     // Loose objects: where they were dropped, or stacked in a column after the areas.
@@ -994,14 +1094,13 @@ export function Canvas(p: Props) {
 
   // Apply the in-progress drag offset to whatever is being dragged.
   const shift = (kind: string, id: string, pt: Point): Point =>
-    dragging && ((dragging.kind === kind && dragging.id === id) || (kind !== "pin" && dragging.kind !== "pin" && dragging.kind !== "resize" && dragging.kind !== "rackw" && !!dragging.ids?.includes(id)))
+    dragging && !dragging.copy && ((dragging.kind === kind && dragging.id === id) || (kind !== "pin" && dragging.kind !== "pin" && !!dragging.ids?.includes(id)))
       ? { x: pt.x + dragging.dx, y: pt.y + dragging.dy }
       : pt;
-  // An area's size, live while its corner is being dragged.
-  const sizeOf = (f: Frame) =>
-    dragging && dragging.kind === "resize" && dragging.id === f.id
-      ? { w: Math.max(f.minW ?? 0, f.w + dragging.dx), h: Math.max(f.minH ?? 0, f.h + dragging.dy) }
-      : { w: f.w, h: f.h };
+  // An area or rack as drawn: moving, or live while one of its handles is pulled (what's in an area stays put then).
+  const boxOf = (kind: "area" | "rack", f: Frame): SnapBox => (dragging?.box && dragging.id === f.id ? dragging.box : { ...shift(kind, f.id, f), w: f.w, h: f.h });
+  // What moves with the drag: lifted off the map (the original stays down when a copy is dragged).
+  const isLifted = (id: string) => !!dragging && !dragging.copy && (dragging.id === id || !!dragging.ids?.includes(id));
 
   // While a card is dragged: where it is on the canvas and which area (if any) it would land in.
   const dropArea = (() => {
@@ -1063,7 +1162,33 @@ export function Canvas(p: Props) {
     else if (free) p.onLayout({ ...autoPins(), [o.id]: store({ x: free.x + dx, y: free.y + dy }) });
   }
 
-  function commitDrag(d: { kind: string; id: string; dx: number; dy: number; ids?: string[] }) {
+  /** ⌥/Alt was held as the drag ended: leave copies where it ended, and the originals as they were. */
+  function copyDrag(d: Dragging) {
+    const pins = autoPins();
+    if (d.kind === "rackdev") {
+      const o = design.objects.find((x) => x.id === d.id);
+      if (o && rackDrop?.valid && rackDrop.objectId === d.id)
+        p.onDuplicate?.([{ item: { kind: "object", id: d.id }, slot: { rackId: rackDrop.rackId, startU: rackDrop.topU - heightOf(o) + 1, ...(rackDrop.bay ? { bay: rackDrop.bay } : {}) } }], pins, null);
+      return;
+    }
+    const by = { x: Math.round(d.dx), y: Math.round(d.dy) };
+    if (d.kind === "card" && dropArea) {
+      const { target, abs } = dropArea;
+      const at = target ? round({ x: Math.max(PAD_X, abs.x - target.x), y: Math.max(HEAD, abs.y - target.y) }) : store(abs);
+      return p.onDuplicate?.([{ item: { kind: "object", id: d.id }, at, areaId: target?.id ?? null }], pins, by);
+    }
+    const boxes = mapBoxes();
+    const spots = movable(d.ids && d.ids.length > 1 ? d.ids : [d.id]).flatMap((id): CopySpot[] => {
+      const item = itemOf(id);
+      const b = boxes.get(id)!;
+      const to = placeAt(id, { x: b.x + d.dx, y: b.y + d.dy });
+      return item && to ? [{ item, at: { x: to[1].x, y: to[1].y } }] : [];
+    });
+    if (spots.length) p.onDuplicate?.(spots, pins, by);
+  }
+
+  function commitDrag(d: Dragging) {
+    if (d.copy) return copyDrag(d);
     if (d.ids && d.ids.length > 1 && (d.kind === "card" || d.kind === "area" || d.kind === "rack")) return moveMany(d.ids, d.dx, d.dy);
     if (d.kind === "rackdev") {
       if (rackDrop?.valid && rackDrop.objectId === d.id) p.moveRackDevice?.(d.id, rackDrop.rackId, rackDrop.topU, rackDrop.bay);
@@ -1077,15 +1202,20 @@ export function Canvas(p: Props) {
       return;
     }
     if (d.kind === "rackw") {
-      const f = layout.racks.find((x) => x.id === d.id);
-      if (f) p.onLayout({ ...pins, [d.id]: { ...store(f), w: rackWidth(f.w + d.dx) } });
+      if (d.box) p.onLayout({ ...pins, [d.id]: { ...store(d.box), w: rackWidth(d.box.w) } });
       return;
     }
     if (d.kind === "resize") {
       const f = layout.frames.find((x) => x.id === d.id);
-      if (!f) return;
-      const { w, h } = sizeOf(f);
-      p.onLayout({ ...pins, [d.id]: { ...store(f), w: Math.round(w), h: Math.round(h) } });
+      if (!f || !d.box) return;
+      const was = L[d.id];
+      // A side that wasn't pulled keeps following the cards, as before.
+      const w = d.box.w !== f.w ? d.box.w : was?.w;
+      const h = d.box.h !== f.h ? d.box.h : was?.h;
+      // Cards are stored from the area's top-left corner: when that moved, they stay where they were on the map.
+      const by = { x: f.x - d.box.x, y: f.y - d.box.y };
+      const held = by.x || by.y ? Object.fromEntries((areas.find((a) => a.id === d.id)?.objects ?? []).map((o) => [o.id, round({ x: layout.cards[o.id]!.x + by.x, y: layout.cards[o.id]!.y + by.y })])) : {};
+      p.onLayout({ ...pins, ...held, [d.id]: { ...store(d.box), ...(w ? { w } : {}), ...(h ? { h } : {}) } }, undefined, { [d.id]: { ...was, ...store(f) } });
       return;
     }
     if (!dropArea) return;
@@ -1131,13 +1261,15 @@ export function Canvas(p: Props) {
    * just past its nearer side edge.
    */
   function outsideCards(pt: Point): Point {
-    const v = viewport.current;
-    if (!v) return pt;
-    const vr = v.getBoundingClientRect();
-    for (const el of content.current?.querySelectorAll<HTMLElement>("[data-card]") ?? []) {
+    const c = content.current;
+    if (!c) return pt;
+    // Measured within the drawing as it is on the page now: when the view has just moved, `view` is a step ahead of it.
+    const base = c.getBoundingClientRect();
+    const z = base.width / (c.offsetWidth || 1) || 1;
+    for (const el of c.querySelectorAll<HTMLElement>("[data-card]")) {
       const r = el.getBoundingClientRect();
-      const a = toContent(r.left, r.top, vr);
-      const b = toContent(r.right, r.bottom, vr);
+      const a = { x: (r.left - base.left) / z, y: (r.top - base.top) / z };
+      const b = { x: (r.right - base.left) / z, y: (r.bottom - base.top) / z };
       if (pt.x < a.x || pt.x > b.x || pt.y < a.y || pt.y > b.y) continue;
       return { x: pt.x - a.x < b.x - pt.x ? a.x - PIN_CLEAR : b.x + PIN_CLEAR, y: pt.y };
     }
@@ -1189,7 +1321,7 @@ export function Canvas(p: Props) {
   const pinScale = { transform: `scale(${1 / view.z}) translateY(-100%)`, ...strokeAt(1) };
 
   const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
-  const rackDrag = dragging?.kind === "rackdev" ? { id: dragging.id, dy: dragging.dy } : null;
+  const rackDrag = dragging?.kind === "rackdev" && !dragging.copy ? { id: dragging.id, dy: dragging.dy } : null;
   const loads = useMemo(() => designLoads(design, lookup).racks, [design, lookup]);
   // Shift-click adds to (or takes out of) the selection; rack devices and cables stay single.
   const pick = (s: Selection) => {
@@ -1253,6 +1385,50 @@ export function Canvas(p: Props) {
   const labelStyle = (areaW: number) =>
     snapshot ? undefined : { transform: `scale(${1 / view.z})`, ...strokeAt(1), maxWidth: Math.max(0, areaW * view.z) };
 
+  /**
+   * The copy being dragged with ⌥/Alt, drawn where it is. It has its own layer
+   * beside the map's content, so its ports and cards aren't measured as the
+   * originals'.
+   */
+  const ghost = (() => {
+    if (!dragging?.copy) return null;
+    const drawn = mapBoxes();
+    const still = { ...cardProps, selection: null, hoverId: null };
+    const by = (b: Point): Point => ({ x: b.x + dragging.dx, y: b.y + dragging.dy });
+    const card = (o: DeviceObject) => drawn.has(o.id) && <ObjectCard key={o.id} object={o} pos={by(drawn.get(o.id)!)} lifted {...still} />;
+    if (dragging.kind === "rackdev") {
+      const o = design.objects.find((x) => x.id === dragging.id);
+      const b = boxes.find((x) => x.id === dragging.id);
+      if (!o || !b) return null;
+      return (
+        <div className="ghost-dev" style={{ left: by(b).x, top: by(b).y, width: b.w }}>
+          <RackDevCard obj={o} half={o.placement.kind === "rack" && !!o.placement.bay} c={still} />
+        </div>
+      );
+    }
+    return movable(dragging.ids && dragging.ids.length > 1 ? dragging.ids : [dragging.id]).map((id) => {
+      const b = drawn.get(id)!;
+      const a = areas.find((x) => x.id === id);
+      if (a)
+        return (
+          <div key={id}>
+            <div className="area sel" style={{ left: by(b).x, top: by(b).y, width: b.w, height: b.h }}>
+              <AreaOutline w={b.w} h={b.h} zoom={view.z} />
+              <span className="area-label" style={labelStyle(b.w)}>
+                <Icon name="area" size="sm" />
+                <span className="map-name">{a.label}</span>
+              </span>
+            </div>
+            {a.objects.map(card)}
+          </div>
+        );
+      const r = design.racks.find((x) => x.id === id);
+      if (r) return <RackView key={id} rack={r} pos={by(b)} width={b.w} {...still} />;
+      const o = design.objects.find((x) => x.id === id);
+      return o ? card(o) : null;
+    });
+  })();
+
   // Hovering an area's name shows its drawing from the sketch, after a short pause like other tooltips.
   const [peek, setPeek] = useState<{ name: string; svg: string; x: number; y: number; above: boolean } | null>(null);
   const peekTimer = useRef<number>(0);
@@ -1313,7 +1489,7 @@ export function Canvas(p: Props) {
       }}
       onMouseLeave={() => (pointer?.(null), setHoverPorts([]))}
       style={p.tool === "comment" ? { cursor: COMMENT_CURSOR } : undefined}
-      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${dragging?.kind === "resize" ? " resize-nwse" : dragging?.kind === "rackw" ? " resize-ew" : ""}${p.checks.focus ? " checking" : ""}${wire ? " wiring" : ""}${wire?.hover ? " wire-over" : ""}${snapshot ? " snapshot" : ""}`}
+      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${dragging?.handle ? ` resize-${resizeCursor(dragging.handle.hx, dragging.handle.hy)}` : ""}${dragging?.copy ? " copying" : ""}${p.checks.focus ? " checking" : ""}${wire ? " wiring" : ""}${wire?.hover ? " wire-over" : ""}${snapshot ? " snapshot" : ""}`}
       onMouseDownCapture={(e) => {
         // A clicked-out cable lands with the next click: on a highlighted port, or nowhere.
         if (!wire?.armed || e.button !== 0) return;
@@ -1349,11 +1525,29 @@ export function Canvas(p: Props) {
         )}
         {areas.map((a) => {
           const f = layout.frames.find((x) => x.id === a.id)!;
-          const pos = shift("area", a.id, f);
-          const { w, h } = sizeOf(f);
+          const { w, h, ...pos } = boxOf("area", f);
           const sel = (selection?.kind === "area" && selection.id === a.id) || multiIds.has(a.id);
           const drop = dropArea?.target?.id === a.id && dropArea.homeId !== a.id;
           const locked = isMapLocked(design, a.id);
+          // Edges under the name, corners over it.
+          const handles = (list: ResizeHandle[]) =>
+            !readOnly &&
+            !locked &&
+            list.map((r) => (
+              <span
+                key={`${r.hx}${r.hy}`}
+                className={`resize-handle ${r.hx && r.hy ? "corner" : "edge"} ${r.hy < 0 ? "n" : r.hy > 0 ? "s" : ""}${r.hx < 0 ? "w" : r.hx > 0 ? "e" : ""}`}
+                data-drag={`resize|${a.id}|${r.hx}|${r.hy}`}
+                title={r.hx && r.hy ? `Drag to resize this area (${keyLabel("Alt")} from its centre) · double-click to fit it to its objects` : undefined}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  // Snap to the objects inside (as "Fit to contents" does): drop the stored size, keep the place.
+                  const box = design.layout?.[a.id];
+                  if (!a.objects.length || !(box?.w || box?.h)) return;
+                  p.onLayout({ ...autoPins(), [a.id]: store(f) });
+                }}
+              />
+            ));
           return (
             <div
               key={a.id}
@@ -1365,26 +1559,14 @@ export function Canvas(p: Props) {
               onClick={(e) => (e.stopPropagation(), pick({ kind: "area", id: a.id }))}
             >
               <AreaOutline w={w} h={h} zoom={view.z} />
+              {handles(RESIZE_HANDLES.filter((r) => !r.hx || !r.hy))}
               <span className="area-label" onMouseEnter={(e) => peekArea(a.id, a.label, e.currentTarget)} onMouseLeave={() => peekArea(null)} onMouseDown={() => peekArea(null)} data-route-box={`label:${a.id}`} data-route-fixed="1" style={labelStyle(w)} title={readOnly || p.areaSketch?.(a.id) ? undefined : locked ? "Locked · unlock it to move or resize · double-click to rename" : a.kind && a.kind.toLowerCase() !== a.label.toLowerCase() ? `${a.label} · ${a.kind} — drag to move · double-click to rename` : "Drag to move · double-click to rename"}>
                 <Icon name="area" size="sm" />
                 <EditableName value={a.label} readOnly={readOnly} onRename={(name) => p.rename("area", a.id, name)} />
                 {locked && <span className="lock-mark"><Icon name="lock" size="xs" /></span>}
               </span>
               {a.objects.length === 0 && <div className="area-empty" style={{ left: PAD_X, top: HEAD }}>No objects here yet.</div>}
-              {!readOnly && !locked && (
-                <span
-                  className="resize-handle"
-                  data-drag={`resize|${a.id}`}
-                  title="Drag to resize this area · double-click to fit it to its objects"
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    // Snap to the objects inside (as "Fit to contents" does): drop the stored size, keep the place.
-                    const box = design.layout?.[a.id];
-                    if (!a.objects.length || !(box?.w || box?.h)) return;
-                    p.onLayout({ ...autoPins(), [a.id]: store(f) });
-                  }}
-                />
-              )}
+              {handles(RESIZE_HANDLES.filter((r) => r.hx && r.hy))}
             </div>
           );
         })}
@@ -1394,16 +1576,16 @@ export function Canvas(p: Props) {
           return a.objects.map((o) => {
             const rel = layout.cards[o.id]!;
             const pos = shift("card", o.id, { x: areaPos.x + rel.x, y: areaPos.y + rel.y });
-            return <ObjectCard key={o.id} object={o} pos={pos} lifted={dragging?.id === o.id || !!dragging?.ids?.includes(o.id)} {...cardProps} />;
+            return <ObjectCard key={o.id} object={o} pos={pos} lifted={isLifted(o.id)} {...cardProps} />;
           });
         })}
         {loose.map((o) => (
-          <ObjectCard key={o.id} object={o} pos={shift("card", o.id, layout.free[o.id]!)} lifted={dragging?.id === o.id || !!dragging?.ids?.includes(o.id)} loose {...cardProps} />
+          <ObjectCard key={o.id} object={o} pos={shift("card", o.id, layout.free[o.id]!)} lifted={isLifted(o.id)} loose {...cardProps} />
         ))}
         {design.racks.map((r) => {
           const f = layout.racks.find((x) => x.id === r.id)!;
-          const w = dragging?.kind === "rackw" && dragging.id === r.id ? rackWidth(f.w + dragging.dx) : f.w;
-          return <RackView key={r.id} rack={r} pos={shift("rack", r.id, f)} width={w} {...cardProps} />;
+          const b = boxOf("rack", f);
+          return <RackView key={r.id} rack={r} pos={b} width={b.w} {...cardProps} />;
         })}
         {multi.length > 1 &&
           (() => {
@@ -1526,6 +1708,11 @@ export function Canvas(p: Props) {
           </div>
         )}
       </div>
+      {ghost && (
+        <div className="canvas-content canvas-ghost" aria-hidden style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, ...strokeAt(view.z) }}>
+          {ghost}
+        </div>
+      )}
       {wire && (
         <div className="chip floating wire-hint">
           {targets?.size ? (wire.armed ? "Click a highlighted port to connect" : "Drop on a highlighted port to connect") : "No open port fits this one"}
@@ -2108,7 +2295,9 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
           {drop && <div className={`rack-drop ${drop.bay ?? ""} ${drop.valid ? "" : "bad"}`} style={{ top: drop.top, height: drop.height }} />}
         </div>
       </div>
-      {!c.readOnly && !rack.mapLocked && <span className="rack-wgrip" data-drag={`rackw|${rack.id}`} aria-label="Drag to change the rack's width" />}
+      {!c.readOnly &&
+        !rack.mapLocked &&
+        ([-1, 1] as const).map((hx) => <span key={hx} className={`rack-wgrip ${hx < 0 ? "left" : ""}`} data-drag={`rackw|${rack.id}|${hx}|0`} aria-label="Drag to change the rack's width" />)}
     </div>
   );
 }

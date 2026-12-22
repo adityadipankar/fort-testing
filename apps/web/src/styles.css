@@ -303,6 +303,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .canvas.dragging, .canvas.dragging * { cursor: move !important; user-select: none; }
 .canvas.dragging.resize-nwse, .canvas.dragging.resize-nwse * { cursor: nwse-resize !important; }
 .canvas.dragging.resize-ew, .canvas.dragging.resize-ew * { cursor: ew-resize !important; }
+.canvas.dragging.resize-ns, .canvas.dragging.resize-ns * { cursor: ns-resize !important; }
+.canvas.dragging.resize-nesw, .canvas.dragging.resize-nesw * { cursor: nesw-resize !important; }
+/* Alt held while dragging: a copy moves, drawn on its own layer, and the original stays. */
+.canvas.dragging.copying, .canvas.dragging.copying * { cursor: copy !important; }
+.canvas-ghost, .canvas-ghost * { pointer-events: none !important; }
+.ghost-dev { position: absolute; box-shadow: var(--elevation-1); }
 .canvas-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; -webkit-user-select: none; }
 /* Area: Figma "Area" (7859:714) with its "Area Label" chip (8106:5158, Signal Flow) straddling the top edge. */
 .area { position: absolute; border: 0; border-radius: var(--radius-none); transition: border-color var(--motion-fast); }
@@ -331,10 +337,25 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .canvas.tool-select:not(.dragging):not(.wiring) .card:hover,
 .canvas.tool-select:not(.dragging):not(.wiring) .rack:hover:not(:has(.rack-dev:hover)),
 .canvas.tool-select:not(.dragging):not(.wiring) .rack-dev:hover { border-color: var(--border-focus); }
-.area .resize-handle { position: absolute; right: -1px; bottom: -1px; width: var(--inset-md); height: var(--inset-md); cursor: nwse-resize; border-right: calc(2 * var(--size-map-stroke)) solid var(--border-focus); border-bottom: calc(2 * var(--size-map-stroke)) solid var(--border-focus); border-bottom-right-radius: var(--radius-md); opacity: 0; transition: opacity var(--motion-fast); }
+/* An area resizes from every edge (an invisible strip along it) and corner (a mark, shown on hover and when selected). */
+.area .resize-handle { position: absolute; }
+.area .resize-handle.edge { --grip: calc(4 * var(--size-map-stroke)); }
+.area .resize-handle.n, .area .resize-handle.s { left: 0; right: 0; height: calc(2 * var(--grip)); cursor: ns-resize; }
+.area .resize-handle.e, .area .resize-handle.w { top: 0; bottom: 0; width: calc(2 * var(--grip)); cursor: ew-resize; }
+.area .resize-handle.n { top: calc(-1 * var(--grip)); }
+.area .resize-handle.s { bottom: calc(-1 * var(--grip)); }
+.area .resize-handle.w { left: calc(-1 * var(--grip)); }
+.area .resize-handle.e { right: calc(-1 * var(--grip)); }
+.area .resize-handle.corner { width: var(--inset-md); height: var(--inset-md); border: 0 solid var(--border-focus); opacity: 0; transition: opacity var(--motion-fast); }
+.area .resize-handle:is(.nw, .ne) { top: -1px; border-top-width: calc(2 * var(--size-map-stroke)); }
+.area .resize-handle:is(.sw, .se) { bottom: -1px; border-bottom-width: calc(2 * var(--size-map-stroke)); }
+.area .resize-handle:is(.nw, .sw) { left: -1px; border-left-width: calc(2 * var(--size-map-stroke)); }
+.area .resize-handle:is(.ne, .se) { right: -1px; border-right-width: calc(2 * var(--size-map-stroke)); }
+.area .resize-handle:is(.nw, .se) { cursor: nwse-resize; }
+.area .resize-handle:is(.ne, .sw) { cursor: nesw-resize; }
 /* The corner can be grabbed from just outside the area too, at any zoom. */
-.area .resize-handle::after { content: ""; position: absolute; inset: calc(-6 * var(--size-map-stroke)); }
-.area:hover .resize-handle, .area.sel .resize-handle { opacity: 1; }
+.area .resize-handle.corner::after { content: ""; position: absolute; inset: calc(-6 * var(--size-map-stroke)); }
+.area:hover .resize-handle.corner, .area.sel .resize-handle.corner { opacity: 1; }
 /* Object card: Figma "Object Card" (7858:16022), Stage=Product / Spec, State=Default / Selected. */
 .card { position: absolute; display: flex; flex-direction: column; background: var(--map-card-bg); border: var(--size-map-stroke) solid var(--map-card-border); border-radius: var(--radius-md); box-shadow: var(--shadow-map-card); overflow: hidden; cursor: var(--cursor-arrow); transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
 .card.sel { border-color: var(--border-focus); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-focus), var(--shadow-map-card-sel); }
@@ -442,9 +463,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .rack-drop.bad { border-color: var(--border-error); background: var(--bg-error-subtle); }
 .rack-drop.left { right: calc((100% - var(--size-map-u-band)) / 2); }
 .rack-drop.right { left: calc(var(--size-map-u-band) + (100% - var(--size-map-u-band)) / 2); }
-/* Width handle on the rack's right edge: wider racks give each half-width device more room (300 to 600px). */
+/* Width handles on both sides of the rack: wider racks give each half-width device more room (300 to 600px). */
 .rack-wgrip { position: absolute; top: 0; right: 0; bottom: 0; width: var(--inset-sm); cursor: ew-resize; }
 .rack-wgrip::after { content: ""; position: absolute; top: 50%; right: 2px; width: 3px; height: var(--size-control-md); transform: translateY(-50%); border-radius: var(--radius-full); background: var(--border-strong); opacity: 0; transition: opacity var(--motion-fast); }
+.rack-wgrip.left { left: 0; right: auto; }
+.rack-wgrip.left::after { left: 2px; right: auto; }
 .rack:hover .rack-wgrip::after, .rack.sel .rack-wgrip::after { opacity: 1; }
 .rack-wgrip:hover::after, .canvas.dragging .rack-wgrip::after { background: var(--border-focus); }
 /* Split units: the U band, then a left and a right bay (Figma Rack Slot, Width=Half). */
@@ -1237,6 +1260,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sk-scale-box { fill: none; stroke: var(--border-selected); stroke-width: 1; pointer-events: none; }
 .sk-scale-corner { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 1.5; }
 /* Over a handle of the selected item: the resize pointer that matches its direction (ui/resizeCursor.ts). */
+.sketch-canvas.copying, .sketch-canvas.copying * { cursor: copy !important; }
 .sketch-canvas.resize-ew { cursor: ew-resize; }
 .sketch-canvas.resize-ns { cursor: ns-resize; }
 .sketch-canvas.resize-nwse { cursor: nwse-resize; }
