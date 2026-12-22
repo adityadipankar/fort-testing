@@ -18,8 +18,6 @@ const SNAP_TEXT = [
   ".section-title",
   ".all-group h3",
   ".grid-band .body-lg",
-  ".products-band .step h3",
-  ".products-band .step p",
   ".why-band .why h3",
   ".download-band li h3",
   ".download-band li p",

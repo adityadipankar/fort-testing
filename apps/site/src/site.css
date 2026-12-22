@@ -788,22 +788,27 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .all-group h3 { line-height: var(--grid-1); margin-bottom: 0; }
 .all-group ul { gap: 0; }
 /*
- * Products, a bento grid like the one on Stripe's homepage (Aditya,
- * 2026-12-22): a third beside two thirds, then three thirds, then one across.
- * Two by two on tablets, one by one on phones. No gaps: neighbours share one
- * line. Columns are whole grid steps, so every edge is on a dot; the list
- * draws the full-width lines above and below, and each later row's first card
- * the line above it. The page's own guide line is the left edge, and a row's
- * first card keeps a clear border so its drawing (living.ts) stays a step in.
+ * The top selling points, a bento grid like the one on Stripe's homepage
+ * (Aditya, 2026-12-22): two thirds beside a third, then three thirds, then one
+ * across. Two by two on tablets, one by one on phones. No gaps: neighbours
+ * share one line. Columns are whole grid steps, so every edge is on a dot; the
+ * list draws the full-width lines above and below, and each later row's first
+ * card the line above it. The page's own guide line is the left edge, and a
+ * row's first card keeps a clear border so its drawing (living.ts) stays a
+ * step in. A card is --shot steps of drawing and --words steps of text.
  */
-.products-band .step { border-left: 1px solid var(--site-guide); border-right: 0; }
+.products-band .step {
+  --shot: 10; --words: 4;
+  height: auto; min-height: calc(var(--grid-1) * (var(--shot) + var(--words)));
+  border-left: 1px solid var(--site-guide); border-right: 0;
+}
+.products-band .product-shot { height: calc(var(--grid-1) * var(--shot)); }
+.products-band .step h3 { margin-top: var(--space-3); line-height: var(--text-h4-line); }
+.products-band .step p { margin-top: var(--space-2); line-height: var(--text-body-sm-line); }
 @media not all and (max-width: 960px) {
-  .products-band .products { --third: round(nearest, var(--wrap-w) / 3, var(--grid-1)); grid-template-columns: var(--third) var(--third) calc(var(--wrap-w) - 2 * var(--third)); gap: 0; }
-  .products-band .step { height: calc(var(--grid-1) * 14); }
-  .products-band .product-shot { height: calc(var(--grid-1) * 10); }
-  .products-band .step:nth-child(2) { grid-column: span 2; }
-  .products-band .step:nth-child(6) { grid-column: 1 / -1; height: calc(var(--grid-1) * 12); }
-  .products-band .step:nth-child(6) .product-shot { height: calc(var(--grid-1) * 8); }
+  .products-band .products { --third: round(nearest, var(--wrap-w) / 3, var(--grid-1)); grid-template-columns: var(--third) calc(var(--wrap-w) - 2 * var(--third)) var(--third); gap: 0; }
+  .products-band .step:nth-child(1) { grid-column: span 2; }
+  .products-band .step:nth-child(6) { --shot: 8; --words: 3; grid-column: 1 / -1; }
   .products-band .step:is(:nth-child(1), :nth-child(3), :nth-child(6)) { border-left-color: transparent; }
   .products-band .step:is(:nth-child(2), :nth-child(5), :nth-child(6)) { border-right: 1px solid var(--site-guide); }
   .products-band .step:is(:nth-child(3), :nth-child(6))::before {
@@ -811,8 +816,12 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
     border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
   }
 }
+@media (max-width: 1511px) {
+  .products-band .step:nth-child(-n + 5) { --shot: 9; --words: 6; }
+}
 @media (max-width: 960px) {
   .products-band .products { grid-template-columns: repeat(2, calc(var(--wrap-w) / 2)); gap: 0; }
+  .products-band .step:nth-child(n) { --shot: 7; --words: 5; }
   .products-band .step:nth-child(odd) { border-left-color: transparent; }
   .products-band .step:nth-child(even) { border-right: 1px solid var(--site-guide); }
   .products-band .step:nth-child(odd):nth-child(n + 3)::before {

@@ -11,8 +11,8 @@
  *   flowmap   devices with ports, cable runs and a rack
  *   bom       a rack filling up as devices are wired in
  *   proposals a sheet the layout draws itself onto, then a tick
- *   invoice   a sheet that fills with lines and a total, then a tick
- *   chain     a room, its device and its rack, one run end to end
+ *   approval  a sheet that fills with lines, then a large tick: the client's yes
+ *   chain     a room, its device and its rack, one run end to end (a whole venue in a wide card)
  *   team      a flowmap with teammates' cursors drifting over it (in a wide card, wired from both sides)
  *   seats     a field of open ports, a few lit: only designers pay
  *   install   a flowmap whose cables carry their ID tags
@@ -21,7 +21,7 @@
 import { grid, motion as ramp, opacity } from "@signal/tokens";
 import { startBlocks } from "./blocks";
 
-type Mode = "hero" | "survey" | "flowmap" | "bom" | "proposals" | "invoice" | "chain" | "team" | "seats" | "install";
+type Mode = "hero" | "survey" | "flowmap" | "bom" | "proposals" | "approval" | "chain" | "team" | "seats" | "install";
 type P = { x: number; y: number };
 type Kind = "speaker" | "display" | "camera";
 type Device = P & { kind: Kind; reach: number; at: number; dir: number };
@@ -49,7 +49,7 @@ const SHOW: Record<Mode, { areas: boolean; coverage: boolean; cables: boolean; r
   flowmap: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
   bom: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
   proposals: { areas: true, coverage: true, cables: false, rack: false, sheet: true },
-  invoice: { areas: false, coverage: false, cables: false, rack: false, sheet: true },
+  approval: { areas: false, coverage: false, cables: false, rack: false, sheet: true },
   chain: { areas: true, coverage: true, cables: true, rack: true, sheet: false },
   team: { areas: false, coverage: false, cables: true, rack: true, sheet: false },
   seats: { areas: false, coverage: false, cables: false, rack: false, sheet: false },
@@ -123,7 +123,7 @@ function cardLayout(mode: Mode, cols: number, rows: number): Layout {
     return L;
   }
   if (mode === "seats") return L;
-  if (mode === "invoice") {
+  if (mode === "approval") {
     const w = Math.min(cols - 2, rows - 2);
     L.sheet = { x: Math.floor((cols - w) / 2), y: 1, w, h: rows - 2 };
     return L;
@@ -168,6 +168,9 @@ function cardLayout(mode: Mode, cols: number, rows: number): Layout {
 
 /** A new venue: grid units, inside cols × rows. */
 function layout(mode: Mode, cols: number, rows: number): Layout {
+  // A wide chain card has room for a whole venue: rooms, devices, coverage, cables and rack.
+  const wide = mode === "chain" && cols > 18;
+  if (wide) mode = "hero";
   if (mode !== "hero") return cardLayout(mode, cols, rows);
   const m = mode as Mode;
   const show = SHOW[m];
@@ -226,7 +229,7 @@ function layout(mode: Mode, cols: number, rows: number): Layout {
     const h = Math.max(3, Math.min(rows - 2, n + (m === "bom" ? 2 : 1)));
     const ys = L.devices.map((d) => d.y);
     const mid = ys.length ? Math.round((Math.min(...ys) + Math.max(...ys)) / 2) : Math.floor(rows / 2);
-    const x = Math.min(cols - 3, edge + 2 + (show.cables ? n : 0));
+    const x = wide ? cols - 3 : Math.min(cols - 3, edge + 2 + (show.cables ? n : 0));
     L.rack = { x, y: Math.max(1, Math.min(rows - 1 - h, mid - Math.floor(h / 2))), h, w: 2 };
   }
   if (show.cables && L.rack) {
@@ -323,8 +326,8 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
       ctx.globalAlpha = fade;
     }
 
-    // The invoice: a letterhead, lines with their amounts, then the total.
-    if (mode === "invoice" && L.sheet) {
+    // For approval: a letterhead, lines with their amounts, then a rule to sign off under.
+    if (mode === "approval" && L.sheet) {
       const s = L.sheet;
       const bar = (x: number, y: number, w: number, at: number, color: string, thick: number) => {
         const k = span(t, at, DRAW / 2);
@@ -472,23 +475,24 @@ function start(canvas: HTMLCanvasElement, mode: Mode, still: boolean) {
       ctx.globalAlpha = fade;
     }
 
-    // Proposals and invoices: a tick in a ring, drawn once the page is complete.
+    // Proposals and approval: a tick in a ring, drawn once the page is complete.
     if (L.sheet) {
       const k = span(t, T.live, DRAW);
       if (k > 0) {
         const cx = X(L.sheet.x + L.sheet.w - 1);
         const cy = Y(L.sheet.y + L.sheet.h - 1);
         ctx.strokeStyle = pal.made;
-        ctx.lineWidth = px(2);
+        const big = mode === "approval" ? 1.75 : 1;
+        ctx.lineWidth = px(2 * big);
         ctx.beginPath();
-        ctx.arc(cx, cy, px(PITCH / 3), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
+        ctx.arc(cx, cy, px((PITCH / 3) * big), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
         ctx.stroke();
         const tick = span(t, T.live + DRAW / 2, DRAW / 2);
         if (tick > 0) {
           ctx.beginPath();
-          ctx.moveTo(cx - px(5), cy);
-          ctx.lineTo(cx - px(5) + px(3.5) * Math.min(1, tick * 2), cy + px(3.5) * Math.min(1, tick * 2));
-          if (tick > 0.5) ctx.lineTo(cx - px(1.5) + px(7) * (tick - 0.5) * 2, cy + px(3.5) - px(7) * (tick - 0.5) * 2);
+          ctx.moveTo(cx - px(5 * big), cy);
+          ctx.lineTo(cx - px(5 * big) + px(3.5 * big) * Math.min(1, tick * 2), cy + px(3.5 * big) * Math.min(1, tick * 2));
+          if (tick > 0.5) ctx.lineTo(cx - px(1.5 * big) + px(7 * big) * (tick - 0.5) * 2, cy + px(3.5 * big) - px(7 * big) * (tick - 0.5) * 2);
           ctx.stroke();
         }
       }
