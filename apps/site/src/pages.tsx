@@ -242,7 +242,7 @@ export function Shot({ name, alt, wide = false, eager = false, w = 1440, h = 900
 export function CtaBand({ c }: { c: SiteConfig }) {
   return (
     <section className="cta-band">
-      <div className="wrap cta-band-inner">
+      <div className="wrap cta-band-inner card-solo">
         <h2>Bring your next AV project into RiggStudio</h2>
         <p>Try Pro free for 14 days, no card needed.</p>
         <div className="ctas">
@@ -260,7 +260,7 @@ export function CtaBand({ c }: { c: SiteConfig }) {
 
 export function FeatureGrid({ group }: { group: FeatureGroup }) {
   return (
-    <ul className="feature-grid">
+    <ul className="feature-grid cards cards-3">
       {group.features.map((f) => (
         <li key={f.title} className="feature">
           <span className="feature-icon">
@@ -544,7 +544,7 @@ function ProductPage(p: Product) {
           <h2 id="what" className="section-title">
             {group?.intro ?? "Everything you need to win and hand over the job"}
           </h2>
-          <ul className="feature-grid">
+          <ul className="feature-grid cards cards-3">
             {features.map((f) => (
               <li key={f.title} className="feature">
                 <span className="feature-icon">
@@ -560,7 +560,7 @@ function ProductPage(p: Product) {
           <h2 id="flow" className="section-title">
             {i === 0 ? "Where the project starts" : i === PRODUCTS.length - 1 ? "Where the project lands" : "Picks up where the last step stopped"}
           </h2>
-          <ol className="steps products">
+          <ol className="steps products cards cards-4">
             {PRODUCTS.map((q, n) => (
               <li key={q.slug} className={`step${q === p ? " is-current" : ""}`}>
                 <span className="step-n">{String(n + 1).padStart(2, "0")}</span>
@@ -779,7 +779,7 @@ function Features(c: SiteConfig) {
         <h2 id="compare" className="section-title">
           How Rigg compares
         </h2>
-        <ul className="compare-claims">
+        <ul className="compare-claims cards cards-3">
           {COMPARE_CLAIMS.map((k) => (
             <li key={k.title}>
               <h3>{k.title}</h3>
@@ -861,7 +861,7 @@ function Pricing(c: SiteConfig) {
         title="Pay for the people who design. Everyone else is free."
         intro="Try Pro free for 14 days, no card needed. After that, only editors need a paid seat. Viewers and clients you share projects with never do; anyone who edits, surveyors included, takes an editor seat."
       />
-      <section className="section wrap pricing pricing-4">
+      <section className="section wrap pricing cards cards-4">
         <div className="plan">
           <h2>{PLANS.free.name}</h2>
           <p className="price">
@@ -936,7 +936,7 @@ function Pricing(c: SiteConfig) {
         <h2 id="cost" className="section-title">
           A team of 10, per year
         </h2>
-        <ul className="cost-strip">
+        <ul className="cost-strip cards cards-3">
           {([
             ["Rigg", COMPARE_TEAM.rigg],
             ["XTEN-AV", COMPARE_TEAM.xten],
@@ -1058,7 +1058,7 @@ function Contact(c: SiteConfig) {
           </>
         }
       />
-      <section className="section wrap contact-grid">
+      <section className="section wrap contact-grid cards cards-3">
         {cards.map((k) => (
           <a key={k.title} className="contact-card" href={`mailto:${CONTACT}?subject=${encodeURIComponent(k.subject)}`}>
             <h2>{k.title}</h2>
@@ -1113,8 +1113,11 @@ function Download(c: SiteConfig) {
       {/* Shown by src/download-client.ts once the download starts. */}
       <section className="page-hero wrap download-next" id="next-steps" hidden>
         <h2 className="page-title">Almost there</h2>
-        <p className="lede">RiggStudio is on its way to your Downloads. Three steps and you're in.</p>
-        <ol className="steps install-steps">
+        <p className="lede">RiggStudio is on its way to your Downloads. Three steps and you're in, then one to tidy up.</p>
+        <p className="download-pointer">
+          <ArrowUpRight /> Your download is here, at the top right of your browser
+        </p>
+        <ol className="steps install-steps cards cards-4">
           <li className="step">
             <span className="step-n">1</span>
             <h3>Open the download</h3>
@@ -1130,6 +1133,11 @@ function Download(c: SiteConfig) {
             <h3>Open RiggStudio</h3>
             <p>Find it in Applications or Launchpad, open it and log in to your team.</p>
           </li>
+          <li className="step">
+            <span className="step-n">4</span>
+            <h3>Clear the installer</h3>
+            <p>In Finder, click the eject button next to RiggStudio in the sidebar. Then move RiggStudio-mac.dmg from Downloads to the Trash.</p>
+          </li>
         </ol>
         <p className="download-note">
           Download didn't start?{" "}
@@ -1138,16 +1146,13 @@ function Download(c: SiteConfig) {
           </a>
         </p>
       </section>
-      <div className="download-pointer" aria-hidden="true" hidden>
-        <ArrowUpRight />
-        <span className="download-pointer-label">Your download is here</span>
-      </div>
       <section className="section wrap prose download-more">
         <h2>Install</h2>
         <ol>
           <li>Open the downloaded RiggStudio file.</li>
           <li>Drag RiggStudio into your Applications folder.</li>
           <li>Open RiggStudio from Applications or Launchpad and log in to your team.</li>
+          <li>In Finder, eject RiggStudio from the sidebar, then move RiggStudio-mac.dmg from Downloads to the Trash.</li>
         </ol>
         {!MAC_APP_NOTARIZED && (
           <>

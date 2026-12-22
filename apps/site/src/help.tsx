@@ -84,7 +84,7 @@ function Blocks({ body, c }: { body: Block[]; c: SiteConfig }) {
         if ("shot" in b) return <ShotFigure key={i} id={b.shot} />;
         const tip = "tip" in b;
         return (
-          <p key={i} className={`help-callout${tip ? " help-tip" : ""}`}>
+          <p key={i} className={`help-callout card-solo${tip ? " help-tip" : ""}`}>
             {tip ? <LightbulbIcon size={20} aria-hidden="true" /> : <InfoIcon size={20} aria-hidden="true" />}
             <span>
               <strong>{tip ? "Tip:" : "Note:"}</strong> {inline(tip ? b.tip : b.note, c)}
@@ -155,7 +155,7 @@ function StillStuck() {
 
 function ArticleCards({ c, list }: { c: SiteConfig; list: Article[] }) {
   return (
-    <ul className="help-cards">
+    <ul className="help-cards cards cards-2 cards-linked">
       {list.map((a) => (
         <li key={a.slug}>
           <a className="help-card" href={href(c, articlePath(a))}>
@@ -186,7 +186,7 @@ function HelpHome(c: SiteConfig) {
       </section>
       <section className="section wrap help-results" data-help-results="" hidden aria-live="polite">
         <h2 className="section-title">Results</h2>
-        <ul className="help-cards">
+        <ul className="help-cards cards cards-2 cards-linked">
           {ARTICLES.map((a) => (
             <li key={a.slug} data-help-item={`${a.title} ${a.summary} ${sectionOf(a.section).title} ${a.body.map(blockText).join(" ")}`.toLowerCase()}>
               <a className="help-card" href={href(c, articlePath(a))}>
@@ -213,7 +213,7 @@ function HelpHome(c: SiteConfig) {
         {groups.map((g) => (
           <section key={g} className="section wrap help-group" aria-label={g}>
             <h2 className="section-title">{g}</h2>
-            <ul className="help-topics">
+            <ul className="help-topics cards cards-3 cards-linked">
               {SECTIONS.filter((s) => s.group === g).map((s) => (
                 <li key={s.id}>
                   <a className="help-topic" href={href(c, sectionPath(s.id))}>
@@ -270,7 +270,7 @@ function ArticlePage(a: Article) {
         <article className="help-main prose">
           <Crumbs c={c} trail={[{ name: s.title, path: sectionPath(s.id) }, { name: a.category }, { name: a.title, current: true }]} />
           <h1 className="help-title">{a.title}</h1>
-          <dl className="help-who">
+          <dl className="help-who card-solo">
             <dt>Who can use this feature</dt>
             <dd>{a.who.plans}</dd>
             <dd>{a.who.access}</dd>

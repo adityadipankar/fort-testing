@@ -17,7 +17,6 @@ const SNAP_TEXT = [
   ".page-hero h1",
   ".section-title",
   ".all-group h3",
-  ".compare-claims h3",
   ".grid-band .body-lg",
   ".products-band .step h3",
   ".products-band .step p",
@@ -35,10 +34,50 @@ function capHeight(cs: CSSStyleDeclaration) {
   capCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   return capCtx.measureText("H").actualBoundingBoxAscent;
 }
-const SNAP_BOX = ".hero .btn, .hero-nav .nav-login, .download-band .btn, .download-band .store";
+const SNAP_BOX = ".download-pointer, .hero .btn, .hero-nav .nav-login, .download-band .btn, .download-band .store";
+
+/**
+ * Cards (.cards in site.css) on the dots: the first row starts on a row of
+ * dots, every card is rounded up to whole steps tall (the gaps are whole steps,
+ * so later rows follow), and each row's first card is marked to draw the
+ * row's guide lines. Boxes standing alone are placed the same way.
+ */
+const SNAP_ROWS = ".cards, .card-solo, .download-pointer, .help-start";
+
+function placeCards() {
+  const lists = Array.from(document.querySelectorAll<HTMLElement>(SNAP_ROWS));
+  const cardsOf = (el: HTMLElement) =>
+    (el.classList.contains("cards") ? (Array.from(el.children) as HTMLElement[]) : [el]).filter((c) => c.offsetParent);
+  for (const el of lists) {
+    el.style.removeProperty("margin-top");
+    for (const c of cardsOf(el)) c.style.removeProperty("min-height");
+  }
+  // Down the page in order: each list placed moves the ones below it.
+  for (const el of lists) {
+    const cards = cardsOf(el);
+    if (!cards[0]) continue;
+    const top = () => cards[0]!.getBoundingClientRect().top + scrollY;
+    const y = top();
+    const want = Math.ceil(y / PITCH - 0.01) * PITCH;
+    if (want - y > 0.25) {
+      const margin = parseFloat(getComputedStyle(el).marginTop);
+      el.style.marginTop = `${margin + want - y}px`;
+      // A margin that collapsed with the one above moves less than asked: make up the rest.
+      const short = want - top();
+      if (short > 0.25) el.style.marginTop = `${margin + want - y + short}px`;
+    }
+    if (el.classList.contains("help-start")) continue; // a frame around cards of its own
+    const boxes = cards.map((c) => c.getBoundingClientRect());
+    cards.forEach((c, i) => {
+      c.style.minHeight = `${Math.ceil(boxes[i]!.height / PITCH - 0.01) * PITCH}px`;
+      c.classList.toggle("is-row", i === 0 || boxes[i]!.top > boxes[i - 1]!.top + 1);
+    });
+  }
+}
 
 function snapToGrid() {
   const run = () => {
+    placeCards();
     for (const el of Array.from(document.querySelectorAll<HTMLElement>(SNAP_BOX))) {
       el.style.removeProperty("width");
       const w = el.getBoundingClientRect().width;
@@ -74,6 +113,8 @@ function snapToGrid() {
   addEventListener("resize", run);
   addEventListener("load", run);
   document.fonts?.ready.then(run);
+  // Pages whose content changes in place (help search, calculators, the download steps) are placed again.
+  if (document.querySelector(SNAP_ROWS)) new ResizeObserver(run).observe(document.body);
   // The Products menu is hidden until hovered or focused: place its text as it opens.
   for (const m of Array.from(document.querySelectorAll(".nav-products"))) {
     for (const ev of ["pointerenter", "focusin"]) m.addEventListener(ev, () => requestAnimationFrame(run));

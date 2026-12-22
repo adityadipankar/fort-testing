@@ -384,7 +384,7 @@ export type GridToken = keyof typeof grid;
  * CSS can't read custom properties in media queries, so stylesheets write the
  * number and the guard checks it is one of these.
  */
-export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960 } as const;
+export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960, desktop: 1511 } as const;
 
 /**
  * Pointer cursors (code only). `select` is the canvas arrow: an arrowhead

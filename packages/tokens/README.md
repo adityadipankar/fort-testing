@@ -43,7 +43,7 @@ never write the number in a component.
 | Motion | instant 50 · fast 75 · normal 150 · slow 300 · spin 700ms · linger 4s; easing standard · out · in; shift menu 3 · dialog 5 | `motion`, `easing`, `shift` |
 | Opacity | wash 0.05 (coverage edge) · faint 0.1 (area fills) · tint 0.32 (coverage centre) · disabled 0.4 · muted 0.6 · soft 0.8 (and 0/1) | `opacity`, `--opacity-*` |
 | Layers | raised 1 · above 2 · lifted 5 · dragging 6 · follow 20 · cursor 30 · popover-scrim 40 · popover 41 · modal 50 · toast 60 · float 70 · ghost 80 | `layer`, `--layer-*` |
-| Breakpoints | phone 599 · narrow 640 · tablet 720 · laptop 960 (max-width) | `breakpoint` (media queries write the number) |
+| Breakpoints | phone 599 · narrow 640 · tablet 720 · laptop 960 · desktop 1511 (max-width) | `breakpoint` (media queries write the number) |
 | Overlays, backdrop | scrim, hover, sheet; glass blur | `overlay`, `backdrop` |
 | Mobile type (Rigg Survey) | micro 10/13 · caption2 11/13 · caption 12/16 · footnote 13/18 · label 14/19 · subhead 15/20 · callout 16/21 · body 17/22 · headline 18/23 · title3 20/25 · title2 22/28 · title1 24/30 · large 26/32 · xl 28/34 · display 30/36; tracking tighter -0.4 · tight -0.3 · wide 0.5 · wider 0.8 | `mobileTextStyle`, `mobileTracking` (via `apps/mobile/src/theme.ts`: `type`, `line`, `weight`, `space`, `size`, `radius`, `opacity`) |
 | Print (PDFs) | colours `palette.print` (ink, grey, sand, hatch, paper, white) and `palette.label`; type pt micro 6 · caption 7.5 · body 8.5 · emphasis 9 · lead 12 · subtitle 14/16 · title 20 · display 30/34/40 · cover 48/60/64; line 0.95…1.45; spacing mm 1 · 1.5 · 2 · 2.5 · 3 · 4 · 5 · 6 · 7 · 8 · 10 · 12 · 14; rule 0.75pt | `print` |
