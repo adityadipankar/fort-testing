@@ -17,6 +17,14 @@
   src: url(/site-assets/geist-latin-ext-wght-normal.woff2) format("woff2-variations");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
+/* The product's document typeface, for the drawing and the proposal pages on the homepage. */
+@font-face {
+  font-family: "Report Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 800;
+  src: url(/site-assets/report-sans.woff2) format("woff2");
+}
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: var(--grid-3); }
@@ -810,11 +818,11 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   height: calc(var(--inset) + var(--row) + var(--words)); padding-bottom: 0;
   border-left: 1px solid var(--site-guide); border-right: 0;
 }
-.products-band .is-survey { --r: 0.49; }
+.products-band .is-survey { --r: 0.5; }
 .products-band .is-proposals { --r: 1.2664; }
 .products-band .is-team { --r: 1.7143; --bar: var(--grid-1); }
-.products-band .is-install { --r: 0.7976; }
-.products-band .is-flowmap { --r: 0.7143; }
+.products-band .is-install { --r: 0.792; }
+.products-band .is-flowmap { --r: 0.5476; }
 .products-band .is-calm { --r: 1.946; --bar: var(--grid-1); }
 .products-band .product-shot { position: relative; flex: none; height: calc(var(--inset) + var(--row)); overflow: visible; }
 /* Titles only, a size up from other cards and a weight lighter. */
@@ -863,17 +871,26 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 /* The pictures, whole, in the middle of their space. */
 .products-band .product-shot > * { position: absolute; top: calc(var(--inset) + (var(--row) - var(--pic)) / 2); left: 50%; translate: -50% 0; width: calc((var(--pic) - var(--bar)) * var(--r)); height: var(--pic); max-width: none; }
 .bento-shot { display: block; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--elevation-soft); }
-.bento-shot > video { display: block; width: 100%; height: 100%; }
-.bento-phone > img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.bento-phone-screen { position: absolute; overflow: hidden; }
-.bento-phone video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bento-shot > :is(video, svg) { display: block; width: 100%; height: 100%; }
+/* A mobile device in outline: a light body whose edge catches the light at the top. No make of phone. */
+.bento-device { --corner: var(--radius-3xl); box-sizing: border-box; padding: var(--space-3); border: 1px solid transparent; border-radius: var(--corner); background: linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box, linear-gradient(to bottom, var(--line-subtle), var(--border-strong)) border-box; box-shadow: var(--elevation-soft); }
+.bento-device > video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: calc(var(--corner) - var(--space-3)); }
 /* The document scrolls out of the desk and back into it. A step of room each side keeps its shadow inside the fade. */
 .products-band .product-shot > .bento-pages { box-sizing: border-box; width: calc(var(--pic) * var(--r) + 2 * var(--grid-1)); padding: 0 var(--grid-1); mask-image: linear-gradient(to bottom, transparent, var(--text-primary) var(--grid-1), var(--text-primary) calc(100% - var(--grid-1)), transparent); }
-.bento-pages > video { display: block; width: 100%; height: 100%; box-shadow: var(--elevation-soft); }
+.bento-pages > iframe { border: 0; pointer-events: none; display: block; width: 100%; height: 100%; box-shadow: var(--elevation-soft); }
 @media not all and (max-width: 960px) {
   /* Shorter than the window beside it: it stands level with that window's foot, so its title has the same space above as below. */
   .products-band .is-install .product-shot > * { top: calc(var(--inset) + var(--row) - var(--pic)); }
 }
+/* The app's cable table at its own size, scaled as one piece to the width the card gives it. */
+.bento-cables { container-type: inline-size; background: var(--bg-surface); text-align: left; }
+.bento-cables > div { --own-w: calc(11 * var(--grid-1)); width: var(--own-w); padding-top: var(--space-6); transform-origin: 0 0; transform: scale(tan(atan2(100cqw, var(--own-w)))); color: var(--text-primary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.bento-cables b { display: block; padding: 0 var(--space-5) var(--space-4); font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-semibold); }
+.bento-cables > div > div { display: grid; grid-template-columns: 6fr 12fr 12fr 6fr 6fr; column-gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border-default); }
+.bento-cables b + div { color: var(--text-tertiary); font-weight: var(--weight-medium); }
+.bento-cables > div > div > :last-child { text-align: right; }
+.bento-cables code { font-family: var(--font-mono); font-size: inherit; }
+.bento-cables small { display: block; font-size: inherit; color: var(--text-secondary); }
 /* A real screen in a browser window. */
 .bento-window { border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface); box-shadow: var(--elevation-soft); }
 .bento-window-bar { display: flex; align-items: center; gap: var(--space-3); height: var(--grid-1); padding: 0 var(--space-5); border-bottom: 1px solid var(--line-subtle); }
@@ -881,6 +898,9 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .bento-window-bar span { margin: 0 auto; padding: 0 var(--space-6); border-radius: var(--radius-full); background: var(--bg-canvas); color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--space-7); }
 .bento-window > :is(video, img) { display: block; width: 100%; height: calc(100% - var(--grid-1)); }
 .product-shot > .is-small { display: none; }
+@media (max-width: 960px) {
+  .bento-device { --corner: var(--radius-2xl); padding: var(--space-2); }
+}
 @media (max-width: 720px) {
   .product-shot > .bento-window { display: none; }
   .product-shot > .is-small { display: block; }

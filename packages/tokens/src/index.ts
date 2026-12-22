@@ -231,8 +231,8 @@ export const inset = { xs: space[2], sm: space[3], md: space[4], lg: space[5], x
 export const gap = { xs: space[2], sm: space[3], md: space[4], lg: space[5], xl: space[7], "modal-row": space[5] } as const;
 export const indent = space[7];
 
-/** Figma radius/*, in px. */
-export const radius = { none: 0, xs: 2, sm: 4, md: 8, lg: 12, xl: 16, "2xl": 24, full: 9999 } as const;
+/** Figma radius/*, in px. 3xl is code only: the corner of the device outline on the website. */
+export const radius = { none: 0, xs: 2, sm: 4, md: 8, lg: 12, xl: 16, "2xl": 24, "3xl": 36, full: 9999 } as const;
 export type RadiusToken = keyof typeof radius;
 
 // ------------------------------------------------------------------- sizes

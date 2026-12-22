@@ -1,4 +1,5 @@
 import { colors } from "@signal/tokens";
+import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
 import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
@@ -387,16 +388,11 @@ function Loop({ name, w, h, alt }: { name: string; w: number; h: number; alt: st
   return <video data-loop src={`${ASSETS}/${name}.mp4`} poster={`${ASSETS}/${name}.webp`} width={w} height={h} muted loop playsInline preload="none" aria-label={alt} />;
 }
 
-const pct = (n: number, of: number) => `${(100 * n) / of}%`;
-/** A recording in the teal iPhone from the store images. */
-function IPhoneLoop({ name, alt }: { name: string; alt: string }) {
+/** A recording in a plain device outline: a phone, but no make of phone. */
+function DeviceLoop({ name, w, h, alt }: { name: string; w: number; h: number; alt: string }) {
   return (
-    // ramp-exempt: device geometry, as shares of the frame's own size
-    <div className="bento-phone" style={{ aspectRatio: `${FRAME.w} / ${FRAME.h}` }}>
-      <div className="bento-phone-screen" style={{ left: pct(FRAME.x, FRAME.w), top: pct(FRAME.y, FRAME.h), width: pct(FRAME.sw, FRAME.w), height: pct(FRAME.sh, FRAME.h), borderRadius: `${pct(FRAME.r, FRAME.sw)} / ${pct(FRAME.r, FRAME.sh)}` }}>
-        <Loop name={name} w={660} h={1434} alt={alt} />
-      </div>
-      <img src={`${ASSETS}/iphone-17-frame-teal.webp`} alt="" width={FRAME.w} height={FRAME.h} loading="lazy" />
+    <div className="bento-device">
+      <Loop name={name} w={w} h={h} alt={alt} />
     </div>
   );
 }
@@ -407,6 +403,51 @@ function IPhoneLoop({ name, alt }: { name: string; alt: string }) {
  * these replaced are still in living.ts, and the approval form is still in
  * public/bento-approval.webp, and the Share window in bento-share.webp.
  */
+/** North wall and floor of the sample flowmap, drawn by the product's own SVG export (flowSvg in packages/report). */
+const FLOWMAP_SVG = readFileSync(new URL("./bento-flowmap.svg", import.meta.url), "utf8");
+
+/** The sample project's cables, as the app's Cables page lists them (its Cable and Note columns left out). */
+const CABLES: [id: string, from: [string, string, string], to: [string, string, string], signal: string, metres: string][] = [
+  ["C-001", ["FB-01", "Floor Box", "OUT 2 · Floor"], ["FP-01", "Flat Panel Display", "HDMI 1 · North Wall"], "HDMI", "3.6"],
+  ["C-002", ["SW-01", "Network Switch", "P12 · RK-01 Main Rack U12"], ["FP-01", "Flat Panel Display", "LAN 1 · North Wall"], "PoE", "22"],
+  ["C-003", ["FP-01", "Flat Panel Display", "CEC 1 · North Wall"], ["DS-01", "DSP", "IN 3 · RK-01 Main Rack U17"], "CEC", "18.2"],
+  ["C-004", ["SW-01", "Network Switch", "P1 · RK-01 Main Rack U12"], ["MI-01", "Ceiling Mic Array", "PoE 1 · Ceiling"], "PoE", "15"],
+  ["C-005", ["DS-01", "DSP", "OUT 1 · RK-01 Main Rack U17"], ["SP-01", "Ceiling Speaker", "SPK 1 · Ceiling"], "Speaker", "30"],
+];
+
+/** The Cables page's table in the app's own type and colours, as text, so it stays sharp at any zoom. */
+function CableSchedule() {
+  const end = ([ref, name, port]: [string, string, string]) => (
+    <span>
+      <code>{ref}</code> {name}
+      <small>{port}</small>
+    </span>
+  );
+  return (
+    <div className="bento-shot bento-cables" role="img" aria-label="The cable schedule: each cable's ID, the devices and ports it runs between, its signal and its length.">
+      <div aria-hidden="true">
+        <b>Cable schedule</b>
+        <div>
+          <span>ID</span>
+          <span>From</span>
+          <span>To</span>
+          <span>Signal</span>
+          <span>Length (m)</span>
+        </div>
+        {CABLES.map(([id, from, to, signal, metres]) => (
+          <div key={id}>
+            <code>{id}</code>
+            {end(from)}
+            {end(to)}
+            <span>{signal}</span>
+            <code>{metres}</code>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** A browser window, as wide as its picture. */
 function BentoWindow({ children }: { children: ReactNode }) {
   return (
@@ -424,27 +465,27 @@ function BentoWindow({ children }: { children: ReactNode }) {
 
 const LIVE_ALT = "Three people working on one flowmap, each with a named cursor, one of them typing a message.";
 const BENTO_SHOTS: Record<string, ReactNode> = {
-  install: <img className="bento-shot" src={`${ASSETS}/bento-cables.webp`} width={1182} height={1482} loading="lazy" alt="The cable schedule: each cable's ID, the devices and ports it runs between, its signal and its length." />,
-  flowmap: <img className="bento-shot" src={`${ASSETS}/bento-flowmap.webp`} width={1080} height={1512} loading="lazy" alt="The floor area of a flowmap: a floor box and a floor core, with their ports and a cable run." />,
-  survey: <IPhoneLoop name="bento-survey" alt="Rigg Survey on an iPhone: a room is drawn, then a wall device is placed and turned." />,
+  install: <CableSchedule />,
+  flowmap: <div className="bento-shot" role="img" aria-label="Part of a flowmap: a display and a camera on the north wall, a floor box and a floor core below, joined by an HDMI cable." dangerouslySetInnerHTML={{ __html: FLOWMAP_SVG }} />,
+  survey: <DeviceLoop name="bento-survey" w={1320} h={2704} alt="Rigg Survey on a phone: a room is drawn, then a wall device is placed and turned." />,
   // Phones get a closer view of the same screen, so both read at their size.
   calm: (
     <>
       <BentoWindow>
-        <img src={`${ASSETS}/bento-templates.webp`} width={1946} height={1000} loading="lazy" alt="The templates screen in RiggStudio, with rooms to start from: meeting room, auditorium, video wall." />
+        <img src={`${ASSETS}/bento-templates.webp`} width={2919} height={1500} loading="lazy" alt="The templates screen in RiggStudio, with rooms to start from: meeting room, auditorium, video wall." />
       </BentoWindow>
-      <img className="bento-shot is-small" src={`${ASSETS}/bento-templates-small.webp`} width={940} height={800} loading="lazy" alt="Templates in RiggStudio: meeting room, auditorium, classroom and video wall." />
+      <img className="bento-shot is-small" src={`${ASSETS}/bento-templates-small.webp`} width={1410} height={1200} loading="lazy" alt="Templates in RiggStudio: meeting room, auditorium, classroom and video wall." />
     </>
   ),
   proposals: (
     <div className="bento-pages">
-      <Loop name="bento-proposal" w={1388} h={1096} alt="A proposal scrolling from its cover to the summary, drawings and bill of materials." />
+      <iframe src={`${ASSETS}/bento-proposal.html`} title="A proposal scrolling from its cover to the summary, drawings and bill of materials." loading="lazy" tabIndex={-1} inert />
     </div>
   ),
   team: (
     <>
       <BentoWindow>
-        <Loop name="bento-live" w={1728} h={1008} alt={LIVE_ALT} />
+        <Loop name="bento-live" w={2160} h={1260} alt={LIVE_ALT} />
       </BentoWindow>
       <div className="bento-shot is-small">
         <Loop name="bento-live-small" w={1000} h={1000} alt={LIVE_ALT} />
