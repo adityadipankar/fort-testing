@@ -72,6 +72,7 @@ import { FileName, fileActions, useStar } from "../ui/FileMenu";
 import type { MenuItem } from "../ui/ContextMenu";
 import { toast } from "../ui/Toast";
 import { HelpMenu } from "../ui/HelpMenu";
+import { EditorHeader } from "../ui/EditorHeader";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { hint as keyHint } from "../editor/shortcuts";
 import { HistoryPanel } from "../editor/HistoryPanel";
@@ -606,10 +607,10 @@ export function SurveyPage({ roomId }: { roomId: string }) {
   };
 
   return (
-    <div className="shell">
-      <SurveyTopBar editor={ed} onPdf={() => void openPdf()} onHistory={() => setHistoryOpen(true)} view={view} setView={setView} />
+    <div className="shell folded" style={{ "--right-w": `${panelW.width("right")}px`, ...(view.rulers ? { "--stage-inset": "var(--space-6)" } : {}) } as CSSProperties}>
+      <SurveyTopBar rightW={panelW.width("right")} editor={ed} onPdf={() => void openPdf()} onHistory={() => setHistoryOpen(true)} view={view} setView={setView} />
       <UnitProvider value={sketchUnit(design)}>
-      <div className="workspace no-left" style={{ "--right-w": `${panelW.width("right")}px` } as CSSProperties}>
+      <div className="workspace no-left">
         <div className="stage">
           <SurveyCanvas
             images={(frame, controls) => (
@@ -821,12 +822,15 @@ function SurveyTopBar({
   onHistory,
   view,
   setView,
+  rightW,
 }: {
   editor: SurveyEditor;
   onPdf: () => void;
   onHistory: () => void;
   view: SketchView;
   setView: (patch: Partial<SketchView>) => void;
+  /** The right pane's width: it carries the header's controls. */
+  rightW: number;
 }) {
   const room = ed.room!;
   /** The project's team is on Free: the CAD, Visio, HTML, XML and Advanced… exports carry a "Pro" mark and offer the plans. */
@@ -898,27 +902,26 @@ function SurveyTopBar({
     ...fileActions({ kind: "survey", id: room.id, name: room.sketchName || room.name, roomId: room.id, projectId: room.projectId, canEdit: !ed.viewOnly, star }),
   ];
   return (
-    <header className="topbar">
-      <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
-        <BrandMark size={28} neutral />
-      </a>
-      <nav className="crumbs">
-        <FileName name={room.sketchName || "Sketch"} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Sketch" />
-      </nav>
-      <div className="grow" />
-      <NewUpdates show={ed.remoteUpdates} onSync={ed.syncRemote} what="this sketch" />
-      {ed.viewOnly ? (
-        <span className="chip" title="You can open and read this sketch, but not change it.">
-          <Icon name="eye" size="sm" /> View only
-        </span>
-      ) : (
-        <SaveStatus state={ed.saveState} />
-      )}
-      <AccountMenu />
-      <button className="btn" onClick={() => shareProject({ projectId: room.projectId, item: "This sketch", path: `/rooms/${room.id}/survey` })} title="Who has access to this project">
-        <Icon name="share" size="sm" /> Share
-      </button>
-    </header>
+    <EditorHeader
+      panes={{ left: false, right: rightW }}
+      left={<FileName name={room.sketchName || "Sketch"} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Sketch" />}
+      notice={<NewUpdates show={ed.remoteUpdates} onSync={ed.syncRemote} what="this sketch" />}
+      right={
+        <>
+          {ed.viewOnly ? (
+            <span className="chip" title="You can open and read this sketch, but not change it.">
+              <Icon name="eye" size="sm" /> View only
+            </span>
+          ) : (
+            <SaveStatus state={ed.saveState} />
+          )}
+          <AccountMenu />
+          <button className="btn" onClick={() => shareProject({ projectId: room.projectId, item: "This sketch", path: `/rooms/${room.id}/survey` })} title="Who has access to this project">
+            <Icon name="share" size="sm" /> Share
+          </button>
+        </>
+      }
+    />
   );
 }
 

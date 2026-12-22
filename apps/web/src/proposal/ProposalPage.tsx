@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
 import { docFont } from "../ui/docFont";
@@ -22,7 +22,7 @@ import {
   type RichNode,
 } from "@signal/core";
 import { DESK_CSS, proposalPricedSnapshot, renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
-import { palette, print } from "@signal/tokens";
+import { palette, print, size } from "@signal/tokens";
 import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
 import type { SaveState } from "../editor/useEditor";
@@ -34,10 +34,12 @@ import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark } from "../ui/Brand";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { confirmDialog } from "../ui/Dialog";
+import { EditorHeader } from "../ui/EditorHeader";
 import { EditorLoading } from "../ui/EditorLoading";
 import { FileName } from "../ui/FileMenu";
 import { HelpMenu } from "../ui/HelpMenu";
 import { Icon } from "../ui/Icon";
+import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { printHtml } from "../ui/printFrame";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Select } from "../ui/Select";
@@ -48,6 +50,8 @@ import { revisionsDialog } from "../ui/RevisionsDialog";
 
 const PX_PER_MM = 96 / 25.4;
 const THUMB_W = 132;
+/** Page thumbnails grow and shrink with the Pages pane. */
+const thumbWidth = (paneW: number) => THUMB_W + paneW - size["sidebar-w"];
 let seq = 0;
 const newBlockId = () => `pb_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 /** Where a built-in cover picture is served (apps/web/public/proposal-covers). Absolute, so printing frames load it too. */
@@ -87,6 +91,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const [images, setImages] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [sel, setSel] = useState<Selection>(null);
+  const panelW = usePanelWidths();
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const canEdit = proposal?.access?.role !== "view";
 
@@ -436,10 +441,8 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   };
 
   return (
-    <div className="shell">
-      <Topbar name={name}>
-        <FileName name={name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" />
-        <div className="grow" />
+    <div className="shell folded" style={{ "--left-w": `${panelW.width("pages")}px`, "--right-w": `${panelW.width("doc")}px` } as CSSProperties}>
+      <Topbar name={name} rightW={panelW.width("doc")} file={<FileName name={name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" />}>
         {canEdit ? (
           <SaveStatus state={saveState} />
         ) : (
@@ -455,11 +458,11 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             onClick={() => void download("spreads")}
             title="Two pages to a sheet, in the order that folds into a booklet. Print double-sided, flipping on the short edge, then fold and staple."
           >
-            <Icon name="booklet" size="sm" /> Print as booklet
+            <Icon name="booklet" size="sm" /> <span className="booklet-label">Print as booklet</span>
           </button>
         )}
         <button className="btn" disabled={busy} onClick={() => void download("pages")} title="Save the proposal as a PDF (opens the print dialog: choose Save as PDF)">
-          <Icon name="pdf" size="sm" /> Download PDF
+          <Icon name="pdf" size="sm" /> <span className="btn-label">Download PDF</span>
         </button>
         <button
           className="btn primary"
@@ -490,6 +493,8 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       </Topbar>
 
       <div className="workspace pp-workspace">
+        <PanelHandle side="pages" width={panelW.width("pages")} other={panelW.width("doc")} onResize={(w) => panelW.set("pages", w)} />
+        <PanelHandle side="doc" width={panelW.width("doc")} other={panelW.width("pages")} onResize={(w) => panelW.set("doc", w)} />
         <aside className="panel left pp-pages" data-tour="proposal-pages" aria-label="Pages">
           <div className="panel-head">
             <span className="grow">Pages</span>
@@ -505,6 +510,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             head={render.head}
             pxW={pxW}
             pxH={pxH}
+            thumbW={thumbWidth(panelW.width("pages"))}
             sel={sel}
             canEdit={canEdit}
             onPick={pick}
@@ -592,21 +598,16 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   );
 }
 
-function Topbar({ name, children }: { name: string; children?: ReactNode }) {
-  useTabTitle(children ? name : null);
+/** The header; before the proposal has loaded (no `file`), a plain bar with its name. */
+function Topbar({ name, file, rightW = 0, children }: { name: string; file?: ReactNode; rightW?: number; children?: ReactNode }) {
+  useTabTitle(file ? name : null);
   useEffect(() => {
     const before = document.title;
     document.title = `${name} · RiggStudio`;
     return () => void (document.title = before);
   }, [name]);
   return (
-    <header className="topbar">
-      <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
-        <BrandMark size={28} neutral />
-      </a>
-      <nav className="crumbs">{children ? null : <span>{name}</span>}</nav>
-      {children}
-    </header>
+    <EditorHeader panes={file ? { left: true, right: rightW } : undefined} left={file ?? <span>{name}</span>} right={children} />
   );
 }
 
@@ -649,6 +650,7 @@ function PageList({
   head,
   pxW,
   pxH,
+  thumbW,
   sel,
   canEdit,
   onPick,
@@ -660,6 +662,7 @@ function PageList({
   head: string;
   pxW: number;
   pxH: number;
+  thumbW: number;
   sel: Selection;
   canEdit: boolean;
   onPick: (s: Selection, page?: number) => void;
@@ -722,7 +725,7 @@ function PageList({
                 title={g.blockId && canEdit ? `${p.label}. Drag to move, right-click for more.` : p.label}
                 onClick={() => onPick(g.kind === "cover" ? { kind: "cover" } : g.blockId ? { kind: "block", id: g.blockId } : null, g.start + pi)}
               >
-                <Thumb head={head} html={p.html} pxW={pxW} pxH={pxH} />
+                <Thumb head={head} html={p.html} pxW={pxW} pxH={pxH} width={thumbW} />
                 <span className="pp-thumb-label">
                   <span className="mono">{g.start + pi + 1}</span>
                   <span className="ellipsis">{g.kind === "blank" ? "Blank" : p.label}</span>
@@ -742,11 +745,11 @@ function PageList({
 }
 
 /** One page, drawn small. Unchanged pages keep their frame, so only edited pages redraw. */
-function Thumb({ head, html, pxW, pxH }: { head: string; html: string; pxW: number; pxH: number }) {
-  const scale = THUMB_W / pxW;
+function Thumb({ head, html, pxW, pxH, width }: { head: string; html: string; pxW: number; pxH: number; width: number }) {
+  const scale = width / pxW;
   const src = useMemo(() => `<!DOCTYPE html><html><head>${head}</head><body>${html}</body></html>`, [head, html]);
   return (
-    <span className="pp-thumb" style={{ width: THUMB_W, height: Math.round(pxH * scale) }}>
+    <span className="pp-thumb" style={{ width, height: Math.round(pxH * scale) }}>
       <iframe srcDoc={src} title="" tabIndex={-1} aria-hidden="true" loading="lazy" style={{ width: pxW, height: pxH, transform: `scale(${scale})` }} />
     </span>
   );

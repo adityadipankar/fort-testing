@@ -260,6 +260,14 @@ export const size = {
   "panel-w": 300,
   /** The flowmap editor's Site panel: wide enough to read the sketch. */
   "site-panel-w": 420,
+  /** How far an editor's side panes can be dragged: Figma's own limits (left 240-450, right 240-500). */
+  "pane-min-w": 240,
+  /** A pane full of form rows (proposal and invoice settings) stops here, where the rows still fit. */
+  "pane-form-min-w": 360,
+  /** Below this a right pane's header shows its secondary buttons as icons. */
+  "pane-tight-w": 400,
+  "pane-left-max-w": 450,
+  "pane-right-max-w": 500,
   "sidebar-w": 260,
   "page-w": 880,
   /** Wide data pages (the staff admin dashboard). */

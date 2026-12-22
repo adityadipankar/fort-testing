@@ -3,16 +3,42 @@ import { size } from "@signal/tokens";
 
 /**
  * Side panels you can drag wider or narrower (Figma-style), remembered per browser.
+ * Every editor uses this: the flowmap and
+ * sketch share "left" and "right", the flowmap's Sketch and History tabs use "site",
+ * proposals use "pages" and "doc", and invoices share "doc" with them.
  * The workspace grid reads the widths from --left-w and --right-w; the handles sit
  * on the panels' inner edges. Double-click a handle to go back to the default.
  */
-export type PanelSide = "left" | "right" | "site";
+export type PanelSide = "left" | "right" | "site" | "pages" | "doc";
 
 const KEY = "rigg.panelWidths";
-const DEFAULTS: Record<PanelSide, number> = { left: size["panel-w"], right: size["panel-w"], site: size["site-panel-w"] };
-/** Narrowest a panel goes. The widest leaves the map room for its toolbar (MAP_MIN). */
-const MIN = size["popover-sm"];
-const MAP_MIN = size["modal-w"];
+const DEFAULTS: Record<PanelSide, number> = {
+  left: size["panel-w"],
+  right: size["panel-w"],
+  site: size["site-panel-w"],
+  pages: size["sidebar-w"],
+  doc: size["site-panel-w"],
+};
+const LABEL: Record<PanelSide, string> = {
+  left: "Resize Layers",
+  right: "Resize the right panel",
+  site: "Resize the right panel",
+  pages: "Resize Pages",
+  doc: "Resize the right panel",
+};
+const onLeft = (side: PanelSide) => side === "left" || side === "pages";
+
+/** What stays free for the middle: a canvas needs room for its toolbar; a page preview scales to fit, so it needs less. */
+const canvasMin = size["modal-w"];
+const pageMin = size["share-modal-w"];
+
+/** A width kept within the pane's limits, and, when `room` (the workspace less the other pane) is known, leaving the middle its share. */
+export function clampPanel(side: PanelSide, w: number, room = Infinity): number {
+  const min = size[side === "doc" ? "pane-form-min-w" : "pane-min-w"];
+  const cap = size[onLeft(side) ? "pane-left-max-w" : "pane-right-max-w"];
+  const middle = side === "pages" || side === "doc" ? pageMin : canvasMin;
+  return Math.round(Math.max(min, Math.min(cap, room - middle, w)));
+}
 
 const read = (): Partial<Record<PanelSide, number>> => {
   try {
@@ -24,12 +50,12 @@ const read = (): Partial<Record<PanelSide, number>> => {
 
 export function usePanelWidths() {
   const [widths, setWidths] = useState<Partial<Record<PanelSide, number>>>(read);
-  const width = (side: PanelSide) => widths[side] ?? DEFAULTS[side];
+  const width = (side: PanelSide) => clampPanel(side, widths[side] ?? DEFAULTS[side]);
   const set = useCallback((side: PanelSide, w: number | null) => {
     setWidths((cur) => {
       const next = { ...cur };
       if (w === null) delete next[side];
-      else next[side] = Math.round(w);
+      else next[side] = clampPanel(side, w);
       try {
         localStorage.setItem(KEY, JSON.stringify(next));
       } catch {
@@ -43,7 +69,7 @@ export function usePanelWidths() {
 
 /** A handle on a panel's inner edge. `side` is which panel it resizes; `other` is the opposite panel's width (0 if hidden). */
 export function PanelHandle({ side, width, other, onResize }: { side: PanelSide; width: number; other: number; onResize: (w: number | null) => void }) {
-  const left = side === "left";
+  const left = onLeft(side);
   const down = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -54,8 +80,7 @@ export function PanelHandle({ side, width, other, onResize }: { side: PanelSide;
     document.body.classList.add("col-resizing");
     const move = (ev: PointerEvent) => {
       const raw = left ? ev.clientX - host.left : host.right - ev.clientX;
-      const max = Math.max(MIN, host.width - other - MAP_MIN);
-      onResize(Math.min(max, Math.max(MIN, raw)));
+      onResize(clampPanel(side, raw, host.width - other));
     };
     const up = () => {
       el.classList.remove("dragging");
@@ -75,7 +100,7 @@ export function PanelHandle({ side, width, other, onResize }: { side: PanelSide;
       style={style}
       role="separator"
       aria-orientation="vertical"
-      aria-label={left ? "Resize Layers" : "Resize the right panel"}
+      aria-label={LABEL[side]}
       title="Drag to resize · double-click to reset"
       onPointerDown={down}
       onDoubleClick={() => onResize(null)}

@@ -1,6 +1,6 @@
 import type { AccountingOverview, Invoice, InvoiceSourceKind, InvoiceSources } from "@signal/client";
 import { BOM_INVOICE_DETAILS, PAYMENT_METHODS, PAYMENT_TERMS, dueDateFor, formatMoney, type BomInvoiceDetail, invoiceTotals, lineAmount, taxLabel, type InvoiceLine, type PaymentTermsId } from "@signal/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ApiError, api, newId } from "../api";
 import { useTabTitle } from "../desktopTabs";
 import { linkProps, navigate } from "../router";
@@ -8,10 +8,12 @@ import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark } from "../ui/Brand";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { AppLoading } from "../ui/EditorLoading";
+import { EditorHeader } from "../ui/EditorHeader";
 import { FileName } from "../ui/FileMenu";
 import { confirmDialog } from "../ui/Dialog";
 import { HelpMenu } from "../ui/HelpMenu";
 import { Icon } from "../ui/Icon";
+import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { printHtml } from "../ui/printFrame";
 import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
@@ -45,6 +47,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const setSource = (v: LineSource) => (setSourceState(v), sessionStorage.setItem(sourceKey, v));
   // Bumped when the lines are filled from a flowmap or BOM, so the draft's fields start again from them.
   const [filled, setFilled] = useState(0);
+  const panelW = usePanelWidths();
   useEffect(() => {
     api.invoice(invoiceId).then(setInv, (e) => setError(errText(e)));
   }, [invoiceId]);
@@ -61,26 +64,31 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const canEdit = inv.canEdit;
 
   return (
-    <div className="shell">
-      <header className="topbar">
-        <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
-          <BrandMark size={28} neutral />
-        </a>
-        <nav className="crumbs" />
-        <FileName name={invoiceName(inv)} readOnly onRename={() => undefined} menu={() => fileMenu(inv, setInv)} label="Invoice" />
-        <StatusChip status={inv.status} />
-        <div className="grow" />
-        {!canEdit && (
-          <span className="chip" title="You can open and read this invoice, but not change it.">
-            <Icon name="eye" size="sm" /> View only
-          </span>
-        )}
-        <AccountMenu />
-        {canEdit && <SendButton inv={inv} onChange={setInv} />}
-      </header>
+    <div className="shell folded" style={{ "--right-w": `${panelW.width("doc")}px` } as CSSProperties}>
+      <EditorHeader
+        panes={{ left: false, right: panelW.width("doc") }}
+        left={
+          <>
+            <FileName name={invoiceName(inv)} readOnly onRename={() => undefined} menu={() => fileMenu(inv, setInv)} label="Invoice" />
+            <StatusChip status={inv.status} />
+          </>
+        }
+        right={
+          <>
+            {!canEdit && (
+              <span className="chip" title="You can open and read this invoice, but not change it.">
+                <Icon name="eye" size="sm" /> View only
+              </span>
+            )}
+            <AccountMenu />
+            {canEdit && <SendButton inv={inv} onChange={setInv} />}
+          </>
+        }
+      />
       <div className="workspace no-left inv-workspace">
+        <PanelHandle side="doc" width={panelW.width("doc")} other={0} onResize={(w) => panelW.set("doc", w)} />
         <main className="stage inv-stage">
-          <InvoicePaper inv={inv} />
+          <InvoicePaper inv={inv} headRoom />
           <HelpMenu tour="invoice" canEdit={canEdit && inv.state === "draft"} guide={{ slug: "invoice-a-proposal", label: "Invoice guide" }} />
         </main>
         <aside className="panel right inv-inspector" aria-label="Invoice">
