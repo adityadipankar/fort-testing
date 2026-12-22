@@ -51,6 +51,7 @@ import { Logo } from "../ui/Logo";
 import { PinBubble } from "./Comments";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import type { Anchor } from "../ui/Popover";
+import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { CHAT_MAX, type Peer } from "./live";
 import type { CanvasChecks } from "./ChecksPanel";
 
@@ -306,6 +307,8 @@ export function Canvas(p: Props) {
   const multiIds = useMemo(() => new Set(multi.map((i) => i.id)), [multi]);
   // Alignment guides while a card, area or rack is dragged (canvas px, as drawn).
   const [guides, setGuides] = useState<SnapGuide[]>([]);
+  // In the Mac app the trackpad taps as a drag snaps to a new guide, rack unit or port.
+  const taps = useSnapTaps();
   const [heights, setHeights] = useState<Record<string, number>>({});
   const suppressClick = useRef(false);
   const fitted = useRef(false);
@@ -558,7 +561,9 @@ export function Canvas(p: Props) {
     if (wire) {
       if (d?.mode === "wire" && Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
       lastClient.current = { x: e.clientX, y: e.clientY };
-      setWire({ ...wire, client: { x: e.clientX, y: e.clientY }, hover: wireTarget(e.clientX, e.clientY) });
+      const hover = wireTarget(e.clientX, e.clientY);
+      setWire({ ...wire, client: { x: e.clientX, y: e.clientY }, hover });
+      taps.hold(hover ? [hover] : []);
       return;
     }
     if (!d) return;
@@ -578,9 +583,14 @@ export function Canvas(p: Props) {
       const snap = d.mode === "item" && !(e.metaKey || e.ctrlKey) ? snapDrag(d.kind!, d.id!, dx, dy, d.ids) : null;
       if (snap) (dx += snap.dx), (dy += snap.dy);
       setGuides(snap?.guides ?? []);
+      if (d.kind !== "rackdev") taps.hold(snapKeys(snap?.guides ?? []));
       setDragging({ kind: d.kind!, id: d.id!, dx, dy, ids: d.ids });
     }
-    if (d.mode === "item" && d.kind === "rackdev") setRackDrop(rackDropAt(d.id!, e.clientX, e.clientY, d.grab ?? 0));
+    if (d.mode === "item" && d.kind === "rackdev") {
+      const drop = rackDropAt(d.id!, e.clientX, e.clientY, d.grab ?? 0);
+      setRackDrop(drop);
+      taps.hold(drop?.valid ? [`${drop.rackId}:${drop.topU}:${drop.bay ?? ""}`] : []);
+    }
   };
   /** Every area, rack and card on the map by id, as drawn (canvas px, before any drag offset). */
   function mapBoxes(): Map<string, SnapBox> {
@@ -715,6 +725,7 @@ export function Canvas(p: Props) {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    if (d.mode !== "wire") taps.reset();
     if (d.mode === "wire") {
       noClick();
       // Dragged: drop it here. Clicked: the cable keeps following the pointer until the next click.
@@ -811,11 +822,14 @@ export function Canvas(p: Props) {
     const r = viewport.current!.getBoundingClientRect();
     drag.current = { mode: "wire", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
     lastClient.current = { x: e.clientX, y: e.clientY };
+    taps.reset();
+    taps.hold([]);
     setWire({ from: ref, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, client: { x: e.clientX, y: e.clientY }, armed: false, hover: null });
   }
 
   function finishWire(target: string | null) {
     const w = wire;
+    taps.reset();
     setWire(null);
     drag.current = null;
     const to = target ? targets?.get(target)?.ref : undefined;

@@ -57,8 +57,8 @@ The dmg opens a window with RiggStudio on the left, an Applications shortcut on 
 
 ## Trackpad haptics
 
-When something snaps into place in the web app (a door or window onto a wall
-in the sketch), the page calls `window.riggDesktop.haptic()`, which
+When something snaps into place in the web app (a door or window onto a
+wall, an alignment guide, a grid line, a rack unit, a port), the page calls `window.riggDesktop.haptic()`, which
 `src/preload.ts` exposes, and the Mac taps the Force Touch trackpad
 (`NSHapticFeedbackManager`, the "alignment" pattern). The tap comes from
 `native/haptic.m`, a tiny Node-API module that `scripts/build.mjs` compiles

@@ -48,6 +48,7 @@ import { dragHasFiles, imageFiles } from "../ui/canvasImages";
 import { deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
+import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { useChipLength, useLengthUnit } from "./unit";
 
 /**
@@ -243,6 +244,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [hoverItem, setHoverItem] = useState<SurveySelection>(null);
   // Alignment guides while dragging (mm on the plan).
   const [guides, setGuides] = useState<SnapGuide[]>([]);
+  /** In the Mac app the trackpad taps as a drag or a drawn point snaps to something new. */
+  const taps = useSnapTaps();
 
   const shown = live ?? design;
   const vp = liveViewport ?? v;
@@ -526,6 +529,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     if (e.button !== 0 && e.button !== 1) return;
     e.preventDefault();
     root.current?.focus();
+    taps.reset();
     const pt = local(e);
     const props = latest.current.p;
     const base: Gesture = { mode: "pan", start: pt, last: pt, moved: false, startViewport: latest.current.vp };
@@ -612,13 +616,22 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       if (dr?.points.length) {
         const free = e.metaKey || e.ctrlKey;
         const s = snapPolygonPoint(dr.points, toWorld(pt, view), SNAP_PX / view.scale, free || !props.snapObjects, HIT / view.scale);
-        setDraft({ ...dr, cursor: s.closes ? s.point : onGrid(s.point, free), closes: s.closes });
+        const cursor = s.closes ? s.point : onGrid(s.point, free);
+        setDraft({ ...dr, cursor, closes: s.closes });
         setGuides(s.guides);
+        // Squared up with the last corner (once clear of it, where any small move would count).
+        const prev = dr.points[dr.points.length - 1]!;
+        const clear = !free && !!props.snapObjects && distance(prev, s.point) > HIT / view.scale;
+        const square = clear ? (["x", "y"] as const).filter((k) => s.point[k] === prev[k]).map((k) => `square-${k}`) : [];
+        taps.hold(s.closes ? ["close"] : [...square, ...snapKeys(s.guides, props.snapGrid && !free ? cursor : null)]);
       }
     }
     if (!g.current && latest.current.draft?.armed) {
       const dr = latest.current.draft;
-      setDraft({ ...dr, points: [dr.points[0]!, onGrid(toWorld(pt, view), e.metaKey || e.ctrlKey)] });
+      const free = e.metaKey || e.ctrlKey;
+      const to = onGrid(toWorld(pt, view), free);
+      setDraft({ ...dr, points: [dr.points[0]!, to] });
+      taps.hold(snapKeys([], props.snapGrid && !free ? to : null));
     }
     const cur = g.current;
     if (!cur) return;
@@ -633,6 +646,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     // Things line up with the edges and centres of the rest of the sketch; hold ⌘/Ctrl to move freely.
     const free = e.metaKey || e.ctrlKey;
     const tol = SNAP_PX / view.scale;
+    const gridOn = !!props.snapGrid && !free;
+    // What this move is snapped to, for the trackpad taps.
+    let snapped: string[] = [];
     if (cur.mode === "drag-item" && cur.item && cur.item.kind !== "background") {
       const box = free ? null : sketchItemBox(d, cur.item);
       if (box) {
@@ -640,6 +656,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         const snap = props.snapObjects ? snapBox(moved, [...sketchSnapTargets(d, cur.item), ...guideTargets(d, props.rulers)], tol) : null;
         const lines = snap?.guides ?? [];
         if (snap) (dx += snap.dx), (dy += snap.dy);
+        let grid: Point | null = null;
         if (props.snapGrid) {
           // A shape's corner lands on the grid; a point-like item (object, door, note) its middle.
           const step = gridStepMm(view.scale);
@@ -647,8 +664,10 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const ay = cur.item.kind === "shape" ? box.y + dy : box.y + box.h / 2 + dy;
           if (!lines.some((l) => l.axis === "x")) dx += Math.round(ax / step) * step - ax;
           if (!lines.some((l) => l.axis === "y")) dy += Math.round(ay / step) * step - ay;
+          grid = snapToGrid({ x: ax, y: ay }, step);
         }
         setGuides(lines);
+        snapped = snapKeys(lines, grid);
       } else setGuides([]);
     }
     switch (cur.mode) {
@@ -668,6 +687,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const r = free ? null : moveFixtureSnapped(d, it.id, { x: (a.x + b.x) / 2 + rawDx, y: (a.y + b.y) / 2 + rawDy }, WALL_SNAP_PX / view.scale);
           if (r?.wall) {
             setGuides([]);
+            snapped = []; // onWallSnap taps for walls
             setLive(r.design);
             if (r.wall !== cur.wall) props.onWallSnap?.(r.wall);
           } else setLive(moveFixture(d, it.id, { x: f.position.x + dx, y: f.position.y + dy }));
@@ -692,7 +712,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         let at = snap ? { x: w.x + snap.dx, y: w.y + snap.dy } : w;
         const gridded = onGrid(at, free);
         at = { x: lines.some((l) => l.axis === "x") ? at.x : gridded.x, y: lines.some((l) => l.axis === "y") ? at.y : gridded.y };
-        setGuides(lines.filter((l) => (l.axis === "x" ? h.hx : h.hy)));
+        const pulled = lines.filter((l) => (l.axis === "x" ? h.hx : h.hy));
+        setGuides(pulled);
+        snapped = snapKeys(pulled, gridOn ? { x: h.hx ? at.x : undefined, y: h.hy ? at.y : undefined } : null);
         // Scale about the opposite side; a side keeps at least 10 mm.
         const ox = h.hx === 1 ? b.minX : b.maxX;
         const oy = h.hy === 1 ? b.minY : b.maxY;
@@ -710,12 +732,17 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         setLive(scaleShape(d, h.shapeId, { x: ox, y: oy }, sx, sy));
         break;
       }
-      case "drag-fixture-end":
-        setLive(resizeFixture(d, cur.fixtureEnd!.id, cur.fixtureEnd!.end, onGrid(toWorld(pt, view), free)));
+      case "drag-fixture-end": {
+        const next = resizeFixture(d, cur.fixtureEnd!.id, cur.fixtureEnd!.end, onGrid(toWorld(pt, view), free));
+        setLive(next);
+        if (gridOn) snapped = [`width:${next.sketch.fixtures.find((f) => f.id === cur.fixtureEnd!.id)?.widthMm}`];
         break;
+      }
       case "drag-guide": {
         const w = onGrid(toWorld(pt, view), free);
-        setLiveGuide({ id: cur.guide!.id, axis: cur.guide!.axis, at: cur.guide!.axis === "x" ? w.x : w.y });
+        const { axis } = cur.guide!;
+        setLiveGuide({ id: cur.guide!.id, axis, at: w[axis] });
+        snapped = snapKeys([], gridOn ? { [axis]: w[axis] } : null);
         setGuideDrag({ at: pt, deleting: cur.guide!.axis === "x" ? pt.x < RULER_PX : pt.y < RULER_PX });
         break;
       }
@@ -727,18 +754,24 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         const gridded = onGrid(at, free);
         at = { x: lines.some((l) => l.axis === "x") ? at.x : gridded.x, y: lines.some((l) => l.axis === "y") ? at.y : gridded.y };
         setGuides(lines);
+        snapped = snapKeys(lines, gridOn ? at : null);
         setLive(applyVertex(d, cur.vertex!, at));
         break;
       }
-      case "draw":
-        setDraft((dr) => (dr ? { ...dr, points: [dr.points[0]!, onGrid(toWorld(pt, view), free)] } : dr));
+      case "draw": {
+        const to = onGrid(toWorld(pt, view), free);
+        setDraft((dr) => (dr ? { ...dr, points: [dr.points[0]!, to] } : dr));
+        snapped = snapKeys([], gridOn ? to : null);
         break;
+      }
     }
+    if (cur.mode !== "none" && cur.mode !== "pan") taps.hold(snapped);
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
     const cur = g.current;
     g.current = null;
+    taps.reset();
     if (!cur) return;
     setGuides([]);
     const { p: props, vp: view, live: liveDesign, liveViewport: lv, draft: dr } = latest.current;
