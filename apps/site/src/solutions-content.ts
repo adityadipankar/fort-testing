@@ -38,7 +38,7 @@ export const SOLUTIONS: Solution[] = [
       "RiggStudio is AV design software for integrators and consultants: survey the site on a phone, draw the signal flow with real ports and cables, and get a priced BOM and proposal from the same drawing.",
     eyebrow: "AV design software",
     h1: "AV design software that keeps the survey, the drawing and the BOM in one place",
-    lede: "Think of RiggStudio as Figma for AV design: one shared workspace where surveyors, engineers, project managers and clients work on the same project.",
+    lede: "One shared workspace where surveyors, engineers, project managers and clients work on the same project.",
     quick:
       "RiggStudio is AV design software for audio-visual integrators and consultants. A surveyor sketches the room in the Rigg Survey phone app, an engineer turns it into a signal flowmap with real devices, ports, cables and racks, and the bill of materials, cable schedule and proposal PDF build themselves from that drawing. The whole team edits it together, live, in the browser.",
     shot: {

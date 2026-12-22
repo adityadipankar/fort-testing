@@ -105,7 +105,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     features: [
       { icon: "image", title: "Floor plans and coverage", text: "Import a floor plan, set its scale, and see speaker and camera coverage as you place devices." },
       { icon: "ruler", title: "Units and typed lengths", text: "Millimetres, centimetres, metres, feet and inches or decimal feet. Type a length or angle while you draw." },
-      { icon: "cursor", title: "Rulers, guides and snapping", text: "Figma-style rulers and guides saved with the sketch, snapping to grid and objects, and arrow-key nudging." },
+      { icon: "cursor", title: "Rulers, guides and snapping", text: "Rulers and guides saved with the sketch, snapping to grid and objects, and arrow-key nudging." },
       { icon: "stack", title: "Rooms with types", text: "Stage, venue, meeting room, outdoor: every room has a type, and each project groups its sketches, flowmaps and BOMs by room." },
     ],
   },
@@ -319,7 +319,7 @@ export const PRODUCTS: Product[] = [
       chapters: [
         { title: "Starts from the survey", text: "Every device from the site is already on the map, grouped by area.", shot: "shot-survey-light.webp", at: "25% 30%" },
         { title: "Cables route themselves", text: "Routes tidy themselves, and Checks flag signal, port and power mistakes.", shot: "shot-flowmapzoom-light.webp", at: "15% 15%" },
-        { title: "Edit together, live", text: "Two engineers on one flowmap at once, like Figma.", shot: "shot-flowmap-light.webp", at: "45% 35%" },
+        { title: "Edit together, live", text: "Two engineers on one flowmap at once, each change seen as it happens.", shot: "shot-flowmap-light.webp", at: "45% 35%" },
       ],
     },
   },
