@@ -395,7 +395,7 @@ export const HOME_POINTS: readonly { art: string; title: string; text: string; p
   { art: "survey", title: "Get it right on the site walk", text: "What you miss on site, you pay for on install day.", path: "/products/rigg-survey" },
   { art: "proposals", title: "Beautiful proposals, no extra effort", text: "Your client opens something that looks as good as the room you're promising.", path: "/features#proposals" },
   { art: "team", title: "Design it together, live", text: "Your team works on the same flowmap at once, so nobody has to merge two versions.", path: "/features#collaboration" },
-  { art: "chain", title: "Keep everyone on the same job", text: "Sales, engineers and project managers work from one live project.", path: "/features#workspace" },
+  { art: "install", title: "A design installers can use", text: "Cable IDs, labels and rack totals from the same drawing.", path: "/features#flowmap" },
   { art: "flowmap", title: "Do your own drawings", text: "Your engineers can draw the system without a CAD specialist.", path: "/products/rigg-flowmap" },
   { art: "calm", title: "Software your team will want to open", text: "Calm, clear screens, so the work happens in it and not around it.", path: "/features" },
 ];
@@ -403,7 +403,6 @@ export const HOME_POINTS: readonly { art: string; title: string; text: string; p
 export const WHY = [
   { art: "seats", title: "Only editors pay", text: "Reviewers and clients are free." },
   { art: "bom", title: "Your gear, your prices", text: "No stale catalog in charge of your quotes." },
-  { art: "install", title: "A design installers can use", text: "Cable IDs, labels and rack totals from the same drawing." },
 ] as const;
 
 /** The homepage headline (Aditya, 2026-12-21). */

@@ -405,7 +405,7 @@ function IPhoneLoop({ name, alt }: { name: string; alt: string }) {
  * The product itself on each bento card (Aditya, 2026-12-22), by the point's
  * `art`. Captured from the apps with the sample project. The line drawings
  * these replaced are still in living.ts, and the approval form is still in
- * public/bento-approval.webp.
+ * public/bento-approval.webp, and the Share window in bento-share.webp.
  */
 /** A browser window, as wide as its picture. */
 function BentoWindow({ children }: { children: ReactNode }) {
@@ -424,7 +424,7 @@ function BentoWindow({ children }: { children: ReactNode }) {
 
 const LIVE_ALT = "Three people working on one flowmap, each with a named cursor, one of them typing a message.";
 const BENTO_SHOTS: Record<string, ReactNode> = {
-  chain: <img className="bento-shot" src={`${ASSETS}/bento-share.webp`} width={1296} height={1332} loading="lazy" alt="Sharing a RiggStudio project: four people from one team have access, each able to edit." />,
+  install: <img className="bento-shot" src={`${ASSETS}/bento-cables.webp`} width={1182} height={1482} loading="lazy" alt="The cable schedule: each cable's ID, the devices and ports it runs between, its signal and its length." />,
   flowmap: <img className="bento-shot" src={`${ASSETS}/bento-flowmap.webp`} width={1080} height={1512} loading="lazy" alt="The floor area of a flowmap: a floor box and a floor core, with their ports and a cable run." />,
   survey: <IPhoneLoop name="bento-survey" alt="Rigg Survey on an iPhone: a room is drawn, then a wall device is placed and turned." />,
   // Phones get a closer view of the same screen, so both read at their size.
@@ -436,7 +436,11 @@ const BENTO_SHOTS: Record<string, ReactNode> = {
       <img className="bento-shot is-small" src={`${ASSETS}/bento-templates-small.webp`} width={940} height={800} loading="lazy" alt="Templates in RiggStudio: meeting room, auditorium, classroom and video wall." />
     </>
   ),
-  proposals: <Loop name="bento-proposal" w={1388} h={1096} alt="A proposal scrolling from its cover to the summary, drawings and bill of materials." />,
+  proposals: (
+    <div className="bento-pages">
+      <Loop name="bento-proposal" w={1388} h={1096} alt="A proposal scrolling from its cover to the summary, drawings and bill of materials." />
+    </div>
+  ),
   team: (
     <>
       <BentoWindow>

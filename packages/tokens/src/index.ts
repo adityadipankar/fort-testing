@@ -533,6 +533,8 @@ export const elevation = {
   2: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12)",
   /** Marketing product shots: popover depth plus a long brand-green glow below. */
   hero: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12), 0 40px 80px -40px rgb(10 128 89 / 0.25)",
+  /** The same shots inside a card, where a softer lift is enough: lighter and wider than 2, with no glow. */
+  soft: "0 0 0 0.5px rgb(17 24 21 / 0.05), 0 2px 8px rgb(17 24 21 / 0.03), 0 12px 48px rgb(17 24 21 / 0.07)",
 } as const;
 
 /** Dark theme elevation (code only): soft shadows read as a dark halo plus a faint light edge. */
@@ -541,6 +543,7 @@ export const elevationDark: Record<keyof typeof elevation, string> = {
   1: "0 0 0 1px rgb(249 251 250 / 0.06), 0 2px 8px rgb(0 0 0 / 0.5)",
   2: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6)",
   hero: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6), 0 40px 80px -40px rgb(10 128 89 / 0.25)",
+  soft: "0 0 0 1px rgb(249 251 250 / 0.06), 0 12px 48px rgb(0 0 0 / 0.4)",
 } as const;
 
 /** Focus and hover rings drawn with box-shadow (code only): ring width, then the colour token. */
