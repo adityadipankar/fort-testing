@@ -50,6 +50,7 @@ import { space } from "@signal/tokens";
 import { surveyReportHtml } from "@signal/report";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, newId } from "../api";
+import { useTabTitle } from "../desktopTabs";
 import { linkProps, useLocation } from "../router";
 import { useSketchView, type SketchView } from "../survey/viewPrefs";
 import { SurveyCanvas, WALL_SNAP_PX, type SurveySelection, type SurveyTool } from "../survey/SurveyCanvas";
@@ -433,6 +434,8 @@ export function SurveyPage({ roomId }: { roomId: string }) {
       window.removeEventListener("keyup", up);
     };
   }, []);
+
+  useTabTitle(ed.room && (ed.room.sketchName || `${ed.room.name} sketch`));
 
   if (ed.loadError)
     return (

@@ -24,6 +24,7 @@ import { api, newId } from "../api";
 import { exportBomSheet } from "../editor/exports";
 import type { SaveState } from "../editor/useEditor";
 import { BomSums, CostsToggle, useBomCosts } from "../pages/OptionPage";
+import { useTabTitle } from "../desktopTabs";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark } from "../ui/Brand";
@@ -91,12 +92,14 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
   // ── Save (shortly after each change) ───────────────────────────────────
   const pending = useRef<{ doc?: BomSheetDoc; name?: string }>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saving = useRef(0);
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
     const patch = pending.current;
     pending.current = {};
     if (!patch.doc && !patch.name) return;
     setSaveState("saving");
+    saving.current += 1;
     try {
       await api.saveBomSheet(sheetId, patch);
       setSaveState(Object.keys(pending.current).length ? "unsaved" : "saved");
@@ -104,6 +107,8 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
       pending.current = { ...patch, ...pending.current };
       setSaveState(navigator.onLine ? "error" : "offline");
       timer.current = setTimeout(() => void flush(), 5000);
+    } finally {
+      saving.current -= 1;
     }
   }, [sheetId]);
   const queue = useCallback(
@@ -115,8 +120,12 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
     },
     [flush],
   );
+  // Save before the tab closes, and hold it until that is done.
   useEffect(() => {
-    const away = () => void flush();
+    const away = (e: BeforeUnloadEvent) => {
+      void flush();
+      if (saving.current || pending.current.doc || pending.current.name) e.preventDefault();
+    };
     window.addEventListener("beforeunload", away);
     return () => (window.removeEventListener("beforeunload", away), void flush());
   }, [flush]);
@@ -451,6 +460,7 @@ function RelinkDialog({ doc, option, pricing, onClose, onDone }: { doc: BomSheet
 }
 
 function Topbar({ name, children }: { name: string; children?: ReactNode }) {
+  useTabTitle(children ? name : null);
   useEffect(() => {
     const before = document.title;
     document.title = `${name} · RiggStudio`;

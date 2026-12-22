@@ -5,7 +5,7 @@ no copy of the web app, so every web deploy reaches Mac users straight away
 (the web app's own "new version" prompt covers open windows). The shell only
 needs a new release for changes in this folder.
 
-What the shell adds: Dock icon, native menu (Cmd+N new window, Cmd+[ / Cmd+]
+What the shell adds: Dock icon, tabs, native menu (Cmd+N new window, Cmd+[ / Cmd+]
 back and forward, Cmd+Shift+H home, Cmd+, team settings, zoom, full screen),
 remembered window size, an offline page that reconnects by itself, and a
 persistent sign-in. Link rules live in `src/links.ts`: the app's hosts stay
@@ -24,6 +24,30 @@ RIGG_APP_URL=http://localhost:5173/ npm start  # against a local web app
 npm test && npm run typecheck
 npm run dist                                # universal .dmg + .zip in release/ (macOS only)
 ```
+
+## Tabs
+
+The window's own page is the tab strip (`src/strip.*`), in place of the title
+bar. Each tab is a `WebContentsView` of the web app below it (`src/window.ts`),
+so a file keeps its zoom, selection and undo while another is in front. The
+first tab is Home (the dashboard); every file opens in a tab of its own. The
+rules are in `src/tabs.ts`: a file that is already open is shown rather than
+opened twice, a tab made with + turns into the file picked in it, and a file's
+links to the dashboard go to Home.
+
+The web app takes part through `window.riggDesktop.tabs`
+(`apps/web/src/desktopTabs.ts`): its router asks the shell when a link leaves
+the file on screen, and pages say their file's name, the theme and who is
+signed in. A deployed web app without that still works, with links staying in
+their tab.
+
+Tabs are kept in `window-state.json` and load when first shown. Before a tab or
+window closes, its pages get up to three seconds to finish saving; after that
+the app asks. Switching team or logging out closes the open files.
+
+Shortcuts: Cmd+T new tab, Cmd+W close, Cmd+Shift+T reopen, Ctrl+Tab and
+Ctrl+Shift+Tab (or Cmd+Shift+] and [) next and previous, Cmd+1 Home, Cmd+2 to
+Cmd+8 the tabs after it, Cmd+9 the last.
 
 ## Sign in with Google
 

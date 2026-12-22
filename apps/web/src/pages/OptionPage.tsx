@@ -98,6 +98,7 @@ import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { HelpMenu } from "../ui/HelpMenu";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { hint, modKey } from "../editor/shortcuts";
+import { useTabTitle } from "../desktopTabs";
 import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { Icon } from "../ui/Icon";
@@ -533,6 +534,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     }, 300);
     return () => clearTimeout(t);
   }, [loadedDesign, linkedComment]);
+
+  useTabTitle(ed.option && (view === "bom" ? (design?.bom?.name ?? `${ed.option.name} BOM`) : ed.option.name), view);
 
   if (ed.loadError) {
     return (
