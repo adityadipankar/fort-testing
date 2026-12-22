@@ -19,12 +19,13 @@ const priceText = (p: Product) => (p.unitPrice.amount ? `${formatMoney(p.unitPri
 /**
  * The team's library as a list: every device, rack and cable the team saved
  * or imported from a supplier price list, with when each price was last
- * confirmed and where it came from. Prices older than PRICE_STALE_DAYS are
- * flagged so the team knows to ask their supplier for a fresh list.
+ * confirmed and where it came from. Prices older than the
+ * team allows (Team > Settings > Pricing) are flagged so the team knows to ask their supplier for a fresh list.
  */
 export function LibraryView() {
   const viewerSeat = useSession()?.seat === "viewer";
   const [items, setItems] = useState<Product[] | null>(null);
+  const [staleDays, setStaleDays] = useState(PRICE_STALE_DAYS);
   const [failed, setFailed] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -33,11 +34,22 @@ export function LibraryView() {
   const [importing, setImporting] = useState(false);
   // Importing supplier price lists is on paid plans: on Free the button says so and offers the plans.
   const canImport = usePlanIncludes("priceListImport");
-  const load = useCallback(() => api.library().then(setItems, () => setFailed(true)), []);
+  // The team's age for old prices comes with the items, so none flash as old first.
+  const load = useCallback(
+    () =>
+      Promise.all([api.library(), api.team().then((t) => t.settings?.priceStaleDays, () => undefined)]).then(
+        ([list, days]) => {
+          setStaleDays(days ?? PRICE_STALE_DAYS);
+          setItems(list);
+        },
+        () => setFailed(true),
+      ),
+    [],
+  );
   useEffect(() => void load(), [load]);
 
   const now = useMemo(() => new Date(), [items]); // eslint-disable-line react-hooks/exhaustive-deps
-  const stale = useMemo(() => (items ?? []).filter((p) => priceAge(p, now)?.stale), [items, now]);
+  const stale = useMemo(() => (items ?? []).filter((p) => priceAge(p, now, staleDays)?.stale), [items, now, staleDays]);
   const discontinued = useMemo(() => (items ?? []).filter((p) => p.discontinued), [items]);
   // The same product saved more than once (by brand and model, or SKU): core libraryTidy.ts.
   const dupGroups = useMemo(() => libraryDuplicates(items ?? []), [items]);
@@ -134,7 +146,7 @@ export function LibraryView() {
           <input className="input" placeholder="Search the library…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the library" />
         </div>
         {stale.length > 0 && (
-          <button type="button" className={`filter-chip ${filter === "stale" ? "on" : ""}`} aria-pressed={filter === "stale"} onClick={() => setFilter((f) => (f === "stale" ? "all" : "stale"))} title={`Prices last confirmed more than ${PRICE_STALE_DAYS} days ago`}>
+          <button type="button" className={`filter-chip ${filter === "stale" ? "on" : ""}`} aria-pressed={filter === "stale"} onClick={() => setFilter((f) => (f === "stale" ? "all" : "stale"))} title={`Prices last confirmed more than ${staleDays} day${staleDays === 1 ? "" : "s"} ago`}>
             <Icon name="alert" size="xs" />
             {stale.length} old price{stale.length === 1 ? "" : "s"}
           </button>
@@ -177,7 +189,7 @@ export function LibraryView() {
           </thead>
           <tbody>
             {shown.map((p, i) => {
-              const age = priceAge(p, now);
+              const age = priceAge(p, now, staleDays);
               const group = filter === "duplicates" ? groupOf.get(p.id)! : -1;
               const firstOfGroup = group >= 0 && (i === 0 || groupOf.get(shown[i - 1]!.id) !== group);
               return (

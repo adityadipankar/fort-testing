@@ -147,4 +147,10 @@ describe("priceAge", () => {
     expect(priceAge({ priceUpdatedAt: "2026-12-01T00:00:00Z" }, now)).toEqual({ days: 20, stale: false });
     expect(priceAge({ priceUpdatedAt: "2026-03-01T00:00:00Z" }, now)?.stale).toBe(true);
   });
+  it("uses the team's own age when it has one", () => {
+    const now = new Date("2026-12-21T00:00:00Z");
+    const p = { priceUpdatedAt: "2026-11-21T00:00:00Z" };
+    expect(priceAge(p, now, 30)).toEqual({ days: 30, stale: false });
+    expect(priceAge(p, now, 29)).toEqual({ days: 30, stale: true });
+  });
 });

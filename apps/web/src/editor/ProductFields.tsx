@@ -47,7 +47,7 @@ export function ProductFields({
   loads?: "device" | "poe-draw" | "poe-supply" | "rack";
   /** The project's currency: a product priced for the first time takes it. */
   currency?: string;
-  /** The project's pricing: the team's markup, minimum margin and labour rates. */
+  /** The project's pricing: the team's markup, minimum margin, labour rates and when a price counts as old. */
   pricing?: Pricing;
 }) {
   const uses = productUseCount(design, product.id);
@@ -106,7 +106,7 @@ export function ProductFields({
             onChange={(code) => onChange({ unitPrice: { ...product.unitPrice, currency: code }, ...(product.unitCost ? { unitCost: { ...product.unitCost, currency: code } } : {}) })}
           />
         </div>
-        <PriceDate product={product} />
+        <PriceDate product={product} staleDays={pricing?.priceStaleDays} />
       </Field>
       <Field label={perM ? "Cost per m" : "Unit cost"}>
         <div className="row">
@@ -284,9 +284,9 @@ export function productPrice(p: Product): string {
   return p.unitPrice.amount ? formatMoney(p.unitPrice).replace(/\.00$/, "") + (p.priceUnit === "meter" ? "/m" : "") : "No price";
 }
 
-/** Under a price: where it came from and how old it is, in the warning colour once it's stale. */
-export function PriceDate({ product }: { product: Product }) {
-  const age = product.unitPrice.amount ? priceAge(product) : null;
+/** Under a price: where it came from and how old it is, in the warning colour once it's older than the team allows. */
+export function PriceDate({ product, staleDays }: { product: Product; staleDays?: number }) {
+  const age = product.unitPrice.amount ? priceAge(product, undefined, staleDays) : null;
   if (!age) return null;
   const when = age.days < 1 ? "dated today" : priceAgeText(age.days);
   return (
