@@ -12,6 +12,7 @@ import { HELP_PAGES } from "./help";
 import { SOLUTIONS } from "./solutions-content";
 import { STUDIO_WORDMARK } from "./wordmark";
 import { DraftingSheets } from "./sheets";
+import { Zoom } from "./zoom";
 import { Scenes } from "./scenes";
 
 /** How one build of the site links: where it lives and where the app is. */
@@ -1446,6 +1447,7 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
         </a>
         <Header c={c} current={page.path} />
         <main id="main">{page.render(c)}</main>
+        <Zoom />
         <Footer c={c} />
         {script && <script dangerouslySetInnerHTML={{ __html: script }} />}
         {/* Every other page puts its text and buttons on the dot grid too (the homepage's script includes this). */}

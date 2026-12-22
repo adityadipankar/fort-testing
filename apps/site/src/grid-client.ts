@@ -3,6 +3,7 @@
  */
 import { grid } from "@signal/tokens";
 import "./loops";
+import "./zoom-client";
 
 const PITCH = grid[1];
 
