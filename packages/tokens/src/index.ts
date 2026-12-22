@@ -23,8 +23,8 @@ export const palette = {
   azure: { 500: "#0d99ff", 600: "#007be5" },
   /** Cable labels printed on label printers (code only): pure black on white, grey for secondary text. */
   label: { paper: "#ffffff", ink: "#000000", meta: "#333333" },
-  /** PDF reports and proposals (code only): navy ink on warm paper, grey secondary text, sand panels; on screen the pages sit on a pale teal desk. */
-  print: { white: "#ffffff", paper: "#f9f7f5", sand: "#ece5db", hatch: "#d8cdbf", desk: "#d6e6e0", grey: "#5b6670", ink: "#061c29" },
+  /** PDF reports and proposals (code only): navy ink on white paper, grey secondary text, softer grey rules between lines, pale teal-grey panels; on screen the pages sit on a pale teal desk. */
+  print: { white: "#ffffff", paper: "#ffffff", panel: "#eaf1ee", hatch: "#c5d3ce", desk: "#d6e6e0", grey: "#5b6670", line: "#b8bec1", ink: "#061c29" },
   /** The Rigg logo's white cable lines. Its square is primary green (see logo-tile). Code only. */
   logo: { white: "#ffffff" },
   violet: { 50: "#f7f4fb", 100: "#eee7f9", 150: "#e5d8f6", 200: "#dac9f3", 250: "#cbb2ee", 300: "#bb9be9", 350: "#ab85e1", 400: "#9a6ed8", 450: "#884fd7", 500: "#7129d6", 550: "#6721ca", 600: "#5d18bf", 650: "#5413af", 700: "#4a0da0", 750: "#430c8f", 800: "#3b0a7f", 850: "#340a6e", 900: "#2c095d", 950: "#1b0637" },
@@ -92,6 +92,7 @@ const semanticRefs = {
   "bg-stage-project": ["warning.600", "warning.600"],
   "bg-stage-proposal": ["info.900", "info.900"], // proposal file tile: the navy ink of the printed proposal
   "bg-desk": ["print.desk", "print.desk"], // the desk around proposal and invoice pages on screen: a quiet teal in both themes (code only)
+  "bg-page": ["print.paper", "print.paper"], // the paper of proposals and invoices, where a logo is previewed as it prints: white in both themes (code only)
   // Text
   "text-primary": ["neutral.900", "neutral.50"],
   "text-secondary": ["neutral.600", "neutral.300"],
@@ -260,6 +261,14 @@ export const size = {
   "panel-w": 300,
   /** The flowmap editor's Site panel: wide enough to read the sketch. */
   "site-panel-w": 420,
+  /** How far an editor's side panes can be dragged: Figma's own limits (left 240-450, right 240-500). */
+  "pane-min-w": 240,
+  /** A pane full of form rows (proposal and invoice settings) stops here, where the rows still fit. */
+  "pane-form-min-w": 360,
+  /** Below this a right pane's header shows its secondary buttons as icons. */
+  "pane-tight-w": 400,
+  "pane-left-max-w": 450,
+  "pane-right-max-w": 500,
   "sidebar-w": 260,
   "page-w": 880,
   /** Wide data pages (the staff admin dashboard). */
@@ -506,6 +515,8 @@ export const print = {
   space: { 1: 1, 2: 1.5, 3: 2, 4: 2.5, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, 10: 8, 11: 10, 12: 12, 13: 14 },
   /** Hairline rules in pt. */
   rule: 0.75,
+  /** Under each page on screen, like a sheet in Apple Preview: a crisp edge and a tight, slightly dropped shadow. Never printed. */
+  "page-shadow": "0 0 0 0.5px rgb(6 28 41 / 0.12), 0 1px 3px rgb(6 28 41 / 0.18), 0 4px 12px rgb(6 28 41 / 0.16)",
   /** Darkens the top and bottom of the cover photo so the white type reads. */
   "cover-shade": "linear-gradient(180deg, rgba(6,28,41,.25) 0%, rgba(6,28,41,0) 30%, rgba(6,28,41,0) 55%, rgba(6,28,41,.45) 100%)",
 } as const;

@@ -79,6 +79,7 @@ import { sketchUnit, UnitProvider } from "../survey/unit";
 import { sketchSvg } from "@signal/report";
 import { size as sizes } from "@signal/tokens";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { EditorHeader, type EditorPanes } from "../ui/EditorHeader";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { api, newId } from "../api";
 import { Canvas, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
@@ -113,7 +114,6 @@ import { NewUpdates, useRemoteUpdates } from "../ui/RemoteUpdates";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
-import { BrandMark } from "../ui/Brand";
 
 /** Figma's align shortcuts with Alt (Option): A left, H horizontal centres, D right, W top, V vertical centres, S bottom. */
 const ALIGN_KEYS: Record<string, ArrangeOp> = { KeyA: "left", KeyH: "hcenter", KeyD: "right", KeyW: "top", KeyV: "vcenter", KeyS: "bottom" };
@@ -1036,10 +1036,14 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
 
   return (
     <MentionPeople.Provider value={people}>
-    <div className="shell">
+    <div
+      className={`shell${view === "map" ? " folded" : ""}`}
+      style={{ "--left-w": `${panelW.width("left")}px`, "--right-w": `${panelW.width(rightSide)}px` } as CSSProperties}
+    >
       <TopBar
         editor={ed}
         view={view}
+        panes={view === "map" ? { left: panels.layers, right: panels.props ? panelW.width(rightSide) : null } : undefined}
         followId={followed?.id ?? null}
         onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
         onHistory={openHistory}
@@ -1048,7 +1052,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         onSync={syncSketch}
       />
       {view === "map" ? (
-        <div className={`workspace${panels.layers ? "" : " no-left"}${!panels.props ? " no-right" : wideRight ? " with-site" : ""}`} style={{ "--left-w": `${panelW.width("left")}px`, "--right-w": `${panelW.width(rightSide)}px` } as CSSProperties}>
+        <div className={`workspace${panels.layers ? "" : " no-left"}${panels.props ? "" : " no-right"}`}>
           {panels.layers && <PanelHandle side="left" width={panelW.width("left")} other={panels.props ? panelW.width(rightSide) : 0} onResize={(w) => panelW.set("left", w)} />}
           {panels.props && <PanelHandle side={rightSide} width={panelW.width(rightSide)} other={panels.layers ? panelW.width("left") : 0} onResize={(w) => panelW.set(rightSide, w)} />}
           {panels.layers && (
@@ -1406,9 +1410,12 @@ function TopBar({
   onAddTemplate,
   newUpdates = false,
   onSync,
+  panes,
 }: {
   editor: Editor;
   view: EditorView;
+  /** The map's side panes, which carry the header; unset on the BOM and cable views, which have none. */
+  panes?: EditorPanes;
   followId: string | null;
   onFollow: (peerId: string) => void;
   onHistory: () => void;
@@ -1544,12 +1551,10 @@ function TopBar({
     ...(linked ? ["separator" as const, { label: "Delete BOM", danger: true, disabled: ed.readOnly, onSelect: () => void removeLinked() } as MenuItem] : []),
   ];
   return (
-    <header className="topbar">
-      <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
-        <BrandMark size={28} neutral />
-      </a>
-      <nav className="crumbs">
-        {view === "bom" ? (
+    <EditorHeader
+      panes={panes}
+      left={
+        view === "bom" ? (
           <FileName
             name={linked?.name ?? `${option.name} BOM`}
             readOnly={ed.readOnly || !linked}
@@ -1559,24 +1564,27 @@ function TopBar({
           />
         ) : (
           <FileName name={option.name} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Flowmap" />
-        )}
-      </nav>
-      <div className="grow" />
-      {view !== "map" && (
-        <a className="btn" {...linkProps(`/options/${option.id}`)} title={view === "bom" ? "The flowmap this BOM is counted from" : "Back to the flowmap"}>
-          <Icon name="flow" size="sm" /> {view === "bom" ? "Open flowmap" : "Back to flowmap"}
-        </a>
-      )}
-      <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
-      {onSync && <NewUpdates show={newUpdates} onSync={onSync} what="this flowmap's sketch" />}
-      <LiveBadge status={ed.liveStatus} />
-      <SaveStatus state={ed.saveState} />
-      <AccountMenu />
-      <button type="button" className="btn" onClick={() => shareProject({ projectId: ed.tree?.id ?? "", item: "This flowmap", path: `/options/${option.id}` })} disabled={!ed.tree} title="Who has access to this project">
-        <Icon name="share" size="sm" /> Share
-      </button>
-      {view === "bom" && <StatusActions editor={ed} />}
-    </header>
+        )
+      }
+      notice={onSync && <NewUpdates show={newUpdates} onSync={onSync} what="this flowmap's sketch" />}
+      right={
+        <>
+          {view !== "map" && (
+            <a className="btn" {...linkProps(`/options/${option.id}`)} title={view === "bom" ? "The flowmap this BOM is counted from" : "Back to the flowmap"}>
+              <Icon name="flow" size="sm" /> {view === "bom" ? "Open flowmap" : "Back to flowmap"}
+            </a>
+          )}
+          <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
+          <LiveBadge status={ed.liveStatus} />
+          <SaveStatus state={ed.saveState} />
+          <AccountMenu />
+          <button type="button" className="btn" onClick={() => shareProject({ projectId: ed.tree?.id ?? "", item: "This flowmap", path: `/options/${option.id}` })} disabled={!ed.tree} title="Who has access to this project">
+            <Icon name="share" size="sm" /> Share
+          </button>
+          {view === "bom" && <StatusActions editor={ed} />}
+        </>
+      }
+    />
   );
 }
 
@@ -1959,7 +1967,7 @@ function RackDevicePicker({
                 const fits = (p.rackUnits ?? 1) <= freeU;
                 return (
                   <button key={p.id} className="popover-item" disabled={!fits} onClick={() => onPick(type.key, p)} title={fits ? undefined : `Needs ${p.rackUnits}U`}>
-                    <Logo brand={p.brand || p.name} size="md" />
+                    <Logo brand={p.brand} name={p.name} size="md" />
                     <span className="grow">
                       <div className="mono w-semibold">
                         {productTitle(p)}
@@ -2354,7 +2362,7 @@ export function GroupRows({ location, lines }: { location: string; lines: Return
         <tr key={l.key}>
           <td>
             <div className="row">
-              <Logo brand={l.brand || l.name} size="sm" />
+              <Logo brand={l.brand} name={l.name} size="sm" />
               <span>{l.name}</span>
             </div>
           </td>

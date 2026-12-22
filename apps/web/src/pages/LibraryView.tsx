@@ -8,6 +8,7 @@ import { navigate } from "../router";
 import { useSession } from "../session";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
+import { Logo } from "../ui/Logo";
 import { toast } from "../ui/Toast";
 import { PriceListImport } from "./PriceListImport";
 
@@ -183,16 +184,21 @@ export function LibraryView() {
               return (
                 <tr key={p.id} className={`${p.discontinued ? "lib-discontinued" : ""} ${firstOfGroup && i > 0 ? "lib-group-start" : ""}`}>
                   <td>
-                    <div className="lib-model ellipsis">
-                      {itemTitle(p)}
-                      {p.discontinued && (
-                        <span className="lib-tag">
-                          <Icon name="discontinued" size="2xs" />
-                          Discontinued
-                        </span>
-                      )}
+                    <div className="lib-item">
+                      <Logo brand={p.brand} name={p.name} size="md" />
+                      <div>
+                        <div className="lib-model ellipsis">
+                          {itemTitle(p)}
+                          {p.discontinued && (
+                            <span className="lib-tag">
+                              <Icon name="discontinued" size="2xs" />
+                              Discontinued
+                            </span>
+                          )}
+                        </div>
+                        {(p.brand || p.model) && p.name !== `${p.brand} ${p.model}`.trim() && <div className="faint text-caption ellipsis">{p.name}</div>}
+                      </div>
                     </div>
-                    {(p.brand || p.model) && p.name !== `${p.brand} ${p.model}`.trim() && <div className="faint text-caption ellipsis">{p.name}</div>}
                   </td>
                   <td className="muted">{CATEGORY_LABEL[p.category]}</td>
                   <td className="muted">{p.sku || "–"}</td>
