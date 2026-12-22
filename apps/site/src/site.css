@@ -320,7 +320,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   border: 1px dashed var(--border-selected);
   background: color-mix(in srgb, var(--bg-selected) 40%, transparent);
 }
-.cta-band-inner::before { content: "Area / Get started"; position: absolute; left: -1px; bottom: 100%; padding: var(--space-1) var(--space-3); background: var(--border-selected); color: var(--text-on-primary); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); text-transform: uppercase; letter-spacing: var(--tracking-wide); }
 .cta-band h2 { font-size: var(--text-h2-size); line-height: var(--text-h2-line); max-width: var(--size-measure-sm); }
 .cta-band .btn-quiet { background: var(--bg-surface); }
 .cta-band .btn-quiet:hover { background: var(--bg-hover); }
@@ -456,7 +455,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products .step p { flex: 1; margin-bottom: var(--space-5); }
 .products .step h3 a { text-decoration: none; }
 .products .step h3 a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.products .step.is-current { box-shadow: inset 0 0 0 1.5px var(--border-selected); }
+.products .step.is-current { background: color-mix(in srgb, var(--site-teal-light) 20%, transparent); }
 /*
  * The homepage's four products sit on the dot grid: each card runs dot to dot
  * (whole grid steps wide and tall, square corners on dots), filled with a faint
@@ -943,7 +942,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .verdict { display: block; font-weight: var(--weight-semibold); color: var(--text-primary); }
 .verdict.is-none, .verdict.is-unknown { font-weight: var(--weight-regular); color: var(--text-tertiary); }
 .verdict.is-addon { color: var(--text-secondary); }
-.compare td.is-rigg .verdict { color: var(--text-selected); }
+.compare td.is-rigg .verdict { color: var(--text-primary); }
 .verdict-note { display: block; color: var(--text-secondary); }
 
 /* Small text is off the grid (Aditya): table cells, captions, footnotes. The
@@ -1105,10 +1104,74 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 }
 @media (max-width: 720px) { .cards { --cols: 1; } }
 
+/*
+ * Pictures of the product through the site, in the homepage's bento format (scenes.tsx): a wide one beside a narrow one,
+ * or two halves. Every picture whole, one line of text under it, neighbours sharing one line.
+ */
+.scenes { --a: round(nearest, var(--wrap-w) * 2 / 3, var(--grid-1)); position: relative; list-style: none; margin: var(--grid-1) 0 0; padding: 0; display: grid; grid-template-columns: var(--a) calc(var(--wrap-w) - var(--a)); }
+.scenes.is-narrow-first { grid-template-columns: calc(var(--wrap-w) - var(--a)) var(--a); }
+.scenes.is-half-first { --a: round(nearest, var(--wrap-w) / 2, var(--grid-1)); }
+.scenes + .scenes { margin-top: 0; }
+.scenes::before, .scenes::after { content: ""; position: absolute; left: calc(-1 * var(--bleed)); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
+.scenes::before { top: 0; }
+.scenes::after { bottom: 0; transform: translateY(1px); }
+.scenes > li { min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; padding: calc(var(--grid-1) + var(--grid-half)) var(--grid-1) 0; border-right: 1px solid var(--site-guide); }
+.scenes h3 { display: flex; align-items: center; justify-content: center; min-height: calc(var(--grid-2) + var(--grid-half)); text-align: center; font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-medium); text-wrap: balance; }
+.scene-pic { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; }
+.scene-pic .bento-window { width: 100%; }
+.scene-pic .bento-window > :is(video, img) { height: auto; }
+.scene-pic > img { width: auto; border-radius: var(--radius-lg); box-shadow: var(--elevation-soft); }
+.scene-pic iframe { border: 0; pointer-events: none; }
+.scene-pic > .bento-shot:has(> iframe) { aspect-ratio: 0.5831; }
+.scene-pic > .device { width: fit-content; }
+.scene-pic > .device :is(video, img) { width: auto; height: 100%; }
+.scene-pic > .is-small { display: none; }
+@media not all and (max-width: 960px) {
+  /* The narrow picture is as tall as the wide one beside it lets it be. */
+  .scenes .is-narrow .scene-pic > * { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
+  .scenes .is-narrow .scene-pic > .device { height: 100%; }
+  .scenes .is-narrow .device-screen { height: 100%; }
+  .scenes .is-narrow .scene-pic > .bento-shot:has(> iframe) { height: 100%; }
+}
+@media (max-width: 960px) {
+  .scenes, .scenes.is-narrow-first, .scenes.is-half-first { grid-template-columns: 100%; }
+  .scenes > li + li { border-top: 1px solid var(--site-guide); }
+  .scenes .is-narrow .scene-pic > img { width: 100%; max-width: calc(var(--grid-7) + var(--grid-1)); }
+  .scenes .is-narrow .scene-pic > .device { width: var(--grid-7); }
+  .scenes .is-narrow .scene-pic > .device :is(video, img) { width: 100%; height: auto; }
+  .scenes .is-narrow .scene-pic > .bento-shot:has(> iframe) { width: var(--grid-7); }
+}
+@media (max-width: 720px) {
+  .scenes > li { padding-inline: var(--grid-half); }
+  .scenes h3 { font-size: var(--text-h4-size); line-height: var(--text-h4-line); }
+  .scene-pic .bento-window-bar { display: none; }
+  .scene-pic:has(> .is-small) > .bento-window { display: none; }
+  .scene-pic > .is-small { display: block; width: 100%; }
+}
+/* A group's features under its pictures: plain text, three across. */
+.feature-list { list-style: none; margin: var(--grid-1) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--grid-1) var(--grid-2); }
+.feature-list h3 { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-tight); margin-bottom: var(--space-2); }
+.feature-list p { color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
+@media (max-width: 960px) { .feature-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--grid-1); } }
+@media (max-width: 599px) { .feature-list { grid-template-columns: 1fr; gap: var(--space-7); } }
+/* Questions with their answers beside them. */
+.answers { display: grid; gap: var(--grid-2); }
+.answers > div { display: grid; grid-template-columns: 5fr 7fr; gap: var(--grid-1) var(--grid-2); }
+.answers .ticks { margin-top: var(--space-6); }
+@media (max-width: 960px) { .answers > div { grid-template-columns: 1fr; gap: var(--space-4); } }
+.download-scene { padding-top: var(--grid-1); }
+.page-hero h1, .product-hero h1 { text-wrap: balance; }
+.prose h1 { font-size: var(--text-display-xl-size); line-height: var(--grid-2); font-weight: var(--weight-extralight); }
+.cta-band .ctas { justify-content: center; }
+@media (max-width: 720px) { .prose h1 { font-size: var(--text-h1-size); line-height: var(--grid-1); } }
+
 /* Product pages lead with a tall picture: their hero grows to hold it, instead of the homepage's fixed twelve steps. */
 .product-hero .hero-grid { height: auto; row-gap: var(--grid-2); }
+@media (max-width: 960px) { .product-hero .hero-scene { margin-left: 0; } }
 /* The closing "Area / Get started" keeps its own look, a dashed selected area; only its edges follow the card rule. */
-.cta-band-inner.card-solo { padding: var(--grid-3) var(--grid-1); border: 1px dashed var(--border-selected); }
+.cta-band-inner.card-solo { padding: var(--grid-3) var(--grid-1); }
+.cta-band h2 { font-size: var(--text-h1-size); line-height: var(--grid-1); font-weight: var(--weight-extralight); max-width: none; }
+@media (max-width: 720px) { .cta-band h2 { font-size: var(--text-h2-size); } }
 
 /*
  * Drafting sheets (sheets.tsx, prototype): a homepage card opened into a sheet

@@ -121,7 +121,7 @@ function initial(view: ToolView): Outputs {
 function ToolShell({ meta, view, form, result, after }: { meta: ToolMeta; view: ToolView; form: ReactNode; result: ReactNode; after?: ReactNode }) {
   return (
     <>
-      <PageHero eyebrow="Free AV tool" title={meta.name + " calculator"} intro={meta.blurb} />
+      <PageHero title={meta.name + " calculator"} intro={meta.blurb} />
       <div className="wrap" data-tool="">
         <section className="calc cards" aria-label={meta.name + " calculator"}>
           <form className="calc-form" data-calc={view.id} noValidate>
@@ -145,8 +145,7 @@ function Explainer({ c, meta, children }: { c: SiteConfig; meta: ToolMeta; child
   return (
     <>
       <section className="section wrap prose">{children}</section>
-      <section className="section wrap" aria-labelledby="tool-faq">
-        <p className="eyebrow">Questions</p>
+      <section className="section wrap grid-band" aria-labelledby="tool-faq">
         <h2 id="tool-faq" className="section-title">
           {meta.name}: common questions
         </h2>
@@ -159,7 +158,7 @@ function Explainer({ c, meta, children }: { c: SiteConfig; meta: ToolMeta; child
           ))}
         </dl>
       </section>
-      <section className="section wrap" aria-labelledby="more-tools">
+      <section className="section wrap grid-band" aria-labelledby="more-tools">
         <h2 id="more-tools" className="section-title">
           More free AV tools
         </h2>
@@ -531,9 +530,8 @@ function ToolsIndex(c: SiteConfig) {
   return (
     <>
       <PageHero
-        eyebrow="Free AV tools"
         title="Free calculators for AV designers"
-        intro="Quick answers to the sums every AV design needs: screen size, speaker spacing and cable voltage drop. Free, no sign-up, in metres or feet."
+        intro="Screen size, speaker spacing and voltage drop, in metres or feet. No sign-up."
       />
       <section className="section wrap">
         <ToolCards c={c} />

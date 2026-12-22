@@ -2,6 +2,7 @@
  * Runs on every page of the site: text and buttons on the dot grid.
  */
 import { grid } from "@signal/tokens";
+import "./loops";
 
 const PITCH = grid[1];
 
@@ -16,7 +17,6 @@ const SNAP_TEXT = [
   ".hero-title",
   ".page-hero h1",
   ".section-title",
-  ".all-group h3",
   ".grid-band .body-lg",
   ".why-band .why h3",
   ".download-band li h3",
@@ -40,7 +40,7 @@ const SNAP_BOX = ".download-pointer, .hero .btn, .hero-nav .nav-login, .download
  * so later rows follow), and each row's first card is marked to draw the
  * row's guide lines. Boxes standing alone are placed the same way.
  */
-const SNAP_ROWS = ".cards, .card-solo, .download-pointer, .help-start, .products-band .products, .why-band .why";
+const SNAP_ROWS = ".cards, .scenes, .card-solo, .download-pointer, .help-start, .products-band .products, .why-band .why";
 
 function placeCards() {
   const lists = Array.from(document.querySelectorAll<HTMLElement>(SNAP_ROWS));
@@ -64,7 +64,7 @@ function placeCards() {
       const short = want - top();
       if (short > 0.25) el.style.marginTop = `${margin + want - y + short}px`;
     }
-    if (el.matches(".help-start, .products, .why")) continue; // a frame around cards of its own
+    if (el.matches(".help-start, .products:not(.cards), .why")) continue; // a frame around cards of its own
     const boxes = cards.map((c) => c.getBoundingClientRect());
     cards.forEach((c, i) => {
       c.style.minHeight = `${Math.ceil(boxes[i]!.height / PITCH - 0.01) * PITCH}px`;

@@ -1,8 +1,8 @@
 /** The landing pages' layout and structured data; their words are in solutions-content.ts. */
-import { Fragment } from "react";
 import { Arrow, Tick } from "./icons";
 import { app, breadcrumbs, CtaBand, FeatureGrid, href, type Page, PageHero, Shot, type SiteConfig } from "./pages";
 import { FEATURE_GROUPS } from "./content";
+import { Scenes } from "./scenes";
 import { type Solution, SOLUTIONS } from "./solutions-content";
 
 function SolutionPage(s: Solution) {
@@ -11,12 +11,7 @@ function SolutionPage(s: Solution) {
     const others = SOLUTIONS.filter((o) => o.path !== s.path);
     return (
       <>
-        <PageHero eyebrow={s.eyebrow} title={s.h1} intro={s.lede} />
-        <section className="section wrap feature-section quick" aria-label="Quick answer">
-          <p className="body-lg measure">
-            <strong>Quick answer: </strong>
-            {s.quick}
-          </p>
+        <PageHero title={s.h1} intro={s.lede}>
           <div className="ctas">
             <a className="btn btn-primary" href={app(c, "/?signup")}>
               Get started free <Arrow />
@@ -25,35 +20,44 @@ function SolutionPage(s: Solution) {
               See how it works
             </a>
           </div>
-          <Shot name={s.shot.name} alt={s.shot.alt} w={s.shot.w} h={s.shot.h} />
+        </PageHero>
+        <section className="wrap download-scene" aria-label="RiggStudio">
+          <Shot name={s.shot.name} alt={s.shot.alt} w={s.shot.w} h={s.shot.h} eager />
         </section>
-        <section className="section wrap prose">
+        <section className="section wrap" aria-label="Quick answer">
+          <p className="body-lg measure">
+            <strong>Quick answer: </strong>
+            {s.quick}
+          </p>
+        </section>
+        <section className="section wrap grid-band" aria-labelledby="see">
+          <h2 id="see" className="section-title">
+            {group ? group.title : "Get it right on site, and win the job"}
+          </h2>
+          {group ? <Scenes id={group.id} hero={s.shot.name} /> : ["survey", "bom", "proposals"].map((id) => <Scenes key={id} id={id} hero={s.shot.name} />)}
+          {group && <FeatureGrid group={group} />}
+        </section>
+        <section className="section wrap answers">
           {s.sections.map((x) => (
-            <Fragment key={x.h2}>
-              <h2>{x.h2}</h2>
-              <p>{x.text}</p>
-              {x.bullets && (
-                <ul className="ticks">
-                  {x.bullets.map((b) => (
-                    <li key={b}>
-                      <Tick />
-                      {b}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Fragment>
+            <div key={x.h2}>
+              <h2 className="section-title">{x.h2}</h2>
+              <div className="prose">
+                <p>{x.text}</p>
+                {x.bullets && (
+                  <ul className="ticks">
+                    {x.bullets.map((b) => (
+                      <li key={b}>
+                        <Tick />
+                        {b}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
           ))}
         </section>
-        {group && (
-          <section className="section wrap feature-section" aria-labelledby={`h-${group.id}`}>
-            <h2 id={`h-${group.id}`} className="section-title">
-              {group.title}
-            </h2>
-            <FeatureGrid group={group} />
-          </section>
-        )}
-        <section className="section wrap" aria-labelledby="faq">
+        <section className="section wrap grid-band" aria-labelledby="faq">
           <h2 id="faq" className="section-title">
             Frequently asked
           </h2>

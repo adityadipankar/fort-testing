@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
-import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, type FeatureGroup, HERO_TITLE, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
 import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
@@ -12,6 +12,7 @@ import { HELP_PAGES } from "./help";
 import { SOLUTIONS } from "./solutions-content";
 import { STUDIO_WORDMARK } from "./wordmark";
 import { DraftingSheets } from "./sheets";
+import { Scenes } from "./scenes";
 
 /** How one build of the site links: where it lives and where the app is. */
 export type SiteConfig = {
@@ -260,14 +261,12 @@ export function CtaBand({ c }: { c: SiteConfig }) {
   );
 }
 
-export function FeatureGrid({ group }: { group: FeatureGroup }) {
+/** The rest of a group's features, as plain text under its pictures. */
+export function FeatureList({ features }: { features: Feature[] }) {
   return (
-    <ul className="feature-grid cards cards-3">
-      {group.features.map((f) => (
-        <li key={f.title} className="feature">
-          <span className="feature-icon">
-            <Icon name={f.icon} />
-          </span>
+    <ul className="feature-list">
+      {features.map((f) => (
+        <li key={f.title}>
           <h3>{f.title}</h3>
           <p>{f.text}</p>
         </li>
@@ -276,12 +275,19 @@ export function FeatureGrid({ group }: { group: FeatureGroup }) {
   );
 }
 
-export function PageHero({ title, intro }: { eyebrow?: string; title: string; intro: ReactNode }) {
+export function FeatureGrid({ group }: { group: FeatureGroup }) {
+  return (
+    <FeatureList features={group.features} />
+  );
+}
+
+export function PageHero({ title, intro, children }: { title: string; intro: ReactNode; children?: ReactNode }) {
   return (
     <section className="page-hero wrap">
       {/* No eyebrow above the title, as on the homepage (Aditya, 2026-12-21). */}
       <h1>{title}</h1>
       <p className="lede">{intro}</p>
+      {children}
     </section>
   );
 }
@@ -361,7 +367,7 @@ function DeviceLoop({ name, w, h, alt }: { name: string; w: number; h: number; a
 }
 
 /** A browser window, as wide as its picture. */
-function BentoWindow({ children }: { children: ReactNode }) {
+export function BentoWindow({ children }: { children: ReactNode }) {
   return (
     <div className="bento-window">
       <div className="bento-window-bar" aria-hidden="true">
@@ -382,6 +388,7 @@ function BentoWindow({ children }: { children: ReactNode }) {
  * public/bento-approval.webp, and the Share window in bento-share.webp.
  */
 const LIVE_ALT = "Three people working on one flowmap, each with a named cursor, one of them typing a message.";
+export const bentoShot = (art: string) => BENTO_SHOTS[art];
 const BENTO_SHOTS: Record<string, ReactNode> = {
   install: (
     <div className="bento-shot">
@@ -539,7 +546,7 @@ function ProductScene({ p }: { p: Product }) {
         ))}
       </div>
     );
-  const shot = p.slug === "rigg-flowmap" ? { name: "flowmapzoom", w: 1200, h: 800, frame: "Flowmap / Conference Room 4.02" } : { name: "bom", w: 1280, h: 890, frame: "BOM / Conference Room 4.02" };
+  const shot = p.slug === "rigg-flowmap" ? { name: "flowmap", w: 1440, h: 900, frame: "Flowmap / Conference Room 4.02" } : { name: "bom", w: 1280, h: 890, frame: "BOM / Conference Room 4.02" };
   return (
     <Frame name={shot.frame} className="product-frame">
       <Screen name={shot.name} w={shot.w} h={shot.h} eager alt={`${p.name}: ${p.title}`} />
@@ -557,8 +564,8 @@ function ProductPage(p: Product) {
         <section className="hero product-hero">
           <div className="wrap hero-grid">
             <div className="hero-copy">
-              <h1>{p.title}</h1>
-              <p className="lede">{p.intro}</p>
+              <h1>{p.h1}</h1>
+              <p className="lede">{p.lede}</p>
               {p.slug === "rigg-survey" ? (
                 <StoreBadges />
               ) : (
@@ -580,34 +587,20 @@ function ProductPage(p: Product) {
             </div>
           </div>
         </section>
-        <section className="section wrap" aria-labelledby="what">
+        <section className="section wrap grid-band" aria-labelledby="what">
           <h2 id="what" className="section-title">
-            {group?.intro ?? "Everything you need to win and hand over the job"}
+            {p.pitch}
           </h2>
-          <ul className="feature-grid cards cards-3">
-            {features.map((f) => (
-              <li key={f.title} className="feature">
-                <span className="feature-icon">
-                  <Icon name={f.icon} />
-                </span>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
-              </li>
-            ))}
-          </ul>
+          <Scenes id={p.group!} hero={p.slug === "rigg-bom" ? "bom" : p.slug === "rigg-flowmap" ? "flowmap" : undefined} />
+          <FeatureList features={features} />
         </section>
-        <section className="section wrap" aria-labelledby="flow">
+        <section className="section wrap grid-band" aria-labelledby="flow">
           <h2 id="flow" className="section-title">
             {i === 0 ? "Where the project starts" : i === PRODUCTS.length - 1 ? "Where the project lands" : "Picks up where the last step stopped"}
           </h2>
           <ol className="steps products cards cards-4">
-            {PRODUCTS.map((q, n) => (
+            {PRODUCTS.map((q) => (
               <li key={q.slug} className={`step${q === p ? " is-current" : ""}`}>
-                <span className="step-n">{String(n + 1).padStart(2, "0")}</span>
-                <span className="product-kind">
-                  <PlatformIcons platforms={q.platforms} />
-                  {q.kind}
-                </span>
                 <h3>
                   <a href={href(c, `/products/${q.slug}`)} aria-current={q === p ? "page" : undefined}>
                     {q.name}
@@ -777,9 +770,8 @@ function Features(c: SiteConfig) {
   return (
     <>
       <PageHero
-        eyebrow="Features"
-        title="Everything an AV project needs, from the first site walk to the final invoice"
-        intro="Rigg Survey on the phone and RiggStudio in the browser share one project, so every survey object becomes a device on the flowmap and a line on the BOM."
+        title="One AV project, from site walk to final invoice"
+        intro="What you place on site becomes a device on the flowmap and a line on the BOM."
       />
       {/* Every feature at a glance, moved here from the homepage (Aditya, 2026-12-21); each group jumps to its section below. */}
       <section className="section wrap grid-band" aria-labelledby="all">
@@ -804,6 +796,15 @@ function Features(c: SiteConfig) {
           ))}
         </div>
       </section>
+      {FEATURE_GROUPS.map((g) => (
+        <section key={g.id} id={g.id} className="section wrap grid-band" aria-labelledby={`h-${g.id}`}>
+          <h2 id={`h-${g.id}`} className="section-title">
+            {g.title}
+          </h2>
+          <Scenes id={g.id} />
+          <FeatureGrid group={g} />
+        </section>
+      ))}
       {/* Rigg next to XTEN-AV and D-Tools Cloud (Aditya, 2026-12-21): facts from their public pages, dated. */}
       <section className="section wrap grid-band compare-band" aria-labelledby="compare">
         <h2 id="compare" className="section-title">
@@ -867,16 +868,6 @@ function Features(c: SiteConfig) {
           found no public mention. XTEN-AV and D-Tools are trademarks of their owners. See <a href={href(c, "/pricing")}>Rigg's plans</a>.
         </p>
       </section>
-      {FEATURE_GROUPS.map((g) => (
-        <section key={g.id} id={g.id} className="section wrap feature-section" aria-labelledby={`h-${g.id}`}>
-          <h2 id={`h-${g.id}`} className="section-title">
-            {g.title}
-          </h2>
-          <p className="body-lg measure">{g.intro}</p>
-          {g.id === "workspace" && <Shot name="dashboard" alt="The RiggStudio dashboard with recent sketches and flowmaps" w={1440} h={520} />}
-          <FeatureGrid group={g} />
-        </section>
-      ))}
       <CtaBand c={c} />
     </>
   );
@@ -887,7 +878,6 @@ function Pricing(c: SiteConfig) {
   return (
     <>
       <PageHero
-        eyebrow="Pricing"
         title="Pay for the people who design. Everyone else is free."
         intro="Try Pro free for 14 days, no card needed. After that, only editors need a paid seat. Viewers and clients you share projects with never do; anyone who edits, surveyors included, takes an editor seat."
       />
@@ -1018,48 +1008,25 @@ function About(c: SiteConfig) {
   return (
     <>
       <PageHero
-        eyebrow="About"
         title="We're building the design tool AV projects never had"
-        intro="Designers have Figma. Architects have BIM. AV teams still pass a project between a surveyor, an engineer and an estimator through photos, sketches, Visio files and spreadsheets."
+        intro="AV teams still pass a project from surveyor to engineer to estimator through photos, sketches, Visio files and spreadsheets. Rigg keeps it as one."
       />
+      <section className="section wrap grid-band" aria-labelledby="believe">
+        <h2 id="believe" className="section-title">
+          What we believe
+        </h2>
+        <Scenes id="about" />
+      </section>
       <section className="section wrap prose">
         <h2>Why Rigg</h2>
         <p>
           Every AV installation starts with someone standing in an empty room, working out what goes on each wall, in the floor and in the ceiling.
-          That knowledge then gets redrawn as a signal flow diagram, recounted into a bill of materials, and rechecked every time the client
-          changes their mind. Each handover loses detail, and each copy drifts from the others.
+          Then it gets redrawn, recounted and rechecked every time the client changes their mind, and each handover loses detail.
         </p>
         <p>
-          Rigg keeps it as one model. The object a surveyor places on site is the same device the engineer wires up and the same line the client
-          approves on the BOM. Change it once and everything downstream follows.
+          In Rigg, the object a surveyor places on site is the same device the engineer wires up and the same line the client approves on the BOM.
+          Change it once and everything downstream follows.
         </p>
-        <h2>What we believe</h2>
-        <ul className="ticks">
-          <li>
-            <Tick />
-            <span>
-              <b>Start where the work starts.</b> On site, on a phone, often with no signal.
-            </span>
-          </li>
-          <li>
-            <Tick />
-            <span>
-              <b>One source of truth.</b> Survey, flowmap and BOM are views of the same project, not three files.
-            </span>
-          </li>
-          <li>
-            <Tick />
-            <span>
-              <b>Built for the whole team.</b> Surveyors, engineers, project managers and clients, working together live.
-            </span>
-          </li>
-          <li>
-            <Tick />
-            <span>
-              <b>Calm, precise tools.</b> Software that feels as considered as a well-dressed rack.
-            </span>
-          </li>
-        </ul>
         <h2>Talk to us</h2>
         <p>
           RiggStudio is in early access and shaped by the teams using it. If you design or install AV systems, we'd love to hear how you work:{" "}
@@ -1074,13 +1041,12 @@ function About(c: SiteConfig) {
 function Contact(c: SiteConfig) {
   const cards = [
     { title: "Book a demo", text: "See RiggStudio on one of your own projects, with someone from the team.", subject: "Demo request" },
-    { title: "Get help", text: "Stuck on something, or found a bug? Tell us what happened and we'll sort it out.", subject: "Help with RiggStudio" },
+    { title: "Get help", text: "Stuck, or found a bug? Tell us what happened.", subject: "Help with RiggStudio" },
     { title: "Partners and press", text: "Manufacturers, distributors, trade press and integrator networks.", subject: "Partnership" },
   ];
   return (
     <>
       <PageHero
-        eyebrow="Contact"
         title="Talk to the team building Rigg"
         intro={
           <>
@@ -1127,8 +1093,7 @@ function Download(c: SiteConfig) {
       <section className="page-hero wrap download-start">
         <h1>RiggStudio for Mac</h1>
         <p className="lede">
-          All of RiggStudio in its own window, with a Dock icon, a proper menu bar and the shortcuts you expect. It runs the same RiggStudio as your
-          browser, so it is always up to date.
+          All of RiggStudio in its own window, with the shortcuts you expect. It is the same RiggStudio as in your browser, so it is always up to date.
         </p>
         <div className="ctas">
           <a className="btn btn-primary" href={file} data-mac-download>
@@ -1176,14 +1141,33 @@ function Download(c: SiteConfig) {
           </a>
         </p>
       </section>
-      <section className="section wrap prose download-more">
-        <h2>Install</h2>
-        <ol>
-          <li>Open the downloaded RiggStudio file.</li>
-          <li>Drag RiggStudio into your Applications folder.</li>
-          <li>Open RiggStudio from Applications or Launchpad and log in to your team.</li>
-          <li>In Finder, eject RiggStudio from the sidebar, then move RiggStudio-mac.dmg from Downloads to the Trash.</li>
+      <section className="wrap download-more download-scene" aria-label="RiggStudio">
+        <Shot name="flowmap" alt="RiggStudio in its own window, with a flowmap open" />
+      </section>
+      <section className="section wrap grid-band download-more" aria-labelledby="install">
+        <h2 id="install" className="section-title">
+          Up and running on your Mac
+        </h2>
+        <ol className="steps install-steps cards cards-4">
+          <li className="step">
+            <h3>Open the download</h3>
+            <p>Click the RiggStudio file in your Downloads.</p>
+          </li>
+          <li className="step">
+            <h3>Drag it into Applications</h3>
+            <p>Drop the RiggStudio icon onto the Applications folder.</p>
+          </li>
+          <li className="step">
+            <h3>Open RiggStudio</h3>
+            <p>Find it in Applications or Launchpad, and log in to your team.</p>
+          </li>
+          <li className="step">
+            <h3>Then tidy up</h3>
+            <p>In Finder, eject RiggStudio from the sidebar, then move RiggStudio-mac.dmg from Downloads to the Trash.</p>
+          </li>
         </ol>
+      </section>
+      <section className="section wrap prose download-more">
         {!MAC_APP_NOTARIZED && (
           <>
             <h2>If macOS says it can't check the app</h2>
@@ -1195,8 +1179,7 @@ function Download(c: SiteConfig) {
         )}
         <h2>Survey on site</h2>
         <p>
-          The Rigg Survey app runs on your phone or tablet. Sketch the room there, then design the flowmap and BOM in RiggStudio. See{" "}
-          <a href={href(c, "/features#survey")}>Rigg Survey</a>.
+          Sketch the room on your phone, then design the flowmap and BOM in RiggStudio. See <a href={href(c, "/products/rigg-survey")}>Rigg Survey</a>.
         </p>
       </section>
     </>
