@@ -70,6 +70,7 @@ const semanticRefs = {
   "site-dot": ["neutral.200", "neutral.850"], // the website's dot grid, quieter than the editors' (code only)
   "site-draft": ["primary.300", "primary.850"], // drafting lines around the pictures on a drafting sheet (code only)
   "site-cross": ["primary.600", "primary.650"], // the crosshairs where they meet, a little darker (code only)
+  "site-hover": ["primary.300", "primary.850"], // the fill of a card under the pointer, mixed thin (code only)
   "site-subject": ["primary.650", "primary.550"], // the subject before a drafting sheet's headline: repeated in dark text in the title block (code only)
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],

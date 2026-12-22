@@ -98,7 +98,6 @@ p { margin: 0; }
 /* On the canvas, bg-hover is the canvas colour itself, so the site's nav uses one step darker to show the hover. */
 .site-nav a:hover, .link-quiet:hover, .nav-products:hover > a, .nav-products:focus-within > a { color: var(--text-primary); background: var(--bg-pressed); }
 .site-nav a:active, .link-quiet:active { background: var(--bg-rail); }
-.site-nav .nav-panel a:hover { background: var(--bg-hover); }
 .site-nav a[aria-current="page"] { color: var(--text-primary); }
 /* The Products menu: a panel of the four products under the nav item. */
 .nav-products { position: relative; }
@@ -540,16 +539,13 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .site-foot-base { margin-top: var(--space-11); font-size: var(--text-caption-size); color: var(--text-tertiary); }
 
 /* ---------------------------------------------------------------- small screens */
+@media (max-width: 599px) { .site-head-ctas .btn-quiet { display: none; } } /* Log in is in the menu */
 @media (max-width: 960px) {
   /* The full row of links needs a laptop's width; below it the menu button takes over. */
   .site-nav, .site-head-ctas .link-quiet { display: none; }
   .site-menu { display: block; }
   .site-head.is-home { position: sticky; transform: none; }
   .site-head-row { justify-content: space-between; }
-  /* Where the name has no room beside the buttons it wraps out of sight, and the mark stands alone. */
-  .site-brand { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; height: var(--grid-1); overflow: hidden; }
-  .site-brand > * { flex: none; }
-  .site-head-ctas { flex: none; }
   .hero-grid { grid-template-columns: 1fr; gap: var(--grid-3); }
   .hero-flowmap .screen img { height: auto; }
   .hero-scene { padding-top: 0; margin-left: var(--grid-2); }
@@ -571,7 +567,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 }
 @media (max-width: 720px) {
   :root { --wrap-w: round(down, 100vw - var(--grid-1), var(--grid-2)); }
-  .site-head-row { width: max(var(--wrap-w), min(100vw - var(--grid-1), var(--grid-8))); } /* room for the buttons on the smallest phones */
   .hero-logo { flex-wrap: wrap; }
   .hero-word { height: calc(var(--grid-half) * 18.78 / 14.12); margin-bottom: calc(var(--grid-half) - var(--grid-half) * 4.36 / 14.12); }
   .hero-phone { width: var(--grid-4); left: calc(-1 * var(--grid-1)); }
@@ -717,7 +712,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
  * widened to whole steps, so all four corners sit on dots. Card text starts one
  * step in from the card's edge, on a dot column.
  */
-.hero h1.hero-title { font-size: var(--text-display-xl-size); line-height: var(--grid-2); }
+.hero h1.hero-title { font-size: min(var(--text-display-xl-size), calc((100vw - var(--grid-2)) / 6.6)); line-height: var(--grid-2); } /* its longest word fits the smallest phone */
 .hero .ctas > * { margin-block: 0; }
 .hero .btn, .hero-nav .nav-login, .download-band .btn, .download-band .store {
   box-sizing: border-box; height: var(--grid-1); padding: 0 var(--space-5); justify-content: center;
@@ -756,7 +751,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .hero-nav .nav-panel { top: calc(100% - var(--grid-half)); left: calc(var(--grid-half) - var(--bleed)); }
 .nav-panel::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; border-top: 1px solid var(--site-guide); pointer-events: none; }
 .site-nav .nav-panel a { height: var(--grid-2); padding: 0; gap: 0; border-radius: 0; align-items: flex-start; }
-.site-nav .nav-panel a:hover { background: none; box-shadow: inset 0 0 0 1px var(--border-selected); }
 .nav-panel .feature-icon { width: var(--grid-1); height: var(--grid-1); background: none; }
 .nav-panel b, .nav-panel small { line-height: var(--grid-1); }
 /* Headline in the light weight, its strokes closer to the grid's guide lines (Aditya, 2026-12-21); the second sentence stays a step lighter in colour. */
@@ -789,7 +783,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 
 /* The page you're on is marked in the header (Aditya, 2026-12-21): the pressed fill, held. */
 .site-nav a[aria-current="page"], .nav-products:has(> a[aria-current="page"]) > a { background: var(--bg-pressed); }
-.site-nav .nav-panel a[aria-current="page"] { background: none; box-shadow: inset 0 0 0 1px var(--border-selected); }
 @media (max-width: 720px) {
   .page-hero h1, .page-hero .page-title, .product-hero h1 { font-size: var(--text-h1-size); line-height: var(--grid-1); }
   .section-title { font-size: var(--text-h3-size); }
@@ -1068,7 +1061,12 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .prose > .card-solo { max-width: round(down, var(--size-measure), var(--grid-1)); }
 .cards h2, .cards h3 { line-height: var(--grid-1); margin-bottom: 0; }
 .cards .feature-icon { width: var(--grid-1); height: var(--grid-1); margin-bottom: var(--grid-half); background: none; place-items: center start; }
-.cards > a:hover, .cards-linked > :hover, .products.cards > :hover { box-shadow: inset 0 0 0 1px var(--border-selected); }
+/*
+ * One hover for every card that opens something: a light teal fill the dots still show through, no outline, no change
+ * of size (Aditya, 2026-12-22). The outline is kept for keyboard focus.
+ */
+.cards > a, .cards-linked > *, .site-nav .nav-panel a, .products-band .step.can-open { transition: background var(--motion-instant) var(--ease-standard); }
+:is(.cards > a, .cards-linked > *, .products-band .step.can-open, .site-nav .nav-panel a):hover, .site-nav .nav-panel a[aria-current="page"] { background: color-mix(in srgb, var(--site-hover) 20%, transparent); }
 /* Cards that are one link: the link fills the card. */
 .cards-linked > * { padding: 0; }
 .cards-linked > * > a { height: 100%; padding: var(--grid-1); }
