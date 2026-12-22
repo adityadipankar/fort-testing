@@ -125,6 +125,7 @@ if (sheet) {
         if (Object.keys(LANDS).some((is) => piece.classList.contains(is))) piece.classList.add("is-waiting");
         else rootOf(f)?.classList.add("wait");
       }));
+    unit();
     body.classList.remove("is-loading");
     if (!sheet.open || bodies[at] !== body) return;
     if (across === 4) return frames.forEach(start);
@@ -140,6 +141,15 @@ if (sheet) {
     );
     for (const f of frames) watch.observe(f.parentElement!);
   };
+
+  /** The price list is set in the text size the Client link window has beside it, whatever its own box. */
+  const unit = () => {
+    const link = sheet.querySelector<HTMLElement>(".sheet-piece.is-link");
+    const prices = sheet.querySelector<HTMLIFrameElement>(".sheet-piece.is-prices > iframe");
+    if (link?.offsetWidth && prices) rootOf(prices)?.style.setProperty("--unit", String(link.offsetWidth / 361));
+  };
+
+  sheet.querySelector(".is-prices > iframe")?.addEventListener("load", unit);
 
   /** Puts the open sheet's pictures and words on the dots, and rules the lines along them. */
   const draw = () => {
@@ -183,6 +193,7 @@ if (sheet) {
       for (const k of ["x", "y", "w", "h"] as const) e.style.setProperty(`--${k}`, String(b[k]));
     };
     pieces.forEach((e, i) => put(e, l.boxes[i]!));
+    unit();
     const words = Array.from(body.querySelectorAll<HTMLElement>(".sheet-points li"));
     words.forEach((e, i) => put(e, l.words[i]!));
     for (const k of ["rows", "side", "head"] as const) body.style.setProperty(`--${k}`, String(l[k]));

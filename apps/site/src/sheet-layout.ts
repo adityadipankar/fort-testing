@@ -71,12 +71,13 @@ export function layFour({ cols, rows, phone, title }: Size): Layout {
   const side = margin(cols, phone);
   const n = cols - side * 2;
   if (!phone && n >= 16) {
-    const wide = Math.min(14, n - 9);
-    const link = Math.min(10, Math.ceil((wide * 250) / 361));
+    const wide = Math.min(10, n - 9);
+    const card = Math.min(8, wide); // no wider: the prices take their text size from it, and have to fit their ten steps
+    const link = Math.ceil((card * 250) / 361);
     const x2 = side + n - wide; // both margins hold: the headline's on the left, the sheet's on the right
     const y = head + title(side) + 1 + pad;
     const y2 = y + 10 + TEXT + 2;
-    const boxes = [{ x: side, y, w: 7, h: 10 }, { x: x2, y, w: wide, h: 10 }, { x: side, y: y2, w: 7, h: 10 }, { x: x2, y: y2 + 10 - link, w: wide, h: link }];
+    const boxes = [{ x: side, y, w: 7, h: 10 }, { x: x2, y, w: wide, h: 10 }, { x: side, y: y2, w: 7, h: 10 }, { x: x2, y: y2 + 10 - link, w: card, h: link }];
     return { across: 2, bar: true, side, head, boxes, words: boxes.map((b) => ({ x: b.x, y: b.y + b.h, w: b.w, h: LINES })), rows: y2 + 10 + TEXT + 2 };
   }
   const w = Math.min(Math.max(n, 7), 10);
@@ -84,7 +85,7 @@ export function layFour({ cols, rows, phone, title }: Size): Layout {
   let y = head + title(x) + 1 + pad;
   const boxes: Box[] = [];
   const words: Box[] = [];
-  for (const [bw, bh] of [[w, 14], [w, 14], w >= 10 ? [10, 14] : [7, 10], [w, Math.ceil((w * 250) / 361)]] as [number, number][]) {
+  for (const [bw, bh] of [[w, 14], [w, Math.ceil((w * 350) / 361) + 2], w >= 10 ? [10, 14] : [7, 10], [w, Math.ceil((w * 250) / 361)]] as [number, number][]) {
     boxes.push({ x, y, w: bw, h: bh });
     words.push({ x, y: y + bh, w: Math.max(w, n), h: LINES });
     y += bh + TEXT + 2;
