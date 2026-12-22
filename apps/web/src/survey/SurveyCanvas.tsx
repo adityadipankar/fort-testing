@@ -52,7 +52,7 @@ import { space } from "@signal/tokens";
 import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
 import { clampObjectStroke } from "../ui/objectStroke";
 import { dragHasFiles, imageFiles } from "../ui/canvasImages";
-import { alongAxis, dragRectCorner, duplicateSketchItem, evenDraw, evenScale, type SketchItem, deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
+import { alongAxis, deleteSketchItems, dragRectCorner, duplicateSketchItem, duplicateSketchItems, moveSketchItems, sketchItemsBox, sketchItemsInBox, evenDraw, evenScale, type SketchItem, deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { resizeCursor, vertexCursor, type ResizeCursor } from "../ui/resizeCursor";
@@ -82,10 +82,13 @@ export interface SurveyCanvasProps {
   drawTool: ShapeKind;
   selection: SurveySelection;
   onSelect: (s: SurveySelection) => void;
+  /** Two or more things selected together (`selection` is null then). */
+  multi: SketchItem[];
+  onSelectMany: (items: SketchItem[]) => void;
   /** A finished edit (drag, vertex move). */
   onChange: (d: RoomDesign) => void;
-  /** A copy dropped with ⌥/Alt held: the design with it in, the copy, and how far it is from its original (mm). */
-  onDuplicate: (d: RoomDesign, copy: SketchItem, by: Point) => void;
+  /** Copies dropped with ⌥/Alt held: the design with them in, the copies, and how far each is from its original (mm). */
+  onDuplicate: (d: RoomDesign, copies: SketchItem[], by: Point) => void;
   onShapeDrawn: (shape: Shape) => void;
   /** A click while placing an object, fixture or note, or picking a scale point. */
   onPlace: (world: Point) => void;
@@ -152,7 +155,7 @@ export function objectRadiusPx(scale: number): number {
 
 /** Where the pointer is and what's held: a pointer event, or a key pressed mid-drag. */
 type PointerAt = Pick<React.PointerEvent, "clientX" | "clientY" | "altKey" | "shiftKey" | "metaKey" | "ctrlKey">;
-type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "drag-fixture-end" | "drag-scale" | "drag-guide" | "draw" | "rotate";
+type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "drag-fixture-end" | "drag-scale" | "drag-guide" | "draw" | "rotate" | "marquee";
 /** A scale handle of the selected shape's box: which side it pulls (-1 left/top, 1 right/bottom, 0 that axis stays). */
 type ScaleHandle = { shapeId: string; hx: -1 | 0 | 1; hy: -1 | 0 | 1 };
 interface Gesture {
@@ -162,13 +165,15 @@ interface Gesture {
   moved: boolean;
   startViewport: Viewport;
   item?: SurveySelection;
+  /** Several selected things being dragged together. */
+  items?: SketchItem[];
   vertex?: { shapeId: string; index: number };
   fixtureEnd?: { id: string; end: 0 | 1 };
   /** The wall a dragged door or window is on, so a new wall flashes once. */
   wall?: string | null;
   scale?: ScaleHandle;
   /** ⌥/Alt held while moving: the copy being dragged and how far. Its ids stay the same through the drag. */
-  copy?: { item: SketchItem; by: Point } | null;
+  copy?: { items: SketchItem[]; by: Point } | null;
   copyIds?: string[];
   guide?: { id: string; axis: "x" | "y"; isNew: boolean };
   /** The object or outline being turned by its handle. */
@@ -289,6 +294,10 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const [turning, setTurning] = useState<Turning | null>(null);
   /** The pointer is over the rotate handle or the angle label. */
   const [overTurn, setOverTurn] = useState<"handle" | "label" | null>(null);
+  /** The selection box being dragged out (screen px). */
+  const [marquee, setMarquee] = useState<SnapBox | null>(null);
+  /** The press now down is the canvas's own. */
+  const pressed = useRef(false);
   const lastMove = useRef<Point>({ x: 0, y: 0 });
   /** Info markers whose note is open as a post-it beside them. */
   const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(new Set());
@@ -619,7 +628,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0 && e.button !== 1) return;
-    e.preventDefault();
+    pressed.current = true;
     root.current?.focus();
     taps.reset();
     const pt = local(e);
@@ -680,7 +689,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         const hit: SurveySelection = tagShape ? { kind: "shape", id: tagShape } : hitTest(pt);
         const locked = hit?.kind === "object" && latest.current.shown.objects.find((o) => o.id === hit.id)?.locked;
         base.item = hit;
-        base.mode = hit && !locked ? "drag-item" : "pan";
+        const many = hit && props.multi.some((i) => i.kind === hit.kind && i.id === hit.id);
+        if (many) base.items = props.multi;
+        // As on the flowmap: a drag from an empty spot, a locked object or (with ⇧) inside an area draws a selection box. It never pans.
+        const boxInArea = e.shiftKey && hit?.kind === "shape" && !tagShape;
+        base.mode = hit && !locked && !boxInArea ? "drag-item" : "marquee";
       }
     } else if (props.tool === "draw") {
       const armed = latest.current.draft;
@@ -767,11 +780,12 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     const gridOn = !!props.snapGrid && !free;
     // What this move is snapped to, for the trackpad taps.
     let snapped: string[] = [];
+    const rest = cur.items && !free ? deleteSketchItems(d, cur.items) : null;
     if (cur.mode === "drag-item" && cur.item && cur.item.kind !== "background") {
-      const box = free ? null : sketchItemBox(d, cur.item);
+      const box = free ? null : cur.items ? sketchItemsBox(d, cur.items) : sketchItemBox(d, cur.item);
       if (box) {
         const moved = { ...box, x: box.x + dx, y: box.y + dy };
-        const snap = props.snapObjects ? snapBox(moved, [...sketchSnapTargets(d, cur.item), ...guideTargets(d, props.rulers)], tol) : null;
+        const snap = props.snapObjects ? snapBox(moved, [...(rest ? sketchSnapTargets(rest, null) : sketchSnapTargets(d, cur.item)), ...guideTargets(d, props.rulers)], tol) : null;
         const lines = (snap?.guides ?? []).filter((l) => !held || l.axis === held.axis);
         if (snap && held?.axis !== "y") dx += snap.dx;
         if (snap && held?.axis !== "x") dy += snap.dy;
@@ -779,8 +793,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         if (props.snapGrid) {
           // A shape's corner lands on the grid; a point-like item (object, door, note) its middle.
           const step = gridStepMm(view.scale);
-          const ax = cur.item.kind === "shape" ? box.x + dx : box.x + box.w / 2 + dx;
-          const ay = cur.item.kind === "shape" ? box.y + dy : box.y + box.h / 2 + dy;
+          const corner = !!cur.items || cur.item.kind === "shape";
+          const ax = corner ? box.x + dx : box.x + box.w / 2 + dx;
+          const ay = corner ? box.y + dy : box.y + box.h / 2 + dy;
           if (held?.axis !== "y" && !lines.some((l) => l.axis === "x")) dx += Math.round(ax / step) * step - ax;
           if (held?.axis !== "x" && !lines.some((l) => l.axis === "y")) dy += Math.round(ay / step) * step - ay;
           grid = snapToGrid({ x: ax, y: ay }, step);
@@ -790,6 +805,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       } else setGuides([]);
     }
     switch (cur.mode) {
+      case "marquee":
+        setMarquee({ x: Math.min(pt.x, cur.start.x), y: Math.min(pt.y, cur.start.y), w: Math.abs(pt.x - cur.start.x), h: Math.abs(pt.y - cur.start.y) });
+        break;
       case "pan":
         setLiveViewport({ ...cur.startViewport, tx: cur.startViewport.tx + pt.x - cur.start.x, ty: cur.startViewport.ty + pt.y - cur.start.y });
         break;
@@ -800,7 +818,16 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           // ⌥/Alt: a copy moves and the original stays, as in Figma. The same ids every move, so the copy is one thing.
           const ids = (cur.copyIds ??= []);
           let n = 0;
-          const made = duplicateSketchItem(d, it as SketchItem, (prefix) => (ids[n++] ??= props.newId(prefix)), dx, dy);
+          const nextId = (prefix: string) => (ids[n++] ??= props.newId(prefix));
+          if (cur.items) {
+            const many = duplicateSketchItems(d, cur.items, nextId, dx, dy);
+            if (many) {
+              cur.copy = { items: many.items, by: { x: dx, y: dy } };
+              setLive(many.design);
+              break;
+            }
+          }
+          const made = cur.items ? null : duplicateSketchItem(d, it as SketchItem, nextId, dx, dy);
           if (made) {
             let next = made.design;
             let by = { x: dx, y: dy };
@@ -818,12 +845,13 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
               }
               cur.wall = r.wall;
             }
-            cur.copy = { item: made.item, by };
+            cur.copy = { items: [made.item], by };
             setLive(next);
             break;
           }
         }
-        if (it.kind === "object") {
+        if (cur.items) setLive(moveSketchItems(d, cur.items, dx, dy));
+        else if (it.kind === "object") {
           const o = d.objects.find((x) => x.id === it.id);
           const at = o && objectPosition(o);
           if (at) setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
@@ -932,7 +960,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       }
     }
     if (cur.mode === "drag-item") setCopying(!!cur.copy);
-    if (cur.mode !== "none" && cur.mode !== "pan") taps.hold(snapped);
+    if (cur.mode !== "none" && cur.mode !== "pan" && cur.mode !== "marquee") taps.hold(snapped);
   };
 
   // During a drag: pressing or letting go of a modifier counts at once, without waiting for the pointer to move, and Esc drops the drag.
@@ -951,6 +979,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         taps.reset();
         setLive(null);
         setTurning(null);
+        setMarquee(null);
         setGuides([]);
         setResizing(null);
         setLiveGuide(null);
@@ -1005,19 +1034,43 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       } else props.onChange(setGuide(props.design, lg));
       return;
     }
+    /** ⇧ click: add it to the selection, or take it out. */
+    const chosen = (): SketchItem[] => (props.multi.length ? props.multi : props.selection && props.selection.kind !== "background" ? [props.selection as SketchItem] : []);
+    const toggle = (it: SketchItem) => {
+      const now = chosen();
+      const on = now.some((i) => i.kind === it.kind && i.id === it.id);
+      props.onSelectMany(on ? now.filter((i) => i.kind !== it.kind || i.id !== it.id) : [...now, it]);
+    };
+    const shiftClicked = !cur.moved && e.shiftKey && cur.item && cur.item.kind !== "background" ? (cur.item as SketchItem) : null;
+    if (cur.mode === "marquee") {
+      setMarquee(null);
+      // The browser or system took the pointer away: nothing was picked.
+      if (e.type === "pointercancel") return;
+      if (shiftClicked) return toggle(shiftClicked);
+      if (!cur.moved) {
+        if (!e.shiftKey) props.onSelect(cur.item ?? null);
+        return;
+      }
+      const a = toWorld(cur.start, view);
+      const b = toWorld(pt, view);
+      const hits = sketchItemsInBox(props.design, { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+      const before = e.shiftKey ? chosen() : [];
+      props.onSelectMany([...before, ...hits.filter((h) => !before.some((i) => i.kind === h.kind && i.id === h.id))]);
+      return;
+    }
     if (cur.mode === "pan") {
       if (lv) props.onViewport(lv);
       setLiveViewport(null);
       if (!cur.moved) {
         if (props.tool === "place") props.onPlace(onGrid(toWorld(pt, view), e.metaKey || e.ctrlKey));
         else if (props.tool === "scale") props.onPlace(toWorld(pt, view));
-        else if (props.tool === "select") props.onSelect(cur.item ?? null);
       }
       return;
     }
     if (cur.mode === "drag-item" || cur.mode === "drag-vertex" || cur.mode === "drag-fixture-end" || cur.mode === "drag-scale") {
-      if (cur.moved && liveDesign && cur.copy) props.onDuplicate(liveDesign, cur.copy.item, cur.copy.by);
+      if (cur.moved && liveDesign && cur.copy) props.onDuplicate(liveDesign, cur.copy.items, cur.copy.by);
       else if (cur.moved && liveDesign) props.onChange(liveDesign);
+      else if (shiftClicked && cur.mode === "drag-item") toggle(shiftClicked);
       else if (cur.mode === "drag-item") {
         props.onSelect(cur.item ?? null);
         // Clicking an info marker opens its note as a post-it beside it; clicking it again closes it.
@@ -1079,6 +1132,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   // The rotate handle; while turning it follows the pointer round from where it hung.
   const handle = p.viewOnly || p.tool !== "select" ? null : turnHandle(shown, selection, vp, turning);
   const menuAt = p.menu && p.tool === "select" && !p.viewOnly ? menuAnchor(shown, selection, vp) : null;
+  const isSel = (kind: SketchItem["kind"], id: string) => (selection?.kind === kind && selection.id === id) || p.multi.some((i) => i.kind === kind && i.id === id);
   const panning = !!liveViewport;
   const bg = shown.sketch.background;
   const bgBox = bg ? backgroundBounds(bg) : null;
@@ -1090,6 +1144,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${copying ? " copying" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${turning ? " turning" : overTurn && p.tool === "select" ? ` turn-${overTurn}` : ""}${resizing && !turning && p.tool === "select" && !panning ? ` resize-${resizing}` : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
       style={gridStyle}
       onPointerDown={onPointerDown}
+      onMouseDown={(e) => {
+        // No text selection, native drag or focus change. Not on pointerdown: that would drop the mousedown which open menus close on.
+        if (pressed.current) e.preventDefault();
+        pressed.current = false;
+      }}
       onDragOver={(e) => {
         if (!p.onDropImages || !dragHasFiles(e.dataTransfer)) return;
         e.preventDefault();
@@ -1162,7 +1221,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         )}
         <g mask={doorGapLines.length ? "url(#sk-door-gaps)" : undefined}>
           {shown.sketch.shapes.map((s) => (
-            <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} hovered={isHover("shape", s.id) && s.id !== selShape?.id} />
+            <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={isSel("shape", s.id)} hovered={isHover("shape", s.id) && !isSel("shape", s.id)} />
           ))}
         </g>
 
@@ -1170,7 +1229,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           shown.objects.map((o) => {
             const g = coverageGeometry(o);
             if (!g) return null;
-            const cls = `sk-coverage ${coverageOf(o)!.kind}${selection?.kind === "object" && selection.id === o.id ? " sel" : ""}`;
+            const cls = `sk-coverage ${coverageOf(o)!.kind}${isSel("object", o.id) ? " sel" : ""}`;
             const c = toScreen(g.center, vp);
             const r = (g.shape === "circle" ? g.radiusMm : g.rangeMm) * vp.scale;
             // No outline: the coverage fades from the device out to its edge.
@@ -1230,7 +1289,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
               </foreignObject>
             );
           return (
-            <g key={a.id} className={`sk-area-tag${s.id === selShape?.id ? " sel" : isHover("shape", s.id) ? " hov" : ""}`}>
+            <g key={a.id} className={`sk-area-tag${isSel("shape", s.id) ? " sel" : isHover("shape", s.id) ? " hov" : ""}`}>
               <rect x={pos.x - 1} y={pos.y - TAG_H - 1} width={w} height={TAG_H} className="sk-tag-hit" />
               <g transform={`translate(${pos.x} ${pos.y - TAG_H + space[1] - 1})`} className="sk-tag-icon">
                 <Icon name="area" size="sm" />
@@ -1245,7 +1304,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         {shown.sketch.fixtures.map((f) => {
           const c = toScreen(f.position, vp);
           const w = Math.max(14, (f.widthMm ?? 900) * vp.scale);
-          const sel = selection?.kind === "fixture" && selection.id === f.id;
+          const sel = isSel("fixture", f.id);
           return (
             <g
               key={f.id}
@@ -1274,7 +1333,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
 
         {shown.sketch.annotations.map((a) => {
           const c = toScreen(a.position, vp);
-          const sel = selection?.kind === "annotation" && selection.id === a.id;
+          const sel = isSel("annotation", a.id);
           return a.kind === "info" ? (
             <g key={a.id} className={`sk-info${sel ? " sel" : isHover("annotation", a.id) ? " hov" : ""}`}>
               <circle cx={c.x} cy={c.y} r={10} />
@@ -1307,7 +1366,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const at = objectPosition(o);
           if (!at) return null;
           const c = toScreen(at, vp);
-          const sel = selection?.kind === "object" && selection.id === o.id;
+          const sel = isSel("object", o.id);
           const type = getObjectType(o.objectType);
           const prefix = type?.refPrefix ?? o.ref.split("-")[0] ?? "";
           const r = objectRadiusPx(vp.scale);
@@ -1424,10 +1483,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         <g ref={setImageTop} />
       </svg>
       {menuAt && (
-        <SelectionMenu at={menuAt} canvas={{ w: size.w, inset: p.rulers ? RULER_PX : 0 }} hidden={!!live || !!turning} onEnter={() => setHoverItem(null)}>
+        <SelectionMenu at={menuAt} canvas={{ w: size.w, inset: p.rulers ? RULER_PX : 0 }} hidden={!!live || !!turning || !!marquee} onEnter={() => setHoverItem(null)}>
           {p.menu}
         </SelectionMenu>
       )}
+      {marquee && <div className="marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
       {p.rulers && <Rulers v={vp} size={size} unit={unit} sel={selBox} />}
       {guideDrag?.deleting && (
         // Dropping a guide on its ruler deletes it.
