@@ -870,6 +870,10 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .bento-phone video { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* The document scrolls out of the desk and back into it. */
 .is-proposals .product-shot > video { display: block; mask-image: linear-gradient(to bottom, transparent, var(--text-primary) var(--grid-1), var(--text-primary) calc(100% - var(--grid-1)), transparent); }
+@media not all and (max-width: 960px) {
+  /* Shorter than the window beside it: it stands level with that window's foot, so its title has the same space above as below. */
+  .products-band .is-chain .product-shot > * { top: calc(var(--inset) + var(--row) - var(--pic)); }
+}
 /* A real screen in a browser window. */
 .bento-window { border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface); box-shadow: var(--elevation-hero); }
 .bento-window-bar { display: flex; align-items: center; gap: var(--space-3); height: var(--grid-1); padding: 0 var(--space-5); border-bottom: 1px solid var(--line-subtle); }
