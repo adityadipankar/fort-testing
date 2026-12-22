@@ -396,48 +396,6 @@ function DeviceLoop({ name, w, h, alt }: { name: string; w: number; h: number; a
   );
 }
 
-/** The sample project's cables, as the app's Cables page lists them (its Cable and Note columns left out). */
-const CABLES: [id: string, from: [string, string, string], to: [string, string, string], signal: string, metres: string][] = [
-  ["C-001", ["FB-01", "Floor Box", "OUT 2 · Floor"], ["FP-01", "Flat Panel Display", "HDMI 1 · North Wall"], "HDMI", "3.6"],
-  ["C-002", ["SW-01", "Network Switch", "P12 · RK-01 Main Rack U12"], ["FP-01", "Flat Panel Display", "LAN 1 · North Wall"], "PoE", "22"],
-  ["C-003", ["FP-01", "Flat Panel Display", "CEC 1 · North Wall"], ["DS-01", "DSP", "IN 3 · RK-01 Main Rack U17"], "CEC", "18.2"],
-  ["C-004", ["SW-01", "Network Switch", "P1 · RK-01 Main Rack U12"], ["MI-01", "Ceiling Mic Array", "PoE 1 · Ceiling"], "PoE", "15"],
-  ["C-005", ["DS-01", "DSP", "OUT 1 · RK-01 Main Rack U17"], ["SP-01", "Ceiling Speaker", "SPK 1 · Ceiling"], "Speaker", "30"],
-];
-
-/** The Cables page's table in the app's own type and colours, as text, so it stays sharp at any zoom. */
-function CableSchedule() {
-  const end = ([ref, name, port]: [string, string, string]) => (
-    <span>
-      <code>{ref}</code> {name}
-      <small>{port}</small>
-    </span>
-  );
-  return (
-    <div className="bento-shot bento-cables" role="img" aria-label="The cable schedule: each cable's ID, the devices and ports it runs between, its signal and its length.">
-      <div aria-hidden="true">
-        <b>Cable schedule</b>
-        <div>
-          <span>ID</span>
-          <span>From</span>
-          <span>To</span>
-          <span>Signal</span>
-          <span>Length (m)</span>
-        </div>
-        {CABLES.map(([id, from, to, signal, metres]) => (
-          <div key={id}>
-            <code>{id}</code>
-            {end(from)}
-            {end(to)}
-            <span>{signal}</span>
-            <code>{metres}</code>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** A browser window, as wide as its picture. */
 function BentoWindow({ children }: { children: ReactNode }) {
   return (
@@ -461,7 +419,11 @@ function BentoWindow({ children }: { children: ReactNode }) {
  */
 const LIVE_ALT = "Three people working on one flowmap, each with a named cursor, one of them typing a message.";
 const BENTO_SHOTS: Record<string, ReactNode> = {
-  install: <CableSchedule />,
+  install: (
+    <div className="bento-shot">
+      <iframe src={`${ASSETS}/bento-rack.html`} title="An equipment rack on the flowmap: a DSP, a video endpoint, a network switch and a power strip in their slots, with the rack's power, heat and weight, and each cable running from its port into a labelled bundle." loading="lazy" tabIndex={-1} inert />
+    </div>
+  ),
   flowmap: (
     <div className="bento-shot">
       <iframe src={`${ASSETS}/bento-drawing.html`} title="Two devices joined by an HDMI cable on the flowmap canvas, then the same devices and cable as a finished drawing." loading="lazy" tabIndex={-1} inert />

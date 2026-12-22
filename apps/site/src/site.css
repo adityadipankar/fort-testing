@@ -821,7 +821,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .is-survey { --r: 0.5; }
 .products-band .is-proposals { --r: 1.2664; }
 .products-band .is-team { --r: 1.7143; --bar: var(--grid-1); }
-.products-band .is-install { --r: 0.792; }
+.products-band .is-install { --r: 0.6361; }
 .products-band .is-flowmap { --r: 0.5618; }
 .products-band .is-calm { --r: 1.946; --bar: var(--grid-1); }
 .products-band .product-shot { position: relative; flex: none; height: calc(var(--inset) + var(--row)); overflow: visible; }
@@ -881,15 +881,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   /* Shorter than the window beside it: it stands level with that window's foot, so its title has the same space above as below. */
   .products-band .is-install .product-shot > * { top: calc(var(--inset) + var(--row) - var(--pic)); }
 }
-/* The app's cable table at its own size, scaled as one piece to the width the card gives it. */
-.bento-cables { container-type: inline-size; background: var(--bg-surface); text-align: left; }
-.bento-cables > div { --own-w: calc(11 * var(--grid-1)); width: var(--own-w); padding-top: var(--space-6); transform-origin: 0 0; transform: scale(tan(atan2(100cqw, var(--own-w)))); color: var(--text-primary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
-.bento-cables b { display: block; padding: 0 var(--space-5) var(--space-4); font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-semibold); }
-.bento-cables > div > div { display: grid; grid-template-columns: 6fr 12fr 12fr 6fr 6fr; column-gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border-default); }
-.bento-cables b + div { color: var(--text-tertiary); font-weight: var(--weight-medium); }
-.bento-cables > div > div > :last-child { text-align: right; }
-.bento-cables code { font-family: var(--font-mono); font-size: inherit; }
-.bento-cables small { display: block; font-size: inherit; color: var(--text-secondary); }
 /* A real screen in a browser window. */
 .bento-window { border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface); box-shadow: var(--elevation-soft); }
 .bento-window-bar { display: flex; align-items: center; gap: var(--space-3); height: var(--grid-1); padding: 0 var(--space-5); border-bottom: 1px solid var(--line-subtle); }
