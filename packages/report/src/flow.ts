@@ -13,7 +13,7 @@ import { esc } from "./svg";
 
 const INK = palette.print.ink;
 const GREY = palette.print.grey;
-const SAND = palette.print.sand;
+const PANEL = palette.print.panel;
 const PAPER = palette.print.paper;
 const SANS = `'Report Sans', 'Merriweather Sans', Arial, sans-serif`;
 const MONO = fontFamily.mono.replace(/"/g, "'");
@@ -315,7 +315,7 @@ export function flowSvg(
     for (const { o, box } of f.cards) {
       parts.push(
         `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${PAPER}" stroke="${INK}" stroke-width=".9" rx="3"/>`,
-        `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${CARD_HEAD}" fill="${SAND}" rx="3"/>`,
+        `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${CARD_HEAD}" fill="${PANEL}" rx="3"/>`,
         `<line x1="${box.x}" y1="${box.y + CARD_HEAD}" x2="${box.x + box.w}" y2="${box.y + CARD_HEAD}" stroke="${INK}" stroke-width=".6"/>`,
         text(box.x + 8, box.y + 14.5, clip(o.name, 28), { size: 8.5, weight: 500 }),
         text(box.x + box.w - 8, box.y + 14.5, o.ref, { size: 7, mono: true, anchor: "end", fill: GREY }),
@@ -346,18 +346,18 @@ export function flowSvg(
       `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${RACK_HEAD - 4}" fill="${INK}" rx="3"/>`,
       text(b.x + 8, b.y + 12, clip(`${r.rack.name}`.toUpperCase(), 26), { size: 8.5, fill: PAPER, weight: 500 }),
       text(b.x + b.w - 8, b.y + 12, r.rack.ref, { size: 7, mono: true, fill: PAPER, anchor: "end" }),
-      text(b.x + 8, b.y + 22, clip(product ? `${productLabel(product)} · ${r.rack.sizeU}U` : `${r.rack.sizeU}U rack`, 40), { size: 6.5, fill: SAND }),
+      text(b.x + 8, b.y + 22, clip(product ? `${productLabel(product)} · ${r.rack.sizeU}U` : `${r.rack.sizeU}U rack`, 40), { size: 6.5, fill: PANEL }),
     );
     for (let u = 0; u < r.rack.sizeU; u++) {
       const y = b.y + RACK_HEAD + u * U_H;
       parts.push(
-        `<line x1="${b.x + PAD}" y1="${y}" x2="${b.x + b.w - PAD}" y2="${y}" stroke="${SAND}" stroke-width=".7"/>`,
+        `<line x1="${b.x + PAD}" y1="${y}" x2="${b.x + b.w - PAD}" y2="${y}" stroke="${PANEL}" stroke-width=".7"/>`,
         text(b.x + PAD + 2, y + U_H / 2 + 2.5, String(r.rack.sizeU - u), { size: 6, mono: true, fill: GREY }),
       );
     }
     for (const { o, box } of r.devices) {
       parts.push(
-        `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${SAND}" stroke="${INK}" stroke-width=".8" rx="2"/>`,
+        `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${PANEL}" stroke="${INK}" stroke-width=".8" rx="2"/>`,
         text(box.x + 6, box.y + Math.min(box.h / 2 + 3, 12), clip(`${o.ref} ${o.name}`, box.w > 120 ? 34 : 16), { size: 7 }),
       );
     }

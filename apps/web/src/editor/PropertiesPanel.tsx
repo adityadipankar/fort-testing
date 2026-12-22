@@ -372,7 +372,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
         >
           {product ? (
             <>
-              <Logo brand={product.brand || product.name} size="md" />
+              <Logo brand={product.brand} name={product.name} size="md" />
               <span className="grow">
                 <div className="sku ellipsis">{productTitle(product)}</div>
                 <div className="sub ellipsis">{product.brand || product.model ? product.name : "Brand and model not set"}</div>
@@ -393,6 +393,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             rackUnits={o.placement.kind === "rack"}
             loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
+            library={p.library}
             inLibrary={p.library.some((x) => x.id === product.id)}
             onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
             onDetach={() => apply(detachProduct(design, o.id, p.newId("pd"), lookup))}
@@ -539,6 +540,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             pricing={p.pricing}
             priceUnit
             onChange={(patch) => apply(updateProduct(design, cable.id, patch, lookup))}
+            library={p.library}
             inLibrary={p.library.some((x) => x.id === cable.id)}
             onSaveToLibrary={() => p.saveToLibrary(cable)}
           />
@@ -677,6 +679,7 @@ function RackProps(p: Props & { rack: Rack }) {
             pricing={p.pricing}
             loads="rack"
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
+            library={p.library}
             inLibrary={p.library.some((x) => x.id === product.id)}
             onSaveToLibrary={() => p.saveToLibrary(product)}
           />

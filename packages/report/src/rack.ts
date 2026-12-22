@@ -11,7 +11,7 @@ import { esc } from "./svg";
 
 const INK = palette.print.ink;
 const GREY = palette.print.grey;
-const SAND = palette.print.sand;
+const PANEL = palette.print.panel;
 const PAPER = palette.print.paper;
 const SANS = `'Report Sans', 'Merriweather Sans', Arial, sans-serif`;
 
@@ -84,7 +84,7 @@ export function rackSvg(design: RoomDesign, fallback: ProductLookup): string {
     parts.push(
       text(x, top - 18, clip(`${r.ref} ${r.name}`, 40), { size: 10, weight: 500 }),
       text(x, top - 6, `${r.sizeU}U${r.location ? ` · ${clip(r.location, 30)}` : ""}`, { size: 7.5, fill: GREY }),
-      `<rect x="${x}" y="${top}" width="${RACK_W + 2 * RAIL}" height="${r.sizeU * U_H}" fill="${SAND}" stroke="${INK}" stroke-width=".9"/>`,
+      `<rect x="${x}" y="${top}" width="${RACK_W + 2 * RAIL}" height="${r.sizeU * U_H}" fill="${PANEL}" stroke="${INK}" stroke-width=".9"/>`,
       `<rect x="${inner}" y="${top}" width="${RACK_W}" height="${r.sizeU * U_H}" fill="${PAPER}" stroke="${INK}" stroke-width=".6"/>`,
     );
     const yOf = (u: number) => top + (r.sizeU - u) * U_H; // top edge of unit u
