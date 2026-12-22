@@ -434,9 +434,9 @@ const BENTO_SHOTS: Record<string, ReactNode> = {
   calm: (
     <>
       <BentoWindow>
-        <img src={`${ASSETS}/bento-templates.webp`} width={2919} height={1500} loading="lazy" alt="The templates screen in RiggStudio, with rooms to start from: meeting room, auditorium, video wall." />
+        <img src={`${ASSETS}/bento-templates.webp`} width={2919} height={1540} loading="lazy" alt="The templates screen in RiggStudio, with rooms to start from: meeting room, auditorium, video wall." />
       </BentoWindow>
-      <img className="bento-shot is-small" src={`${ASSETS}/bento-templates-small.webp`} width={1410} height={1200} loading="lazy" alt="Templates in RiggStudio: meeting room, auditorium, classroom and video wall." />
+      <img className="bento-shot is-small" src={`${ASSETS}/bento-templates-small.webp`} width={1410} height={1236} loading="lazy" alt="Templates in RiggStudio: meeting room, auditorium, classroom and video wall." />
     </>
   ),
   proposals: (
