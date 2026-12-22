@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Proposal cover</title><style>@font-face { font-family: "Report Sans"; src: url(report-sans.woff2) format("woff2"); font-weight: 300 800; font-display: block; }
+@page { size: 210mm 297mm; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #f9f7f5; }
+body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: #061c29; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+.sheet { display: flex; width: 210mm; height: 297mm; page-break-after: always; break-after: page; }
+.sheet:last-child { page-break-after: auto; break-after: auto; }
+.page { width: 210mm; height: 297mm; position: relative; overflow: hidden; background: #f9f7f5; page-break-after: always; break-after: page; }
+.page:last-child { page-break-after: auto; break-after: auto; }
+.hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr auto; font-size: 7.5pt; letter-spacing: 0.02em; z-index: 2; }
+.hd .mid { text-transform: uppercase; }
+.made { position: absolute; left: 7mm; bottom: 4mm; font-size: 7.5pt; color: inherit; opacity: 0.6; text-decoration: none; z-index: 2; }
+p { font-size: 8.5pt; line-height: 1.38; color: #5b6670; margin: 0; }
+.big { font-size: 30pt; line-height: 1; font-weight: 400; letter-spacing: -0.005em; margin: 0; }
+.big span { display: block; color: #5b6670; }
+.big .sub { font-size: 16pt; line-height: 1.2; margin-top: 2mm; }
+.mid-title { font-size: 20pt; line-height: 1.12; }
+.rule { border-top: 0.75pt solid #061c29; }
+.abs { position: absolute; }
+.fig { position: absolute; display: flex; align-items: center; justify-content: center; }
+.fig svg { width: 100%; height: 100%; }
+.fig img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.panel { background: #ece5db; }
+
+/* Cover */
+.cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: 7.5pt; line-height: 1.3; z-index: 2; }
+.cover-sub .gap { height: 3mm; }
+.cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; z-index: 2; }
+/* Titles keep the case they were typed in: the cover title and the line above it, page titles and text page headings. */
+.cover-title .code { font-size: 14pt; margin-bottom: 2mm; }
+.cover-title h1 { font-size: 48pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 6mm; margin-top: 7mm; }
+.cover-meta div { font-size: 7.5pt; padding-top: 1.5mm; border-top: 0.75pt solid currentColor; }
+.cover-meta span { display: block; opacity: .8; margin-top: 1mm; }
+/* Split cover: the picture on one half, the words on the other. */
+.split-img img { object-fit: cover; }
+.split-text { display: flex; flex-direction: column; padding: 5mm 7mm 7mm; }
+.split-hd { display: flex; justify-content: space-between; font-size: 7.5pt; letter-spacing: 0.02em; }
+.split-sub { margin-top: 6mm; font-size: 7.5pt; line-height: 1.3; }
+.split-sub .gap { height: 3mm; }
+.split-title { margin-top: auto; }
+.split-title .code { font-size: 14pt; margin-bottom: 2mm; }
+.split-title h1 { font-size: 48pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.cover-full { color: #ffffff; }
+.cover-full .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,28,41,.25) 0%, rgba(6,28,41,0) 30%, rgba(6,28,41,0) 55%, rgba(6,28,41,.45) 100%); z-index: 1; }
+
+/* Contents */
+.toc div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 3mm; border-top: 0.75pt solid #061c29; }
+.toc div.sub { padding-left: 6mm; color: #5b6670; }
+.prevs h3 { font-size: 7.5pt; font-weight: 500; text-transform: uppercase; letter-spacing: 0.02em; margin: 0 0 2mm; }
+.prevs table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.5pt; }
+.prevs th, .prevs td { text-align: left; padding: 1.5mm 2mm 2.5mm 0; border-top: 0.75pt solid #061c29; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prevs th { color: #5b6670; font-weight: 400; }
+.prevs .rev { width: 12%; }
+.prevs .date { width: 22%; }
+.prevs .by { width: 24%; }
+
+/* Key-value fields */
+.fields { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; }
+.fields div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 2.5mm; border-top: 0.75pt solid #061c29; }
+.fields div span:last-child { color: #5b6670; text-align: right; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 9pt; }
+.toc-stats { margin-bottom: 8mm; }
+.stats b { font-weight: 400; font-size: 20pt; display: block; margin-bottom: 1mm; }
+
+/* Drawing pages */
+.side h3 { font-size: 8.5pt; font-weight: 500; margin: 6mm 0 3mm; text-transform: uppercase; }
+.side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: 8.5pt; color: #5b6670; line-height: 1.38; }
+.legend { display: grid; grid-template-columns: 14mm 1fr; font-size: 7.5pt; color: #5b6670; line-height: 1.45; }
+.legend .ref { color: #061c29; }
+.dtitle h2 { margin: 0; font-weight: 400; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dkind { display: flex; align-items: center; gap: 2mm; margin-top: 1.5mm; font-size: 12pt; line-height: 1.3; color: #061c29; white-space: nowrap; overflow: hidden; }
+.dkind svg { flex: none; width: 1em; height: 1em; fill: #061c29; }
+.dkind span { overflow: hidden; text-overflow: ellipsis; }
+.dcol h3 { margin-top: 0; font-size: 7.5pt; }
+.dcol p { font-size: 7.5pt; line-height: 1.38; }
+.dcol p.ink { color: #061c29; }
+.dcol p + p { margin-top: 1.5mm; }
+.dcol .dnote { margin-top: 6mm; white-space: pre-line; }
+.dcol > :first-child { margin-top: 0; }
+.dcol .legend { grid-template-columns: 10mm 1fr; }
+.dcol .legend.three { grid-template-columns: repeat(3, 10mm 1fr); }
+.dcol.band { display: grid; grid-template-columns: 1fr; column-gap: 8mm; align-content: start; }
+.dcol.band.both { grid-template-columns: 3fr 1fr; }
+.dcol.band .dnote { margin-top: 0; }
+.dcol .legend.two { grid-template-columns: 10mm 1fr 10mm 1fr; }
+.legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: 2mm; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th { text-align: left; font-size: 7.5pt; font-weight: 500; padding: 0 2mm 2.5mm 0; border-bottom: 0.75pt solid #061c29; }
+td { font-size: 7.5pt; color: #5b6670; line-height: 1.38; padding: 3mm 2mm 3mm 0; vertical-align: top; border-bottom: 0.75pt solid #061c29; overflow-wrap: anywhere; }
+tr:last-child td { border-bottom: none; }
+td.ink { color: #061c29; }
+.num { text-align: right; }
+tr.total td { border-top: 0.75pt solid #061c29; border-bottom: none; color: #061c29; font-size: 9pt; padding-top: 3mm; }
+.gaps { margin-top: 3mm; }
+
+/* Text pages */
+.rich { color: #061c29; }
+.rich p { font-size: 8.5pt; line-height: 1.45; color: #061c29; margin: 0 0 2mm; }
+.rich h2 { font-size: 20pt; line-height: 1.12; font-weight: 400; letter-spacing: -0.005em; margin: 5mm 0 3mm; }
+.rich h3 { font-size: 12pt; line-height: 1.2; font-weight: 400; margin: 5mm 0 2mm; }
+.rich h4 { font-size: 8.5pt; font-weight: 500; margin: 4mm 0 2mm; }
+.rich > :first-child { margin-top: 0; }
+.rich ul, .rich ol { margin: 0 0 2mm; padding-left: 6mm; font-size: 8.5pt; line-height: 1.45; }
+.rich li p { margin: 0; }
+.rich blockquote { margin: 0 0 2mm; padding-left: 4mm; border-left: 0.75pt solid #061c29; }
+.rich blockquote p { font-size: 12pt; line-height: 1.2; color: #5b6670; }
+.rich hr { border: 0; border-top: 0.75pt solid #061c29; margin: 4mm 0; }
+.rich a { color: inherit; }
+.rich code { font-family: ui-monospace, Menlo, monospace; font-size: 7.5pt; }
+.rich figure { margin: 0 0 3mm; }
+.rich img { display: block; max-width: 100%; max-height: 90mm; }
+
+/* Acceptance */
+.accept { display: flex; flex-direction: column; }
+.accept > p { margin-top: 8mm; max-width: 120mm; }
+.signs { margin-top: auto; display: flex; flex-direction: column; row-gap: 10mm; }
+.sign .lbl { font-size: 7.5pt; text-transform: uppercase; }
+.sign .name { font-size: 14pt; margin: 2mm 0 14mm; }
+.sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: 4mm; font-size: 7.5pt; color: #5b6670; }
+.sign .lines span { border-top: 0.75pt solid #061c29; padding-top: 1.5mm; }
+.accept > p.valid { margin-top: 4mm; color: #061c29; }
+.accept > .terms { margin-top: 6mm; overflow: hidden; }
+.accept-terms { overflow: hidden; }
+.terms h3 { font-size: 7.5pt; font-weight: 500; text-transform: uppercase; margin: 0 0 2mm; }
+.terms p, .terms .rich p, .terms .rich ul, .terms .rich ol { font-size: 7.5pt; line-height: 1.38; }
+.sign .name.signature { font-style: italic; font-weight: 300; font-size: 20pt; line-height: 1; letter-spacing: -0.005em; }
+.logo { max-height: 14mm; max-width: 56mm; object-fit: contain; object-position: right bottom; }
+.wordmark { font-size: 16pt; font-weight: 600; letter-spacing: -0.005em; color: #061c29; }
+</style>
+<!-- The cover of the same project's proposal, drawn by packages/report renderProposal. The drafting sheet on the homepage adds "play" to the root to run it once; without it, everything shows finished. -->
+<style>
+html, body { margin: 0; background: none; overflow: hidden; }
+.fit { position: absolute; left: 0; top: 0; width: 793.7px; height: 1122.5px; transform-origin: 0 0; transform: scale(tan(atan2(100vw, 793.7px))); -webkit-font-smoothing: antialiased; }
+@keyframes show { from { opacity: 0; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+@keyframes rule { from { stroke-dashoffset: 1; } }
+.page { animation: none; }
+.play .page { animation: rise .6s cubic-bezier(0.33, 0, 0, 1) var(--at, 2.7s) backwards; }
+.wait .fit { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .play * { animation: none !important; } }
+</style></head><body><div class="fit"><section class="page" data-page="1" data-pages="6">
+      <div class="hd"><span>FRANKFURT HQ REFIT</span><span></span><span>2026</span></div>
+      <div class="cover-sub"><div>Demo client · North Building · Level 4</div><div class="gap"></div><div>PROPOSAL</div><div>Dec 22, 2026</div></div>
+      <div class="fig" style="left:7mm;right:7mm;top:26mm;bottom:92.07mm"><svg xmlns="http://www.w3.org/2000/svg" width="1000" height="913" viewBox="0 0 1000 913"><defs><pattern id="hatch-print" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sv-hatch" x1="0" y1="0" x2="0" y2="6" stroke="#ccd7d3" stroke-width="1"/></pattern></defs><path d="M221.4,20.0 L778.6,20.0 L778.6,94.3 L667.2,94.3 L667.2,261.5 L221.4,261.5 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,20.0 L778.6,20.0 L778.6,94.3 L667.2,94.3 L667.2,261.5 L221.4,261.5 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M221.4,335.8 L778.6,335.8 L778.6,577.2 L221.4,577.2 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,335.8 L778.6,335.8 L778.6,577.2 L221.4,577.2 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M221.4,651.5 L778.6,651.5 L778.6,893.0 L221.4,893.0 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,651.5 L778.6,651.5 L778.6,893.0 L221.4,893.0 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path class="sv-shape" d="M370.0,410.1 L630.0,410.1 L630.0,502.9 L370.0,502.9 Z" fill="none" stroke="#061c29" stroke-width="1.2"/><g class="sv-door" fill="none" stroke="#061c29" transform="rotate(90 760.0425531914893 335.7659574468085)"><path d="M760.0425531914893,333.7659574468085 v4 M772.0425531914893,333.7659574468085 v4" stroke-width="1"/><path d="M772.0425531914893,335.7659574468085 a12,12 0 0,1 -12,12" stroke-width=".5"/><rect x="758.0425531914893" y="335.7659574468085" width="2" height="12" fill="#ffffff" stroke-width="1"/></g><g class="sv-window" fill="none" stroke="#061c29" transform="rotate(0 500 577.2340425531914)"><path d="M491,575.2340425531914 v4 M509,575.2340425531914 v4" stroke-width="1"/><path d="M491,575.2340425531914 h18 M491,579.2340425531914 h18 M491,577.2340425531914 h18" stroke-width=".5"/></g><g class="sv-obj" data-id="ob_fp01"><circle class="sv-object" cx="444.2765957446809" cy="168.59574468085106" r="8" fill="#ffffff" stroke="#061c29" stroke-width="1.5"/><text class="sv-label" x="444.2765957446809" y="171.09574468085106" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#061c29">FP</text></g><g class="sv-obj" data-id="ob_ca01"><circle class="sv-object" cx="277.10638297872345" cy="66.43617021276596" r="8" fill="#ffffff" stroke="#061c29" stroke-width="1.5"/><text class="sv-label" x="277.10638297872345" y="68.93617021276596" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#061c29">CA</text></g><g class="sv-obj" data-id="ob_fb01"><rect class="sv-object" x="547.7234042553191" y="448.5" width="16" height="16" fill="#ffffff" stroke="#061c29" stroke-width="1.5"/><text class="sv-label" x="555.7234042553191" y="459" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#061c29">FB</text></g><g class="sv-obj" data-id="ob_sp01"><circle class="sv-object" cx="685.7446808510638" cy="772.2659574468084" r="8" fill="#ffffff" stroke="#061c29" stroke-width="1.5"/><text class="sv-label" x="685.7446808510638" y="774.7659574468084" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#061c29">SP</text></g></svg></div>
+      <div class="cover-title">
+        <div class="code">Proposal for Demo client</div>
+        <h1>Frankfurt HQ Refit</h1>
+        <div class="cover-meta">
+          <div>Prepared by<span>Maya Lindqvist, Northline AV</span></div>
+          <div>Date<span>Dec 22, 2026</span></div>
+          <div>Scope<span>1 room, 1 flowmap</span></div>
+        </div>
+      </div></section></div></body></html>

@@ -68,6 +68,8 @@ const semanticRefs = {
   "device-bezel": ["neutral.900", "neutral.950"], // the phone frame around Rigg Survey screens on the website (code only)
   "site-guide": ["neutral.300", "neutral.800"], // the website's guide lines: the lines that have content on them (code only)
   "site-dot": ["neutral.200", "neutral.850"], // the website's dot grid, quieter than the editors' (code only)
+  "site-draft": ["primary.300", "primary.850"], // drafting lines around the pictures on a drafting sheet (code only)
+  "site-cross": ["primary.600", "primary.650"], // the crosshairs where they meet, a little darker (code only)
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
   "bg-info": ["info.600", "info.400"],

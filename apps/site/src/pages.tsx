@@ -10,6 +10,7 @@ import { SOLUTION_PAGES } from "./solutions";
 import { HELP_PAGES } from "./help";
 import { SOLUTIONS } from "./solutions-content";
 import { STUDIO_WORDMARK } from "./wordmark";
+import { DraftingSheets } from "./sheets";
 
 /** How one build of the site links: where it lives and where the app is. */
 export type SiteConfig = {
@@ -729,11 +730,14 @@ function Home(c: SiteConfig) {
             <li key={x.title} className={`step is-${x.art}`}>
               <div className="product-shot">{BENTO_SHOTS[x.art]}</div>
               <h3>
-                <a href={href(c, x.path)}>{x.title}</a>
+                <a href={href(c, x.path)} data-opens-sheet={x.art === "proposals" ? "speed" : undefined}>
+                  {x.title}
+                </a>
               </h3>
             </li>
           ))}
         </ul>
+        <DraftingSheets assets={ASSETS} />
       </section>
 
       <section className="section wrap grid-band why-band" aria-labelledby="why">

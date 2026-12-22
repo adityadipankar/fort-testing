@@ -11,6 +11,7 @@ import { startLiving } from "./living";
 // Text and buttons on the dot grid, shared with every page.
 import "./grid-client";
 import "./loops";
+import "./sheet-client";
 
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
 const m = Object.fromEntries(Object.entries(ramp).map(([k, v]) => [k, ms(v)])) as { [K in keyof typeof ramp]: number };
