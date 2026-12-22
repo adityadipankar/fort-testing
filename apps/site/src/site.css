@@ -34,6 +34,20 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-t
  * start a pitch below its top, so the header's edge, the wrap's edges and every
  * frame placed in grid steps land on lines of dots.
  */
+/*
+ * Three colour families (Aditya, 2026-12-23): Rigg teal in four steps, near-black with two greys, and white on the
+ * page's off-white, with one hairline. Strong teal is for what can be clicked. The app's own colours stay as they are:
+ * only their names point elsewhere here, so pictures made of the app's parts follow. Logos, photographs and form
+ * errors keep their colours.
+ */
+:root {
+  --text-link: var(--site-teal); --text-selected: var(--site-teal); --text-success: var(--site-teal); --text-tertiary: var(--site-grey);
+  --border-selected: var(--site-teal); --border-focus: var(--site-teal); --border-default: var(--site-guide); --border-subtle: var(--site-guide);
+  --line-subtle: var(--site-guide); --line-very-subtle: var(--site-guide); --line-extra-subtle: var(--site-guide);
+  --bg-selected: var(--site-teal-faint); --bg-success-subtle: var(--site-teal-faint); --icon-success: var(--site-teal-mid);
+  --map-port-made: var(--site-teal-mid); --map-cable-done: var(--site-teal-mid); --map-cable-label-active-bg: var(--site-teal); --map-rack-free: var(--site-teal-mid);
+  --bg-stage-sketch: var(--site-teal); --bg-stage-flowmap: var(--text-primary); --bg-stage-project: var(--site-teal-mid);
+}
 :root {
   /* Fixed width like Stripe's (Aditya, 2026-12-21): at most 32 grid steps, centred; narrower windows round down to whole double steps. */
   --wrap-w: min(var(--size-site-w), round(down, 100vw - var(--grid-4), var(--grid-2)));
@@ -1066,7 +1080,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
  * of size (Aditya, 2026-12-22). The outline is kept for keyboard focus.
  */
 .cards > a, .cards-linked > *, .site-nav .nav-panel a, .products-band .step.can-open { transition: background var(--motion-instant) var(--ease-standard); }
-:is(.cards > a, .cards-linked > *, .products-band .step.can-open, .site-nav .nav-panel a):hover, .site-nav .nav-panel a[aria-current="page"] { background: color-mix(in srgb, var(--site-hover) 20%, transparent); }
+:is(.cards > a, .cards-linked > *, .products-band .step.can-open, .site-nav .nav-panel a):hover, .site-nav .nav-panel a[aria-current="page"] { background: color-mix(in srgb, var(--site-teal-light) 20%, transparent); }
 /* Cards that are one link: the link fills the card. */
 .cards-linked > * { padding: 0; }
 .cards-linked > * > a { height: 100%; padding: var(--grid-1); }
@@ -1106,7 +1120,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   --over: var(--grid-1);
   --band: var(--grid-1);
   --block-h: var(--grid-2);
-  --ink: var(--site-draft);
+  --ink: var(--site-teal-light);
   --half: round(down, 50vw - var(--over) - var(--space-4), var(--grid-1));
   position: fixed; inset: auto; top: calc(var(--dot) + var(--over)); left: calc(50vw - var(--half)); margin: 0; padding: 0; border: 0; overflow: visible;
   box-sizing: border-box; width: calc(var(--half) * 2); max-width: none; height: round(down, 100dvh - var(--dot) - var(--over) - var(--space-6), var(--grid-1)); max-height: none;
@@ -1118,7 +1132,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-frame, .sheet-draft { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; shape-rendering: crispEdges; }
 .sheet-frame { z-index: var(--layer-above); }
 .is-line { stroke: var(--ink); stroke-dasharray: 1; stroke-dashoffset: 1; }
-.is-cross { stroke: var(--site-cross); transform-box: fill-box; transform-origin: center; scale: 0; }
+.is-cross { stroke: var(--site-teal-mid); transform-box: fill-box; transform-origin: center; scale: 0; }
 .is-ruled .is-line { stroke-dashoffset: 0; transition: stroke-dashoffset var(--motion-spin) var(--ease-standard); }
 .is-ruled .is-cross { scale: 1; transition: scale var(--motion-slow) var(--ease-out) var(--motion-spin); }
 .sheet-page {
@@ -1136,7 +1150,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-body h2.is-long .sheet-lead { display: block; }
 .sheet-body h2.is-long .sheet-lead i { display: none; }
 /* The sheet's subject leads its headline, with a faint slash between, all on one line. */
-.sheet-lead { color: var(--site-subject); white-space: nowrap; }
+.sheet-lead { color: var(--site-teal); white-space: nowrap; }
 .sheet-lead i { font-style: normal; color: var(--site-guide); }
 .sheet-hero, .sheet-points { display: contents; }
 .sheet-piece, .sheet-points li { position: absolute; left: calc(var(--x) * var(--grid-1)); top: calc(var(--y) * var(--grid-1) - var(--band)); width: calc(var(--w) * var(--grid-1)); }

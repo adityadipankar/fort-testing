@@ -3,7 +3,7 @@
 @page { size: 210mm 297mm; margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #ffffff; }
-body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: #061c29; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: #212c28; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
 .sheet { display: flex; width: 210mm; height: 297mm; page-break-after: always; break-after: page; }
 .sheet:last-child { page-break-after: auto; break-after: auto; }
@@ -16,17 +16,17 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 /* Over a full-page cover photo the logo gets a white plate, so any logo colour reads. */
 .cover-full .hd-logo { background: #ffffff; padding: 1mm; height: 7mm; }
 .hd .up { text-transform: uppercase; }
-.ft { position: absolute; bottom: 4mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; font-size: 7.5pt; color: #5b6670; z-index: 1; }
+.ft { position: absolute; bottom: 4mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; font-size: 7.5pt; color: #5d6f69; z-index: 1; }
 .ft span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ft .end { text-align: right; }
 .made + .ft { left: 34mm; }
 .made { position: absolute; left: 7mm; bottom: 4mm; font-size: 7.5pt; color: inherit; opacity: 0.6; text-decoration: none; z-index: 2; }
-p { font-size: 8.5pt; line-height: 1.38; color: #5b6670; margin: 0; }
+p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
 .big { font-size: 30pt; line-height: 1; font-weight: 400; letter-spacing: -0.005em; margin: 0; }
-.big span { display: block; color: #5b6670; }
+.big span { display: block; color: #5d6f69; }
 .big .sub { font-size: 16pt; line-height: 1.2; margin-top: 2mm; }
 .mid-title { font-size: 20pt; line-height: 1.12; }
-.rule { border-top: 0.75pt solid #b8bec1; }
+.rule { border-top: 0.75pt solid #b3c1bc; }
 .abs { position: absolute; }
 .fig { position: absolute; display: flex; align-items: center; justify-content: center; }
 .fig svg { width: 100%; height: 100%; }
@@ -37,14 +37,14 @@ p { font-size: 8.5pt; line-height: 1.38; color: #5b6670; margin: 0; }
 .cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: 7.5pt; line-height: 1.3; z-index: 2; }
 .cover-sub .gap { height: 3mm; }
 /* The small lines at the top of every page sit back from the title; on a full-page cover photo they stay white. */
-.hd, .cover-sub, .split-hd, .split-sub { color: #5b6670; }
+.hd, .cover-sub, .split-hd, .split-sub { color: #5d6f69; }
 .cover-full .hd, .cover-full .cover-sub { color: inherit; }
 .cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; z-index: 2; }
 /* Titles keep the case they were typed in: the cover title and the line above it, page titles and text page headings. */
 .cover-title .code { font-size: 14pt; margin-bottom: 2mm; }
 .cover-title h1 { font-size: 48pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 6mm; margin-top: 7mm; }
-.cover-meta div { font-size: 7.5pt; padding-top: 1.5mm; border-top: 0.75pt solid #b8bec1; }
+.cover-meta div { font-size: 7.5pt; padding-top: 1.5mm; border-top: 0.75pt solid #b3c1bc; }
 .cover-full .cover-meta div { border-top-color: currentColor; }
 .cover-meta span { display: block; opacity: .8; margin-top: 1mm; }
 /* Split cover: the picture on one half, the words on the other. */
@@ -57,39 +57,39 @@ p { font-size: 8.5pt; line-height: 1.38; color: #5b6670; margin: 0; }
 .split-title .code { font-size: 14pt; margin-bottom: 2mm; }
 .split-title h1 { font-size: 48pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .cover-full { color: #ffffff; }
-.cover-full .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,28,41,.25) 0%, rgba(6,28,41,0) 30%, rgba(6,28,41,0) 55%, rgba(6,28,41,.45) 100%); z-index: 1; }
+.cover-full .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(33,44,40,.25) 0%, rgba(33,44,40,0) 30%, rgba(33,44,40,0) 55%, rgba(33,44,40,.45) 100%); z-index: 1; }
 
 /* Contents */
-.toc div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 3mm; border-top: 0.75pt solid #b8bec1; }
-.toc div.sub { padding-left: 6mm; color: #5b6670; }
+.toc div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 3mm; border-top: 0.75pt solid #b3c1bc; }
+.toc div.sub { padding-left: 6mm; color: #5d6f69; }
 .prevs h3 { font-size: 7.5pt; font-weight: 500; text-transform: uppercase; letter-spacing: 0.02em; margin: 0 0 2mm; }
 .prevs table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.5pt; }
-.prevs th, .prevs td { text-align: left; padding: 1.5mm 2mm 2.5mm 0; border-top: 0.75pt solid #b8bec1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prevs th { color: #5b6670; font-weight: 400; }
+.prevs th, .prevs td { text-align: left; padding: 1.5mm 2mm 2.5mm 0; border-top: 0.75pt solid #b3c1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prevs th { color: #5d6f69; font-weight: 400; }
 .prevs .rev { width: 12%; }
 .prevs .date { width: 22%; }
 .prevs .by { width: 24%; }
 
 /* Key-value fields */
 .fields { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; }
-.fields div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 2.5mm; border-top: 0.75pt solid #b8bec1; }
-.fields div span:last-child { color: #5b6670; text-align: right; }
+.fields div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 2.5mm; border-top: 0.75pt solid #b3c1bc; }
+.fields div span:last-child { color: #5d6f69; text-align: right; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 9pt; }
 .toc-stats { margin-bottom: 8mm; }
 .stats b { font-weight: 400; font-size: 20pt; display: block; margin-bottom: 1mm; }
 
 /* Drawing pages */
 .side h3 { font-size: 8.5pt; font-weight: 500; margin: 6mm 0 3mm; text-transform: uppercase; }
-.side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: 8.5pt; color: #5b6670; line-height: 1.38; }
-.legend { display: grid; grid-template-columns: 14mm 1fr; font-size: 7.5pt; color: #5b6670; line-height: 1.45; }
-.legend .ref { color: #061c29; }
+.side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: 8.5pt; color: #5d6f69; line-height: 1.38; }
+.legend { display: grid; grid-template-columns: 14mm 1fr; font-size: 7.5pt; color: #5d6f69; line-height: 1.45; }
+.legend .ref { color: #212c28; }
 .dtitle h2 { margin: 0; font-weight: 400; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dkind { display: flex; align-items: center; gap: 2mm; margin-top: 1.5mm; font-size: 12pt; line-height: 1.3; color: #061c29; white-space: nowrap; overflow: hidden; }
-.dkind svg { flex: none; width: 1em; height: 1em; fill: #061c29; }
+.dkind { display: flex; align-items: center; gap: 2mm; margin-top: 1.5mm; font-size: 12pt; line-height: 1.3; color: #212c28; white-space: nowrap; overflow: hidden; }
+.dkind svg { flex: none; width: 1em; height: 1em; fill: #212c28; }
 .dkind span { overflow: hidden; text-overflow: ellipsis; }
 .dcol h3 { margin-top: 0; font-size: 7.5pt; }
 .dcol p { font-size: 7.5pt; line-height: 1.38; }
-.dcol p.ink { color: #061c29; }
+.dcol p.ink { color: #212c28; }
 .dcol p + p { margin-top: 1.5mm; }
 .dcol .dnote { margin-top: 6mm; white-space: pre-line; }
 .dcol > :first-child { margin-top: 0; }
@@ -103,30 +103,30 @@ p { font-size: 8.5pt; line-height: 1.38; color: #5b6670; margin: 0; }
 
 /* Tables */
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-th { text-align: left; font-size: 7.5pt; font-weight: 500; padding: 0 2mm 2.5mm 0; border-bottom: 0.75pt solid #b8bec1; }
-td { font-size: 7.5pt; color: #5b6670; line-height: 1.38; padding: 3mm 2mm 3mm 0; vertical-align: top; border-bottom: 0.75pt solid #b8bec1; overflow-wrap: anywhere; }
+th { text-align: left; font-size: 7.5pt; font-weight: 500; padding: 0 2mm 2.5mm 0; border-bottom: 0.75pt solid #b3c1bc; }
+td { font-size: 7.5pt; color: #5d6f69; line-height: 1.38; padding: 3mm 2mm 3mm 0; vertical-align: top; border-bottom: 0.75pt solid #b3c1bc; overflow-wrap: anywhere; }
 tr:last-child td { border-bottom: none; }
-td.ink { color: #061c29; }
+td.ink { color: #212c28; }
 /* A product line's brand logo: a small box ahead of the item, as tall as a line of text and the same width on every line so the names stay in a column. */
 .branded { display: grid; grid-template-columns: 7mm 1fr; column-gap: 2.5mm; }
 .brand-logo { display: block; width: 7mm; height: 1lh; object-fit: contain; }
-.brand-logo.dark { background: #061c29; padding: 1mm; }
+.brand-logo.dark { background: #212c28; padding: 1mm; }
 .num { text-align: right; }
-tr.total td { border-top: 0.75pt solid #b8bec1; border-bottom: none; color: #061c29; font-size: 9pt; padding-top: 3mm; }
+tr.total td { border-top: 0.75pt solid #b3c1bc; border-bottom: none; color: #212c28; font-size: 9pt; padding-top: 3mm; }
 .gaps { margin-top: 3mm; }
 
 /* Text pages */
-.rich { color: #061c29; }
-.rich p { font-size: 8.5pt; line-height: 1.45; color: #061c29; margin: 0 0 2mm; }
+.rich { color: #212c28; }
+.rich p { font-size: 8.5pt; line-height: 1.45; color: #212c28; margin: 0 0 2mm; }
 .rich h2 { font-size: 20pt; line-height: 1.12; font-weight: 400; letter-spacing: -0.005em; margin: 5mm 0 3mm; }
 .rich h3 { font-size: 12pt; line-height: 1.2; font-weight: 400; margin: 5mm 0 2mm; }
 .rich h4 { font-size: 8.5pt; font-weight: 500; margin: 4mm 0 2mm; }
 .rich > :first-child { margin-top: 0; }
 .rich ul, .rich ol { margin: 0 0 2mm; padding-left: 6mm; font-size: 8.5pt; line-height: 1.45; }
 .rich li p { margin: 0; }
-.rich blockquote { margin: 0 0 2mm; padding-left: 4mm; border-left: 0.75pt solid #b8bec1; }
-.rich blockquote p { font-size: 12pt; line-height: 1.2; color: #5b6670; }
-.rich hr { border: 0; border-top: 0.75pt solid #b8bec1; margin: 4mm 0; }
+.rich blockquote { margin: 0 0 2mm; padding-left: 4mm; border-left: 0.75pt solid #b3c1bc; }
+.rich blockquote p { font-size: 12pt; line-height: 1.2; color: #5d6f69; }
+.rich hr { border: 0; border-top: 0.75pt solid #b3c1bc; margin: 4mm 0; }
 .rich a { color: inherit; }
 .rich code { font-family: ui-monospace, Menlo, monospace; font-size: 7.5pt; }
 .rich figure { margin: 0 0 3mm; }
@@ -138,9 +138,9 @@ tr.total td { border-top: 0.75pt solid #b8bec1; border-bottom: none; color: #061
 .signs { margin-top: auto; display: flex; flex-direction: column; row-gap: 10mm; }
 .sign .lbl { font-size: 7.5pt; text-transform: uppercase; }
 .sign .name { font-size: 14pt; margin: 2mm 0 14mm; }
-.sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: 4mm; font-size: 7.5pt; color: #5b6670; }
-.sign .lines span { border-top: 0.75pt solid #b8bec1; padding-top: 1.5mm; }
-.accept > p.valid { margin-top: 4mm; color: #061c29; }
+.sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: 4mm; font-size: 7.5pt; color: #5d6f69; }
+.sign .lines span { border-top: 0.75pt solid #b3c1bc; padding-top: 1.5mm; }
+.accept > p.valid { margin-top: 4mm; color: #212c28; }
 .accept > .terms { margin-top: 6mm; overflow: hidden; }
 .accept-terms { overflow: hidden; }
 .terms h3 { font-size: 7.5pt; font-weight: 500; text-transform: uppercase; margin: 0 0 2mm; }
@@ -149,8 +149,8 @@ tr.total td { border-top: 0.75pt solid #b8bec1; border-bottom: none; color: #061
 .logo { max-height: 14mm; max-width: 56mm; object-fit: contain; object-position: right bottom; }
 .site-link { color: inherit; text-decoration: none; }
 .studio { display: flex; flex-direction: column; align-items: flex-end; text-align: right; max-width: 50%; }
-.studio-lines { margin-top: 2mm; font-size: 7.5pt; line-height: 1.38; color: #5b6670; overflow-wrap: anywhere; }
-.wordmark { font-size: 16pt; font-weight: 600; letter-spacing: -0.005em; color: #061c29; }
+.studio-lines { margin-top: 2mm; font-size: 7.5pt; line-height: 1.38; color: #5d6f69; overflow-wrap: anywhere; }
+.wordmark { font-size: 16pt; font-weight: 600; letter-spacing: -0.005em; color: #212c28; }
 </style>
 <!-- The cover of the same project's proposal, drawn by packages/report renderProposal. The drafting sheet on the homepage adds "play" to the root to run it once; without it, everything shows finished. -->
 <style>
@@ -167,7 +167,7 @@ html, body { margin: 0; background: none; overflow: hidden; }
 </style></head><body><div class="fit"><section class="page" data-page="1" data-pages="6">
       <div class="hd"><span>FRANKFURT HQ REFIT</span><span></span><span class="hd-end"><span>2026</span><img class="hd-logo" src="northline-av.svg" alt="Northline AV"></span></div>
       <div class="cover-sub"><div>Demo client · North Building · Level 4</div><div class="gap"></div><div>PROPOSAL</div><div>Dec 22, 2026</div></div>
-      <div class="fig" style="left:7mm;right:7mm;top:26mm;bottom:92.07mm"><svg xmlns="http://www.w3.org/2000/svg" width="1000" height="913" viewBox="0 0 1000 913"><defs><pattern id="hatch-print" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sv-hatch" x1="0" y1="0" x2="0" y2="6" stroke="#ccd7d3" stroke-width="1"/></pattern></defs><path d="M221.4,20.0 L778.6,20.0 L778.6,94.3 L667.2,94.3 L667.2,261.5 L221.4,261.5 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,20.0 L778.6,20.0 L778.6,94.3 L667.2,94.3 L667.2,261.5 L221.4,261.5 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M221.4,335.8 L778.6,335.8 L778.6,577.2 L221.4,577.2 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,335.8 L778.6,335.8 L778.6,577.2 L221.4,577.2 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M221.4,651.5 L778.6,651.5 L778.6,893.0 L221.4,893.0 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,651.5 L778.6,651.5 L778.6,893.0 L221.4,893.0 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path class="sv-shape" d="M370.0,410.1 L630.0,410.1 L630.0,502.9 L370.0,502.9 Z" fill="none" stroke="#061c29" stroke-width="1.2"/><g class="sv-door" fill="none" stroke="#061c29" transform="rotate(90 760.0425531914893 335.7659574468085)"><path d="M760.0425531914893,333.7659574468085 v4 M772.0425531914893,333.7659574468085 v4" stroke-width="1"/><path d="M772.0425531914893,335.7659574468085 a12,12 0 0,1 -12,12" stroke-width=".5"/><rect x="758.0425531914893" y="335.7659574468085" width="2" height="12" fill="#ffffff" stroke-width="1"/></g><g class="sv-window" fill="none" stroke="#061c29" transform="rotate(0 500 577.2340425531914)"><path d="M491,575.2340425531914 v4 M509,575.2340425531914 v4" stroke-width="1"/><path d="M491,575.2340425531914 h18 M491,579.2340425531914 h18 M491,577.2340425531914 h18" stroke-width=".5"/></g><g class="sv-obj" data-id="ob_fp01"><circle class="sv-object" cx="444.2765957446809" cy="168.59574468085106" r="8" fill="#ffffff" stroke="#061c29" stroke-width="1.5"/><text class="sv-label" x="444.2765957446809" y="171.09574468085106" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#061c29">FP</text></g><g class="sv-obj" data-id="ob_ca01"><circle class="sv-object" cx="277.10638297872345" cy="66.43617021276596" r="8" fill="#ffffff" stroke="#061c29" stroke-width="1.5"/><text class="sv-label" x="277.10638297872345" y="68.93617021276596" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#061c29">CA</text></g><g class="sv-obj" data-id="ob_fb01"><rect class="sv-object" x="547.7234042553191" y="448.5" width="16" height="16" fill="#ffffff" stroke="#061c29" stroke-width="1.5"/><text class="sv-label" x="555.7234042553191" y="459" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#061c29">FB</text></g><g class="sv-obj" data-id="ob_sp01"><circle class="sv-object" cx="685.7446808510638" cy="772.2659574468084" r="8" fill="#ffffff" stroke="#061c29" stroke-width="1.5"/><text class="sv-label" x="685.7446808510638" y="774.7659574468084" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#061c29">SP</text></g></svg></div>
+      <div class="fig" style="left:7mm;right:7mm;top:26mm;bottom:92.07mm"><svg xmlns="http://www.w3.org/2000/svg" width="1000" height="913" viewBox="0 0 1000 913"><defs><pattern id="hatch-print" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sv-hatch" x1="0" y1="0" x2="0" y2="6" stroke="#ccd7d3" stroke-width="1"/></pattern></defs><path d="M221.4,20.0 L778.6,20.0 L778.6,94.3 L667.2,94.3 L667.2,261.5 L221.4,261.5 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,20.0 L778.6,20.0 L778.6,94.3 L667.2,94.3 L667.2,261.5 L221.4,261.5 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M221.4,335.8 L778.6,335.8 L778.6,577.2 L221.4,577.2 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,335.8 L778.6,335.8 L778.6,577.2 L221.4,577.2 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M221.4,651.5 L778.6,651.5 L778.6,893.0 L221.4,893.0 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,651.5 L778.6,651.5 L778.6,893.0 L221.4,893.0 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path class="sv-shape" d="M370.0,410.1 L630.0,410.1 L630.0,502.9 L370.0,502.9 Z" fill="none" stroke="#212c28" stroke-width="1.2"/><g class="sv-door" fill="none" stroke="#212c28" transform="rotate(90 760.0425531914893 335.7659574468085)"><path d="M760.0425531914893,333.7659574468085 v4 M772.0425531914893,333.7659574468085 v4" stroke-width="1"/><path d="M772.0425531914893,335.7659574468085 a12,12 0 0,1 -12,12" stroke-width=".5"/><rect x="758.0425531914893" y="335.7659574468085" width="2" height="12" fill="#ffffff" stroke-width="1"/></g><g class="sv-window" fill="none" stroke="#212c28" transform="rotate(0 500 577.2340425531914)"><path d="M491,575.2340425531914 v4 M509,575.2340425531914 v4" stroke-width="1"/><path d="M491,575.2340425531914 h18 M491,579.2340425531914 h18 M491,577.2340425531914 h18" stroke-width=".5"/></g><g class="sv-obj" data-id="ob_fp01"><circle class="sv-object" cx="444.2765957446809" cy="168.59574468085106" r="8" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="444.2765957446809" y="171.09574468085106" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">FP</text></g><g class="sv-obj" data-id="ob_ca01"><circle class="sv-object" cx="277.10638297872345" cy="66.43617021276596" r="8" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="277.10638297872345" y="68.93617021276596" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">CA</text></g><g class="sv-obj" data-id="ob_fb01"><rect class="sv-object" x="547.7234042553191" y="448.5" width="16" height="16" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="555.7234042553191" y="459" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">FB</text></g><g class="sv-obj" data-id="ob_sp01"><circle class="sv-object" cx="685.7446808510638" cy="772.2659574468084" r="8" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="685.7446808510638" y="774.7659574468084" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">SP</text></g></svg></div>
       <div class="cover-title">
         <div class="code">Proposal for Demo client</div>
         <h1>Frankfurt HQ Refit</h1>
