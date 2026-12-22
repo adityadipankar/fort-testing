@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProjectPricingInfo } from "@signal/client";
 import { exchangeRate, rateText, taxLabel, type Pricing } from "@signal/core";
 import { api } from "../api";
+import { useSession } from "../session";
 import { navigate } from "../router";
 import { CurrencySelect } from "./CurrencySelect";
 import { Icon } from "./Icon";
@@ -41,6 +42,7 @@ export function pricingText(p: Pricing) {
  */
 function PricingDialog({ projectId, canEdit, onSaved, onClose }: Request & { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const isAdmin = useSession()?.role !== "member"; // the team's rates are theirs to change
   useExitAnimation(ref);
   const [info, setInfo] = useState<ProjectPricingInfo | null>(null);
   const [currency, setCurrency] = useState("");
@@ -154,16 +156,18 @@ function PricingDialog({ projectId, canEdit, onSaved, onClose }: Request & { onC
               </div>
             )}
             <div className="proposal-foot">
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => {
-                  onClose();
-                  navigate("/team");
-                }}
-              >
-                Team rates
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => {
+                    onClose();
+                    navigate("/team");
+                  }}
+                >
+                  Team rates
+                </button>
+              )}
               <span className="grow" />
               <button type="button" className="btn" onClick={onClose}>
                 {canEdit ? "Cancel" : "Close"}

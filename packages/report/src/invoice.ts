@@ -80,7 +80,7 @@ function invoiceCss(): string {
 .inv-co { margin-top: ${print.space[8]}mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[8]}mm; }
 .inv-co p { font-size: ${print.type.caption}pt; line-height: ${print.line.body}; white-space: pre-line; }
 .inv-co p.ink { color: ${palette.print.ink}; }
-.inv-co .lbl, .inv-pay .lbl { font-size: ${print.type.caption}pt; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; margin-bottom: ${print.space[2]}mm; padding-top: ${print.space[2]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.inv-co .lbl, .inv-pay .lbl { font-size: ${print.type.caption}pt; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; margin-bottom: ${print.space[2]}mm; padding-top: ${print.space[2]}mm; border-top: ${print.rule}pt solid ${palette.print.line}; }
 .inv-meta { margin-top: ${print.space[8]}mm; }
 .inv-lines { margin-top: ${print.space[8]}mm; }
 .inv-lines col.q { width: 12%; }
@@ -88,7 +88,7 @@ function invoiceCss(): string {
 .inv-lines col.a { width: 18%; }
 .inv-totals { margin-top: ${print.space[6]}mm; margin-left: auto; width: 55%; }
 .inv-totals td { padding: ${print.space[3]}mm 0; }
-.inv-totals tr.due td { border-top: ${print.rule}pt solid ${palette.print.ink}; color: ${palette.print.ink}; font-size: ${print.type.lead}pt; padding-top: ${print.space[5]}mm; }
+.inv-totals tr.due td { border-top: ${print.rule}pt solid ${palette.print.line}; color: ${palette.print.ink}; font-size: ${print.type.lead}pt; padding-top: ${print.space[5]}mm; }
 .inv-pay { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[8]}mm; }
 .inv-pay p { font-size: ${print.type.caption}pt; line-height: ${print.line.body}; white-space: pre-line; color: ${palette.print.ink}; }
 .inv-foot { margin-top: ${print.space[6]}mm; font-size: ${print.type.caption}pt; color: ${palette.print.grey}; white-space: pre-line; }
