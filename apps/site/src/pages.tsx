@@ -1113,11 +1113,11 @@ function Download(c: SiteConfig) {
       {/* Shown by src/download-client.ts once the download starts. */}
       <section className="page-hero wrap download-next" id="next-steps" hidden>
         <h2 className="page-title">Almost there</h2>
-        <p className="lede">RiggStudio is on its way to your Downloads. Three steps and you're in.</p>
+        <p className="lede">RiggStudio is on its way to your Downloads. Three steps and you're in, then one to tidy up.</p>
         <p className="download-pointer">
           <ArrowUpRight /> Your download is here, at the top right of your browser
         </p>
-        <ol className="steps install-steps cards cards-3">
+        <ol className="steps install-steps cards cards-4">
           <li className="step">
             <span className="step-n">1</span>
             <h3>Open the download</h3>
@@ -1133,6 +1133,11 @@ function Download(c: SiteConfig) {
             <h3>Open RiggStudio</h3>
             <p>Find it in Applications or Launchpad, open it and log in to your team.</p>
           </li>
+          <li className="step">
+            <span className="step-n">4</span>
+            <h3>Clear the installer</h3>
+            <p>In Finder, click the eject button next to RiggStudio in the sidebar. Then move RiggStudio-mac.dmg from Downloads to the Trash.</p>
+          </li>
         </ol>
         <p className="download-note">
           Download didn't start?{" "}
@@ -1147,6 +1152,7 @@ function Download(c: SiteConfig) {
           <li>Open the downloaded RiggStudio file.</li>
           <li>Drag RiggStudio into your Applications folder.</li>
           <li>Open RiggStudio from Applications or Launchpad and log in to your team.</li>
+          <li>In Finder, eject RiggStudio from the sidebar, then move RiggStudio-mac.dmg from Downloads to the Trash.</li>
         </ol>
         {!MAC_APP_NOTARIZED && (
           <>
