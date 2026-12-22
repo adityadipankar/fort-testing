@@ -217,6 +217,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** Note a file made on this device (a PDF, a CSV…) in the team's audit log. Never throws. */
     exported: (kind: ItemKind, id: string, format: string, what?: string) =>
       call<{ ok: true }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/exported`, { format, what }).catch(() => undefined),
+    /**
+     * Ask to make a paid-plan export (a CAD, Visio, HTML or XML file, or one with Advanced… settings), and note it
+     * in the audit log. Call it before making the file: throws ApiError 402 when the project's team is on Free.
+     */
+    startAdvancedExport: (kind: ItemKind, id: string, format: string, what?: string) =>
+      call<{ ok: true }>("POST", `/${ITEM_PATH[kind]}/${encodeURIComponent(id)}/exported`, { format, what, advanced: true }),
     // Dashboard: what this person opened lately and starred
     myFiles: () => call<MyFiles>("GET", "/me/files"),
     /** Projects, surveys, flowmaps and what's drawn in them, best match first. */

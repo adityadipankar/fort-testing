@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { PLANS, proposalMonthEnd, type PaidPlanId } from "@signal/core";
+import { ALL_PAID, PLANS, proposalMonthEnd, type PaidPlanId } from "@signal/core";
 import {
   ForbiddenError,
   applySubscription,
@@ -152,7 +152,7 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
         /** When this month's proposal allowance starts again (00:00 UTC on the 1st). */
         proposalsResetAt: proposalMonthEnd(),
         /** Paid-only features the team can use now (all of them while limits are off). */
-        includes: paddle?.enforceLimits ? plan.includes : { costMargin: true, priceListImport: true, signedAcceptance: true, invoicing: true },
+        includes: paddle?.enforceLimits ? plan.includes : ALL_PAID,
         canManage,
         checkout:
           paddle && canManage

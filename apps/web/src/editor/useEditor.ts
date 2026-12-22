@@ -119,6 +119,7 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
       let base = server.current;
       try {
         const saved = await api.saveDesign(optionId, base.version, design, live.current?.id ?? undefined);
+        // Saves answer with the flowmap alone: what came with opening it (access, plan, ID pattern) is kept below.
         // The server may have changed it (locked IDs put back, deleted IDs retired): take its copy when nothing moved on here.
         const stored = RoomDesign.parse(saved.design);
         if (latest.current === design && !same(stored, RoomDesign.parse(design))) {
@@ -126,7 +127,7 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
           latest.current = stored;
           setHistory((h) => (h ? { ...h, present: stored } : h));
         } else server.current = { version: saved.version, design };
-        setOption(saved);
+        setOption((o) => ({ ...o, ...saved }));
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 409)) throw e;
         // Someone else saved: merge their changes with ours and try once more.
@@ -141,7 +142,7 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
           latest.current = merged;
           setHistory((h) => (h ? { ...h, present: merged } : h));
         }
-        setOption(saved);
+        setOption((o) => ({ ...o, ...saved }));
         if (!live.current?.id) flash("Merged changes made elsewhere");
       }
       setSaveState(latest.current === server.current.design ? "saved" : "unsaved");
@@ -330,7 +331,8 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
       if (!option || !canTransition(OPTION_TRANSITIONS, option.status, to)) return;
       await save();
       try {
-        setOption(await api.setOptionStatus(optionId, to));
+        const saved = await api.setOptionStatus(optionId, to);
+        setOption((o) => ({ ...o, ...saved }));
       } catch {
         flash("Couldn't change the status");
       }

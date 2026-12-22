@@ -74,7 +74,8 @@ import { toast } from "../ui/Toast";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { hint as keyHint } from "../editor/shortcuts";
 import { HistoryPanel } from "../editor/HistoryPanel";
-import { DRAWING_FORMATS, exportSketch, type DrawingFormat, type DrawingOptions } from "../editor/exports";
+import { DRAWING_FORMATS, exportSketch, needsPaidPlan, type DrawingFormat, type DrawingOptions } from "../editor/exports";
+import { PAID_HINT, featureLocked } from "../billing/plan";
 import { advancedExport } from "../ui/ExportDialog";
 import { revisionsDialog } from "../ui/RevisionsDialog";
 import { BrandMark } from "../ui/Brand";
@@ -826,6 +827,8 @@ function SurveyTopBar({
   setView: (patch: Partial<SketchView>) => void;
 }) {
   const room = ed.room!;
+  /** The project's team is on Free: the CAD, Visio, HTML, XML and Advanced… exports carry a "Pro" mark and offer the plans. */
+  const exportLocked = room.advancedExport === false;
   const sketch = (format: DrawingFormat, opts?: DrawingOptions) => () =>
     exportSketch(format, ed.design!, {
       roomId: room.id,
@@ -877,8 +880,8 @@ function SurveyTopBar({
       items: [
         { label: "Survey report (PDF)", onSelect: run(onPdf) },
         "separator",
-        ...DRAWING_FORMATS.map((f) => ({ label: `Sketch as ${f.label}`, onSelect: run(sketch(f.format)) })),
-        { label: "Advanced…", onSelect: () => advancedExport({ what: "Sketch", run: (format, opts) => sketch(format, opts)() }) },
+        ...DRAWING_FORMATS.map((f) => ({ label: `Sketch as ${f.label}`, hint: exportLocked && needsPaidPlan(f.format) ? PAID_HINT : undefined, onSelect: run(sketch(f.format)) })),
+        { label: "Advanced…", hint: exportLocked ? PAID_HINT : undefined, onSelect: () => exportLocked ? featureLocked("advancedExport") : advancedExport({ what: "Sketch", run: (format, opts) => sketch(format, opts)() }) },
       ],
     },
     {
