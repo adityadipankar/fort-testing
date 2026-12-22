@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ClientProposal } from "@signal/client";
-import { palette, print } from "@signal/tokens";
+import { DESK_CSS } from "@signal/report";
 import { ApiError, api } from "../api";
 import { BrandMark } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
@@ -8,8 +8,6 @@ import { printHtml } from "../ui/printFrame";
 
 const PX_PER_MM = 96 / 25.4;
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "long" });
-/** The pages on a desk with gaps between them, as in the editor's preview. */
-const DESK = `body{background:${palette.print.hatch};padding:${print.space[10]}mm 0;}.page{margin:0 auto ${print.space[10]}mm;}`;
 
 /**
  * The page a client opens from a proposal's link (/p/<token>), without an
@@ -76,7 +74,7 @@ function Pages({ html, widthMm }: { html: string; widthMm: number }) {
     if (!d.getElementById("desk")) {
       const st = d.createElement("style");
       st.id = "desk";
-      st.textContent = DESK;
+      st.textContent = DESK_CSS;
       d.head.appendChild(st);
     }
     // Fit a page to the width, with a margin either side; never bigger than life size.
