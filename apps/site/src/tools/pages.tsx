@@ -123,14 +123,16 @@ function ToolShell({ meta, view, form, result, after }: { meta: ToolMeta; view: 
     <>
       <PageHero eyebrow="Free AV tool" title={meta.name + " calculator"} intro={meta.blurb} />
       <div className="wrap" data-tool="">
-        <section className="calc" aria-label={meta.name + " calculator"}>
+        <section className="calc cards" aria-label={meta.name + " calculator"}>
           <form className="calc-form" data-calc={view.id} noValidate>
             <Units />
             {form}
           </form>
           <div className="calc-result" aria-live="polite">
-            <p className="calc-invalid">Enter positive numbers in every field to see the result.</p>
-            {result}
+            <div className="calc-out">
+              <p className="calc-invalid">Enter positive numbers in every field to see the result.</p>
+              {result}
+            </div>
           </div>
         </section>
         {after}
@@ -511,7 +513,7 @@ const TOOLS = [DISPLAY_META, SPEAKER_META, DROP_META];
 
 function ToolCards({ c, except }: { c: SiteConfig; except?: string }) {
   return (
-    <div className="contact-grid tool-cards">
+    <div className={`contact-grid cards ${except ? "cards-2" : "cards-3"}`}>
       {TOOLS.filter((t) => t.path !== except).map((t) => (
         <a key={t.path} className="contact-card" href={href(c, t.path)}>
           <h2>{t.name}</h2>
