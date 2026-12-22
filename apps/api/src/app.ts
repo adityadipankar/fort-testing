@@ -300,6 +300,7 @@ import {
   apiGetFlowmap,
   type WebhookEvent,
   type Db,
+  builtInLogo,
   demoSignIn,
   getTeamBilling,
   teamOverview,
@@ -838,6 +839,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     publicBase: (c) => publicBase(c),
     audit,
   });
+  /** A link to a team's logo: the demo company's is built in, the rest are in storage. */
+  const readLogo = async (key: string | null) => builtInLogo(key) ?? (key && media ? await media.readUrl(key).catch(() => null) : null);
   const invoicing = invoiceRoutes(app, {
     accounting: books,
     docFont: docFontOf,
@@ -847,8 +850,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     send: (m) => send(m),
     appUrl: (c) => appUrl(c),
     logoUrl: async (teamId) => {
-      const key = await teamLogoKey(db, teamId);
-      return key && media ? await media.readUrl(key).catch(() => null) : null;
+      return readLogo(await teamLogoKey(db, teamId));
     },
     enforcePlans: !!(paddle && paddle.enforceLimits),
     acceptances: opts.acceptances ?? (async (proposalId) => acceptancesForBilling(await proposalAcceptanceHistory(db, proposalId))),
@@ -1680,8 +1682,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     });
   });
   const logoUrlOf = async (teamId: string) => {
-    const key = await teamLogoKey(db, teamId);
-    return key && media ? await media.readUrl(key).catch(() => null) : null;
+    return readLogo(await teamLogoKey(db, teamId));
   };
   // The team's logo, shown on its proposals: the browser asks for a signed upload
   // form, sends the file straight to storage, then saves the key here (null removes it).
@@ -2121,7 +2122,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     // The owning team's logo, for the acceptance page.
     const { logoKey } = await teamBrandOfProject(db, p.projectId);
-    const logoUrl = logoKey && media ? await media.readUrl(logoKey).catch(() => null) : null;
+    const logoUrl = await readLogo(logoKey);
     const font = await docFontOf(owner, false);
     return { ...p, images, madeWith, logoUrl, font, access: accessOf(c) };
   };
@@ -2259,7 +2260,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const owner = await teamOfProject(db, p.projectId);
     const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     const { name: companyName, logoKey } = await teamBrandOfProject(db, p.projectId);
-    const companyLogo = logoKey && media ? await media.readUrl(logoKey).catch(() => "") : "";
+    const companyLogo = await readLogo(logoKey);
     const input: ProposalDocInput = {
       doc: { ...p.doc, blocks: p.doc.blocks.filter((_, i) => keep[i]) },
       name: p.name,
