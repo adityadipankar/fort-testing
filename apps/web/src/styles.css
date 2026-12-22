@@ -456,7 +456,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .rack-dev.lifted { z-index: var(--layer-above); cursor: grabbing; box-shadow: var(--elevation-1); }
 /* Alignment guides while dragging on the flowmap: a faint hairline where edges or centres line up. */
 /* Several selected: a drag box while picking, then one outline around them all. Border width is set inline (1 screen px at any zoom). */
-.marquee { position: absolute; z-index: var(--layer-dragging); border: var(--size-map-stroke) solid var(--border-focus); background: var(--bg-info-subtle); opacity: var(--opacity-soft); pointer-events: none; }
+.marquee { position: absolute; z-index: var(--layer-dragging); border: var(--size-map-stroke) solid var(--border-focus); background: color-mix(in srgb, var(--border-focus) calc(var(--opacity-faint) * 100%), transparent); pointer-events: none; }
 .multi-box { position: absolute; z-index: var(--layer-raised); border: var(--size-map-stroke) solid var(--border-focus); border-radius: var(--radius-sm); pointer-events: none; }
 .snap-guide { position: absolute; z-index: var(--layer-dragging); background: var(--border-focus); opacity: var(--opacity-muted); pointer-events: none; }
 .rack-drop { position: absolute; left: var(--size-map-u-band); right: 0; z-index: var(--layer-raised); border: var(--size-map-stroke) dashed var(--border-selected); border-radius: var(--radius-md); background: var(--bg-selected); opacity: var(--opacity-muted); pointer-events: none; }
