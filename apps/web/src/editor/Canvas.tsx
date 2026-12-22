@@ -101,6 +101,8 @@ interface Props extends CanvasActions {
   selectMany?: (items: MapItem[]) => void;
   /** Shift-click: add this to the selection, or take it out. */
   toggleSelect?: (item: MapItem) => void;
+  /** Rack devices showing all their ports, and how to open or collapse one. */
+  openDevices?: { ids: readonly string[]; setOpen: (id: string, open: boolean) => void };
   /** Right-click: on a card, area, rack or cable (target), or on empty map (null). */
   onMenu?: (target: Selection, at: Anchor) => void;
   readOnly: boolean;
@@ -1375,7 +1377,7 @@ export function Canvas(p: Props) {
     const next = el?.dataset.ports ?? "";
     if (next !== hoverPorts.join("|")) setHoverPorts(next ? next.split("|") : []);
   };
-  const cardProps = { zoom: view.z, litPorts, loads, design, lookup, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
+  const cardProps = { zoom: view.z, openDevices: p.openDevices, litPorts, loads, design, lookup, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, readOnly, picking: p.picking, actions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -1739,6 +1741,7 @@ export function Canvas(p: Props) {
 interface CardProps {
   /** Ports whose cable the pointer has opened in Hint mode: lit at both ends. */
   litPorts: Set<string>;
+  openDevices?: Props["openDevices"];
   /** The map's zoom, for strokes that stay within a screen-px range. */
   zoom: number;
   design: RoomDesign;
@@ -2023,6 +2026,7 @@ function RackBand({ top, count }: { top: number; count: number }) {
 function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: CardProps }) {
   const prod = obj.productId ? c.lookup(obj.productId) : undefined;
   const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
+  const open = !!c.openDevices?.ids.includes(obj.id);
   const lifted = c.rackDrag?.id === obj.id;
   return (
     <div
@@ -2040,15 +2044,17 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
       <div className="name">
         <span className="ellipsis">{obj.name}</span>
         {!half && <span className="ref">{obj.ref}</span>}
-        {!half && (
+        {/* A half slot has no room for the button until it is open. */}
+        {(!half || open) && (
           <button
             className="toggle"
             data-hit
-            title={devSel ? "Collapse" : "Show all ports"}
+            title={open ? "Collapse" : "Show all ports"}
+            aria-expanded={open}
             onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => (e.stopPropagation(), c.actions.select(devSel ? null : { kind: "object", id: obj.id }))}
+            onClick={(e) => (e.stopPropagation(), open ? c.openDevices?.setOpen(obj.id, false) : c.actions.select({ kind: "object", id: obj.id }))}
           >
-            <Icon name={devSel ? "collapse" : "expand"} size="xs" />
+            <Icon name={open ? "collapse" : "expand"} size="xs" />
           </button>
         )}
       </div>
@@ -2066,7 +2072,7 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
           </button>
         </div>
       )}
-      {devSel ? (
+      {open ? (
         <>
           <div className="rack-divider" />
           <PortColumns object={obj} c={c} />
