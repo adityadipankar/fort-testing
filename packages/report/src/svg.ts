@@ -32,8 +32,8 @@ interface Tone {
 }
 const TONES: Record<"app" | "print", Tone> = {
   app: { ink: palette.info[600], marker: C["bg-marker"], hatch: C["line-subtle"], paper: C["bg-surface-raised"], fill: C["bg-canvas"], floor: "none", line: 1.5 },
-  // Exported PDFs: architectural drawing look (dark ink, warm sand floor) to match the report pages.
-  print: { ink: palette.print.ink, marker: palette.print.ink, hatch: palette.print.hatch, paper: palette.print.paper, fill: palette.print.paper, floor: palette.print.sand, line: 1.2 },
+  // Exported PDFs: architectural drawing look (dark ink, pale panel floor) to match the report pages.
+  print: { ink: palette.print.ink, marker: palette.print.ink, hatch: palette.print.hatch, paper: palette.print.paper, fill: palette.print.paper, floor: palette.print.panel, line: 1.2 },
 };
 
 function unionBounds(list: Bounds[]): Bounds | null {

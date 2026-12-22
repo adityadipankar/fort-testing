@@ -10,6 +10,8 @@ import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { AppLoading } from "../ui/EditorLoading";
 import { FileName } from "../ui/FileMenu";
 import { confirmDialog } from "../ui/Dialog";
+import { CompanyPanel } from "../ui/CompanyPanel";
+import { useTeamChanged } from "../ui/SettingsDialog";
 import { Icon } from "../ui/Icon";
 import { printHtml } from "../ui/printFrame";
 import { Select } from "../ui/Select";
@@ -47,6 +49,10 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   useEffect(() => {
     api.invoice(invoiceId).then(setInv, (e) => setError(errText(e)));
   }, [invoiceId]);
+  // Company details, logo or payment details saved in Settings: redraw with them, leaving the draft alone.
+  useTeamChanged(() => {
+    api.invoice(invoiceId).then((n) => setInv((i) => i && { ...i, print: n.print }), () => undefined);
+  });
   useEffect(() => {
     if (!inv) return;
     const before = document.title;
@@ -77,12 +83,13 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         <AccountMenu />
         {canEdit && <SendButton inv={inv} onChange={setInv} />}
       </header>
-      <div className="workspace no-left inv-workspace">
+      <div className={`workspace no-left inv-workspace${canEdit ? "" : " no-right"}`}>
         <main className="stage inv-stage">
           <InvoicePaper inv={inv} />
         </main>
-        <aside className="panel right inv-inspector" aria-label="Invoice">
-          {inv.state === "draft" && canEdit ? (
+        {/* For people who can change the invoice. View-only people see the page alone. */}
+        {canEdit && <aside className="panel right inv-inspector" aria-label="Invoice">
+          {inv.state === "draft" ? (
             <>
               {inv.kind === "manual" ? (
                 <div className="panel-tabs" role="tablist" aria-label="Lines from">
@@ -103,7 +110,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           ) : (
             <SentPanel inv={inv} canEdit={canEdit} onChange={setInv} />
           )}
-        </aside>
+        </aside>}
       </div>
     </div>
   );
@@ -335,6 +342,7 @@ function DraftPanel({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
 
   return (
     <>
+      {inv.print && <CompanyPanel name={inv.print.company.name} logo={inv.print.company.logo} details={inv.print.company.details} teamId={inv.teamId} />}
       <div className="section">
         <h3>Bill to</h3>
         <input className="input" placeholder="Client name" value={billTo.name} maxLength={200} aria-label="Client name" onChange={(e) => (setBillTo({ ...billTo, name: e.target.value }), save({ billTo: { ...billTo, name: e.target.value } }))} />

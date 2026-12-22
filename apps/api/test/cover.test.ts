@@ -133,6 +133,9 @@ describe("team logo", () => {
 
     expect((await req("POST", "/team/logo/upload", member, { contentType: "image/png" })).status).toBe(403);
     expect((await req("PUT", "/team/logo", member, { key: null })).status).toBe(403);
+    // Nor the company details, or the header and footer new proposals start with.
+    expect((await req("PATCH", "/team/invoicing", member, { company: { address: "Elsewhere" } })).status).toBe(403);
+    expect((await req("PATCH", "/team/settings", member, { proposalHeader: null })).status).toBe(403);
     expect((await req("POST", "/team/logo/upload", owner, { contentType: "image/svg+xml" })).status).toBe(400);
 
     const form = await (await req("POST", "/team/logo/upload", owner, { contentType: "image/png" })).json();

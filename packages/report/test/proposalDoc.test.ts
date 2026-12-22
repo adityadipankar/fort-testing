@@ -112,10 +112,10 @@ describe("renderProposal", () => {
     const r = renderProposal(input({ blocks }));
     for (const kind of ["sketch", "flowmap"] as const) {
       const html = r.pages.find((p) => p.kind === kind)!.html;
-      expect(html).toContain('<p class="dnote" data-note>Ceiling &lt;void&gt; &amp; risers\nsee photos</p>');
+      expect(html).toContain('<p class="dnote">Ceiling &lt;void&gt; &amp; risers\nsee photos</p>');
     }
     const plain = renderProposal(input()).pages.find((p) => p.kind === "flowmap")!.html;
-    expect(plain).toContain("<p class=\"dnote\" data-note>Each area is a column of devices");
+    expect(plain).toContain("<p class=\"dnote\">Each area is a column of devices");
   });
 
   it("leaves hidden text off a drawing page and gives the drawing the room", () => {
@@ -146,13 +146,67 @@ describe("renderProposal", () => {
     for (const orientation of ["landscape", "portrait"] as const) {
       const page = renderProposal({ ...input({ orientation }), companyName: "Northlight AV", preparedBy: "Maya Rao" }).pages.at(-1)!;
       expect(page.kind).toBe("acceptance");
-      const order = ["<h2 class=\"big\">Acceptance</h2>", "By signing below", "Accepted for Demo client", "Prepared by", "Maya Rao", "class=\"abs wordmark\""].map((s) => page.html.indexOf(s));
+      const order = ["<h2 class=\"big\">Acceptance</h2>", "By signing below", "Accepted for Demo client", "Prepared by", "Maya Rao", "class=\"wordmark\""].map((s) => page.html.indexOf(s));
       expect(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]!))).toBe(true);
       expect(page.html).toContain(">Northlight AV</div>");
       expect(page.html).toContain(orientation === "landscape" ? "left:7mm;width:" : "left:7mm;right:7mm");
     }
     const noClient = renderProposal({ ...input(), project: { ...input().project, client: "" } }).pages.at(-1)!.html;
     expect(noClient).toContain("Accepted for the client");
+  });
+
+  it("prints the header and footer parts that are switched on, on every page", () => {
+    const part = (kind: string, text = "", show = true) => ({ show, kind, text });
+    const at = (over: object) => renderProposal({ ...input(over), companyName: "Northlight AV", companyWebsite: "northlight.example" });
+    const r = at({ header: { left: part("company"), middle: part("custom", " Draft <2> {page} "), right: part("year", "", false) }, footer: { website: true, other: part("page") } });
+    const total = r.pages.length;
+    const last = r.pages.at(-1)!.html;
+    expect(last).toContain('<div class="hd"><span>Northlight AV</span><span class="mid">Draft &lt;2&gt; {page}</span><span></span></div>');
+    expect(last).toContain('<div class="ft"><span><a class="site-link" href="https://northlight.example"');
+    expect(last).toContain(`<span class="end">Page ${total} of ${total}</span>`);
+    // The cover takes the header's ends, without a page number, and no footer.
+    expect(r.pages[0]!.html).toContain('<div class="hd"><span>Northlight AV</span><span></span><span></span></div>');
+    expect(r.pages[0]!.html).not.toContain('class="ft"');
+    expect(at({ header: { left: part("page"), middle: part("section"), right: part("client") } }).pages[0]!.html).toContain('<div class="hd"><span></span><span></span><span>Demo client</span></div>');
+    // Nothing to print, no footer: everything off, or only an empty custom text.
+    for (const footer of [undefined, { website: false, other: part("page", "", false) }, { website: false, other: part("custom", " ") }])
+      expect(at({ footer }).pages.some((p) => p.html.includes('class="ft"'))).toBe(false);
+  });
+
+  it("prints the terms under the valid until date, and gives long terms the right half in landscape", () => {
+    const words = (n: number) => ({ type: "doc", content: Array.from({ length: n }, () => ({ type: "paragraph", content: [{ type: "text", text: "Payment is due within thirty days of each invoice. ".repeat(4) }] })) });
+    const page = (over: object) => renderProposal(input({ validUntil: "2027-01-31", ...over })).pages.at(-1)!.html;
+    for (const html of [page({}), page({ terms: words(1) }), page({ orientation: "portrait" })]) {
+      expect(html).not.toContain("accept-terms");
+      const order = ["Valid until", "<h3>Terms</h3>", 'class="signs"'].map((s) => html.indexOf(s));
+      expect(order[0]).toBeGreaterThan(-1);
+      expect(order[1]).toBeGreaterThan(order[0]!);
+      expect(order[2]).toBeGreaterThan(order[1]!);
+    }
+    expect(page({ terms: words(12) })).toContain("accept-terms");
+    // One very long paragraph counts as long too.
+    const long = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Payment is due within thirty days of each invoice. ".repeat(60) }] }] };
+    expect(page({ terms: long })).toContain("accept-terms");
+  });
+
+  it("prints the team's legal name and address under its name on the acceptance page", () => {
+    const at = (over: object, more: object = {}) =>
+      renderProposal({ ...input(over), companyName: "Northlight", companyLegalName: "Northlight AV Ltd", companyAddress: "14 Harbour Street\n\nLondon <E14>", companyWebsite: "northlight.example", ...more }).pages.at(-1)!.html;
+    expect(at({})).toContain('>Northlight</div><div class="studio-lines"><div>Northlight AV Ltd</div><div>14 Harbour Street</div><div>London &lt;E14&gt;</div><div><a class="site-link"');
+    expect(at({ orientation: "portrait" })).toContain("<div>14 Harbour Street, London &lt;E14&gt;</div>");
+    // The same name isn't printed twice, unless a logo stands in for it.
+    expect(at({}, { companyName: "Northlight AV Ltd" })).not.toContain("<div>Northlight AV Ltd</div><div>14");
+    expect(at({}, { companyName: "Northlight AV Ltd", companyLogo: "https://bucket.test/l.png" })).toContain("<div>Northlight AV Ltd</div><div>14");
+    expect(renderProposal(input()).pages.at(-1)!.html).not.toContain("studio-lines");
+  });
+
+  it("links the team's website on the cover and the acceptance page, and leaves it out when there is none", () => {
+    const link = '<a class="site-link" href="https://northlight.example/" target="_blank" rel="noopener noreferrer">northlight.example</a>';
+    const r = renderProposal({ ...input(), companyName: "Northlight AV", companyWebsite: "https://northlight.example/" });
+    expect(r.pages[0]!.html).toContain(link);
+    expect(r.pages.at(-1)!.html).toContain(link);
+    expect(renderProposal({ ...input(), companyWebsite: "northlight.example" }).pages[0]!.html).toContain('href="https://northlight.example"');
+    expect(renderProposal(input()).pages.some((p) => p.html.includes("site-link"))).toBe(false);
   });
 
   it("shows the team's logo bottom right of the acceptance page in place of its name, and who accepted online", () => {
@@ -162,8 +216,8 @@ describe("renderProposal", () => {
       companyLogo: "https://bucket.test/teams/t1/logo-1.png?signed&x=1",
       accepted: { name: "Dana Reyes", at: "2026-12-21T02:00:00Z" },
     }).pages.at(-1)!.html;
-    expect(page).toContain('<img class="abs logo" src="https://bucket.test/teams/t1/logo-1.png?signed&amp;x=1" alt="Northlight AV"');
-    expect(page).not.toContain('class="abs wordmark"');
+    expect(page).toContain('<img class="logo" src="https://bucket.test/teams/t1/logo-1.png?signed&amp;x=1" alt="Northlight AV"');
+    expect(page).not.toContain('class="wordmark"');
     expect(page).toContain("Dana Reyes");
     expect(page).toContain("Signed online by Dana Reyes");
   });

@@ -150,6 +150,35 @@ export const ProposalCover = z.object({
 });
 export type ProposalCover = z.infer<typeof ProposalCover>;
 
+/** What a part of a page's header or footer can show. */
+export const PAGE_PART_KINDS = ["project", "section", "sectionPage", "page", "year", "date", "client", "company", "custom"] as const;
+export type PagePartKind = (typeof PAGE_PART_KINDS)[number];
+
+/** One part of a header or footer: switched on or off, and what it shows. */
+export const PagePart = z.object({
+  show: z.boolean(),
+  kind: z.enum(PAGE_PART_KINDS),
+  /** The words typed for "custom"; kept when another kind is picked. */
+  text: z.string().max(200).default(""),
+});
+export type PagePart = z.infer<typeof PagePart>;
+
+/** The line at the top of every page. */
+export const PageHeader = z.object({ left: PagePart, middle: PagePart, right: PagePart });
+export type PageHeader = z.infer<typeof PageHeader>;
+
+/** The line at the bottom of every inside page: the team's website on the left, one more part on the right. */
+export const PageFooter = z.object({ website: z.boolean(), other: PagePart });
+export type PageFooter = z.infer<typeof PageFooter>;
+
+/** The header and footer of a proposal that hasn't changed them. */
+export const DEFAULT_PAGE_HEADER: PageHeader = {
+  left: { show: true, kind: "project", text: "" },
+  middle: { show: true, kind: "sectionPage", text: "" },
+  right: { show: true, kind: "year", text: "" },
+};
+export const DEFAULT_PAGE_FOOTER: PageFooter = { website: false, other: { show: false, kind: "page", text: "" } };
+
 export const ProposalDoc = z.object({
   paper: z.enum(PAPER_SIZE_IDS).default("A4"),
   orientation: z.enum(["portrait", "landscape"]).default("landscape"),
@@ -170,6 +199,10 @@ export const ProposalDoc = z.object({
     .optional(),
   /** The terms the client accepts, printed on the acceptance page and shown before they accept. */
   terms: RichNodeSchema.optional(),
+  /** The line at the top of every page; unset, DEFAULT_PAGE_HEADER. */
+  header: PageHeader.optional(),
+  /** The line at the bottom of every inside page; unset, none. */
+  footer: PageFooter.optional(),
   /** The revision table on the contents page, oldest first: a row each time the proposal goes out. Absent: none. */
   revisions: z.array(Revision).max(200).optional(),
 })

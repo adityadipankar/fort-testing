@@ -52,6 +52,36 @@ describe("proposals", () => {
     expect(blocks).toEqual(["bom:A", "flowmap:B", "investment"]);
   });
 
+  it("start with the team's own header and footer, and keep them when the team changes its mind", async () => {
+    const me = await signUp("prop-lines@studio.test");
+    const p = await json("POST", "/projects", me, { name: "Lines" });
+    const make = async () => (await json("POST", `/projects/${p.id}/proposals`, me, {})) as { id: string; doc: { header?: unknown; footer?: unknown } };
+    const plain = await make();
+    expect([plain.doc.header, plain.doc.footer]).toEqual([undefined, undefined]);
+
+    const off = { show: false, kind: "page", text: "" };
+    const header = { left: { show: true, kind: "company", text: "" }, middle: off, right: { show: true, kind: "custom", text: "Confidential" } };
+    const footer = { website: true, other: { ...off, show: true } };
+    expect((await req("PATCH", "/team/settings", me, { proposalHeader: header, proposalFooter: footer })).status).toBe(200);
+    const mine = await make();
+    expect([mine.doc.header, mine.doc.footer]).toEqual([header, footer]);
+
+    await req("PATCH", "/team/settings", me, { proposalHeader: null, proposalFooter: null });
+    expect((await json("GET", `/proposals/${mine.id}`, me)).doc.footer).toEqual(footer);
+    expect((await make()).doc.footer).toBeUndefined();
+  });
+
+  it("carry the owning team's company details, as they are in settings now", async () => {
+    const me = await signUp("prop-company@studio.test");
+    const p = await json("POST", "/projects", me, { name: "Company" });
+    const made = await json("POST", `/projects/${p.id}/proposals`, me, {});
+    expect(made.company).toMatchObject({ name: "prop-company@studio.test", details: {} });
+    expect(made.company.teamId).toBeTruthy();
+    const company = { legalName: "Northlight AV Ltd", address: "14 Harbour Street", website: "northlight.example" };
+    await req("PATCH", "/team/invoicing", me, { company });
+    expect((await json("GET", `/proposals/${made.id}`, me)).company.details).toEqual(company);
+  });
+
   it("start from the project's rooms, save edits, and stay inside the project", async () => {
     const me = await signUp("prop-owner@studio.test");
     const other = await signUp("prop-other@elsewhere.test");

@@ -14,7 +14,7 @@ export function toPoints(css: string): string {
 /** Page size: A4 landscape, in millimetres and in PDF points (for expo-print). */
 export const REPORT_PAGE = { widthMm: 297, heightMm: 210, widthPt: 842, heightPt: 595 } as const;
 
-// Editorial look (Aditya's reference deck, 2026-12-18): warm off-white paper,
+// Editorial look (Aditya's reference deck, 2026-12-18; white since 2026-12-22): white paper,
 // deep navy ink, grey body copy, hairline rules, large uppercase headings.
 export const FONT_FACE = `@font-face { font-family: "Report Sans"; src: url(data:font/woff2;base64,${REPORT_FONT_WOFF2}) format("woff2"); font-weight: ${fontWeight.light} ${fontWeight.heavy}; font-style: normal; }`;
 
