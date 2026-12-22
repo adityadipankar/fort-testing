@@ -766,6 +766,9 @@ function Home(c: SiteConfig) {
   );
 }
 
+/** Column names, repeated on each value where the table stacks on a phone. */
+const COMPARED = ["Rigg", "XTEN-AV", "D-Tools Cloud"] as const;
+
 function Features(c: SiteConfig) {
   return (
     <>
@@ -837,7 +840,7 @@ function Features(c: SiteConfig) {
                 <tr key={r.area}>
                   <th scope="row">{r.area}</th>
                   {([r.rigg, r.xten, r.dtools] as const).map((cell, i) => (
-                    <td key={i} className={i === 0 ? "is-rigg" : undefined}>
+                    <td key={i} data-who={COMPARED[i]} className={i === 0 ? "is-rigg" : undefined}>
                       <span className={`verdict is-${cell.v}`}>{VERDICT[cell.v]}</span>
                       {cell.note && <span className="verdict-note">{cell.note}</span>}
                     </td>
@@ -847,7 +850,7 @@ function Features(c: SiteConfig) {
               <tr className="compare-cost">
                 <th scope="row">Cost per year, team of 10</th>
                 {([COMPARE_TEAM.rigg, COMPARE_TEAM.xten, COMPARE_TEAM.dtools] as const).map((c, i) => (
-                  <td key={i} className={i === 0 ? "is-rigg" : undefined}>
+                  <td key={i} data-who={COMPARED[i]} className={i === 0 ? "is-rigg" : undefined}>
                     <strong className="cost">{c.total}</strong>
                     <span className="verdict-note">{c.how}</span>
                   </td>
@@ -855,9 +858,9 @@ function Features(c: SiteConfig) {
               </tr>
               <tr>
                 <th scope="row">List price</th>
-                <td className="is-rigg">{COMPARE_PRICE.rigg}</td>
-                <td>{COMPARE_PRICE.xten}</td>
-                <td>{COMPARE_PRICE.dtools}</td>
+                <td data-who={COMPARED[0]} className="is-rigg">{COMPARE_PRICE.rigg}</td>
+                <td data-who={COMPARED[1]}>{COMPARE_PRICE.xten}</td>
+                <td data-who={COMPARED[2]}>{COMPARE_PRICE.dtools}</td>
               </tr>
             </tbody>
           </table>
