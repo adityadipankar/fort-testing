@@ -30,11 +30,13 @@ const LINES = 2;
 const TEXT = 2 + LINES;
 /** Headline, a step for the crosshairs, pictures of height h, their text, margin. */
 const need = (h: number) => 4 + h + 1 + LINES + 2;
-/** How a row of pictures `h` high sits on the sheet: the headline a step lower where there is room to spare. */
+/** Air above the headline, and again below it: a full step (Aditya, 2026-12-23), or half on a laptop's height or a phone. */
+const air = (rows: number, phone: boolean) => (!phone && rows >= 22 ? 1 : 0.5);
+/** How a row of pictures `h` high sits on the sheet. */
 const row = (rows: number, h: number) => {
-  const bar = rows < need(h);
-  const head = rows > need(h) + 2 ? 2 : 1;
-  return { bar, head, top: head + 3, rows: bar ? 4 + h + TEXT + 2 : need(h) + head - 1 };
+  const pad = rows >= need(h) + 2 ? 1 : 0.5;
+  const bar = rows < need(h) + 1;
+  return { bar, head: 1 + pad, top: 4 + pad * 2, rows: pad * 2 + (bar ? 4 + h + TEXT + 2 : need(h)) };
 };
 const margin = (cols: number, phone: boolean) => (phone ? 1 : cols < 22 ? 2 : 3);
 
@@ -45,7 +47,7 @@ const margin = (cols: number, phone: boolean) => (phone ? 1 : cols < 22 ? 2 : 3)
  */
 export function layFour({ cols, rows, phone, title }: Size): Layout {
   for (const [h, paper, sketch] of [[20, 14, 12], [17, 12, 10], [14, 10, 8], [10, 7, 6]] as const) {
-    if (h > 10 && rows < need(h)) continue;
+    if (h > 10 && rows < need(h) + 1) continue;
     for (const side of [3, 2]) {
       const free = cols - side * 2 - paper - sketch - 6; // three gaps of at least two steps
       if (free < 13) continue;
@@ -64,20 +66,22 @@ export function layFour({ cols, rows, phone, title }: Size): Layout {
       return { across: 4, bar: at.bar, side, head: at.head, boxes, words: boxes.map((b) => ({ x: b.x, y: b.y + b.h, w: b.w, h: LINES })), rows: at.rows };
     }
   }
+  const pad = air(rows, phone);
+  const head = 1 + pad;
   const side = margin(cols, phone);
   const n = cols - side * 2;
   if (!phone && n >= 16) {
     const wide = Math.min(14, n - 9);
     const link = Math.min(10, Math.ceil((wide * 250) / 361));
     const x2 = side + n - wide; // both margins hold: the headline's on the left, the sheet's on the right
-    const y = 1 + title(side) + 1;
+    const y = head + title(side) + 1 + pad;
     const y2 = y + 10 + TEXT + 2;
     const boxes = [{ x: side, y, w: 7, h: 10 }, { x: x2, y, w: wide, h: 10 }, { x: side, y: y2, w: 7, h: 10 }, { x: x2, y: y2 + 10 - link, w: wide, h: link }];
-    return { across: 2, bar: true, side, head: 1, boxes, words: boxes.map((b) => ({ x: b.x, y: b.y + b.h, w: b.w, h: LINES })), rows: y2 + 10 + TEXT + 2 };
+    return { across: 2, bar: true, side, head, boxes, words: boxes.map((b) => ({ x: b.x, y: b.y + b.h, w: b.w, h: LINES })), rows: y2 + 10 + TEXT + 2 };
   }
   const w = Math.min(Math.max(n, 7), 10);
   const x = side + Math.max(0, Math.floor((n - w) / 2)); // the headline moves in with the pictures
-  let y = 1 + title(x) + 1;
+  let y = head + title(x) + 1 + pad;
   const boxes: Box[] = [];
   const words: Box[] = [];
   for (const [bw, bh] of [[w, 14], [w, 14], w >= 10 ? [10, 14] : [7, 10], [w, Math.ceil((w * 250) / 361)]] as [number, number][]) {
@@ -85,7 +89,7 @@ export function layFour({ cols, rows, phone, title }: Size): Layout {
     words.push({ x, y: y + bh, w: Math.max(w, n), h: LINES });
     y += bh + TEXT + 2;
   }
-  return { across: 1, bar: true, side: x, head: 1, boxes, words: words.map((b) => ({ ...b, w: Math.min(b.w, cols - x) })), rows: y };
+  return { across: 1, bar: true, side: x, head, boxes, words: words.map((b) => ({ ...b, w: Math.min(b.w, cols - x) })), rows: y };
 }
 
 /** Landscape A4 is 10 by 7, 14 by 10, 17 by 12, 20 by 14, 24 by 17 or 28 by 20 steps to within one percent. */
@@ -119,17 +123,15 @@ export function layPair(size: Size): Layout {
     const page = A4.find(([w, h]) => w <= cols - side * 2 && h <= Math.max(10, rows - 8));
     if (page) {
       const [w, h] = page;
-      const y = 1 + title(side) + 1;
-      const boxes = [y, y + h + TEXT + 2].map((y) => ({ x: side, y, w, h }));
-      return { across: 1, bar: true, side, head: 1, boxes, words: boxes.flatMap(under), rows: y + (h + TEXT + 2) * 2 };
+      const boxes = [top, top + h + TEXT + 2].map((y) => ({ x: side, y, w, h }));
+      return { across: 1, bar: true, side, head, boxes, words: boxes.flatMap(under), rows: top + (h + TEXT + 2) * 2 };
     }
   }
   const x = side;
   const [w, h] = cols - 2 * margin(cols, phone) >= 10 ? [10, 14] : [7, 10];
-  const y = 1 + title(x) + 1;
   // Two lines do not fit side by side under a page this narrow, so they follow each other down the same margin.
-  const boxes = [y, y + h + TEXT * 2 + 2].map((y) => ({ x, y, w, h }));
-  return { across: 1, bar: true, side: x, head: 1, boxes, words: boxes.flatMap((b) => [0, TEXT].map((d) => ({ x, y: b.y + b.h + d, w: Math.min(w + 1, cols - x), h: LINES }))), rows: y + (h + TEXT * 2 + 2) * 2 };
+  const boxes = [top, top + h + TEXT * 2 + 2].map((y) => ({ x, y, w, h }));
+  return { across: 1, bar: true, side: x, head, boxes, words: boxes.flatMap((b) => [0, TEXT].map((d) => ({ x, y: b.y + b.h + d, w: Math.min(w + 1, cols - x), h: LINES }))), rows: top + (h + TEXT * 2 + 2) * 2 };
 }
 
 /**

@@ -1109,7 +1109,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   --ink: var(--site-draft);
   --half: round(down, 50vw - var(--over) - var(--space-4), var(--grid-1));
   position: fixed; inset: auto; top: calc(var(--dot) + var(--over)); left: calc(50vw - var(--half)); margin: 0; padding: 0; border: 0; overflow: visible;
-  box-sizing: border-box; width: calc(var(--half) * 2); max-width: none; height: round(down, 100dvh - var(--dot) - var(--over) * 2 - var(--space-4), var(--grid-1)); max-height: none;
+  box-sizing: border-box; width: calc(var(--half) * 2); max-width: none; height: round(down, 100dvh - var(--dot) - var(--over) - var(--space-6), var(--grid-1)); max-height: none;
   color: var(--text-primary); background: repeating-linear-gradient(135deg, var(--site-guide) 0 1px, transparent 0 var(--space-3)), var(--bg-surface);
   box-shadow: var(--elevation-soft);
 }
