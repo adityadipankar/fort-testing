@@ -41,25 +41,21 @@ export type Article = {
 
 export type SectionId = "get-started" | "survey" | "sketches" | "flowmaps" | "boms" | "proposals" | "together" | "account" | "teams" | "billing" | "help";
 
-export type Group = "Get started" | "Product documentation" | "For everyone" | "Administration" | "Help";
+export type Group = "Get started" | "Guides to every step" | "Account, team and billing";
 
-/**
- * Sections in the order the home page and sidebar show them, grouped as
- * Figma's help centre is: Get started, product documentation, everyone,
- * administration, help. Each lists its categories in order.
- */
+/** Sections in the order the home page and sidebar show them. Each lists its categories in order. */
 export const SECTIONS: { id: SectionId; title: string; blurb: string; group: Group; categories: string[] }[] = [
-  { id: "get-started", title: "Get started", blurb: "Your account, your first project and how Rigg fits together.", group: "Get started", categories: ["Learn the basics", "Plans and the trial"] },
-  { id: "survey", title: "Rigg Survey", blurb: "Survey rooms on your phone, on site, with or without signal.", group: "Product documentation", categories: ["Tour the app", "Survey rooms", "Sync and offline"] },
-  { id: "sketches", title: "Sketches", blurb: "Draw rooms to scale in the browser, on top of the client's floor plan.", group: "Product documentation", categories: ["Tour the interface", "Create sketches", "Versions"] },
-  { id: "flowmaps", title: "Rigg Flowmap", blurb: "Devices, ports, cables and racks on one signal flow map.", group: "Product documentation", categories: ["Tour the interface", "Create flowmaps", "Devices and cables", "Racks and checks", "Import and export", "Client review"] },
-  { id: "boms", title: "Rigg BOM", blurb: "Bills of materials, costs, prices and exports.", group: "Product documentation", categories: ["Tour the interface", "Create BOMs", "Prices and costs"] },
-  { id: "proposals", title: "Rigg Proposals", blurb: "Proposals, client sign-off and invoices.", group: "Product documentation", categories: ["Tour the interface", "Create proposals", "Send and get paid"] },
-  { id: "together", title: "Work together", blurb: "Sharing, live editing, comments and notifications.", group: "For everyone", categories: ["Share files", "Work together live", "Notifications"] },
-  { id: "account", title: "Account and files", blurb: "Settings, deleted files and your account.", group: "For everyone", categories: ["Your account", "Manage files"] },
-  { id: "teams", title: "Teams", blurb: "People, roles, the Team page and integrations.", group: "Administration", categories: ["People", "Manage the team", "Integrations"] },
-  { id: "billing", title: "Billing", blurb: "Plans, seats and payment.", group: "Administration", categories: ["Plans and payment", "Seats"] },
-  { id: "help", title: "Get help", blurb: "Common questions, and how to reach us.", group: "Help", categories: ["Common questions", "Work with support"] },
+  { id: "get-started", title: "Get started", blurb: "Set up your account and get your first room into Rigg.", group: "Get started", categories: ["Learn the basics", "Plans and the trial"] },
+  { id: "survey", title: "Rigg Survey", blurb: "Capture a room on site, with or without signal.", group: "Guides to every step", categories: ["Tour the app", "Survey rooms", "Sync and offline"] },
+  { id: "sketches", title: "Sketches", blurb: "Draw to scale, on top of the client's floor plan.", group: "Guides to every step", categories: ["Tour the interface", "Create sketches", "Versions"] },
+  { id: "flowmaps", title: "Rigg Flowmap", blurb: "Connect every device back to the rack, and catch mistakes early.", group: "Guides to every step", categories: ["Tour the interface", "Create flowmaps", "Devices and cables", "Racks and checks", "Import and export", "Client review"] },
+  { id: "boms", title: "Rigg BOM", blurb: "Get a priced BOM from the design, ready to export.", group: "Guides to every step", categories: ["Tour the interface", "Create BOMs", "Prices and costs"] },
+  { id: "proposals", title: "Rigg Proposals", blurb: "Send the proposal, get it signed and raise the invoice.", group: "Guides to every step", categories: ["Tour the interface", "Create proposals", "Send and get paid"] },
+  { id: "together", title: "Work together", blurb: "Share, edit live and settle questions on the drawing.", group: "Guides to every step", categories: ["Share files", "Work together live", "Notifications"] },
+  { id: "account", title: "Account and files", blurb: "Change your settings, or bring back a deleted file.", group: "Account, team and billing", categories: ["Your account", "Manage files"] },
+  { id: "teams", title: "Teams", blurb: "Add people, set what they can do, and connect other tools.", group: "Account, team and billing", categories: ["People", "Manage the team", "Integrations"] },
+  { id: "billing", title: "Billing", blurb: "Change your plan, your seats or how you pay.", group: "Account, team and billing", categories: ["Plans and payment", "Seats"] },
+  { id: "help", title: "Get help", blurb: "Find a quick answer, or write to us.", group: "Account, team and billing", categories: ["Common questions", "Work with support"] },
 ];
 
 const ALL = "All plans";
@@ -76,8 +72,8 @@ export const ARTICLES: Article[] = [
     slug: "rigg-at-a-glance",
     section: "get-started",
     category: "Learn the basics",
-    title: "Explore Rigg",
-    summary: "How surveys, sketches, flowmaps, BOMs and proposals fit together in one project.",
+    title: "See how Rigg fits together",
+    summary: "Follow one job from the site walk to the signed proposal, with nothing typed twice.",
     who: { plans: ALL, access: "Everyone", on: [...DESK, ...PHONE] },
     body: [
       { p: "Rigg keeps everything about an AV job in one project, from the first site walk to the signed proposal. Each part builds on the one before it, so nothing is typed twice." },
@@ -105,7 +101,7 @@ export const ARTICLES: Article[] = [
     section: "get-started",
     category: "Learn the basics",
     title: "Create your account",
-    summary: "Sign up for RiggStudio, set up your team, and start your free Pro trial.",
+    summary: "Get your team into RiggStudio and start your free Pro trial.",
     who: { plans: ALL, access: "Everyone", on: [...DESK, ...PHONE] },
     body: [
       { p: "You need one account for RiggStudio and Rigg Survey. Sign up on the web first, then log in on your phone with the same email." },
@@ -126,7 +122,7 @@ export const ARTICLES: Article[] = [
     section: "get-started",
     category: "Learn the basics",
     title: "Create a project and add rooms",
-    summary: "Start a project for a job, add its rooms, and open each room's sketch.",
+    summary: "Give a job its own project, with a sketch for every room.",
     who: { plans: "All plans. The Free plan has up to 3 active projects.", access: "Requires an editor seat", on: [...DESK, ...PHONE] },
     body: [
       { p: "A project holds one job. Add a room for each space you'll design, and each room gets its own sketch." },
@@ -157,7 +153,7 @@ export const ARTICLES: Article[] = [
     section: "get-started",
     category: "Learn the basics",
     title: "Explore the sample project",
-    summary: "Open a finished sample project to see a full room from survey to proposal.",
+    summary: "See a finished room, from survey to proposal, before you draw your own.",
     who: { plans: ALL, access: "Requires an editor seat", on: DESK },
     body: [
       { p: "The sample project is a finished job you can open, change and delete. It's the quickest way to see how the parts of Rigg connect." },
@@ -200,7 +196,7 @@ export const ARTICLES: Article[] = [
     section: "survey",
     category: "Tour the app",
     title: "Explore Rigg Survey",
-    summary: "Install the phone app, log in, and find your way around its three tabs.",
+    summary: "Get the app on your phone, log in, and learn its three tabs.",
     who: { plans: ALL, access: "Requires an editor seat to sketch", on: PHONE },
     body: [
       { p: "Rigg Survey is the phone app for site surveys. It's free to download for iPhone and Android." },
@@ -223,7 +219,7 @@ export const ARTICLES: Article[] = [
     section: "survey",
     category: "Survey rooms",
     title: "Survey a room",
-    summary: "Draw a room to scale on your phone and mark where the AV goes.",
+    summary: "Leave site with the room drawn to scale and every AV item marked.",
     who: { plans: ALL, access: "Requires an editor seat", on: PHONE },
     body: [
       { p: "A survey sketch is the room drawn to scale, with every AV item marked on the floor, the walls or the ceiling." },
@@ -253,7 +249,7 @@ export const ARTICLES: Article[] = [
     section: "survey",
     category: "Survey rooms",
     title: "Scan a room with iPhone",
-    summary: "Walk the room with your iPhone and get its walls, doors and windows as sketch areas.",
+    summary: "Walk the room, and its walls, doors and windows become sketch areas.",
     who: { plans: ALL, access: "Requires an editor seat", on: ["iPhone"] },
     body: [
       { p: "Rigg Survey uses Apple RoomPlan to turn a short walk around the room into a floor plan, wall elevations, doors and windows, all to scale." },
@@ -273,7 +269,7 @@ export const ARTICLES: Article[] = [
     section: "survey",
     category: "Survey rooms",
     title: "Add objects, photos and notes",
-    summary: "Mark AV items on the floor, walls or ceiling, and attach photos, video and notes to them.",
+    summary: "Show engineering what you saw: AV items on the floor, walls and ceiling, with photos, video and notes.",
     who: { plans: ALL, access: "Requires an editor seat", on: PHONE },
     body: [
       { p: "Objects are the AV items the room needs: displays, speakers, cameras, microphones, floor boxes and more. Each one keeps its photos and notes, so the engineer sees what you saw." },
@@ -292,8 +288,8 @@ export const ARTICLES: Article[] = [
     slug: "work-offline-and-sync",
     section: "survey",
     category: "Sync and offline",
-    title: "Work offline and sync",
-    summary: "Keep surveying with no signal, and see when your changes have reached the office.",
+    title: "Survey with no signal",
+    summary: "Keep working with no signal, and see when your changes have reached the office.",
     who: { plans: ALL, access: "Everyone", on: PHONE },
     body: [
       { p: "Basements and new builds rarely have signal. Rigg Survey saves rooms, edits and photos on your phone as you work, and sends them when you're back online." },
@@ -339,8 +335,8 @@ export const ARTICLES: Article[] = [
     slug: "floor-plans-and-coverage",
     section: "sketches",
     category: "Create sketches",
-    title: "Use a floor plan and check coverage",
-    summary: "Put the client's floor plan under a sketch, set its scale, and see speaker and camera coverage.",
+    title: "Draw on a floor plan and check coverage",
+    summary: "Put the client's plan under a sketch, set its scale, and see speaker and camera coverage.",
     who: { plans: ALL, access: EDIT, on: DESK },
     body: [
       { p: "Draw on top of the client's own drawings instead of tracing them by hand." },
@@ -383,7 +379,7 @@ export const ARTICLES: Article[] = [
     slug: "make-a-flowmap",
     section: "flowmaps",
     category: "Create flowmaps",
-    title: "Make a flowmap from a survey",
+    title: "Turn a survey into a flowmap",
     summary: "Start a flowmap with every surveyed device already on it, grouped by area.",
     who: { plans: ALL, access: EDIT, on: DESK },
     body: [
@@ -456,8 +452,8 @@ export const ARTICLES: Article[] = [
     slug: "racks-and-totals",
     section: "flowmaps",
     category: "Racks and checks",
-    title: "Lay out racks and see totals",
-    summary: "Lay out racks unit by unit and see space, power, heat, weight and PoE totals.",
+    title: "Plan a rack and see its totals",
+    summary: "Place equipment unit by unit, and see space, power, heat, weight and PoE add up.",
     who: { plans: ALL, access: EDIT, on: DESK },
     body: [
       { p: "Racks show their units, so you can place equipment exactly where it will go." },
@@ -475,8 +471,8 @@ export const ARTICLES: Article[] = [
     slug: "check-your-design",
     section: "flowmaps",
     category: "Racks and checks",
-    title: "Check your design",
-    summary: "Find signal, port, power and cable-type mistakes before the install.",
+    title: "Find mistakes before the install",
+    summary: "See signal, port, power and cable-type problems marked on the map.",
     who: { plans: ALL, access: VIEW, on: DESK },
     body: [
       { p: "Rigg checks the flowmap as you work and marks each problem on the map, where it is." },
@@ -544,7 +540,7 @@ export const ARTICLES: Article[] = [
     section: "flowmaps",
     category: "Client review",
     title: "Get a flowmap approved by your client",
-    summary: "Send a link so your client can approve a flowmap without an account.",
+    summary: "Your client approves the design from a link, without an account.",
     who: { plans: ALL, access: EDIT, on: DESK },
     body: [
       { p: "Your client can review a flowmap and approve it from a link, on any phone or computer, with no account." },
@@ -565,8 +561,8 @@ export const ARTICLES: Article[] = [
     slug: "create-a-bom-from-a-flowmap",
     section: "boms",
     category: "Create BOMs",
-    title: "Create a BOM from a flowmap",
-    summary: "Count and price a flowmap's devices and cables, and add your own extra lines.",
+    title: "Turn a flowmap into a priced BOM",
+    summary: "Get devices and cables counted and priced for you, and add your own extra lines.",
     who: { plans: ALL, access: EDIT, on: DESK },
     body: [
       { p: "A BOM linked to a flowmap counts every product on the map for you. When the map changes, the BOM follows." },
@@ -608,8 +604,8 @@ export const ARTICLES: Article[] = [
     slug: "costs-margins-and-labour",
     section: "boms",
     category: "Prices and costs",
-    title: "Add costs, margins and labour",
-    summary: "Add cost, sell price and install hours to products, and see your margin.",
+    title: "Add costs and labour, and see your margin",
+    summary: "Add cost, sell price and install hours to products, and see the margin on every line.",
     who: { plans: PAID, access: EDIT, on: DESK },
     body: [
       { p: "Give each product a cost, a sell price and an install time. Rigg works out labour from your team's labour rates and shows the margin on every line." },
@@ -646,8 +642,8 @@ export const ARTICLES: Article[] = [
     slug: "currency-and-tax",
     section: "boms",
     category: "Prices and costs",
-    title: "Set currency and tax",
-    summary: "Quote in your client's currency with your own exchange rates and tax lines.",
+    title: "Quote in any currency, with tax",
+    summary: "Set the currency, exchange rates and tax lines for your quotes.",
     who: { plans: ALL, access: "Team owners and admins set rates. Editors pick them per project.", on: DESK },
     body: [
       { p: "Set your team's currency, exchange rates and tax rates once, on the Team page under **Settings** > **Pricing**." },
@@ -663,7 +659,7 @@ export const ARTICLES: Article[] = [
     section: "proposals",
     category: "Create proposals",
     title: "Build a proposal",
-    summary: "Make a proposal from the project's sketches, flowmaps and BOMs, with your cover and pages.",
+    summary: "Turn the project's sketches, flowmaps and BOMs into one document, with your cover and pages.",
     who: { plans: "All plans. The Free plan has 3 new proposals a month.", access: EDIT, on: DESK },
     body: [
       { p: "A proposal is a document in the project. Its drawings and BOMs stay live, so it's never out of date with the design." },
@@ -690,8 +686,8 @@ export const ARTICLES: Article[] = [
     slug: "send-a-proposal",
     section: "proposals",
     category: "Send and get paid",
-    title: "Send a proposal to your client",
-    summary: "Share a proposal by link so your client can read it, and sign to accept it.",
+    title: "Send a proposal and get it signed",
+    summary: "Your client reads it from a link, and signs to accept it.",
     who: { plans: "All plans. Signed acceptance is on the Pro and Team plans.", access: EDIT, on: DESK },
     body: [
       { steps: [
@@ -754,7 +750,7 @@ export const ARTICLES: Article[] = [
     slug: "edit-together",
     section: "together",
     category: "Work together live",
-    title: "Edit files together",
+    title: "Edit together, live",
     summary: "Work on the same flowmap or sketch at the same time as your teammates.",
     who: { plans: ALL, access: EDIT, on: DESK },
     body: [

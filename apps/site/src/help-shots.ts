@@ -72,7 +72,7 @@ export const SHOTS = {
   "proposal": { alt: "A proposal open in RiggStudio: pages on the left, the document in the middle, settings on the right.", width: 1440, height: 900 },
   "proposal-pages": { alt: "Page thumbnails in a proposal, with a plus button to add a page.", width: 262, height: 890 },
   "proposal-doc": { alt: "A proposal's document settings: print as a booklet, valid until and terms.", width: 420, height: 653 },
-  "proposal-cover": { alt: "The cover settings: title, template, and a cover image from the gallery.", width: 420, height: 908 },
+  "proposal-cover": { alt: "The cover settings: title, template, and a cover image from the gallery.", width: 420, height: 916 },
   "proposal-share": { alt: "The Share menu on a proposal, with the client link, and billing and invoices.", width: 600, height: 166 },
   "client-link": { alt: "The Client link dialog, with Copy link and Withdraw link.", width: 540, height: 230 },
   "client-proposal": { alt: "What the client sees: the proposal, with a form to sign and accept it.", width: 1280, height: 860 },

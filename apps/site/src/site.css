@@ -220,7 +220,7 @@ p { margin: 0; }
 .hero h1.hero-title { font-size: var(--text-display-lg-size); line-height: var(--text-display-lg-line); font-weight: var(--weight-medium); max-width: none; margin-bottom: var(--grid-1); text-wrap: balance; }
 
 /* Canvas comments on the hero screens, Figma-style: the bubble's sharp corner is the pin. */
-.note { position: absolute; z-index: var(--layer-above); width: var(--grid-6); margin: 0; padding: var(--space-3) var(--space-4); background: var(--bg-surface-raised); color: var(--text-primary); border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) 0; box-shadow: var(--elevation-2); transform: translateY(-100%); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); transition: opacity var(--motion-slow) var(--ease-out), translate var(--motion-slow) var(--ease-out); transition-delay: calc(var(--motion-draw) + var(--i) * var(--motion-slow)); transform-origin: bottom left; }
+.note { --i: 0; position: absolute; z-index: var(--layer-above); width: var(--grid-6); margin: 0; padding: var(--space-3) var(--space-4); background: var(--bg-surface-raised); color: var(--text-primary); border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) 0; box-shadow: var(--elevation-2); transform: translateY(-100%); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); transition: opacity var(--motion-slow) var(--ease-out), translate var(--motion-slow) var(--ease-out); transition-delay: calc(var(--motion-draw) + var(--i) * var(--motion-slow)); transform-origin: bottom left; }
 .note.is-flipped { transform: translate(-100%, -100%); border-radius: var(--radius-lg) var(--radius-lg) 0 var(--radius-lg); transform-origin: bottom right; }
 .note figcaption { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); color: var(--text-tertiary); margin-bottom: var(--space-1); }
 .note figcaption::before { content: ""; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-full); background: var(--logo-tile); }
@@ -1164,6 +1164,24 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .prose h1 { font-size: var(--text-display-xl-size); line-height: var(--grid-2); font-weight: var(--weight-extralight); }
 .cta-band .ctas { justify-content: center; }
 @media (max-width: 720px) { .prose h1 { font-size: var(--text-h1-size); line-height: var(--grid-1); } }
+
+/* Help home: topics as cards sharing lines, each with its part of the product, whole. */
+.help-start .help-cards { gap: 0; }
+.help-start .help-cards > li + li { border-top: 0; }
+.help-topics.cards { gap: 0; }
+.help-topics.cards-3 { --gap: 0px; }
+.help-topics.cards-4 { --gap: 0px; }
+.help-topics > li + li { border-left: 0; }
+.help-topics > .is-row { border-left: 1px solid var(--site-guide); }
+.help-topic-pic { display: flex; align-items: center; justify-content: center; height: var(--grid-6); margin-bottom: var(--grid-half); }
+.help-topic-pic > img { max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: var(--radius-md); box-shadow: var(--elevation-soft); }
+.help-topic-pic > .device { --corner: var(--radius-xl); box-sizing: border-box; height: 100%; width: fit-content; padding: var(--space-2); }
+.help-topic-pic .device-screen { height: 100%; }
+.help-topic-pic .device img { width: auto; height: 100%; }
+.help-title { font-size: var(--text-display-xl-size); line-height: var(--grid-2); font-weight: var(--weight-extralight); }
+@media (max-width: 720px) { .help-title { font-size: var(--text-h1-size); line-height: var(--grid-1); } }
+.help-title + .help-who { margin-top: var(--grid-half); }
+@media (max-width: 720px) { .help-topics > li { border-left: 1px solid var(--site-guide); } }
 
 /* Product pages lead with a tall picture: their hero grows to hold it, instead of the homepage's fixed twelve steps. */
 .product-hero .hero-grid { height: auto; row-gap: var(--grid-2); }
