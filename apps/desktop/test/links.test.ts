@@ -7,9 +7,8 @@ describe("classify", () => {
     expect(classify("https://app.rigg.design/projects/abc", app)).toBe("app");
     expect(classify("https://rigg.design/api/auth/google/callback?code=x", app)).toBe("app");
   });
-  it("lets Google sign-in load in the window", () => {
-    expect(classify("https://accounts.google.com/o/oauth2/v2/auth?x=1", app)).toBe("sign-in");
-    expect(classify("http://accounts.google.com/", app)).toBe("external");
+  it("never shows Google's sign-in pages in the window", () => {
+    expect(classify("https://accounts.google.com/o/oauth2/v2/auth?x=1", app)).toBe("external");
   });
   it("sends everything else to the browser", () => {
     expect(classify("https://customer-portal.paddle.com/x", app)).toBe("external");

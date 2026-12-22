@@ -8,8 +8,8 @@ needs a new release for changes in this folder.
 What the shell adds: Dock icon, native menu (Cmd+N new window, Cmd+[ / Cmd+]
 back and forward, Cmd+Shift+H home, Cmd+, team settings, zoom, full screen),
 remembered window size, an offline page that reconnects by itself, and a
-persistent sign-in. Link rules live in `src/links.ts`: the app's hosts and
-Google sign-in stay in the window, everything else opens in the browser.
+persistent sign-in. Link rules live in `src/links.ts`: the app's hosts stay
+in the window, everything else opens in the browser.
 
 This folder is **not** in the pnpm workspace (Electron would land in every web,
 API and CI install). It has its own `package-lock.json`, and borrows esbuild,
@@ -24,6 +24,15 @@ RIGG_APP_URL=http://localhost:5173/ npm start  # against a local web app
 npm test && npm run typecheck
 npm run dist                                # universal .dmg + .zip in release/ (macOS only)
 ```
+
+## Sign in with Google
+
+Google breaks sign-in inside an app's own window, so "Continue with Google"
+opens in the default browser. The browser ends on the web app's
+`/desktop-auth` page, which opens `riggstudio://auth` with a one-time code, and
+the app swaps that for its session (`src/signin.ts`). The scheme is registered
+in `electron-builder.yml`. Apps before 1.0.3 can't do this; in them the web app
+offers the update instead of the Google button (`apps/web/src/desktopApp.ts`).
 
 ## Releasing
 
@@ -57,8 +66,8 @@ The dmg opens a window with RiggStudio on the left, an Applications shortcut on 
 
 ## Trackpad haptics
 
-When something snaps into place in the web app (a door or window onto a wall
-in the sketch), the page calls `window.riggDesktop.haptic()`, which
+When something snaps into place in the web app (a door or window onto a
+wall, an alignment guide, a grid line, a rack unit, a port), the page calls `window.riggDesktop.haptic()`, which
 `src/preload.ts` exposes, and the Mac taps the Force Touch trackpad
 (`NSHapticFeedbackManager`, the "alignment" pattern). The tap comes from
 `native/haptic.m`, a tiny Node-API module that `scripts/build.mjs` compiles

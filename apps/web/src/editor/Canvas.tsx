@@ -49,8 +49,10 @@ import { EditableName } from "../ui/EditableName";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import { PinBubble } from "./Comments";
+import { pressOf } from "./press";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import type { Anchor } from "../ui/Popover";
+import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { CHAT_MAX, type Peer } from "./live";
 import type { CanvasChecks } from "./ChecksPanel";
 
@@ -306,6 +308,8 @@ export function Canvas(p: Props) {
   const multiIds = useMemo(() => new Set(multi.map((i) => i.id)), [multi]);
   // Alignment guides while a card, area or rack is dragged (canvas px, as drawn).
   const [guides, setGuides] = useState<SnapGuide[]>([]);
+  // In the Mac app the trackpad taps as a drag snaps to a new guide, rack unit or port.
+  const taps = useSnapTaps();
   const [heights, setHeights] = useState<Record<string, number>>({});
   const suppressClick = useRef(false);
   const fitted = useRef(false);
@@ -523,17 +527,24 @@ export function Canvas(p: Props) {
     if (e.button !== 0 && e.button !== 1) return;
     const t = e.target as HTMLElement;
     const grabbed = p.tool === "select" && !readOnly && e.button === 0 ? t.closest<HTMLElement>("[data-drag]") : null;
-    // A locked thing doesn't move: a drag on it pans the map instead (a click still selects it).
+    // A locked thing doesn't move: a drag on it draws a selection box instead (a click still selects it).
     const handle = grabbed && !isMapLocked(design, grabbed.dataset.drag!.split("|")[1]!) ? grabbed : null;
-    // A drag box: from empty map, or with shift from inside an area (to pick cards in it).
+    // A drag box: from empty map, from anything that can't move, or with shift from inside an area (to pick cards in it).
     const onAreaBody = !!t.closest('[data-drag^="area|"]') && !t.closest("[data-card], .area-label, .resize-handle");
-    if (p.tool === "select" && e.button === 0 && p.selectMany && !t.closest("button, input, select, textarea") && (!t.closest("[data-hit]") || (e.shiftKey && onAreaBody))) {
-      e.preventDefault();
+    const control = !!t.closest("button");
+    const press = pressOf({ tool: p.tool, button: e.button, field: !!t.closest("input, select, textarea"), control, movable: !!handle, boxInArea: e.shiftKey && onAreaBody, canBox: !!p.selectMany });
+    if (!press) return;
+    if (press === "marquee") {
+      if (!control) {
+        // No text selection or native drag-and-drop. That also keeps the focus where it was, so let go of a name being edited.
+        e.preventDefault();
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      }
       const from = toContent(e.clientX, e.clientY, viewport.current!.getBoundingClientRect());
       drag.current = { mode: "marquee", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, add: e.shiftKey, from };
       return;
     }
-    if (handle && !t.closest("button, input, select, textarea")) {
+    if (press === "item" && handle) {
       const [kind, id] = handle.dataset.drag!.split("|");
       // No text selection or native drag-and-drop: either would swallow the mouse moves.
       e.preventDefault();
@@ -558,7 +569,9 @@ export function Canvas(p: Props) {
     if (wire) {
       if (d?.mode === "wire" && Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
       lastClient.current = { x: e.clientX, y: e.clientY };
-      setWire({ ...wire, client: { x: e.clientX, y: e.clientY }, hover: wireTarget(e.clientX, e.clientY) });
+      const hover = wireTarget(e.clientX, e.clientY);
+      setWire({ ...wire, client: { x: e.clientX, y: e.clientY }, hover });
+      taps.hold(hover ? [hover] : []);
       return;
     }
     if (!d) return;
@@ -578,9 +591,14 @@ export function Canvas(p: Props) {
       const snap = d.mode === "item" && !(e.metaKey || e.ctrlKey) ? snapDrag(d.kind!, d.id!, dx, dy, d.ids) : null;
       if (snap) (dx += snap.dx), (dy += snap.dy);
       setGuides(snap?.guides ?? []);
+      if (d.kind !== "rackdev") taps.hold(snapKeys(snap?.guides ?? []));
       setDragging({ kind: d.kind!, id: d.id!, dx, dy, ids: d.ids });
     }
-    if (d.mode === "item" && d.kind === "rackdev") setRackDrop(rackDropAt(d.id!, e.clientX, e.clientY, d.grab ?? 0));
+    if (d.mode === "item" && d.kind === "rackdev") {
+      const drop = rackDropAt(d.id!, e.clientX, e.clientY, d.grab ?? 0);
+      setRackDrop(drop);
+      taps.hold(drop?.valid ? [`${drop.rackId}:${drop.topU}:${drop.bay ?? ""}`] : []);
+    }
   };
   /** Every area, rack and card on the map by id, as drawn (canvas px, before any drag offset). */
   function mapBoxes(): Map<string, SnapBox> {
@@ -715,6 +733,7 @@ export function Canvas(p: Props) {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    if (d.mode !== "wire") taps.reset();
     if (d.mode === "wire") {
       noClick();
       // Dragged: drop it here. Clicked: the cable keeps following the pointer until the next click.
@@ -729,7 +748,8 @@ export function Canvas(p: Props) {
     if (d.mode === "marquee") {
       setMarquee(null);
       if (!d.moved) {
-        if (!d.add) p.select(null);
+        // A click on something is that thing's own click, which selects it.
+        if (!d.add && !(e.target as Element | null)?.closest?.("[data-hit]")) p.select(null);
         return;
       }
       const to = toContent(e.clientX, e.clientY, viewport.current!.getBoundingClientRect());
@@ -811,11 +831,14 @@ export function Canvas(p: Props) {
     const r = viewport.current!.getBoundingClientRect();
     drag.current = { mode: "wire", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
     lastClient.current = { x: e.clientX, y: e.clientY };
+    taps.reset();
+    taps.hold([]);
     setWire({ from: ref, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, client: { x: e.clientX, y: e.clientY }, armed: false, hover: null });
   }
 
   function finishWire(target: string | null) {
     const w = wire;
+    taps.reset();
     setWire(null);
     drag.current = null;
     const to = target ? targets?.get(target)?.ref : undefined;

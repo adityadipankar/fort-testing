@@ -497,7 +497,11 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   });
   useEffect(() => {
     if (view !== "map") return;
-    const down = (e: KeyboardEvent) => mapKeys.current?.(e);
+    const down = (e: KeyboardEvent) => {
+      // While ⌘ is down macOS never reports Space being let go, which would leave the map panning.
+      if (e.key === "Meta") setSpacePan(false);
+      mapKeys.current?.(e);
+    };
     const up = (e: KeyboardEvent) => {
       if (e.code !== "Space") return;
       setSpacePan(false);
@@ -512,6 +516,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
+      setSpacePan(false);
     };
   }, [view]);
 
@@ -1119,8 +1124,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
             <MapToolbar
               design={design}
               readOnly={readOnly}
-              tool={tool}
-              setTool={setTool}
+              tool={spacePan ? "hand" : tool}
+              setTool={(t) => (setSpacePan(false), setTool(t))}
               onComment={startComment}
               onTech={(context, objectType, at) => placeObject(context, objectType, at)}
               onOutletMenu={(context, at) => setPopup({ kind: "outlets", context, at })}
