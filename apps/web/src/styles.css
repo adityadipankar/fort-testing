@@ -413,6 +413,13 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .cables path.wire.dim, .cable-label-bg.dim { opacity: var(--opacity-disabled); }
 .canvas .dot.lit { box-shadow: 0 0 0 calc(3 * var(--size-map-stroke)) var(--border-focus); }
 .cables path.hit { stroke: transparent; stroke-width: calc(10 * var(--size-map-stroke)); }
+/* A trunk: several cables on one line, thick enough to read as a bundle and to cover them. */
+.cables .trunk path.wire { stroke-width: calc(4 * var(--size-map-stroke)); }
+.cables .trunk.done path.wire { stroke: var(--map-cable-done); }
+.cables .trunk.error path.wire { stroke: var(--map-cable-error); }
+.cables .trunk.sel path.wire { stroke-width: calc(5 * var(--size-map-stroke)); }
+.cables .trunk path.base { stroke: var(--bg-canvas); stroke-width: calc(4 * var(--size-map-stroke)); pointer-events: none; }
+.cables .trunk.dim path.wire { opacity: var(--opacity-disabled); }
 .cables g:hover path.wire { stroke-width: calc(2 * var(--size-map-stroke)); opacity: 1; }
 .cable-label { font-family: var(--font-mono); font-size: var(--text-mono-micro-size); font-weight: var(--weight-medium); letter-spacing: var(--tracking-micro); fill: var(--map-cable-label); pointer-events: none; }
 .cable-label-base { fill: var(--bg-canvas); }
@@ -850,9 +857,9 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .check-label { display: inline-flex; align-items: center; gap: var(--gap-xs); font-weight: var(--weight-regular); cursor: var(--cursor-arrow); }
 .port-group { font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); color: var(--text-secondary); margin: var(--gap-md) 0 var(--gap-xs); }
 .port-group:first-child { margin-top: 0; }
-.conn-row { display: grid; grid-template-columns: var(--space-11) 1fr auto; gap: var(--gap-sm); align-items: center; height: var(--size-row-md); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); cursor: var(--cursor-arrow); }
+.conn-row { display: grid; grid-template-columns: var(--space-11) minmax(0, 1fr) auto; gap: var(--gap-sm); align-items: center; height: var(--size-row-md); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); cursor: var(--cursor-arrow); }
 .conn-row:hover { background: var(--bg-hover); }
-.conn-row .cable { justify-self: start; font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); background: var(--bg-surface-subtle); border-radius: var(--radius-sm); padding: 0 var(--inset-xs); color: var(--text-secondary); }
+.conn-row .cable { justify-self: start; max-width: 100%; font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); background: var(--bg-surface-subtle); border-radius: var(--radius-sm); padding: 0 var(--inset-xs); color: var(--text-secondary); }
 .conn-row .cable.missing { color: var(--text-warning); }
 .conn-row .peer { max-width: var(--space-12); }
 /* Connection inspector flow (Figma "Section: Connection", 8628:13926). */

@@ -62,7 +62,8 @@ describe("flowSvg", () => {
     expect(svg).toContain("NORTH WALL");
     expect(svg).toContain("FP-01");
     expect(svg).toContain("MAIN RACK");
-    expect(svg.match(/<path d="M/g)!.length).toBe(sampleDesign().connections.length);
+    // Bundled cables also draw the trunks they share.
+    expect(flowSvg(sampleDesign(), lookup, { bundle: false }).match(/<path d="M/g)!.length).toBe(sampleDesign().connections.length);
   });
 
   it("wraps a wide map into rows for a tall box", () => {

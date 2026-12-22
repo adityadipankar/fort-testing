@@ -1,7 +1,7 @@
 import { isClosedShape, latestRevision, revisionRows, shapeBounds, shapeVertices, type Point, type ProductLookup, type Revision, type RoomDesign } from "@signal/core";
 import { fontWeight, palette, print } from "@signal/tokens";
 import { Dxf, type DrawingPen } from "./dxf";
-import { flowSvg } from "./flow";
+import { flowSvg, type FlowBundling } from "./flow";
 import { FONT_FACE, formatDate } from "./report";
 import { esc, sketchSvg } from "./svg";
 
@@ -74,8 +74,8 @@ export function sketchDrawingSvg(design: RoomDesign, opts: StandaloneOptions & {
 }
 
 /** The flowmap as a drawing, wrapped to roughly a landscape sheet's proportions. */
-export function flowDrawingSvg(design: RoomDesign, lookup: ProductLookup, opts: StandaloneOptions = {}): string {
-  return standaloneSvg(flowSvg(design, lookup, { aspect: 1.6 }), opts);
+export function flowDrawingSvg(design: RoomDesign, lookup: ProductLookup, opts: StandaloneOptions & FlowBundling = {}): string {
+  return standaloneSvg(flowSvg(design, lookup, { aspect: 1.6, bundle: opts.bundle }), opts);
 }
 
 // ---------------------------------------------------------------------------
@@ -168,9 +168,9 @@ export function sketchSheetSvg(design: RoomDesign, paper: "A3" | "A4" = "A3"): s
 }
 
 /** The flowmap drawing for a sheet: wrapped to the sheet's drawing area. */
-export function flowSheetSvg(design: RoomDesign, lookup: ProductLookup, paper: "A3" | "A4" = "A3"): string {
+export function flowSheetSvg(design: RoomDesign, lookup: ProductLookup, paper: "A3" | "A4" = "A3", bundling: FlowBundling = {}): string {
   const { w, h } = SHEETS[paper];
-  return flowSvg(design, lookup, { aspect: (w - 24) / (h - 14 - 29) });
+  return flowSvg(design, lookup, { aspect: (w - 24) / (h - 14 - 29), bundle: bundling.bundle });
 }
 
 // ---------------------------------------------------------------------------

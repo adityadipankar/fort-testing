@@ -39,7 +39,9 @@ import {
   draggableSegments,
   snapSegment,
   roundedCablePath,
-  routeCables,
+  routeBundled,
+  cableBundles,
+  trunkText,
   type Connection,
   type RouteBox,
 } from "@signal/core";
@@ -63,7 +65,10 @@ import { keyLabel } from "./shortcuts";
 import { CHAT_MAX, type Peer } from "./live";
 import type { CanvasChecks } from "./ChecksPanel";
 
-export type Selection = { kind: "object" | "connection" | "rack" | "area"; id: string } | null;
+/** A `bundle` is the cables of one trunk: its id is theirs, joined by spaces (bundleId). */
+export type Selection = { kind: "object" | "connection" | "rack" | "area" | "bundle"; id: string } | null;
+export const bundleId = (cables: string[]) => cables.join(" ");
+export const bundleCables = (id: string) => id.split(" ");
 /** Nothing under a drag box. */
 const NONE_BOXED: ReadonlySet<string> = new Set();
 /** Something on the map that can be one of several selected: an area, rack or object. */
@@ -1148,7 +1153,7 @@ export function Canvas(p: Props) {
   }
 
   function nudge(sel: NonNullable<Selection>, dx: number, dy: number) {
-    if (readOnly || sel.kind === "connection" || isMapLocked(design, sel.id)) return;
+    if (readOnly || sel.kind === "connection" || sel.kind === "bundle" || isMapLocked(design, sel.id)) return;
     const L = design.layout ?? {};
     if (sel.kind === "area" || sel.kind === "rack") {
       const f = [...layout.frames, ...layout.racks].find((x) => x.id === sel.id);
@@ -1332,7 +1337,7 @@ export function Canvas(p: Props) {
   // Shift-click adds to (or takes out of) the selection; rack devices and cables stay single.
   const pick = (s: Selection) => {
     const inRack = s?.kind === "object" && design.objects.find((o) => o.id === s.id)?.placement.kind === "rack";
-    if (shiftClick.current && s && s.kind !== "connection" && !inRack && p.toggleSelect) p.toggleSelect(s as MapItem);
+    if (shiftClick.current && s && s.kind !== "connection" && s.kind !== "bundle" && !inRack && p.toggleSelect) p.toggleSelect(s as MapItem);
     else p.select(s);
   };
   const actions: CanvasActions = { ...p, select: pick };
@@ -1620,6 +1625,7 @@ export function Canvas(p: Props) {
           hoverCable={hoverCable}
           onHoverCable={setHoverCable}
           labels={mapView.cableIds || !!p.snapshot}
+          bundled={mapView.bundle}
           design={design}
           checks={p.checks}
           lookup={lookup}
@@ -2329,13 +2335,16 @@ function cableText(design: RoomDesign, c: Connection, lookup: (id: string) => Pr
   const spec = c.cable.productId ? cableLabel(design, c.id, lookup) + (c.cable.lengthM ? ` ${c.cable.lengthM}` : "") : "no cable";
   // The cable ID leads, as on the printed labels and the Cables tab.
   const text = c.cable.tag ? `${c.cable.tag} · ${spec}` : spec;
-  return { text, w: text.length * (MICRO.size * 0.6 + MICRO.size * 0.03) + 2 * space[2], h: MICRO.lineHeight + 2 * space[1] };
+  return { text, ...pillSize(text) };
 }
+
+const pillSize = (text: string) => ({ w: text.length * (MICRO.size * 0.6 + MICRO.size * 0.03) + 2 * space[2], h: MICRO.lineHeight + 2 * space[1] });
 
 /**
  * Every cable, routed by @signal/core: out of its port in a straight lead, round
- * cards and racks with rounded bends, parallel runs spread into bundles. They
- * re-route as things move. A selected cable shows a handle on each segment
+ * cards and racks with rounded bends, neighbouring runs spread side by side.
+ * Bundled cables share a thicker trunk line, labelled with how many run in it,
+ * and split off near their ends. They re-route as things move. A selected cable shows a handle on each segment
  * between its leads; dragging one pins the cable to that shape, snapping parts
  * that line up into one.
  */
@@ -2345,6 +2354,7 @@ function Cables({
   hoverCable,
   onHoverCable,
   labels,
+  bundled,
   design,
   lookup,
   points,
@@ -2363,6 +2373,8 @@ function Cables({
   onHoverCable: (id: string | null) => void;
   /** Draw each cable's ID tag (View › Cable IDs). */
   labels: boolean;
+  /** Cables between the same places share a trunk (View › Bundle cables). */
+  bundled: boolean;
   design: RoomDesign;
   /** Things the checks flag; a cable with no issue and a cable product is complete, one with an error shows red. */
   checks: CanvasChecks;
@@ -2375,7 +2387,7 @@ function Cables({
   onSelect: (s: Selection) => void;
   onPin?: (connectionId: string, points: Point[]) => void;
 }) {
-  const routed = useMemo(() => {
+  const { routed, trunks } = useMemo(() => {
     const items = design.connections.flatMap((c) => {
       const a = points[key(c.from)];
       const b = points[key(c.to)];
@@ -2383,13 +2395,20 @@ function Cables({
       return [{ c, a, b, ...cableText(design, c, lookup) }];
     });
     const end = (p: PortPoint) => ({ x: p.x, y: p.y, side: p.side, within: p.within ? [p.within] : undefined, owner: p.owner, edge: p.edge });
-    const routes = routeCables(
-      items.map((it) => ({ id: it.c.id, a: end(it.a), b: end(it.b), via: it.c.via, label: { w: it.w, h: it.h } })),
+    const bundles = bundled ? cableBundles(design) : null;
+    const byId = new Map(design.connections.map((c) => [c.id, c]));
+    const trunkPill = (ids: string[]) => {
+      const text = trunkText(ids.map((id) => byId.get(id)!), (c) => cableLabel(design, c.id, lookup), { ids: labels });
+      return { text, ...pillSize(text) };
+    };
+    const { routes, trunks } = routeBundled(
+      items.map((it) => ({ id: it.c.id, a: end(it.a), b: end(it.b), via: it.c.via, label: { w: it.w, h: it.h }, bundle: bundles?.get(it.c.id) })),
       boxes,
       ROUTING,
+      trunkPill,
     );
-    return items.map((it, i) => ({ ...it, route: routes[i]! }));
-  }, [design, lookup, points, boxes]);
+    return { routed: items.map((it, i) => ({ ...it, route: routes[i]! })), trunks: trunks.map((t) => ({ ...t, ...trunkPill(t.labelled) })) };
+  }, [design, lookup, points, boxes, bundled, labels]);
 
   // A segment being dragged: which cable, which segment, where the pointer started, how far it has gone (map px), and whether ⌘/Ctrl holds off snapping.
   const [seg, setSeg] = useState<{ id: string; index: number; base: Point[]; vertical: boolean; start: Point; delta: number; free: boolean } | null>(null);
@@ -2436,11 +2455,14 @@ function Cables({
   }, [seg !== null, zoom, onPin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selObject = selection?.kind === "object" ? selection.id : null;
+  const inBundle = new Set(selection?.kind === "bundle" ? bundleCables(selection.id) : []);
   // A cable lights up when it is selected or one of its ends is the selected object; lit cables draw on top.
   const isActive = (c: Connection) =>
-    (selection?.kind === "connection" && selection.id === c.id) || (selObject !== null && (c.from.objectId === selObject || c.to.objectId === selObject));
+    (selection?.kind === "connection" && selection.id === c.id) || inBundle.has(c.id) || (selObject !== null && (c.from.objectId === selObject || c.to.objectId === selObject));
   const ordered = [...routed].sort((x, y) => Number(isActive(x.c)) - Number(isActive(y.c)));
   const anyActive = routed.some((r) => isActive(r.c));
+  const byId = new Map(design.connections.map((c) => [c.id, c]));
+  const inTrunk = new Set(mode === "show" ? trunks.flatMap((t) => t.cables) : []);
   const drawn = ordered.map(({ c, route, text, w, h }) => {
     const sel = selection?.kind === "connection" && selection.id === c.id;
     const active = isActive(c);
@@ -2457,56 +2479,99 @@ function Cables({
     const open = mode === "show" || active || seg?.id === c.id || revealed(ends, { hoverCable }) || hoverPorts.some((h) => revealed(ends, { hoverPort: h }));
     const hint = mode === "hint" ? { onMouseEnter: () => onHoverCable(c.id), onMouseLeave: () => onHoverCable(null) } : {};
     const state = `${cableState(c, checks)} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""} ${focus ? "focus" : ""}`;
-    return { c, route, text, w, h, sel, pts, d, label, select, open, hint, state };
+    return { c, route, text, w, h, sel, active: active || seg?.id === c.id, pts, d, label, select, open, hint, state };
+  });
+  const wire = ({ c, d, route, state, open, select, hint }: (typeof drawn)[number]) => {
+    if (!open) {
+      // A short stub from each port, fading out: the cable is there, its route opens on hover.
+      const len = CABLE_STUB / zoom;
+      const st = `${cableState(c, checks)} ${anyActive ? "dim" : ""} stub`;
+      return (
+        <g key={c.id} data-hit data-conn={c.id} onMouseDown={(e) => e.stopPropagation()} onClick={select} {...hint}>
+          {stubs(route.points, len).map((pts, i) => {
+            const id = `stub-${c.id.replace(/[^a-zA-Z0-9_-]/g, "")}-${i}`;
+            const a = pts[0]!;
+            const b = pts[pts.length - 1]!;
+            const d = roundedCablePath(pts, CABLE_RADIUS);
+            return (
+              <g key={i}>
+                <defs>
+                  <linearGradient id={`${id}-g`} gradientUnits="userSpaceOnUse" x1={a.x} y1={a.y} x2={b.x} y2={b.y}>
+                    <stop offset="0" stopColor="white" />
+                    <stop offset="0.4" stopColor="white" />
+                    <stop offset="1" stopColor="white" stopOpacity="0" />
+                  </linearGradient>
+                  <mask id={id} maskUnits="userSpaceOnUse" x={0} y={0} width={size.w} height={size.h + 80}>
+                    <rect x={0} y={0} width={size.w} height={size.h + 80} fill={`url(#${id}-g)`} />
+                  </mask>
+                </defs>
+                <path d={d} className="hit" />
+                <path d={d} className={`wire ${st}`} mask={`url(#${id})`} />
+              </g>
+            );
+          })}
+        </g>
+      );
+    }
+    return (
+      <g key={c.id} data-hit data-conn={c.id} onMouseDown={(e) => e.stopPropagation()} onClick={select} {...hint}>
+        <path d={d} className="hit" />
+        <path d={d} className={`wire ${state} ${route.pinned ? "pinned" : ""}`} />
+      </g>
+    );
+  };
+  // In Hint mode a cable only opens by itself, so there are no trunks to draw.
+  const trunkLines = (mode === "show" ? trunks : []).map((t) => {
+    const states = t.cables.map((id) => cableState(byId.get(id)!, checks));
+    const state = states.includes("error") ? "error" : states.includes("todo") ? "todo" : "done";
+    const sel = selection?.kind === "bundle" && t.cables.every((id) => inBundle.has(id));
+    const select = (e: RMouseEvent) => {
+      e.stopPropagation();
+      onSelect({ kind: "bundle", id: bundleId(t.cables) });
+    };
+    return { ...t, state: `${state} ${sel ? "sel" : anyActive ? "dim" : ""}`, select };
   });
   return (
     <svg className="cables" width={size.w} height={size.h + 80}>
-      {drawn.map(({ c, d, route, state, open, select, hint }) => {
-        if (!open) {
-          // A short stub from each port, fading out: the cable is there, its route opens on hover.
-          const len = CABLE_STUB / zoom;
-          const st = `${cableState(c, checks)} ${anyActive ? "dim" : ""} stub`;
-          return (
-            <g key={c.id} data-hit data-conn={c.id} onMouseDown={(e) => e.stopPropagation()} onClick={select} {...hint}>
-              {stubs(route.points, len).map((pts, i) => {
-                const id = `stub-${c.id.replace(/[^a-zA-Z0-9_-]/g, "")}-${i}`;
-                const a = pts[0]!;
-                const b = pts[pts.length - 1]!;
-                const d = roundedCablePath(pts, CABLE_RADIUS);
-                return (
-                  <g key={i}>
-                    <defs>
-                      <linearGradient id={`${id}-g`} gradientUnits="userSpaceOnUse" x1={a.x} y1={a.y} x2={b.x} y2={b.y}>
-                        <stop offset="0" stopColor="white" />
-                        <stop offset="0.4" stopColor="white" />
-                        <stop offset="1" stopColor="white" stopOpacity="0" />
-                      </linearGradient>
-                      <mask id={id} maskUnits="userSpaceOnUse" x={0} y={0} width={size.w} height={size.h + 80}>
-                        <rect x={0} y={0} width={size.w} height={size.h + 80} fill={`url(#${id}-g)`} />
-                      </mask>
-                    </defs>
-                    <path d={d} className="hit" />
-                    <path d={d} className={`wire ${st}`} mask={`url(#${id})`} />
-                  </g>
-                );
-              })}
-            </g>
-          );
-        }
-        return (
-          <g key={c.id} data-hit data-conn={c.id} onMouseDown={(e) => e.stopPropagation()} onClick={select} {...hint}>
-            <path d={d} className="hit" />
-            <path d={d} className={`wire ${state} ${route.pinned ? "pinned" : ""}`} />
-          </g>
-        );
-      })}
+      {drawn.filter((x) => !x.active).map(wire)}
+      {/* Trunks cover the quiet cables they carry; a picked-out cable runs over its trunk, end to end. */}
+      {trunkLines.map((t) => (
+        <g key={t.id} data-hit data-trunk={t.id} className={`trunk ${t.state}`} onMouseDown={(e) => e.stopPropagation()} onClick={t.select}>
+          {t.paths.map((p, i) => {
+            const d = roundedCablePath(p, CABLE_RADIUS);
+            return (
+              <g key={i}>
+                <path d={d} className="hit" />
+                {/* Solid under a faded trunk, so the cables it covers don't show through. */}
+                <path d={d} className="base" />
+                <path d={d} className="wire" />
+              </g>
+            );
+          })}
+        </g>
+      ))}
+      {drawn.filter((x) => x.active).map(wire)}
       {/* Every name pill sits above every cable, never behind a line. */}
-      {drawn.map(({ c, label, open, state, text, w, h, select, hint }) => {
-        if (!open || !label) return null;
+      {drawn.map(({ c, label, open, active, state, text, w, h, select, hint }) => {
+        // Inside a trunk, a cable's own name only shows while the cable (not its whole trunk) is picked out.
+        if (!open || !label || (inTrunk.has(c.id) && (!active || inBundle.has(c.id)))) return null;
         const pill = { x: label.x - w / 2, y: label.y - h / 2, width: w, height: h, rx: h / 2 };
         return (
           <g key={c.id} data-hit data-conn={c.id} transform={label.turned ? `rotate(-90 ${label.x} ${label.y})` : undefined} onMouseDown={(e) => e.stopPropagation()} onClick={select} {...hint}>
             {/* A faded pill stays solid to the lines under it. */}
+            <rect className="cable-label-base" {...pill} />
+            <rect className={`cable-label-bg ${state}`} {...pill} />
+            <text className="cable-label" x={label.x} y={label.y + 0.5} dominantBaseline="central" textAnchor="middle">
+              {text.toUpperCase()}
+            </text>
+          </g>
+        );
+      })}
+      {trunkLines.map(({ id, label, state, text, w, h, select }) => {
+        if (!label) return null;
+        const pill = { x: label.x - w / 2, y: label.y - h / 2, width: w, height: h, rx: h / 2 };
+        return (
+          <g key={id} data-hit data-trunk={id} transform={label.turned ? `rotate(-90 ${label.x} ${label.y})` : undefined} onMouseDown={(e) => e.stopPropagation()} onClick={select}>
             <rect className="cable-label-base" {...pill} />
             <rect className={`cable-label-bg ${state}`} {...pill} />
             <text className="cable-label" x={label.x} y={label.y + 0.5} dominantBaseline="central" textAnchor="middle">

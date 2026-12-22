@@ -1,7 +1,7 @@
 import { designLookup, productLabel, shapeVertices, type ProductLookup, type RoomDesign } from "@signal/core";
 import { fontWeight, palette, print } from "@signal/tokens";
 import { drawSketch } from "./export";
-import { drawFlow } from "./flow";
+import { drawFlow, type FlowBundling } from "./flow";
 import { FONT_FACE, formatDate } from "./report";
 import { esc } from "./svg";
 import { vsdxFrom } from "./vsdx";
@@ -20,7 +20,7 @@ export const XML_MIME = "application/xml";
 // ---------------------------------------------------------------------------
 
 /** The flowmap as a Visio drawing: the same shapes and layers as the DXF. */
-export function flowVsdx(design: RoomDesign, lookup: ProductLookup, opts: { title?: string } = {}): Uint8Array {
+export function flowVsdx(design: RoomDesign, lookup: ProductLookup, opts: { title?: string } & FlowBundling = {}): Uint8Array {
   return vsdxFrom((v) => drawFlow(v, design, lookup, opts), { units: "none", title: opts.title });
 }
 

@@ -30,6 +30,7 @@ export * from "./snap";
 export * from "./sketchSelection";
 export * from "./resize";
 export * from "./routing";
+export * from "./bundles";
 export * from "./images";
 export * from "./surveyMedia";
 export * from "./proposal";

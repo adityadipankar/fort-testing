@@ -5,9 +5,13 @@ import type { SnapGuide } from "./snap";
  * Cable routing for the signal flow map. Every cable leaves its port in a
  * straight lead, then finds an orthogonal path around device cards (and,
  * at a cost, through racks it doesn't belong to), with as few bends as it can.
- * Cables that end up sharing a run are spread into a bundle, ordered so they
+ * Cables that end up sharing a run are spread side by side, ordered so they
  * cross as little as possible, and each cable's label is placed where it
  * doesn't sit on another label or a card.
+ *
+ * Cables asked for in the same bundle (see bundles.ts) do the opposite: they
+ * seek each other out, share one line for as long as they can and split off
+ * near their ends. The shared stretches come back as trunks.
  *
  * A cable can be pinned: it keeps the bends the user dragged it into, and only
  * its leads follow the ports when devices move. Pure geometry with no DOM, so
@@ -45,6 +49,8 @@ export interface CableRequest {
   via?: Point[];
   /** Size of the cable's label pill, if it has one. */
   label?: { w: number; h: number };
+  /** Cables with the same key share a trunk where they can. A pinned cable keeps its own line. */
+  bundle?: string;
 }
 
 export interface CableRoute {
@@ -56,24 +62,38 @@ export interface CableRoute {
   pinned: boolean;
 }
 
+/** A line several cables of a bundle share. */
+export interface CableTrunk {
+  id: string;
+  /** Every cable that runs in it for some stretch, in the order asked. */
+  cables: string[];
+  /** The shared line, in pieces that don't overlap (it branches where cables join). */
+  paths: Point[][];
+  /** Centre of its label pill, on its fullest stretch, and the cables running there. */
+  label?: Point & { turned?: boolean };
+  labelled: string[];
+}
+
 export interface RouteOptions {
   /** Straight run out of a port before the first bend. */
   lead: number;
   /** Space kept between a cable and a card it passes. */
   clearance: number;
-  /** Space between neighbouring cables in a bundle. */
+  /** Space between neighbouring cables side by side. */
   lane: number;
   /** A bend costs as much as this much extra length. */
   bendCost?: number;
   /** Length through a soft box counts this many times. */
   softCost?: number;
-  /** Clear space kept between two cable labels, so a bundle's names read apart (they stagger along the run). */
+  /** Clear space kept between two cable labels, so neighbours' names read apart (they stagger along the run). */
   labelGap?: number;
 }
 
 const EPS = 0.01;
 /** Each cable already along an edge makes it this much dearer per px, so cables spread over free channels. */
 const CROWD = 0.6;
+/** Running along a line its own bundle already takes costs a cable this share of the length, so bundles gather. */
+const SHARE = 0.15;
 type Dir = 0 | 1 | 2 | 3; // right, down, left, up
 const DX = [1, 0, -1, 0];
 const DY = [0, 1, 0, -1];
@@ -81,21 +101,87 @@ const horizontal = (d: number) => d === 0 || d === 2;
 
 /** Route every cable. Results come back in the order asked. */
 export function routeCables(requested: CableRequest[], boxes: RouteBox[], opts: RouteOptions): CableRoute[] {
+  return routeBundled(requested, boxes, opts).routes;
+}
+
+/**
+ * Route every cable, with the trunks bundled ones share. `trunkLabel` gives the
+ * size of a trunk's label pill for the cables running in it (null: no label).
+ */
+export function routeBundled(
+  requested: CableRequest[],
+  boxes: RouteBox[],
+  opts: RouteOptions,
+  trunkLabel?: (cables: string[]) => { w: number; h: number } | null,
+): { routes: CableRoute[]; trunks: CableTrunk[] } {
   const o: Required<RouteOptions> = { bendCost: opts.lead * 2, softCost: 40, ...opts, labelGap: opts.labelGap ?? 0 };
   const hard = boxes.filter((b) => !b.soft);
   const soft = boxes.filter((b) => b.soft);
   const cables = requested.map((c) => ({ ...c, a: leaveRack(c.a, soft, hard), b: leaveRack(c.b, soft, hard) }));
-  const grid = cables.some((c) => !c.via) ? buildGrid(cables, hard, soft, o) : null;
-  const routes: CableRoute[] = cables.map((c) => {
-    if (c.via?.length) return { id: c.id, points: pinnedPoints(c, o.lead), pinned: true };
-    const pts = grid ? findPath(grid, c, o) : null;
-    return { id: c.id, points: simplify(pts ?? fallback(c, o.lead)), pinned: false };
+  const grid = cables.some((c) => !c.via?.length) ? buildGrid(cables, hard, soft, o) : null;
+  const bundles = bundleMembers(cables);
+  const routes: CableRoute[] = new Array(cables.length);
+  const route = (i: number, shared?: Shared) => {
+    const c = cables[i]!;
+    const pts = grid ? findPath(grid, c, o, shared) : null;
+    routes[i] = { id: c.id, points: simplify(pts ?? fallback(c, o.lead)), pinned: false };
+  };
+  cables.forEach((c, i) => {
+    if (routes[i]) return;
+    if (c.via?.length) {
+      routes[i] = { id: c.id, points: pinnedPoints(c, o.lead), pinned: true };
+      return;
+    }
+    const members = c.bundle === undefined ? undefined : bundles.get(c.bundle);
+    if (!members) return route(i);
+    // The cable with the furthest to go lays the trunk; the rest join it where it passes.
+    const reach = (k: number) => Math.abs(cables[k]!.a.x - cables[k]!.b.x) + Math.abs(cables[k]!.a.y - cables[k]!.b.y);
+    const shared: Shared = { h: new Set(), v: new Set() };
+    for (const k of [...members].sort((x, y) => reach(y) - reach(x) || x - y)) route(k, shared);
   });
-  bundle(routes, "h", cables, hard, o);
-  bundle(routes, "v", cables, hard, o);
+  const bundleOf = cables.map((c) => (!c.via?.length && c.bundle !== undefined && bundles.has(c.bundle) ? c.bundle : undefined));
+  spread(routes, "h", cables, bundleOf, hard, o);
+  spread(routes, "v", cables, bundleOf, hard, o);
   for (const r of routes) r.points = simplify(r.points);
-  placeLabels(routes, cables, hard, o.labelGap);
-  return routes;
+  const trunks: CableTrunk[] = [];
+  const spots: LabelSpot[] = [];
+  for (const members of bundles.values())
+    for (const t of findTrunks(members.map((i) => routes[i]!))) {
+      trunks.push(t.trunk);
+      const size = trunkLabel?.(t.trunk.labelled);
+      // A stretch too short for the label (cables brushing past each other) goes without.
+      if (size && t.fullest.some((p, i) => i > 0 && Math.hypot(p.x - t.fullest[i - 1]!.x, p.y - t.fullest[i - 1]!.y) >= Math.min(size.w, 2 * o.lead)))
+        spots.push({ points: t.fullest, size, leads: false, set: (at) => (t.trunk.label = at) });
+    }
+  const bundled = new Set(trunks.flatMap((t) => t.cables));
+  const own = (inTrunk: boolean) =>
+    routes.flatMap((r, i): LabelSpot[] => {
+      const size = cables[i]!.label;
+      return size && bundled.has(r.id) === inTrunk ? [{ points: r.points, size, leads: true, set: (at) => (r.label = at) }] : [];
+    });
+  // A bundled cable's own label only shows while it is picked out, so it gives way to all the others.
+  const placed = placeLabels([...spots, ...own(false)], hard, o.labelGap);
+  placeLabels(own(true), hard, o.labelGap, placed);
+  return { routes, trunks };
+}
+
+/** The unpinned cables of each bundle, for bundles with at least two. */
+function bundleMembers(cables: CableRequest[]): Map<string, number[]> {
+  const all = new Map<string, number[]>();
+  cables.forEach((c, i) => {
+    if (c.bundle === undefined || c.via?.length) return;
+    const list = all.get(c.bundle);
+    if (list) list.push(i);
+    else all.set(c.bundle, [i]);
+  });
+  for (const [k, list] of all) if (list.length < 2) all.delete(k);
+  return all;
+}
+
+/** The grid edges a bundle already runs along. */
+interface Shared {
+  h: Set<number>;
+  v: Set<number>;
 }
 
 /**
@@ -280,7 +366,7 @@ function indexOf(vals: number[], v: number): number {
 }
 
 /** Cheapest orthogonal path from lead to lead (length, bends, soft boxes crossed), or null. */
-function findPath(g: Grid, c: CableRequest, o: Required<RouteOptions>): Point[] | null {
+function findPath(g: Grid, c: CableRequest, o: Required<RouteOptions>, shared?: Shared): Point[] | null {
   const sa = leadPoint(c.a, o.lead);
   const sb = leadPoint(c.b, o.lead);
   const W = g.xs.length;
@@ -303,7 +389,9 @@ function findPath(g: Grid, c: CableRequest, o: Required<RouteOptions>): Point[] 
   const dist = new Float64Array(N).fill(Infinity);
   const prev = new Int32Array(N).fill(-1);
   const heap = new Heap();
-  const h = (i: number, j: number) => Math.abs(g.xs[i]! - sb.x) + Math.abs(g.ys[j]! - sb.y);
+  // Never more than the real cost left: with a trunk to join, any of the way could be at the shared rate.
+  const rate = shared && (shared.h.size || shared.v.size) ? SHARE : 1;
+  const h = (i: number, j: number) => (Math.abs(g.xs[i]! - sb.x) + Math.abs(g.ys[j]! - sb.y)) * rate;
   const s0 = (sj * W + si) * 4 + startDir;
   dist[s0] = 0;
   heap.push(h(si, sj), s0);
@@ -341,7 +429,9 @@ function findPath(g: Grid, c: CableRequest, o: Required<RouteOptions>): Point[] 
       if (blocked(horizontal(nd) ? g.hBlock[e]! : g.vBlock[e]!)) continue;
       const len = horizontal(nd) ? Math.abs(g.xs[ni]! - g.xs[i]!) : Math.abs(g.ys[nj]! - g.ys[j]!);
       const used = horizontal(nd) ? g.hUse[e]! : g.vUse[e]!;
-      const nc = cost + len * (softCost(horizontal(nd) ? g.hSoft[e]! : g.vSoft[e]!) + used * CROWD) + (nd === d ? 0 : o.bendCost);
+      const through = softCost(horizontal(nd) ? g.hSoft[e]! : g.vSoft[e]!);
+      const joins = shared && (horizontal(nd) ? shared.h : shared.v).has(e);
+      const nc = cost + len * (joins ? through * SHARE : through + used * CROWD) + (nd === d ? 0 : o.bendCost);
       const ns = m * 4 + nd;
       if (nc < dist[ns]!) {
         dist[ns] = nc;
@@ -354,12 +444,14 @@ function findPath(g: Grid, c: CableRequest, o: Required<RouteOptions>): Point[] 
   const path: Point[] = [];
   for (let st = goal; st >= 0; st = prev[st]!) {
     const n = st >> 2;
-    // Count this cable on the edge it arrived along.
+    // Count this cable on the edge it arrived along (a whole bundle counts once).
     const p0 = prev[st]!;
     if (p0 >= 0 && p0 >> 2 !== n) {
       const m = p0 >> 2;
-      if (Math.abs(m - n) === 1) g.hUse[Math.min(m, n)]!++;
-      else g.vUse[Math.min(m, n)]!++;
+      const e = Math.min(m, n);
+      const [use, mine] = Math.abs(m - n) === 1 ? [g.hUse, shared?.h] : [g.vUse, shared?.v];
+      if (!mine?.has(e)) use[e]!++;
+      mine?.add(e);
     }
     const i = n % W;
     const p = { x: g.xs[i]!, y: g.ys[(n - i) / W]! };
@@ -556,7 +648,7 @@ function splitStraight(points: Point[]): Point[] {
   return [a, { x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3 }, { x: a.x + ((b.x - a.x) * 2) / 3, y: a.y + ((b.y - a.y) * 2) / 3 }, b];
 }
 
-// ------------------------------------------------------------------ bundling
+// ----------------------------------------------------------------- spreading
 
 interface Seg {
   route: number;
@@ -570,11 +662,43 @@ interface Seg {
   key: number;
 }
 
+/** What takes one lane: a cable's run, or all the runs of one bundle that lie on the same line. */
+interface Lane {
+  segs: Seg[];
+  at: number;
+  lo: number;
+  hi: number;
+  fixed: boolean;
+  key: number;
+}
+
+/** One lane per run, with a bundle's runs that touch on the same line gathered into one. `segs` come sorted by line, then start. */
+function lanes(segs: Seg[], bundleOf: (string | undefined)[]): Lane[] {
+  const out: Lane[] = [];
+  const last = new Map<string, Lane>();
+  for (const s of segs) {
+    const b = bundleOf[s.route];
+    const l = b === undefined ? undefined : last.get(b);
+    if (l && Math.abs(l.at - s.at) < EPS && s.lo <= l.hi + EPS) {
+      l.segs.push(s);
+      l.hi = Math.max(l.hi, s.hi);
+      l.fixed ||= s.fixed;
+      l.key = l.segs.reduce((t, x) => t + x.key, 0) / l.segs.length;
+      continue;
+    }
+    const lane: Lane = { segs: [s], at: s.at, lo: s.lo, hi: s.hi, fixed: s.fixed, key: s.key };
+    out.push(lane);
+    if (b !== undefined) last.set(b, lane);
+  }
+  return out;
+}
+
 /**
  * Spread cables that share a run (same line, overlapping) `lane` apart, centred
  * on the run but kept clear of cards, and keep each lead's straight length.
+ * A bundle's trunk moves as one.
  */
-function bundle(routes: CableRoute[], axis: "h" | "v", cables: CableRequest[], hard: RouteBox[], o: Required<RouteOptions>) {
+function spread(routes: CableRoute[], axis: "h" | "v", cables: CableRequest[], bundleOf: (string | undefined)[], hard: RouteBox[], o: Required<RouteOptions>) {
   const segs: Seg[] = [];
   routes.forEach((r, ri) => {
     const p = r.points;
@@ -598,30 +722,30 @@ function bundle(routes: CableRoute[], axis: "h" | "v", cables: CableRequest[], h
     }
   });
   segs.sort((s, t) => s.at - t.at || s.lo - t.lo);
-  // Group runs that overlap and lie closer than a lane apart (transitively): they read as one bundle.
-  const groups: Seg[][] = [];
-  const open: { segs: Seg[]; at: number; lo: number; hi: number }[] = [];
-  for (const s of segs) {
+  // Group runs that overlap and lie closer than a lane apart (transitively): they read as one run.
+  const groups: Lane[][] = [];
+  const open: { lanes: Lane[]; at: number; lo: number; hi: number }[] = [];
+  for (const s of lanes(segs, bundleOf)) {
     const g = open.find((x) => s.at - x.at < o.lane - EPS && s.lo < x.hi - EPS && s.hi > x.lo + EPS);
     if (g) {
-      g.segs.push(s);
+      g.lanes.push(s);
       g.at = s.at;
       g.lo = Math.min(g.lo, s.lo);
       g.hi = Math.max(g.hi, s.hi);
-    } else open.push({ segs: [s], at: s.at, lo: s.lo, hi: s.hi });
+    } else open.push({ lanes: [s], at: s.at, lo: s.lo, hi: s.hi });
   }
-  for (const g of open) if (g.segs.length > 1) groups.push(g.segs);
+  for (const g of open) if (g.lanes.length > 1) groups.push(g.lanes);
 
   for (const g of groups) {
     // One cable may run twice along the same line; it only needs one lane.
-    if (new Set(g.map((s) => s.route)).size < 2) continue;
-    g.sort((s, t) => s.key - t.key || s.route - t.route);
+    if (new Set(g.flatMap((l) => l.segs.map((s) => s.route))).size < 2) continue;
+    g.sort((s, t) => s.key - t.key || s.segs[0]!.route - t.segs[0]!.route);
     const movable = g.filter((s) => !s.fixed);
     const base = movable.reduce((t, s) => t + s.at, 0) / Math.max(1, movable.length);
     const n = g.length;
     const fixedAt = g.findIndex((s) => s.fixed);
     const origin = fixedAt >= 0 ? g[fixedAt]!.at : base;
-    /** How far the whole bundle may shift with these lanes: clear of cards (on the side each run already is), leads kept. */
+    /** How far the whole run may shift with these lanes: clear of cards (on the side each run already is), leads kept. */
     const range = (slot: number[]) => {
       let min = -Infinity;
       let max = Infinity;
@@ -634,16 +758,17 @@ function bundle(routes: CableRoute[], axis: "h" | "v", cables: CableRequest[], h
           else if (ba >= s.at - EPS) max = Math.min(max, ba - o.clearance / 2 - at);
         }
         if (axis !== "v" || s.fixed) return;
-        const c = cables[s.route]!;
-        const len = routes[s.route]!.points.length;
         // A vertical run straight after a lead must stay at least a lead away from that card.
         const lead = (e: RouteEnd) => {
           const need = (e.edge ?? e.x) + (e.side === "r" ? o.lead : -o.lead) - at;
           if (e.side === "r") min = Math.max(min, need);
           else max = Math.min(max, need);
         };
-        if (s.index === 1) lead(c.a);
-        if (s.index + 3 === len) lead(c.b);
+        for (const run of s.segs) {
+          const c = cables[run.route]!;
+          if (run.index === 1) lead(c.a);
+          if (run.index + 3 === routes[run.route]!.points.length) lead(c.b);
+        }
       });
       return { min, max };
     };
@@ -663,13 +788,127 @@ function bundle(routes: CableRoute[], axis: "h" | "v", cables: CableRequest[], h
     g.forEach((s, i) => {
       if (s.fixed) return;
       const v = origin + slot![i]! + shift;
-      const p = routes[s.route]!.points;
-      for (const k of [s.index, s.index + 1]) {
-        if (axis === "h") p[k] = { x: p[k]!.x, y: v };
-        else p[k] = { x: v, y: p[k]!.y };
+      for (const run of s.segs) {
+        const p = routes[run.route]!.points;
+        for (const k of [run.index, run.index + 1]) {
+          if (axis === "h") p[k] = { x: p[k]!.x, y: v };
+          else p[k] = { x: v, y: p[k]!.y };
+        }
       }
     });
   }
+}
+
+// ------------------------------------------------------------------- trunks
+
+/** A stretch of line two or more cables of a bundle share. */
+interface Stretch {
+  a: Point;
+  b: Point;
+  cables: Set<number>;
+  drawn: boolean;
+  /** The trunk it belongs to (union-find). */
+  up: number;
+}
+
+/** The lines a bundle's cables share, each with the path of its fullest stretch. */
+function findTrunks(routes: CableRoute[]): { trunk: CableTrunk; fullest: Point[] }[] {
+  // Every run by the line it lies on, cut wherever a cable joins or leaves.
+  const lines = new Map<string, { at: number; level: boolean; runs: { lo: number; hi: number; cable: number }[] }>();
+  const lineKey = (level: boolean, at: number) => `${level ? "h" : "v"}${Math.round(at * 10)}`;
+  const each = (p: Point[], f: (a: Point, b: Point, level: boolean) => void) => {
+    for (let i = 0; i + 1 < p.length; i++) f(p[i]!, p[i + 1]!, Math.abs(p[i]!.y - p[i + 1]!.y) < EPS);
+  };
+  routes.forEach((r, cable) =>
+    each(r.points, (a, b, level) => {
+      const at = level ? a.y : a.x;
+      const [lo, hi] = level ? [Math.min(a.x, b.x), Math.max(a.x, b.x)] : [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+      const k = lineKey(level, at);
+      if (!lines.has(k)) lines.set(k, { at, level, runs: [] });
+      lines.get(k)!.runs.push({ lo, hi, cable });
+    }),
+  );
+  const stretches: Stretch[] = [];
+  const onLine = new Map<string, number[]>();
+  for (const [k, l] of lines) {
+    if (l.runs.length < 2) continue;
+    const cuts = uniq(l.runs.flatMap((r) => [r.lo, r.hi]));
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const [lo, hi] = [cuts[i]!, cuts[i + 1]!];
+      const mid = (lo + hi) / 2;
+      const cables = new Set(l.runs.filter((r) => r.lo < mid && r.hi > mid).map((r) => r.cable));
+      if (cables.size < 2) continue;
+      const p = (v: number): Point => (l.level ? { x: v, y: l.at } : { x: l.at, y: v });
+      if (!onLine.has(k)) onLine.set(k, []);
+      onLine.get(k)!.push(stretches.length);
+      stretches.push({ a: p(lo), b: p(hi), cables, drawn: false, up: stretches.length });
+    }
+  }
+  if (!stretches.length) return [];
+  const root = (i: number): number => (stretches[i]!.up === i ? i : (stretches[i]!.up = root(stretches[i]!.up)));
+
+  // Walk each cable through the stretches it shares, in order and direction; gaps break the walk.
+  type Step = { i: number; from: Point; to: Point };
+  const walks: Step[][] = [];
+  routes.forEach((r, cable) => {
+    let walk: Step[] = [];
+    let end: Point | null = null;
+    each(r.points, (a, b, level) => {
+      const v = (p: Point) => (level ? p.x : p.y);
+      const forward = v(b) > v(a);
+      const mine = (onLine.get(lineKey(level, level ? a.y : a.x)) ?? []).filter((i) => {
+        const s = stretches[i]!;
+        const mid = (v(s.a) + v(s.b)) / 2;
+        return s.cables.has(cable) && mid > Math.min(v(a), v(b)) && mid < Math.max(v(a), v(b));
+      });
+      if (!forward) mine.reverse();
+      for (const i of mine) {
+        const s = stretches[i]!;
+        const [from, to] = forward ? [s.a, s.b] : [s.b, s.a];
+        if (!end || Math.abs(end.x - from.x) > 1 || Math.abs(end.y - from.y) > 1) walks.push((walk = []));
+        else stretches[root(i)]!.up = root(walk[walk.length - 1]!.i);
+        walk.push({ i, from, to });
+        end = to;
+      }
+    });
+  });
+
+  const pathOf = (steps: Step[]) => simplify([steps[0]!.from, ...steps.map((s) => s.to)]);
+  const dist = (steps: Step[]) => steps.reduce((t, s) => t + Math.abs(s.to.x - s.from.x) + Math.abs(s.to.y - s.from.y), 0);
+  /** The parts of a walk where `keep` holds, unbroken. */
+  const parts = (walk: Step[], keep: (s: Step) => boolean) => {
+    const out: Step[][] = [];
+    let open: Step[] | null = null;
+    for (const s of walk) {
+      if (!keep(s)) open = null;
+      else if (open) open.push(s);
+      else out.push((open = [s]));
+    }
+    return out;
+  };
+  const found = new Map<number, { trunk: CableTrunk; fullest: Point[] }>();
+  // The longest walk is drawn whole; the others add only the branches not drawn yet.
+  for (const walk of walks.sort((x, y) => dist(y) - dist(x))) {
+    const id = root(walk[0]!.i);
+    let t = found.get(id);
+    if (!t) {
+      const all = stretches.filter((_, i) => root(i) === id);
+      const most = Math.max(...all.map((s) => s.cables.size));
+      const ids = (set: Set<number>) => routes.filter((_, i) => set.has(i)).map((r) => r.id);
+      const cables = ids(new Set(all.flatMap((s) => [...s.cables])));
+      const full = walks
+        .filter((w) => root(w[0]!.i) === id)
+        .flatMap((w) => parts(w, (s) => stretches[s.i]!.cables.size === most))
+        .sort((x, y) => dist(y) - dist(x))[0]!;
+      t = { trunk: { id: cables.join(" "), cables, paths: [], labelled: ids(stretches[full[0]!.i]!.cables) }, fullest: pathOf(full) };
+      found.set(id, t);
+    }
+    for (const part of parts(walk, (s) => !stretches[s.i]!.drawn)) {
+      t.trunk.paths.push(pathOf(part));
+      for (const s of part) stretches[s.i]!.drawn = true;
+    }
+  }
+  return [...found.values()];
 }
 
 // -------------------------------------------------------------------- labels
@@ -682,21 +921,25 @@ interface Rect {
 }
 const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
+/** Something to label: the line its pill sits on, and where to put the answer. */
+interface LabelSpot {
+  points: Point[];
+  size: { w: number; h: number };
+  /** The first and last runs are leads out of ports: a last resort. */
+  leads: boolean;
+  set: (at: Point & { turned?: boolean }) => void;
+}
+
 /**
  * Put each label on its cable where it is easiest to read, clear of other
  * labels and of cards; failing that, where it covers least. It goes on a level
  * run if there is one, or turned to run along an upright one when that is the
- * cable's longest.
+ * cable's longest. Returns the room every label takes, those already `taken` included.
  */
-function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBox[], gap: number) {
-  const placed: Rect[] = [];
+function placeLabels(spots: LabelSpot[], hard: RouteBox[], gap: number, taken: Rect[] = []): Rect[] {
+  const placed = [...taken];
   // Longest cables first: they have the most room to move their label.
-  const order = routes.map((_, i) => i).sort((i, j) => length(routes[j]!.points) - length(routes[i]!.points));
-  for (const ri of order) {
-    const size = cables[ri]!.label;
-    const r = routes[ri]!;
-    if (!size) continue;
-    const p = r.points;
+  for (const { points: p, size, leads, set } of [...spots].sort((a, b) => length(b.points) - length(a.points))) {
     const pill = (at: Point, turned: boolean, pad: number): Rect => {
       const [w, h] = turned ? [size.h, size.w] : [size.w, size.h];
       return { x: at.x - w / 2 - pad, y: at.y - h / 2 - pad, w: w + 2 * pad, h: h + 2 * pad };
@@ -704,7 +947,7 @@ function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBo
     const cands: { at: Point; score: number; turned: boolean }[] = [];
     // The longest run between the leads decides which way the label prefers to lie.
     const longest = { level: 0, upright: 0 };
-    for (let i = 1; i + 2 < p.length; i++) {
+    for (let i = leads ? 1 : 0; i + (leads ? 2 : 1) < p.length; i++) {
       const way = Math.abs(p[i]!.y - p[i + 1]!.y) < EPS ? "level" : "upright";
       longest[way] = Math.max(longest[way], Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.y - p[i]!.y));
     }
@@ -715,7 +958,7 @@ function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBo
       const len = Math.hypot(b.x - a.x, b.y - a.y);
       const level = Math.abs(a.y - b.y) < EPS;
       // Level runs fit a label along them; leads are short and next to a port, so last resort.
-      const lead = i === 0 || i + 2 === p.length;
+      const lead = leads && (i === 0 || i + 2 === p.length);
       const along = len >= size.w + 4;
       const turned = !level && along;
       const fits = level ? along : len >= size.h + 4;
@@ -738,9 +981,10 @@ function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBo
       if (!best || cover < best.cover) best = { ...c, cover };
     }
     if (!best) continue;
-    r.label = best.turned ? { ...best.at, turned: true } : best.at;
+    set(best.turned ? { ...best.at, turned: true } : best.at);
     placed.push(pill(best.at, best.turned, 0));
   }
+  return placed;
 }
 
 const length = (pts: Point[]) => pts.reduce((s, p, i) => (i ? s + Math.abs(p.x - pts[i - 1]!.x) + Math.abs(p.y - pts[i - 1]!.y) : 0), 0);
