@@ -656,7 +656,6 @@ function Home(c: SiteConfig) {
               <h3>
                 <a href={href(c, x.path)}>{x.title}</a>
               </h3>
-              <p>{x.text}</p>
             </li>
           ))}
         </ul>

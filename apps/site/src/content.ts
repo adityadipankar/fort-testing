@@ -389,6 +389,7 @@ export const PRODUCTS: Product[] = [
 /**
  * The homepage's bento grid: the top six selling points from Aditya's
  * shortlist, in his order (2026-12-22). `art` is the living drawing (living.ts).
+ * The cards show only the titles (Aditya, 2026-12-22); `text` is the supporting line.
  */
 export const HOME_POINTS: readonly { art: string; title: string; text: string; path: string }[] = [
   { art: "chain", title: "Keep everyone on the same job", text: "Sales, engineers and project managers work from one live project.", path: "/features#workspace" },
