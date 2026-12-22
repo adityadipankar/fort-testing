@@ -534,7 +534,7 @@ export function BomGrid(p: Props) {
                     focusGrid();
                   }}
                 >
-                  <Logo brand={m.brand || m.name} size="sm" />
+                  <Logo brand={m.brand} name={m.name} size="sm" />
                   <span className="grow ellipsis">{productLabel(m)}</span>
                   <span className="muted mono">{m.unitPrice.amount ? formatMoney(m.unitPrice) : ""}</span>
                 </li>
@@ -551,7 +551,7 @@ export function BomGrid(p: Props) {
       shown =
         f === "name" ? (
           <span className="row">
-            {l.labour ? <Icon name="clock" size="sm" /> : <Logo brand={l.brand || l.name} size="sm" />}
+            {l.labour ? <Icon name="clock" size="sm" /> : <Logo brand={l.brand} name={l.name} size="sm" />}
             <span className="ellipsis">{l.name}</span>
           </span>
         ) : f === "unitCost" ? (

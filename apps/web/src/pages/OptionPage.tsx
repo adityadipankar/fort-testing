@@ -1959,7 +1959,7 @@ function RackDevicePicker({
                 const fits = (p.rackUnits ?? 1) <= freeU;
                 return (
                   <button key={p.id} className="popover-item" disabled={!fits} onClick={() => onPick(type.key, p)} title={fits ? undefined : `Needs ${p.rackUnits}U`}>
-                    <Logo brand={p.brand || p.name} size="md" />
+                    <Logo brand={p.brand} name={p.name} size="md" />
                     <span className="grow">
                       <div className="mono w-semibold">
                         {productTitle(p)}
@@ -2354,7 +2354,7 @@ export function GroupRows({ location, lines }: { location: string; lines: Return
         <tr key={l.key}>
           <td>
             <div className="row">
-              <Logo brand={l.brand || l.name} size="sm" />
+              <Logo brand={l.brand} name={l.name} size="sm" />
               <span>{l.name}</span>
             </div>
           </td>

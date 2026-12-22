@@ -1,9 +1,11 @@
 import { formatMoney, marginPercent, percentText, priceAge, priceAgeText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
+import { useMemo } from "react";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { linkProps } from "../router";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
+import { BrandField } from "./BrandField";
 import { Field, TextField } from "./PropertiesPanel";
 
 /**
@@ -25,6 +27,7 @@ export function ProductFields({
   loads,
   currency,
   pricing,
+  library = [],
 }: {
   product: Product;
   design: RoomDesign;
@@ -49,7 +52,10 @@ export function ProductFields({
   currency?: string;
   /** The project's pricing: the team's markup, minimum margin and labour rates. */
   pricing?: Pricing;
+  /** The team's library: its brands are offered first in the brand field. */
+  library?: readonly Product[];
 }) {
+  const brands = useMemo(() => [...Object.values(design.products ?? {}), ...library].map((p) => p.brand), [design.products, library]);
   const uses = productUseCount(design, product.id);
   // Cost and margin are on paid plans; a cost already entered still shows.
   const costOpen = usePlanIncludes("costMargin");
@@ -67,7 +73,7 @@ export function ProductFields({
         <TextField value={product.name} disabled={readOnly} placeholder="What it is" onCommit={(v) => v.trim() && onChange({ name: v.trim() })} />
       </Field>
       <Field label="Brand">
-        <TextField value={product.brand} disabled={readOnly} placeholder="Any brand" onCommit={(v) => onChange({ brand: v.trim() })} />
+        <BrandField value={product.brand} name={product.name} disabled={readOnly} own={brands} onCommit={(brand) => onChange({ brand })} />
       </Field>
       <Field label="Model">
         <TextField value={product.model} mono disabled={readOnly} placeholder="Model" onCommit={(v) => onChange({ model: v.trim() })} />

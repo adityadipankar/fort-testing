@@ -3,6 +3,7 @@ import {
   PRICE_LIST_FIELDS,
   PRICE_LIST_FIELD_LABEL,
   ProductCategory,
+  brandLogoCoverage,
   findHeaderRow,
   formatMoney,
   guessMapping,
@@ -18,6 +19,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent 
 import { api, ApiError, newId } from "../api";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
+import { Logo } from "../ui/Logo";
 import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
 import { useExitAnimation } from "../ui/useExitAnimation";
@@ -144,6 +146,8 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
   );
   const skipped = useMemo(() => [...(read?.skipped ?? []), ...(plan?.skipped ?? [])].sort((a, b) => a.row - b.row), [read, plan]);
   const toSave = plan ? plan.items.filter((i) => i.kind !== "new" || addNew) : [];
+  // Which brands in the file show their logo (core brands.ts); the rest get a letter tile.
+  const logos = useMemo(() => brandLogoCoverage(plan?.items.map((i) => i.item) ?? []), [plan]);
   const counts = { changed: plan?.counts.changed ?? 0, new: plan?.counts.new ?? 0, same: plan?.counts.same ?? 0, skipped: skipped.length };
   const firstShow: Show = counts.changed ? "changed" : counts.new ? "new" : counts.same ? "same" : "skipped";
 
@@ -376,13 +380,18 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
                       return (
                         <tr key={`${i.row}:${i.item.id}`}>
                           <td>
-                            <div className="ellipsis">{title(i.item)}</div>
-                            {show === "new" && i.item.name !== title(i.item) && <div className="faint text-caption ellipsis">{i.item.name}</div>}
-                            {others.length > 0 && (
-                              <div className="faint text-caption ellipsis">
-                                {others.map((c) => `${c.field === "labourHours" ? "Labour" : c.field === "priceUnit" ? "Unit" : c.field === "sku" ? "SKU" : c.field[0]!.toUpperCase() + c.field.slice(1)} ${c.from === "none" ? "" : `${c.from} → `}${c.to}`).join(" · ")}
+                            <div className="lib-item">
+                              <Logo brand={i.item.brand} name={i.item.name} size="sm" />
+                              <div>
+                                <div className="ellipsis">{title(i.item)}</div>
+                                {show === "new" && i.item.name !== title(i.item) && <div className="faint text-caption ellipsis">{i.item.name}</div>}
+                                {others.length > 0 && (
+                                  <div className="faint text-caption ellipsis">
+                                    {others.map((c) => `${c.field === "labourHours" ? "Labour" : c.field === "priceUnit" ? "Unit" : c.field === "sku" ? "SKU" : c.field[0]!.toUpperCase() + c.field.slice(1)} ${c.from === "none" ? "" : `${c.from} → `}${c.to}`).join(" · ")}
+                                  </div>
+                                )}
                               </div>
-                            )}
+                            </div>
                           </td>
                           {show === "new" && <td className="muted">{CATEGORY_LABEL[i.item.category]}</td>}
                           {show === "changed" && <td className="muted">{price ? price.from : "same price"}</td>}
@@ -402,6 +411,12 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
                 <p className="faint text-caption pl-more">And {(show === "skipped" ? skipped.length : listed.length) - LIST_MAX} more.</p>
               )}
             </div>
+            {logos.matched > 0 && (
+              <p className="faint text-caption pl-logos">
+                Logos matched for {logos.matched} of {logos.matched + logos.missing.length} brand{logos.matched + logos.missing.length === 1 ? "" : "s"}.
+                {logos.missing.length > 0 && ` No logo yet for ${logos.missing.slice(0, 4).join(", ")}${logos.missing.length > 4 ? ` and ${logos.missing.length - 4} more` : ""}.`}
+              </p>
+            )}
             {counts.new > 0 && (
               <label className="check-label">
                 <input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} />
