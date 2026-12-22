@@ -37,7 +37,7 @@ export function siteScripts(): Record<string, string> {
     buildSync({ entryPoints: [join(here, entry)], bundle: true, minify: true, format: "iife", target: "es2019", write: false, logLevel: "silent" })
       // Safe to inline: nothing in the bundle may close the <script> element early.
       .outputFiles[0]!.text.replace(/<\/(script)/gi, "<\\/$1");
-  return { tools: bundle("src/tools/client.ts"), download: bundle("src/download-client.ts"), home: bundle("src/home-client.ts"), grid: bundle("src/grid-client.ts"), analytics: bundle("src/analytics-client.ts") };
+  return { tools: bundle("src/tools/client.ts"), download: bundle("src/download-client.ts"), home: bundle("src/home-client.ts"), help: bundle("src/help-client.ts"), grid: bundle("src/grid-client.ts"), analytics: bundle("src/analytics-client.ts") };
 }
 
 /** GA / Clarity ids for the production site, from the build's environment (see scripts/vercel-build.mjs). */

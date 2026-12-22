@@ -1115,7 +1115,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 <Icon name="eye" size="xs" /> {ed.viewOnly ? "View only: you can look and comment" : "View only: this option is approved"}
               </div>
             )}
-            <HelpMenu onShortcuts={() => setHelpOpen(true)} />
+            <HelpMenu onShortcuts={() => setHelpOpen(true)} guide={{ slug: "explore-the-flowmap-editor", label: "Flowmap guide" }} />
             <MapToolbar
               design={design}
               readOnly={readOnly}

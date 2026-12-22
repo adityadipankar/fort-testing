@@ -1,0 +1,1 @@
+Help centre videos. Name each file after its id in src/help-content.ts (VIDEOS), e.g. `survey-room.mp4`, with an optional `survey-room.jpg` poster. The site build plays every video found here; the rest show a "Video coming soon" placeholder.

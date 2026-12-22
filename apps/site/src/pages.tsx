@@ -7,6 +7,7 @@ import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
 import { SOLUTION_PAGES } from "./solutions";
+import { HELP_PAGES } from "./help";
 import { SOLUTIONS } from "./solutions-content";
 import { STUDIO_WORDMARK } from "./wordmark";
 
@@ -38,7 +39,7 @@ export type Page = {
   description: string;
   render: (c: SiteConfig) => ReactNode;
   /** A bundled script to inline at the end of the page (see build.tsx). */
-  script?: "tools" | "download" | "home";
+  script?: "tools" | "download" | "home" | "help";
   /** Structured data for this page (the site-wide Organization and WebSite are added to every page). */
   jsonLd?: (c: SiteConfig) => object[];
   /** When the page's content last changed (YYYY-MM-DD), for sitemap.xml. Defaults to SITE_UPDATED. */
@@ -190,6 +191,7 @@ function Footer({ c }: { c: SiteConfig }) {
         <div>
           <h2>Company</h2>
           <a href={href(c, "/about")}>About</a>
+          <a href={href(c, "/help")}>Help centre</a>
           <a href={href(c, "/contact")}>Contact</a>
           <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
         </div>
@@ -247,8 +249,8 @@ export function CtaBand({ c }: { c: SiteConfig }) {
           <a className="btn btn-primary" href={app(c, "/?signup")}>
             Get started free <Arrow />
           </a>
-          <a className="btn btn-quiet" href={href(c, "/contact")}>
-            Book a demo
+          <a className="btn btn-quiet" href={href(c, "/help")}>
+            See how it works
           </a>
         </div>
       </div>
@@ -1237,6 +1239,7 @@ export const PAGES: Page[] = [
   ...PRODUCT_PAGES,
   ...SOLUTION_PAGES,
   ...TOOL_PAGES,
+  ...HELP_PAGES,
   {
     path: "/developers",
     file: "developers",
