@@ -157,6 +157,7 @@ export const API_EVENTS: Record<string, Mapper> = {
   renameSketch: () => ["item_rename", { item_kind: "survey" }],
   renameOption: () => ["item_rename", { item_kind: "option" }],
   exported: (args) => ["export", { item_kind: a<string>(args, 0), format: a<string>(args, 2), what: a<string>(args, 3) }],
+  startAdvancedExport: (args) => ["export", { item_kind: a<string>(args, 0), format: a<string>(args, 2), what: a<string>(args, 3) }],
   bomCsv: () => ["export", { item_kind: "option", format: "csv", what: "bom" }],
   // Projects, rooms, flowmaps
   createProject: (args) => ["project_create", { has_client: Boolean(a<{ client?: string }>(args, 0)?.client) }],

@@ -153,7 +153,7 @@ describe("team logo", () => {
     // So does the page a client opens from the proposal's link.
     const { link } = await (await req("POST", `/proposals/${prop.id}/client-link`, owner)).json();
     const page = await (await app.request(`/p/${link.token}`)).json();
-    expect(page.html).toContain(`<img class="abs logo" src="https://bucket.test/${form.key}?signed"`);
+    expect(page.html).toContain(`<img class="logo" src="https://bucket.test/${form.key}?signed"`);
 
     // An SVG goes through the API and only its cleaned drawing is stored.
     expect((await req("POST", "/team/logo/svg", member, { svg: "<svg/>" })).status).toBe(403);

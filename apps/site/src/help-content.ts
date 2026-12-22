@@ -186,7 +186,7 @@ export const ARTICLES: Article[] = [
       { h2: "What each plan includes" },
       { bullets: [
         "**Free**: 1 editor, 3 active projects and 3 new proposals a month. Proposals carry a small \"Made with Rigg\" mark.",
-        "**Pro**: up to 10 editors, unlimited projects and proposals, plus cost and margin, supplier price-list import, signed client acceptance and invoicing.",
+        "**Pro**: up to 10 editors, unlimited projects and proposals, plus cost and margin, supplier price-list import, signed client acceptance, invoicing, and export to AutoCAD, Visio, HTML and XML.",
         "**Team**: everything in Pro, with no limit on editors.",
       ] },
       { p: "See prices on the [Pricing](/pricing) page. To upgrade, an owner or admin opens **Plan and billing** from the account menu. [Learn how to change your plan](/help/change-your-plan)." },
@@ -515,7 +515,7 @@ export const ARTICLES: Article[] = [
     category: "Import and export",
     title: "Export drawings",
     summary: "Export flowmaps and sketches as PDF, PNG, SVG, DXF, Visio and more.",
-    who: { plans: ALL, access: VIEW, on: DESK },
+    who: { plans: "All plans. AutoCAD, Visio, HTML, XML and Advanced… are on the Pro and Team plans.", access: VIEW, on: DESK },
     body: [
       { steps: [
         "Click the file name at the top of the sketch or flowmap.",
@@ -526,11 +526,17 @@ export const ARTICLES: Article[] = [
       { bullets: [
         "**PDF sheet**: the drawing on a titled sheet, ready to print.",
         "**PNG**, **JPEG** and **SVG**: pictures for documents and slides.",
+        "**BOM as CSV** and **BOM as Excel**: the flowmap's bill of materials.",
+      ] },
+      { h2: "Advanced exports" },
+      { p: "These are on the Pro and Team plans." },
+      { bullets: [
         "**AutoCAD (DXF)**: for AutoCAD and other CAD tools.",
         "**Visio (VSDX)**: for teams that still work in Visio.",
         "**HTML page** and **XML data**: for other tools and archives.",
-        "**BOM as CSV** and **BOM as Excel**: the flowmap's bill of materials.",
+        "**Advanced…**: any format with your own image size, margin, paper or transparent background.",
       ] },
+      { note: "On the Free plan, these show **Pro** beside them in the menu. In a project another team shared with you, that team's plan decides." },
     ],
   },
   {

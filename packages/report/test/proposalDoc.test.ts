@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
 import { bookletOrder, paginateRich, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "../src";
+import { palette } from "@signal/tokens";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -33,6 +34,12 @@ describe("renderProposal", () => {
     expect(contents).toContain('<div class="stats toc-stats"><div><b>1</b>Room</div><div><b>1</b>Flowmap</div>');
     expect(contents).not.toContain("<span>Summary</span>");
     expect(contents).toContain(`<span>Acceptance</span><span>${String(r.pages.length).padStart(2, "0")}</span>`);
+  });
+
+  it("draws room sketches like the app's canvas: pale teal areas with a dashed outline", () => {
+    const svg = renderProposal(input()).pages.find((p) => p.kind === "sketch")!.html.match(/<svg xmlns[\s\S]*?<\/svg>/)![0];
+    expect(svg).toContain(`fill="${palette.neutral[200]}"`);
+    expect(svg).toContain(`stroke="${palette.neutral[400]}" stroke-width="1" stroke-dasharray=`);
   });
 
   it("draws a blank page someone added as an empty page with no header and no contents line", () => {
@@ -144,11 +151,11 @@ describe("renderProposal", () => {
 
   it("puts the title, the words and both signatures on the left, and the studio's name bottom right", () => {
     for (const orientation of ["landscape", "portrait"] as const) {
-      const page = renderProposal({ ...input({ orientation }), companyName: "Northlight AV", preparedBy: "Maya Rao" }).pages.at(-1)!;
+      const page = renderProposal({ ...input({ orientation }), companyName: "Northline AV", preparedBy: "Maya Rao" }).pages.at(-1)!;
       expect(page.kind).toBe("acceptance");
       const order = ["<h2 class=\"big\">Acceptance</h2>", "By signing below", "Accepted for Demo client", "Prepared by", "Maya Rao", "class=\"wordmark\""].map((s) => page.html.indexOf(s));
       expect(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]!))).toBe(true);
-      expect(page.html).toContain(">Northlight AV</div>");
+      expect(page.html).toContain(">Northline AV</div>");
       expect(page.html).toContain(orientation === "landscape" ? "left:7mm;width:" : "left:7mm;right:7mm");
     }
     const noClient = renderProposal({ ...input(), project: { ...input().project, client: "" } }).pages.at(-1)!.html;
@@ -212,11 +219,11 @@ describe("renderProposal", () => {
   it("shows the team's logo bottom right of the acceptance page in place of its name, and who accepted online", () => {
     const page = renderProposal({
       ...input(),
-      companyName: "Northlight AV",
+      companyName: "Northline AV",
       companyLogo: "https://bucket.test/teams/t1/logo-1.png?signed&x=1",
       accepted: { name: "Dana Reyes", at: "2026-12-21T02:00:00Z" },
     }).pages.at(-1)!.html;
-    expect(page).toContain('<img class="logo" src="https://bucket.test/teams/t1/logo-1.png?signed&amp;x=1" alt="Northlight AV"');
+    expect(page).toContain('<img class="logo" src="https://bucket.test/teams/t1/logo-1.png?signed&amp;x=1" alt="Northline AV"');
     expect(page).not.toContain('class="wordmark"');
     expect(page).toContain("Dana Reyes");
     expect(page).toContain("Signed online by Dana Reyes");

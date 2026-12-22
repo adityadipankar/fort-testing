@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import type { BillingInfo } from "@signal/client";
 import { featureLimitText, type PaidFeature } from "@signal/core";
+import { track } from "../analytics";
 import { api } from "../api";
+import { navigate } from "../router";
+import { toast } from "../ui/Toast";
 
 let cached: Promise<BillingInfo | null> | null = null;
 let cachedAt = 0;
@@ -31,3 +34,12 @@ export function usePlanIncludes(feature: PaidFeature): boolean {
 
 /** What to tell someone who reaches for a paid-only feature on Free. */
 export const featureLockedText = (feature: PaidFeature) => featureLimitText(feature);
+
+/** The short mark beside a menu item that Free doesn't include. */
+export const PAID_HINT = "Pro";
+
+/** Say a paid-only feature isn't on this plan, with the way to the plans page. */
+export function featureLocked(feature: PaidFeature) {
+  track("plan_limit_hit", { limit: feature });
+  toast(featureLockedText(feature), { label: "See plans", run: () => navigate("/billing") });
+}

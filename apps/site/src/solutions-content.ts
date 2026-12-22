@@ -65,7 +65,7 @@ export const SOLUTIONS: Solution[] = [
           "Checks flag missing products, open ports, mismatched signals and cable types",
           "Rack space, power, heat, weight and PoE totals per rack and per room",
           "Options per room, such as Standard and Premium, each with its own BOM",
-          "Exports to PNG, SVG, PDF sheets and DXF for CAD",
+          "Exports to PNG, SVG and PDF sheets, and DXF for CAD on Pro and Team",
         ],
       },
       {
@@ -76,7 +76,7 @@ export const SOLUTIONS: Solution[] = [
     faq: [
       {
         q: "Is RiggStudio a CAD program?",
-        a: "No. RiggStudio is built for AV system design rather than general drafting: it models devices, ports, cables and racks. You can still export any flowmap or room sketch as DXF to open in CAD, or as PNG, SVG and PDF.",
+        a: "No. RiggStudio is built for AV system design rather than general drafting: it models devices, ports, cables and racks. You can still export any flowmap or room sketch as PNG, SVG and PDF, or as DXF to open in CAD on the Pro and Team plans.",
       },
       {
         q: "Do I need a product catalog to start?",
@@ -193,7 +193,7 @@ export const SOLUTIONS: Solution[] = [
           "A cable schedule with IDs, ends and types, as CSV or Excel",
           "Printable cable labels for common label sheets",
           "Rack space, power, heat, weight and PoE totals",
-          "PNG, SVG, a titled PDF sheet, or DXF for CAD",
+          "PNG, SVG or a titled PDF sheet, and DXF for CAD on Pro and Team",
           "A priced BOM and a proposal PDF",
         ],
       },
@@ -206,7 +206,7 @@ export const SOLUTIONS: Solution[] = [
       },
       {
         q: "Can I export the diagram to CAD?",
-        a: "Yes. Flowmaps export as DXF, and also as PNG, SVG and a PDF drawing sheet with a title block.",
+        a: "Yes, on the Pro and Team plans. Flowmaps export as DXF there, and as PNG, SVG and a PDF drawing sheet with a title block on every plan.",
       },
       {
         q: "Does RiggStudio number cables automatically?",

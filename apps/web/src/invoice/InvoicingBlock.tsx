@@ -6,7 +6,7 @@ import { Select } from "../ui/Select";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const COMPANY_FIELDS: { key: keyof CompanyDetails; label: string; placeholder: string; multiline?: boolean }[] = [
-  { key: "legalName", label: "Legal name", placeholder: "e.g. Northlight AV Ltd" },
+  { key: "legalName", label: "Legal name", placeholder: "e.g. Northline AV Ltd" },
   { key: "address", label: "Address", placeholder: "Street, city, postcode, country", multiline: true },
   { key: "phone", label: "Phone", placeholder: "+44 20 0000 0000" },
   { key: "email", label: "Email", placeholder: "accounts@yourcompany.com" },

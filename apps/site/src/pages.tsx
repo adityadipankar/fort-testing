@@ -489,7 +489,7 @@ function ProductScene({ p }: { p: Product }) {
         {(
           [
             ["cover", "The proposal cover: the project name, client and the room sketches"],
-            ["summary", "The proposal summary: rooms, flowmaps, devices, cable runs and the indicative total"],
+            ["summary", "The proposal's contents and summary: rooms, flowmaps, devices, cable runs and a list of its pages"],
             ["bom", "The bill of materials page of a proposal, with line items, quantities and prices"],
           ] as const
         ).map(([n, alt], i) => (
