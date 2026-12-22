@@ -407,13 +407,9 @@ function IPhoneLoop({ name, alt }: { name: string; alt: string }) {
  * these replaced are still in living.ts, and the approval form is still in
  * public/bento-approval.webp.
  */
-const BENTO_SHOTS: Record<string, ReactNode> = {
-  chain: <img className="bento-shot" src={`${ASSETS}/bento-project.webp`} width={1728} height={1908} loading="lazy" alt="A room in a RiggStudio project, with its site sketch and flowmap side by side." />,
-  flowmap: <img className="bento-shot" src={`${ASSETS}/bento-flowmap.webp`} width={1728} height={1254} loading="lazy" alt="Close-up of a flowmap: a flat panel display with its ports and cable runs." />,
-  survey: <IPhoneLoop name="bento-survey" alt="Rigg Survey on an iPhone: a room is drawn, then a wall device is placed and turned." />,
-  calm: <img className="bento-shot" src={`${ASSETS}/bento-templates.webp`} width={2784} height={1254} loading="lazy" alt="The templates screen in RiggStudio, with rooms to start from: meeting room, auditorium, video wall." />,
-  proposals: <Loop name="bento-proposal" w={1512} h={1350} alt="A proposal scrolling from its cover to the summary, drawings and bill of materials." />,
-  team: (
+/** A browser window, as wide as its picture. */
+function BentoWindow({ children }: { children: ReactNode }) {
+  return (
     <div className="bento-window">
       <div className="bento-window-bar" aria-hidden="true">
         <i />
@@ -421,8 +417,35 @@ const BENTO_SHOTS: Record<string, ReactNode> = {
         <i />
         <span>app.rigg.design</span>
       </div>
-      <Loop name="bento-live" w={1920} h={960} alt="Three people working on one flowmap, each with a named cursor, one of them typing a message." />
+      {children}
     </div>
+  );
+}
+
+const LIVE_ALT = "Three people working on one flowmap, each with a named cursor, one of them typing a message.";
+const BENTO_SHOTS: Record<string, ReactNode> = {
+  chain: <img className="bento-shot" src={`${ASSETS}/bento-share.webp`} width={1296} height={1332} loading="lazy" alt="Sharing a RiggStudio project: four people from one team have access, each able to edit." />,
+  flowmap: <img className="bento-shot" src={`${ASSETS}/bento-flowmap.webp`} width={1080} height={1512} loading="lazy" alt="The floor area of a flowmap: a floor box and a floor core, with their ports and a cable run." />,
+  survey: <IPhoneLoop name="bento-survey" alt="Rigg Survey on an iPhone: a room is drawn, then a wall device is placed and turned." />,
+  // Phones get a closer view of the same screen, so both read at their size.
+  calm: (
+    <>
+      <BentoWindow>
+        <img src={`${ASSETS}/bento-templates.webp`} width={1946} height={1000} loading="lazy" alt="The templates screen in RiggStudio, with rooms to start from: meeting room, auditorium, video wall." />
+      </BentoWindow>
+      <img className="bento-shot is-small" src={`${ASSETS}/bento-templates-small.webp`} width={940} height={800} loading="lazy" alt="Templates in RiggStudio: meeting room, auditorium, classroom and video wall." />
+    </>
+  ),
+  proposals: <Loop name="bento-proposal" w={1388} h={1096} alt="A proposal scrolling from its cover to the summary, drawings and bill of materials." />,
+  team: (
+    <>
+      <BentoWindow>
+        <Loop name="bento-live" w={1728} h={1008} alt={LIVE_ALT} />
+      </BentoWindow>
+      <div className="bento-shot is-small">
+        <Loop name="bento-live-small" w={1000} h={1000} alt={LIVE_ALT} />
+      </div>
+    </>
   ),
 };
 

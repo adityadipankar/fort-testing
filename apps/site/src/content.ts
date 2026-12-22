@@ -393,7 +393,7 @@ export const PRODUCTS: Product[] = [
  */
 export const HOME_POINTS: readonly { art: string; title: string; text: string; path: string }[] = [
   { art: "survey", title: "Get it right on the site walk", text: "What you miss on site, you pay for on install day.", path: "/products/rigg-survey" },
-  { art: "proposals", title: "Beautiful proposals, no designer needed", text: "Your client opens something that looks as good as the room you're promising.", path: "/features#proposals" },
+  { art: "proposals", title: "Beautiful proposals, no extra effort", text: "Your client opens something that looks as good as the room you're promising.", path: "/features#proposals" },
   { art: "team", title: "Design it together, live", text: "Your team works on the same flowmap at once, so nobody has to merge two versions.", path: "/features#collaboration" },
   { art: "chain", title: "Keep everyone on the same job", text: "Sales, engineers and project managers work from one live project.", path: "/features#workspace" },
   { art: "flowmap", title: "Do your own drawings", text: "Your engineers can draw the system without a CAD specialist.", path: "/products/rigg-flowmap" },

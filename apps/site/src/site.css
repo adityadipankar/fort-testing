@@ -792,99 +792,95 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .all-group h3 { line-height: var(--grid-1); margin-bottom: 0; }
 .all-group ul { gap: 0; }
 /*
- * The top selling points, a bento grid (Aditya, 2026-12-22): three columns of
- * square units. The site walk is 1 x 2 with proposals 2 x 2 beside it, then the
- * live card across two with a square beside it, then a square beside a card
- * across two. Two columns on tablets, one on phones. No gaps: neighbours share one line. A unit is a whole number of grid
- * steps, so every edge is on a dot. The list draws the full-width lines above
- * and below, and each row's first card draws the line above its row. The
- * page's guide line is the left edge, so a row's first card keeps a clear
- * border. A card is --shot of picture and --words of title, which sits in the
- * middle of that space.
+ * The top selling points, a bento grid (Aditya, 2026-12-22): three columns, the
+ * site walk beside proposals across two, the live card across two beside
+ * sharing, then a drawing beside a card across two. Two columns on tablets, one
+ * on phones. No gaps: neighbours share one line. Every picture shows whole,
+ * with nothing cut or covered: --w is the card's width, --r the picture's width
+ * over its height, --bar the window bar above it, and --row the height its row
+ * gives pictures, a whole number of half steps. The title is centred under it,
+ * a step below the picture and a step above the card's edge. The list draws the
+ * full-width lines above and below, and each row's first card the line above
+ * its row; the page's guide line is the left edge.
  */
-.products-band .products { --unit: round(nearest, var(--wrap-w) / 3, var(--grid-1)); --inset: max(var(--grid-1), round(down, var(--unit) * 0.15, var(--grid-half))); gap: 0; }
+.products-band .products { --unit: round(nearest, var(--wrap-w) / 3, var(--grid-1)); --pair: calc(var(--wrap-w) - var(--unit)); --inset: max(var(--grid-1), round(down, var(--unit) * 0.15, var(--grid-half))); gap: 0; }
 .products-band .step {
-  --words: var(--grid-3); --tall: var(--unit); --shot: calc(var(--tall) - var(--words));
-  height: calc(var(--shot) + var(--words)); padding-bottom: 0;
+  --w: var(--unit); --bar: 0px; --words: var(--grid-3);
+  --own: calc((var(--w) - 2 * var(--inset)) / var(--r) + var(--bar));
+  --pic: min(var(--row), var(--own));
+  height: calc(var(--inset) + var(--row) + var(--words)); padding-bottom: 0;
   border-left: 1px solid var(--site-guide); border-right: 0;
 }
-.products-band .product-shot { position: relative; flex: none; height: var(--shot); }
+.products-band .is-survey { --r: 0.49; }
+.products-band .is-proposals { --r: 1.2664; }
+.products-band .is-team { --r: 1.7143; --bar: var(--grid-1); }
+.products-band .is-chain { --r: 0.973; }
+.products-band .is-flowmap { --r: 0.7143; }
+.products-band .is-calm { --r: 1.946; --bar: var(--grid-1); }
+.products-band .product-shot { position: relative; flex: none; height: calc(var(--inset) + var(--row)); overflow: visible; }
 /* Titles only, a size up from other cards and a weight lighter. */
-.products-band .step h3 { display: flex; flex: 1; align-items: center; font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-medium); }
+.products-band .step h3 { display: flex; flex: 1; align-self: stretch; max-width: none; align-items: center; justify-content: center; text-align: center; text-wrap: balance; font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-medium); }
+/* The proposal's pages lie on a lighter shade of the desk they have in the product. */
+.products-band .step.is-proposals { background: var(--bg-desk-light); }
 .products-band .step::before {
   content: none; position: absolute; top: 0; left: calc(-1 * var(--bleed) - 1px); right: auto; width: 100vw; height: 0;
   border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
 }
 @media not all and (max-width: 960px) {
   .products-band .products { grid-template-columns: var(--unit) calc(var(--wrap-w) - 2 * var(--unit)) var(--unit); }
-  .products-band .is-survey { grid-area: 1 / 1; --tall: calc(2 * var(--unit)); }
-  .products-band .is-proposals { grid-area: 1 / 2 / auto / span 2; --tall: calc(2 * var(--unit)); }
+  .products-band .step:is(.is-proposals, .is-team, .is-calm) { --w: var(--pair); }
+  /* Proposals as tall as they go, with the phone level with them. */
+  .products-band .step:is(.is-survey, .is-proposals) { --inset: calc(var(--grid-1) + var(--grid-half)); --row: round(down, (var(--pair) - 2 * var(--inset)) / 1.2664, var(--grid-half)); }
+  .products-band .step:is(.is-team, .is-chain) { --row: round(down, (var(--pair) - 2 * var(--inset)) / 1.7143 + var(--grid-1), var(--grid-half)); }
+  .products-band .step:is(.is-flowmap, .is-calm) { --row: round(down, (var(--pair) - 2 * var(--inset)) / 1.946 + var(--grid-1), var(--grid-half)); }
+  .products-band .is-survey { grid-area: 1 / 1; }
+  .products-band .is-proposals { grid-area: 1 / 2 / auto / span 2; }
   .products-band .is-team { grid-area: 2 / 1 / auto / span 2; }
   .products-band .is-chain { grid-area: 2 / 3; }
-  /* The live row is taller than a square, so the cursors and the message show. */
-  .products-band .step:is(.is-team, .is-chain) { --tall: calc(var(--grid-12) + var(--grid-6)); }
   .products-band .is-flowmap { grid-area: 3 / 1; }
   .products-band .is-calm { grid-area: 3 / 2 / auto / span 2; }
   .products-band .step:is(.is-survey, .is-team, .is-flowmap) { border-left-color: transparent; }
   .products-band .step:is(.is-proposals, .is-chain, .is-calm) { border-right: 1px solid var(--site-guide); }
   .products-band .step:is(.is-team, .is-flowmap)::before { content: ""; }
 }
-@media (max-width: 1511px) {
-  /* Narrower columns keep enough height for the pictures to read. */
-  .products-band .step { --tall: max(var(--unit), var(--grid-12)); }
-  .products-band .step:is(.is-survey, .is-proposals) { --tall: max(2 * var(--unit), var(--grid-12) + var(--grid-4)); }
-}
 @media (max-width: 960px) {
-  /* Two columns: the site walk beside two squares, and the rest across. */
+  /* Two columns: the site walk beside a drawing, and the rest across. */
   .products-band .products { grid-template-columns: repeat(2, calc(var(--wrap-w) / 2)); }
-  .products-band .step.is-survey { grid-area: 1 / 1 / span 2 / auto; --tall: calc(2 * var(--grid-12)); }
-  .products-band .is-chain { grid-area: 1 / 2; }
-  .products-band .is-flowmap { grid-area: 2 / 2; }
-  .products-band .step:is(.is-proposals, .is-team, .is-calm) { grid-column: span 2; }
-  .products-band .step.is-proposals { --tall: calc(var(--grid-12) + var(--grid-6)); }
-  .products-band .step.is-team { --shot: calc(var(--grid-12) + var(--grid-2)); }
-  .products-band .step:is(.is-survey, .is-proposals, .is-team, .is-calm) { border-left-color: transparent; }
-  .products-band .step:not(.is-survey) { border-right: 1px solid var(--site-guide); }
-  .products-band .step.is-flowmap::before { content: ""; left: -1px; width: calc(100% + var(--bleed) + 2px); }
-  .products-band .step:is(.is-proposals, .is-team, .is-calm)::before { content: ""; }
+  .products-band .step { --w: var(--wrap-w); --row: round(down, var(--own), var(--grid-half)); grid-column: span 2; border-left-color: transparent; border-right: 1px solid var(--site-guide); }
+  .products-band .step:is(.is-survey, .is-flowmap) { --w: calc(var(--wrap-w) / 2); --row: round(down, (var(--w) - 2 * var(--inset)) / 0.7143, var(--grid-half)); }
+  .products-band .step.is-survey { grid-area: 1 / 1; border-right: 0; }
+  .products-band .step.is-flowmap { grid-area: 1 / 2; border-left-color: var(--site-guide); }
+  .products-band .step.is-chain { --row: var(--grid-12); }
+  .products-band .step:not(.is-survey, .is-flowmap)::before { content: ""; }
 }
 @media (max-width: 720px) {
-  .products-band .products { grid-template-columns: var(--wrap-w); }
-  .products-band .step:nth-child(n) { grid-area: auto; border-left-color: transparent; border-right: 1px solid var(--site-guide); }
+  .products-band .products { --inset: var(--grid-half); grid-template-columns: var(--wrap-w); }
+  .products-band .step:nth-child(n) { --w: var(--wrap-w); --row: round(down, min(var(--own), var(--grid-12)), var(--grid-half)); grid-area: auto; border-left-color: transparent; border-right: 1px solid var(--site-guide); }
   .products-band .step:nth-child(n + 2)::before { content: ""; left: calc(-1 * var(--bleed) - 1px); width: 100vw; }
-  .products-band .step.is-survey { --tall: calc(var(--grid-12) + var(--grid-6)); }
-  .products-band .step.is-proposals { --tall: var(--grid-12); }
-  .products-band .step.is-team { --shot: var(--grid-12); }
-}
-@media (max-width: 599px) {
-  .products-band .step.is-proposals { --shot: var(--grid-7); --inset: 0px; }
+  .products-band .step h3 { margin-inline: calc(-1 * var(--grid-half)); }
+  .products-band .is-team { --r: 1; --bar: 0px; }
+  .products-band .is-calm { --r: 1.175; --bar: 0px; }
 }
 
-/*
- * The pictures on the bento cards. Each sits --inset in from the card's edges
- * (two steps on wide screens, one on small) at its natural size, so it reads,
- * and runs off the bottom, where it fades into the card.
- */
-.products-band .product-shot:not(:has(.bento-phone)) { mask-image: linear-gradient(to bottom, var(--text-primary) calc(100% - var(--grid-2)), transparent); }
-.bento-shot { display: block; position: absolute; top: var(--inset); left: var(--inset); width: calc(100% - 2 * var(--inset)); height: var(--grid-12); object-fit: cover; object-position: left top; border-radius: var(--radius-lg); box-shadow: var(--elevation-hero); }
-.is-chain .bento-shot { height: calc(var(--grid-12) + var(--grid-6)); }
-/* The whole phone, in the middle of its space. */
-.bento-phone { position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: min(100% - 2 * var(--inset), (var(--shot) - 2 * var(--inset)) * 0.49); }
+/* The pictures, whole, in the middle of their space. */
+.products-band .product-shot > * { position: absolute; top: calc(var(--inset) + (var(--row) - var(--pic)) / 2); left: 50%; translate: -50% 0; width: calc((var(--pic) - var(--bar)) * var(--r)); height: var(--pic); max-width: none; }
+.bento-shot { display: block; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--elevation-hero); }
+.bento-shot > video { display: block; width: 100%; height: 100%; }
 .bento-phone > img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .bento-phone-screen { position: absolute; overflow: hidden; }
 .bento-phone video { display: block; width: 100%; height: 100%; object-fit: cover; }
-/* The proposal on its own desk. */
-.is-proposals .product-shot > video { display: block; position: absolute; top: var(--inset); left: var(--inset); width: calc(100% - 2 * var(--inset)); height: auto; border-radius: var(--radius-lg); box-shadow: var(--elevation-hero); }
-/* Three people in one flowmap, in a browser window. */
-.bento-window { position: absolute; top: var(--inset); left: var(--inset); width: calc(100% - 2 * var(--inset)); border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface); box-shadow: var(--elevation-hero); }
+/* The document scrolls out of the desk and back into it. */
+.is-proposals .product-shot > video { display: block; mask-image: linear-gradient(to bottom, transparent, var(--text-primary) var(--grid-1), var(--text-primary) calc(100% - var(--grid-1)), transparent); }
+/* A real screen in a browser window. */
+.bento-window { border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface); box-shadow: var(--elevation-hero); }
 .bento-window-bar { display: flex; align-items: center; gap: var(--space-3); height: var(--grid-1); padding: 0 var(--space-5); border-bottom: 1px solid var(--line-subtle); }
 .bento-window-bar i { width: var(--space-4); height: var(--space-4); border-radius: var(--radius-full); background: var(--border-strong); }
 .bento-window-bar span { margin: 0 auto; padding: 0 var(--space-6); border-radius: var(--radius-full); background: var(--bg-canvas); color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--space-7); }
-/* At its natural size, from the middle of the flowmap, where the cursors and the message are. */
-.bento-window > video { display: block; width: calc(var(--grid-12) * 2 + var(--grid-8) + var(--grid-3)); max-width: none; height: auto; margin-left: calc(-1 * (var(--grid-8) + var(--space-7) + var(--space-2))); }
-@media (max-width: 599px) {
-  .bento-window { left: var(--grid-half); width: calc(100% - var(--grid-1)); }
-  .bento-window > video { width: calc(var(--grid-12) * 2); margin-left: calc(-1 * (var(--grid-8) + var(--grid-1))); }
+.bento-window > :is(video, img) { display: block; width: 100%; height: calc(100% - var(--grid-1)); }
+.product-shot > .is-small { display: none; }
+@media (max-width: 720px) {
+  .product-shot > .bento-window { display: none; }
+  .product-shot > .is-small { display: block; }
 }
 
 /* Square buttons on the site, so their corners sit on the dots (Aditya, 2026-12-21). The app keeps its own radii. */
