@@ -293,7 +293,7 @@ export const PRODUCTS: Product[] = [
       "Rigg Survey is the phone app for the person walking the room. Sketch the space with measurements, drop in what goes on each wall, floor and ceiling, add photos and voice notes, and send it to engineering when you're done.",
     h1: "AV site surveys, right the first time",
     lede: "Sketch the room, mark what goes on each wall, floor and ceiling, and add photos. It works with no signal.",
-    pitch: "Nothing missed, nothing retyped",
+    pitch: "Survey it once, retype nothing",
     group: "survey",
     icon: "phone",
     story: {
@@ -346,7 +346,7 @@ export const PRODUCTS: Product[] = [
     intro:
       "There is no separate spreadsheet to keep in step. The bill of materials is the flowmap, counted and priced: products, cables and rack hardware, by area or by product, in your currency and with your taxes.",
     h1: "Draw it, and the BOM is ready",
-    lede: "Products, cables and rack hardware, counted and priced from the flowmap, in your currency and with your taxes.",
+    lede: "Your AV bill of materials: products, cables and rack hardware, counted and priced from the flowmap, in your currency and with your taxes.",
     pitch: "Quote from the design, not from a copy of it",
     group: "bom",
     icon: "list",
@@ -373,7 +373,7 @@ export const PRODUCTS: Product[] = [
     intro:
       "Put the whole project in one proposal: a cover and contents, your own text pages, and the sketch, signal flow drawing and priced BOM of each room, with Standard and Premium side by side. Choose the paper size, print it as a booklet if you like, and send the client a link to review and approve, with no account needed.",
     h1: "Beautiful proposals, no extra effort",
-    lede: "The cover, the drawings and the priced BOM of every room, in one document. Your client approves it by link, with no account.",
+    lede: "AV proposals with the cover, the drawings and the priced BOM of every room in one document. Your client approves it by link, with no account.",
     pitch: "From your drawing to your client's signature",
     group: "proposals",
     icon: "filePdf",

@@ -25,7 +25,7 @@ const SCENES: Record<string, Scene[][]> = {
       { size: "wide", title: "Straight to the engineer's screen", shot: "survey", w: 1120, h: 780, alt: "The same room sketch open in RiggStudio, with its wall, floor and ceiling areas and the devices in each.", instead: { ...COVERAGE, title: "Coverage, checked before anyone drills" } },
     ],
   ],
-  drawing: [[{ size: "wide", title: "See coverage before anyone drills", ...COVERAGE }, { size: "narrow", title: "Draw it on site or at your desk", phone: "phone-sketch", alt: "Rigg Survey: a room drawn to scale on the phone." }]],
+  drawing: [[{ size: "wide", title: "Camera views and speaker coverage, to scale", ...COVERAGE }, { size: "narrow", title: "Draw it on site or at your desk", phone: "phone-sketch", alt: "Rigg Survey: a room drawn to scale on the phone." }]],
   flowmap: [
     [
       { size: "wide", title: "Every cable runs from port to port", shot: "flowmapzoom", w: 1200, h: 800, alt: "A whole flowmap: devices in their areas, joined by cables from port to port, and the rack.", instead: { ...MAP, title: "The whole room on one canvas" } },
@@ -38,7 +38,7 @@ const SCENES: Record<string, Scene[][]> = {
   ],
   bom: [
     [
-      { size: "wide", title: "Quantities and prices from the drawing", shot: "bom", w: 1280, h: 890, alt: "A bill of materials grouped by area, with quantities, unit prices and totals.", instead: { ...MAP, title: "Change the drawing, and the BOM follows" } },
+      { size: "wide", title: "Quantities and prices from the drawing", shot: "bom", w: 1280, h: 890, alt: "A bill of materials grouped by area, with quantities, unit prices and totals.", instead: { ...MAP, title: "Devices and cables, counted as you draw" } },
       { size: "narrow", title: "Your price on every device", shot: "price", w: 300, h: 575, alt: "A display's details: brand, model, part number, unit price, cost, margin and install time." },
     ],
   ],

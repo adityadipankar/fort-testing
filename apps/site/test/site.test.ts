@@ -15,7 +15,7 @@ describe("website", () => {
     for (const p of PAGES) {
       const h = html(p.file);
       expect(h.startsWith("<!doctype html>")).toBe(true);
-      expect(h).toContain(`<title>${p.title.replace(/&/g, "&amp;")}</title>`);
+      expect(h).toContain(`<title>${p.title.replace(/&/g, "&amp;").replace(/'/g, "&#x27;")}</title>`);
       expect(h).toContain('name="description"');
       expect(h.match(/<h1[ >]/g)?.length, p.path).toBe(1);
     }
