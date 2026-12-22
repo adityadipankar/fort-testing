@@ -104,7 +104,7 @@ export interface ProposalDocInput {
    * that folds into a booklet when printed double-sided (flip on short edge).
    */
   layout?: "pages" | "spreads";
-  /** For the editor's preview: pages on the teal desk with gaps, not for printing. */
+  /** For the editor's preview: pages on the pale teal desk with gaps, not for printing. */
   preview?: boolean;
 }
 
