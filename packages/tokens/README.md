@@ -27,7 +27,7 @@ never write the number in a component.
 
 | Ramp | Steps | Where it lives |
 |---|---|---|
-| Colour primitives | primary, neutral, success, warning, error, info, violet: 50…950 | `palette` (never used directly in components) |
+| Colour primitives | primary, neutral, success, warning, error, info, violet: 50…950; azure 500 · 600 (canvas outlines) | `palette` (never used directly in components) |
 | Semantic colour | `bg-*`, `text-*`, `border-*`, `line-*`, `icon-*`, `map-*`, `presence-*`, light and dark | `colors(theme)`, `--{name}` |
 | Space | 0 · 2 · 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 64 · 80 | `space`, `--space-0`…`--space-12` |
 | Dot grid | pitch 36 (a third of the R at splash size) · half 18 · 1 36 · 2 72 · 3 108 · 4 144 · 5 180 · 6 216 · 7 252 · 8 288 · 12 432 | `grid`, `--grid-*` (splash, Mac loading screen, website) |

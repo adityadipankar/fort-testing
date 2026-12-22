@@ -1674,7 +1674,7 @@ function ShapeView({ shape, v, selected, hovered, area = true }: { shape: Shape;
   const isArea = area && (isClosedShape(shape) || shape.kind === "circle");
   const cls = `sk-shape${selected ? " sel" : hovered ? " hov" : ""}${isArea ? " closed" : ""}`;
   const dash = isArea ? AREA_DASH_ATTR : undefined;
-  const areaSw = isArea ? { strokeWidth: selected ? AREA_STROKE * 2 : AREA_STROKE } : undefined;
+  const areaSw = isArea ? { strokeWidth: selected || hovered ? AREA_STROKE * 2 : AREA_STROKE } : undefined;
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const sc = toScreen(c, v);

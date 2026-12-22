@@ -19,6 +19,8 @@ export const palette = {
   warning: { 50: "#fbf8f4", 100: "#f9f2e7", 150: "#f6ebd8", 200: "#f3e4c9", 250: "#eed8b2", 300: "#e9cc9b", 350: "#e1be85", 400: "#d8b16e", 450: "#d7a450", 500: "#d69729", 550: "#ca8c21", 600: "#bf8118", 650: "#af7513", 700: "#a06a0d", 750: "#8f5f0c", 800: "#7f540a", 850: "#6e490a", 900: "#5d3e09", 950: "#372506" },
   error: { 50: "#fbf4f4", 100: "#f9e7e7", 150: "#f6d8d8", 200: "#f3c9c9", 250: "#efb2b2", 300: "#e99b9b", 350: "#e18584", 400: "#d86e6e", 450: "#d8514e", 500: "#d62929", 550: "#ca2121", 600: "#bf1818", 650: "#af1313", 700: "#a00d0d", 750: "#8f0c0c", 800: "#7f0a0a", 850: "#6e0a0a", 900: "#5d0909", 950: "#370606" },
   info: { 50: "#f4f7fb", 100: "#e7f0f9", 150: "#d8e7f6", 200: "#c9def3", 250: "#b2d0ee", 300: "#9bc2e9", 350: "#85b2e1", 400: "#6ea3d8", 450: "#4f92d7", 500: "#2980d6", 550: "#2175ca", 600: "#186bbf", 650: "#1361af", 700: "#0d57a0", 750: "#0c4e8f", 800: "#0a457f", 850: "#0a3c6e", 900: "#09335d", 950: "#061f37" },
+  /** The canvas selection blue (code only): pure and saturated, so an outline stands out from the drawing. */
+  azure: { 500: "#0d99ff", 600: "#007be5" },
   /** Cable labels printed on label printers (code only): pure black on white, grey for secondary text. */
   label: { paper: "#ffffff", ink: "#000000", meta: "#333333" },
   /** PDF reports and proposals (code only): navy ink on warm paper, grey secondary text, sand panels. */
@@ -104,12 +106,15 @@ const semanticRefs = {
   "text-warning": ["warning.800", "warning.300"],
   "text-error": ["error.800", "error.300"],
   "text-info": ["info.800", "info.300"],
+  "text-canvas": ["azure.600", "azure.500"], // names on the canvas while hovered or selected, to match border-canvas (code only)
   // Borders and lines
   "border-default": ["neutral.150", "neutral.800"],
   "border-subtle": ["neutral.100", "neutral.800"],
   "border-strong": ["neutral.400", "neutral.500"],
   "border-focus": ["info.600", "info.400"],
   "border-selected": ["primary.700", "primary.500"],
+  /** Hover, selection and drag-box outlines on the flowmap and sketch: a stark blue, as in Figma (code only). */
+  "border-canvas": ["azure.500", "azure.500"],
   "border-success": ["success.300", "success.700"],
   "border-warning": ["warning.300", "warning.700"],
   "border-error": ["error.300", "error.700"],
@@ -554,7 +559,7 @@ export const mapShadow = {
   chip: "0 1px 2px rgb(33 43 41 / 0.05)",
   inset: "inset 0 1px 2px rgb(19 28 25 / 0.05)",
   /** Selected object card: a soft brand-green glow. */
-  "card-sel": "0 2px 8px rgb(10 128 89 / 0.18)",
+  "card-sel": "0 2px 8px rgb(13 153 255 / 0.18)",
 } as const;
 
 /** Dark theme map shadows (code only). */
