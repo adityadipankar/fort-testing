@@ -11,6 +11,7 @@ import {
   keepLockedIds,
   canTransition,
   designLookup,
+  holdPins,
   productLookup,
   validateDesign,
   type OptionStatus,
@@ -304,7 +305,8 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
       if (!h || h.past.length === 0) return h;
       const step = h.past[h.past.length - 1]!;
       // Undo never takes back a comment (or brings back a deleted one).
-      const present = { ...replay(step.after, step.before, h.present), comments: h.present.comments };
+      const back = replay(step.after, step.before, h.present);
+      const present = { ...back, comments: holdPins(h.present.comments, h.present.layout, back.layout) };
       latest.current = present;
       return { past: h.past.slice(0, -1), present, future: [step, ...h.future] };
     });
@@ -315,7 +317,8 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     setHistory((h) => {
       if (!h || h.future.length === 0) return h;
       const step = h.future[0]!;
-      const present = { ...replay(step.before, step.after, h.present), comments: h.present.comments };
+      const again = replay(step.before, step.after, h.present);
+      const present = { ...again, comments: holdPins(h.present.comments, h.present.layout, again.layout) };
       latest.current = present;
       return { past: [...h.past, step], present, future: h.future.slice(1) };
     });
