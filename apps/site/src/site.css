@@ -35,13 +35,13 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-t
  * frame placed in grid steps land on lines of dots.
  */
 /*
- * Three colour families (Aditya, 2026-12-23): Rigg teal in four steps, near-black with two greys, and white on the
+ * Three colour families (Aditya, 2026-12-23): Rigg teal in four steps, near-black with one grey for text, and white on the
  * page's off-white, with one hairline. Strong teal is for what can be clicked. The app's own colours stay as they are:
  * only their names point elsewhere here, so pictures made of the app's parts follow. Logos, photographs and form
  * errors keep their colours.
  */
 :root {
-  --text-link: var(--site-teal); --text-selected: var(--site-teal); --text-success: var(--site-teal); --text-tertiary: var(--site-grey);
+  --text-link: var(--site-teal); --text-selected: var(--site-teal); --text-success: var(--site-teal); --text-tertiary: var(--text-secondary);
   --border-selected: var(--site-teal); --border-focus: var(--site-teal); --border-default: var(--site-guide); --border-subtle: var(--site-guide);
   --line-subtle: var(--site-guide); --line-very-subtle: var(--site-guide); --line-extra-subtle: var(--site-guide);
   --bg-selected: var(--site-teal-faint); --bg-success-subtle: var(--site-teal-faint); --icon-success: var(--site-teal-mid);

@@ -73,7 +73,6 @@ const semanticRefs = {
   "site-teal-mid": ["primary.600", "primary.600"],
   "site-teal-light": ["primary.300", "primary.850"],
   "site-teal-faint": ["primary.100", "primary.950"],
-  "site-grey": ["neutral.550", "neutral.400"], // its quieter grey, dark enough to read on the page (code only)
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
   "bg-info": ["info.600", "info.400"],
