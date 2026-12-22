@@ -552,8 +552,9 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 /* -------------------------------------------------------------- Toolbar */
 .toolbar { position: absolute; left: 50%; bottom: var(--inset-lg); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: var(--inset-xs) var(--inset-sm); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-1); }
 .toolbar .sep { flex: none; width: 1px; height: var(--size-icon-lg); background: var(--border-strong); opacity: var(--opacity-muted); margin: 0 var(--gap-md); }
-/* Two rows (sketch editor): each group fills top then bottom, column by column, and its divider spans both rows. */
-.toolbar .tool-grid { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 2px; }
+/* Two rows (sketch and flowmap editors): each group fills top then bottom, column by column, and its divider spans both rows. */
+.toolbar .tool-grid { display: grid; grid-auto-flow: column; gap: 2px; }
+.toolbar.two-row .tool-grid { grid-template-rows: repeat(2, auto); }
 .toolbar.two-row .sep { align-self: stretch; height: auto; margin-block: var(--inset-sm); }
 .toolbar .icon-btn { width: var(--size-dock-btn); height: var(--size-dock-btn); border-radius: var(--radius-md); }
 .toolbar .dock-cta { height: var(--size-dock-btn); padding: 0 var(--inset-lg); }
@@ -781,6 +782,8 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--gap-lg); margin-top: var(--gap-md); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
 .toast { position: fixed; bottom: calc(var(--space-11) + var(--gap-xs)); left: 50%; transform: translateX(-50%); background: var(--bg-inverse); color: var(--text-inverse); padding: var(--inset-sm) var(--inset-md); border-radius: var(--radius-md); z-index: var(--layer-toast); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .toast { display: flex; align-items: center; gap: var(--gap-md); }
+/* Over an editor with a two-row toolbar, the message clears the bar instead of covering its top row. */
+body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--size-dock-btn) + 2 * var(--inset-xs) + 2px + var(--gap-md)); }
 .toast-action { border: 0; background: none; padding: 0; color: inherit; font: inherit; font-weight: var(--weight-semibold); text-decoration: underline; text-underline-offset: var(--space-1); cursor: pointer; }
 
 /* Right-click menu on cards. */

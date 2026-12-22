@@ -982,7 +982,7 @@ export const ARTICLES: Article[] = [
       { p: "The left panel lists every area, device, rack and cable. Click one to select it on the map, or double-click to rename it." },
       { shot: "map-layers" },
       { h2: "The toolbar" },
-      { p: "At the bottom of the map: **Select** (`V`), **Pan** (`H`), **Comment** (`C`), the technical objects you add most, **Area** (`A`) and **Rack** (`R`)." },
+      { p: "At the bottom of the map: **Select** (`V`), **Pan** (`H`), **Comment** (`C`) and **Tidy cables** (`Shift+T`), then the technical objects you add most, then **Area** (`A`) and **Rack** (`R`)." },
       { shot: "map-toolbar" },
       { h2: "The right panel" },
       { bullets: [
