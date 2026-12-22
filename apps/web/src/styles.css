@@ -301,6 +301,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .canvas.tool-hand .canvas-content { pointer-events: none; }
 .canvas.tool-select .area, .canvas.tool-select:not(.dragging) .card { cursor: var(--cursor-arrow); }
 .canvas.dragging, .canvas.dragging * { cursor: move !important; user-select: none; }
+.canvas.dragging.resize-nwse, .canvas.dragging.resize-nwse * { cursor: nwse-resize !important; }
+.canvas.dragging.resize-ew, .canvas.dragging.resize-ew * { cursor: ew-resize !important; }
 .canvas-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; -webkit-user-select: none; }
 /* Area: Figma "Area" (7859:714) with its "Area Label" chip (8106:5158, Signal Flow) straddling the top edge. */
 .area { position: absolute; border: 0; border-radius: var(--radius-none); transition: border-color var(--motion-fast); }
@@ -330,6 +332,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .canvas.tool-select:not(.dragging):not(.wiring) .rack:hover:not(:has(.rack-dev:hover)),
 .canvas.tool-select:not(.dragging):not(.wiring) .rack-dev:hover { border-color: var(--border-focus); }
 .area .resize-handle { position: absolute; right: -1px; bottom: -1px; width: var(--inset-md); height: var(--inset-md); cursor: nwse-resize; border-right: calc(2 * var(--size-map-stroke)) solid var(--border-focus); border-bottom: calc(2 * var(--size-map-stroke)) solid var(--border-focus); border-bottom-right-radius: var(--radius-md); opacity: 0; transition: opacity var(--motion-fast); }
+/* The corner can be grabbed from just outside the area too, at any zoom. */
+.area .resize-handle::after { content: ""; position: absolute; inset: calc(-6 * var(--size-map-stroke)); }
 .area:hover .resize-handle, .area.sel .resize-handle { opacity: 1; }
 /* Object card: Figma "Object Card" (7858:16022), Stage=Product / Spec, State=Default / Selected. */
 .card { position: absolute; display: flex; flex-direction: column; background: var(--map-card-bg); border: var(--size-map-stroke) solid var(--map-card-border); border-radius: var(--radius-md); box-shadow: var(--shadow-map-card); overflow: hidden; cursor: var(--cursor-arrow); transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
@@ -443,7 +447,6 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .rack-wgrip::after { content: ""; position: absolute; top: 50%; right: 2px; width: 3px; height: var(--size-control-md); transform: translateY(-50%); border-radius: var(--radius-full); background: var(--border-strong); opacity: 0; transition: opacity var(--motion-fast); }
 .rack:hover .rack-wgrip::after, .rack.sel .rack-wgrip::after { opacity: 1; }
 .rack-wgrip:hover::after, .canvas.dragging .rack-wgrip::after { background: var(--border-focus); }
-.canvas.dragging .rack-wgrip { cursor: ew-resize; }
 /* Split units: the U band, then a left and a right bay (Figma Rack Slot, Width=Half). */
 .rack-row.split { position: relative; display: grid; grid-template-columns: var(--size-map-u-band) minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: minmax(var(--size-map-u), auto); }
 .rack-row.split .rack-u { grid-column: 1; background: var(--map-rack-rail); }
@@ -1228,15 +1231,16 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 :is(.thumb-plan, .site-drawing) .sv-window { fill: var(--bg-surface); stroke: var(--text-primary); }
 :is(.thumb-plan, .site-drawing) .sv-object { fill: var(--bg-surface-subtle); stroke: var(--text-primary); }
 :is(.thumb-plan, .site-drawing) .sv-label { fill: var(--text-primary); }
-.sk-handles circle { fill: var(--bg-action-primary); stroke: var(--text-on-primary); stroke-width: 1.5; cursor: move; }
-.sk-handles.fixture-ends circle { cursor: ew-resize; }
+.sk-handles circle { fill: var(--bg-action-primary); stroke: var(--text-on-primary); stroke-width: 1.5; }
 .sk-dim-input { text-align: center; }
 .sk-scale-box { fill: none; stroke: var(--border-selected); stroke-width: 1; pointer-events: none; }
 .sk-scale-corner { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 1.5; }
-.sketch-canvas.scale-ew { cursor: ew-resize; }
-.sketch-canvas.scale-ns { cursor: ns-resize; }
-.sketch-canvas.scale-nwse { cursor: nwse-resize; }
-.sketch-canvas.scale-nesw { cursor: nesw-resize; }
+/* Over a handle of the selected item: the resize pointer that matches its direction (ui/resizeCursor.ts). */
+.sketch-canvas.resize-ew { cursor: ew-resize; }
+.sketch-canvas.resize-ns { cursor: ns-resize; }
+.sketch-canvas.resize-nwse { cursor: nwse-resize; }
+.sketch-canvas.resize-nesw { cursor: nesw-resize; }
+.sketch-canvas:is(.resize-ew, .resize-ns, .resize-nwse, .resize-nesw) .sk-tag-hit { cursor: inherit; }
 .sk-chip rect { fill: var(--bg-surface-subtle); stroke: var(--border-default); stroke-width: 1; }
 .sk-chip text { fill: var(--text-primary); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); text-anchor: middle; }
 .sk-measure .sk-chip { cursor: var(--cursor-arrow); }
@@ -1326,7 +1330,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sketch-canvas.has-plan .sk-shape.closed { fill: none; }
 .sk-plan-sheet { fill: var(--bg-surface); stroke: var(--border-default); stroke-width: 1; }
 .sk-plan-frame { fill: none; stroke: var(--border-selected); stroke-width: 1.5; stroke-dasharray: 6 4; }
-.sketch-canvas.plan-unlocked.tool-select .sk-plan { cursor: move; }
+.sketch-canvas.plan-unlocked.tool-select:not([class*=" resize-"]) .sk-plan { cursor: move; }
 /* Coverage has no outline: a radial gradient from the device that fades a little towards the edge (still visible there). */
 .sk-coverage { stroke: none; pointer-events: none; }
 .sk-coverage.speaker .sk-cov-stop { stop-color: var(--info-500); }

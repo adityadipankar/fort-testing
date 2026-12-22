@@ -1290,7 +1290,7 @@ export function Canvas(p: Props) {
       }}
       onMouseLeave={() => (pointer?.(null), setHoverPorts([]))}
       style={p.tool === "comment" ? { cursor: COMMENT_CURSOR } : undefined}
-      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${p.checks.focus ? " checking" : ""}${wire ? " wiring" : ""}${wire?.hover ? " wire-over" : ""}${snapshot ? " snapshot" : ""}`}
+      className={`canvas tool-${p.tool} ${dragging ? "dragging" : ""}${dragging?.kind === "resize" ? " resize-nwse" : dragging?.kind === "rackw" ? " resize-ew" : ""}${p.checks.focus ? " checking" : ""}${wire ? " wiring" : ""}${wire?.hover ? " wire-over" : ""}${snapshot ? " snapshot" : ""}`}
       onMouseDownCapture={(e) => {
         // A clicked-out cable lands with the next click: on a highlighted port, or nowhere.
         if (!wire?.armed || e.button !== 0) return;
