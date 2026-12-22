@@ -24,7 +24,7 @@ export const palette = {
   /** Cable labels printed on label printers (code only): pure black on white, grey for secondary text. */
   label: { paper: "#ffffff", ink: "#000000", meta: "#333333" },
   /** PDF reports and proposals (code only): navy ink on warm paper, grey secondary text, sand panels; on screen the pages sit on a pale teal desk. */
-  print: { white: "#ffffff", paper: "#f9f7f5", sand: "#ece5db", hatch: "#d8cdbf", desk: "#d6e6e0", deskLight: "#e5f1ed", grey: "#5b6670", ink: "#061c29" },
+  print: { white: "#ffffff", paper: "#f9f7f5", sand: "#ece5db", hatch: "#d8cdbf", desk: "#d6e6e0", grey: "#5b6670", ink: "#061c29" },
   /** The Rigg logo's white cable lines. Its square is primary green (see logo-tile). Code only. */
   logo: { white: "#ffffff" },
   violet: { 50: "#f7f4fb", 100: "#eee7f9", 150: "#e5d8f6", 200: "#dac9f3", 250: "#cbb2ee", 300: "#bb9be9", 350: "#ab85e1", 400: "#9a6ed8", 450: "#884fd7", 500: "#7129d6", 550: "#6721ca", 600: "#5d18bf", 650: "#5413af", 700: "#4a0da0", 750: "#430c8f", 800: "#3b0a7f", 850: "#340a6e", 900: "#2c095d", 950: "#1b0637" },
@@ -92,7 +92,6 @@ const semanticRefs = {
   "bg-stage-project": ["warning.600", "warning.600"],
   "bg-stage-proposal": ["info.900", "info.900"], // proposal file tile: the navy ink of the printed proposal
   "bg-desk": ["print.desk", "print.desk"], // the desk around proposal and invoice pages on screen: a quiet teal in both themes (code only)
-  "bg-desk-light": ["print.deskLight", "print.deskLight"], // the desk behind the proposal on the website's homepage: halfway from bg-desk to primary.50 (code only)
   // Text
   "text-primary": ["neutral.900", "neutral.50"],
   "text-secondary": ["neutral.600", "neutral.300"],
