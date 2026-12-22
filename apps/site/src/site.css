@@ -541,6 +541,15 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 
 /* ---------------------------------------------------------------- small screens */
 @media (max-width: 960px) {
+  /* The full row of links needs a laptop's width; below it the menu button takes over. */
+  .site-nav, .site-head-ctas .link-quiet { display: none; }
+  .site-menu { display: block; }
+  .site-head.is-home { position: sticky; transform: none; }
+  .site-head-row { justify-content: space-between; }
+  /* Where the name has no room beside the buttons it wraps out of sight, and the mark stands alone. */
+  .site-brand { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; height: var(--grid-1); overflow: hidden; }
+  .site-brand > * { flex: none; }
+  .site-head-ctas { flex: none; }
   .hero-grid { grid-template-columns: 1fr; gap: var(--grid-3); }
   .hero-flowmap .screen img { height: auto; }
   .hero-scene { padding-top: 0; margin-left: var(--grid-2); }
@@ -562,13 +571,10 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 }
 @media (max-width: 720px) {
   :root { --wrap-w: round(down, 100vw - var(--grid-1), var(--grid-2)); }
+  .site-head-row { width: max(var(--wrap-w), min(100vw - var(--grid-1), var(--grid-8))); } /* room for the buttons on the smallest phones */
   .hero-logo { flex-wrap: wrap; }
   .hero-word { height: calc(var(--grid-half) * 18.78 / 14.12); margin-bottom: calc(var(--grid-half) - var(--grid-half) * 4.36 / 14.12); }
   .hero-phone { width: var(--grid-4); left: calc(-1 * var(--grid-1)); }
-  .site-nav, .site-head-ctas .link-quiet { display: none; }
-  .site-menu { display: block; }
-  .site-head.is-home { position: sticky; transform: none; }
-  .site-head-row { justify-content: space-between; }
   .hero h1 { font-size: var(--text-display-size); line-height: var(--text-display-line); }
   .hero .nowrap { white-space: normal; }
   .note { display: none; }
@@ -818,10 +824,10 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   height: calc(var(--inset) + var(--row) + var(--words)); padding-bottom: 0;
   border-left: 1px solid var(--site-guide); border-right: 0;
 }
-.products-band .is-survey { --r: 0.5; }
-.products-band .is-proposals { --r: 1.2664; }
+.products-band .is-survey { --r: 0.4984; }
+.products-band .is-proposals { --r: 1.2664; --fade: var(--grid-1); }
 .products-band .is-team { --r: 1.7143; --bar: var(--grid-1); }
-.products-band .is-install { --r: 0.6015; }
+.products-band .is-install { --r: 0.5831; }
 .products-band .is-flowmap { --r: 0.5618; }
 .products-band .is-calm { --r: 1.8955; --bar: var(--grid-1); }
 .products-band .product-shot { position: relative; flex: none; height: calc(var(--inset) + var(--row)); overflow: visible; }
@@ -833,14 +839,14 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   content: none; position: absolute; top: 0; left: calc(-1 * var(--bleed) - 1px); right: auto; width: 100vw; height: 0;
   border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
 }
-@media not all and (max-width: 960px) {
+@media not all and (max-width: 1200px) {
   .products-band .products { grid-template-columns: var(--unit) calc(var(--wrap-w) - 2 * var(--unit)) var(--unit); }
   .products-band .step:is(.is-proposals, .is-team, .is-calm) { --w: var(--pair); }
   /* Proposals as tall as they go, with the phone level with them. */
   .products-band .step:is(.is-survey, .is-proposals) { --inset: calc(var(--grid-1) + var(--grid-half)); --row: round(down, (var(--pair) - 2 * var(--inset)) / 1.2664, var(--grid-half)); }
   .products-band .step:is(.is-team, .is-install) { --row: round(down, (var(--pair) - 2 * var(--inset)) / 1.7143 + var(--grid-1), var(--grid-half)); }
   .products-band .step:is(.is-flowmap, .is-calm) { --row: round(down, (var(--pair) - 2 * var(--inset)) / 1.8955 + var(--grid-1), var(--grid-half)); }
-  .products-band .is-survey { grid-area: 1 / 1; }
+  .products-band .is-survey { grid-area: 1 / 1; --own: calc((var(--w) - 2 * var(--grid-1)) / var(--r)); }
   .products-band .is-proposals { grid-area: 1 / 2 / auto / span 2; }
   .products-band .is-team { grid-area: 2 / 1 / auto / span 2; }
   .products-band .is-install { grid-area: 2 / 3; }
@@ -850,37 +856,39 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .products-band .step:is(.is-proposals, .is-install, .is-calm) { border-right: 1px solid var(--site-guide); }
   .products-band .step:is(.is-team, .is-flowmap)::before { content: ""; }
 }
-@media (max-width: 960px) {
+@media (max-width: 1200px) {
   /* Two columns: the site walk beside a drawing, and the rest across. */
   .products-band .products { grid-template-columns: repeat(2, calc(var(--wrap-w) / 2)); }
-  .products-band .step { --w: var(--wrap-w); --row: round(down, var(--own), var(--grid-half)); grid-column: span 2; border-left-color: transparent; border-right: 1px solid var(--site-guide); }
-  .products-band .step:is(.is-survey, .is-flowmap) { --w: calc(var(--wrap-w) / 2); --row: round(down, (var(--w) - 2 * var(--inset)) / 0.7143, var(--grid-half)); }
+  .products-band .step { --w: var(--wrap-w); --row: round(down, min(var(--own), var(--grid-12) + var(--grid-3)), var(--grid-half)); grid-column: span 2; border-left-color: transparent; border-right: 1px solid var(--site-guide); }
+  .products-band .step:is(.is-survey, .is-flowmap) { --w: calc(var(--wrap-w) / 2); --inset: max(var(--grid-half), round(down, var(--wrap-w) / 20, var(--grid-half))); --row: round(down, (var(--w) - 2 * var(--inset)) / 0.7143, var(--grid-half)); }
   .products-band .step.is-survey { grid-area: 1 / 1; border-right: 0; }
   .products-band .step.is-flowmap { grid-area: 1 / 2; border-left-color: var(--site-guide); }
-  .products-band .step.is-install { --row: var(--grid-12); }
+  .products-band .step.is-install { --row: calc(var(--grid-12) + var(--grid-3)); }
   .products-band .step:not(.is-survey, .is-flowmap)::before { content: ""; }
 }
 @media (max-width: 720px) {
   .products-band .products { --inset: var(--grid-half); grid-template-columns: var(--wrap-w); }
+  .products-band .step { --words: calc(var(--grid-3) + clamp(0px, (var(--grid-7) - var(--wrap-w)) * 99, var(--grid-1))); } /* a step more where titles take three lines */
   .products-band .step:nth-child(n) { --w: var(--wrap-w); --row: round(down, min(var(--own), var(--grid-12)), var(--grid-half)); grid-area: auto; border-left-color: transparent; border-right: 1px solid var(--site-guide); }
   .products-band .step:nth-child(n + 2)::before { content: ""; left: calc(-1 * var(--bleed) - 1px); width: 100vw; }
   .products-band .is-team { --r: 1; --bar: 0px; }
   .products-band .is-calm { --r: 1.1408; --bar: 0px; }
-  .products-band .is-proposals { --r: 0.5833; } /* upright pages, twelve steps with their fades */
+  .products-band .is-proposals { --r: 0.6667; --fade: var(--grid-half); } /* upright pages: eight steps by twelve */
 }
 
 /* The pictures, whole, in the middle of their space. */
 .products-band .product-shot > * { position: absolute; top: calc(var(--inset) + (var(--row) - var(--pic)) / 2); left: 50%; translate: -50% 0; width: calc((var(--pic) - var(--bar)) * var(--r)); height: var(--pic); max-width: none; }
 .bento-shot { display: block; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--elevation-soft); }
 .bento-shot > :is(video, iframe) { display: block; width: 100%; height: 100%; }
+.products-band .product-shot > .bento-device { --edge: calc(var(--space-3) + 1px); width: calc((var(--pic) - 2 * var(--edge)) * 880 / 1802 + 2 * var(--edge)); }
 /* A mobile device in outline: a light body whose edge catches the light at the top. No make of phone. */
 .bento-device { --corner: var(--radius-3xl); box-sizing: border-box; padding: var(--space-3); border: 1px solid transparent; border-radius: var(--corner); background: linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box, linear-gradient(to bottom, var(--line-subtle), var(--border-strong)) border-box; box-shadow: var(--elevation-soft); }
 .bento-device > video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: calc(var(--corner) - var(--space-3)); }
 /* The document scrolls out of the desk and back into it. A step of room each side keeps its shadow inside the fade. */
-.products-band .product-shot > .bento-pages { box-sizing: border-box; width: calc(var(--pic) * var(--r)); padding: 0 var(--grid-1); mask-image: linear-gradient(to bottom, transparent, var(--text-primary) var(--grid-1), var(--text-primary) calc(100% - var(--grid-1)), transparent); }
+.products-band .product-shot > .bento-pages { box-sizing: border-box; width: calc(var(--pic) * var(--r)); padding: 0 var(--fade); mask-image: linear-gradient(to bottom, transparent, var(--text-primary) var(--fade), var(--text-primary) calc(100% - var(--fade)), transparent); }
 .product-shot iframe { border: 0; pointer-events: none; }
 .bento-pages > iframe { display: block; width: 100%; height: 100%; box-shadow: var(--elevation-soft); }
-@media not all and (max-width: 960px) {
+@media not all and (max-width: 1200px) {
   /* Shorter than the window beside it: it stands level with that window's foot, so its title has the same space above as below. */
   .products-band .is-install .product-shot > * { top: calc(var(--inset) + var(--row) - var(--pic)); }
 }
@@ -891,11 +899,12 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .bento-window-bar span { margin: 0 auto; padding: 0 var(--space-6); border-radius: var(--radius-full); background: var(--bg-canvas); color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--space-7); }
 .bento-window > :is(video, img) { display: block; width: 100%; height: calc(100% - var(--grid-1)); }
 .product-shot > .is-small { display: none; }
-@media (max-width: 960px) {
+@media (max-width: 1200px) {
   .bento-device { --corner: var(--radius-2xl); padding: var(--space-2); }
+  .products-band .product-shot > .bento-device { --edge: calc(var(--space-2) + 1px); }
 }
 @media (max-width: 720px) {
-  .products-band .product-shot > .bento-pages { width: calc(var(--pic) * var(--r) + 2 * var(--grid-1)); } /* small screens need the full width to stay readable */
+  .products-band .product-shot > .bento-pages { width: calc(var(--pic) * var(--r) + 2 * var(--fade)); } /* small screens need the full width to stay readable */
   .product-shot > .bento-window { display: none; }
   .product-shot > .is-small { display: block; }
 }
@@ -1124,8 +1133,12 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-draft { top: calc(-1 * var(--band)); }
 .sheet-body h2 { position: absolute; left: calc(var(--side) * var(--grid-1)); right: var(--grid-4); top: calc(var(--head) * var(--grid-1) - var(--band)); margin: 0; font-size: var(--text-display-size); line-height: var(--grid-2); font-weight: var(--weight-extralight); letter-spacing: var(--tracking-tighter); text-wrap: balance; outline: none; }
 .sheet-body h2.is-tight { font-size: var(--text-h1-size); }
+.sheet-body h2.is-wrapped { line-height: var(--grid-1); }
+/* On the smallest phones the subject has a line of its own, and no slash. */
+.sheet-body h2.is-long .sheet-lead { display: block; }
+.sheet-body h2.is-long .sheet-lead i { display: none; }
 /* The sheet's subject leads its headline, with a faint slash between, all on one line. */
-.sheet-lead { color: var(--text-selected); white-space: nowrap; }
+.sheet-lead { color: var(--site-subject); white-space: nowrap; }
 .sheet-lead i { font-style: normal; color: var(--site-guide); }
 .sheet-hero, .sheet-points { display: contents; }
 .sheet-piece, .sheet-points li { position: absolute; left: calc(var(--x) * var(--grid-1)); top: calc(var(--y) * var(--grid-1) - var(--band)); width: calc(var(--w) * var(--grid-1)); }

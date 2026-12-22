@@ -430,7 +430,7 @@ const BENTO_SHOTS: Record<string, ReactNode> = {
       <iframe src={`${ASSETS}/bento-drawing.html`} title="Two devices joined by an HDMI cable on the flowmap canvas, then the same devices and cable as a finished drawing." loading="lazy" tabIndex={-1} inert />
     </div>
   ),
-  survey: <DeviceLoop name="bento-survey" w={1320} h={2704} alt="Rigg Survey on a phone: a room is drawn, then a wall device is placed and turned." />,
+  survey: <DeviceLoop name="bento-survey" w={880} h={1802} alt="Rigg Survey on a phone: a room is drawn, then a wall device is placed and turned." />,
   // Phones get a closer view of the same screen, so both read at their size.
   calm: (
     <>
@@ -448,10 +448,10 @@ const BENTO_SHOTS: Record<string, ReactNode> = {
   team: (
     <>
       <BentoWindow>
-        <Loop name="bento-live" w={2880} h={1680} alt={LIVE_ALT} />
+        <Loop name="bento-live" w={1920} h={1120} alt={LIVE_ALT} />
       </BentoWindow>
       <div className="bento-shot is-small">
-        <Loop name="bento-live-small" w={2000} h={2000} alt={LIVE_ALT} />
+        <Loop name="bento-live-small" w={1000} h={1000} alt={LIVE_ALT} />
       </div>
     </>
   ),
