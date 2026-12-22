@@ -49,6 +49,7 @@ import { EditableName } from "../ui/EditableName";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import { PinBubble } from "./Comments";
+import { pressOf } from "./press";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import type { Anchor } from "../ui/Popover";
 import { CHAT_MAX, type Peer } from "./live";
@@ -523,17 +524,24 @@ export function Canvas(p: Props) {
     if (e.button !== 0 && e.button !== 1) return;
     const t = e.target as HTMLElement;
     const grabbed = p.tool === "select" && !readOnly && e.button === 0 ? t.closest<HTMLElement>("[data-drag]") : null;
-    // A locked thing doesn't move: a drag on it pans the map instead (a click still selects it).
+    // A locked thing doesn't move: a drag on it draws a selection box instead (a click still selects it).
     const handle = grabbed && !isMapLocked(design, grabbed.dataset.drag!.split("|")[1]!) ? grabbed : null;
-    // A drag box: from empty map, or with shift from inside an area (to pick cards in it).
+    // A drag box: from empty map, from anything that can't move, or with shift from inside an area (to pick cards in it).
     const onAreaBody = !!t.closest('[data-drag^="area|"]') && !t.closest("[data-card], .area-label, .resize-handle");
-    if (p.tool === "select" && e.button === 0 && p.selectMany && !t.closest("button, input, select, textarea") && (!t.closest("[data-hit]") || (e.shiftKey && onAreaBody))) {
-      e.preventDefault();
+    const control = !!t.closest("button");
+    const press = pressOf({ tool: p.tool, button: e.button, field: !!t.closest("input, select, textarea"), control, movable: !!handle, boxInArea: e.shiftKey && onAreaBody, canBox: !!p.selectMany });
+    if (!press) return;
+    if (press === "marquee") {
+      if (!control) {
+        // No text selection or native drag-and-drop. That also keeps the focus where it was, so let go of a name being edited.
+        e.preventDefault();
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      }
       const from = toContent(e.clientX, e.clientY, viewport.current!.getBoundingClientRect());
       drag.current = { mode: "marquee", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, add: e.shiftKey, from };
       return;
     }
-    if (handle && !t.closest("button, input, select, textarea")) {
+    if (press === "item" && handle) {
       const [kind, id] = handle.dataset.drag!.split("|");
       // No text selection or native drag-and-drop: either would swallow the mouse moves.
       e.preventDefault();
@@ -729,7 +737,8 @@ export function Canvas(p: Props) {
     if (d.mode === "marquee") {
       setMarquee(null);
       if (!d.moved) {
-        if (!d.add) p.select(null);
+        // A click on something is that thing's own click, which selects it.
+        if (!d.add && !(e.target as Element | null)?.closest?.("[data-hit]")) p.select(null);
         return;
       }
       const to = toContent(e.clientX, e.clientY, viewport.current!.getBoundingClientRect());
