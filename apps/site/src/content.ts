@@ -8,7 +8,7 @@ import type { Platform } from "./icons";
 
 export const SITE_NAME = "RiggStudio";
 /** When the marketing pages last changed (YYYY-MM-DD): sitemap.xml's lastmod. Bump it when you change page copy. */
-export const SITE_UPDATED = "2026-12-20";
+export const SITE_UPDATED = "2026-12-22";
 export const TAGLINE = "From site survey to signed-off bill of materials";
 export const DESCRIPTION =
   "RiggStudio is project infrastructure for AV integrators. Survey a room on your phone with Rigg Survey, design every device, port and cable in a signal flowmap, and quote and win the job from the same project.";
@@ -184,7 +184,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { icon: "seat", title: "Editor and viewer seats", text: "Admins give each person an editor or a free viewer seat, and handle seat requests." },
       { icon: "lock", title: "Admins and activity log", text: "Project owners, hand-over when someone leaves, every team project in one list, and a log of who did what." },
       { icon: "search", title: "Recent, favorites and search", text: "Pick up where you left off, star what matters, and search projects, rooms, drawings and the objects inside them." },
-      { icon: "export", title: "Exports", text: "Drawings as PDF, PNG, JPEG, SVG, DXF, Visio, HTML or XML." },
+      { icon: "export", title: "Exports", text: "Drawings as PDF, PNG, JPEG or SVG on every plan, and as DXF, Visio, HTML or XML on Pro and Team." },
       { icon: "webhook", title: "API and webhooks", text: "Team API keys, a read API and signed webhooks, so your CRM and tools stay in step." },
       { icon: "desktop", title: "Web, Mac and phone", text: "RiggStudio in the browser or as a Mac app, Rigg Survey on iPhone and Android, in light or dark." },
     ],
@@ -375,7 +375,7 @@ export const PRODUCTS: Product[] = [
       { icon: "stack", title: "Options side by side", text: "Standard and Premium flowmaps for the same room go in as alternatives, each with its own total." },
       { icon: "tag", title: "Your currency and taxes", text: "Quote in your team's currency with your exchange rates and tax lines, per project." },
       { icon: "checks", title: "Client approval by link", text: "Clients review and approve a flowmap version from a link, with no account. The approved version is frozen and logged." },
-      { icon: "export", title: "Drawings for every tool", text: "Export flowmaps and sketches as PNG, SVG, a PDF sheet, DXF or Visio, and the BOM as CSV or Excel." },
+      { icon: "export", title: "Drawings for every tool", text: "Export flowmaps and sketches as PNG, SVG or a PDF sheet, and the BOM as CSV or Excel. Pro and Team add DXF and Visio." },
       { icon: "list", title: "Cable schedule and labels", text: "Every cable gets an ID, a schedule you can export, and printable label sheets for the install." },
     ],
   },

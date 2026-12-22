@@ -62,7 +62,7 @@ export function useSurvey(roomId: string) {
       try {
         const saved = await api.saveSurvey(roomId, server.current.version, design);
         server.current = { version: saved.surveyVersion, design };
-        setRoom((r) => (r ? { ...saved, survey: design } : r));
+        setRoom((r) => (r ? { ...r, ...saved, survey: design } : r));
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 409)) throw e;
         // Saved elsewhere (the phone on site, or another tab): merge and save once more.
@@ -76,7 +76,7 @@ export function useSurvey(roomId: string) {
           latest.current = merged;
           setHistory((h) => (h ? { ...h, present: merged } : h));
         }
-        setRoom({ ...saved, survey: merged });
+        setRoom((r) => ({ ...r, ...saved, survey: merged }));
         flash("Merged changes made elsewhere");
       }
       setSaveState(latest.current === server.current.design ? "saved" : "unsaved");
