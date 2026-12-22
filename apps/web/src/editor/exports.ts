@@ -1,4 +1,4 @@
-import { bomTable, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, latestRevision, productLookup, type Pricing, type ProductLookup, type RoomDesign } from "@signal/core";
+import { ADVANCED_EXPORT_FORMATS, bomTable, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, latestRevision, productLookup, type Pricing, type ProductLookup, type RoomDesign } from "@signal/core";
 import type { ItemKind } from "@signal/client";
 import {
   designXml,
@@ -13,7 +13,7 @@ import {
   sketchSheetSvg,
   sketchVsdx,
 } from "@signal/report";
-import { api } from "../api";
+import { api, isPlanLimit } from "../api";
 import { getMapView } from "./mapView";
 import { downloadCsv, downloadDxf, downloadHtml, downloadImage, downloadSvg, downloadVsdx, downloadXlsx, downloadXml, fileName, printHtml } from "../ui/download";
 
@@ -71,27 +71,47 @@ const base = (c: DrawingContext) => [c.room?.code || c.room?.name, c.name];
 const title = (c: DrawingContext) => [c.project, c.room?.name, c.name].filter(Boolean).join(" · ");
 const EXT: Record<DrawingFormat, string> = { png: "png", jpeg: "jpg", svg: "svg", pdf: "pdf", dxf: "dxf", vsdx: "vsdx", html: "html", xml: "xml" };
 
-/** Download a flowmap drawing. */
+/** Whether a drawing export is for paid plans: a CAD, Visio, HTML or XML file, or any format with Advanced… settings. */
+export const needsPaidPlan = (format: DrawingFormat, opts?: DrawingOptions) => !!opts || ADVANCED_EXPORT_FORMATS.has(format);
+
+/**
+ * Asks the server whether the project's team may make a paid-plan export, and
+ * logs it. False when the plan doesn't allow it (the upgrade note is already
+ * up). Any other failure, such as being offline, doesn't hold the file back.
+ */
+async function planAllows(kind: ItemKind, id: string, format: DrawingFormat, what: string): Promise<boolean> {
+  try {
+    await api.startAdvancedExport(kind, id, format, what);
+  } catch (e) {
+    if (isPlanLimit(e)) return false;
+    console.error(e);
+  }
+  return true;
+}
+
+/** Download a flowmap drawing. Passing `opts` makes it an Advanced… export. */
 export async function exportFlowmap(
   format: DrawingFormat,
   design: RoomDesign,
   lookup: ProductLookup,
   ctx: DrawingContext & { optionId: string; pricing?: Pricing },
-  opts: DrawingOptions = {},
+  opts?: DrawingOptions,
 ) {
+  const paid = needsPaidPlan(format, opts);
+  if (paid && !(await planAllows("option", ctx.optionId, format, "flowmap"))) return;
   ctx = withRevision(ctx, design);
   const name = fileName([...base(ctx), "Flowmap"], EXT[format]);
   // Trunks or separate cables, as the map shows them (View › Bundle cables).
   const { bundle } = getMapView();
-  const svg = () => flowDrawingSvg(design, lookup, { title: title(ctx), bundle, transparent: format === "png" && opts.transparent, margin: opts.margin });
-  if (format === "png" || format === "jpeg") await downloadImage(name, svg(), format, opts.scale);
+  const svg = () => flowDrawingSvg(design, lookup, { title: title(ctx), bundle, transparent: format === "png" && opts?.transparent, margin: opts?.margin });
+  if (format === "png" || format === "jpeg") await downloadImage(name, svg(), format, opts?.scale);
   else if (format === "svg") downloadSvg(name, svg());
   else if (format === "dxf") downloadDxf(name, flowDxf(design, lookup, { title: title(ctx), bundle }));
   else if (format === "vsdx") downloadVsdx(name, flowVsdx(design, lookup, { title: title(ctx), bundle }));
   else if (format === "xml") downloadXml(name, designXml(design, lookup, { kind: "flowmap", project: ctx.project, room: ctx.room, name: ctx.name, revision: ctx.revision }));
   else if (format === "html") {
     const tables =
-      opts.tables === false
+      opts?.tables === false
         ? []
         : [
             { title: "Bill of materials", ...bomTable(generateBom(design, lookup, ctx.pricing), "area") },
@@ -99,34 +119,36 @@ export async function exportFlowmap(
           ];
     downloadHtml(name, drawingHtml({ svg: svg(), kind: "Flowmap", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision, tables }));
   } else {
-    const paper = opts.paper ?? "A3";
+    const paper = opts?.paper ?? "A3";
     printHtml(
       drawingSheetHtml({ svg: flowSheetSvg(design, lookup, paper, { bundle }), paper, kind: "Flowmap", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision, sheet: ctx.sheet, revisions: design.revisions }),
       name.replace(/\.pdf$/, ""),
     );
   }
-  logged("option", ctx.optionId, format, "flowmap");
+  if (!paid) logged("option", ctx.optionId, format, "flowmap");
 }
 
-/** Download a site sketch drawing. DXF and Visio are to scale, in millimetres. */
-export async function exportSketch(format: DrawingFormat, design: RoomDesign, ctx: DrawingContext & { roomId: string }, opts: DrawingOptions = {}) {
+/** Download a site sketch drawing. DXF and Visio are to scale, in millimetres. Passing `opts` makes it an Advanced… export. */
+export async function exportSketch(format: DrawingFormat, design: RoomDesign, ctx: DrawingContext & { roomId: string }, opts?: DrawingOptions) {
+  const paid = needsPaidPlan(format, opts);
+  if (paid && !(await planAllows("survey", ctx.roomId, format, "sketch"))) return;
   ctx = withRevision(ctx, design);
   const name = fileName([...base(ctx), "Sketch"], EXT[format]);
-  const svg = () => sketchDrawingSvg(design, { title: title(ctx), transparent: format === "png" && opts.transparent, margin: opts.margin });
-  if (format === "png" || format === "jpeg") await downloadImage(name, svg(), format, opts.scale);
+  const svg = () => sketchDrawingSvg(design, { title: title(ctx), transparent: format === "png" && opts?.transparent, margin: opts?.margin });
+  if (format === "png" || format === "jpeg") await downloadImage(name, svg(), format, opts?.scale);
   else if (format === "svg") downloadSvg(name, svg());
   else if (format === "dxf") downloadDxf(name, sketchDxf(design));
   else if (format === "vsdx") downloadVsdx(name, sketchVsdx(design, { title: title(ctx) }));
   else if (format === "xml") downloadXml(name, designXml(design, productLookup([]), { kind: "sketch", project: ctx.project, room: ctx.room, name: ctx.name, revision: ctx.revision }));
   else if (format === "html") downloadHtml(name, drawingHtml({ svg: svg(), kind: "Site sketch", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision }));
   else {
-    const paper = opts.paper ?? "A3";
+    const paper = opts?.paper ?? "A3";
     printHtml(
       drawingSheetHtml({ svg: sketchSheetSvg(design, paper), paper, kind: "Site sketch", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision, sheet: ctx.sheet, revisions: design.revisions }),
       name.replace(/\.pdf$/, ""),
     );
   }
-  logged("survey", ctx.roomId, format, "sketch");
+  if (!paid) logged("survey", ctx.roomId, format, "sketch");
 }
 
 /**

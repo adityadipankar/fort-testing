@@ -236,6 +236,8 @@ export interface OptionSite {
 export interface Room extends RoomMeta {
   /** Your access to its project, sent by the server. */
   access?: Access;
+  /** Whether the project's team may export to CAD, Visio, HTML and XML. Missing from older servers (they don't limit it). */
+  advancedExport?: boolean;
   survey: RoomDesign;
 }
 
@@ -258,6 +260,8 @@ export interface OptionSummary {
 export interface Option extends Omit<OptionSummary, "objectCount" | "connectionCount" | "grandTotal"> {
   /** Your access to its project, sent by the server. */
   access?: Access;
+  /** Whether the project's team may export to CAD, Visio, HTML and XML. Missing from older servers (they don't limit it). */
+  advancedExport?: boolean;
   design: RoomDesign;
   /** How new cables on this flowmap are numbered: the owning team's pattern, e.g. "C-###". */
   cableIdPattern?: string;

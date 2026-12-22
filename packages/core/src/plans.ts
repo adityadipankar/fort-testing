@@ -31,20 +31,30 @@ export interface PlanInfo {
 }
 
 /**
- * Features kept for paid plans: the ones that touch money. A team on Free
+ * Features kept for paid plans: the ones that touch money, and drawings for
+ * other tools. A team on Free
  * still sees what it already made with them (nothing is hidden or locked);
  * it just can't use them for new work.
  */
-export type PaidFeature = "costMargin" | "priceListImport" | "signedAcceptance" | "invoicing";
+export type PaidFeature = "costMargin" | "priceListImport" | "signedAcceptance" | "invoicing" | "advancedExport";
 
 export const PAID_FEATURES: Record<PaidFeature, { name: string; /** What it lets you do, for the upgrade message. */ does: string }> = {
   costMargin: { name: "Cost and margin", does: "track cost and margin on products" },
   priceListImport: { name: "Price-list import", does: "import supplier price lists" },
   signedAcceptance: { name: "Client sign-off", does: "let clients accept and sign proposals online" },
   invoicing: { name: "Invoicing", does: "send invoices" },
+  advancedExport: { name: "Advanced export", does: "export to AutoCAD, Visio, HTML and XML, and set the size, margin and paper" },
 };
 
-const ALL_PAID: Record<PaidFeature, boolean> = { costMargin: true, priceListImport: true, signedAcceptance: true, invoicing: true };
+/**
+ * Drawing formats that need the "advancedExport" feature. PNG, JPEG, SVG and
+ * the PDF sheet are on every plan with their default settings; so are the BOM
+ * and cable schedule as CSV and Excel.
+ */
+export const ADVANCED_EXPORT_FORMATS: ReadonlySet<string> = new Set(["dxf", "vsdx", "html", "xml"]);
+
+/** Every paid-only feature on: the paid plans, and any team while limits are off. */
+export const ALL_PAID: Record<PaidFeature, boolean> = { costMargin: true, priceListImport: true, signedAcceptance: true, invoicing: true, advancedExport: true };
 
 export const PLANS: Record<PlanId, PlanInfo> = {
   free: {
@@ -56,7 +66,7 @@ export const PLANS: Record<PlanId, PlanInfo> = {
     maxProjects: 3,
     maxProposalsPerMonth: 3,
     madeWithMark: true,
-    includes: { costMargin: false, priceListImport: false, signedAcceptance: false, invoicing: false },
+    includes: { costMargin: false, priceListImport: false, signedAcceptance: false, invoicing: false, advancedExport: false },
     features: [
       "1 editor",
       "3 active projects",
@@ -64,7 +74,7 @@ export const PLANS: Record<PlanId, PlanInfo> = {
       "Site surveys, flowmaps and BOMs",
       "Rigg Survey phone app",
       "Unlimited viewers and clients",
-      "PDF and CSV export",
+      "PDF, PNG and CSV export",
     ],
   },
   pro: {
@@ -82,6 +92,7 @@ export const PLANS: Record<PlanId, PlanInfo> = {
       "Up to 10 editors",
       "Cost, margin and supplier price lists",
       "Client sign-off on proposals",
+      "AutoCAD, Visio, HTML and XML export",
       "Live co-editing and comments",
       "Branded proposals, no Rigg mark",
       "Invoices, with QuickBooks and Xero export",

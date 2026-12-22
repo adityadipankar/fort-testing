@@ -121,7 +121,8 @@ import { Popover, type Anchor } from "../ui/Popover";
 import { BomGrid, type GridGroup } from "../bom/BomGrid";
 import { confirmDialog } from "../ui/Dialog";
 import { toast } from "../ui/Toast";
-import { DRAWING_FORMATS, exportBom, exportFlowmap, type DrawingFormat, type DrawingOptions } from "../editor/exports";
+import { DRAWING_FORMATS, exportBom, exportFlowmap, needsPaidPlan, type DrawingFormat, type DrawingOptions } from "../editor/exports";
+import { PAID_HINT, featureLocked } from "../billing/plan";
 import { advancedExport } from "../ui/ExportDialog";
 import { revisionsDialog } from "../ui/RevisionsDialog";
 import { useSession } from "../session";
@@ -1441,6 +1442,8 @@ function TopBar({
     revision: STATUS_LABEL[status],
     sheet: `SF-${String((roomSummary?.options.findIndex((o) => o.id === option.id) ?? 0) + 1).padStart(2, "0")}`,
   };
+  /** The project's team is on Free: the CAD, Visio, HTML, XML and Advanced… exports carry a "Pro" mark and offer the plans. */
+  const exportLocked = option.advancedExport === false;
   const drawing = (format: DrawingFormat, opts?: DrawingOptions) => () => exportFlowmap(format, ed.design!, ed.lookup, { ...ctx, pricing: ed.pricing }, opts);
   const bom = (format: "csv" | "xlsx") => () => exportBom(format, ed.design!, ed.lookup, { ...ctx, grouping: bomGrouping(), pricing: ed.pricing });
   const star = useStar("option", option.id);
@@ -1507,8 +1510,8 @@ function TopBar({
       label: "Export",
       disabled: !ed.design,
       items: [
-        ...DRAWING_FORMATS.map((f) => ({ label: `Flowmap as ${f.label}`, onSelect: run(drawing(f.format)) })),
-        { label: "Advanced…", onSelect: () => advancedExport({ what: "Flowmap", run: (format, opts) => drawing(format, opts)() }) },
+        ...DRAWING_FORMATS.map((f) => ({ label: `Flowmap as ${f.label}`, hint: exportLocked && needsPaidPlan(f.format) ? PAID_HINT : undefined, onSelect: run(drawing(f.format)) })),
+        { label: "Advanced…", hint: exportLocked ? PAID_HINT : undefined, onSelect: () => exportLocked ? featureLocked("advancedExport") : advancedExport({ what: "Flowmap", run: (format, opts) => drawing(format, opts)() }) },
         "separator",
         { label: "BOM as CSV", onSelect: run(bom("csv")) },
         { label: "BOM as Excel", onSelect: run(bom("xlsx")) },

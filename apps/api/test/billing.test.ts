@@ -244,7 +244,7 @@ describe("billing", () => {
       effective: "free",
       usage: { proposalsThisMonth: 1 },
       limits: { proposalsPerMonth: 3 },
-      includes: { costMargin: false, priceListImport: false, signedAcceptance: false, invoicing: false },
+      includes: { costMargin: false, priceListImport: false, signedAcceptance: false, invoicing: false, advancedExport: false },
     });
     expect(new Date(b.proposalsResetAt).getUTCDate()).toBe(1);
 
@@ -285,6 +285,43 @@ describe("billing", () => {
     expect(b).toMatchObject({ effective: "pro", limits: { proposalsPerMonth: null }, includes: { signedAcceptance: true } });
     expect((await req("POST", `/projects/${project}/proposals`, owner, {})).status).toBe(201);
     expect((await (await app.request(`/p/${status.link.token}`)).json()).canAccept).toBe(true);
+  });
+
+  it("keeps CAD, Visio, HTML, XML and Advanced… exports for paid plans, by the project's team", async () => {
+    const owner = (await signUp("exports@billing.test", { teamName: "Export Co" })).token;
+    const teamId = (await json("GET", "/billing", owner)).checkout.customData.team_id;
+    const project = (await json("POST", "/projects", owner, { name: "Job" })).id;
+    const room = await json("POST", `/projects/${project}/rooms`, owner, { name: "Boardroom" });
+    const option = await json("POST", `/rooms/${room.id}/options`, owner, { name: "Standard" });
+    const files = [`/rooms/${room.id}`, `/options/${option.id}`];
+    const send = (file: string, format: string, more = {}) => req("POST", `${file}/exported`, owner, { format, what: "flowmap", ...more });
+
+    // On the trial (Pro) they're all open.
+    for (const f of files) {
+      expect((await json("GET", f, owner)).advancedExport).toBe(true);
+      expect((await send(f, "dxf")).status).toBe(200);
+    }
+
+    await endTrial(teamId);
+    for (const f of files) {
+      expect((await json("GET", f, owner)).advancedExport).toBe(false);
+      for (const format of ["dxf", "vsdx", "html", "xml"]) {
+        const refused = await send(f, format);
+        expect(refused.status).toBe(402);
+        expect(await refused.json()).toMatchObject({ limit: "advancedExport", upgrade: true, error: expect.stringMatching(/Advanced export is on the Pro and Team plans/) });
+      }
+      // Any format with the Advanced… settings, too.
+      expect((await send(f, "png", { advanced: true })).status).toBe(402);
+      for (const format of ["png", "jpeg", "svg", "pdf", "csv", "xlsx"]) expect((await send(f, format)).status).toBe(200);
+    }
+
+    // Someone from a team that pays still gets what the project's own team has.
+    const guest = await signUp("exports-guest@billing.test", { teamName: "Paying Co" });
+    expect((await req("PUT", `/projects/${project}/share`, owner, { generalAccess: "link", generalRole: "edit" })).status).toBeLessThan(300);
+    expect((await req("POST", `/options/${option.id}/exported`, guest.token, { format: "dxf" })).status).toBe(402);
+
+    await webhook("subscription.created", subscription({ team_id: teamId, team_sig: (await json("GET", "/billing", owner)).checkout.customData.team_sig }, { id: "sub_exports" }));
+    for (const f of files) expect((await send(f, "dxf")).status).toBe(200);
   });
 
   it("keeps costs a Free team already has, but doesn't let it add or change them", async () => {

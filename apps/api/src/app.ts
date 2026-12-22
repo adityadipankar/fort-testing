@@ -78,6 +78,7 @@ import {
   DEFAULT_PROPOSAL_TERMS,
   richPlainText,
   type Comment,
+  ADVANCED_EXPORT_FORMATS,
   type PaidFeature,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
@@ -300,6 +301,7 @@ import {
   apiGetFlowmap,
   type WebhookEvent,
   type Db,
+  builtInLogo,
   demoSignIn,
   getTeamBilling,
   teamOverview,
@@ -341,8 +343,11 @@ const MoveInput = z.object({ projectId: z.string().min(1).max(100) });
 /** A built-in starter template's name, by its id ("starter:<id>"). */
 const templateName = (id: string) => STARTER_TEMPLATES.find((t) => t.id === id)?.name;
 const FromTemplateInput = z.object({ templateId: z.string().min(1).max(100), name: z.string().trim().max(200).optional() });
-/** A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…). */
-const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional() });
+/**
+ * A file made on the device: "pdf", "csv"…, and which one ("bom", "proposal", "survey-report"…).
+ * `advanced`: made with the Advanced… export settings, which is a paid feature whatever the format.
+ */
+const ExportedInput = z.object({ format: z.string().trim().min(1).max(20), what: z.string().trim().max(40).optional(), advanced: z.boolean().optional() });
 const RenameRoomInput = z
   .object({ name: z.string().trim().min(1).max(200).optional(), sketchName: z.string().trim().min(1).max(200).optional(), type: RoomType.optional() })
   .refine((v) => v.name !== undefined || v.sketchName !== undefined || v.type !== undefined, { message: "Give a name, a sketchName or a type." });
@@ -771,7 +776,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const limit = async (teamId: string, what: "editors" | "projects") => {
     if (paddle && paddle.enforceLimits) await assertCanAdd(db, teamId, what);
   };
-  /** A paid-only feature (cost and margin, price lists, client sign-off, invoicing) is used for something new. */
+  /** A paid-only feature (cost and margin, price lists, client sign-off, invoicing, advanced export) is used for something new. */
   const limitFeature = async (teamId: string, feature: PaidFeature) => {
     if (paddle && paddle.enforceLimits) await assertFeature(db, teamId, feature);
   };
@@ -838,6 +843,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     publicBase: (c) => publicBase(c),
     audit,
   });
+  /** A link to a team's logo: the demo company's is built in, the rest are in storage. */
+  const readLogo = async (key: string | null) => builtInLogo(key) ?? (key && media ? await media.readUrl(key).catch(() => null) : null);
   const invoicing = invoiceRoutes(app, {
     accounting: books,
     docFont: docFontOf,
@@ -847,8 +854,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     send: (m) => send(m),
     appUrl: (c) => appUrl(c),
     logoUrl: async (teamId) => {
-      const key = await teamLogoKey(db, teamId);
-      return key && media ? await media.readUrl(key).catch(() => null) : null;
+      return readLogo(await teamLogoKey(db, teamId));
     },
     enforcePlans: !!(paddle && paddle.enforceLimits),
     acceptances: opts.acceptances ?? (async (proposalId) => acceptancesForBilling(await proposalAcceptanceHistory(db, proposalId))),
@@ -1680,8 +1686,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     });
   });
   const logoUrlOf = async (teamId: string) => {
-    const key = await teamLogoKey(db, teamId);
-    return key && media ? await media.readUrl(key).catch(() => null) : null;
+    return readLogo(await teamLogoKey(db, teamId));
   };
   // The team's logo, shown on its proposals: the browser asks for a signed upload
   // form, sends the file straight to storage, then saves the key here (null removes it).
@@ -2121,7 +2126,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     // The owning team's logo, for the acceptance page.
     const { logoKey } = await teamBrandOfProject(db, p.projectId);
-    const logoUrl = logoKey && media ? await media.readUrl(logoKey).catch(() => null) : null;
+    const logoUrl = await readLogo(logoKey);
     const font = await docFontOf(owner, false);
     return { ...p, images, madeWith, logoUrl, font, access: accessOf(c) };
   };
@@ -2259,7 +2264,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const owner = await teamOfProject(db, p.projectId);
     const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     const { name: companyName, logoKey } = await teamBrandOfProject(db, p.projectId);
-    const companyLogo = logoKey && media ? await media.readUrl(logoKey).catch(() => "") : "";
+    const companyLogo = await readLogo(logoKey);
     const input: ProposalDocInput = {
       doc: { ...p.doc, blocks: p.doc.blocks.filter((_, i) => keep[i]) },
       name: p.name,
@@ -2452,7 +2457,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     // Files made on the person's device (PDFs, CSVs): the app reports them for the audit log.
     // Anyone who can open the file can export it, viewers too.
     app.post(`/${path}/:id/exported`, async (c) => {
-      const { format, what } = await body(c, ExportedInput);
+      const { format, what, advanced } = await body(c, ExportedInput);
+      // The app asks before it makes one of these; the plan is the one of the team that owns the project.
+      if (advanced || ADVANCED_EXPORT_FORMATS.has(format)) await limitFeature(c.var.access.teamId, "advancedExport");
       await audit.item(c.var.session.user, auditKind, c.req.param("id"), `${auditKind}.exported`, { format, ...(what ? { what } : {}) });
       return c.json({ ok: true });
     });
@@ -2671,7 +2678,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.get("/rooms/:id", async (c) => {
     const room = await getRoom(db, c.req.param("id"));
     if (room.deletedAt) throw new NotFoundError("This sketch is in Recently Deleted. Restore it from there to open it.");
-    return c.json({ ...room, access: accessOf(c) });
+    return c.json({ ...room, access: accessOf(c), advancedExport: await featureOpen(c.var.access.teamId, "advancedExport") });
   });
   app.get("/rooms/:id/version", async (c) => c.json({ surveyVersion: await roomVersion(db, c.req.param("id")) }));
   app.patch("/rooms/:id", async (c) => {
@@ -2813,6 +2820,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({
       ...option,
       access: accessOf(c),
+      advancedExport: await featureOpen(c.var.access.teamId, "advancedExport"),
       cableIdPattern: settings.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN,
       pricing: await projectPricing(db, c.var.access.projectId),
     });

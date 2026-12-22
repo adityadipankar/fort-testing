@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { PAID_PLANS, PLANS, emptyDesign, freezeCosts, planIncludes, proposalMonth, proposalMonthEnd, type Product } from "../src";
 
 describe("plans", () => {
-  it("keeps the money features and unlimited proposals for paid plans", () => {
+  it("keeps the money features, advanced export and unlimited proposals for paid plans", () => {
     expect(PLANS.free).toMatchObject({ maxEditors: 1, maxProjects: 3, maxProposalsPerMonth: 3, madeWithMark: true });
-    for (const f of ["costMargin", "priceListImport", "signedAcceptance", "invoicing"] as const) {
+    for (const f of ["costMargin", "priceListImport", "signedAcceptance", "invoicing", "advancedExport"] as const) {
       expect(planIncludes("free", f)).toBe(false);
       for (const p of PAID_PLANS) expect(planIncludes(p, f)).toBe(true);
     }
