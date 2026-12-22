@@ -21,8 +21,8 @@ function SolutionPage(s: Solution) {
             <a className="btn btn-primary" href={app(c, "/?signup")}>
               Get started free <Arrow />
             </a>
-            <a className="btn btn-quiet" href={href(c, "/contact")}>
-              Book a demo
+            <a className="btn btn-quiet" href={href(c, "/help")}>
+              See how it works
             </a>
           </div>
           <Shot name={s.shot.name} alt={s.shot.alt} w={s.shot.w} h={s.shot.h} />

@@ -8,6 +8,7 @@ import { setThemePreference, useThemePreference, type ThemePreference } from "..
 import { openSettings } from "./SettingsDialog";
 import { Icon } from "./Icon";
 import { useExitAnimation } from "./useExitAnimation";
+import { HELP_CENTRE_URL } from "./HelpMenu";
 
 const THEMES: { value: ThemePreference; label: string }[] = [
   { value: "system", label: "Auto" },
@@ -78,6 +79,9 @@ export function AccountMenu() {
             </a>
             <a className="account-item" {...linkProps("/billing")} onClick={(e) => (setOpen(false), linkProps("/billing").onClick(e))}>
               Plan and billing
+            </a>
+            <a className="account-item" href={HELP_CENTRE_URL} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
+              Help centre
             </a>
             {analyticsEnabled() && (
               <button className="account-item" data-consent-settings="" onClick={() => setOpen(false)}>
