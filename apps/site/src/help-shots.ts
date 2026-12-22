@@ -36,7 +36,7 @@ export const SHOTS = {
   "new-flowmap": { alt: "The New flowmap dialog: a name, Blank from the room's sketch, and starter templates.", width: 880, height: 470 },
   "flowmap": { alt: "A flowmap in RiggStudio: layers on the left, devices and cables on the canvas, totals on the right.", width: 1440, height: 900 },
   "map-cards": { alt: "Devices on a flowmap, joined by cables from port to port.", width: 980, height: 600 },
-  "map-toolbar": { alt: "The flowmap toolbar: select, pan, comment, objects, area, rack and tidy cables.", width: 599, height: 44 },
+  "map-toolbar": { alt: "The flowmap toolbar in two rows: select, pan, comment and tidy cables, then objects and outlets, then area and rack.", width: 344, height: 82 },
   "map-layers": { alt: "The Layers panel, listing areas, their devices and the equipment racks.", width: 300, height: 560 },
   "map-device": { alt: "A device's properties: name, type, brand, model, price, cost, margin and power.", width: 299, height: 760 },
   "map-cable": { alt: "A cable's properties: both ends, its cable ID, type, brand and price.", width: 299, height: 560 },

@@ -280,6 +280,8 @@ interface Dragging {
 }
 /** A free cable end snaps to a highlighted port within this many screen px. */
 const SNAP = 24;
+/** Room kept free under the map when it is fitted: the two-row toolbar and its margin. */
+const TOOLBAR_ROOM = 60 + sizes["dock-btn"];
 /** Zoom limits (1 = 100%). */
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.5;
@@ -442,8 +444,8 @@ export function Canvas(p: Props) {
     const b = cableBounds(c);
     const w = b.x1 - b.x0;
     const h = b.y1 - b.y0;
-    const z = Math.min(1.1, Math.max(0.6, Math.min((v.clientWidth - 40) / w, (v.clientHeight - 80) / h)));
-    setView({ z, x: Math.max(20, (v.clientWidth - w * z) / 2) - b.x0 * z, y: Math.max(10, (v.clientHeight - 60 - h * z) / 2) - b.y0 * z });
+    const z = Math.min(1.1, Math.max(0.6, Math.min((v.clientWidth - 40) / w, (v.clientHeight - TOOLBAR_ROOM - 20) / h)));
+    setView({ z, x: Math.max(20, (v.clientWidth - w * z) / 2) - b.x0 * z, y: Math.max(10, (v.clientHeight - TOOLBAR_ROOM - h * z) / 2) - b.y0 * z });
   }, []);
 
   useLayoutEffect(() => {
@@ -500,7 +502,7 @@ export function Canvas(p: Props) {
       const w = r.width / cur.z;
       const h = r.height / cur.z;
       // Leave room for the floating toolbars at the bottom, as fit() does.
-      const roomH = v.clientHeight - 60;
+      const roomH = v.clientHeight - TOOLBAR_ROOM;
       const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((v.clientWidth - 2 * gap.xl) / w, (roomH - 2 * gap.xl) / h)));
       return { z, x: v.clientWidth / 2 - (x + w / 2) * z, y: roomH / 2 - (y + h / 2) * z };
     });
@@ -1310,7 +1312,7 @@ export function Canvas(p: Props) {
     const sx = x + pt.x * view.z;
     const sy = y + pt.y * view.z;
     const m = gap.xl * 2;
-    if (sx < m || sx > v.clientWidth - m - sizes["popover-md"] || sy < m || sy > v.clientHeight - 60 - m) {
+    if (sx < m || sx > v.clientWidth - m - sizes["popover-md"] || sy < m || sy > v.clientHeight - TOOLBAR_ROOM - m) {
       x = v.clientWidth / 3 - pt.x * view.z;
       y = v.clientHeight / 3 - pt.y * view.z;
       setView({ ...view, x, y });

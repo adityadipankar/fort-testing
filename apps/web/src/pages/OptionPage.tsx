@@ -1746,12 +1746,12 @@ function MapToolbar({
   };
   const noAreas = design.areas.length === 0;
   const objectBtn = (ctx: TechContext) => (
-    <button key={ctx} data-key={ctx === "wall" ? "object" : undefined} className="icon-btn" title={`${ctx[0]!.toUpperCase()}${ctx.slice(1)}${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
+    <button data-key={ctx === "wall" ? "object" : undefined} className="icon-btn" title={`${ctx[0]!.toUpperCase()}${ctx.slice(1)}${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
       <TechIcon context={ctx} mark="object" size="lg" />
     </button>
   );
   const outletBtn = (ctx: TechContext, mark: TechMark) => (
-    <span key={ctx} className="tool-caret">
+    <span className="tool-caret">
       <button className="icon-btn" title="Outlet" disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
         <TechIcon context={ctx} mark={mark} size="lg" />
       </button>
@@ -1761,41 +1761,55 @@ function MapToolbar({
     </span>
   );
   return (
-    <div className="toolbar maptools">
-      <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select (V)" onClick={() => setTool("select")}>
-        <Icon name="select" size="lg" />
-      </button>
-      <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan (H)" onClick={() => setTool("hand")}>
-        <Icon name="hand" size="lg" />
-      </button>
-      <button className={`icon-btn ${tool === "comment" ? "on" : ""}`} title="Comment (C)" onClick={onComment}>
-        <Icon name="comment" size="lg" />
-      </button>
-      <span className="sep" />
-      {readOnly ? (
-        // Approved: only the viewing tools stay, plus the way back to editing.
-        onReopen && (
-          <button className="btn primary dock-cta" title="Reopen this option for editing (back to BOM review)" onClick={onReopen}>
-            Reopen
-          </button>
-        )
-      ) : (
-        <>
-          {(["wall", "ceiling", "floor"] as const).map(objectBtn)}
-          {outletBtn("ceiling", "clock")}
-          {outletBtn("floor", "clock")}
-          {outletBtn("wall", "clock")}
-          <span className="sep" />
-          <button className="icon-btn" data-key="area" title="Area (A)" onClick={(e) => onAddArea(above(e))}>
-            <Icon name="areaPlus" size="lg" />
-          </button>
-          <button className="icon-btn" title="Rack (R)" onClick={onAddRack}>
-            <Icon name="rack" size="lg" />
-          </button>
-          <span className="sep" />
+    // Two rows while editing; the few viewing tools that stay on an approved map sit in one.
+    <div className={`toolbar maptools ${readOnly ? "" : "two-row"}`}>
+      <div className="tool-grid">
+        <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select (V)" onClick={() => setTool("select")}>
+          <Icon name="select" size="lg" />
+        </button>
+        <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan (H)" onClick={() => setTool("hand")}>
+          <Icon name="hand" size="lg" />
+        </button>
+        <button className={`icon-btn ${tool === "comment" ? "on" : ""}`} title="Comment (C)" onClick={onComment}>
+          <Icon name="comment" size="lg" />
+        </button>
+        {!readOnly && (
           <button className="icon-btn" data-key="tidy" title={`Tidy cables ${hint("Shift", "T")}`} disabled={!design.connections.length} onClick={onTidy}>
             <Icon name="tidy" size="lg" />
           </button>
+        )}
+      </div>
+      {readOnly ? (
+        // Approved: only the viewing tools stay, plus the way back to editing.
+        onReopen && (
+          <>
+            <span className="sep" />
+            <button className="btn primary dock-cta" title="Reopen this option for editing (back to BOM review)" onClick={onReopen}>
+              Reopen
+            </button>
+          </>
+        )
+      ) : (
+        <>
+          <span className="sep" />
+          <div className="tool-grid">
+            {/* One column per surface: its object, and its outlet below. */}
+            {(["wall", "ceiling", "floor"] as const).map((ctx) => (
+              <Fragment key={ctx}>
+                {objectBtn(ctx)}
+                {outletBtn(ctx, "clock")}
+              </Fragment>
+            ))}
+          </div>
+          <span className="sep" />
+          <div className="tool-grid">
+            <button className="icon-btn" data-key="area" title="Area (A)" onClick={(e) => onAddArea(above(e))}>
+              <Icon name="areaPlus" size="lg" />
+            </button>
+            <button className="icon-btn" title="Rack (R)" onClick={onAddRack}>
+              <Icon name="rack" size="lg" />
+            </button>
+          </div>
         </>
       )}
     </div>
