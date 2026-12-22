@@ -5,7 +5,7 @@
  * A test fails if a file is missing or changes shape.
  *
  * To retake one, replace its file and update width and height here if they
- * changed. Shots use a made-up team (Northlight AV) and its made-up client,
+ * changed. Shots use a made-up team (Northline AV) and its made-up client,
  * never a customer's work.
  */
 

@@ -152,11 +152,11 @@ describe("renderProposal", () => {
 
   it("puts the title, the words and both signatures on the left, and the studio's name bottom right", () => {
     for (const orientation of ["landscape", "portrait"] as const) {
-      const page = renderProposal({ ...input({ orientation }), companyName: "Northlight AV", preparedBy: "Maya Rao" }).pages.at(-1)!;
+      const page = renderProposal({ ...input({ orientation }), companyName: "Northline AV", preparedBy: "Maya Rao" }).pages.at(-1)!;
       expect(page.kind).toBe("acceptance");
       const order = ["<h2 class=\"big\">Acceptance</h2>", "By signing below", "Accepted for Demo client", "Prepared by", "Maya Rao", "class=\"abs wordmark\""].map((s) => page.html.indexOf(s));
       expect(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]!))).toBe(true);
-      expect(page.html).toContain(">Northlight AV</div>");
+      expect(page.html).toContain(">Northline AV</div>");
       expect(page.html).toContain(orientation === "landscape" ? "left:7mm;width:" : "left:7mm;right:7mm");
     }
     const noClient = renderProposal({ ...input(), project: { ...input().project, client: "" } }).pages.at(-1)!.html;
@@ -166,11 +166,11 @@ describe("renderProposal", () => {
   it("shows the team's logo bottom right of the acceptance page in place of its name, and who accepted online", () => {
     const page = renderProposal({
       ...input(),
-      companyName: "Northlight AV",
+      companyName: "Northline AV",
       companyLogo: "https://bucket.test/teams/t1/logo-1.png?signed&x=1",
       accepted: { name: "Dana Reyes", at: "2026-12-21T02:00:00Z" },
     }).pages.at(-1)!.html;
-    expect(page).toContain('<img class="abs logo" src="https://bucket.test/teams/t1/logo-1.png?signed&amp;x=1" alt="Northlight AV"');
+    expect(page).toContain('<img class="abs logo" src="https://bucket.test/teams/t1/logo-1.png?signed&amp;x=1" alt="Northline AV"');
     expect(page).not.toContain('class="abs wordmark"');
     expect(page).toContain("Dana Reyes");
     expect(page).toContain("Signed online by Dana Reyes");

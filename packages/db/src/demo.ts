@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createProposal, listProposals } from "./proposals";
 import type { Db } from "./client";
-import { avatarVersion, openSession, signUp, teamsOf, type SignedIn } from "./accounts";
+import { avatarVersion, openSession, setTeamLogo, signUp, teamsOf, type SignedIn } from "./accounts";
+import { DEMO_LOGO_KEY } from "./demoLogo";
 import { users } from "./schema";
 import { DEMO_PROJECT_ID, seedSampleProject } from "./seed";
 import { defaultProposalDoc } from "@signal/core";
@@ -13,6 +14,9 @@ export const DEMO_EMAIL = "demo@preview.rigg.design";
 /** The demo account's copy of the sample project, and the proposal in it. */
 export const DEMO_ACCOUNT_PROJECT_ID = `${DEMO_PROJECT_ID}_demo`;
 export const DEMO_PROPOSAL_ID = "pr_demo";
+
+/** The made-up AV company the demo account works for, as in our product pictures. */
+export const DEMO_TEAM_NAME = "Northline AV";
 
 /**
  * Sign in as the demo account, making it on first use: its own team with a
@@ -29,7 +33,8 @@ export async function demoSignIn(db: Db, userAgent = ""): Promise<SignedIn> {
       return openSession(db, { user, teamId, newTeam: false, linked: false, created: false }, userAgent);
     }
   }
-  const s = await signUp(db, { email: DEMO_EMAIL, password: randomBytes(24).toString("base64url"), name: "Demo", teamName: "Demo team", userAgent });
+  const s = await signUp(db, { email: DEMO_EMAIL, password: randomBytes(24).toString("base64url"), name: "Demo", teamName: DEMO_TEAM_NAME, userAgent });
+  await setTeamLogo(db, s.teamId, DEMO_LOGO_KEY);
   await db.update(users).set({ onboardedAt: new Date() }).where(eq(users.id, s.user.id));
   const projectId = await seedSampleProject(db, { teamId: s.teamId, ownerId: s.user.id, suffix: "demo" });
   // ids are global: the suffix above makes the project DEMO_ACCOUNT_PROJECT_ID.

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DEMO_ACCOUNT_PROJECT_ID, DEMO_PROPOSAL_ID, openDb, seed, type DbHandle } from "@signal/db";
+import { builtInLogo, DEMO_LOGO_KEY, DEMO_ACCOUNT_PROJECT_ID, DEMO_PROPOSAL_ID, openDb, seed, type DbHandle } from "@signal/db";
 import { createApp, previewDemoLogin } from "../src/app";
 
 let h: DbHandle;
@@ -39,6 +39,12 @@ describe("demo sign-in on previews", () => {
     const projects = await (await app.request("/projects", { headers: { cookie } })).json();
     expect(projects.map((p: { id: string }) => p.id)).toContain(DEMO_ACCOUNT_PROJECT_ID);
     expect((await app.request(`/proposals/${DEMO_PROPOSAL_ID}`, { headers: { cookie } })).status).toBe(200);
+    // It works for the made-up company, whose logo needs no media storage.
+    expect(session.team.name).toBe("Northline AV");
+    const logo = builtInLogo(DEMO_LOGO_KEY);
+    expect(logo).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect((await (await app.request("/team", { headers: { cookie } })).json()).logoUrl).toBe(logo);
+    expect((await (await app.request(`/proposals/${DEMO_PROPOSAL_ID}`, { headers: { cookie } })).json()).logoUrl).toBe(logo);
     // A second visit signs in to the same account rather than making another.
     const again = await (await app.request("/auth/demo", { method: "POST" })).json();
     expect(again.session.user.id).toBe(session.user.id);

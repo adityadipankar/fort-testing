@@ -19,6 +19,7 @@ export * from "./insights";
 export * from "./proposals";
 export * from "./bomSheets";
 export * from "./demo";
+export * from "./demoLogo";
 export * from "./deletion";
 export * from "./mediaRefs";
 export * from "./fonts";
