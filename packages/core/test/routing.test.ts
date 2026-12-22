@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveSegment, pinnedVia, routeCables, type RouteBox } from "../src/routing";
+import { moveSegment, pinnedVia, routeCables, snapSegment, type RouteBox } from "../src/routing";
 
 const opts = { lead: 24, clearance: 12, lane: 16 };
 const orthogonal = (pts: { x: number; y: number }[]) => pts.every((p, i) => i === 0 || p.x === pts[i - 1]!.x || p.y === pts[i - 1]!.y);
@@ -111,6 +111,17 @@ describe("routeCables", () => {
     expect(pinnedVia(moved).length).toBe(moved.length - 2);
   });
 
+  it("turns the label along the cable when its longest run is upright", () => {
+    const L = { w: 70, h: 14 };
+    const low: RouteBox = { id: "low", x: 200, y: 400, w: 100, h: 100 };
+    const [tall] = routeCables([{ id: "c", a: { x: 100, y: 50, side: "r" }, b: { x: 200, y: 450, side: "l" }, label: L }], [a, low], opts);
+    expect(tall!.label!.turned).toBe(true);
+    expect(tall!.label!.x).toBe(tall!.points[1]!.x);
+    // Longer across than up, or too short to hold the name: it stays level.
+    const [wide] = routeCables([{ id: "c", a: { x: 100, y: 50, side: "r" }, b: { x: 900, y: 90, side: "l" }, label: L }], [a], opts);
+    expect(wide!.label!.turned).toBeUndefined();
+  });
+
   it("is quick enough to run while dragging", () => {
     const boxes: RouteBox[] = [];
     for (let c = 0; c < 5; c++) for (let r = 0; r < 8; r++) boxes.push({ id: `${c}-${r}`, x: c * 400, y: r * 160, w: 280, h: 130 });
@@ -125,5 +136,79 @@ describe("routeCables", () => {
     expect(rs.every((r) => orthogonal(r.points))).toBe(true);
     expect(ms).toBeLessThan(400);
     console.log(`60 cables, 40 cards: ${ms.toFixed(0)} ms`);
+  });
+});
+
+describe("snapSegment", () => {
+  // Port, along, down, along, down, along, port: three level parts at y 50, 80 and 120.
+  const stairs = [
+    { x: 100, y: 50 },
+    { x: 150, y: 50 },
+    { x: 150, y: 80 },
+    { x: 250, y: 80 },
+    { x: 250, y: 120 },
+    { x: 400, y: 120 },
+  ];
+
+  it("snaps a part into line with the lead and drops the step between them", () => {
+    const r = snapSegment(stairs, 2, -26, 6);
+    expect(r.delta).toBe(-30);
+    expect(r.points).toEqual([
+      { x: 100, y: 50 },
+      { x: 250, y: 50 },
+      { x: 250, y: 120 },
+      { x: 400, y: 120 },
+    ]);
+    expect(r.guides).toEqual([{ axis: "y", at: 50, from: 100, to: 250 }]);
+  });
+
+  it("leaves a part where it is dragged when nothing is close, or with snapping off", () => {
+    expect(snapSegment(stairs, 2, -15, 6)).toMatchObject({ delta: -15, guides: [] });
+    expect(snapSegment(stairs, 2, -26, 0).points).toHaveLength(6);
+  });
+
+  it("merges upright parts, and a near miss on the far side joins in", () => {
+    const pts = [
+      { x: 0, y: 0 },
+      { x: 50, y: 0 },
+      { x: 50, y: 40 },
+      { x: 90, y: 40 },
+      { x: 90, y: 80 },
+      { x: 54, y: 80 },
+      { x: 54, y: 120 },
+      { x: 200, y: 120 },
+    ];
+    expect(snapSegment(pts, 3, -39, 6).points).toEqual([
+      { x: 0, y: 0 },
+      { x: 50, y: 0 },
+      { x: 50, y: 120 },
+      { x: 200, y: 120 },
+    ]);
+  });
+
+  it("closes a detour back to a straight cable, which stays pinned straight", () => {
+    const detour = [
+      { x: 100, y: 50 },
+      { x: 150, y: 50 },
+      { x: 150, y: 90 },
+      { x: 250, y: 90 },
+      { x: 250, y: 50 },
+      { x: 300, y: 50 },
+    ];
+    const r = snapSegment(detour, 2, -37, 6);
+    expect(r.points).toEqual([
+      { x: 100, y: 50 },
+      { x: 300, y: 50 },
+    ]);
+    const [again] = routeCables([{ id: "c", a: { x: 100, y: 50, side: "r" }, b: { x: 300, y: 50, side: "l" }, via: pinnedVia(r.points) }], [], opts);
+    expect(again!.pinned).toBe(true);
+    expect(again!.points).toEqual(r.points);
+  });
+
+  it("lines up with another cable end to end, and keeps a lane away side by side", () => {
+    const ahead = [{ x: 500, y: 95 }, { x: 600, y: 95 }];
+    expect(snapSegment(stairs, 2, 13, 6, [ahead], 20)).toMatchObject({ delta: 15, guides: [{ axis: "y", at: 95, from: 150, to: 600 }] });
+    const beside = [{ x: 120, y: 75 }, { x: 300, y: 75 }];
+    expect(snapSegment(stairs, 2, 13, 6, [beside], 20)).toMatchObject({ delta: 15, guides: [] });
   });
 });

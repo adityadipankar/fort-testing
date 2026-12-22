@@ -37,7 +37,7 @@ import {
   type CopySpot,
   type ResizeHandle,
   draggableSegments,
-  moveSegment,
+  snapSegment,
   roundedCablePath,
   routeCables,
   type Connection,
@@ -2322,7 +2322,8 @@ function cableText(design: RoomDesign, c: Connection, lookup: (id: string) => Pr
  * Every cable, routed by @signal/core: out of its port in a straight lead, round
  * cards and racks with rounded bends, parallel runs spread into bundles. They
  * re-route as things move. A selected cable shows a handle on each segment
- * between its leads; dragging one pins the cable to that shape.
+ * between its leads; dragging one pins the cable to that shape, snapping parts
+ * that line up into one.
  */
 function Cables({
   mode,
@@ -2376,23 +2377,47 @@ function Cables({
     return items.map((it, i) => ({ ...it, route: routes[i]! }));
   }, [design, lookup, points, boxes]);
 
-  // A segment being dragged: which cable, which segment, where the pointer started, and how far it has gone (map px).
-  const [seg, setSeg] = useState<{ id: string; index: number; base: Point[]; vertical: boolean; start: Point; delta: number } | null>(null);
-  const segRef = useRef(seg);
-  segRef.current = seg;
+  // A segment being dragged: which cable, which segment, where the pointer started, how far it has gone (map px), and whether ⌘/Ctrl holds off snapping.
+  const [seg, setSeg] = useState<{ id: string; index: number; base: Point[]; vertical: boolean; start: Point; delta: number; free: boolean } | null>(null);
+  // Where that puts the cable: in line with its own parts or other cables when close, parts that line up merged into one.
+  const pulled = useMemo(() => {
+    if (!seg) return null;
+    const others = routed.filter((r) => r.c.id !== seg.id).map((r) => r.route.points);
+    return snapSegment(seg.base, seg.index, seg.delta, seg.free ? 0 : SNAP_PX / zoom, seg.free ? [] : others, ROUTING.lane);
+  }, [seg, routed, zoom]);
+  const taps = useSnapTaps();
+  useEffect(() => {
+    if (pulled) taps.hold(snapKeys(pulled.guides));
+    else taps.reset();
+  }, [pulled, taps]);
+  const segRef = useRef({ seg, pulled });
+  segRef.current = { seg, pulled };
   useEffect(() => {
     if (!seg) return;
-    const move = (e: MouseEvent) => setSeg((s) => s && { ...s, delta: Math.round((s.vertical ? e.clientX - s.start.x : e.clientY - s.start.y) / zoom) });
+    const move = (e: MouseEvent) =>
+      setSeg((s) => s && { ...s, delta: Math.round((s.vertical ? e.clientX - s.start.x : e.clientY - s.start.y) / zoom), free: e.metaKey || e.ctrlKey });
     const up = () => {
-      const s = segRef.current;
-      if (s && Math.abs(s.delta) >= 1) onPin?.(s.id, moveSegment(s.base, s.index, s.delta));
+      const { seg: s, pulled: to } = segRef.current;
+      if (s && to && Math.abs(to.delta) >= 1) onPin?.(s.id, to.points);
       setSeg(null);
+    };
+    // As for other drags: Esc drops it, and ⌘/Ctrl counts without waiting for the mouse to move.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && e.type === "keydown") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setSeg(null);
+      } else if (e.key === "Meta" || e.key === "Control") setSeg((s) => s && { ...s, free: e.metaKey || e.ctrlKey });
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onKey, true);
     return () => {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKey, true);
     };
   }, [seg !== null, zoom, onPin]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -2402,23 +2427,27 @@ function Cables({
     (selection?.kind === "connection" && selection.id === c.id) || (selObject !== null && (c.from.objectId === selObject || c.to.objectId === selObject));
   const ordered = [...routed].sort((x, y) => Number(isActive(x.c)) - Number(isActive(y.c)));
   const anyActive = routed.some((r) => isActive(r.c));
+  const drawn = ordered.map(({ c, route, text, w, h }) => {
+    const sel = selection?.kind === "connection" && selection.id === c.id;
+    const active = isActive(c);
+    const pts = seg?.id === c.id && pulled ? pulled.points : route.points;
+    const d = roundedCablePath(pts, CABLE_RADIUS);
+    const label = seg?.id === c.id || !labels ? null : route.label;
+    const select = (e: RMouseEvent) => {
+      e.stopPropagation();
+      onSelect({ kind: "connection", id: c.id });
+    };
+    // Selecting a card or cable thickens its cables and fades the rest.
+    const focus = checks.focus?.has(c.id) || checks.focus?.has(c.from.objectId) || checks.focus?.has(c.to.objectId);
+    const ends = { id: c.id, from: key(c.from), to: key(c.to) };
+    const open = mode === "show" || active || seg?.id === c.id || revealed(ends, { hoverCable }) || hoverPorts.some((h) => revealed(ends, { hoverPort: h }));
+    const hint = mode === "hint" ? { onMouseEnter: () => onHoverCable(c.id), onMouseLeave: () => onHoverCable(null) } : {};
+    const state = `${cableState(c, checks)} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""} ${focus ? "focus" : ""}`;
+    return { c, route, text, w, h, sel, pts, d, label, select, open, hint, state };
+  });
   return (
     <svg className="cables" width={size.w} height={size.h + 80}>
-      {ordered.map(({ c, route, text, w, h }) => {
-        const sel = selection?.kind === "connection" && selection.id === c.id;
-        const active = isActive(c);
-        const pts = seg?.id === c.id ? moveSegment(seg.base, seg.index, seg.delta) : route.points;
-        const d = roundedCablePath(pts, CABLE_RADIUS);
-        const label = seg?.id === c.id || !labels ? null : route.label;
-        const select = (e: RMouseEvent) => {
-          e.stopPropagation();
-          onSelect({ kind: "connection", id: c.id });
-        };
-        // Selecting a card or cable thickens its cables and fades the rest.
-        const focus = checks.focus?.has(c.id) || checks.focus?.has(c.from.objectId) || checks.focus?.has(c.to.objectId);
-        const ends = { id: c.id, from: key(c.from), to: key(c.to) };
-        const open = mode === "show" || active || seg?.id === c.id || revealed(ends, { hoverCable }) || hoverPorts.some((h) => revealed(ends, { hoverPort: h }));
-        const hint = mode === "hint" ? { onMouseEnter: () => onHoverCable(c.id), onMouseLeave: () => onHoverCable(null) } : {};
+      {drawn.map(({ c, d, route, state, open, select, hint }) => {
         if (!open) {
           // A short stub from each port, fading out: the cable is there, its route opens on hover.
           const len = CABLE_STUB / zoom;
@@ -2450,27 +2479,38 @@ function Cables({
             </g>
           );
         }
-        const state = `${cableState(c, checks)} ${active ? "active" : anyActive ? "dim" : ""} ${sel ? "sel" : ""} ${focus ? "focus" : ""}`;
         return (
           <g key={c.id} data-hit data-conn={c.id} onMouseDown={(e) => e.stopPropagation()} onClick={select} {...hint}>
             <path d={d} className="hit" />
             <path d={d} className={`wire ${state} ${route.pinned ? "pinned" : ""}`} />
-            {label && (
-              <>
-                <rect className={`cable-label-bg ${state}`} x={label.x - w / 2} y={label.y - h / 2} width={w} height={h} rx={h / 2} />
-                <text className="cable-label" x={label.x} y={label.y + 0.5} dominantBaseline="central" textAnchor="middle">
-                  {text.toUpperCase()}
-                </text>
-              </>
-            )}
-            {sel &&
-              onPin &&
-              !seg &&
-              draggableSegments(route.points).map((seg0) => {
-                // Keep the handle off the label: slide it a quarter along when they'd meet.
-                const near = label && Math.abs(label.x - seg0.mid.x) < w / 2 + sizes["map-dot"] && Math.abs(label.y - seg0.mid.y) < h;
-                const g = near ? { ...seg0, mid: seg0.vertical ? { x: seg0.mid.x, y: seg0.mid.y - h * 2 } : { x: label.x - w / 2 - 2 * sizes["map-dot"], y: seg0.mid.y } } : seg0;
-                return (
+          </g>
+        );
+      })}
+      {/* Every name pill sits above every cable, never behind a line. */}
+      {drawn.map(({ c, label, open, state, text, w, h, select, hint }) => {
+        if (!open || !label) return null;
+        const pill = { x: label.x - w / 2, y: label.y - h / 2, width: w, height: h, rx: h / 2 };
+        return (
+          <g key={c.id} data-hit data-conn={c.id} transform={label.turned ? `rotate(-90 ${label.x} ${label.y})` : undefined} onMouseDown={(e) => e.stopPropagation()} onClick={select} {...hint}>
+            {/* A faded pill stays solid to the lines under it. */}
+            <rect className="cable-label-base" {...pill} />
+            <rect className={`cable-label-bg ${state}`} {...pill} />
+            <text className="cable-label" x={label.x} y={label.y + 0.5} dominantBaseline="central" textAnchor="middle">
+              {text.toUpperCase()}
+            </text>
+          </g>
+        );
+      })}
+      {drawn.map(({ c, route, pts, label, sel, w, h, select }) =>
+        sel && onPin ? (
+          <g key={c.id} data-hit data-conn={c.id} onMouseDown={(e) => e.stopPropagation()} onClick={select}>
+            {/* While dragging, the handles show what the cable will have: ones that line up become one. */}
+            {draggableSegments(pts).map((seg0) => {
+              // Keep the handle off the label: slide it along past the label's end when they'd meet.
+              const [lw, lh] = label?.turned ? [h, w] : [w, h];
+              const near = label && Math.abs(label.x - seg0.mid.x) < lw / 2 + sizes["map-dot"] && Math.abs(label.y - seg0.mid.y) < lh / 2 + sizes["map-dot"];
+              const g = near ? { ...seg0, mid: seg0.vertical ? { x: seg0.mid.x, y: label.y - lh / 2 - 2 * sizes["map-dot"] } : { x: label.x - lw / 2 - 2 * sizes["map-dot"], y: seg0.mid.y } } : seg0;
+              return (
                 <rect
                   key={g.index}
                   className={`cable-handle ${g.vertical ? "v" : "h"}`}
@@ -2483,16 +2523,19 @@ function Cables({
                     if (e.button !== 0) return;
                     e.stopPropagation();
                     e.preventDefault();
-                    setSeg({ id: c.id, index: g.index, base: route.points, vertical: g.vertical, start: { x: e.clientX, y: e.clientY }, delta: 0 });
+                    setSeg({ id: c.id, index: g.index, base: route.points, vertical: g.vertical, start: { x: e.clientX, y: e.clientY }, delta: 0, free: e.metaKey || e.ctrlKey });
                   }}
                 >
-                  <title>Drag to move this part of the cable (it stays where you put it; Tidy cables lets it route itself again)</title>
+                  <title>Drag to move this part of the cable. It snaps into line with the rest, and parts in line become one (it stays where you put it; Tidy cables lets it route itself again)</title>
                 </rect>
-                );
-              })}
+              );
+            })}
           </g>
-        );
-      })}
+        ) : null,
+      )}
+      {pulled?.guides.map((g, i) => (
+        <line key={i} className="cable-guide" {...(g.axis === "x" ? { x1: g.at, x2: g.at, y1: g.from, y2: g.to } : { x1: g.from, x2: g.to, y1: g.at, y2: g.at })} strokeWidth={1 / zoom} />
+      ))}
     </svg>
   );
 }

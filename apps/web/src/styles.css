@@ -413,6 +413,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .cables path.hit { stroke: transparent; stroke-width: calc(10 * var(--size-map-stroke)); }
 .cables g:hover path.wire { stroke-width: calc(2 * var(--size-map-stroke)); opacity: 1; }
 .cable-label { font-family: var(--font-mono); font-size: var(--text-mono-micro-size); font-weight: var(--weight-medium); letter-spacing: var(--tracking-micro); fill: var(--map-cable-label); pointer-events: none; }
+.cable-label-base { fill: var(--bg-canvas); }
 .cable-label-bg { fill: var(--map-cable-missing); transition: fill var(--motion-fast); }
 .cable-label-bg.done { fill: var(--map-cable-label-active-bg); }
 .cables path.wire.error { stroke: var(--map-cable-error); }
@@ -426,6 +427,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .cables rect.cable-handle.v { cursor: ew-resize; }
 .cables rect.cable-handle.h { cursor: ns-resize; }
 .cables rect.cable-handle:hover { fill: var(--map-cable); }
+.cables line.cable-guide { stroke: var(--border-focus); opacity: var(--opacity-muted); pointer-events: none; }
 
 /* ----------------------------------------------------------------- Rack */
 /* Equipment rack: Figma "Equipment Rack" (8519:5705) and "Rack Slot". */

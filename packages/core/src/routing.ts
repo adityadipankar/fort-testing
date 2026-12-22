@@ -1,4 +1,5 @@
 import type { Point, RoomDesign } from "./model";
+import type { SnapGuide } from "./snap";
 
 /*
  * Cable routing for the signal flow map. Every cable leaves its port in a
@@ -50,8 +51,8 @@ export interface CableRoute {
   id: string;
   /** Port to port, every segment horizontal or vertical. */
   points: Point[];
-  /** Centre of the label pill. */
-  label?: Point;
+  /** Centre of the label pill. `turned`: it runs up the cable, rotated 90° to read from bottom to top. */
+  label?: Point & { turned?: boolean };
   pinned: boolean;
 }
 
@@ -401,8 +402,12 @@ export function tidyCables(design: RoomDesign, id?: string): RoomDesign {
   };
 }
 
-/** The bends to store when a cable is pinned: every point between its two ports. */
+/**
+ * The bends to store when a cable is pinned: every point between its two ports.
+ * A cable straightened out has no bends, so it keeps one point halfway along.
+ */
 export function pinnedVia(points: Point[]): Point[] {
+  if (points.length === 2) points = [points[0]!, { x: (points[0]!.x + points[1]!.x) / 2, y: (points[0]!.y + points[1]!.y) / 2 }, points[1]!];
   return points.slice(1, -1).map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
 }
 
@@ -468,6 +473,67 @@ export function moveSegment(points: Point[], index: number, delta: number): Poin
     else pts[k]!.y += delta;
   }
   return pts;
+}
+
+export interface SegmentSnap {
+  /** The route with the segment moved, and every part that ended up in line merged into one. */
+  points: Point[];
+  /** How far the segment really moved: `delta`, or the distance to the line it snapped to. */
+  delta: number;
+  /** The line it snapped to, when it lines up with something. */
+  guides: SnapGuide[];
+}
+
+/**
+ * `moveSegment` with alignment, like dragging a point of a path in a drawing
+ * tool. Within `threshold` the segment snaps into line with the other parts of
+ * its own cable (its leads included), and parts that line up become one, taking
+ * the step between them with it. Failing that it lines up with other cables:
+ * end to end on the same line, or a `lane` away where they run side by side.
+ */
+export function snapSegment(points: Point[], index: number, delta: number, threshold: number, others: Point[][] = [], lane = 0): SegmentSnap {
+  const pts = splitStraight(points);
+  if (index <= 0 || index >= pts.length - 2) return { points: pts, delta: 0, guides: [] };
+  const vertical = Math.abs(pts[index]!.x - pts[index + 1]!.x) < EPS;
+  const across = vertical ? "x" : "y";
+  const along = vertical ? "y" : "x";
+  const from = pts[index]![across];
+  const want = from + delta;
+  /** The parts of a cable that run the same way as the dragged one. */
+  const runs = (p: Point[]) =>
+    p.slice(1).flatMap((b, i) => {
+      const a = p[i]!;
+      if (Math.abs(a[across] - b[across]) > EPS || Math.abs(a[along] - b[along]) < EPS) return [];
+      return [{ index: i, at: a[across], lo: Math.min(a[along], b[along]), hi: Math.max(a[along], b[along]) }];
+    });
+  const lo = Math.min(pts[index]![along], pts[index + 1]![along]);
+  const hi = Math.max(pts[index]![along], pts[index + 1]![along]);
+  type Line = { at: number; lo: number; hi: number; guide: boolean };
+  const nearest = (lines: Line[]) =>
+    lines.reduce<Line | null>((best, l) => (Math.abs(l.at - want) <= threshold && (!best || Math.abs(l.at - want) < Math.abs(best.at - want)) ? l : best), null);
+  const own = runs(pts).filter((r) => r.index !== index);
+  const line =
+    nearest(own.map((r) => ({ ...r, guide: true }))) ??
+    nearest(
+      others.flatMap(runs).flatMap((r): Line[] => {
+        const beside = r.lo < hi - EPS && r.hi > lo + EPS;
+        return beside ? [r.at - lane, r.at + lane].map((at) => ({ ...r, at, guide: false })) : [{ ...r, guide: true }];
+      }),
+    );
+  const at = line?.at ?? want;
+  // The parts one step away join in when they'd be left a hair off the line. Leads stay level with their ports.
+  if (line)
+    for (const r of own) {
+      if (Math.abs(r.index - index) !== 2 || r.index === 0 || r.index === pts.length - 2 || Math.abs(r.at - at) > threshold) continue;
+      pts[r.index]![across] = at;
+      pts[r.index + 1]![across] = at;
+    }
+  return {
+    // Twice: taking out a doubled-back stretch can leave its two ends on the same spot.
+    points: simplify(simplify(moveSegment(pts, index, at - from))),
+    delta: at - from,
+    guides: line?.guide ? [{ axis: across, at, from: Math.min(lo, line.lo), to: Math.max(hi, line.hi) }] : [],
+  };
 }
 
 /** Segments of a route a user can drag: all but the two leads. Index is the segment's first point. */
@@ -617,9 +683,10 @@ interface Rect {
 const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /**
- * Put each label on its cable where it is easiest to read: on a level run if
- * there is one, clear of other labels and of cards; failing that, where it
- * covers least.
+ * Put each label on its cable where it is easiest to read, clear of other
+ * labels and of cards; failing that, where it covers least. It goes on a level
+ * run if there is one, or turned to run along an upright one when that is the
+ * cable's longest.
  */
 function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBox[], gap: number) {
   const placed: Rect[] = [];
@@ -630,7 +697,18 @@ function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBo
     const r = routes[ri]!;
     if (!size) continue;
     const p = r.points;
-    const cands: { at: Point; score: number }[] = [];
+    const pill = (at: Point, turned: boolean, pad: number): Rect => {
+      const [w, h] = turned ? [size.h, size.w] : [size.w, size.h];
+      return { x: at.x - w / 2 - pad, y: at.y - h / 2 - pad, w: w + 2 * pad, h: h + 2 * pad };
+    };
+    const cands: { at: Point; score: number; turned: boolean }[] = [];
+    // The longest run between the leads decides which way the label prefers to lie.
+    const longest = { level: 0, upright: 0 };
+    for (let i = 1; i + 2 < p.length; i++) {
+      const way = Math.abs(p[i]!.y - p[i + 1]!.y) < EPS ? "level" : "upright";
+      longest[way] = Math.max(longest[way], Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.y - p[i]!.y));
+    }
+    const tall = longest.upright > longest.level && longest.upright >= size.w + 4;
     for (let i = 0; i + 1 < p.length; i++) {
       const a = p[i]!;
       const b = p[i + 1]!;
@@ -638,28 +716,30 @@ function placeLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBo
       const level = Math.abs(a.y - b.y) < EPS;
       // Level runs fit a label along them; leads are short and next to a port, so last resort.
       const lead = i === 0 || i + 2 === p.length;
-      const fits = level ? len >= size.w + 4 : len >= size.h + 4;
+      const along = len >= size.w + 4;
+      const turned = !level && along;
+      const fits = level ? along : len >= size.h + 4;
       for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88]) {
         const at = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-        cands.push({ at, score: (level ? 0 : 1) + (fits ? 0 : 2) + (lead ? 4 : 0) + Math.abs(t - 0.5) });
+        cands.push({ at, turned, score: (level === tall ? 1 : 0) + (fits ? 0 : 2) + (lead ? 4 : 0) + Math.abs(t - 0.5) });
       }
     }
     cands.sort((x, y) => x.score - y.score);
-    let best: { at: Point; cover: number } | null = null;
+    let best: { at: Point; turned: boolean; cover: number } | null = null;
     for (const c of cands) {
-      const rect = { x: c.at.x - size.w / 2 - 1, y: c.at.y - size.h / 2 - 1, w: size.w + 2, h: size.h + 2 };
+      const rect = pill(c.at, c.turned, 1);
       // Other labels keep `gap` clear all round; cards only need the label itself off them.
       const spaced = { x: rect.x - gap, y: rect.y - gap, w: rect.w + 2 * gap, h: rect.h + 2 * gap };
       const cover = placed.reduce((s, q) => s + overlap(spaced, q), 0) * 4 + hard.reduce((s, b) => s + overlap(rect, b), 0);
       if (cover === 0) {
-        best = { at: c.at, cover };
+        best = { ...c, cover };
         break;
       }
-      if (!best || cover < best.cover) best = { at: c.at, cover };
+      if (!best || cover < best.cover) best = { ...c, cover };
     }
     if (!best) continue;
-    r.label = best.at;
-    placed.push({ x: best.at.x - size.w / 2, y: best.at.y - size.h / 2, w: size.w, h: size.h });
+    r.label = best.turned ? { ...best.at, turned: true } : best.at;
+    placed.push(pill(best.at, best.turned, 0));
   }
 }
 
