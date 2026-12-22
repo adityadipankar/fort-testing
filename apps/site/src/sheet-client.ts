@@ -5,7 +5,7 @@
  * goes back to the card. Without this script a card is a plain link.
  */
 import { grid, motion as ramp } from "@signal/tokens";
-import { around, block as corner, layFour, layPair, MARKS, type Box } from "./sheet-layout";
+import { around, block as corner, layFour, layPair, MARKS, READ, type Box } from "./sheet-layout";
 
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
 const PITCH = grid[1];
@@ -146,7 +146,7 @@ if (sheet) {
   const unit = () => {
     const link = sheet.querySelector<HTMLElement>(".sheet-piece.is-link");
     const prices = sheet.querySelector<HTMLIFrameElement>(".sheet-piece.is-prices > iframe");
-    if (link?.offsetWidth && prices) rootOf(prices)?.style.setProperty("--unit", String(link.offsetWidth / 361));
+    if (link?.offsetWidth && prices) rootOf(prices)?.style.setProperty("--unit", String(Math.max(READ, link.offsetWidth / 361)));
   };
 
   sheet.querySelector(".is-prices > iframe")?.addEventListener("load", unit);
