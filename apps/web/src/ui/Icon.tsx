@@ -108,6 +108,7 @@ import {
   type IconWeight,
   MagicWand,
   Bell,
+  Signpost,
   GearSix,
   Monitor,
   DeviceMobile,
@@ -242,6 +243,7 @@ const ICONS = {
   group: SelectionAll,
   /** The help menu (bottom right of the editor) and its items. */
   help: Question,
+  flag: Signpost,
   keyboard: Keyboard,
   feedback: ChatTeardropText,
   support: Lifebuoy,

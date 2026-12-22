@@ -352,6 +352,8 @@ export interface Session {
   user: { id: string; email: string; name: string; /** False until they open the link in the sign-up email (or sign in with Google). */ emailVerified?: boolean;
     /** False until they answer (or skip) the questions shown after sign-up. Older servers leave it out. */
     onboarded?: boolean;
+    /** Guided tours already shown to them. Older servers leave it out (then no tour opens by itself). */
+    toursSeen?: import("@signal/core").TourId[];
     /** Changes with the profile picture; null or absent = initials. Shown from /users/:id/avatar. */
     avatar?: string | null;
     /** False for accounts that sign in with Google or Apple only. */

@@ -29,7 +29,7 @@ export async function demoSignIn(db: Db, userAgent = ""): Promise<SignedIn> {
   if (existing) {
     const teamId = (await teamsOf(db, existing.id))[0]?.id;
     if (teamId) {
-      const user = { id: existing.id, email: existing.email, name: existing.name, emailVerified: !!existing.emailVerifiedAt, onboarded: true, avatar: avatarVersion(existing.avatarKey), hasPassword: true };
+      const user = { id: existing.id, email: existing.email, name: existing.name, emailVerified: !!existing.emailVerifiedAt, onboarded: true, toursSeen: existing.toursSeen, avatar: avatarVersion(existing.avatarKey), hasPassword: true };
       return openSession(db, { user, teamId, newTeam: false, linked: false, created: false }, userAgent);
     }
   }

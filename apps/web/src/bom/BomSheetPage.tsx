@@ -32,6 +32,7 @@ import type { MenuItem } from "../ui/ContextMenu";
 import { confirmDialog } from "../ui/Dialog";
 import { EditorLoading } from "../ui/EditorLoading";
 import { FileName } from "../ui/FileMenu";
+import { HelpMenu } from "../ui/HelpMenu";
 import { Icon } from "../ui/Icon";
 import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { SaveStatus } from "../ui/SaveStatus";
@@ -268,7 +269,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
           <button className="btn" onClick={() => download("csv")} title="Download the BOM as CSV">
             <Icon name="download" /> CSV
           </button>
-          <button className="btn" onClick={() => download("xlsx")} title="Download the BOM as an Excel workbook">
+          <button className="btn" onClick={() => download("xlsx")} data-tour="bom-export" title="Download the BOM as an Excel workbook">
             <Icon name="download" /> Excel
           </button>
           {canEdit && (
@@ -288,6 +289,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
         )}
         <BomGrid
           groups={groups}
+          headTour="bom-sheet"
           readOnly={!canEdit}
           currency={pricing.currency}
           lockedHint="Labour lines add up the hours typed on each row, at the team's labour rate."
@@ -312,6 +314,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
             <strong>{bom.grandTotal ? formatMoney(bom.grandTotal) : bom.currencies.join(" + ") || formatMoney({ amount: 0, currency: pricing.currency })}</strong>
           </div>
         </div>
+        <HelpMenu fixed tour="bom" canEdit={canEdit} guide={{ slug: "independent-boms", label: "BOM guide" }} />
       </div>
       {relinking && source && (
         <RelinkDialog

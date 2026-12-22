@@ -36,6 +36,7 @@ import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { confirmDialog } from "../ui/Dialog";
 import { EditorLoading } from "../ui/EditorLoading";
 import { FileName } from "../ui/FileMenu";
+import { HelpMenu } from "../ui/HelpMenu";
 import { Icon } from "../ui/Icon";
 import { printHtml } from "../ui/printFrame";
 import { SaveStatus } from "../ui/SaveStatus";
@@ -462,6 +463,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         </button>
         <button
           className="btn primary"
+          data-tour="proposal-share"
           aria-haspopup="menu"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
@@ -488,7 +490,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       </Topbar>
 
       <div className="workspace pp-workspace">
-        <aside className="panel left pp-pages" aria-label="Pages">
+        <aside className="panel left pp-pages" data-tour="proposal-pages" aria-label="Pages">
           <div className="panel-head">
             <span className="grow">Pages</span>
             <span className="faint w-regular">{render.pages.length}</span>
@@ -512,7 +514,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
           />
         </aside>
 
-        <main className="stage pp-stage">
+        <main className="stage pp-stage" data-tour="proposal-stage">
           {sinceAccepted && baseline && (
             <div className="pp-banner" role="status">
               <Icon name="info" size="sm" />
@@ -531,9 +533,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             onNote={canEdit ? (id, text) => update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === id && (b.kind === "sketch" || b.kind === "flowmap") ? { ...b, note: text } : b)) })) : null}
             sel={sel}
           />
+          <HelpMenu tour="proposal" canEdit={canEdit} guide={{ slug: "build-a-proposal", label: "Proposal guide" }} />
         </main>
 
-        <aside className="panel right pp-inspector" aria-label="Settings">
+        <aside className="panel right pp-inspector" data-tour="proposal-settings" aria-label="Settings">
           {sel ? (
             <div className="panel-head">
               <button className="icon-btn" title="Document settings" aria-label="Back to document settings" onClick={() => setSel(null)}>

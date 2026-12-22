@@ -1068,7 +1068,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               onLock={(id, locked) => lockNow([id], locked)}
             />
           )}
-          <div className="stage" onMouseDownCapture={followed ? stopFollowing : undefined} onWheelCapture={followed ? stopFollowing : undefined}>
+          <div className="stage" data-tour="flowmap-canvas" onMouseDownCapture={followed ? stopFollowing : undefined} onWheelCapture={followed ? stopFollowing : undefined}>
             {followed && (
               <div className={`follow-frame peer-${followed.color}`}>
                 <span className="follow-chip">
@@ -1153,7 +1153,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 <Icon name="eye" size="xs" /> {ed.viewOnly ? "View only: you can look and comment" : "View only: this option is approved"}
               </div>
             )}
-            <HelpMenu onShortcuts={() => setHelpOpen(true)} guide={{ slug: "explore-the-flowmap-editor", label: "Flowmap guide" }} />
+            <HelpMenu tour="flowmap" canEdit={!readOnly} onShortcuts={() => setHelpOpen(true)} guide={{ slug: "explore-the-flowmap-editor", label: "Flowmap guide" }} />
             <MapToolbar
               design={design}
               readOnly={readOnly}
@@ -1176,7 +1176,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 <button type="button" role="tab" aria-selected={rightTab === "main"} className={`panel-tab${rightTab === "main" ? " on" : ""}`} onClick={closeChecks}>
                   {liveMulti.length > 1 ? (selectedGroup ? "Group" : "Selection") : liveSelection ? "Properties" : "Overview"}
                 </button>
-                <button type="button" role="tab" aria-selected={checksOpen} className={`panel-tab${checksOpen ? " on" : ""}`} onClick={openChecks}>
+                <button type="button" role="tab" data-tour="flowmap-checks" aria-selected={checksOpen} className={`panel-tab${checksOpen ? " on" : ""}`} onClick={openChecks}>
                   Checks
                   {ed.issues.length > 0 && <span className={`chip ${ed.issues.some((i) => i.severity === "error") ? "error" : "warn"}`}>{ed.issues.length}</span>}
                 </button>
@@ -1799,7 +1799,7 @@ function MapToolbar({
       ) : (
         <>
           <span className="sep" />
-          <div className="tool-grid">
+          <div className="tool-grid" data-tour="flowmap-add">
             {/* One column per surface: its object, and its outlet below. */}
             {(["wall", "ceiling", "floor"] as const).map((ctx) => (
               <Fragment key={ctx}>
@@ -2075,7 +2075,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           <h1 className="text-h3">Bill of materials</h1>
           <div className="muted mt-xs">
             {ed.room?.name} · {option.name} · {bom.lines.length} lines ·{" "}
-            <span className="chip" title="Lines are counted from the flowmap. Add shipping, labour and services under Other items.">
+            <span className="chip" data-tour="bom-linked" title="Lines are counted from the flowmap. Add shipping, labour and services under Other items.">
               <Icon name="link" size="2xs" /> Linked to the flowmap
             </span>
           </div>
@@ -2100,7 +2100,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         <button className="btn" onClick={() => download("csv")} title={`Download the BOM ${grouping === "area" ? "by area" : "by product"} as CSV`}>
           <Icon name="download" /> CSV
         </button>
-        <button className="btn" onClick={() => download("xlsx")} title="Download the BOM as an Excel workbook, by area and by product">
+        <button className="btn" onClick={() => download("xlsx")} data-tour="bom-export" title="Download the BOM as an Excel workbook, by area and by product">
           <Icon name="download" /> Excel
         </button>
         <CostsToggle on={showCosts} onToggle={toggleCosts} />
@@ -2192,6 +2192,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         </div>
         <StatusActions editor={ed} />
       </div>
+      <HelpMenu fixed tour="bom" canEdit={!ed.readOnly} guide={{ slug: "create-a-bom-from-a-flowmap", label: "BOM guide" }} />
     </div>
   );
 }

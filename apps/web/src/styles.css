@@ -1140,7 +1140,7 @@ button.auth-google { cursor: pointer; }
 .tip.above { transform: translate(-50%, -100%); }
 .tip-key { color: color-mix(in srgb, var(--text-tertiary) 60%, transparent); font-weight: var(--weight-regular); }
 @media (prefers-reduced-motion: reduce) {
-  .popover, .account-menu, .tip, .modal, .modal-scrim { animation: none; }
+  .popover, .account-menu, .tip, .modal, .modal-scrim, .tour-pop, .tour-ring { animation: none; }
   *, *::before, *::after { transition-duration: 0s !important; }
 }
 
@@ -1763,10 +1763,31 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .consent-primary:hover { background: var(--bg-action-primary-hover); }
 
 /* Help: the "?" button at the bottom right of the editor and its menu (opens upward). */
+.help-corner.fixed { position: fixed; }
+.bom .help-corner.fixed { bottom: calc(var(--size-control-md) + 2 * var(--inset-md) + var(--inset-lg)); }
 .help-corner { position: absolute; right: var(--inset-lg); bottom: var(--inset-lg); z-index: var(--layer-float); }
 .help-btn { width: var(--size-control-md); height: var(--size-control-md); display: grid; place-items: center; padding: 0; border: 1px solid var(--border-default); border-radius: var(--radius-full); background: var(--bg-surface-raised); color: var(--icon-default); box-shadow: var(--elevation-1); }
 .help-btn:hover, .help-btn[aria-expanded="true"] { color: var(--text-primary); background: var(--bg-hover); }
 .help-menu { top: auto; bottom: calc(var(--size-control-md) + var(--gap-sm)); animation: none; }
+
+/* -------------------------------------------------------- Guided tours */
+/* A popup beside the control it's about: a short film, what it's for, Next and Skip (tour/Tour.tsx). */
+.tour-pop { --tour-arrow: 50%; position: fixed; z-index: var(--layer-float); width: var(--size-popover-w); background: var(--bg-surface-raised); border-radius: var(--radius-xl); box-shadow: var(--elevation-2); animation: rise-in var(--motion-slow) var(--ease-out); }
+.tour-pop.exit-ghost { animation: fade-out var(--motion-normal) var(--ease-standard) forwards; }
+.tour-art { display: block; width: 100%; height: auto; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--bg-canvas); border-bottom: 1px solid var(--border-default); }
+.tour-text { font-family: var(--font-sans); font-size: var(--text-caption-size); font-weight: var(--weight-medium); letter-spacing: var(--tracking-caption); }
+.tour-text.mono { font-family: var(--font-mono); }
+.tour-copy { display: grid; gap: var(--gap-xs); padding: var(--inset-lg); }
+.tour-copy h2, .tour-copy p { margin: 0; }
+.tour-foot { display: flex; align-items: center; gap: var(--gap-sm); margin-top: var(--gap-md); }
+/* Half under the popup's edge, so only its point shows. */
+.tour-arrow { position: absolute; width: var(--size-icon-xs); height: var(--size-icon-xs); background: var(--bg-surface-raised); border-radius: var(--radius-xs); transform: translate(-50%, -50%) rotate(45deg); }
+.tour-pop[data-side="top"] .tour-arrow { left: var(--tour-arrow); top: 100%; }
+.tour-pop[data-side="bottom"] .tour-arrow { left: var(--tour-arrow); top: 0; background: var(--bg-canvas); }
+.tour-pop[data-side="left"] .tour-arrow { left: 100%; top: var(--tour-arrow); }
+.tour-pop[data-side="right"] .tour-arrow { left: 0; top: var(--tour-arrow); }
+.tour-pop[data-side="inside"] .tour-arrow { display: none; }
+.tour-ring { position: fixed; z-index: var(--layer-popover); pointer-events: none; border: 2px solid var(--border-selected); border-radius: var(--radius-lg); box-shadow: 0 0 0 var(--ring-halo) var(--bg-selected); animation: fade-in var(--motion-slow) var(--ease-standard); }
 
 /* -------------------------------------------------------- Canvas cursor */
 /* Inside a canvas the normal arrow becomes the tail-less arrowhead; the floating toolbar keeps the system arrow. */
