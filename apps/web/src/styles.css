@@ -1240,7 +1240,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sketch-canvas.resize-ns { cursor: ns-resize; }
 .sketch-canvas.resize-nwse { cursor: nwse-resize; }
 .sketch-canvas.resize-nesw { cursor: nesw-resize; }
-.sketch-canvas:is(.resize-ew, .resize-ns, .resize-nwse, .resize-nesw) .sk-tag-hit { cursor: inherit; }
+.sketch-canvas:is(.resize-ew, .resize-ns, .resize-nwse, .resize-nesw) :is(.sk-tag-hit, .sk-chip) { cursor: inherit; }
 .sk-chip rect { fill: var(--bg-surface-subtle); stroke: var(--border-default); stroke-width: 1; }
 .sk-chip text { fill: var(--text-primary); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); text-anchor: middle; }
 .sk-measure .sk-chip { cursor: var(--cursor-arrow); }
