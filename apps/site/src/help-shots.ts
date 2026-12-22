@@ -1,0 +1,98 @@
+/**
+ * The help centre's shots of the real UI, frameless and cropped to the part an
+ * article is about. Each file is public/help-shots/<id>.webp, saved at two or
+ * more times the size below, so it stays sharp.
+ * A test fails if a file is missing or changes shape.
+ *
+ * To retake one, replace its file and update width and height here if they
+ * changed. Shots use a made-up team (Northlight AV) and its made-up client,
+ * never a customer's work.
+ */
+
+export type Shot = {
+  /** What it shows, for people who can't see it. */
+  alt: string;
+  /** Size on the page, in CSS pixels: as large as in the app, or a little smaller for phone screens. */
+  width: number;
+  height: number;
+};
+
+export const SHOTS = {
+  "signup": { alt: "The sign-up form, with Google, Apple, and email and password.", width: 416, height: 582 },
+  "new-project": { alt: "The New project dialog, with project name, client and site.", width: 480, height: 308 },
+  "add-room": { alt: "The New room dialog, asking for the room's name.", width: 360, height: 156 },
+  "new-menu": { alt: "The menu beside New Room: Room, Sketch, Flowmap, BOM, Proposal, Invoice and From Template.", width: 296, height: 289 },
+  "room-row": { alt: "One room in a project: its sketch, and two flowmaps for the options.", width: 1010, height: 371 },
+  "home": { alt: "The RiggStudio dashboard, with recent files and the navigation on the left.", width: 1100, height: 560 },
+  "room-menu": { alt: "The room options menu, with Room type and Save as Template.", width: 240, height: 188 },
+  "save-template": { alt: "The Save as template dialog, asking for a template name.", width: 360, height: 200 },
+  "template-strip": { alt: "The strip of starter flowmap templates: meeting room, auditorium, town hall and classroom.", width: 1132, height: 245 },
+  "sketch": { alt: "A conference room sketch in RiggStudio, with camera and speaker coverage shown.", width: 1280, height: 800 },
+  "sketch-toolbar": { alt: "The sketch toolbar: select, pan, shapes, objects, doors and windows, text, floor plan and coverage.", width: 529, height: 82 },
+  "sketch-shape": { alt: "A selected area in a sketch, with a length on each side.", width: 460, height: 280 },
+  "sketch-units": { alt: "The right panel of a sketch, with its units set to metres.", width: 299, height: 377 },
+  "sketch-coverage": { alt: "A camera's coverage shaded across the floor of a sketch.", width: 640, height: 400 },
+  "sketch-file-menu": { alt: "The sketch's file menu, with Show Version History and Export.", width: 240, height: 296 },
+  "new-flowmap": { alt: "The New flowmap dialog: a name, Blank from the room's sketch, and starter templates.", width: 880, height: 470 },
+  "flowmap": { alt: "A flowmap in RiggStudio: layers on the left, devices and cables on the canvas, totals on the right.", width: 1440, height: 900 },
+  "map-cards": { alt: "Devices on a flowmap, joined by cables from port to port.", width: 980, height: 600 },
+  "map-toolbar": { alt: "The flowmap toolbar: select, pan, comment, objects, area, rack and tidy cables.", width: 599, height: 44 },
+  "map-layers": { alt: "The Layers panel, listing areas, their devices and the equipment racks.", width: 300, height: 560 },
+  "map-device": { alt: "A device's properties: name, type, brand, model, price, cost, margin and power.", width: 299, height: 760 },
+  "map-cable": { alt: "A cable's properties: both ends, its cable ID, type, brand and price.", width: 299, height: 560 },
+  "map-checks": { alt: "The Checks tab, listing four warnings about connections, cables and products.", width: 299, height: 400 },
+  "made-from": { alt: "The Sketch tab on a flowmap, showing the survey it was made from and its version.", width: 420, height: 470 },
+  "map-file-menu": { alt: "The flowmap's file menu, with Create BOM from this flowmap, Export and Send for Client Approval.", width: 240, height: 389 },
+  "map-export-menu": { alt: "The Export menu for a flowmap, from PNG to AutoCAD and Excel.", width: 238, height: 318 },
+  "rack": { alt: "A 12U rack on a flowmap, with its devices, free units, power, heat, weight and PoE.", width: 360, height: 600 },
+  "totals": { alt: "Room totals: rack space, power, heat, weight and PoE.", width: 298, height: 269 },
+  "view-menu": { alt: "The View menu: Cable schedule, show, hint or hide cables, and Cable IDs.", width: 240, height: 157 },
+  "cables": { alt: "The cable schedule, listing each cable's ID, both ends, signal, cable and length.", width: 1200, height: 620 },
+  "cable-labels": { alt: "The Print cable labels panel, with the label sheet and both ends chosen.", width: 300, height: 322 },
+  "approval": { alt: "The Client approval dialog, with a link waiting for the client.", width: 540, height: 322 },
+  "client-review": { alt: "What the client sees: the flowmap, with Request changes and Approve beside it.", width: 1280, height: 800 },
+  "comment": { alt: "A comment thread pinned to a flowmap, with a reply box.", width: 620, height: 330 },
+  "edit-together": { alt: "A teammate's cursor, with their name, on a shared flowmap.", width: 840, height: 560 },
+  "bom": { alt: "A BOM grouped by area, with quantities, costs, prices, margins and a grand total.", width: 1280, height: 800 },
+  "bom-extras": { alt: "The end of a BOM: labour, delivery and commissioning lines, then tax, total, cost and margin.", width: 1280, height: 365 },
+  "project-pricing": { alt: "The Currency and tax dialog for a project.", width: 540, height: 209 },
+  "sheet": { alt: "An independent BOM with editable rows, and Link back to flowmap at the top.", width: 1280, height: 640 },
+  "relink": { alt: "The differences between a BOM and its flowmap, each with a choice of what to do.", width: 1200, height: 381 },
+  "library": { alt: "The team library, with products, prices and Import price list.", width: 1200, height: 520 },
+  "import-columns": { alt: "The Columns step, matching each column in the file to a field.", width: 720, height: 633 },
+  "import-review": { alt: "The Review step, listing price changes and new items before the library is updated.", width: 720, height: 392 },
+  "team-pricing": { alt: "The team's pricing settings: currency, exchange rates, tax, markup, minimum margin and labour rates.", width: 792, height: 516 },
+  "new-proposal": { alt: "The New proposal dialog, with rooms, sketches, flowmaps and BOMs to tick.", width: 540, height: 792 },
+  "proposal": { alt: "A proposal open in RiggStudio: pages on the left, the document in the middle, settings on the right.", width: 1440, height: 860 },
+  "proposal-pages": { alt: "Page thumbnails in a proposal, with a plus button to add a page.", width: 260, height: 620 },
+  "proposal-doc": { alt: "A proposal's document settings: page size, orientation, booklet, valid until and terms.", width: 420, height: 560 },
+  "proposal-cover": { alt: "The cover settings: title, template, and a cover image from the gallery.", width: 420, height: 680 },
+  "proposal-share": { alt: "The Share menu on a proposal, with the client link, and billing and invoices.", width: 504, height: 166 },
+  "client-link": { alt: "The Client link dialog, with Copy link and Withdraw link.", width: 540, height: 230 },
+  "client-proposal": { alt: "What the client sees: the proposal, with a form to sign and accept it.", width: 1280, height: 760 },
+  "billing-stages": { alt: "The Billing dialog, with deposit, progress and final stages and a Raise invoice button on each.", width: 540, height: 316 },
+  "invoice": { alt: "An invoice with its client link and a form to record a payment.", width: 1280, height: 800 },
+  "scale-set": { alt: "The Set scale panel, with a wall picked out on the plan and its real distance typed in.", width: 880, height: 460 },
+  "floor-plan": { alt: "An architect's floor plan placed in a sketch, ready to be scaled.", width: 1440, height: 900 },
+  "share": { alt: "The Share dialog, with people, their access and general access.", width: 540, height: 393 },
+  "inbox": { alt: "The notifications inbox, with an accepted proposal and a seat request.", width: 400, height: 221 },
+  "settings-account": { alt: "The Account tab of Settings.", width: 720, height: 352 },
+  "settings-notifications": { alt: "Phone notification settings, with a choice for file comments.", width: 720, height: 230 },
+  "account-menu": { alt: "The account menu, with Appearance, Settings, Team and invites, and Plan and billing.", width: 240, height: 327 },
+  "trash": { alt: "Recently Deleted, with a deleted project and a Restore button.", width: 840, height: 220 },
+  "invite": { alt: "Invite a teammate, with their email, role, seat and Create invite link.", width: 892, height: 181 },
+  "members": { alt: "The team's members, with a seat type and role for each.", width: 892, height: 303 },
+  "seats": { alt: "Editor and viewer seats in use, and a request for an editor seat.", width: 892, height: 207 },
+  "team-overview": { alt: "The Team page's Overview, with seats, projects and a request waiting.", width: 1280, height: 760 },
+  "plan-card": { alt: "The Pro plan during a free trial, with seats, projects and the date the trial ends.", width: 832, height: 161 },
+  "api": { alt: "API keys on the Team page, with one key in use.", width: 892, height: 184 },
+  "phone-sketches": { alt: "The Sketches tab in Rigg Survey, with the tabs along the bottom.", width: 300, height: 649 },
+  "phone-new-sketch": { alt: "New sketch in Rigg Survey, with the project, room, room code and room type.", width: 300, height: 431 },
+  "phone-draw": { alt: "The Draw sheet: Rectangle, Polygon, Line and Circle.", width: 300, height: 261 },
+  "phone-objects": { alt: "The Objects sheet: technical objects, power outlets, doors and windows, and notes.", width: 300, height: 434 },
+  "phone-length": { alt: "A selected area in Rigg Survey, with a length on each side to tap.", width: 300, height: 208 },
+  "phone-object": { alt: "An object's details, with notes, photos, audio and video.", width: 300, height: 434 },
+  "phone-sync": { alt: "The Account tab, showing Synced beside the title.", width: 300, height: 177 },
+} as const satisfies Record<string, Shot>;
+
+export type ShotId = keyof typeof SHOTS;

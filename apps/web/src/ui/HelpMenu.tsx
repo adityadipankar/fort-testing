@@ -3,7 +3,7 @@ import { Icon } from "./Icon";
 import { hint } from "../editor/shortcuts";
 
 const CONTACT = "hey@rigg.design";
-/** Guides and videos for every part of RiggStudio, on the public site. */
+/** Illustrated guides for every part of RiggStudio, on the public site. */
 export const HELP_CENTRE_URL = "https://rigg.design/help";
 const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`\n\n—\nPage: ${window.location.href}`)}`;
 
