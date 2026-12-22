@@ -826,7 +826,9 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .is-calm { --r: 1.8955; --bar: var(--grid-1); }
 .products-band .product-shot { position: relative; flex: none; height: calc(var(--inset) + var(--row)); overflow: visible; }
 /* Titles only, a size up from other cards and a weight lighter. */
-.products-band .step h3 { display: flex; flex: 1; align-self: stretch; max-width: none; margin-inline: calc(-1 * var(--grid-half)); align-items: center; justify-content: center; text-align: center; text-wrap: balance; font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-medium); }
+.products-band .step h3 { display: flex; flex: 1; align-self: stretch; max-width: none; margin-inline: calc(-1 * var(--grid-half)); align-items: center; justify-content: center; text-align: center; }
+/* One type style for the card titles and for the lines under a sheet's pictures (Aditya, 2026-12-22). */
+.products-band .step h3, .sheet-points h3 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-medium); text-wrap: balance; }
 .products-band .step::before {
   content: none; position: absolute; top: 0; left: calc(-1 * var(--bleed) - 1px); right: auto; width: 100vw; height: 0;
   border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
@@ -1084,16 +1086,16 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 /*
  * Drafting sheets (sheets.tsx, prototype): a homepage card opened into a sheet
  * on the page's dot grid. Its border runs past the corners by one dot, as on a
- * hand-drawn sheet; inside it a hatched margin, then the page with its own
+ * hand-drawn sheet; inside it a hatched margin one grid column wide, then the page with its own
  * dots, and the title block in the corner. sheet-client.ts puts every picture
  * on the dots (--x, --y, --w, --h, in steps from the sheet's corner) and, on a
  * sheet marked data-drafted, rules lines along them with crosshairs where they meet.
  */
 .has-sheet { overflow: hidden; }
 .sheet {
-  --dot: 0px; --rows: 1; --x: 0; --y: 0; --w: 0; --h: 0; /* set by sheet-client.ts */
+  --dot: 0px; --rows: 1; --x: 0; --y: 0; --w: 0; --h: 0; --side: 3; --head: 2; /* set by sheet-client.ts */
   --over: var(--grid-1);
-  --band: var(--grid-half);
+  --band: var(--grid-1);
   --block-h: var(--grid-2);
   --ink: var(--text-secondary);
   --half: round(down, 50vw - var(--over) - var(--space-4), var(--grid-1));
@@ -1119,7 +1121,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-body { position: relative; box-sizing: border-box; width: calc(var(--half) * 2); height: calc(var(--rows) * var(--grid-1) - var(--band) * 2); margin-left: calc(-1 * var(--band)); }
 .sheet-body[hidden] { display: none; }
 .sheet-draft { top: calc(-1 * var(--band)); }
-.sheet-body h2 { position: absolute; left: var(--grid-2); right: var(--grid-4); top: calc(var(--grid-1) - var(--band)); margin: 0; font-size: var(--text-display-size); line-height: var(--grid-2); font-weight: var(--weight-regular); letter-spacing: var(--tracking-tighter); text-wrap: balance; outline: none; }
+.sheet-body h2 { position: absolute; left: calc(var(--side) * var(--grid-1)); right: var(--grid-4); top: calc(var(--head) * var(--grid-1) - var(--band)); margin: 0; font-size: var(--text-display-size); line-height: var(--grid-2); font-weight: var(--weight-regular); letter-spacing: var(--tracking-tighter); text-wrap: balance; outline: none; }
 .sheet-hero, .sheet-points { display: contents; }
 .sheet-piece, .sheet-points li { position: absolute; left: calc(var(--x) * var(--grid-1)); top: calc(var(--y) * var(--grid-1) - var(--band)); width: calc(var(--w) * var(--grid-1)); }
 .sheet-piece { height: calc(var(--h) * var(--grid-1)); }
@@ -1132,12 +1134,11 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-piece.is-landing { animation: sheet-land var(--motion-spin) var(--ease-out); }
 @keyframes sheet-land { from { opacity: 0; transform: translateY(var(--grid-half)); } }
 .sheet-points { margin: 0; padding: 0; list-style: none; }
-.sheet-points li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); align-items: center; padding-top: var(--space-3); box-sizing: border-box; }
-.sheet-letter { display: grid; place-items: center; width: var(--space-7); height: var(--space-7); box-sizing: border-box; border: 1px solid var(--text-secondary); border-radius: var(--radius-full); background: var(--bg-surface); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); }
-.sheet-points h3 { margin: 0; font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-medium); }
-.sheet-points p { grid-column: 1 / -1; margin: var(--space-2) 0 0; color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); text-wrap: pretty; }
+.sheet-points li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); align-items: start; padding-top: calc((var(--grid-1) - var(--text-h3-line)) / 2); box-sizing: border-box; }
+.sheet-letter { display: grid; place-items: center; width: var(--text-h3-line); height: var(--text-h3-line); box-sizing: border-box; border: 1px solid var(--text-secondary); border-radius: var(--radius-full); background: var(--bg-surface); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); }
+.sheet-points h3 { margin: 0; }
 /* The title block: ruled into the corner, always in view. */
-.sheet-block { position: absolute; z-index: var(--layer-above); right: var(--band); bottom: var(--band); box-sizing: border-box; width: calc(var(--grid-7) - var(--band)); height: calc(var(--block-h) - var(--band)); display: grid; grid-template-columns: 1fr var(--grid-1) var(--grid-1); box-shadow: 0 0 0 1px var(--ink); background: var(--bg-surface); }
+.sheet-block { position: absolute; z-index: var(--layer-above); right: var(--band); bottom: var(--band); box-sizing: border-box; width: var(--grid-6); height: var(--block-h); display: grid; grid-template-columns: 1fr var(--grid-1) var(--grid-1); box-shadow: 0 0 0 1px var(--ink); background: var(--bg-surface); }
 .sheet-block p { display: grid; align-content: center; margin: 0; padding: 0 var(--grid-half); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .sheet-block b { font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); font-weight: var(--weight-medium); }
 .sheet-block span { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
@@ -1150,14 +1151,14 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-btn svg { color: inherit; }
 .sheet-btn.is-back svg { rotate: 90deg; }
 .sheet-btn.is-next svg { rotate: -90deg; }
-.sheet-close { position: absolute; z-index: var(--layer-above); right: var(--band); top: var(--band); width: calc(var(--grid-2) - var(--band)); height: calc(var(--grid-2) - var(--band)); background: var(--bg-surface); }
+.sheet-close { position: absolute; z-index: var(--layer-above); right: var(--band); top: var(--band); width: var(--grid-2); height: var(--grid-2); background: var(--bg-surface); }
 .sheet-close:not(:focus-visible) { box-shadow: 0 0 0 1px var(--ink); }
 @media (max-width: 960px) { .sheet-body h2 { font-size: var(--text-h1-size); line-height: var(--grid-1); } }
 /* Where the pictures stack, the title block runs along the bottom and the page scrolls above it. */
-.sheet.is-stacked .sheet-page { bottom: var(--block-h); }
+.sheet.is-stacked .sheet-page { bottom: calc(var(--band) + var(--block-h)); }
 .sheet.is-stacked .sheet-block { left: var(--band); width: auto; }
 @media (max-width: 720px) {
   .sheet { --over: 0px; --band: 0px; --half: round(down, 50vw, var(--grid-1)); height: round(down, 100dvh - var(--dot), var(--grid-1)); }
-  .sheet-body h2 { left: var(--grid-1); right: var(--grid-2); }
+  .sheet-body h2 { right: var(--grid-2); }
 }
 @media (prefers-reduced-motion: reduce) { .sheet::backdrop { animation: none; } }

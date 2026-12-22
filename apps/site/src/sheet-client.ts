@@ -14,37 +14,45 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const NS = "http://www.w3.org/2000/svg";
 
 type Box = { x: number; y: number; w: number; h: number };
-type Layout = { across: number; boxes: Box[]; words: Box[]; rows: number };
+type Layout = { across: number; side: number; head: number; boxes: Box[]; words: Box[]; rows: number };
 
 /**
  * Where everything goes on a sheet `cols` by `rows` steps, in whole steps from
  * its corner: the sketch, the prices, the proposal, the client link. The
- * proposal is A4, which is 7 by 10, 10 by 14, 12 by 17 or 14 by 20 steps to within one
+ * hatched margin is the outermost step (none on a phone). The proposal is A4,
+ * which is 7 by 10, 10 by 14, 12 by 17 or 14 by 20 steps to within one
  * percent; the others are laid out to whatever box they get.
  */
 function lay(cols: number, rows: number, phone: boolean): Layout {
-  const side = phone ? 1 : 2;
-  const n = cols - side * 2;
-  const top = phone ? 5 : 4;
-  const words = 3;
+  const lines = 2; // the most a line of text under a picture may take
   for (const [h, paper, sketch] of [[20, 14, 12], [17, 12, 10], [14, 10, 8], [10, 7, 6]] as const) {
-    if (h > 10 && rows < top + h + words + 3) continue;
-    const free = n - paper - sketch - 6; // three gaps of at least two steps
-    if (free < 13) continue;
-    // What is left goes to the prices and the link, until they are wide enough; then to the gaps, a step each at a time.
-    const wider = Math.max(0, Math.ceil((free - h * 1.5) / 3));
-    const room = free - wider * 3;
-    const prices = Math.floor(room / 2);
-    const link = room - prices;
-    const gap = 2 + wider;
-    let x = side;
-    const boxes = ([[sketch, h], [prices, h], [paper, h], [link, Math.ceil((link * 250) / 361)]] as const).map(([w, tall]) => {
-      const b = { x, y: top + h - tall, w, h: tall }; // the shorter link stands on the shared bottom line, over its words
-      x += w + gap;
-      return b;
-    });
-    return { across: 4, boxes, words: boxes.map((b) => ({ x: b.x, y: top + h + 1, w: b.w, h: words })), rows: top + h + words + 2 };
+    // Margin, headline, a step for the crosshairs, pictures, crosshairs, words, title block, margin. The last
+    // line is short, so the title block may start beside where a second one would be.
+    const need = 4 + h + 1 + lines + 2;
+    if (h > 10 && rows < need) continue;
+    for (const side of [3, 2]) {
+      const n = cols - side * 2;
+      const free = n - paper - sketch - 6; // three gaps of at least two steps
+      if (free < 13) continue;
+      const head = rows > need ? 2 : 1;
+      const top = head + 3;
+      // What is left goes to the prices and the link, until they are wide enough; then to the gaps, a step each at a time.
+      const wider = Math.max(0, Math.ceil((free - h * 1.5) / 3));
+      const room = free - wider * 3;
+      const prices = Math.floor(room / 2);
+      const link = room - prices;
+      const gap = 2 + wider;
+      let x = side;
+      const boxes = ([[sketch, h], [prices, h], [paper, h], [link, Math.ceil((link * 250) / 361)]] as const).map(([w, tall]) => {
+        const b = { x, y: top + h - tall, w, h: tall }; // the shorter link stands on the shared bottom line, over its words
+        x += w + gap;
+        return b;
+      });
+      return { across: 4, side, head, boxes, words: boxes.map((b, i) => ({ x: b.x, y: top + h + 1, w: b.w + (i < 3 ? 1 : 0), h: lines })), rows: need + head - 1 };
+    }
   }
+  const side = phone ? 1 : cols < 22 ? 2 : 3;
+  const n = cols - side * 2;
   if (n >= 16) {
     const wide = Math.min(14, n - 9);
     const link = Math.min(10, Math.ceil((wide * 250) / 361));
@@ -53,22 +61,22 @@ function lay(cols: number, rows: number, phone: boolean): Layout {
     const boxes = [
       { x, y: 5, w: 7, h: 10 },
       { x: x2, y: 5, w: wide, h: 10 },
-      { x, y: 21, w: 7, h: 10 },
-      { x: x2, y: 31 - link, w: wide, h: link },
+      { x, y: 20, w: 7, h: 10 },
+      { x: x2, y: 30 - link, w: wide, h: link },
     ];
-    return { across: 2, boxes, words: boxes.map((b, i) => ({ x: b.x, y: i < 2 ? 16 : 32, w: b.w, h: words })), rows: 36 };
+    return { across: 2, side, head: 1, boxes, words: boxes.map((b, i) => ({ x: b.x, y: i < 2 ? 16 : 31, w: i % 2 ? b.w : b.w + 1, h: lines })), rows: 35 };
   }
   const w = Math.min(n, 10);
   const x = side + Math.floor((n - w) / 2);
-  let y = top + 1;
+  let y = phone ? 6 : 5;
   const boxes: Box[] = [];
   const under: Box[] = [];
   for (const [bw, bh] of [[w, 14], [w, 14], w >= 10 ? [10, 14] : [7, 10], [w, Math.ceil((w * 250) / 361)]] as [number, number][]) {
     boxes.push({ x, y, w: Math.min(bw, w), h: bh });
-    under.push({ x, y: y + bh + 1, w, h: words });
-    y += bh + words + 3;
+    under.push({ x, y: y + bh + 1, w, h: lines });
+    y += bh + lines + 3;
   }
-  return { across: 1, boxes, words: under, rows: y };
+  return { across: 1, side, head: 1, boxes, words: under, rows: y };
 }
 
 /** Lines in steps, each drawn from its first end; and the crosshairs, one step out on every side. */
@@ -178,7 +186,11 @@ if (sheet) {
     );
     const pieces = Array.from(body.querySelectorAll<HTMLElement>(".sheet-piece"));
     sheet.classList.toggle("is-stacked", phone.matches);
-    if (!pieces.length) return;
+    if (!pieces.length) {
+      body.style.setProperty("--side", phone.matches ? "1" : "3");
+      body.style.setProperty("--head", phone.matches ? "1" : "2");
+      return;
+    }
     const l = lay(cols, rows, phone.matches);
     across = l.across;
     sheet.classList.toggle("is-stacked", across < 4);
@@ -187,7 +199,7 @@ if (sheet) {
     };
     pieces.forEach((e, i) => put(e, l.boxes[i]!));
     Array.from(body.querySelectorAll<HTMLElement>(".sheet-points li")).forEach((e, i) => put(e, l.words[i]!));
-    body.style.setProperty("--rows", String(l.rows));
+    for (const k of ["rows", "side", "head"] as const) body.style.setProperty(`--${k}`, String(l[k]));
     if (!drafted) return;
     // One line along each level the pictures share, from the first to the last; one down each side of each picture.
     const levels = new Map<number, [number, number]>();
@@ -235,6 +247,12 @@ if (sheet) {
   };
 
   /** The sheet's lines fall on the page's own dots: across by the CSS, down by where the page is scrolled. */
+  let was = 0;
+  const settle = () => {
+    was = scrollY;
+    const to = Math.round(scrollY / PITCH) * PITCH;
+    if (to <= document.documentElement.scrollHeight - innerHeight) scrollTo({ top: to, behavior: "instant" });
+  };
   const place = () => sheet.style.setProperty("--dot", `${(PITCH - (scrollY % PITCH)) % PITCH}px`);
 
   /** From the card's place to the sheet's own, as a window that widens. */
@@ -255,6 +273,7 @@ if (sheet) {
   const open = async (from: HTMLElement, slug: string) => {
     opener = from;
     closing = false;
+    if (!phone.matches) settle();
     place();
     document.documentElement.classList.add("has-sheet");
     sheet.classList.remove("is-ruled");
@@ -303,6 +322,7 @@ if (sheet) {
     watch?.disconnect();
     sheet.classList.remove("is-ruled");
     document.documentElement.classList.remove("has-sheet");
+    if (!phone.matches) scrollTo({ top: was, behavior: "instant" });
     for (const go of resume.splice(0)) go();
     opener?.focus({ preventScroll: true });
   });

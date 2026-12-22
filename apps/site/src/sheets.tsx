@@ -6,7 +6,7 @@ import { Caret, Icon } from "./icons";
  * picture. Rendered closed; sheet-client.ts opens, turns and plays them.
  */
 type Piece = { file: string; is: string; alt: string };
-type Sheet = { slug: string; name: string; title: string; /** Drafting lines along the pictures, with a crosshair wherever two meet. */ drafted?: boolean; hero?: readonly Piece[]; points?: readonly { title: string; text: string; piece: string }[] };
+type Sheet = { slug: string; name: string; title: string; /** Drafting lines along the pictures, with a crosshair wherever two meet. */ drafted?: boolean; hero?: readonly Piece[]; /** One line under each picture. */ points?: readonly { text: string; piece: string }[] };
 
 export const SHEETS: readonly Sheet[] = [
   {
@@ -22,10 +22,10 @@ export const SHEETS: readonly Sheet[] = [
       { file: "sheet-link", is: "link", alt: "The proposal's client link, ready to copy: your client reads it and accepts it without an account." },
     ],
     points: [
-      { piece: "sketch", title: "Survey on site", text: "Sketch the room and place the gear on your phone, even with no signal." },
-      { piece: "prices", title: "Instant pricing", text: "Prices come from your team's own library and price lists." },
-      { piece: "proposal", title: "Proposal in minutes", text: "Built from the sketch, flowmap and BOM you already have." },
-      { piece: "link", title: "Paperwork done for you", text: "Your client accepts by link. Invoices follow from the same proposal." },
+      { piece: "sketch", text: "Sketch it on your phone" },
+      { piece: "prices", text: "Priced from your own lists" },
+      { piece: "proposal", text: "Built from the same design" },
+      { piece: "link", text: "Accepted by link" },
     ],
   },
   { slug: "credibility", name: "Credibility", title: "Every proposal looks like your best work" },
@@ -60,10 +60,9 @@ export function DraftingSheets({ assets }: { assets: string }) {
             {s.points ? (
               <ol className="sheet-points">
                 {s.points.map((x, i) => (
-                  <li key={x.title} className={`is-${x.piece}`}>
+                  <li key={x.text} className={`is-${x.piece}`}>
                     <span className="sheet-letter" aria-hidden="true">{letter(i)}</span>
-                    <h3>{x.title}</h3>
-                    <p>{x.text}</p>
+                    <h3>{x.text}</h3>
                   </li>
                 ))}
               </ol>
