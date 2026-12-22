@@ -45,5 +45,6 @@ export * from "./changeOrder";
 export * from "./invoice";
 export * from "./idLock";
 export * from "./libraryTidy";
+export * from "./brands";
 export * from "./revisions";
 export * from "./objectStroke";

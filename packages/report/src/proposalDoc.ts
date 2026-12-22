@@ -1,5 +1,7 @@
 import {
   coverImageKey,
+  DEFAULT_PAGE_FOOTER,
+  DEFAULT_PAGE_HEADER,
   DEFAULT_PROPOSAL_TERMS,
   diffPricedSnapshots,
   formatMoney,
@@ -12,9 +14,11 @@ import {
   signalName,
   type BomSheetDoc,
   type ChangeLine,
+  type PagePart,
   type PricedSnapshot,
   generateBom,
   paperMm,
+  productBrand,
   productLabel,
   revisionRows,
   taxLabel,
@@ -33,7 +37,7 @@ import { flowSvg } from "./flow";
 import { rackSvg } from "./rack";
 import { docFontCss, type DocFont } from "./docFont";
 import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
-import { paginateRich, richHtml, richPageHtml } from "./richText";
+import { paginateRich, richHeight, richHtml, richPageHtml } from "./richText";
 import { esc, sketchSvg } from "./svg";
 
 /**
@@ -72,8 +76,15 @@ export interface ProposalDocInput {
   /** The proposal's own name, used as the document title when the cover has none. */
   name?: string;
   companyName?: string;
-  /** A link to the team's logo; the acceptance page shows it in place of the team's name. */
+  /** A link to the team's logo: in the header of every page, and on the acceptance page in place of the team's name. */
   companyLogo?: string;
+  /** Where the brand logo library is served (".../brand-logos/"), to show each product's brand on its line. Left out = no brand logos. */
+  brandLogos?: string;
+  /** The team's website (Settings > Invoicing), linked on the cover and beside the team's name on the acceptance page. */
+  companyWebsite?: string;
+  /** The team's legal name and address, under its logo or name on the acceptance page. */
+  companyLegalName?: string;
+  companyAddress?: string;
   preparedBy?: string;
   project: { name: string; client?: string; site?: string; description?: string };
   rooms: Record<string, ProposalDocRoom>;
@@ -152,8 +163,8 @@ export const DRAWING_GLYPH = {
   flowmap: "M160,112h48a16,16,0,0,0,16-16V48a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16V64H128a24,24,0,0,0-24,24v32H72v-8A16,16,0,0,0,56,96H24A16,16,0,0,0,8,112v32a16,16,0,0,0,16,16H56a16,16,0,0,0,16-16v-8h32v32a24,24,0,0,0,24,24h16v16a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V160a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16v16H128a8,8,0,0,1-8-8V88a8,8,0,0,1,8-8h16V96A16,16,0,0,0,160,112ZM56,144H24V112H56v32Zm104,16h48v48H160Zm0-112h48V96H160Z",
 };
 
-/** Pages on a desk with gaps between them, for showing a document on screen. Never part of what prints. */
-export const DESK_CSS = `html, body { background: ${colors("light")["bg-desk"]}; } body { padding: ${print.space[10]}mm 0; } .page { margin: 0 auto ${print.space[10]}mm; }`;
+/** Pages on a desk with gaps between them and a soft shadow under each, for showing a document on screen. Never part of what prints. */
+export const DESK_CSS = `html, body { background: ${colors("light")["bg-desk"]}; } body { padding: ${print.space[10]}mm 0; } .page { margin: 0 auto ${print.space[10]}mm; } @media screen { .page { box-shadow: ${print["page-shadow"]}; } }`;
 
 /** Display type grows a little on big paper and shrinks on small paper; body type stays put. */
 const displayScale = (W: number, H: number) => Math.min(1.35, Math.max(0.8, Math.min(W, H) / 210));
@@ -172,34 +183,47 @@ ${preview ? DESK_CSS : ""}
 .page { width: ${mm(W)}; height: ${mm(H)}; position: relative; overflow: hidden; background: ${palette.print.paper}; ${spreads ? "flex: none;" : "page-break-after: always; break-after: page;"} }
 ${spreads ? "" : ".page:last-child { page-break-after: auto; break-after: auto; }"}
 .hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: ${portrait ? "1fr 1fr auto" : `calc(50% - 7mm) 1fr auto`}; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; z-index: 2; }
-.hd .mid { text-transform: uppercase; }
+/* The header's right part, then the team's logo at the outer edge, centred on the header's text line. */
+.hd-end { display: flex; justify-content: flex-end; align-items: center; gap: ${print.space[6]}mm; height: 1lh; }
+.hd-logo { display: block; flex: none; height: ${print.space[7]}mm; max-width: ${print.space[12] * 2}mm; object-fit: contain; object-position: right center; }
+/* Over a full-page cover photo the logo gets a white plate, so any logo colour reads. */
+.cover-full .hd-logo { background: ${palette.print.white}; padding: ${print.space[1]}mm; height: ${print.space[9]}mm; }
+.hd .up { text-transform: uppercase; }
+.ft { position: absolute; bottom: 4mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[8]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; z-index: 1; }
+.ft span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ft .end { text-align: right; }
+.made + .ft { left: 34mm; }
 .made { position: absolute; left: 7mm; bottom: 4mm; font-size: ${print.type["caption"]}pt; color: inherit; opacity: ${opacity.muted}; text-decoration: none; z-index: 2; }
 p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; color: ${palette.print.grey}; margin: 0; }
 .big { font-size: ${t(portrait ? print.type["display-sm"] : print.type.display)}; line-height: 1; font-weight: ${fontWeight.regular}; letter-spacing: ${print.tracking.display}; margin: 0; }
 .big span { display: block; color: ${palette.print.grey}; }
 .big .sub { font-size: ${t(portrait ? print.type["subtitle-lg"] : print.type.subtitle)}; line-height: ${print.line["snug"]}; margin-top: ${print.space[3]}mm; }
 .mid-title { font-size: ${t(print.type.title)}; line-height: ${print.line.title}; }
-.rule { border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.rule { border-top: ${print.rule}pt solid ${palette.print.line}; }
 .abs { position: absolute; }
 .fig { position: absolute; display: flex; align-items: center; justify-content: center; }
 .fig svg { width: 100%; height: 100%; }
 .fig img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.panel { background: ${palette.print.sand}; }
+.panel { background: ${palette.print.panel}; }
 
 /* Cover */
 .cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; z-index: 2; }
 .cover-sub .gap { height: 3mm; }
+/* The small lines at the top of every page sit back from the title; on a full-page cover photo they stay white. */
+.hd, .cover-sub, .split-hd, .split-sub { color: ${palette.print.grey}; }
+.cover-full .hd, .cover-full .cover-sub { color: inherit; }
 .cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; z-index: 2; }
 /* Titles keep the case they were typed in: the cover title and the line above it, page titles and text page headings. */
 .cover-title .code { font-size: ${t(print.type["subtitle"])}; margin-bottom: ${print.space[3]}mm; }
 .cover-title h1 { font-size: ${t(portrait ? print.type["cover-sm"] : print.type.cover)}; line-height: ${print.line["cover"]}; font-weight: ${fontWeight.regular}; margin: 0; letter-spacing: ${print.tracking.cover}; overflow-wrap: anywhere; }
 .cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: ${print.space[8]}mm; margin-top: ${print.space[9]}mm; }
-.cover-meta div { font-size: ${print.type["caption"]}pt; padding-top: ${print.space[2]}mm; border-top: ${print.rule}pt solid currentColor; }
+.cover-meta div { font-size: ${print.type["caption"]}pt; padding-top: ${print.space[2]}mm; border-top: ${print.rule}pt solid ${palette.print.line}; }
+.cover-full .cover-meta div { border-top-color: currentColor; }
 .cover-meta span { display: block; opacity: .8; margin-top: ${print.space[1]}mm; }
 /* Split cover: the picture on one half, the words on the other. */
 .split-img img { object-fit: cover; }
 .split-text { display: flex; flex-direction: column; padding: ${print.space[7]}mm ${print.space[9]}mm ${print.space[9]}mm; }
-.split-hd { display: flex; justify-content: space-between; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; }
+.split-hd { display: flex; justify-content: space-between; align-items: center; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; }
 .split-sub { margin-top: ${print.space[8]}mm; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; }
 .split-sub .gap { height: 3mm; }
 .split-title { margin-top: auto; }
@@ -209,11 +233,11 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .cover-full .shade { position: absolute; inset: 0; background: ${print["cover-shade"]}; z-index: 1; }
 
 /* Contents */
-.toc div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[5]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.toc div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[5]}mm; border-top: ${print.rule}pt solid ${palette.print.line}; }
 .toc div.sub { padding-left: ${print.space[8]}mm; color: ${palette.print.grey}; }
 .prevs h3 { font-size: ${print.type["caption"]}pt; font-weight: ${fontWeight.medium}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; margin: 0 0 ${print.space[3]}mm; }
 .prevs table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type["caption"]}pt; }
-.prevs th, .prevs td { text-align: left; padding: ${print.space[2]}mm ${print.space[3]}mm ${print.space[4]}mm 0; border-top: ${print.rule}pt solid ${palette.print.ink}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prevs th, .prevs td { text-align: left; padding: ${print.space[2]}mm ${print.space[3]}mm ${print.space[4]}mm 0; border-top: ${print.rule}pt solid ${palette.print.line}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prevs th { color: ${palette.print.grey}; font-weight: ${fontWeight.regular}; }
 .prevs .rev { width: 12%; }
 .prevs .date { width: 22%; }
@@ -221,7 +245,7 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 
 /* Key-value fields */
 .fields { display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[8]}mm; }
-.fields div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[4]}mm; border-top: ${print.rule}pt solid ${palette.print.ink}; }
+.fields div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[4]}mm; border-top: ${print.rule}pt solid ${palette.print.line}; }
 .fields div span:last-child { color: ${palette.print.grey}; text-align: right; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: ${print.type["emphasis"]}pt; }
 .toc-stats { margin-bottom: ${print.space[10]}mm; }
@@ -252,12 +276,16 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 
 /* Tables */
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-th { text-align: left; font-size: ${print.type["caption"]}pt; font-weight: ${fontWeight.medium}; padding: 0 ${print.space[3]}mm ${print.space[4]}mm 0; border-bottom: ${print.rule}pt solid ${palette.print.ink}; }
-td { font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; padding: ${print.space[5]}mm ${print.space[3]}mm ${print.space[5]}mm 0; vertical-align: top; border-bottom: ${print.rule}pt solid ${palette.print.ink}; overflow-wrap: anywhere; }
+th { text-align: left; font-size: ${print.type["caption"]}pt; font-weight: ${fontWeight.medium}; padding: 0 ${print.space[3]}mm ${print.space[4]}mm 0; border-bottom: ${print.rule}pt solid ${palette.print.line}; }
+td { font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; padding: ${print.space[5]}mm ${print.space[3]}mm ${print.space[5]}mm 0; vertical-align: top; border-bottom: ${print.rule}pt solid ${palette.print.line}; overflow-wrap: anywhere; }
 tr:last-child td { border-bottom: none; }
 td.ink { color: ${palette.print.ink}; }
+/* A product line's brand logo: a small box ahead of the item, as tall as a line of text and the same width on every line so the names stay in a column. */
+.branded { display: grid; grid-template-columns: ${print.space[9]}mm 1fr; column-gap: ${print.space[4]}mm; }
+.brand-logo { display: block; width: ${print.space[9]}mm; height: 1lh; object-fit: contain; }
+.brand-logo.dark { background: ${palette.print.ink}; padding: ${print.space[1]}mm; }
 .num { text-align: right; }
-tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bottom: none; color: ${palette.print.ink}; font-size: ${print.type["emphasis"]}pt; padding-top: ${print.space[5]}mm; }
+tr.total td { border-top: ${print.rule}pt solid ${palette.print.line}; border-bottom: none; color: ${palette.print.ink}; font-size: ${print.type["emphasis"]}pt; padding-top: ${print.space[5]}mm; }
 .gaps { margin-top: ${print.space[5]}mm; }
 
 /* Text pages */
@@ -269,9 +297,9 @@ tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bot
 .rich > :first-child { margin-top: 0; }
 .rich ul, .rich ol { margin: 0 0 ${print.space[3]}mm; padding-left: ${print.space[8]}mm; font-size: ${print.type["body"]}pt; line-height: ${print.line["loose"]}; }
 .rich li p { margin: 0; }
-.rich blockquote { margin: 0 0 ${print.space[3]}mm; padding-left: ${print.space[6]}mm; border-left: ${print.rule}pt solid ${palette.print.ink}; }
+.rich blockquote { margin: 0 0 ${print.space[3]}mm; padding-left: ${print.space[6]}mm; border-left: ${print.rule}pt solid ${palette.print.line}; }
 .rich blockquote p { font-size: ${print.type["lead"]}pt; line-height: ${print.line.snug}; color: ${palette.print.grey}; }
-.rich hr { border: 0; border-top: ${print.rule}pt solid ${palette.print.ink}; margin: ${print.space[6]}mm 0; }
+.rich hr { border: 0; border-top: ${print.rule}pt solid ${palette.print.line}; margin: ${print.space[6]}mm 0; }
 .rich a { color: inherit; }
 .rich code { font-family: ui-monospace, Menlo, monospace; font-size: ${print.type["caption"]}pt; }
 .rich figure { margin: 0 0 ${print.space[5]}mm; }
@@ -284,7 +312,7 @@ tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bot
 .sign .lbl { font-size: ${print.type["caption"]}pt; text-transform: uppercase; }
 .sign .name { font-size: ${print.type["subtitle"]}pt; margin: ${print.space[3]}mm 0 ${print.space[13]}mm; }
 .sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; }
-.sign .lines span { border-top: ${print.rule}pt solid ${palette.print.ink}; padding-top: ${print.space[2]}mm; }
+.sign .lines span { border-top: ${print.rule}pt solid ${palette.print.line}; padding-top: ${print.space[2]}mm; }
 .accept > p.valid { margin-top: ${print.space[6]}mm; color: ${palette.print.ink}; }
 .accept > .terms { margin-top: ${print.space[8]}mm; overflow: hidden; }
 .accept-terms { overflow: hidden; }
@@ -292,6 +320,9 @@ tr.total td { border-top: ${print.rule}pt solid ${palette.print.ink}; border-bot
 .terms p, .terms .rich p, .terms .rich ul, .terms .rich ol { font-size: ${print.type["caption"]}pt; line-height: ${print.line["body"]}; }
 .sign .name.signature { font-style: italic; font-weight: ${fontWeight.light}; font-size: ${t(print.type["title"])}; line-height: ${print.line["solid"]}; letter-spacing: ${print.tracking.display}; }
 .logo { max-height: ${print.space[13]}mm; max-width: ${print.space[13] * 4}mm; object-fit: contain; object-position: right bottom; }
+.site-link { color: inherit; text-decoration: none; }
+.studio { display: flex; flex-direction: column; align-items: flex-end; text-align: right; max-width: 50%; }
+.studio-lines { margin-top: ${print.space[3]}mm; font-size: ${print.type["caption"]}pt; line-height: ${print.line["body"]}; color: ${palette.print.grey}; overflow-wrap: anywhere; }
 .wordmark { font-size: ${print.type["subtitle-lg"]}pt; font-weight: ${fontWeight.semibold}; letter-spacing: ${print.tracking.display}; color: ${palette.print.ink}; }
 `;
 }
@@ -380,8 +411,54 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const k = displayScale(W, H);
   const company = input.companyName || "RiggStudio";
   const when = formatDate(input.date ?? new Date().toISOString(), locale);
+  const siteLink = websiteLink(input.companyWebsite);
   const brand = (project.name || company).toUpperCase();
+  const headerLine = doc.header ?? DEFAULT_PAGE_HEADER;
+  const footerLine = doc.footer ?? DEFAULT_PAGE_FOOTER;
+  const { other } = footerLine;
+  const hasFooter = (footerLine.website && !!siteLink) || (other.show && (other.kind !== "custom" || !!other.text.trim()));
+  /** How far things at the foot of a page move up to clear the footer, in mm. */
+  const LIFT = hasFooter ? 5 : 0;
+  /** A part of the header or footer as HTML; nothing when it is switched off. The cover has no section or page number. */
+  const partHtml = (part: PagePart, at: { section: string; page: number; pages: number } | null, top: boolean): string => {
+    if (!part.show) return "";
+    const section = at ? (top ? `<span class="up">${esc(clip(at.section, 60))}</span>` : esc(clip(at.section, 60))) : "";
+    switch (part.kind) {
+      case "project":
+        return esc(top ? brand : project.name || company);
+      case "section":
+        return section;
+      case "sectionPage":
+        return at ? `${section} - ${at.page}` : "";
+      case "page":
+        return at ? `Page ${at.page} of ${at.pages}` : "";
+      case "year":
+        return esc(when.year);
+      case "date":
+        return esc(when.date);
+      case "client":
+        return esc(project.client ?? "");
+      case "company":
+        return esc(company);
+      case "custom":
+        return esc(part.text.trim());
+    }
+  };
   const images = input.images ?? {};
+  /** The end of the running header: its right part from the proposal's settings, if any, and the team's logo. */
+  const headerEnd = (right: string) =>
+    input.companyLogo
+      ? `<span class="hd-end">${right ? `<span>${right}</span>` : ""}<img class="hd-logo" src="${esc(input.companyLogo)}" alt="${esc(company)}"></span>`
+      : `<span>${right}</span>`;
+  /** Whether a table of product lines has any brand logo to show; without one its items keep the full width. */
+  const anyBrand = (lines: readonly { brand: string; name: string }[]) => !!input.brandLogos && lines.some((l) => productBrand(l));
+  /** An item cell's contents, with its brand's logo ahead of it when the table shows them. */
+  const withBrand = (show: boolean, l: { brand: string; name: string }, item: string) => {
+    if (!show) return item;
+    const b = productBrand(l);
+    const logo = b ? `<img class="brand-logo${b.dark ? " dark" : ""}" src="${esc(input.brandLogos!)}${b.id}.svg" alt="">` : "<span></span>";
+    return `<div class="branded">${logo}<span>${item}</span></div>`;
+  };
   const titleBlock = (heading: string, sub: string | undefined) =>
     `<h2 class="big">${esc(heading)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h2>`;
 
@@ -438,6 +515,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
 
   const drafts: Draft[] = [];
 
+  // The cover's header has no middle part: the client and date sit there.
+  const coverLine = (part: PagePart) => partHtml(part, null, true);
   // ── Cover ────────────────────────────────────────────────────────────────
   const coverTitle = doc.cover.title.trim() || project.name || input.name || "Untitled project";
   const coverSub = doc.cover.subtitle.trim() || `Proposal${project.client ? ` for ${project.client}` : ""}`;
@@ -463,7 +542,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const coverWords = `<div class="code">${esc(coverSub)}</div>
         <h1>${esc(coverTitle)}</h1>
         <div class="cover-meta">
-          <div>Prepared by<span>${esc([input.preparedBy, company].filter(Boolean).join(", "))}</span></div>
+          <div>Prepared by<span>${esc([input.preparedBy, company].filter(Boolean).join(", "))}</span>${siteLink ? `<span>${siteLink}</span>` : ""}</div>
           <div>Date<span>${esc(when.date)}</span></div>
           <div>Scope<span>${esc(scope)}</span></div>
         </div>`;
@@ -478,7 +557,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       label: "Cover",
       html: `${art ? `<div class="fig split-img" style="${img.box}">${art}</div>` : ""}
       <div class="abs split-text" style="${text}">
-        <div class="split-hd"><span>${esc(brand)}</span><span>${esc(when.year)}</span></div>
+        <div class="split-hd"><span>${coverLine(headerLine.left)}</span>${headerEnd(coverLine(headerLine.right))}</div>
         <div class="split-sub">${subLines}</div>
         <div class="split-title">${coverWords}</div>
       </div>`,
@@ -490,7 +569,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       kind: "cover",
       label: "Cover",
       html: `${full ? `<div class="fig" style="inset:0">${coverImg ? art : artFor(W, H)}</div><div class="shade"></div>` : ""}
-      <div class="hd"><span>${esc(brand)}</span><span></span><span>${esc(when.year)}</span></div>
+      <div class="hd"><span>${coverLine(headerLine.left)}</span><span></span>${headerEnd(coverLine(headerLine.right))}</div>
       <div class="cover-sub">${subLines}</div>
       ${!full && art ? `<div class="fig" style="left:7mm;right:7mm;top:${artTop}mm;bottom:${mm(artBottom)}">${art}</div>` : ""}
       <div class="cover-title">
@@ -502,6 +581,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const coverClass = full ? "cover-full" : "";
 
   // Table pages: heading and intro on the first page, the table running on.
+  // A row with one line of text is just under 10mm: the line, its padding and the rule.
   const TABLE_ROW = 10;
   const schedule = <T,>(o: {
     blockId: string;
@@ -522,7 +602,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   }) => {
     const FIRST_TOP = portrait ? 74 : 62;
     const REST_TOP = 16;
-    const BOTTOM = 10;
+    // With a footer, a page holds one row less.
+    const BOTTOM = 10 + (hasFooter ? TABLE_ROW : 0);
     const chunks = paginate(o.rows, o.height ?? (() => TABLE_ROW), H - FIRST_TOP - BOTTOM - 10 - (o.afterH ?? 0), H - REST_TOP - BOTTOM - 10 - (o.afterH ?? 0));
     let n = 0;
     chunks.forEach((chunk, ci) => {
@@ -600,6 +681,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"
     }</td></tr></tbody></table>${bom.gaps.length ? `<p class="gaps">Not priced yet: ${esc(clip(bom.gaps.map((g) => g.label).join(", "), 300))}</p>` : ""}`;
     const narrow = portrait || W < 250;
+    const brands = anyBrand(bom.lines);
     schedule({
       blockId: o.blockId,
       kind: o.kind,
@@ -617,7 +699,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       rows: bom.lines,
       row: (l, n) => {
         const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""}`;
-        const item = esc(clip(productLabel(l), 44));
+        const item = withBrand(brands, l, esc(clip(productLabel(l), 44)));
         const money = `<td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td>`;
         return narrow
           ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(`${l.name} · ${l.location}`, 50))}</td><td class="num">${qty}</td>${money}</tr>`
@@ -627,9 +709,9 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const scaleW = (W - 14) / (narrow ? 196 : 283);
         const lines = (text: string, chars: number) => Math.max(1, Math.ceil(text.length / (chars * scaleW)));
         const n = narrow
-          ? Math.max(lines(clip(`${l.name} · ${l.location}`, 50), 24), lines(clip(productLabel(l), 44), 28))
-          : Math.max(lines(clip(l.name, 44), 33), lines(clip(l.location, 30), 26), lines(clip(productLabel(l), 44), 35));
-        return 7 + (n - 1) * 3.8;
+          ? Math.max(lines(clip(`${l.name} · ${l.location}`, 50), 34), lines(clip(productLabel(l), 44), brands ? 27 : 34))
+          : Math.max(lines(clip(l.name, 44), 40), lines(clip(l.location, 30), 32), lines(clip(productLabel(l), 44), brands ? 35 : 42));
+        return TABLE_ROW + (n - 1) * 3.8;
       },
       empty: "No line items yet.",
       after,
@@ -659,7 +741,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         ];
         const fieldsHtml = fields.map(([k2, v]) => `<div><span>${esc(k2)}</span><span>${esc(v || "—")}</span></div>`).join("");
         const stats = statsHtml();
-        const total = `<div class="abs" style="left:7mm;right:7mm;bottom:7mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:${print.space[5]}mm"><span class="big" style="font-size:${print.type["lead"]}pt">Indicative total</span><span class="big mid-title">${esc(moneyList(grand, locale))}</span></div></div>`;
+        const total = `<div class="abs" style="left:7mm;right:7mm;bottom:${7 + LIFT}mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:${print.space[5]}mm"><span class="big" style="font-size:${print.type["lead"]}pt">Indicative total</span><span class="big mid-title">${esc(moneyList(grand, locale))}</span></div></div>`;
         drafts.push({
           blockId: b.id,
           kind: "summary",
@@ -720,7 +802,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const top = hide.has("kind") ? DRAW_TOP - KIND_LINE : DRAW_TOP;
         const col = drawingColumn(
           hide.has("legend") ? "" : `<h3>Legend</h3><div class="legend${cols === 3 ? " three" : cols === 2 ? " two" : ""}">${legend || `<span></span><span>No objects</span>`}</div>`,
-          hide.has("note") ? "" : `<p class="dnote" data-note>${esc(note)}</p>`,
+          hide.has("note") ? "" : `<p class="dnote">${esc(note)}</p>`,
           hide.has("legend") ? 1 : cols,
           top,
         );
@@ -753,7 +835,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           hide.has("details") ? "" : `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(facts.join(" · "))}</p>`,
           hide.has("note")
               ? ""
-              : `<p class="dnote" data-note>${esc(b.note?.trim() ? b.note : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.")}</p>`,
+              : `<p class="dnote">${esc(b.note?.trim() ? b.note : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.")}</p>`,
           1,
           top,
         );
@@ -830,7 +912,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
               ? `<tr><td class="ink">${esc(r.id)}</td><td>${from}</td><td>${to}</td><td>${esc(clip(r.cableType || signalName(r.signal), 30))}${r.lengthM ? ` · ${len}` : ""}</td></tr>`
               : `<tr><td class="ink">${esc(r.id)}</td><td>${from}</td><td>${to}</td><td>${esc(signalName(r.signal))}</td><td>${esc(clip(r.cableType || "Not chosen", 34))}</td><td class="num">${len}</td></tr>`;
           },
-          height: () => 12,
+          height: () => TABLE_ROW + 3.8,
           empty: "No cable runs on this flowmap yet.",
         });
         break;
@@ -906,12 +988,32 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const intro = `By signing below, ${client || "the client"} accepts the design, scope and indicative investment set out in this proposal, subject to final quotation.`;
         // Noon, so the day doesn't move in a time zone behind UTC.
         const valid = doc.validUntil ? `<p class="valid">Valid until ${esc(day(`${doc.validUntil}T12:00:00Z`))}</p>` : "";
+        const ownTerms = doc.terms && richPlainText(doc.terms).trim() ? doc.terms : undefined;
         const terms = `<div class="terms"><h3>Terms</h3>${
-          doc.terms && richPlainText(doc.terms).trim() ? `<div class="rich">${richHtml(doc.terms)}</div>` : `<p>${esc(DEFAULT_PROPOSAL_TERMS)}</p>`
+          ownTerms ? `<div class="rich">${richHtml(ownTerms)}</div>` : `<p>${esc(DEFAULT_PROPOSAL_TERMS)}</p>`
         }</div>`;
+        // Bottom right: the studio's logo or name, then its legal name, address and website.
+        // Portrait has less room beside the signatures, so there the address runs on one line.
+        const address = (input.companyAddress ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+        const legalName = input.companyLegalName?.trim();
+        const studioLines = [
+          ...(legalName && (input.companyLogo || legalName !== company) ? [esc(legalName)] : []),
+          ...(portrait && address.length ? [esc(address.join(", "))] : address.map(esc)),
+          ...(siteLink ? [siteLink] : []),
+        ];
+        const studio = `${
+          input.companyLogo ? `<img class="logo" src="${esc(input.companyLogo)}" alt="${esc(company)}">` : `<div class="wordmark">${esc(company)}</div>`
+        }${studioLines.length ? `<div class="studio-lines">${studioLines.map((l) => `<div>${l}</div>`).join("")}</div>` : ""}`;
+        /** How far up the page the studio's block can reach, in mm: what sits above it stops there. */
+        const studioTop = 7 + LIFT + 14 + 3 + studioLines.length * 4 + 5;
         // The left half (all of the width in portrait) runs top to bottom: the title, the
-        // words, then who accepts and who prepared it. The terms take the right half in
-        // landscape, or sit under the words in portrait. The studio's name sits bottom right.
+        // words and the terms, then who accepts and who prepared it. Terms too long for the
+        // gap above the signatures take the right half in landscape, so none are cut off.
+        // The studio's name sits bottom right.
+        const TERMS_ROOM = H - 168;
+        const small = print.type["caption"] / print.type["body"];
+        const termsUnder =
+          portrait || (TERMS_ROOM >= 15 && (!ownTerms || (ownTerms.content ?? []).reduce((h, n) => h + richHeight(n, (W / 2 - 14) / small), 0) * small <= TERMS_ROOM));
         const col = portrait ? "left:7mm;right:7mm" : `left:7mm;width:${mm(W / 2 - 14)}`;
         drafts.push({
           blockId: b.id,
@@ -919,22 +1021,18 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           label: "Acceptance",
           section: "Acceptance",
           toc: { title: "Acceptance" },
-          html: `<div class="abs accept" style="${col};top:16mm;bottom:${portrait ? "26mm" : mm(H * 0.1)}">
+          html: `<div class="abs accept" style="${col};top:16mm;bottom:${mm(portrait ? Math.max(26, studioTop) : H * 0.1)}">
               <h2 class="big">Acceptance</h2>
               <p>${esc(intro)}</p>
               ${valid}
-              ${portrait ? terms : ""}
+              ${termsUnder ? terms : ""}
               <div class="signs">${sign(client ? `Accepted for ${client}` : "Accepted for the client", acc?.name ?? "", acc && { signature: acc.signature, initials: acc.initials, at: acc.at })}${sign(
                 "Prepared by",
                 input.preparedBy || company,
               )}</div>
             </div>
-            ${portrait ? "" : `<div class="abs accept-terms" style="left:50%;right:7mm;top:16mm;bottom:${mm(H * 0.1 + 20)}">${terms}</div>`}
-            ${
-              input.companyLogo
-                ? `<img class="abs logo" src="${esc(input.companyLogo)}" alt="${esc(company)}" style="right:7mm;bottom:12mm">`
-                : `<div class="abs wordmark" style="right:7mm;bottom:12mm">${esc(company)}</div>`
-            }`,
+            ${termsUnder ? "" : `<div class="abs accept-terms" style="left:50%;right:7mm;top:16mm;bottom:${mm(Math.max(H * 0.1 + 20, studioTop))}">${terms}</div>`}
+            <div class="abs studio" style="right:7mm;bottom:${7 + LIFT}mm">${studio}</div>`,
         });
         break;
       }
@@ -945,6 +1043,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const base = at >= 0 ? list[at] : undefined;
         const title = base ? `Change order ${at + 1}` : "Change order";
         const diff = base ? diffPricedSnapshots(base.snapshot, snapshotNow()) : null;
+        const brands = anyBrand(diff?.lines ?? []);
         const money = (m: Money | null) => (m ? esc(formatMoney(m, locale)) : "—");
         const delta = (d: { amount: number; currency: string } | null) => (d ? esc(formatMoneyDelta(d, locale)) : "—");
         const CHANGE_WORD = { added: "Added", removed: "Removed", changed: "Changed" } as const;
@@ -978,10 +1077,10 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           }%"><col style="width:${portrait ? 14 : 16}%"><col style="width:14%"></colgroup><thead><tr><th>Change</th><th>Item</th><th>Where</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>`,
           rows: diff?.lines ?? [],
           row: (l) =>
-            `<tr><td class="ink">${CHANGE_WORD[l.change]}</td><td class="ink">${esc(clip(productLabel(l), 44))}<br>${esc(clip(l.name, 44))}</td><td>${esc(
+            `<tr><td class="ink">${CHANGE_WORD[l.change]}</td><td class="ink">${withBrand(brands, l, `${esc(clip(productLabel(l), 44))}<br>${esc(clip(l.name, 44))}`)}</td><td>${esc(
               clip([l.room, l.flowmap, l.location].filter(Boolean).join(" · "), 60),
             )}</td><td class="num">${esc(qty(l))}</td><td class="num">${price(l)}</td><td class="num ink">${delta(l.delta)}</td></tr>`,
-          height: () => 13,
+          height: () => TABLE_ROW + 3.8,
           empty: base ? "No line has changed since the proposal was accepted." : "Nothing to compare yet.",
           after,
           afterH: diff ? 30 + taxRowsH(diff.after) : 0,
@@ -1060,7 +1159,12 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   // ── Assemble ───────────────────────────────────────────────────────────
   const total = pages.length;
   const out: ProposalPage[] = pages.map((p, i) => {
-    const header = p.section ? `<div class="hd"><span>${esc(brand)}</span><span class="mid">${esc(clip(p.section, 60))} - ${i + 1}</span><span>${esc(when.year)}</span></div>` : "";
+    const line = (part: PagePart, top: boolean) => partHtml(part, { section: p.section ?? "", page: i + 1, pages: total }, top);
+    const header = p.section ? `<div class="hd"><span>${line(headerLine.left, true)}</span><span class="mid">${line(headerLine.middle, true)}</span>${headerEnd(line(headerLine.right, true))}</div>` : "";
+    const footer =
+      p.section && hasFooter
+        ? `<div class="ft"><span>${footerLine.website ? siteLink : ""}</span><span class="end">${line(other, false)}</span></div>`
+        : "";
     // Free plan: the footer on every page that has content (not the cover, not blank pages).
     const made = input.madeWith && p.kind !== "cover" && p.kind !== "blank" ? `<a class="made" href="${MADE_WITH_URL}">Made with Rigg</a>` : "";
     const cls = p.kind === "cover" && coverClass ? ` ${coverClass}` : "";
@@ -1068,7 +1172,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       blockId: p.blockId,
       kind: p.kind,
       label: p.label,
-      html: `<section class="page${cls}" data-page="${i + 1}" data-pages="${total}"${p.blockId ? ` data-block="${esc(p.blockId)}"` : ""}>${header}${p.html}${made}</section>`,
+      html: `<section class="page${cls}" data-page="${i + 1}" data-pages="${total}"${p.blockId ? ` data-block="${esc(p.blockId)}"` : ""}>${header}${p.html}${made}${footer}</section>`,
     };
   });
   const fix = input.units === "points" ? toPoints : (s: string) => s;
@@ -1091,6 +1195,14 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     widthMm: W,
     heightMm: H,
   };
+}
+
+/** A website as typed ("acme.com" or a full address) as a link that shows it without the https:// and trailing slash. */
+function websiteLink(typed: string | undefined): string {
+  const site = typed?.trim() ?? "";
+  if (!site) return "";
+  const href = /^https?:\/\//i.test(site) ? site : `https://${site}`;
+  return `<a class="site-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(site.replace(/^https?:\/\//i, "").replace(/\/+$/, ""))}</a>`;
 }
 
 /** Where the free plan's "Made with Rigg" footer links: the public website. */

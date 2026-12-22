@@ -63,7 +63,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 // What the survey report adds to the proposal's paper CSS: site photos.
 const EXTRA_CSS = `
-.ph { background: ${palette.print.sand} center / cover no-repeat; }
+.ph { background: ${palette.print.panel} center / cover no-repeat; }
 .fig .ph { width: 100%; height: 100%; }
 .thumb { width: 36mm; height: 20mm; }
 .dcol p.facts { margin-bottom: ${print.space[8]}mm; }

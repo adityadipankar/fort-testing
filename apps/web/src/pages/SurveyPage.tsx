@@ -79,7 +79,6 @@ import { DRAWING_FORMATS, exportSketch, needsPaidPlan, type DrawingFormat, type 
 import { PAID_HINT, featureLocked } from "../billing/plan";
 import { advancedExport } from "../ui/ExportDialog";
 import { revisionsDialog } from "../ui/RevisionsDialog";
-import { BrandMark } from "../ui/Brand";
 import { AccountMenu } from "../ui/AccountMenu";
 import { NewUpdates } from "../ui/RemoteUpdates";
 import { SaveStatus } from "../ui/SaveStatus";

@@ -1872,7 +1872,7 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
   if (product)
     return (
       <div className="card-product">
-        <Logo brand={product.brand || product.name} size="card" />
+        <Logo brand={product.brand} name={product.name} size="card" />
         <div className="grow">
           <div className="model ellipsis">{product.model || product.sku || product.name}</div>
           <div className="desc ellipsis">{product.brand ? `${product.brand} · ${product.name}` : product.model || product.sku ? product.name : "Brand and model not set"}</div>

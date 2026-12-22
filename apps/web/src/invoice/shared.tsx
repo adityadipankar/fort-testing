@@ -2,7 +2,7 @@ import type { ClientInvoice, Invoice, InvoiceSync } from "@signal/client";
 import { docFont } from "../ui/docFont";
 import { INVOICE_STATUS_LABEL, formatMoney, type InvoiceStatus } from "@signal/core";
 import { DESK_CSS, renderInvoice } from "@signal/report";
-import { size, space } from "@signal/tokens";
+import { HEAD_ROOM } from "../ui/EditorHeader";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 const PX_PER_MM = 96 / 25.4;
@@ -61,9 +61,6 @@ export function invoiceHtml(inv: Invoice | ClientInvoice) {
     font: docFont(p.font),
   });
 }
-
-/** Clears the file name that floats over the top left corner in the editor. */
-const HEAD_ROOM = size.topbar + space[6];
 
 /** The invoice's pages in a frame, fitted to the width. `headRoom` starts them below the editor's floating file name; scrolling takes them under it. */
 export function InvoicePaper({ inv, headRoom = false }: { inv: Invoice | ClientInvoice; headRoom?: boolean }) {
