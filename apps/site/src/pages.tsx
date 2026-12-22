@@ -485,10 +485,10 @@ const BENTO_SHOTS: Record<string, ReactNode> = {
   team: (
     <>
       <BentoWindow>
-        <Loop name="bento-live" w={2160} h={1260} alt={LIVE_ALT} />
+        <Loop name="bento-live" w={2880} h={1680} alt={LIVE_ALT} />
       </BentoWindow>
       <div className="bento-shot is-small">
-        <Loop name="bento-live-small" w={1000} h={1000} alt={LIVE_ALT} />
+        <Loop name="bento-live-small" w={2000} h={2000} alt={LIVE_ALT} />
       </div>
     </>
   ),
