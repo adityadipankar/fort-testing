@@ -1266,7 +1266,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-body h2.is-long .sheet-lead { display: block; }
 .sheet-body h2.is-long .sheet-lead i { display: none; }
 /* The sheet's subject leads its headline, with a faint slash between, all on one line. */
-.sheet-lead { color: var(--site-teal); white-space: nowrap; }
+.sheet-lead { color: var(--site-teal-mid); white-space: nowrap; }
 .sheet-lead i { font-style: normal; color: var(--site-guide); }
 .sheet-hero, .sheet-points { display: contents; }
 .sheet-piece, .sheet-points li { position: absolute; left: calc(var(--x) * var(--grid-1)); top: calc(var(--y) * var(--grid-1) - var(--band)); width: calc(var(--w) * var(--grid-1)); }
