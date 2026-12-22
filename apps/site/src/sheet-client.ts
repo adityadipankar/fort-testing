@@ -14,6 +14,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const NS = "http://www.w3.org/2000/svg";
 
 type Box = { x: number; y: number; w: number; h: number };
+/** `words` start at the foot of their picture; `boxes` and `words` are in steps from the sheet's corner. */
 type Layout = { across: number; side: number; head: number; boxes: Box[]; words: Box[]; rows: number };
 
 /**
@@ -26,15 +27,14 @@ type Layout = { across: number; side: number; head: number; boxes: Box[]; words:
 function lay(cols: number, rows: number, phone: boolean): Layout {
   const lines = 2; // the most a line of text under a picture may take
   for (const [h, paper, sketch] of [[20, 14, 12], [17, 12, 10], [14, 10, 8], [10, 7, 6]] as const) {
-    // Margin, headline, a step for the crosshairs, pictures, crosshairs, words, title block, margin. The last
-    // line is short, so the title block may start beside where a second one would be.
+    // Margin, headline, a step for the crosshairs, pictures, letters, words, a step to the margin, margin.
     const need = 4 + h + 1 + lines + 2;
     if (h > 10 && rows < need) continue;
     for (const side of [3, 2]) {
       const n = cols - side * 2;
       const free = n - paper - sketch - 6; // three gaps of at least two steps
       if (free < 13) continue;
-      const head = rows > need ? 2 : 1;
+      const head = rows > need + 2 ? 2 : 1;
       const top = head + 3;
       // What is left goes to the prices and the link, until they are wide enough; then to the gaps, a step each at a time.
       const wider = Math.max(0, Math.ceil((free - h * 1.5) / 3));
@@ -48,7 +48,7 @@ function lay(cols: number, rows: number, phone: boolean): Layout {
         x += w + gap;
         return b;
       });
-      return { across: 4, side, head, boxes, words: boxes.map((b, i) => ({ x: b.x, y: top + h + 1, w: b.w + (i < 3 ? 1 : 0), h: lines })), rows: need + head - 1 };
+      return { across: 4, side, head, boxes, words: boxes.map((b) => ({ x: b.x, y: top + h, w: b.w, h: lines })), rows: need + head - 1 };
     }
   }
   const side = phone ? 1 : cols < 22 ? 2 : 3;
@@ -61,10 +61,10 @@ function lay(cols: number, rows: number, phone: boolean): Layout {
     const boxes = [
       { x, y: 5, w: 7, h: 10 },
       { x: x2, y: 5, w: wide, h: 10 },
-      { x, y: 20, w: 7, h: 10 },
-      { x: x2, y: 30 - link, w: wide, h: link },
+      { x, y: 21, w: 7, h: 10 },
+      { x: x2, y: 31 - link, w: wide, h: link },
     ];
-    return { across: 2, side, head: 1, boxes, words: boxes.map((b, i) => ({ x: b.x, y: i < 2 ? 16 : 31, w: i % 2 ? b.w : b.w + 1, h: lines })), rows: 35 };
+    return { across: 2, side, head: 1, boxes, words: boxes.map((b) => ({ x: b.x, y: b.y + b.h, w: b.w, h: lines })), rows: 37 };
   }
   const w = Math.min(n, 10);
   const x = side + Math.floor((n - w) / 2);
@@ -73,51 +73,43 @@ function lay(cols: number, rows: number, phone: boolean): Layout {
   const under: Box[] = [];
   for (const [bw, bh] of [[w, 14], [w, 14], w >= 10 ? [10, 14] : [7, 10], [w, Math.ceil((w * 250) / 361)]] as [number, number][]) {
     boxes.push({ x, y, w: Math.min(bw, w), h: bh });
-    under.push({ x, y: y + bh + 1, w, h: lines });
-    y += bh + lines + 3;
+    under.push({ x, y: y + bh, w, h: lines });
+    y += bh + lines + 4;
   }
   return { across: 1, side, head: 1, boxes, words: under, rows: y };
 }
 
 /**
- * Two landscape A4 pages, which are 7 by 5, 10 by 7, 14 by 10, 17 by 12, 20 by 14, 24 by 17 or 28 by 20 steps to
- * within one percent: the cover, then the bill of materials. Side by side the bill of materials comes first and is as
- * large as fits, since its logos are small; the cover and the four lines share the column beside it.
+ * Two pages of a proposal, the cover and the bill of materials, at one size, with two lines of text under each.
+ * Landscape A4 is 10 by 7, 14 by 10, 17 by 12, 20 by 14, 24 by 17 or 28 by 20 steps to within one percent; on a
+ * phone the pages are upright A5, 7 by 10.
  */
-const A4: readonly [number, number][] = [[28, 20], [24, 17], [20, 14], [17, 12], [14, 10], [10, 7], [7, 5]];
+const A4: readonly [number, number][] = [[28, 20], [24, 17], [20, 14], [17, 12], [14, 10], [10, 7]];
 function layPair(cols: number, rows: number, phone: boolean): Layout {
-  const lines = 4;
-  // A step between the cover and the lines, unless the sheet is too short for one.
-  for (const air of [1, 0]) {
+  const lines = 2;
+  /** From one line of text to the next under the same page. */
+  const apart = (w: number) => (w < 14 ? 6 : Math.floor(w / 2));
+  const under = (b: Box): Box[] => [0, 1].map((i) => ({ x: b.x + i * apart(b.w), y: b.y + b.h, w: apart(b.w), h: lines }));
+  if (!phone) {
     for (const [w, h] of A4) {
-      if (phone || h < 10) continue;
-      // The roomiest way first: a wide margin and space under the headline, then without either.
-      for (const [side, head, top] of [[3, 2, 5], [3, 1, 3], [2, 1, 3]] as const) {
-        if (rows < top + h + 2) continue;
-        const beside = cols - side * 2 - w - 3;
-        const fits = (last: number) => A4.find(([cw, ch]) => cw >= 10 && cw <= beside && top + ch + air + lines <= last);
-        const over = rows - 3; // the title block starts here
-        const cover = fits(Math.min(top + h, over)) ?? fits(over);
-        if (!cover) continue;
-        const [cw, ch] = cover;
-        const x = cols - side - cw;
-        const from = top + ch + air;
-        const step = from + lines * 2 <= Math.min(top + h, over) ? 2 : 1;
-        return {
-          across: 4, side, head,
-          boxes: [{ x, y: top, w: cw, h: ch }, { x: side, y: top, w, h }],
-          words: [0, 1, 2, 3].map((i) => ({ x, y: from + i * step, w: cw, h: 1 })),
-          rows: Math.max(top + h, from + lines * step) + 1,
-        };
+      const need = 4 + h + 1 + lines + 2;
+      if (rows < need) continue;
+      for (const side of [3, 2]) {
+        const x = cols - side - Math.max(w, apart(w) * 2);
+        if (x - side - w < 3) continue; // room for both pages' crosshairs, and a step between them
+        const head = rows > need + 2 ? 2 : 1;
+        const boxes = [side, x].map((at) => ({ x: at, y: head + 3, w, h }));
+        return { across: 4, side, head, boxes, words: boxes.flatMap(under), rows: need + head - 1 };
       }
     }
+    const side = cols < 22 ? 2 : 3;
+    const [w, h] = A4.find(([pw]) => pw <= cols - side * 2)!;
+    const boxes = [5, 5 + h + 6].map((y) => ({ x: side, y, w, h }));
+    return { across: 1, side, head: 1, boxes, words: boxes.flatMap(under), rows: 5 + (h + 6) * 2 };
   }
-  const side = phone ? 1 : cols < 22 ? 2 : 3;
-  const [w, h] = A4.find(([pw]) => pw <= cols - side * 2)!;
-  const words = (y: number) => [0, 1].map((i) => ({ x: side, y: y + i * 2, w: cols - side * 2, h: 2 }));
-  const top = phone ? 6 : 5;
-  const second = top + h + 6;
-  return { across: 1, side, head: 1, boxes: [{ x: side, y: top, w, h }, { x: side, y: second, w, h }], words: [...words(top + h + 1), ...words(second + h + 1)], rows: second + h + 6 };
+  // Two lines do not fit side by side under a page this narrow, so they follow each other down the same margin.
+  const boxes = [6, 26].map((y) => ({ x: 1, y, w: 7, h: 10 }));
+  return { across: 1, side: 1, head: 1, boxes, words: boxes.flatMap((b) => [0, 4].map((d) => ({ x: 1, y: b.y + b.h + d, w: cols - 2, h: lines }))), rows: 46 };
 }
 
 /** Lines in steps, each drawn from its first end; and the crosshairs, one step out on every side. */
@@ -134,6 +126,30 @@ function rule(svg: SVGSVGElement, lines: [number, number, number, number][], cro
     ...lines.map(([x1, y1, x2, y2]) => path(`M${px(x1)} ${px(y1)}L${px(x2)} ${px(y2)}`, "is-line")),
     ...crosses.map(([x, y]) => path(`M${px(x - 1)} ${px(y)}H${px(x + 1)}M${px(x)} ${px(y - 1)}V${px(y + 1)}`, "is-cross")),
   );
+}
+
+/** The space a font leaves before a word's first letter, so the letter's own edge can stand on a line. */
+const pen = document.createElement("canvas").getContext("2d");
+function bearing(e: HTMLElement, first: string) {
+  if (!pen) return 0;
+  const { fontWeight, fontSize, fontFamily } = getComputedStyle(e);
+  pen.font = `${fontWeight} 1000px ${fontFamily}`; // large, for whole pixels to be fine enough
+  return (-pen.measureText(first).actualBoundingBoxLeft * parseFloat(fontSize)) / 1000;
+}
+/** Hangs a line of text, or two, so the first letter of each stands with its edge on the ruled line. */
+function hang(li: HTMLElement) {
+  const e = li.querySelector<HTMLElement>("h3")!;
+  li.style.removeProperty("--lead");
+  li.style.removeProperty("--first");
+  const text = e.firstChild as Text;
+  const at = document.createRange();
+  const top = (i: number) => (at.setStart(text, i), at.setEnd(text, i + 1), at.getBoundingClientRect().top);
+  const starts = Array.from(text.data.matchAll(/\S+/g), (m) => m.index);
+  const second = starts.find((i) => top(i) > top(0) + 1);
+  const first = bearing(e, text.data[0]!);
+  const rest = second === undefined ? first : bearing(e, text.data[second]!);
+  li.style.setProperty("--lead", `${-rest}px`);
+  li.style.setProperty("--first", `${rest - first}px`);
 }
 
 const sheet = document.querySelector<HTMLDialogElement>("dialog.sheet");
@@ -228,13 +244,16 @@ if (sheet) {
     const body = bodies[at]!;
     const cols = Math.round(sheet.offsetWidth / PITCH);
     const rows = Math.round(sheet.offsetHeight / PITCH);
-    const drafted = "drafted" in body.dataset;
     // The border, past each corner by one dot.
     rule(
       sheet.querySelector<SVGSVGElement>(".sheet-frame")!,
       [[-1, 0, cols + 1, 0], [cols, -1, cols, rows + 1], [cols + 1, rows, -1, rows], [0, rows + 1, 0, -1]],
-      drafted ? [[0, 0], [cols, 0], [cols, rows], [0, rows]] : [],
+      [[0, 0], [cols, 0], [cols, rows], [0, rows]],
     );
+    // The headline keeps to one line: a size down where it would not fit.
+    const title = body.querySelector<HTMLElement>("h2")!;
+    title.classList.remove("is-tight");
+    title.classList.toggle("is-tight", title.offsetHeight > 2 * PITCH);
     const pieces = Array.from(body.querySelectorAll<HTMLElement>(".sheet-piece"));
     sheet.classList.toggle("is-stacked", phone.matches);
     if (!pieces.length) {
@@ -249,9 +268,25 @@ if (sheet) {
       for (const k of ["x", "y", "w", "h"] as const) e.style.setProperty(`--${k}`, String(b[k]));
     };
     pieces.forEach((e, i) => put(e, l.boxes[i]!));
-    Array.from(body.querySelectorAll<HTMLElement>(".sheet-points li")).forEach((e, i) => put(e, l.words[i]!));
+    const words = Array.from(body.querySelectorAll<HTMLElement>(".sheet-points li"));
+    words.forEach((e, i) => put(e, l.words[i]!));
     for (const k of ["rows", "side", "head"] as const) body.style.setProperty(`--${k}`, String(l[k]));
-    if (!drafted) return;
+    words.forEach(hang);
+    // The rows the letter is centred on and its words stand on, under the picture. The roomiest that clears the title
+    // block and the border: only a short sheet comes down to the last, half a row off the dots.
+    const block = { x: cols - 7, y: rows - 3 };
+    const margin = phone.matches ? 0 : PITCH;
+    for (const [mark, base] of [[1, 3], [0.5, 2], [0.5, 1.5]] as const) {
+      body.style.setProperty("--mark", String(mark));
+      body.style.setProperty("--base", String(base));
+      const clear = words.every((e) => {
+        const text = e.querySelector<HTMLElement>("h3")!;
+        const foot = e.offsetTop + margin + text.offsetTop + text.offsetHeight;
+        const under = e.offsetLeft + text.offsetLeft + text.offsetWidth > block.x * PITCH;
+        return foot <= (under ? block.y : rows - 1) * PITCH;
+      });
+      if (across < 4 || clear) break;
+    }
     // One line along each level the pictures share, from the first to the last; one down each side of each picture.
     const levels = new Map<number, [number, number]>();
     const lines: [number, number, number, number][] = [];
@@ -266,23 +301,22 @@ if (sheet) {
         meet.push([x, b.y], [x, b.y + b.h]);
       }
     }
+    // The left margin of each line of text, from its picture down to the border, or to the title block where that is in
+    // the way. Where the pictures stack it ends with the text.
+    for (const w of l.words) lines.push([w.x, w.y, w.x, across < 4 ? w.y + 2 + w.h : w.x >= block.x ? block.y : rows - 1]);
     for (const [y, [from, to]] of levels) lines.unshift([from - 1, y, to + 1, y]);
     rule(body.querySelector<SVGSVGElement>(".sheet-draft")!, lines, meet);
   };
 
   const turn = (n: number, focus = true) => {
-    if (n < 0 || n >= bodies.length) return;
-    at = n;
-    const body = bodies[n]!;
+    at = (n + bodies.length) % bodies.length; // past the last sheet comes the first
+    const body = bodies[at]!;
     bodies.forEach((b) => (b.hidden = b !== body));
     page.scrollTop = 0;
     name.textContent = body.dataset.name ?? "";
-    number.textContent = String(n + 1);
-    sheet.classList.toggle("is-drafted", "drafted" in body.dataset);
+    number.textContent = String(at + 1);
     draw();
     sheet.setAttribute("aria-labelledby", body.getAttribute("aria-labelledby")!);
-    back.setAttribute("aria-disabled", String(n === 0));
-    next.setAttribute("aria-disabled", String(n === bodies.length - 1));
     if (focus) body.querySelector("h2")?.focus({ preventScroll: true });
     void play(body);
   };

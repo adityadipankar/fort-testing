@@ -866,6 +866,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .products-band .step:nth-child(n + 2)::before { content: ""; left: calc(-1 * var(--bleed) - 1px); width: 100vw; }
   .products-band .is-team { --r: 1; --bar: 0px; }
   .products-band .is-calm { --r: 1.1408; --bar: 0px; }
+  .products-band .is-proposals { --r: 0.5833; } /* upright pages, twelve steps with their fades */
 }
 
 /* The pictures, whole, in the middle of their space. */
@@ -1088,23 +1089,23 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
  * on the page's dot grid. Its border runs past the corners by one dot, as on a
  * hand-drawn sheet; inside it a hatched margin one grid column wide, then the page with its own
  * dots, and the title block in the corner. sheet-client.ts puts every picture
- * on the dots (--x, --y, --w, --h, in steps from the sheet's corner) and, on a
- * sheet marked data-drafted, rules lines along them with crosshairs where they meet.
+ * on the dots (--x, --y, --w, --h, in steps from the sheet's corner) and rules
+ * lines along them, with crosshairs where they meet. The line down a picture's
+ * left side runs on as the margin of the words under it.
  */
 .has-sheet { overflow: hidden; }
 .sheet {
-  --dot: 0px; --rows: 1; --x: 0; --y: 0; --w: 0; --h: 0; --side: 3; --head: 2; /* set by sheet-client.ts */
+  --dot: 0px; --rows: 1; --x: 0; --y: 0; --w: 0; --h: 0; --side: 3; --head: 2; --mark: 1; --base: 3; --lead: 0px; --first: 0px; /* set by sheet-client.ts */
   --over: var(--grid-1);
   --band: var(--grid-1);
   --block-h: var(--grid-2);
-  --ink: var(--text-secondary);
+  --ink: var(--site-draft);
   --half: round(down, 50vw - var(--over) - var(--space-4), var(--grid-1));
   position: fixed; inset: auto; top: calc(var(--dot) + var(--over)); left: calc(50vw - var(--half)); margin: 0; padding: 0; border: 0; overflow: visible;
   box-sizing: border-box; width: calc(var(--half) * 2); max-width: none; height: round(down, 100dvh - var(--dot) - var(--over) * 2 - var(--space-4), var(--grid-1)); max-height: none;
   color: var(--text-primary); background: repeating-linear-gradient(135deg, var(--site-guide) 0 1px, transparent 0 var(--space-3)), var(--bg-surface);
   box-shadow: var(--elevation-soft);
 }
-.sheet.is-drafted { --ink: var(--site-draft); }
 .sheet::backdrop { background: var(--bg-canvas); opacity: var(--opacity-soft); animation: sheet-in var(--motion-slow) var(--ease-out); }
 @keyframes sheet-in { from { opacity: 0; } }
 .sheet-frame, .sheet-draft { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; shape-rendering: crispEdges; }
@@ -1121,22 +1122,27 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-body { position: relative; box-sizing: border-box; width: calc(var(--half) * 2); height: calc(var(--rows) * var(--grid-1) - var(--band) * 2); margin-left: calc(-1 * var(--band)); }
 .sheet-body[hidden] { display: none; }
 .sheet-draft { top: calc(-1 * var(--band)); }
-.sheet-body h2 { position: absolute; left: calc(var(--side) * var(--grid-1)); right: var(--grid-4); top: calc(var(--head) * var(--grid-1) - var(--band)); margin: 0; font-size: var(--text-display-size); line-height: var(--grid-2); font-weight: var(--weight-regular); letter-spacing: var(--tracking-tighter); text-wrap: balance; outline: none; }
+.sheet-body h2 { position: absolute; left: calc(var(--side) * var(--grid-1)); right: var(--grid-4); top: calc(var(--head) * var(--grid-1) - var(--band)); margin: 0; font-size: var(--text-display-size); line-height: var(--grid-2); font-weight: var(--weight-extralight); letter-spacing: var(--tracking-tighter); text-wrap: balance; outline: none; }
+.sheet-body h2.is-tight { font-size: var(--text-h1-size); }
+/* The sheet's subject leads its headline, with a faint slash between, all on one line. */
+.sheet-lead { color: var(--text-selected); white-space: nowrap; }
+.sheet-lead i { font-style: normal; color: var(--site-guide); }
 .sheet-hero, .sheet-points { display: contents; }
 .sheet-piece, .sheet-points li { position: absolute; left: calc(var(--x) * var(--grid-1)); top: calc(var(--y) * var(--grid-1) - var(--band)); width: calc(var(--w) * var(--grid-1)); }
 .sheet-piece { height: calc(var(--h) * var(--grid-1)); }
 .sheet-piece > iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
 .is-loading .sheet-piece { visibility: hidden; }
-.sheet-piece:is(.is-proposal, .is-link, .is-cover, .is-bom) { box-shadow: var(--elevation-soft); }
 .sheet-piece.is-link { border-radius: calc(var(--w) * var(--grid-1) * 24 / 361); }
-/* The proposal and the client link arrive whole, shadow and all. */
+/* The proposal and the client link arrive whole. */
 .sheet-piece.is-waiting { visibility: hidden; }
 .sheet-piece.is-landing { animation: sheet-land var(--motion-spin) var(--ease-out); }
 @keyframes sheet-land { from { opacity: 0; transform: translateY(var(--grid-half)); } }
 .sheet-points { margin: 0; padding: 0; list-style: none; }
-.sheet-points li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); align-items: start; padding-top: calc((var(--grid-1) - var(--text-h3-line)) / 2); box-sizing: border-box; }
-.sheet-letter { display: grid; place-items: center; width: var(--text-h3-line); height: var(--text-h3-line); box-sizing: border-box; border: 1px solid var(--text-secondary); border-radius: var(--radius-full); background: var(--bg-surface); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); }
-.sheet-points h3 { margin: 0; }
+/* A letter centred on one row, its words standing on a row below, the edges of both on the ruled line. */
+.sheet-points li { top: calc((var(--y) + var(--mark)) * var(--grid-1) - var(--band)); display: flex; align-items: baseline; }
+.sheet-points li::before { content: ""; height: calc((var(--base) - var(--mark)) * var(--grid-1)); }
+.sheet-letter { position: absolute; left: 0; top: calc(var(--size-icon-md) / -2); display: grid; place-items: center; width: var(--size-icon-md); height: var(--size-icon-md); border-radius: var(--radius-full); background: var(--text-primary); color: var(--bg-surface); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-medium); }
+.sheet-points h3 { margin: 0 0 0 var(--lead); text-indent: var(--first); }
 /* The title block: ruled into the corner, always in view. */
 .sheet-block { position: absolute; z-index: var(--layer-above); right: var(--band); bottom: var(--band); box-sizing: border-box; width: var(--grid-6); height: var(--block-h); display: grid; grid-template-columns: 1fr var(--grid-1) var(--grid-1); box-shadow: 0 0 0 1px var(--ink); background: var(--bg-surface); }
 .sheet-block p { display: grid; align-content: center; margin: 0; padding: 0 var(--grid-half); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
@@ -1146,7 +1152,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-btn { all: unset; box-sizing: border-box; display: grid; place-items: center; cursor: pointer; color: var(--icon-default); }
 .sheet-btn:hover { background: var(--bg-hover); }
 .sheet-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--border-selected); }
-.sheet-btn[aria-disabled="true"] { cursor: default; background: none; color: var(--text-disabled); }
 .sheet-block .sheet-btn { border-left: 1px solid var(--ink); }
 .sheet-btn svg { color: inherit; }
 .sheet-btn.is-back svg { rotate: 90deg; }
@@ -1159,6 +1164,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet.is-stacked .sheet-block { left: var(--band); width: auto; }
 @media (max-width: 720px) {
   .sheet { --over: 0px; --band: 0px; --half: round(down, 50vw, var(--grid-1)); height: round(down, 100dvh - var(--dot), var(--grid-1)); }
-  .sheet-body h2 { right: var(--grid-2); }
+  .sheet-body h2 { right: var(--grid-2); text-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .sheet::backdrop { animation: none; } }

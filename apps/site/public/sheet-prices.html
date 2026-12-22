@@ -9,7 +9,7 @@ html, body { margin: 0; background: none; overflow: hidden; }
 @keyframes drop { from { opacity: 0; transform: translateY(-14px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
 @keyframes rule { from { stroke-dashoffset: 1; } }
-.fit { --nat: 504px; --s: tan(atan2(100vh, var(--nat))); box-sizing: border-box; width: calc(100vw / var(--s)); height: var(--nat); transform: scale(var(--s)); padding: 14px 12px; display: flex; flex-direction: column; font: 14px/17px "Geist Variable", system-ui, sans-serif; color: #212c28; }
+.fit { --nat: 504px; --s: min(tan(atan2(100vh, var(--nat))), tan(atan2(100vw, 252px))); box-sizing: border-box; width: calc(100vw / var(--s)); height: calc(100vh / var(--s)); transform: scale(var(--s)); padding: 14px 12px; display: flex; flex-direction: column; font: 14px/17px "Geist Variable", system-ui, sans-serif; color: #212c28; }
 .sec { font-size: 13px; line-height: 16px; font-weight: 700; color: #647771; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
 .card { box-sizing: border-box; background: #fff; border: 1px solid #d7e0dd; border-radius: 12px; padding: 0 12px; margin-bottom: 12px; }
 .row { display: flex; align-items: center; gap: 8px; padding: 8px 0; }

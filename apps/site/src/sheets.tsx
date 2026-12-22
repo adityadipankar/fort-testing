@@ -6,14 +6,13 @@ import { Caret, Icon } from "./icons";
  * picture. Rendered closed; sheet-client.ts opens, turns and plays them.
  */
 type Piece = { file: string; is: string; alt: string };
-type Sheet = { slug: string; name: string; title: string; /** Drafting lines along the pictures, with a crosshair wherever two meet. */ drafted?: boolean; /** Two pages that one line sweeps across, plain to branded. */ swept?: boolean; hero?: readonly Piece[]; /** One line under each picture. */ points?: readonly { text: string; piece: string }[] };
+type Sheet = { slug: string; name: string; title: string; /** Two pages that one line sweeps across, plain to branded. */ swept?: boolean; hero?: readonly Piece[]; /** One line under a picture, two at most to each. */ points?: readonly { text: string; piece: string }[] };
 
 export const SHEETS: readonly Sheet[] = [
   {
     slug: "speed",
     name: "Speed",
     title: "Proposal sent before you've left the site",
-    drafted: true,
     // Every piece is the product's own output for one room: see the note in each file.
     hero: [
       { file: "sheet-sketch", is: "sketch", alt: "A survey sketch of a conference room: camera and display on the north wall, a floor box in the table, speakers in the ceiling." },
@@ -35,7 +34,7 @@ export const SHEETS: readonly Sheet[] = [
     swept: true,
     hero: [
       { file: "sheet-cover", is: "cover", alt: "The cover of a proposal for Frankfurt HQ Refit, with a photo of a meeting room and Northline AV's logo." },
-      { file: "sheet-bom", is: "bom", alt: "The proposal's bill of materials: eight products with their makers' logos, $14,459.00 in all, under Northline AV's logo." },
+      { file: "sheet-bom", is: "bom", alt: "The proposal's bill of materials: priced products with their makers' logos, under Northline AV's logo." },
     ],
     points: [
       { piece: "cover", text: "Your logo on every page" },
@@ -50,6 +49,9 @@ export const SHEETS: readonly Sheet[] = [
   { slug: "simplicity", name: "Simplicity", title: "If you can sketch it, you can design it" },
 ];
 
+/** Between a sheet's subject and its headline. */
+const BETWEEN = "/";
+
 const letter = (i: number) => "ABCD"[i];
 
 export function DraftingSheets({ assets }: { assets: string }) {
@@ -58,9 +60,13 @@ export function DraftingSheets({ assets }: { assets: string }) {
       <svg className="sheet-frame" aria-hidden="true" />
       <div className="sheet-page">
         {SHEETS.map((s, n) => (
-          <section key={s.slug} className="sheet-body" data-sheet={s.slug} data-name={s.name} data-drafted={s.drafted ? "" : undefined} data-swept={s.swept ? "" : undefined} aria-labelledby={`sheet-${s.slug}`} hidden={n > 0}>
+          <section key={s.slug} className="sheet-body" data-sheet={s.slug} data-name={s.name} data-swept={s.swept ? "" : undefined} aria-labelledby={`sheet-${s.slug}`} hidden={n > 0}>
             <svg className="sheet-draft" aria-hidden="true" />
             <h2 id={`sheet-${s.slug}`} tabIndex={-1}>
+              <span className="sheet-lead">
+                {s.name}
+                <span className="sr-only">:</span> <i aria-hidden="true">{BETWEEN}</i>
+              </span>{" "}
               {s.title}
             </h2>
             {s.hero ? (
