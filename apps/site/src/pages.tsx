@@ -1,5 +1,4 @@
 import { colors } from "@signal/tokens";
-import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
 import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
@@ -397,15 +396,6 @@ function DeviceLoop({ name, w, h, alt }: { name: string; w: number; h: number; a
   );
 }
 
-/**
- * The product itself on each bento card (Aditya, 2026-12-22), by the point's
- * `art`. Captured from the apps with the sample project. The line drawings
- * these replaced are still in living.ts, and the approval form is still in
- * public/bento-approval.webp, and the Share window in bento-share.webp.
- */
-/** North wall and floor of the sample flowmap, drawn by the product's own SVG export (flowSvg in packages/report). */
-const FLOWMAP_SVG = readFileSync(new URL("./bento-flowmap.svg", import.meta.url), "utf8");
-
 /** The sample project's cables, as the app's Cables page lists them (its Cable and Note columns left out). */
 const CABLES: [id: string, from: [string, string, string], to: [string, string, string], signal: string, metres: string][] = [
   ["C-001", ["FB-01", "Floor Box", "OUT 2 · Floor"], ["FP-01", "Flat Panel Display", "HDMI 1 · North Wall"], "HDMI", "3.6"],
@@ -463,10 +453,20 @@ function BentoWindow({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The product itself on each bento card (Aditya, 2026-12-22), by the point's
+ * `art`. Captured from the apps with the sample project. The line drawings
+ * these replaced are still in living.ts, and the approval form is still in
+ * public/bento-approval.webp, and the Share window in bento-share.webp.
+ */
 const LIVE_ALT = "Three people working on one flowmap, each with a named cursor, one of them typing a message.";
 const BENTO_SHOTS: Record<string, ReactNode> = {
   install: <CableSchedule />,
-  flowmap: <div className="bento-shot" role="img" aria-label="Part of a flowmap: a display and a camera on the north wall, a floor box and a floor core below, joined by an HDMI cable." dangerouslySetInnerHTML={{ __html: FLOWMAP_SVG }} />,
+  flowmap: (
+    <div className="bento-shot">
+      <iframe src={`${ASSETS}/bento-drawing.html`} title="Two devices joined by an HDMI cable on the flowmap canvas, then the same devices and cable as a finished drawing." loading="lazy" tabIndex={-1} inert />
+    </div>
+  ),
   survey: <DeviceLoop name="bento-survey" w={1320} h={2704} alt="Rigg Survey on a phone: a room is drawn, then a wall device is placed and turned." />,
   // Phones get a closer view of the same screen, so both read at their size.
   calm: (

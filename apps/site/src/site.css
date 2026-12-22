@@ -822,7 +822,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .is-proposals { --r: 1.2664; }
 .products-band .is-team { --r: 1.7143; --bar: var(--grid-1); }
 .products-band .is-install { --r: 0.792; }
-.products-band .is-flowmap { --r: 0.5476; }
+.products-band .is-flowmap { --r: 0.5618; }
 .products-band .is-calm { --r: 1.946; --bar: var(--grid-1); }
 .products-band .product-shot { position: relative; flex: none; height: calc(var(--inset) + var(--row)); overflow: visible; }
 /* Titles only, a size up from other cards and a weight lighter. */
@@ -871,13 +871,14 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 /* The pictures, whole, in the middle of their space. */
 .products-band .product-shot > * { position: absolute; top: calc(var(--inset) + (var(--row) - var(--pic)) / 2); left: 50%; translate: -50% 0; width: calc((var(--pic) - var(--bar)) * var(--r)); height: var(--pic); max-width: none; }
 .bento-shot { display: block; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--elevation-soft); }
-.bento-shot > :is(video, svg) { display: block; width: 100%; height: 100%; }
+.bento-shot > :is(video, iframe) { display: block; width: 100%; height: 100%; }
 /* A mobile device in outline: a light body whose edge catches the light at the top. No make of phone. */
 .bento-device { --corner: var(--radius-3xl); box-sizing: border-box; padding: var(--space-3); border: 1px solid transparent; border-radius: var(--corner); background: linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box, linear-gradient(to bottom, var(--line-subtle), var(--border-strong)) border-box; box-shadow: var(--elevation-soft); }
 .bento-device > video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: calc(var(--corner) - var(--space-3)); }
 /* The document scrolls out of the desk and back into it. A step of room each side keeps its shadow inside the fade. */
 .products-band .product-shot > .bento-pages { box-sizing: border-box; width: calc(var(--pic) * var(--r) + 2 * var(--grid-1)); padding: 0 var(--grid-1); mask-image: linear-gradient(to bottom, transparent, var(--text-primary) var(--grid-1), var(--text-primary) calc(100% - var(--grid-1)), transparent); }
-.bento-pages > iframe { border: 0; pointer-events: none; display: block; width: 100%; height: 100%; box-shadow: var(--elevation-soft); }
+.product-shot iframe { border: 0; pointer-events: none; }
+.bento-pages > iframe { display: block; width: 100%; height: 100%; box-shadow: var(--elevation-soft); }
 @media not all and (max-width: 960px) {
   /* Shorter than the window beside it: it stands level with that window's foot, so its title has the same space above as below. */
   .products-band .is-install .product-shot > * { top: calc(var(--inset) + var(--row) - var(--pic)); }
