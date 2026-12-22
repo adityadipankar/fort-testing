@@ -226,7 +226,6 @@ p { margin: 0; }
 .note figcaption::before { content: ""; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-full); background: var(--logo-tile); }
 .note p { margin: 0; }
 .hero.is-playing .note { opacity: 0; translate: 0 var(--space-3); }
-.hero-phone .note { --i: 2; }
 .hero-apps { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); min-height: var(--grid-2); color: var(--text-tertiary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 /* Store badges: dark pills like the stores' own, quiet while "Coming soon". */
 .stores { display: flex; flex-wrap: wrap; gap: var(--space-3); }
@@ -244,15 +243,12 @@ a.store:hover { opacity: var(--opacity-soft); }
 /* The living system (src/living.ts): a canvas over the page's own dots, running off the right edge. */
 .hero-living { height: calc(var(--grid-1) * 14); }
 canvas[data-living] { display: block; width: 100%; height: 100%; }
-.hero-phone { position: absolute; left: calc(-1 * var(--grid-1)); bottom: calc(-1 * var(--grid-3)); width: var(--grid-7); z-index: var(--layer-above); }
 
 /* ---------------------------------------------------------------- frames on the canvas */
 .frame { position: relative; }
 .frame-name { position: absolute; left: 0; bottom: 100%; padding-bottom: var(--space-3); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); color: var(--text-tertiary); white-space: nowrap; }
 .screen { display: block; border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface-raised); box-shadow: var(--elevation-hero); }
 .screen img { width: 100%; }
-.screen-phone { border-radius: var(--radius-2xl); padding: var(--space-2); background: var(--device-bezel); box-shadow: var(--elevation-hero), inset 0 0 0 1px var(--line-subtle); }
-.screen-phone img { border-radius: var(--radius-xl); }
 .frame-sel { position: absolute; inset: calc(-1 * var(--space-2)); border: 1px solid var(--border-selected); pointer-events: none; }
 .frame-sel i { position: absolute; width: var(--space-3); height: var(--space-3); background: var(--bg-surface-raised); border: 1px solid var(--border-selected); }
 .frame-sel i:nth-child(1) { left: calc(var(--space-3) / -2); top: calc(var(--space-3) / -2); }
@@ -261,8 +257,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .frame-sel i:nth-child(4) { right: calc(var(--space-3) / -2); bottom: calc(var(--space-3) / -2); }
 .frame-sel b { position: absolute; top: calc(100% + var(--space-3)); left: 50%; transform: translateX(-50%); padding: 0 var(--space-2); border-radius: var(--radius-xs); background: var(--border-selected); color: var(--text-on-primary); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); font-weight: var(--weight-medium); white-space: nowrap; }
 .frame.is-selected .frame-name { color: var(--text-selected); }
-/* The iPhone (drawn in pages.tsx to the phone's real proportions). */
-.iphone { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 var(--space-6) var(--space-9) var(--overlay-scrim)); }
 
 .page-hero { padding-top: var(--space-12); padding-bottom: var(--space-8); }
 .page-hero h1, .page-hero .page-title { font-size: var(--text-display-lg-size); line-height: var(--text-display-lg-line); letter-spacing: var(--tracking-tightest); max-width: var(--size-measure-lg); margin-bottom: var(--space-6); }
@@ -540,9 +534,9 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .product-hero { padding-top: var(--grid-3); }
 .product-hero h1 { font-size: var(--text-display-lg-size); line-height: var(--text-display-lg-line); }
 .product-hero .stores { margin-top: var(--space-4); }
-.phones { display: flex; gap: var(--grid-1); align-items: center; }
-.phones .iphone { width: var(--grid-6); flex: none; }
-.phones .iphone:nth-child(2) { margin-top: var(--grid-3); }
+.phones { display: flex; gap: var(--grid-1); }
+.phones .device { width: var(--grid-6); flex: none; }
+
 .sheets { position: relative; height: calc(var(--grid-12) + var(--grid-2)); }
 .sheet { position: absolute; width: calc(var(--grid-12) + var(--grid-3)); }
 .sheet img { display: block; width: 100%; box-shadow: var(--elevation-hero); }
@@ -583,8 +577,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   :root { --wrap-w: round(down, 100vw - var(--grid-1), var(--grid-2)); }
   .hero-logo { flex-wrap: wrap; }
   .hero-word { height: calc(var(--grid-half) * 18.78 / 14.12); margin-bottom: calc(var(--grid-half) - var(--grid-half) * 4.36 / 14.12); }
-  .hero-phone { width: var(--grid-4); left: calc(-1 * var(--grid-1)); }
-  .hero h1 { font-size: var(--text-display-size); line-height: var(--text-display-line); }
+    .hero h1 { font-size: var(--text-display-size); line-height: var(--text-display-line); }
   .hero .nowrap { white-space: normal; }
   .note { display: none; }
   .hero h1.hero-title { font-size: var(--text-h1-size); line-height: var(--grid-1); }
@@ -631,8 +624,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .story-copy .section-title { line-height: var(--grid-1); margin: 0 0 var(--grid-half); }
 .story-copy .lede { line-height: var(--grid-1); margin: 0 0 var(--grid-1); }
 .story-demo { display: grid; justify-items: center; }
-.story-demo .iphone { width: var(--grid-8); }
-.iphone.is-demo, .screen-demo.is-demo { --demo-n: 1; }
+.story-demo .device { width: var(--grid-8); }
+.screen-demo.is-demo { --demo-n: 1; }
 .demo-screen { --demo-i: 0; animation: demo-screen calc(var(--motion-linger) * var(--demo-n)) var(--ease-standard) infinite; animation-delay: calc(var(--motion-linger) * var(--demo-i)); opacity: 0; }
 .demo-screen:first-of-type { opacity: 1; }
 @keyframes demo-screen { 0% { opacity: 0; } 5% { opacity: 1; } 25% { opacity: 1; } 30% { opacity: 0; } 100% { opacity: 0; } }
@@ -662,7 +655,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .screen-demo.is-pages { background: none; box-shadow: none; }
 .story-demo.is-screen .screen-demo.is-pages { box-shadow: none; }
 .screen-demo.is-pages > img { object-fit: contain; object-position: left center; filter: drop-shadow(0 var(--space-3) var(--space-6) var(--overlay-scrim)); }
-.chapter-shot .iphone { width: var(--grid-5); margin-top: var(--grid-half); }
+.chapter-shot .device { width: var(--grid-5); margin-top: var(--grid-half); }
 .story-chapters h3 { line-height: var(--grid-1); margin: 0; }
 .story-chapters p { margin: 0; color: var(--text-secondary); }
 .story-more { margin: var(--grid-2) 0 0; }
@@ -887,10 +880,19 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .product-shot > * { position: absolute; top: calc(var(--inset) + (var(--row) - var(--pic)) / 2); left: 50%; translate: -50% 0; width: calc((var(--pic) - var(--bar)) * var(--r)); height: var(--pic); max-width: none; }
 .bento-shot { display: block; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--elevation-soft); }
 .bento-shot > :is(video, iframe) { display: block; width: 100%; height: 100%; }
-.products-band .product-shot > .bento-device { --edge: calc(var(--space-3) + 1px); width: calc((var(--pic) - 2 * var(--edge)) * 880 / 1802 + 2 * var(--edge)); }
+.products-band .product-shot > .device { --edge: calc(var(--space-3) + 1px); width: calc((var(--pic) - 2 * var(--edge)) * 880 / 1802 + 2 * var(--edge)); }
 /* A mobile device in outline: a light body whose edge catches the light at the top. No make of phone. */
-.bento-device { --corner: var(--radius-3xl); box-sizing: border-box; padding: var(--space-3); border: 1px solid transparent; border-radius: var(--corner); background: linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box, linear-gradient(to bottom, var(--line-subtle), var(--border-strong)) border-box; box-shadow: var(--elevation-soft); }
-.bento-device > video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: calc(var(--corner) - var(--space-3)); }
+.device { --corner: var(--radius-3xl); display: block; position: relative; box-sizing: border-box; padding: var(--space-3); border: 1px solid transparent; border-radius: var(--corner); background: linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box, linear-gradient(to bottom, var(--line-subtle), var(--border-strong)) border-box; box-shadow: var(--elevation-soft); }
+.device-screen { display: block; position: relative; }
+.device :is(video, img) { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: calc(var(--corner) - var(--space-3)); }
+.phones .device { --corner: var(--radius-2xl); padding: var(--space-2); }
+@media (max-width: 960px) { .phones .device { flex: 1 1 0; width: auto; max-width: var(--grid-6); } }
+@media (max-width: 720px) {
+  .phones { flex-direction: column; align-items: center; }
+  .phones .device { flex: none; width: var(--grid-7); max-width: none; }
+}
+/* Rings one small control on a whole screen. */
+.device-mark { position: absolute; border: 2px solid var(--site-teal); border-radius: var(--radius-full); }
 /* The document scrolls out of the desk and back into it. A step of room each side keeps its shadow inside the fade. */
 .products-band .product-shot > .bento-pages { box-sizing: border-box; width: calc(var(--pic) * var(--r)); padding: 0 var(--fade); mask-image: linear-gradient(to bottom, transparent, var(--text-primary) var(--fade), var(--text-primary) calc(100% - var(--fade)), transparent); }
 .product-shot iframe { border: 0; pointer-events: none; }
@@ -907,8 +909,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .bento-window > :is(video, img) { display: block; width: 100%; height: calc(100% - var(--grid-1)); }
 .product-shot > .is-small { display: none; }
 @media (max-width: 1200px) {
-  .bento-device { --corner: var(--radius-2xl); padding: var(--space-2); }
-  .products-band .product-shot > .bento-device { --edge: calc(var(--space-2) + 1px); }
+  .device { --corner: var(--radius-2xl); padding: var(--space-2); }
+  .products-band .product-shot > .device { --edge: calc(var(--space-2) + 1px); }
 }
 @media (max-width: 720px) {
   .products-band .product-shot > .bento-pages { width: calc(var(--pic) * var(--r) + 2 * var(--fade)); } /* small screens need the full width to stay readable */
@@ -1026,7 +1028,13 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .help-shot { margin: 0; }
 .prose .help-shot { max-width: var(--size-measure-lg); margin: var(--space-7) 0; }
 .help-shot a { display: inline-block; max-width: 100%; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--elevation-2); cursor: zoom-in; }
-.help-shot img { display: block; max-width: 100%; height: auto; }
+.help-shot.is-phone { text-align: center; }
+.help-shot.is-phone a { width: calc(var(--grid-1) * 8.5); border-radius: var(--radius-3xl); overflow: visible; box-shadow: none; }
+/* Two phones in a row stand side by side. */
+@media not all and (max-width: 720px) {
+  .prose .help-shot.is-phone:has(+ .is-phone), .prose .help-shot.is-phone + .is-phone { display: inline-block; width: 50%; vertical-align: top; }
+}
+.help-shot > a > img { display: block; max-width: 100%; height: auto; }
 
 
 @media (max-width: 960px) {

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
 import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
+import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
@@ -343,44 +344,6 @@ export function StoreBadges({ only }: { only?: "App Store" | "Google Play" } = {
 }
 
 /**
- * An iPhone 17 Pro Max, from the device frame in the iPhone 17 community
- * file Aditya picked in Figma (public/iphone-17-frame.webp, Cosmic Orange).
- * The frame is 1470 × 3000 with a transparent 1320 × 2868 screen at 75, 66;
- * the screenshot sits under it, so the frame's own bezel rounds its corners
- * and the frame's Dynamic Island covers the screenshot's.
- */
-const FRAME = { w: 1470, h: 3000, x: 75, y: 66, sw: 1320, sh: 2868, r: 160 } as const;
-function IPhone({ name, alt, demo }: { name: string; alt: string; demo?: readonly string[] }) {
-  const id = `scr-${name}${demo ? "-demo" : ""}`;
-  const screens = demo ?? [name];
-  return (
-    // ramp-exempt: device geometry in the frame's own pixels (an SVG viewport)
-    <svg className={demo ? "iphone is-demo" : "iphone"} viewBox={`0 0 ${FRAME.w} ${FRAME.h}`} role="img" aria-label={alt} style={demo ? { ["--demo-n" as string]: demo.length } : undefined}>
-      <defs>
-        <clipPath id={id}>
-          <rect x={FRAME.x} y={FRAME.y} width={FRAME.sw} height={FRAME.sh} rx={FRAME.r} />
-        </clipPath>
-      </defs>
-      {screens.map((s, i) => (
-        <image
-          key={s}
-          href={`${ASSETS}/shot-${s}.webp`}
-          x={FRAME.x}
-          y={FRAME.y}
-          width={FRAME.sw}
-          height={FRAME.sh}
-          preserveAspectRatio="xMidYMin slice"
-          clipPath={`url(#${id})`}
-          className={demo ? "demo-screen" : undefined}
-          style={demo ? { ["--demo-i" as string]: i } : undefined}
-        />
-      ))}
-      <image href={`${ASSETS}/iphone-17-frame.webp`} width={FRAME.w} height={FRAME.h} />
-    </svg>
-  );
-}
-
-/**
  * A short silent recording, looped by loops.ts while it is on screen. The
  * poster shows until then, and stays for visitors who ask for reduced motion.
  */
@@ -391,7 +354,7 @@ function Loop({ name, w, h, alt }: { name: string; w: number; h: number; alt: st
 /** A recording in a plain device outline: a phone, but no make of phone. */
 function DeviceLoop({ name, w, h, alt }: { name: string; w: number; h: number; alt: string }) {
   return (
-    <div className="bento-device">
+    <div className="device">
       <Loop name={name} w={w} h={h} alt={alt} />
     </div>
   );
@@ -500,7 +463,7 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
           </div>
           <div className={`story-demo is-${st.device}`}>
             {st.device === "phone" ? (
-              <IPhone name={st.demo[0]!} alt={`${p.name} in use`} demo={st.demo} />
+              <Phone src={`${ASSETS}/shot-${st.demo[0]}.webp`} alt={`${p.name} in use`} />
             ) : (
               <ScreenDemo shots={st.demo} alt={`${p.name} in use`} />
             )}
@@ -515,7 +478,7 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
                 </div>
               ) : (
                 <div className="chapter-shot" style={st.device === "screen" ? { backgroundImage: `url(${ASSETS}/${ch.shot})`, backgroundPosition: ch.at ?? "0% 0%" } : undefined}>
-                  {st.device === "phone" ? <IPhone name={ch.shot} alt="" /> : null}
+                  {st.device === "phone" ? <Phone src={`${ASSETS}/shot-${ch.shot}.webp`} alt="" /> : null}
                 </div>
               )}
               <h3>{ch.title}</h3>
@@ -535,11 +498,11 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
 }
 
 /** A screenshot without window chrome: it sits on the canvas as a frame. */
-function Screen({ name, alt, w, h, eager = false, phone = false }: { name: string; alt: string; w: number; h: number; eager?: boolean; phone?: boolean }) {
+function Screen({ name, alt, w, h, eager = false }: { name: string; alt: string; w: number; h: number; eager?: boolean }) {
   return (
-    <picture className={phone ? "screen screen-phone" : "screen"}>
+    <picture className="screen">
       <img
-        src={`${ASSETS}/shot-${name}${phone ? "" : "-light"}.webp`}
+        src={`${ASSETS}/shot-${name}-light.webp`}
         alt={alt}
         width={w}
         height={h}
@@ -556,9 +519,9 @@ function ProductScene({ p }: { p: Product }) {
   if (p.slug === "rigg-survey")
     return (
       <div className="phones">
-        <IPhone name="phone-object" alt="Rigg Survey: the details of one AV object placed in a room sketch" />
-        <IPhone name="phone-sketch" alt="Rigg Survey: a room sketched on the phone with AV objects in it" />
-        <IPhone name="phone-objects" alt="Rigg Survey: the objects palette for placing AV devices in a room" />
+        <Phone src={`${ASSETS}/shot-phone-sketch.webp`} eager alt="Rigg Survey: a room sketched on the phone with AV objects in it" />
+        <Phone src={`${ASSETS}/shot-phone-objects.webp`} eager alt="Rigg Survey: the objects palette for placing AV devices in a room" />
+        <Phone src={`${ASSETS}/shot-phone-object.webp`} eager alt="Rigg Survey: the details of one AV object placed in a room sketch" />
       </div>
     );
   if (p.slug === "rigg-proposals")

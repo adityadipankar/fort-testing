@@ -7,9 +7,10 @@
 import { Fragment, type ReactNode } from "react";
 import { EnvelopeSimpleIcon, InfoIcon, LightbulbIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { ARTICLES, type Article, type Block, SECTIONS, type SectionId } from "./help-content";
-import { SHOTS, type ShotId } from "./help-shots";
+import { type Shot, SHOTS, type ShotId } from "./help-shots";
 import { CONTACT } from "./legal";
 import { Arrow } from "./icons";
+import { Phone } from "./phone";
 import { ASSETS, breadcrumbs, href, type Page, type SiteConfig } from "./pages";
 
 export const HELP_PATH = "/help";
@@ -45,12 +46,12 @@ export const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, "$1").repl
 
 /** A real piece of the UI, no taller or wider than it is in the app. Click it for full size. */
 export function ShotFigure({ id }: { id: ShotId }) {
-  const s = SHOTS[id];
+  const s: Shot = SHOTS[id];
   const src = `${ASSETS}/help-shots/${id}.webp`;
   return (
-    <figure className="help-shot">
+    <figure className={s.phone ? "help-shot is-phone" : "help-shot"}>
       <a href={src} target="_blank" rel="noopener" aria-label={`Open full size: ${s.alt}`}>
-        <img src={src} alt={s.alt} width={s.width} height={s.height} loading="lazy" decoding="async" />
+        {s.phone ? <Phone src={src} alt={s.alt} mark={s.mark} /> : <img src={src} alt={s.alt} width={s.width} height={s.height} loading="lazy" decoding="async" />}
       </a>
     </figure>
   );

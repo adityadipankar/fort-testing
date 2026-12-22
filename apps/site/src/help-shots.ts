@@ -1,6 +1,8 @@
+import { type Mark, PHONE } from "./phone";
+
 /**
- * The help centre's shots of the real UI, frameless and cropped to the part an
- * article is about. Each file is public/help-shots/<id>.webp, saved at two or
+ * The help centre's shots of the real UI. Desktop shots are frameless and show
+ * the part an article is about; phone shots are whole screens. Each file is public/help-shots/<id>.webp, saved at two or
  * more times the size below, so it stays sharp.
  * A test fails if a file is missing or changes shape.
  *
@@ -15,6 +17,10 @@ export type Shot = {
   /** Size on the page, in CSS pixels: as large as in the app, or a little smaller for phone screens. */
   width: number;
   height: number;
+  /** A phone screen: always the whole screen, in the site's phone outline. Its size is the outline's screen. */
+  phone?: true;
+  /** One small control to ring on that screen, in percent of it. */
+  mark?: Mark;
 };
 
 export const SHOTS = {
@@ -86,13 +92,13 @@ export const SHOTS = {
   "team-overview": { alt: "The Team page's Overview, with seats, projects and a request waiting.", width: 1280, height: 760 },
   "plan-card": { alt: "The Pro plan during a free trial, with seats, projects and the date the trial ends.", width: 832, height: 161 },
   "api": { alt: "API keys on the Team page, with one key in use.", width: 892, height: 184 },
-  "phone-sketches": { alt: "The Sketches tab in Rigg Survey, with the tabs along the bottom.", width: 300, height: 649 },
-  "phone-new-sketch": { alt: "New sketch in Rigg Survey, with the project, room, room code and room type.", width: 300, height: 431 },
-  "phone-draw": { alt: "The Draw sheet: Rectangle, Polygon, Line and Circle.", width: 300, height: 261 },
-  "phone-objects": { alt: "The Objects sheet: technical objects, power outlets, doors and windows, and notes.", width: 300, height: 434 },
-  "phone-length": { alt: "A selected area in Rigg Survey, with a length on each side to tap.", width: 300, height: 208 },
-  "phone-object": { alt: "An object's details, with notes, photos, audio and video.", width: 300, height: 434 },
-  "phone-sync": { alt: "The Account tab, showing Synced beside the title.", width: 300, height: 177 },
+  "phone-sketches": { alt: "The Sketches tab in Rigg Survey: one sketch to continue, one starred, and the tabs along the bottom.", width: PHONE.w, height: PHONE.h, phone: true },
+  "phone-new-sketch": { alt: "New sketch in Rigg Survey, with the project, room, room code and room type.", width: PHONE.w, height: PHONE.h, phone: true },
+  "phone-draw": { alt: "A room sketch in Rigg Survey with the Draw sheet open: Rectangle, Polygon, Line and Circle.", width: PHONE.w, height: PHONE.h, phone: true },
+  "phone-objects": { alt: "A room sketch in Rigg Survey with the Objects sheet open: technical objects, power outlets, doors and windows, and notes.", width: PHONE.w, height: PHONE.h, phone: true },
+  "phone-length": { alt: "A room sketch in Rigg Survey with the floor selected. Each side shows its length, and one is ringed.", width: PHONE.w, height: PHONE.h, phone: true, mark: { x: 43, y: 52.4, w: 14, h: 4 } },
+  "phone-object": { alt: "A display's details in Rigg Survey, with its label, type, mount, height and notes.", width: PHONE.w, height: PHONE.h, phone: true },
+  "phone-sync": { alt: "The Account tab in Rigg Survey. Synced, beside the title, is ringed.", width: PHONE.w, height: PHONE.h, phone: true, mark: { x: 77, y: 2.6, w: 20, h: 4 } },
 } as const satisfies Record<string, Shot>;
 
 export type ShotId = keyof typeof SHOTS;
