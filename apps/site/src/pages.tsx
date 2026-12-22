@@ -379,6 +379,52 @@ function IPhone({ name, alt, demo }: { name: string; alt: string; demo?: readonl
   );
 }
 
+/**
+ * A short silent recording, looped by loops.ts while it is on screen. The
+ * poster shows until then, and stays for visitors who ask for reduced motion.
+ */
+function Loop({ name, w, h, alt }: { name: string; w: number; h: number; alt: string }) {
+  return <video data-loop src={`${ASSETS}/${name}.mp4`} poster={`${ASSETS}/${name}.webp`} width={w} height={h} muted loop playsInline preload="none" aria-label={alt} />;
+}
+
+const pct = (n: number, of: number) => `${(100 * n) / of}%`;
+/** The same iPhone as above around a recording. */
+function IPhoneLoop({ name, alt }: { name: string; alt: string }) {
+  return (
+    // ramp-exempt: device geometry, as shares of the frame's own size
+    <div className="bento-phone" style={{ aspectRatio: `${FRAME.w} / ${FRAME.h}` }}>
+      <div className="bento-phone-screen" style={{ left: pct(FRAME.x, FRAME.w), top: pct(FRAME.y, FRAME.h), width: pct(FRAME.sw, FRAME.w), height: pct(FRAME.sh, FRAME.h), borderRadius: `${pct(FRAME.r, FRAME.sw)} / ${pct(FRAME.r, FRAME.sh)}` }}>
+        <Loop name={name} w={660} h={1434} alt={alt} />
+      </div>
+      <img src={`${ASSETS}/iphone-17-frame.webp`} alt="" width={FRAME.w} height={FRAME.h} loading="lazy" />
+    </div>
+  );
+}
+
+/**
+ * The product itself on each bento card (Aditya, 2026-12-22), by the point's
+ * `art`. Captured from the apps with the sample project. The line drawings
+ * these replaced are still in living.ts.
+ */
+const BENTO_SHOTS: Record<string, ReactNode> = {
+  chain: <img className="bento-shot" src={`${ASSETS}/bento-project.webp`} width={2880} height={1520} loading="lazy" alt="A project in RiggStudio: one room with its site sketch and two flowmap options." />,
+  flowmap: <img className="bento-shot" src={`${ASSETS}/shot-flowmapzoom-light.webp`} width={1622} height={1500} loading="lazy" alt="A flowmap with displays, cameras and speakers joined by cable runs." />,
+  survey: <IPhoneLoop name="bento-survey" alt="Rigg Survey on an iPhone: a room is drawn, then a wall device is placed and turned." />,
+  approval: <img className="bento-shot is-whole" src={`${ASSETS}/bento-approval.webp`} width={655} height={615} loading="lazy" alt="The client's decision form, with buttons to request changes or approve." />,
+  proposals: <Loop name="bento-proposal" w={1008} h={864} alt="A proposal scrolling from its cover to the summary, drawings and bill of materials." />,
+  team: (
+    <div className="bento-window">
+      <div className="bento-window-bar" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <span>app.rigg.design</span>
+      </div>
+      <img src={`${ASSETS}/bento-live.webp`} width={2880} height={1520} loading="lazy" alt="Three people working on one flowmap, each with a named cursor, one of them typing a message." />
+    </div>
+  ),
+};
+
 /** Desktop pictures on the canvas as a frame; with several, they play through on a loop. */
 function ScreenDemo({ shots, alt }: { shots: readonly string[]; alt: string }) {
   return (
@@ -649,10 +695,8 @@ function Home(c: SiteConfig) {
         </h2>
         <ul className="steps products">
           {HOME_POINTS.map((x) => (
-            <li key={x.title} className="step">
-              <div className="product-shot">
-                <canvas data-living={x.art} aria-hidden="true" />
-              </div>
+            <li key={x.title} className={`step is-${x.art}`}>
+              <div className="product-shot">{BENTO_SHOTS[x.art]}</div>
               <h3>
                 <a href={href(c, x.path)}>{x.title}</a>
               </h3>

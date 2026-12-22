@@ -789,54 +789,103 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .all-group ul { gap: 0; }
 /*
  * The top selling points, a bento grid like the one on Stripe's homepage
- * (Aditya, 2026-12-22): two thirds beside a third, then three thirds, then one
- * across. Two by two on tablets, one by one on phones. No gaps: neighbours
- * share one line. Columns are whole grid steps, so every edge is on a dot; the
- * list draws the full-width lines above and below, and each later row's first
- * card the line above it. The page's own guide line is the left edge, and a
- * row's first card keeps a clear border so its drawing (living.ts) stays a
- * step in. A card is --shot steps of drawing and --words steps of text.
+ * (Aditya, 2026-12-22). Three columns: "same job" across two beside the tall
+ * site walk card, drawings and approval under it, then proposals beside the
+ * live card across two. Two columns on tablets, one on phones. No gaps:
+ * neighbours share one line. Columns are whole grid steps, so every edge is on
+ * a dot. The list draws the full-width lines above and below; --rule is how
+ * far a card's own top line runs. The page's guide line is the left edge, and
+ * a row's first card keeps a clear border. A card is --shot of picture
+ * (whole steps) and --words steps of text.
  */
 .products-band .step {
-  --shot: 10; --words: 3;
+  --shot: calc(var(--grid-1) * 10); --words: 3;
   padding-bottom: var(--space-3);
-  height: auto; min-height: calc(var(--grid-1) * (var(--shot) + var(--words)));
+  height: auto; min-height: calc(var(--shot) + var(--grid-1) * var(--words));
   border-left: 1px solid var(--site-guide); border-right: 0;
 }
-.products-band .product-shot { height: calc(var(--grid-1) * var(--shot)); }
+.products-band .product-shot { position: relative; flex: none; height: var(--shot); }
 /* Titles only, a size up from other cards and a weight lighter (Aditya, 2026-12-22). */
 .products-band .step h3 { margin-top: var(--space-3); font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-medium); }
+.products-band .step::before {
+  content: none; position: absolute; top: 0; left: calc(-1 * var(--bleed) - 1px); right: auto; width: var(--rule, 100vw); height: 0;
+  border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
+}
 @media not all and (max-width: 960px) {
   .products-band .products { --third: round(nearest, var(--wrap-w) / 3, var(--grid-1)); grid-template-columns: var(--third) calc(var(--wrap-w) - 2 * var(--third)) var(--third); gap: 0; }
-  .products-band .step:nth-child(1) { grid-column: span 2; }
-  .products-band .step:nth-child(6) { --shot: 8; --words: 2; grid-column: 1 / -1; }
-  .products-band .step:is(:nth-child(1), :nth-child(3), :nth-child(6)) { border-left-color: transparent; }
-  .products-band .step:is(:nth-child(2), :nth-child(5), :nth-child(6)) { border-right: 1px solid var(--site-guide); }
-  .products-band .step:is(:nth-child(3), :nth-child(6))::before {
-    content: ""; position: absolute; top: 0; left: calc(-1 * var(--bleed) - 1px); right: auto; width: 100vw; height: 0;
-    border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
-  }
+  .products-band .is-chain { grid-area: 1 / 1 / auto / span 2; }
+  .products-band .is-survey { grid-area: 1 / 3 / span 2 / auto; }
+  .products-band .is-flowmap { grid-area: 2 / 1; --rule: calc(var(--bleed) + 1px + var(--wrap-w) - var(--third)); }
+  .products-band .is-approval { grid-area: 2 / 2; }
+  .products-band .is-proposals { grid-area: 3 / 1; }
+  .products-band .is-team { grid-area: 3 / 2 / auto / span 2; }
+  .products-band .step:is(.is-proposals, .is-team) { --shot: calc(var(--grid-1) * 12); }
+  .products-band .step:is(.is-chain, .is-flowmap, .is-proposals) { border-left-color: transparent; }
+  .products-band .step:is(.is-survey, .is-team) { border-right: 1px solid var(--site-guide); }
+  .products-band .step:is(.is-flowmap, .is-proposals)::before { content: ""; }
+  /* The tall card: its picture is both rows less the title. */
+  .products-band .is-survey .product-shot { height: calc(2 * var(--shot) + var(--grid-1) * var(--words)); }
 }
 @media (max-width: 1511px) {
-  .products-band .step:nth-child(-n + 5) { --shot: 9; --words: 4; }
+  /* Pictures as tall as the narrower columns need, still in whole steps. */
+  .products-band .step { --shot: round(nearest, var(--wrap-w) * 0.27, var(--grid-1)); --words: 4; }
+  .products-band .step:is(.is-proposals, .is-team) { --shot: calc(round(nearest, var(--wrap-w) * 0.27, var(--grid-1)) + var(--grid-1)); }
 }
 @media (max-width: 960px) {
+  /* Two columns: the site walk beside approval and proposals, the live card across. */
   .products-band .products { grid-template-columns: repeat(2, calc(var(--wrap-w) / 2)); gap: 0; }
-  .products-band .step:nth-child(n) { --shot: 7; --words: 3; }
-  .products-band .step:nth-child(odd) { border-left-color: transparent; }
-  .products-band .step:nth-child(even) { border-right: 1px solid var(--site-guide); }
-  .products-band .step:nth-child(odd):nth-child(n + 3)::before {
-    content: ""; position: absolute; top: 0; left: calc(-1 * var(--bleed) - 1px); right: auto; width: 100vw; height: 0;
-    border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
-  }
+  .products-band .step:nth-child(n) { --shot: calc(var(--grid-1) * 8); --words: 3; }
+  .products-band .is-survey { grid-area: 2 / 1 / span 2 / auto; }
+  .products-band .is-survey .product-shot { height: calc(2 * var(--shot) + var(--grid-1) * var(--words)); }
+  .products-band .is-approval { grid-area: 2 / 2; }
+  .products-band .is-proposals { grid-area: 3 / 2; }
+  .products-band .step.is-proposals::before { left: -1px; --rule: calc(100% + var(--bleed) + 2px); }
+  .products-band .step.is-team { grid-area: 4 / 1 / auto / span 2; --shot: calc(var(--grid-1) * 9); --words: 2; }
+  .products-band .step:is(.is-chain, .is-survey, .is-team) { border-left-color: transparent; }
+  .products-band .step:is(.is-flowmap, .is-approval, .is-proposals, .is-team) { border-right: 1px solid var(--site-guide); }
+  .products-band .step:is(.is-survey, .is-proposals, .is-team)::before { content: ""; }
 }
 @media (max-width: 720px) {
   .products-band .products { grid-template-columns: var(--wrap-w); }
-  .products-band .step:nth-child(n) { border-left-color: transparent; border-right: 1px solid var(--site-guide); }
-  .products-band .step:nth-child(n + 2)::before {
-    content: ""; position: absolute; top: 0; left: calc(-1 * var(--bleed) - 1px); right: auto; width: 100vw; height: 0;
-    border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
-  }
+  .products-band .step:nth-child(n) { grid-area: auto; border-left-color: transparent; border-right: 1px solid var(--site-guide); }
+  .products-band .step:nth-child(n + 2)::before { content: ""; left: calc(-1 * var(--bleed) - 1px); --rule: 100vw; }
+  .products-band .is-survey .product-shot { height: var(--shot); }
+  .products-band .step.is-survey { --shot: calc(var(--grid-1) * 14); }
+  .products-band .step.is-proposals { --shot: calc(var(--grid-1) * 7); }
+  .products-band .step.is-team { --words: 3; }
+}
+
+/*
+ * The pictures on the bento cards: a step in from the card's edges, running
+ * off the bottom, where they fade into the page.
+ */
+.products-band .product-shot:not(:has(.is-whole)) { mask-image: linear-gradient(to bottom, var(--text-primary) calc(100% - var(--grid-3)), transparent); }
+.bento-shot { display: block; position: absolute; top: var(--grid-1); left: var(--grid-1); width: calc(100% - var(--grid-2)); height: auto; min-width: var(--grid-12); max-width: none; border-radius: var(--radius-lg); box-shadow: var(--elevation-hero); }
+/* The approval form is shown whole: its buttons are the point. */
+.bento-shot.is-whole { left: 50%; translate: -50% 0; width: auto; min-width: 0; height: calc(100% - var(--grid-1)); background: var(--bg-surface); }
+/* The title sits over the form's shadow. */
+.products-band .is-approval h3 { isolation: isolate; }
+.products-band .is-approval .product-shot { overflow: visible; }
+.bento-phone { position: absolute; top: var(--grid-1); left: 50%; translate: -50% 0; width: calc(100% - var(--grid-1)); max-width: var(--grid-12); }
+@media not all and (max-width: 960px) { .bento-phone { min-width: var(--grid-8); } }
+.bento-phone > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bento-phone-screen { position: absolute; overflow: hidden; }
+.bento-phone video { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The proposal's own desk fills the card, and fades out on every side. */
+.is-proposals .product-shot > video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left; mask-image: linear-gradient(to right, transparent, var(--text-primary) var(--grid-1), var(--text-primary) calc(100% - var(--grid-1)), transparent); }
+/* Three people in one flowmap, in a browser window. */
+.bento-window { position: absolute; top: var(--grid-1); left: var(--grid-1); width: calc(100% - var(--grid-2)); border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface); box-shadow: var(--elevation-hero); }
+.bento-window-bar { display: flex; align-items: center; gap: var(--space-3); height: var(--grid-1); padding: 0 var(--space-5); border-bottom: 1px solid var(--line-subtle); }
+.bento-window-bar i { width: var(--space-4); height: var(--space-4); border-radius: var(--radius-full); background: var(--border-strong); }
+.bento-window-bar span { margin: 0 auto; padding: 0 var(--space-6); border-radius: var(--radius-full); background: var(--bg-canvas); color: var(--text-tertiary); font-size: var(--text-caption-size); line-height: var(--space-7); }
+.bento-window > img { display: block; width: 100%; height: auto; }
+@media (max-width: 960px) {
+  .is-chain .bento-shot { min-width: calc(var(--grid-12) + var(--grid-5)); }
+}
+@media (max-width: 599px) {
+  /* Phones show the middle of the flowmap, where the cursors and the message are. */
+  .bento-window { left: var(--grid-half); width: calc(100% - var(--grid-1)); }
+  .bento-window > img { width: calc(var(--grid-12) * 2); max-width: none; margin-left: calc(-1 * (var(--grid-8) + var(--grid-half))); }
 }
 
 /* Square buttons on the site, so their corners sit on the dots (Aditya, 2026-12-21). The app keeps its own radii. */
