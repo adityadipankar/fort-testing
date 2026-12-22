@@ -549,6 +549,9 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 /* -------------------------------------------------------------- Toolbar */
 .toolbar { position: absolute; left: 50%; bottom: var(--inset-lg); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: var(--inset-xs) var(--inset-sm); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-1); }
 .toolbar .sep { flex: none; width: 1px; height: var(--size-icon-lg); background: var(--border-strong); opacity: var(--opacity-muted); margin: 0 var(--gap-md); }
+/* Two rows (sketch editor): each group fills top then bottom, column by column, and its divider spans both rows. */
+.toolbar .tool-grid { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 2px; }
+.toolbar.two-row .sep { align-self: stretch; height: auto; margin-block: var(--inset-sm); }
 .toolbar .icon-btn { width: var(--size-dock-btn); height: var(--size-dock-btn); border-radius: var(--radius-md); }
 .toolbar .dock-cta { height: var(--size-dock-btn); padding: 0 var(--inset-lg); }
 .toolbar .icon-btn:hover:not(:disabled):not(.on), .toolbar .tool-caret .caret-btn:hover:not(:disabled) { background: var(--bg-toolbar-hover); }
