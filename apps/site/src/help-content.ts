@@ -10,54 +10,9 @@
  * changes, retake the shot and check the steps around it.
  *
  * Inline markup in every string: **bold**, `key`, [text](/path or https://…).
- *
- * Videos: every article can show one video from VIDEOS. Until its file exists
- * the page shows a placeholder. To swap one in, drop the recording into
- * apps/site/public/help-videos/<id>.mp4 (and optionally <id>.jpg as its poster).
- * The build finds it and every page that uses that video plays it. No code change.
  */
 
 import type { ShotId } from "./help-shots";
-
-export type Device = "web" | "phone";
-
-export type Video = {
-  title: string;
-  device: Device;
-  /** Rough running time, shown on the placeholder. */
-  length: string;
-  /** What to record: the shot list for whoever records it. */
-  shows: string;
-};
-
-/** Every help video, by file name. Phone videos are recorded on Rigg Survey; web ones in RiggStudio. */
-export const VIDEOS = {
-  "tour": { title: "Rigg in two minutes", device: "web", length: "2:00", shows: "One room from survey to signed proposal: the phone sketch, the flowmap made from it, its BOM, then the proposal and the client link." },
-  "first-project": { title: "Create your first project", device: "web", length: "1:00", shows: "Dashboard, New project, name and site, add a room with a room type, open its sketch." },
-  "sample-project": { title: "Explore the sample project", device: "web", length: "0:45", shows: "Explore a sample project from the dashboard, then open its sketch, flowmap, BOM and proposal." },
-  "install-survey": { title: "Explore Rigg Survey", device: "phone", length: "0:45", shows: "Install from the App Store or Google Play, log in, the Sketches, Projects and Account tabs." },
-  "survey-room": { title: "Survey a room on your phone", device: "phone", length: "1:30", shows: "New sketch, draw the room with a rectangle, type a measured length, add wall, ceiling and floor objects." },
-  "scan-room": { title: "Scan a room with iPhone", device: "phone", length: "1:00", shows: "Draw, Scan room, walk the room, finish, and the walls, doors and windows land in the sketch." },
-  "objects-photos": { title: "Add objects, photos and notes", device: "phone", length: "1:00", shows: "Place an object, set its mount, add a photo and a note, see it in the room totals." },
-  "offline-sync": { title: "Work offline and sync", device: "phone", length: "0:45", shows: "Survey with no signal, the sync status on the Account tab, coming back online and Sync now." },
-  "sketch-web": { title: "Draw a sketch in the browser", device: "web", length: "1:30", shows: "Areas and objects, units, typing a length while drawing, rulers and guides, doors and windows." },
-  "floor-plan": { title: "Floor plans and coverage", device: "web", length: "1:00", shows: "Drop a floor plan, Set scale on a known length, place speakers and cameras and see coverage." },
-  "new-flowmap": { title: "Make a flowmap from a survey", device: "web", length: "1:00", shows: "New flowmap from the room's sketch, devices grouped by area, the empty rack, a starter template." },
-  "connect-cables": { title: "Connect devices with cables", device: "web", length: "1:30", shows: "Add ports, drag from port to port, pick the cable type, drag a cable to pin it, Tidy cables." },
-  "racks-checks": { title: "Racks, totals and checks", device: "web", length: "1:00", shows: "Move devices into the rack, the space, power and heat totals, the Checks tab and fixing a warning." },
-  "export-drawings": { title: "Export drawings", device: "web", length: "0:45", shows: "The file name menu, Export, and the PDF sheet, PNG, SVG, DXF and Visio choices." },
-  "client-approval": { title: "Get a flowmap approved", device: "web", length: "1:00", shows: "Client approval from the file name menu, the link, and the client approving it on their phone." },
-  "bom-linked": { title: "Create a BOM from a flowmap", device: "web", length: "1:00", shows: "Create BOM from this flowmap, the product lines, extra lines for labour and shipping, export to Excel." },
-  "bom-independent": { title: "Use an independent BOM", device: "web", length: "1:00", shows: "A new independent BOM, typing and pasting from Excel, then linking it back to a flowmap." },
-  "costs-prices": { title: "Costs, margins and price lists", device: "web", length: "1:30", shows: "Cost and install hours on a product, the margin column, importing a supplier price list into the library." },
-  "proposal-build": { title: "Build a proposal", device: "web", length: "1:30", shows: "New proposal, pick the rooms, cover picture, Contents & Summary, a text page, paper size." },
-  "proposal-send": { title: "Send a proposal to your client", device: "web", length: "1:00", shows: "Client link, the client's view, signing to accept, and the acceptance in the project." },
-  "invoices": { title: "Invoice an accepted proposal", device: "web", length: "1:00", shows: "Billing and invoices on an accepted proposal, a deposit invoice, recording a payment." },
-  "share-collaborate": { title: "Share and work together", device: "web", length: "1:00", shows: "Share a project, two people editing one flowmap, a comment with an @mention." },
-  "team-seats": { title: "Invite your team and manage seats", device: "web", length: "1:00", shows: "Team page, invite a teammate, editor and viewer seats, a seat request." },
-} as const satisfies Record<string, Video>;
-
-export type VideoId = keyof typeof VIDEOS;
 
 export type Platform = "Web" | "Mac app" | "iPhone" | "Android";
 
@@ -81,7 +36,6 @@ export type Article = {
   summary: string;
   /** "Who can use this feature", as in Figma's help centre. */
   who: { plans: string; access: string; on: Platform[] };
-  video?: VideoId;
   body: Block[];
 };
 
@@ -125,7 +79,6 @@ export const ARTICLES: Article[] = [
     title: "Explore Rigg",
     summary: "How surveys, sketches, flowmaps, BOMs and proposals fit together in one project.",
     who: { plans: ALL, access: "Everyone", on: [...DESK, ...PHONE] },
-    video: "tour",
     body: [
       { p: "Rigg keeps everything about an AV job in one project, from the first site walk to the signed proposal. Each part builds on the one before it, so nothing is typed twice." },
       { h2: "How a project is organized" },
@@ -175,7 +128,6 @@ export const ARTICLES: Article[] = [
     title: "Create a project and add rooms",
     summary: "Start a project for a job, add its rooms, and open each room's sketch.",
     who: { plans: "All plans. The Free plan has up to 3 active projects.", access: "Requires an editor seat", on: [...DESK, ...PHONE] },
-    video: "first-project",
     body: [
       { p: "A project holds one job. Add a room for each space you'll design, and each room gets its own sketch." },
       { h2: "Create a project" },
@@ -207,9 +159,9 @@ export const ARTICLES: Article[] = [
     title: "Explore the sample project",
     summary: "Open a finished sample project to see a full room from survey to proposal.",
     who: { plans: ALL, access: "Requires an editor seat", on: DESK },
-    video: "sample-project",
     body: [
       { p: "The sample project is a finished job you can open, change and delete. It's the quickest way to see how the parts of Rigg connect." },
+      { shot: "room-row" },
       { steps: [
         "On the dashboard, click **Explore a sample project**.",
         "Open the room's **Sketch** to see the survey.",
@@ -250,7 +202,6 @@ export const ARTICLES: Article[] = [
     title: "Explore Rigg Survey",
     summary: "Install the phone app, log in, and find your way around its three tabs.",
     who: { plans: ALL, access: "Requires an editor seat to sketch", on: PHONE },
-    video: "install-survey",
     body: [
       { p: "Rigg Survey is the phone app for site surveys. It's free to download for iPhone and Android." },
       { steps: [
@@ -274,7 +225,6 @@ export const ARTICLES: Article[] = [
     title: "Survey a room",
     summary: "Draw a room to scale on your phone and mark where the AV goes.",
     who: { plans: ALL, access: "Requires an editor seat", on: PHONE },
-    video: "survey-room",
     body: [
       { p: "A survey sketch is the room drawn to scale, with every AV item marked on the floor, the walls or the ceiling." },
       { h2: "Start a sketch" },
@@ -305,7 +255,6 @@ export const ARTICLES: Article[] = [
     title: "Scan a room with iPhone",
     summary: "Walk the room with your iPhone and get its walls, doors and windows as sketch areas.",
     who: { plans: ALL, access: "Requires an editor seat", on: ["iPhone"] },
-    video: "scan-room",
     body: [
       { p: "Rigg Survey uses Apple RoomPlan to turn a short walk around the room into a floor plan, wall elevations, doors and windows, all to scale." },
       { note: "Scanning needs an iPhone with a LiDAR sensor, such as an iPhone Pro or Pro Max. On other phones the **Scan room** option doesn't appear, and you draw the room instead." },
@@ -326,7 +275,6 @@ export const ARTICLES: Article[] = [
     title: "Add objects, photos and notes",
     summary: "Mark AV items on the floor, walls or ceiling, and attach photos, video and notes to them.",
     who: { plans: ALL, access: "Requires an editor seat", on: PHONE },
-    video: "objects-photos",
     body: [
       { p: "Objects are the AV items the room needs: displays, speakers, cameras, microphones, floor boxes and more. Each one keeps its photos and notes, so the engineer sees what you saw." },
       { steps: [
@@ -347,7 +295,6 @@ export const ARTICLES: Article[] = [
     title: "Work offline and sync",
     summary: "Keep surveying with no signal, and see when your changes have reached the office.",
     who: { plans: ALL, access: "Everyone", on: PHONE },
-    video: "offline-sync",
     body: [
       { p: "Basements and new builds rarely have signal. Rigg Survey saves rooms, edits and photos on your phone as you work, and sends them when you're back online." },
       { h2: "Check your sync status" },
@@ -366,7 +313,6 @@ export const ARTICLES: Article[] = [
     title: "Draw a sketch in the browser",
     summary: "Draw areas and objects to scale, type lengths as you draw, and use rulers and guides.",
     who: { plans: ALL, access: EDIT, on: DESK },
-    video: "sketch-web",
     body: [
       { p: "The sketch a surveyor drew on site opens in RiggStudio with a full drawing toolset. You can also start one here from scratch." },
       { h2: "Draw shapes" },
@@ -396,7 +342,6 @@ export const ARTICLES: Article[] = [
     title: "Use a floor plan and check coverage",
     summary: "Put the client's floor plan under a sketch, set its scale, and see speaker and camera coverage.",
     who: { plans: ALL, access: EDIT, on: DESK },
-    video: "floor-plan",
     body: [
       { p: "Draw on top of the client's own drawings instead of tracing them by hand." },
       { shot: "floor-plan" },
@@ -441,7 +386,6 @@ export const ARTICLES: Article[] = [
     title: "Make a flowmap from a survey",
     summary: "Start a flowmap with every surveyed device already on it, grouped by area.",
     who: { plans: ALL, access: EDIT, on: DESK },
-    video: "new-flowmap",
     body: [
       { p: "A flowmap is the signal flow design for a room. When you make one from the room's sketch, Rigg places every surveyed device on it for you." },
       { steps: [
@@ -487,7 +431,6 @@ export const ARTICLES: Article[] = [
     title: "Connect devices with cables",
     summary: "Add ports, drag cables from port to port, and let routes tidy themselves.",
     who: { plans: ALL, access: EDIT, on: DESK },
-    video: "connect-cables",
     body: [
       { h2: "Devices and ports" },
       { p: "Select a device to see its brand, model, ports and price in the right panel. Add, rename or remove ports there. Inputs sit on one side of the device and outputs on the other." },
@@ -515,7 +458,6 @@ export const ARTICLES: Article[] = [
     title: "Lay out racks and see totals",
     summary: "Lay out racks unit by unit and see space, power, heat, weight and PoE totals.",
     who: { plans: ALL, access: EDIT, on: DESK },
-    video: "racks-checks",
     body: [
       { p: "Racks show their units, so you can place equipment exactly where it will go." },
       { steps: [
@@ -535,7 +477,6 @@ export const ARTICLES: Article[] = [
     title: "Check your design",
     summary: "Find signal, port, power and cable-type mistakes before the install.",
     who: { plans: ALL, access: VIEW, on: DESK },
-    video: "racks-checks",
     body: [
       { p: "Rigg checks the flowmap as you work and marks each problem on the map, where it is." },
       { steps: [
@@ -574,7 +515,6 @@ export const ARTICLES: Article[] = [
     title: "Export drawings",
     summary: "Export flowmaps and sketches as PDF, PNG, SVG, DXF, Visio and more.",
     who: { plans: ALL, access: VIEW, on: DESK },
-    video: "export-drawings",
     body: [
       { steps: [
         "Click the file name at the top of the sketch or flowmap.",
@@ -599,7 +539,6 @@ export const ARTICLES: Article[] = [
     title: "Get a flowmap approved by your client",
     summary: "Send a link so your client can approve a flowmap without an account.",
     who: { plans: ALL, access: EDIT, on: DESK },
-    video: "client-approval",
     body: [
       { p: "Your client can review a flowmap and approve it from a link, on any phone or computer, with no account." },
       { steps: [
@@ -622,7 +561,6 @@ export const ARTICLES: Article[] = [
     title: "Create a BOM from a flowmap",
     summary: "Count and price a flowmap's devices and cables, and add your own extra lines.",
     who: { plans: ALL, access: EDIT, on: DESK },
-    video: "bom-linked",
     body: [
       { p: "A BOM linked to a flowmap counts every product on the map for you. When the map changes, the BOM follows." },
       { steps: [
@@ -643,7 +581,6 @@ export const ARTICLES: Article[] = [
     title: "Use an independent BOM",
     summary: "Work on a BOM like a spreadsheet, and link it back to a flowmap later.",
     who: { plans: ALL, access: EDIT, on: DESK },
-    video: "bom-independent",
     body: [
       { p: "An independent BOM isn't tied to a flowmap. Type in its cells, paste rows from Excel, and look up products from your team library. Totals update as you go." },
       { shot: "sheet" },
@@ -667,7 +604,6 @@ export const ARTICLES: Article[] = [
     title: "Add costs, margins and labour",
     summary: "Add cost, sell price and install hours to products, and see your margin.",
     who: { plans: PAID, access: EDIT, on: DESK },
-    video: "costs-prices",
     body: [
       { p: "Give each product a cost, a sell price and an install time. Rigg works out labour from your team's labour rates and shows the margin on every line." },
       { steps: [
@@ -686,7 +622,6 @@ export const ARTICLES: Article[] = [
     title: "Import a supplier price list",
     summary: "Bring a distributor's CSV or Excel price list into your team library.",
     who: { plans: PAID, access: "Requires an editor seat", on: DESK },
-    video: "costs-prices",
     body: [
       { p: "Keep prices current by importing them straight from your suppliers. Every price carries its date, and old ones are flagged." },
       { steps: [
@@ -723,7 +658,6 @@ export const ARTICLES: Article[] = [
     title: "Build a proposal",
     summary: "Make a proposal from the project's sketches, flowmaps and BOMs, with your cover and pages.",
     who: { plans: "All plans. The Free plan has 3 new proposals a month.", access: EDIT, on: DESK },
-    video: "proposal-build",
     body: [
       { p: "A proposal is a document in the project. Its drawings and BOMs stay live, so it's never out of date with the design." },
       { steps: [
@@ -752,7 +686,6 @@ export const ARTICLES: Article[] = [
     title: "Send a proposal to your client",
     summary: "Share a proposal by link so your client can read it, and sign to accept it.",
     who: { plans: "All plans. Signed acceptance is on the Pro and Team plans.", access: EDIT, on: DESK },
-    video: "proposal-send",
     body: [
       { steps: [
         "Open the proposal. In its document settings, under **Acceptance**, set **Valid until** and write your **Terms**.",
@@ -774,7 +707,6 @@ export const ARTICLES: Article[] = [
     title: "Invoice an accepted proposal",
     summary: "Raise deposit, progress and final invoices, and record payments.",
     who: { plans: PAID, access: EDIT, on: DESK },
-    video: "invoices",
     body: [
       { steps: [
         "Open an accepted proposal, click **Share** and choose **Billing and invoices…**.",
@@ -799,7 +731,6 @@ export const ARTICLES: Article[] = [
     title: "Share a project",
     summary: "Invite people to a project with view or edit access, or share it by link.",
     who: { plans: ALL, access: "Requires edit access to the project", on: DESK },
-    video: "share-collaborate",
     body: [
       { steps: [
         "Open the project and click **Share**.",
@@ -819,7 +750,6 @@ export const ARTICLES: Article[] = [
     title: "Edit files together",
     summary: "Work on the same flowmap or sketch at the same time as your teammates.",
     who: { plans: ALL, access: EDIT, on: DESK },
-    video: "share-collaborate",
     body: [
       { p: "Everyone in a file sees each other's cursors and selections as they work. Changes appear for everyone straight away." },
       { shot: "edit-together" },
@@ -922,7 +852,6 @@ export const ARTICLES: Article[] = [
     title: "Invite your team",
     summary: "Add people to your team and choose what they can do.",
     who: { plans: ALL, access: ADMIN, on: DESK },
-    video: "team-seats",
     body: [
       { steps: [
         "Open the account menu and choose **Team and invites**.",
@@ -947,7 +876,6 @@ export const ARTICLES: Article[] = [
     title: "Manage editor and viewer seats",
     summary: "How paid editor seats and free viewer seats work, and how to handle seat requests.",
     who: { plans: ALL, access: ADMIN, on: DESK },
-    video: "team-seats",
     body: [
       { p: "You pay only for editor seats. Viewer seats are free." },
       { bullets: [
@@ -975,6 +903,7 @@ export const ARTICLES: Article[] = [
         "Click **Upgrade** or **Switch plan**, and choose **Monthly** or **Yearly**.",
         "Pay on the secure checkout page. Your plan updates in a minute or two.",
       ] },
+      { shot: "plan-card" },
       { p: "To change your card, download invoices or cancel, click **Manage billing**." },
       { p: "Seats follow your team: adding an editor adds a seat to your bill, prorated for the rest of the period. [Read the refund policy](/refunds)." },
     ],
@@ -1021,7 +950,6 @@ export const ARTICLES: Article[] = [
     title: "Explore the sketch editor",
     summary: "Find your way around a sketch in RiggStudio: the toolbar, the canvas and the side panels.",
     who: { plans: ALL, access: VIEW, on: DESK },
-    video: "sketch-web",
     body: [
       { p: "A sketch is a room drawn to scale. It's the same sketch the surveyor drew in Rigg Survey, opened on a bigger screen." },
       { shot: "sketch" },
@@ -1044,7 +972,6 @@ export const ARTICLES: Article[] = [
     title: "Explore the flowmap editor",
     summary: "Find your way around a flowmap: layers, the toolbar, the canvas and the right panel tabs.",
     who: { plans: ALL, access: VIEW, on: DESK },
-    video: "new-flowmap",
     body: [
       { p: "A flowmap is a room's signal flow design: its areas, devices, ports, cables and racks." },
       { shot: "flowmap" },
@@ -1073,7 +1000,6 @@ export const ARTICLES: Article[] = [
     title: "Explore BOMs",
     summary: "How a BOM is laid out, grouped and totalled, and the two kinds of BOM.",
     who: { plans: ALL, access: VIEW, on: DESK },
-    video: "bom-linked",
     body: [
       { p: "A BOM lists everything a design needs, with quantities, prices and totals." },
       { shot: "bom" },
@@ -1095,7 +1021,6 @@ export const ARTICLES: Article[] = [
     title: "Explore the proposal editor",
     summary: "Find your way around a proposal: page thumbnails, the page preview and the inspector.",
     who: { plans: ALL, access: VIEW, on: DESK },
-    video: "proposal-build",
     body: [
       { p: "A proposal is a document made of pages, like a deck you print. It pulls in sketches, flowmaps and BOMs, and keeps them up to date." },
       { shot: "proposal" },
