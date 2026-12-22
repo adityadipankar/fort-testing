@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { isCanvasImageType, resizeBox, type CanvasImage, type ImageBox, type ImageCorner, type Point } from "@signal/core";
 import { space } from "@signal/tokens";
-import { api } from "../api";
+import { api, newId } from "../api";
 
 /**
  * Pictures dropped or pasted on the sketch or the flowmap. The file goes
@@ -92,6 +92,9 @@ const HANDLE_PX = space[4];
 const MIN_SIDE_PX = space[8];
 const CORNERS: ImageCorner[] = ["nw", "ne", "sw", "se"];
 
+/** Stands for the copy while it is dragged; it gets its own id when it lands. */
+const COPY_ID = "copy";
+
 interface Drag {
   id: string;
   mode: "move" | ImageCorner;
@@ -99,6 +102,8 @@ interface Drag {
   base: ImageBox;
   box: ImageBox;
   moved: boolean;
+  /** ⌥/Alt held while moving: a copy is dragged and the original stays. */
+  copy: boolean;
 }
 
 /**
@@ -106,8 +111,9 @@ interface Drag {
  * layer's coordinates (the sketch's screen px, or the flowmap's map px), and
  * `zoom` takes those to screen px. Drawn first, so areas and devices sit on
  * top. A picture is picked by clicking it (with the select tool), moved by
- * dragging, resized from its corners (proportions kept; Shift for free) and
- * deleted with Delete or Backspace; each change is one undo step.
+ * dragging (⌥/Alt: a copy), resized from its corners (proportions kept; Shift
+ * for free; ⌥/Alt from the centre) and deleted with Delete or Backspace; each
+ * change is one undo step, and Escape cancels a drag.
  */
 export function ImageLayer(p: {
   images: CanvasImage[];
@@ -130,22 +136,43 @@ export function ImageLayer(p: {
 
   useEffect(() => {
     if (!drag) return;
-    const move = (e: PointerEvent) => {
-      const d = dragRef.current!;
+    let last = drag.start;
+    const move = (e: Pick<PointerEvent, "clientX" | "clientY" | "shiftKey" | "altKey">) => {
+      const d = dragRef.current;
+      if (!d) return;
+      last = { x: e.clientX, y: e.clientY };
       const k = 1 / (live.current.frame.scale * live.current.zoom);
       const delta = { x: (e.clientX - d.start.x) * k, y: (e.clientY - d.start.y) * k };
       const box =
-        d.mode === "move" ? { ...d.base, x: d.base.x + delta.x, y: d.base.y + delta.y } : resizeBox(d.base, d.mode, delta, e.shiftKey, MIN_SIDE_PX * k);
-      setDrag({ ...d, box, moved: d.moved || Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) > 2 });
+        d.mode === "move" ? { ...d.base, x: d.base.x + delta.x, y: d.base.y + delta.y } : resizeBox(d.base, d.mode, delta, e.shiftKey, MIN_SIDE_PX * k, e.altKey);
+      setDrag({ ...d, box, copy: d.mode === "move" && e.altKey, moved: d.moved || Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) > 2 });
     };
     const up = () => {
       const d = dragRef.current;
       setDrag(null);
-      if (d?.moved) live.current.onChange(live.current.images.map((im) => (im.id === d.id ? { ...im, ...d.box } : im)));
+      if (!d?.moved) return;
+      const from = d.copy && live.current.images.find((im) => im.id === d.id);
+      if (from) {
+        const id = newId("im");
+        live.current.onChange([...live.current.images, { ...from, ...d.box, id }]);
+        live.current.onSelect(id);
+      } else live.current.onChange(live.current.images.map((im) => (im.id === d.id ? { ...im, ...d.box } : im)));
     };
+    // Pressing or letting go of a modifier shows at once; Escape puts the picture back.
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setDrag(null);
+      } else if (e.key === "Alt" || e.key === "Shift") move({ clientX: last.x, clientY: last.y, shiftKey: e.shiftKey, altKey: e.altKey });
+    };
+    window.addEventListener("keydown", keys, true);
+    window.addEventListener("keyup", keys, true);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     return () => {
+      window.removeEventListener("keydown", keys, true);
+      window.removeEventListener("keyup", keys, true);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     };
@@ -179,19 +206,21 @@ export function ImageLayer(p: {
   const start = (im: CanvasImage, mode: Drag["mode"]) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    e.preventDefault();
     p.onSelect(im.id);
     const base = { x: im.x, y: im.y, w: im.w, h: im.h };
-    setDrag({ id: im.id, mode, start: { x: e.clientX, y: e.clientY }, base, box: base, moved: false });
+    setDrag({ id: im.id, mode, start: { x: e.clientX, y: e.clientY }, base, box: base, moved: false, copy: false });
   };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  // Keeps the browser's own drag away. Not on pointerdown: that would drop the mousedown which open menus close on.
+  const hold = (e: React.MouseEvent) => (e.stopPropagation(), e.preventDefault());
   const controls = (node: ReactNode) => (p.controlsIn ? createPortal(<g data-canvas-image={p.selectedId ?? ""}>{node}</g>, p.controlsIn) : node);
+  const copied = drag?.copy && drag.moved ? p.images.find((im) => im.id === drag.id) : undefined;
   const to = (x: number, y: number) => ({ x: x * p.frame.scale + p.frame.tx, y: y * p.frame.scale + p.frame.ty });
 
   return (
     <g className={`canvas-images${p.interactive ? " interactive" : ""}`}>
-      {p.images.map((im) => {
-        const b = drag?.id === im.id ? drag.box : im;
+      {(copied ? [...p.images, { ...copied, id: COPY_ID }] : p.images).map((im) => {
+        const b = drag && im.id === (drag.copy ? COPY_ID : drag.id) ? drag.box : im;
         const tl = to(b.x, b.y);
         const w = b.w * p.frame.scale;
         const h = b.h * p.frame.scale;
@@ -210,7 +239,7 @@ export function ImageLayer(p: {
                 height={h}
                 className="canvas-image-hit"
                 onPointerDown={start(im, "move")}
-                onMouseDown={stop}
+                onMouseDown={hold}
                 onClick={stop}
               >
                 <title>{im.name || "Picture"}</title>
@@ -233,7 +262,7 @@ export function ImageLayer(p: {
                     className={`canvas-image-handle ${c === "nw" || c === "se" ? "nwse" : "nesw"}`}
                     vectorEffect="non-scaling-stroke"
                     onPointerDown={start(im, c)}
-                    onMouseDown={stop}
+                    onMouseDown={hold}
                     onClick={stop}
                   />
                 );

@@ -35,8 +35,13 @@ export function dropBox(at: Point, px: { w: number; h: number }, unitsPerScreenP
  * A box resized by dragging one corner by `d` (canvas units); the opposite
  * corner stays put. Unless `free`, the box keeps its proportions, following
  * whichever side the drag changed more. No side goes below `min`.
+ * `fromCentre` (⌥/Alt): the middle stays put instead and it grows both ways.
  */
-export function resizeBox(b: ImageBox, corner: ImageCorner, d: Point, free: boolean, min: number): ImageBox {
+export function resizeBox(b: ImageBox, corner: ImageCorner, d: Point, free: boolean, min: number, fromCentre = false): ImageBox {
+  if (fromCentre) {
+    const { w, h } = resizeBox(b, corner, { x: 2 * d.x, y: 2 * d.y }, free, min);
+    return { x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w, h };
+  }
   const west = corner === "nw" || corner === "sw";
   const north = corner === "nw" || corner === "ne";
   let w = Math.max(min, b.w + (west ? -d.x : d.x));

@@ -12,7 +12,8 @@ export const AREA_STROKE = 1;
 /**
  * Everything else an area shares between the sketch and the flowmap lives in
  * styles.css under "Areas, shared": outline colour (--border-strong, --border-focus
- * on hover and selection), the faint fill and hatch opacity (--opacity-faint),
+ * on hover; a selected area is --border-focus on the flowmap and, as in Rigg
+ * Survey, --border-selected on the sketch), the faint fill and hatch opacity (--opacity-faint),
  * square corners, and the name label (caption-size caps, a 16 px area icon,
  * --bg-inverse, no fill).
  */

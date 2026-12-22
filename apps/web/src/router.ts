@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { desktopTabs, leavesFile } from "./desktopTabs";
+import { getSession } from "./session";
 
 /** A tiny path router: enough for a handful of screens, no dependency. */
 const listeners = new Set<() => void>();
@@ -75,7 +77,10 @@ export function goPage(dir: -1 | 1): boolean {
   return true;
 }
 
-export function navigate(to: string, opts: { replace?: boolean } = {}) {
+/** `here`: stay in this tab of the Mac app even when `to` is another file (see desktopTabs.ts). */
+export function navigate(to: string, opts: { replace?: boolean; here?: boolean } = {}) {
+  const tabs = desktopTabs();
+  if (tabs && !opts.replace && !opts.here && getSession() && leavesFile(location.pathname, to)) return tabs.open(to);
   if (opts.replace) history.replaceState({ idx: index }, "", to);
   else {
     index += 1;
@@ -86,6 +91,9 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
   mark(new URL(to, location.origin).pathname);
   notify();
 }
+
+// The Mac app moves this tab, for example to a comment in a file that was already open.
+desktopTabs()?.onGo((path) => path !== location.pathname + location.search && navigate(path, { here: true }));
 
 const subscribe = (l: () => void) => {
   listeners.add(l);

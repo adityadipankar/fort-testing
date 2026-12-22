@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { Avatar } from "./Avatar";
 import { linkProps, navigate } from "../router";
-import { setSession, useSession } from "../session";
+import { endSession, setSession, useSession } from "../session";
 import { setThemePreference, useThemePreference, type ThemePreference } from "../theme";
 import { openSettings } from "./SettingsDialog";
 import { Icon } from "./Icon";
@@ -98,7 +98,7 @@ export function AccountMenu() {
               onClick={async () => {
                 setOpen(false);
                 await api.logOut().catch(() => {});
-                setSession(null);
+                endSession();
                 navigate("/", { replace: true });
               }}
             >

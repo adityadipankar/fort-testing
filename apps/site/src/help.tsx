@@ -1,33 +1,22 @@
 /**
  * The help centre at rigg.design/help, laid out after Figma's: a home page
  * with search and topics, a page per topic, and one page per task with a
- * "Who can use this feature" block, a video and short steps.
+ * "Who can use this feature" block, short steps and shots of the real UI.
  * The words are in help-content.ts.
  */
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { Fragment, type ReactNode } from "react";
-import { EnvelopeSimpleIcon, InfoIcon, LightbulbIcon, MagnifyingGlassIcon, PlayIcon } from "@phosphor-icons/react";
-import { ARTICLES, type Article, type Block, SECTIONS, type SectionId, type VideoId, VIDEOS } from "./help-content";
+import { EnvelopeSimpleIcon, InfoIcon, LightbulbIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { ARTICLES, type Article, type Block, SECTIONS, type SectionId } from "./help-content";
+import { SHOTS, type ShotId } from "./help-shots";
 import { CONTACT } from "./legal";
 import { Arrow } from "./icons";
 import { ASSETS, breadcrumbs, href, type Page, type SiteConfig } from "./pages";
-
-const here = dirname(fileURLToPath(import.meta.url));
 
 export const HELP_PATH = "/help";
 const sectionPath = (id: SectionId) => `${HELP_PATH}/topics/${id}`;
 const articlePath = (a: Article) => `${HELP_PATH}/${a.slug}`;
 const sectionOf = (id: SectionId) => SECTIONS.find((s) => s.id === id)!;
 const articlesIn = (id: SectionId) => ARTICLES.filter((a) => a.section === id);
-
-/** A recorded video is in public/help-videos/<id>.mp4; until then its slot shows a placeholder. */
-export function videoFile(id: VideoId): { src: string; poster?: string } | undefined {
-  const dir = join(here, "../public/help-videos");
-  if (!existsSync(join(dir, `${id}.mp4`))) return undefined;
-  return { src: `${ASSETS}/help-videos/${id}.mp4`, poster: existsSync(join(dir, `${id}.jpg`)) ? `${ASSETS}/help-videos/${id}.jpg` : undefined };
-}
 
 // ------------------------------------------------------------------ inline markup
 
@@ -54,27 +43,21 @@ export const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, "$1").repl
 
 // ------------------------------------------------------------------ pieces
 
-export function VideoSlot({ id }: { id: VideoId }) {
-  const v = VIDEOS[id];
-  const file = videoFile(id);
+/** A real piece of the UI, no taller or wider than it is in the app. Click it for full size. */
+export function ShotFigure({ id }: { id: ShotId }) {
+  const s = SHOTS[id];
+  const src = `${ASSETS}/help-shots/${id}.webp`;
   return (
-    <figure className={`help-video help-video-${v.device}`} data-video={id}>
-      {file ? (
-        <video controls preload="metadata" playsInline poster={file.poster} src={file.src} aria-label={v.title} />
-      ) : (
-        <div className="help-video-slot" role="img" aria-label={`Video coming soon: ${v.title}`}>
-          <span className="help-video-play" aria-hidden="true">
-            <PlayIcon size={20} weight="fill" />
-          </span>
-          <span className="help-video-title">{v.title}</span>
-          <span className="help-video-meta">
-            {v.device === "phone" ? "Rigg Survey" : "RiggStudio"} · {v.length} · Video coming soon
-          </span>
-        </div>
-      )}
+    <figure className="help-shot">
+      <a href={src} target="_blank" rel="noopener" aria-label={`Open full size: ${s.alt}`}>
+        <img src={src} alt={s.alt} width={s.width} height={s.height} loading="lazy" decoding="async" />
+      </a>
     </figure>
   );
 }
+
+/** The words in one block, without markup, for search. */
+export const blockText = (b: Block) => plain("shot" in b ? SHOTS[b.shot].alt : Object.values(b).flat().join(" "));
 
 function Blocks({ body, c }: { body: Block[]; c: SiteConfig }) {
   return (
@@ -98,6 +81,7 @@ function Blocks({ body, c }: { body: Block[]; c: SiteConfig }) {
               ))}
             </ul>
           );
+        if ("shot" in b) return <ShotFigure key={i} id={b.shot} />;
         const tip = "tip" in b;
         return (
           <p key={i} className={`help-callout card-solo${tip ? " help-tip" : ""}`}>
@@ -175,10 +159,7 @@ function ArticleCards({ c, list }: { c: SiteConfig; list: Article[] }) {
       {list.map((a) => (
         <li key={a.slug}>
           <a className="help-card" href={href(c, articlePath(a))}>
-            <span className="help-card-title">
-              {a.title}
-              {a.video && <PlayIcon size={14} weight="fill" aria-label="Has a video" />}
-            </span>
+            <span className="help-card-title">{a.title}</span>
             <span className="help-card-text">{a.summary}</span>
           </a>
         </li>
@@ -195,7 +176,7 @@ function HelpHome(c: SiteConfig) {
     <>
       <section className="page-hero wrap help-hero">
         <h1>How can we help?</h1>
-        <p className="lede">Short guides and videos for RiggStudio and Rigg Survey, from your first room to a signed proposal.</p>
+        <p className="lede">Short, illustrated guides to RiggStudio and Rigg Survey, from your first room to a signed proposal.</p>
         <label className="fld-input help-search">
           <span className="fld-icon">
             <MagnifyingGlassIcon size={20} aria-hidden="true" />
@@ -207,7 +188,7 @@ function HelpHome(c: SiteConfig) {
         <h2 className="section-title">Results</h2>
         <ul className="help-cards cards cards-2 cards-linked">
           {ARTICLES.map((a) => (
-            <li key={a.slug} data-help-item={`${a.title} ${a.summary} ${sectionOf(a.section).title} ${a.body.map((b) => plain(Object.values(b).flat().join(" "))).join(" ")}`.toLowerCase()}>
+            <li key={a.slug} data-help-item={`${a.title} ${a.summary} ${sectionOf(a.section).title} ${a.body.map(blockText).join(" ")}`.toLowerCase()}>
               <a className="help-card" href={href(c, articlePath(a))}>
                 <span className="help-card-title">{a.title}</span>
                 <span className="help-card-text">{a.summary}</span>
@@ -225,7 +206,7 @@ function HelpHome(c: SiteConfig) {
             Get started
           </h2>
           <div className="help-start">
-            <VideoSlot id="tour" />
+            <ShotFigure id="flowmap" />
             <ArticleCards c={c} list={articlesIn("get-started")} />
           </div>
         </section>
@@ -295,7 +276,6 @@ function ArticlePage(a: Article) {
             <dd>{a.who.access}</dd>
             <dd>Available on {a.who.on.join(", ")}</dd>
           </dl>
-          {a.video && <VideoSlot id={a.video} />}
           <Blocks body={a.body} c={c} />
           {next.length > 0 && (
             <section className="help-related" aria-labelledby={`more-${a.slug}`}>
@@ -347,7 +327,7 @@ export const HELP_PAGES: Page[] = [
     file: "help",
     title: "Help centre | RiggStudio",
     crumb: "Help centre",
-    description: "Guides and videos for RiggStudio and Rigg Survey: surveys, sketches, flowmaps, BOMs, proposals, sharing, seats and billing.",
+    description: "Illustrated guides to RiggStudio and Rigg Survey: surveys, sketches, flowmaps, BOMs, proposals, sharing, seats and billing.",
     render: HelpHome,
     script: "help",
   },

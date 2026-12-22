@@ -27,6 +27,8 @@ export * from "./flowmapStart";
 export * from "./pricing";
 export * from "./roomTemplate";
 export * from "./snap";
+export * from "./sketchSelection";
+export * from "./resize";
 export * from "./routing";
 export * from "./images";
 export * from "./surveyMedia";

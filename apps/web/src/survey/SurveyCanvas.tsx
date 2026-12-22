@@ -31,6 +31,13 @@ import {
   shapeVertices,
   SKETCH_OBJECT_RADIUS_MM,
   sketchItemBox,
+  formatRotation,
+  formatTurn,
+  normaliseDeg,
+  rotateShape,
+  setObjectRotation,
+  shapePivot,
+  snapRotation,
   sketchSnapTargets,
   snapBox,
   type SnapGuide,
@@ -45,10 +52,11 @@ import { space } from "@signal/tokens";
 import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
 import { clampObjectStroke } from "../ui/objectStroke";
 import { dragHasFiles, imageFiles } from "../ui/canvasImages";
-import { deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
+import { alongAxis, deleteSketchItems, dragRectCorner, duplicateSketchItem, duplicateSketchItems, moveSketchItems, sketchItemsBox, sketchItemsInBox, evenDraw, evenScale, type SketchItem, deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { resizeCursor, vertexCursor, type ResizeCursor } from "../ui/resizeCursor";
+import { anglePill, bearing, CORNER_HANDLE_R, HANDLE_DEG, menuPosition, OBJECT_HANDLE_GAP, polar, ROTATE_HANDLE_GAP, ROTATE_HANDLE_R, ROTATE_HIT_PX, selectionRing, shapeHandle } from "../ui/selectionStyle";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { useChipLength, useLengthUnit } from "./unit";
 
@@ -74,8 +82,13 @@ export interface SurveyCanvasProps {
   drawTool: ShapeKind;
   selection: SurveySelection;
   onSelect: (s: SurveySelection) => void;
+  /** Two or more things selected together (`selection` is null then). */
+  multi: SketchItem[];
+  onSelectMany: (items: SketchItem[]) => void;
   /** A finished edit (drag, vertex move). */
   onChange: (d: RoomDesign) => void;
+  /** Copies dropped with ⌥/Alt held: the design with them in, the copies, and how far each is from its original (mm). */
+  onDuplicate: (d: RoomDesign, copies: SketchItem[], by: Point) => void;
   onShapeDrawn: (shape: Shape) => void;
   /** A click while placing an object, fixture or note, or picking a scale point. */
   onPlace: (world: Point) => void;
@@ -83,7 +96,7 @@ export interface SurveyCanvasProps {
   onEdgeClick: (shapeId: string, edgeIndex: number) => void;
   /** Where the pending note (not yet saved) sits. */
   pendingNote?: Point | null;
-  newId: () => string;
+  newId: (prefix?: string) => string;
   onSize?: (size: { w: number; h: number }) => void;
   /** A link to the imported floor plan's image (sketch.background), once known. */
   planUrl?: string | null;
@@ -99,6 +112,10 @@ export interface SurveyCanvasProps {
   snapObjects?: boolean;
   /** Show rulers along the top and left, and the guides dragged out of them. */
   rulers?: boolean;
+  /** Buttons floating above the selected item, as in Rigg Survey. */
+  menu?: React.ReactNode;
+  /** Only looking: no rotate handle, since nothing can be changed. */
+  viewOnly?: boolean;
   /** A wall ("shapeId:index") a door or window just snapped onto: it lights up briefly. `n` restarts the flash. */
   wallFlash?: { wall: string; n: number } | null;
   /** A dragged door or window snapped onto a new wall (the web's stand-in for Rigg Survey's haptic tick). */
@@ -127,6 +144,8 @@ const SCALE_HIT_PX = 5;
 const DIM_INPUT_W = space[12];
 /** How wide an info marker's post-it note is, in screen px. */
 const POSTIT_W = 200;
+/** How far each way the axis runs while something is turned: past any screen. */
+const AXIS_PX = 4000;
 
 /** Object symbols have a real size on the plan (a 520 mm circle or square). */
 const OBJECT_RADIUS_MM = SKETCH_OBJECT_RADIUS_MM;
@@ -134,7 +153,9 @@ export function objectRadiusPx(scale: number): number {
   return Math.max(3, OBJECT_RADIUS_MM * scale);
 }
 
-type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "drag-fixture-end" | "drag-scale" | "drag-guide" | "draw";
+/** Where the pointer is and what's held: a pointer event, or a key pressed mid-drag. */
+type PointerAt = Pick<React.PointerEvent, "clientX" | "clientY" | "altKey" | "shiftKey" | "metaKey" | "ctrlKey">;
+type Mode = "none" | "pan" | "drag-item" | "drag-vertex" | "drag-fixture-end" | "drag-scale" | "drag-guide" | "draw" | "rotate" | "marquee";
 /** A scale handle of the selected shape's box: which side it pulls (-1 left/top, 1 right/bottom, 0 that axis stays). */
 type ScaleHandle = { shapeId: string; hx: -1 | 0 | 1; hy: -1 | 0 | 1 };
 interface Gesture {
@@ -144,13 +165,27 @@ interface Gesture {
   moved: boolean;
   startViewport: Viewport;
   item?: SurveySelection;
+  /** Several selected things being dragged together. */
+  items?: SketchItem[];
   vertex?: { shapeId: string; index: number };
   fixtureEnd?: { id: string; end: 0 | 1 };
   /** The wall a dragged door or window is on, so a new wall flashes once. */
   wall?: string | null;
   scale?: ScaleHandle;
+  /** ⌥/Alt held while moving: the copy being dragged and how far. Its ids stay the same through the drag. */
+  copy?: { items: SketchItem[]; by: Point } | null;
+  copyIds?: string[];
   guide?: { id: string; axis: "x" | "y"; isNew: boolean };
+  /** The object or outline being turned by its handle. */
+  turn?: Turning;
+  /** Pressed on the angle label: a click types the angle. */
+  angle?: Turnable;
 }
+
+/** What has a rotate handle: an object, or a drawn outline. */
+type Turnable = { kind: "object" | "shape"; id: string };
+/** A turn in progress: the angle it is at, the one it started from, and (for an outline) the point it turns about on the plan and the handle's reach. */
+type Turning = Turnable & { deg: number; from: number; pivot?: Point; reach?: number };
 
 /**
  * Ruler guides as snap targets: a zero-size box on the guide's line, far off
@@ -171,16 +206,38 @@ const areaTagWidth = (_d: RoomDesign, a: Area) => Math.round(areaTagLabel(a).len
 
 const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
-function chipPos(a: Point, b: Point, v: Viewport): Point {
+/** Length labels are a fixed size on screen, so they read the same at every zoom. */
+const CHIP_H = 18;
+const chipWidth = (text: string) => text.length * 6.8 + 10;
+
+/**
+ * Where a length label goes: beside the middle of the edge. For a drawn
+ * outline (`outside`) that is the side outside it, and far enough out that the
+ * whole label clears the line, whichever way the edge runs (as in Rigg Survey).
+ */
+function chipPos(a: Point, b: Point, v: Viewport, outside?: { shape: Shape; text: string }): Point {
   const sa = toScreen(a, v);
   const sb = toScreen(b, v);
   const m = mid(sa, sb);
   const len = Math.max(1, distance(sa, sb));
-  return { x: m.x + ((sb.y - sa.y) / len) * -14, y: m.y + ((sa.x - sb.x) / len) * -14 };
+  let nx = -(sb.y - sa.y) / len;
+  let ny = -(sa.x - sb.x) / len;
+  if (!outside) return { x: m.x + nx * 14, y: m.y + ny * 14 };
+  if (isClosedShape(outside.shape) && pointInShape(toWorld({ x: m.x + nx * space[2], y: m.y + ny * space[2] }, v), outside.shape)) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const off = Math.abs(nx) * (chipWidth(outside.text) / 2) + Math.abs(ny) * (CHIP_H / 2) + space[3];
+  return { x: m.x + nx * off, y: m.y + ny * off };
+}
+
+function edgeChipText(shape: Shape, i: number, fmt: (mm: number) => string): string {
+  const len = edgeLength(shape, i);
+  return `${fmt(len.mm)}${len.measured ? "" : "~"}`;
 }
 
 /** A shape being drawn. `armed`: a line, box or circle started with a click, following the pointer until the next click. */
-type Draft = { kind: ShapeKind; points: Point[]; cursor?: Point; closes?: boolean; armed?: boolean };
+type Draft = { kind: ShapeKind; points: Point[]; /** Where a box drawn from its centre (⌥/Alt) started. */ anchor?: Point; cursor?: Point; closes?: boolean; armed?: boolean };
 /** Lengths typed while drawing (CAD-style dynamic input): length/angle, width/height or radius. */
 type Typed = { fields: string[]; active: number };
 
@@ -228,9 +285,20 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   /** The guide under the pointer, for hover feedback. */
   const [hoverGuide, setHoverGuide] = useState<SketchGuide | null>(null);
   /** A dimension being typed in place: an edge's measured length or a door's or window's width. */
-  const [editingDim, setEditingDim] = useState<{ kind: "edge"; shapeId: string; index: number } | { kind: "fixture"; id: string } | null>(null);
+  const [editingDim, setEditingDim] = useState<{ kind: "edge"; shapeId: string; index: number } | { kind: "fixture"; id: string } | { kind: "angle"; of: Turnable } | null>(null);
   /** The resize pointer to show: over a handle of the selected item, and all through dragging it. */
   const [resizing, setResizing] = useState<ResizeCursor | null>(null);
+  /** ⌥/Alt is held while something is dragged: a copy is moving. */
+  const [copying, setCopying] = useState(false);
+  /** The object or outline being turned by its rotate handle. */
+  const [turning, setTurning] = useState<Turning | null>(null);
+  /** The pointer is over the rotate handle or the angle label. */
+  const [overTurn, setOverTurn] = useState<"handle" | "label" | null>(null);
+  /** The selection box being dragged out (screen px). */
+  const [marquee, setMarquee] = useState<SnapBox | null>(null);
+  /** The press now down is the canvas's own. */
+  const pressed = useRef(false);
+  const lastMove = useRef<Point>({ x: 0, y: 0 });
   /** Info markers whose note is open as a post-it beside them. */
   const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(new Set());
   const toggleNote = (id: string) =>
@@ -240,6 +308,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       return next;
     });
   const unit = useLengthUnit();
+  const fmtChip = useChipLength();
   if (!draft && typed) setTyped(null);
   const [hover, setHover] = useState<Point | null>(null);
   /** The topmost item under the pointer with the select tool, outlined like Figma's hover. */
@@ -251,9 +320,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
 
   const shown = live ?? design;
   const vp = liveViewport ?? v;
-  const latest = useRef({ p, shown, vp, draft, live, liveViewport, typed, unit, liveGuide });
+  const latest = useRef({ p, shown, vp, draft, live, liveViewport, typed, unit, liveGuide, fmtChip, turning });
   useLayoutEffect(() => {
-    latest.current = { p, shown, vp, draft, live, liveViewport, typed, unit, liveGuide };
+    latest.current = { p, shown, vp, draft, live, liveViewport, typed, unit, liveGuide, fmtChip, turning };
   });
 
   // A polygon in progress or a half-drawn shape goes away when the tool changes.
@@ -486,8 +555,19 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const chipAt = (pt: Point): number | undefined => {
     const s = selectedShape();
     if (!s || s.kind === "circle") return;
-    const i = shapeEdges(s).findIndex(([a, b]) => distance(chipPos(a, b, latest.current.vp), pt) <= 12);
+    const i = shapeEdges(s).findIndex(([a, b], i) => distance(chipPos(a, b, latest.current.vp, { shape: s, text: edgeChipText(s, i, latest.current.fmtChip) }), pt) <= 12);
     return i >= 0 ? i : undefined;
+  };
+
+  /** What of the selected item's rotate handle is under a screen point: the handle, or the angle label beside it. */
+  const turnAt = (pt: Point): { part: "handle" | "label"; of: Turnable } | undefined => {
+    const { p: props, shown: d, vp: view } = latest.current;
+    const h = props.viewOnly || props.tool !== "select" ? null : turnHandle(d, props.selection, view);
+    if (!h) return;
+    const r = anglePill(h.at, h.label);
+    const slop = space[1];
+    if (pt.x >= r.x - slop && pt.x <= r.x + r.w + slop && pt.y >= r.y - slop && pt.y <= r.y + r.h + slop) return { part: "label", of: h.of };
+    return distance(h.at, pt) <= ROTATE_HIT_PX ? { part: "handle", of: h.of } : undefined;
   };
 
   /** The resize pointer for what pressing here would resize (the same order as onPointerDown). */
@@ -526,16 +606,21 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     return (latest.current.shown.sketch.guides ?? []).find((gd) => Math.abs(gd.axis === "x" ? gd.at * v.scale + v.tx - pt.x : gd.at * v.scale + v.ty - pt.y) <= GUIDE_HIT_PX);
   };
 
-  const applyVertex = (d: RoomDesign, vx: { shapeId: string; index: number }, w: Point): RoomDesign => ({
+  /** A line, box or circle being drawn, with its free end at `w`: ⇧ makes it a square or a 45° line, ⌥/Alt draws a box from its centre. */
+  const drawTo = (dr: Draft, w: Point, e: { altKey: boolean; shiftKey: boolean }): Draft => {
+    const from = dr.anchor ?? dr.points[0]!;
+    const to = e.shiftKey && (dr.kind === "rectangle" || dr.kind === "line") ? evenDraw(dr.kind, from, w) : w;
+    const centred = e.altKey && dr.kind === "rectangle";
+    return { ...dr, anchor: from, points: [centred ? { x: 2 * from.x - to.x, y: 2 * from.y - to.y } : from, to] };
+  };
+
+  const applyVertex = (d: RoomDesign, vx: { shapeId: string; index: number }, w: Point, mods: { fromCentre: boolean; keepRatio: boolean }): RoomDesign => ({
     ...d,
     sketch: {
       ...d.sketch,
       shapes: d.sketch.shapes.map((s) => {
         if (s.id !== vx.shapeId) return s;
-        if (s.kind === "rectangle") {
-          const c = shapeVertices(s);
-          return { ...s, points: normaliseRect(c[(vx.index + 2) % 4]!, w) };
-        }
+        if (s.kind === "rectangle") return { ...s, points: dragRectCorner(s, vx.index, w, mods).points };
         return { ...s, points: s.points.map((pt, i) => (i === vx.index ? w : pt)) };
       }),
     },
@@ -543,7 +628,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0 && e.button !== 1) return;
-    e.preventDefault();
+    pressed.current = true;
     root.current?.focus();
     taps.reset();
     const pt = local(e);
@@ -562,6 +647,24 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       base.guide = { id: grabbed.id, axis: grabbed.axis, isNew: false };
     } else if (e.button === 1 || props.tool === "hand") base.mode = "pan";
     else if (props.tool === "select") {
+      const turn = turnAt(pt);
+      if (turn) {
+        const { of } = turn;
+        if (turn.part === "label") {
+          base.mode = "none";
+          base.angle = of;
+        } else {
+          const d = latest.current.shown;
+          const shape = of.kind === "shape" ? d.sketch.shapes.find((s) => s.id === of.id) : undefined;
+          const from = shape ? 0 : (d.objects.find((o) => o.id === of.id)?.rotationDeg ?? 0);
+          base.mode = "rotate";
+          base.turn = { ...of, deg: from, from, ...(shape ? { pivot: shapePivot(shape), reach: shapeHandle(shape, latest.current.vp).reach } : {}) };
+          setTurning(base.turn);
+        }
+        g.current = base;
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        return;
+      }
       // Set again here in case the drawing changed under a still pointer since it last moved.
       setResizing(resizeCursorAt(pt));
       const vx = vertexAt(pt);
@@ -586,7 +689,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         const hit: SurveySelection = tagShape ? { kind: "shape", id: tagShape } : hitTest(pt);
         const locked = hit?.kind === "object" && latest.current.shown.objects.find((o) => o.id === hit.id)?.locked;
         base.item = hit;
-        base.mode = hit && !locked ? "drag-item" : "pan";
+        const many = hit && props.multi.some((i) => i.kind === hit.kind && i.id === hit.id);
+        if (many) base.items = props.multi;
+        // As on the flowmap: a drag from an empty spot, a locked object or (with ⇧) inside an area draws a selection box. It never pans.
+        const boxInArea = e.shiftKey && hit?.kind === "shape" && !tagShape;
+        base.mode = hit && !locked && !boxInArea ? "drag-item" : "marquee";
       }
     } else if (props.tool === "draw") {
       const armed = latest.current.draft;
@@ -594,7 +701,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       else if (armed?.armed) {
         // The second click of a click–click line, box or circle.
         base.mode = "none";
-        const eff = applyTyped({ ...armed, points: [armed.points[0]!, onGrid(toWorld(pt, latest.current.vp), e.metaKey || e.ctrlKey)] }, latest.current.typed, latest.current.unit);
+        const eff = applyTyped(drawTo(armed, onGrid(toWorld(pt, latest.current.vp), e.metaKey || e.ctrlKey), e), latest.current.typed, latest.current.unit);
         const [a, b] = eff.points as [Point, Point];
         setDraft(null);
         if (distance(toScreen(a, latest.current.vp), toScreen(b, latest.current.vp)) >= 12 || latest.current.typed)
@@ -609,7 +716,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
 
-  const onPointerMove = (e: React.PointerEvent) => {
+  const onPointerMove = (e: PointerAt) => {
+    lastMove.current = { x: e.clientX, y: e.clientY };
     const pt = local(e);
     const props = latest.current.p;
     const view = latest.current.vp;
@@ -617,10 +725,12 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     if (!g.current) {
       const gh = props.tool === "select" ? guideAt(pt) ?? null : null;
       setHoverGuide((cur) => (cur?.id === gh?.id ? cur : gh));
-      setResizing(props.tool === "select" && !gh ? resizeCursorAt(pt) : null);
+      const over = gh ? undefined : turnAt(pt);
+      setOverTurn(over?.part ?? null);
+      setResizing(props.tool === "select" && !gh && !over ? resizeCursorAt(pt) : null);
     }
     if (!g.current) {
-      const h = props.tool === "select" ? hitTest(pt) : null;
+      const h = props.tool === "select" && !turnAt(pt) ? hitTest(pt) : null;
       // An area's name tag hovers its area, like its outline.
       const tag = props.tool === "select" ? areaTagAt(pt) : undefined;
       const tagShape = tag && latest.current.shown.areas.find((a) => a.id === tag)?.shapeId;
@@ -647,7 +757,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       const dr = latest.current.draft;
       const free = e.metaKey || e.ctrlKey;
       const to = onGrid(toWorld(pt, view), free);
-      setDraft({ ...dr, points: [dr.points[0]!, to] });
+      setDraft(drawTo(dr, to, e));
       taps.hold(snapKeys([], props.snapGrid && !free ? to : null));
     }
     const cur = g.current;
@@ -657,30 +767,37 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     cur.last = pt;
     let dx = (pt.x - cur.start.x) / view.scale;
     let dy = (pt.y - cur.start.y) / view.scale;
+    // ⇧ holds a move to one axis.
+    const held = e.shiftKey && cur.mode === "drag-item" ? alongAxis(dx, dy) : null;
+    if (held) ({ dx, dy } = held);
     const rawDx = dx;
     const rawDy = dy;
     const d = props.design;
+    const mods = { fromCentre: e.altKey, keepRatio: e.shiftKey };
     // Things line up with the edges and centres of the rest of the sketch; hold ⌘/Ctrl to move freely.
     const free = e.metaKey || e.ctrlKey;
     const tol = SNAP_PX / view.scale;
     const gridOn = !!props.snapGrid && !free;
     // What this move is snapped to, for the trackpad taps.
     let snapped: string[] = [];
+    const rest = cur.items && !free ? deleteSketchItems(d, cur.items) : null;
     if (cur.mode === "drag-item" && cur.item && cur.item.kind !== "background") {
-      const box = free ? null : sketchItemBox(d, cur.item);
+      const box = free ? null : cur.items ? sketchItemsBox(d, cur.items) : sketchItemBox(d, cur.item);
       if (box) {
         const moved = { ...box, x: box.x + dx, y: box.y + dy };
-        const snap = props.snapObjects ? snapBox(moved, [...sketchSnapTargets(d, cur.item), ...guideTargets(d, props.rulers)], tol) : null;
-        const lines = snap?.guides ?? [];
-        if (snap) (dx += snap.dx), (dy += snap.dy);
+        const snap = props.snapObjects ? snapBox(moved, [...(rest ? sketchSnapTargets(rest, null) : sketchSnapTargets(d, cur.item)), ...guideTargets(d, props.rulers)], tol) : null;
+        const lines = (snap?.guides ?? []).filter((l) => !held || l.axis === held.axis);
+        if (snap && held?.axis !== "y") dx += snap.dx;
+        if (snap && held?.axis !== "x") dy += snap.dy;
         let grid: Point | null = null;
         if (props.snapGrid) {
           // A shape's corner lands on the grid; a point-like item (object, door, note) its middle.
           const step = gridStepMm(view.scale);
-          const ax = cur.item.kind === "shape" ? box.x + dx : box.x + box.w / 2 + dx;
-          const ay = cur.item.kind === "shape" ? box.y + dy : box.y + box.h / 2 + dy;
-          if (!lines.some((l) => l.axis === "x")) dx += Math.round(ax / step) * step - ax;
-          if (!lines.some((l) => l.axis === "y")) dy += Math.round(ay / step) * step - ay;
+          const corner = !!cur.items || cur.item.kind === "shape";
+          const ax = corner ? box.x + dx : box.x + box.w / 2 + dx;
+          const ay = corner ? box.y + dy : box.y + box.h / 2 + dy;
+          if (held?.axis !== "y" && !lines.some((l) => l.axis === "x")) dx += Math.round(ax / step) * step - ax;
+          if (held?.axis !== "x" && !lines.some((l) => l.axis === "y")) dy += Math.round(ay / step) * step - ay;
           grid = snapToGrid({ x: ax, y: ay }, step);
         }
         setGuides(lines);
@@ -688,15 +805,56 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       } else setGuides([]);
     }
     switch (cur.mode) {
+      case "marquee":
+        setMarquee({ x: Math.min(pt.x, cur.start.x), y: Math.min(pt.y, cur.start.y), w: Math.abs(pt.x - cur.start.x), h: Math.abs(pt.y - cur.start.y) });
+        break;
       case "pan":
         setLiveViewport({ ...cur.startViewport, tx: cur.startViewport.tx + pt.x - cur.start.x, ty: cur.startViewport.ty + pt.y - cur.start.y });
         break;
       case "drag-item": {
         const it = cur.item!;
-        if (it.kind === "object") {
+        cur.copy = null;
+        if (e.altKey && it.kind !== "background") {
+          // ⌥/Alt: a copy moves and the original stays, as in Figma. The same ids every move, so the copy is one thing.
+          const ids = (cur.copyIds ??= []);
+          let n = 0;
+          const nextId = (prefix: string) => (ids[n++] ??= props.newId(prefix));
+          if (cur.items) {
+            const many = duplicateSketchItems(d, cur.items, nextId, dx, dy);
+            if (many) {
+              cur.copy = { items: many.items, by: { x: dx, y: dy } };
+              setLive(many.design);
+              break;
+            }
+          }
+          const made = cur.items ? null : duplicateSketchItem(d, it as SketchItem, nextId, dx, dy);
+          if (made) {
+            let next = made.design;
+            let by = { x: dx, y: dy };
+            const f = it.kind === "fixture" ? d.sketch.fixtures.find((x) => x.id === it.id) : undefined;
+            if (f && !free) {
+              const [a, b] = fixtureOpening(f);
+              const r = moveFixtureSnapped(next, made.item.id, { x: (a.x + b.x) / 2 + rawDx, y: (a.y + b.y) / 2 + rawDy }, WALL_SNAP_PX / view.scale);
+              if (r.wall) {
+                next = r.design;
+                const at = next.sketch.fixtures.find((x) => x.id === made.item.id)!.position;
+                by = { x: at.x - f.position.x, y: at.y - f.position.y };
+                setGuides([]);
+                snapped = [];
+                if (r.wall !== cur.wall) props.onWallSnap?.(r.wall);
+              }
+              cur.wall = r.wall;
+            }
+            cur.copy = { items: [made.item], by };
+            setLive(next);
+            break;
+          }
+        }
+        if (cur.items) setLive(moveSketchItems(d, cur.items, dx, dy));
+        else if (it.kind === "object") {
           const o = d.objects.find((x) => x.id === it.id);
           const at = o && objectPosition(o);
-                if (at) setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
+          if (at) setLive(moveObject(d, it.id, { x: at.x + dx, y: at.y + dy }));
         } else if (it.kind === "fixture") {
           const f = d.sketch.fixtures.find((x) => x.id === it.id)!;
           // Near a wall a door or window snaps onto it and slides along it, keeping its swing side (as in Rigg Survey); ⌘/Ctrl moves it freely.
@@ -732,9 +890,9 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         const pulled = lines.filter((l) => (l.axis === "x" ? h.hx : h.hy));
         setGuides(pulled);
         snapped = snapKeys(pulled, gridOn ? { x: h.hx ? at.x : undefined, y: h.hy ? at.y : undefined } : null);
-        // Scale about the opposite side; a side keeps at least 10 mm.
-        const ox = h.hx === 1 ? b.minX : b.maxX;
-        const oy = h.hy === 1 ? b.minY : b.maxY;
+        // Scale about the opposite side, or the middle with ⌥/Alt (and across an edge pulled in proportion); a side keeps at least 10 mm.
+        const ox = e.altKey || !h.hx ? (b.minX + b.maxX) / 2 : h.hx === 1 ? b.minX : b.maxX;
+        const oy = e.altKey || !h.hy ? (b.minY + b.maxY) / 2 : h.hy === 1 ? b.minY : b.maxY;
         const factor = (to: number, o: number, from: number) => {
           const span = from - o;
           const f = (to - o) / span;
@@ -742,17 +900,27 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         };
         let sx = h.hx ? factor(at.x, ox, h.hx === 1 ? b.maxX : b.minX) : 1;
         let sy = h.hy ? factor(at.y, oy, h.hy === 1 ? b.maxY : b.minY) : 1;
-        if (e.shiftKey && h.hx && h.hy) {
-          const k = Math.max(Math.abs(sx), Math.abs(sy));
-          (sx = Math.sign(sx) * k), (sy = Math.sign(sy) * k);
-        }
+        if (e.shiftKey) ({ sx, sy } = evenScale(h, sx, sy));
         setLive(scaleShape(d, h.shapeId, { x: ox, y: oy }, sx, sy));
         // Pulled past the opposite side, the shape flips and so does the pointer.
         if (h.hx && h.hy) setResizing(resizeCursor(h.hx * Math.sign(sx), h.hy * Math.sign(sy)));
         break;
       }
+      case "rotate": {
+        // Snaps to steps and right angles, as in Rigg Survey; ⌘/Ctrl turns freely, a degree at a time.
+        const t = cur.turn!;
+        const o = t.kind === "object" ? d.objects.find((x) => x.id === t.id) : undefined;
+        const centre = t.pivot ?? (o && objectPosition(o));
+        if (!centre) break;
+        const raw = t.from + bearing(toScreen(centre, view), pt) - HANDLE_DEG;
+        const deg = free ? normaliseDeg(Math.round(raw)) : snapRotation(raw);
+        setTurning({ ...t, deg });
+        setLive(t.kind === "shape" ? rotateShape(d, t.id, deg) : setObjectRotation(d, t.id, deg));
+        if (!free) snapped = [`turn:${deg}`];
+        break;
+      }
       case "drag-fixture-end": {
-        const next = resizeFixture(d, cur.fixtureEnd!.id, cur.fixtureEnd!.end, onGrid(toWorld(pt, view), free));
+        const next = resizeFixture(d, cur.fixtureEnd!.id, cur.fixtureEnd!.end, onGrid(toWorld(pt, view), free), e.altKey);
         setLive(next);
         if (gridOn) snapped = [`width:${next.sketch.fixtures.find((f) => f.id === cur.fixtureEnd!.id)?.widthMm}`];
         break;
@@ -774,25 +942,64 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         at = { x: lines.some((l) => l.axis === "x") ? at.x : gridded.x, y: lines.some((l) => l.axis === "y") ? at.y : gridded.y };
         setGuides(lines);
         snapped = snapKeys(lines, gridOn ? at : null);
-        const next = applyVertex(d, cur.vertex!, at);
+        const next = applyVertex(d, cur.vertex!, at, mods);
         setLive(next);
         const shape = next.sketch.shapes.find((x) => x.id === cur.vertex!.shapeId);
         if (shape?.kind === "rectangle") {
           // Pulled past the opposite corner, the rectangle flips and so does the pointer.
-          const fixed = shapeVertices(d.sketch.shapes.find((x) => x.id === shape.id)!)[(cur.vertex!.index + 2) % 4]!;
-          if (at.x !== fixed.x && at.y !== fixed.y) setResizing(resizeCursor(Math.sign(at.x - fixed.x), Math.sign(at.y - fixed.y)));
+          const { corner, from } = dragRectCorner(d.sketch.shapes.find((x) => x.id === shape.id)!, cur.vertex!.index, at, mods);
+          if (corner.x !== from.x && corner.y !== from.y) setResizing(resizeCursor(Math.sign(corner.x - from.x), Math.sign(corner.y - from.y)));
         } else if (shape) setResizing(vertexCursor(shape, cur.vertex!.index));
         break;
       }
       case "draw": {
         const to = onGrid(toWorld(pt, view), free);
-        setDraft((dr) => (dr ? { ...dr, points: [dr.points[0]!, to] } : dr));
+        setDraft((dr) => (dr ? drawTo(dr, to, e) : dr));
         snapped = snapKeys([], gridOn ? to : null);
         break;
       }
     }
-    if (cur.mode !== "none" && cur.mode !== "pan") taps.hold(snapped);
+    if (cur.mode === "drag-item") setCopying(!!cur.copy);
+    if (cur.mode !== "none" && cur.mode !== "pan" && cur.mode !== "marquee") taps.hold(snapped);
   };
+
+  // During a drag: pressing or letting go of a modifier counts at once, without waiting for the pointer to move, and Esc drops the drag.
+  const moveRef = useRef(onPointerMove);
+  useLayoutEffect(() => {
+    moveRef.current = onPointerMove;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const cur = g.current;
+      if (!cur || cur.mode === "none" || cur.mode === "pan") return;
+      if (e.key === "Escape" && e.type === "keydown") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        g.current = null;
+        taps.reset();
+        setLive(null);
+        setTurning(null);
+        setMarquee(null);
+        setGuides([]);
+        setResizing(null);
+        setLiveGuide(null);
+        setGuideDrag(null);
+        setCopying(false);
+        if (cur.mode === "draw") setDraft(null);
+      } else if (["Alt", "Shift", "Meta", "Control"].includes(e.key)) {
+        // Alt on its own would open the browser's menu on Windows.
+        if (e.key === "Alt") e.preventDefault();
+        const { altKey, shiftKey, metaKey, ctrlKey } = e;
+        if (cur.moved) moveRef.current({ clientX: lastMove.current.x, clientY: lastMove.current.y, altKey, shiftKey, metaKey, ctrlKey });
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKey, true);
+    };
+  }, [taps]);
 
   const onPointerUp = (e: React.PointerEvent) => {
     const cur = g.current;
@@ -800,8 +1007,21 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     taps.reset();
     if (!cur) return;
     setGuides([]);
+    setCopying(false);
     const { p: props, vp: view, live: liveDesign, liveViewport: lv, draft: dr } = latest.current;
     const pt = cur.moved ? cur.last : local(e);
+    if (cur.angle) {
+      if (!cur.moved) setEditingDim({ kind: "angle", of: cur.angle });
+      return;
+    }
+    if (cur.mode === "rotate") {
+      const now = cur.moved && latest.current.turning;
+      if (now && now.deg !== now.from && liveDesign) props.onChange(liveDesign);
+      setTurning(null);
+      setOverTurn(null);
+      setLive(null);
+      return;
+    }
     if (cur.mode === "drag-guide") {
       const lg = latest.current.liveGuide;
       setLiveGuide(null);
@@ -814,18 +1034,43 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       } else props.onChange(setGuide(props.design, lg));
       return;
     }
+    /** ⇧ click: add it to the selection, or take it out. */
+    const chosen = (): SketchItem[] => (props.multi.length ? props.multi : props.selection && props.selection.kind !== "background" ? [props.selection as SketchItem] : []);
+    const toggle = (it: SketchItem) => {
+      const now = chosen();
+      const on = now.some((i) => i.kind === it.kind && i.id === it.id);
+      props.onSelectMany(on ? now.filter((i) => i.kind !== it.kind || i.id !== it.id) : [...now, it]);
+    };
+    const shiftClicked = !cur.moved && e.shiftKey && cur.item && cur.item.kind !== "background" ? (cur.item as SketchItem) : null;
+    if (cur.mode === "marquee") {
+      setMarquee(null);
+      // The browser or system took the pointer away: nothing was picked.
+      if (e.type === "pointercancel") return;
+      if (shiftClicked) return toggle(shiftClicked);
+      if (!cur.moved) {
+        if (!e.shiftKey) props.onSelect(cur.item ?? null);
+        return;
+      }
+      const a = toWorld(cur.start, view);
+      const b = toWorld(pt, view);
+      const hits = sketchItemsInBox(props.design, { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+      const before = e.shiftKey ? chosen() : [];
+      props.onSelectMany([...before, ...hits.filter((h) => !before.some((i) => i.kind === h.kind && i.id === h.id))]);
+      return;
+    }
     if (cur.mode === "pan") {
       if (lv) props.onViewport(lv);
       setLiveViewport(null);
       if (!cur.moved) {
         if (props.tool === "place") props.onPlace(onGrid(toWorld(pt, view), e.metaKey || e.ctrlKey));
         else if (props.tool === "scale") props.onPlace(toWorld(pt, view));
-        else if (props.tool === "select") props.onSelect(cur.item ?? null);
       }
       return;
     }
     if (cur.mode === "drag-item" || cur.mode === "drag-vertex" || cur.mode === "drag-fixture-end" || cur.mode === "drag-scale") {
-      if (cur.moved && liveDesign) props.onChange(liveDesign);
+      if (cur.moved && liveDesign && cur.copy) props.onDuplicate(liveDesign, cur.copy.items, cur.copy.by);
+      else if (cur.moved && liveDesign) props.onChange(liveDesign);
+      else if (shiftClicked && cur.mode === "drag-item") toggle(shiftClicked);
       else if (cur.mode === "drag-item") {
         props.onSelect(cur.item ?? null);
         // Clicking an info marker opens its note as a post-it beside it; clicking it again closes it.
@@ -884,6 +1129,10 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
   const selFixture = selection?.kind === "fixture" ? shown.sketch.fixtures.find((f) => f.id === selection.id) : undefined;
   const doorGapLines = doorGaps(shown.sketch, DOOR_ON_EDGE_PX / vp.scale).map(([a, b]) => [toScreen(a, vp), toScreen(b, vp)] as const);
   const isHover = (kind: NonNullable<SurveySelection>["kind"], id: string) => hoverItem?.kind === kind && hoverItem.id === id;
+  // The rotate handle; while turning it follows the pointer round from where it hung.
+  const handle = p.viewOnly || p.tool !== "select" ? null : turnHandle(shown, selection, vp, turning);
+  const menuAt = p.menu && p.tool === "select" && !p.viewOnly ? menuAnchor(shown, selection, vp) : null;
+  const isSel = (kind: SketchItem["kind"], id: string) => (selection?.kind === kind && selection.id === id) || p.multi.some((i) => i.kind === kind && i.id === id);
   const panning = !!liveViewport;
   const bg = shown.sketch.background;
   const bgBox = bg ? backgroundBounds(bg) : null;
@@ -892,9 +1141,14 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
     <div
       ref={root}
       tabIndex={-1}
-      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${resizing && p.tool === "select" && !panning ? ` resize-${resizing}` : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
+      className={`sketch-canvas tool-${p.tool}${p.tool === "draw" ? ` draw-${p.drawTool}` : ""}${panning ? " panning" : ""}${copying ? " copying" : ""}${bg ? " has-plan" : ""}${bg && !bg.locked ? " plan-unlocked" : ""}${turning ? " turning" : overTurn && p.tool === "select" ? ` turn-${overTurn}` : ""}${resizing && !turning && p.tool === "select" && !panning ? ` resize-${resizing}` : ""}${guideDrag?.deleting ? " guide-deleting" : (liveGuide ?? hoverGuide) ? ` guide-${(liveGuide ?? hoverGuide)!.axis}` : ""}`}
       style={gridStyle}
       onPointerDown={onPointerDown}
+      onMouseDown={(e) => {
+        // No text selection, native drag or focus change. Not on pointerdown: that would drop the mousedown which open menus close on.
+        if (pressed.current) e.preventDefault();
+        pressed.current = false;
+      }}
       onDragOver={(e) => {
         if (!p.onDropImages || !dragHasFiles(e.dataTransfer)) return;
         e.preventDefault();
@@ -908,11 +1162,12 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      onPointerLeave={() => (setHover(null), setHoverItem(null))}
+      onPointerLeave={() => (setHover(null), setHoverItem(null), setOverTurn(null))}
       onDoubleClick={(e) => {
         // Double-click a corner handle of a rectangle area: snap that corner to the objects inside.
         if (latest.current.p.tool !== "select") return;
         const at = local(e);
+        if (turnAt(at)) return;
         // Double-click an area's name to rename it in place.
         const tag = areaTagAt(at);
         if (tag) return setRenaming(tag);
@@ -966,7 +1221,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         )}
         <g mask={doorGapLines.length ? "url(#sk-door-gaps)" : undefined}>
           {shown.sketch.shapes.map((s) => (
-            <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={s.id === selShape?.id} hovered={isHover("shape", s.id) && s.id !== selShape?.id} />
+            <ShapeView key={s.id} shape={s} v={vp} area={shown.areas.some((a) => a.shapeId === s.id)} selected={isSel("shape", s.id)} hovered={isHover("shape", s.id) && !isSel("shape", s.id)} />
           ))}
         </g>
 
@@ -974,7 +1229,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           shown.objects.map((o) => {
             const g = coverageGeometry(o);
             if (!g) return null;
-            const cls = `sk-coverage ${coverageOf(o)!.kind}${selection?.kind === "object" && selection.id === o.id ? " sel" : ""}`;
+            const cls = `sk-coverage ${coverageOf(o)!.kind}${isSel("object", o.id) ? " sel" : ""}`;
             const c = toScreen(g.center, vp);
             const r = (g.shape === "circle" ? g.radiusMm : g.rangeMm) * vp.scale;
             // No outline: the coverage fades from the device out to its edge.
@@ -1034,7 +1289,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
               </foreignObject>
             );
           return (
-            <g key={a.id} className={`sk-area-tag${s.id === selShape?.id ? " sel" : isHover("shape", s.id) ? " hov" : ""}`}>
+            <g key={a.id} className={`sk-area-tag${isSel("shape", s.id) ? " sel" : isHover("shape", s.id) ? " hov" : ""}`}>
               <rect x={pos.x - 1} y={pos.y - TAG_H - 1} width={w} height={TAG_H} className="sk-tag-hit" />
               <g transform={`translate(${pos.x} ${pos.y - TAG_H + space[1] - 1})`} className="sk-tag-icon">
                 <Icon name="area" size="sm" />
@@ -1049,7 +1304,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         {shown.sketch.fixtures.map((f) => {
           const c = toScreen(f.position, vp);
           const w = Math.max(14, (f.widthMm ?? 900) * vp.scale);
-          const sel = selection?.kind === "fixture" && selection.id === f.id;
+          const sel = isSel("fixture", f.id);
           return (
             <g
               key={f.id}
@@ -1078,7 +1333,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
 
         {shown.sketch.annotations.map((a) => {
           const c = toScreen(a.position, vp);
-          const sel = selection?.kind === "annotation" && selection.id === a.id;
+          const sel = isSel("annotation", a.id);
           return a.kind === "info" ? (
             <g key={a.id} className={`sk-info${sel ? " sel" : isHover("annotation", a.id) ? " hov" : ""}`}>
               <circle cx={c.x} cy={c.y} r={10} />
@@ -1111,7 +1366,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const at = objectPosition(o);
           if (!at) return null;
           const c = toScreen(at, vp);
-          const sel = selection?.kind === "object" && selection.id === o.id;
+          const sel = isSel("object", o.id);
           const type = getObjectType(o.objectType);
           const prefix = type?.refPrefix ?? o.ref.split("-")[0] ?? "";
           const r = objectRadiusPx(vp.scale);
@@ -1120,7 +1375,7 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const sw = { strokeWidth: clampObjectStroke(k * 2.5) };
           return (
             <g key={o.id} className={`sk-object${sel ? " sel" : isHover("object", o.id) ? " hov" : ""}`}>
-              {sel && <circle cx={c.x} cy={c.y} r={r + Math.max(4, 7 * k)} className="sk-ring" />}
+              {sel && <circle cx={c.x} cy={c.y} r={selectionRing(r)} strokeDasharray={AREA_DASH_ATTR} className="sk-ring" />}
               <g transform={o.rotationDeg ? `rotate(${o.rotationDeg} ${c.x} ${c.y})` : undefined}>
                 {o.mount === "floor" ? <rect x={c.x - r} y={c.y - r} width={r * 2} height={r * 2} className="body" style={sw} /> : <circle cx={c.x} cy={c.y} r={r} className="body" style={sw} />}
                 {o.mount === "wall" && <path d={`M${c.x + r},${c.y} h${5 * k} M${c.x + r + 5 * k},${c.y - 6 * k} v${12 * k}`} className="tick" style={sw} />}
@@ -1138,7 +1393,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
                 </g>
               )}
               {sel && (
-                <text x={c.x} y={c.y + r + Math.max(4, 7 * k) + 13} className="sk-ref">
+                // To the right of the ring, leaving above it for the menu and below for the handle.
+                <text x={c.x + selectionRing(r) + space[3]} y={c.y + 3.5} className="sk-ref">
                   {o.ref}
                 </text>
               )}
@@ -1166,16 +1422,17 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           const b = toScreen(gd.axis === "x" ? { x: gd.at, y: gd.to } : { x: gd.to, y: gd.at }, vp);
           return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="sk-guide" />;
         })}
-        {selShape && <SelectionHandles shape={selShape} v={vp} />}
+        {selShape && <SelectionHandles shape={selShape} v={vp} turning={!!turning} />}
         {selFixture && <FixtureWidth fixture={selFixture} v={vp} />}
         {selFixture && (
           <g className="sk-handles fixture-ends">
             {fixtureOpening(selFixture).map((w, i) => {
               const at = toScreen(w, vp);
-              return <circle key={i} cx={at.x} cy={at.y} r={5} />;
+              return <circle key={i} cx={at.x} cy={at.y} r={CORNER_HANDLE_R} />;
             })}
           </g>
         )}
+        {handle && <TurnHandle handle={handle} turning={!!turning} />}
         {selShape && <Measurements shape={selShape} v={vp} />}
         {editingDim &&
           (() => {
@@ -1183,6 +1440,11 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
               const ed = editingDim;
               setEditingDim(null);
               if (text === null) return;
+              if (ed.kind === "angle") {
+                const n = parseFloat(text.replace("°", "").replace(",", ".").replace("−", "-"));
+                if (Number.isFinite(n)) p.onChange(ed.of.kind === "shape" ? rotateShape(p.design, ed.of.id, n) : setObjectRotation(p.design, ed.of.id, n));
+                return;
+              }
               const mm = text.trim() ? parseLength(text, unit) : null;
               if (ed.kind === "edge") {
                 // Same as the panel's side fields: a typed length is the measured one; cleared, it goes back to the drawing.
@@ -1190,12 +1452,18 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
                 p.onChange(setEdgeLength(p.design, ed.shapeId, ed.index, mm !== null && mm > 0 ? Math.round(mm) : null));
               } else if (mm !== null && mm > 0) p.onChange(setFixtureWidth(p.design, ed.id, mm));
             };
+            if (editingDim.kind === "angle") {
+              // An object's own angle, or how far to turn an outline (clockwise; minus turns back).
+              if (!handle || handle.of.id !== editingDim.of.id) return null;
+              const r = anglePill(handle.at, handle.label);
+              return <DimInput at={{ x: r.x + DIM_INPUT_W / 2, y: r.y + r.h / 2 }} value={handle.label.replace(/[°+]/g, "")} onDone={done} />;
+            }
             if (editingDim.kind === "edge") {
               const s = shown.sketch.shapes.find((x) => x.id === editingDim.shapeId);
               const e = s && s.kind !== "circle" ? shapeEdges(s)[editingDim.index] : undefined;
               if (!s || !e) return null;
               const len = edgeLength(s, editingDim.index);
-              return <DimInput at={chipPos(e[0], e[1], vp)} value={lengthFieldValue(len.mm, unit)} onDone={done} />;
+              return <DimInput at={chipPos(e[0], e[1], vp, { shape: s, text: edgeChipText(s, editingDim.index, fmtChip) })} value={lengthFieldValue(len.mm, unit)} onDone={done} />;
             }
             const f = shown.sketch.fixtures.find((x) => x.id === editingDim.id);
             return f ? <DimInput at={fixtureWidthChipPos(f, vp)} value={lengthFieldValue(f.widthMm ?? 900, unit)} onDone={done} /> : null;
@@ -1214,6 +1482,12 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         {/* A selected picture's frame and handles, above everything so they can always be grabbed. */}
         <g ref={setImageTop} />
       </svg>
+      {menuAt && (
+        <SelectionMenu at={menuAt} canvas={{ w: size.w, inset: p.rulers ? RULER_PX : 0 }} hidden={!!live || !!turning || !!marquee} onEnter={() => setHoverItem(null)}>
+          {p.menu}
+        </SelectionMenu>
+      )}
+      {marquee && <div className="marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
       {p.rulers && <Rulers v={vp} size={size} unit={unit} sel={selBox} />}
       {guideDrag?.deleting && (
         // Dropping a guide on its ruler deletes it.
@@ -1221,6 +1495,117 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
           <Icon name="close" size="xs" />
         </span>
       )}
+    </div>
+  );
+}
+
+type Handle = { of: Turnable; centre: Point; at: Point; /** Where the line to it starts. */ from: Point; label: string };
+
+/** The selected item's rotate handle on screen: below an object's ring or an outline's bottom edge. Locked objects have none. */
+function turnHandle(d: RoomDesign, sel: SurveySelection, v: Viewport, turning?: Turning | null): Handle | null {
+  if (sel?.kind === "shape") {
+    const shape = d.sketch.shapes.find((s) => s.id === sel.id);
+    if (!shape) return null;
+    const { pivot, reach } = turning?.pivot ? { pivot: toScreen(turning.pivot, v), reach: turning.reach! } : shapeHandle(shape, v);
+    const deg = turning?.deg ?? 0;
+    return { of: { kind: "shape", id: sel.id }, centre: pivot, at: polar(pivot, reach, deg + HANDLE_DEG), from: polar(pivot, reach - ROTATE_HANDLE_GAP, deg + HANDLE_DEG), label: formatTurn(deg) };
+  }
+  if (sel?.kind !== "object") return null;
+  const o = d.objects.find((x) => x.id === sel.id);
+  const pos = o && !o.locked && objectPosition(o);
+  if (!pos) return null;
+  const centre = toScreen(pos, v);
+  const ring = selectionRing(objectRadiusPx(v.scale));
+  const deg = (turning ? turning.deg - turning.from : 0) + HANDLE_DEG;
+  return { of: { kind: "object", id: sel.id }, centre, at: polar(centre, ring + OBJECT_HANDLE_GAP, deg), from: polar(centre, ring, deg), label: formatRotation(o.rotationDeg ?? 0) };
+}
+
+/** The green disc held to turn the selection, the line to it, its angle, and while turning the axis across the plan. */
+function TurnHandle({ handle: { of, centre, at, from, label }, turning }: { handle: Handle; turning: boolean }) {
+  const pill = anglePill(at, label, turning);
+  // While turning, an object's axis is the way it faces, an outline's the way the handle points.
+  const axis = of.kind === "object" ? parseFloat(label) : bearing(centre, at);
+  const [a, b] = [polar(centre, AXIS_PX, axis), polar(centre, -AXIS_PX, axis)];
+  return (
+    <g className={`sk-turn${turning ? " on" : ""}`}>
+      {turning && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="sk-turn-axis" />}
+      <line x1={from.x} y1={from.y} x2={at.x} y2={at.y} className="sk-turn-line" strokeDasharray={of.kind === "object" ? AREA_DASH_ATTR : undefined} />
+      <circle cx={at.x} cy={at.y} r={ROTATE_HANDLE_R} className="sk-turn-disc" />
+      <path d={`M${at.x + 6},${at.y} a6,6 0 1 1 -1.8,-4.3 M${at.x + 4.6},${at.y - 7} v3.4 h-3.4`} className="sk-turn-arrow" />
+      <rect x={pill.x} y={pill.y} width={pill.w} height={pill.h} rx={pill.h / 2} className="sk-turn-pill" />
+      <text x={pill.x + pill.w / 2} y={pill.y + pill.h / 2} className="sk-turn-label">
+        {label}
+      </text>
+    </g>
+  );
+}
+
+/** What the selected item's menu sits above, on screen: its middle, and how far up and down it reaches with its labels and handle. */
+function menuAnchor(d: RoomDesign, sel: SurveySelection, v: Viewport): { x: number; top: number; bottom: number } | null {
+  if (!sel || sel.kind === "background") return null;
+  if (sel.kind === "shape") {
+    const s = d.sketch.shapes.find((x) => x.id === sel.id);
+    if (!s) return null;
+    const b = shapeBounds(s);
+    const lo = toScreen({ x: b.minX, y: b.minY }, v);
+    const hi = toScreen({ x: b.maxX, y: b.maxY }, v);
+    // Above the length label of its top edge, and below its rotate handle.
+    return { x: (lo.x + hi.x) / 2, top: lo.y - CHIP_H - space[3], bottom: hi.y + 2 * ROTATE_HANDLE_GAP + ROTATE_HANDLE_R };
+  }
+  if (sel.kind === "object") {
+    const o = d.objects.find((x) => x.id === sel.id);
+    const pos = o && objectPosition(o);
+    if (!pos) return null;
+    const c = toScreen(pos, v);
+    const ring = selectionRing(objectRadiusPx(v.scale));
+    return { x: c.x, top: c.y - ring, bottom: c.y + ring + (o.locked ? 0 : OBJECT_HANDLE_GAP + ROTATE_HANDLE_R) };
+  }
+  if (sel.kind === "fixture") {
+    const f = d.sketch.fixtures.find((x) => x.id === sel.id);
+    if (!f) return null;
+    // Its opening, the end of a door's leaf, and its width label.
+    const pts = fixtureOpening(f).map((w) => toScreen(w, v));
+    const chip = fixtureWidthChipPos(f, v);
+    if (f.kind === "door") {
+      const [a, b] = pts as [Point, Point];
+      const away = { x: (a.x + b.x) / 2 - chip.x, y: (a.y + b.y) / 2 - chip.y };
+      const k = distance(a, b) / (Math.hypot(away.x, away.y) || 1);
+      pts.push({ x: a.x + away.x * k, y: a.y + away.y * k });
+    }
+    const ys = [...pts.map((q) => q.y), chip.y - CHIP_H / 2, chip.y + CHIP_H / 2];
+    const xs = pts.map((q) => q.x);
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, top: Math.min(...ys), bottom: Math.max(...ys) };
+  }
+  const a = d.sketch.annotations.find((x) => x.id === sel.id);
+  if (!a) return null;
+  const c = toScreen(a.position, v);
+  return a.kind === "info" ? { x: c.x, top: c.y - 10, bottom: c.y + 10 } : { x: c.x + (a.text.length * 7) / 2, top: c.y - 14, bottom: c.y + 6 };
+}
+
+/** The selected item's buttons, floating above it; out of the way while it is dragged or turned. */
+function SelectionMenu({ at, canvas, hidden, onEnter, children }: { at: { x: number; top: number; bottom: number }; canvas: { w: number; inset: number }; hidden: boolean; onEnter: () => void; children: React.ReactNode }) {
+  const el = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const { offsetWidth: w, offsetHeight: h } = el.current!;
+    setBox((b) => (b.w === w && b.h === h ? b : { w, h }));
+  }, [children]);
+  const pos = menuPosition(at, box, canvas);
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  return (
+    <div
+      ref={el}
+      className={`sk-menu${hidden ? " hidden" : ""}`}
+      role="toolbar"
+      aria-label="Selected item"
+      style={{ left: pos.x, top: pos.y }}
+      onPointerDown={stop}
+      onPointerMove={stop}
+      onPointerUp={stop}
+      onDoubleClick={stop}
+      onPointerEnter={onEnter}
+    >
+      {children}
     </div>
   );
 }
@@ -1270,10 +1655,10 @@ function TypedBox({ draft, typed, v }: { draft: Draft; typed: Typed; v: Viewport
 }
 
 function Chip({ at, text, live }: { at: Point; text: string; live?: boolean }) {
-  const w = text.length * 6.8 + 10;
+  const w = chipWidth(text);
   return (
     <g className={`sk-chip${live ? " live" : ""}`}>
-      <rect x={at.x - w / 2} y={at.y - 9} width={w} height={18} rx={4} />
+      <rect x={at.x - w / 2} y={at.y - CHIP_H / 2} width={w} height={CHIP_H} rx={4} />
       <text x={at.x} y={at.y + 4}>
         {text}
       </text>
@@ -1289,7 +1674,7 @@ function ShapeView({ shape, v, selected, hovered, area = true }: { shape: Shape;
   const isArea = area && (isClosedShape(shape) || shape.kind === "circle");
   const cls = `sk-shape${selected ? " sel" : hovered ? " hov" : ""}${isArea ? " closed" : ""}`;
   const dash = isArea ? AREA_DASH_ATTR : undefined;
-  const areaSw = isArea ? { strokeWidth: AREA_STROKE } : undefined;
+  const areaSw = isArea ? { strokeWidth: selected ? AREA_STROKE * 2 : AREA_STROKE } : undefined;
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const sc = toScreen(c, v);
@@ -1336,13 +1721,13 @@ function DimInput({ at, value, onDone }: { at: Point; value: string; onDone: (te
   );
 }
 
-function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {
+function SelectionHandles({ shape, v, turning }: { shape: Shape; v: Viewport; turning: boolean }) {
   const pts = shape.kind === "circle" ? [shape.points[1]!] : shapeVertices(shape);
   const b = shapeBounds(shape);
   const lo = toScreen({ x: b.minX, y: b.minY }, v);
   const hi = toScreen({ x: b.maxX, y: b.maxY }, v);
   // A rectangle's corners are its own handles; any other shape gets its box's corners to scale by.
-  const box = shape.kind !== "rectangle";
+  const box = shape.kind !== "rectangle" && !turning;
   const corners = [lo, { x: hi.x, y: lo.y }, hi, { x: lo.x, y: hi.y }];
   return (
     <g className="sk-handles">
@@ -1350,7 +1735,7 @@ function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {
       {box && corners.map((c, i) => <rect key={`c${i}`} x={c.x - 4} y={c.y - 4} width={8} height={8} className="sk-scale-corner" />)}
       {pts.map((p, i) => {
         const s = toScreen(p, v);
-        return <circle key={i} cx={s.x} cy={s.y} r={5} />;
+        return <circle key={i} cx={s.x} cy={s.y} r={CORNER_HANDLE_R} />;
       })}
     </g>
   );
@@ -1366,8 +1751,8 @@ function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
   return (
     <g className="sk-measure">
       {shapeEdges(shape).map(([a, b], i) => {
-        const len = edgeLength(shape, i);
-        return <Chip key={i} at={chipPos(a, b, v)} text={`${fmt(len.mm)}${len.measured ? "" : "~"}`} />;
+        const text = edgeChipText(shape, i, fmt);
+        return <Chip key={i} at={chipPos(a, b, v, { shape, text })} text={text} />;
       })}
     </g>
   );

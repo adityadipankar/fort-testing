@@ -39,6 +39,7 @@ describe.each([
   ["marketing site", "apps/site/src/site.css"],
   ["Mac app offline page", "apps/desktop/src/offline.css"],
   ["Mac app loading screen", "apps/desktop/src/splash.css"],
+  ["Mac app tab strip", "apps/desktop/src/strip.css"],
 ])("%s stylesheet", (_, path) => {
   const file = join(ROOT, path);
   it("stays on the ramps", () => expectClean(lintCss(file, read(file))));

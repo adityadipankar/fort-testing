@@ -24,6 +24,7 @@ describe("website", () => {
   it("only links to pages that exist, the app, or email", () => {
     for (const p of PAGES) {
       for (const [, href] of html(p.file).matchAll(/<a[^>]* href="([^"]+)"/g)) {
+        if (href!.startsWith("/site-assets/help-shots/")) continue; // a shot at full size; checked in help.test.ts
         if (href!.startsWith("mailto:") || href!.startsWith("https://app.rigg.design")) continue;
         if (href!.startsWith("https://play.google.com/store/apps/details?id=design.rigg.survey")) continue;
         // The Mac app download redirects to the newest release (scripts/vercel-build.mjs).

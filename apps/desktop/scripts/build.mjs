@@ -1,7 +1,8 @@
-// Bundles the main process into dist/main.js and writes dist/offline.html and
-// dist/splash.html with the design tokens inlined. Run from apps/desktop.
+// Bundles the main process into dist/main.js and writes dist/offline.html,
+// dist/splash.html and dist/strip.html with the design tokens inlined. Run from apps/desktop.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { build } from "esbuild";
 
 mkdirSync("dist", { recursive: true });
@@ -16,15 +17,15 @@ await build({
   logLevel: "warning",
 });
 
-// The preload script: the page's only window into the shell (window.riggDesktop).
+// The preload scripts: the web app's only window into the shell (window.riggDesktop), and the tab strip's.
 await build({
-  entryPoints: ["src/preload.ts"],
+  entryPoints: ["src/preload.ts", "src/strip-preload.ts"],
   bundle: true,
   platform: "node",
   format: "cjs",
   target: "node22",
   external: ["electron"],
-  outfile: "dist/preload.js",
+  outdir: "dist",
   logLevel: "warning",
 });
 
@@ -61,3 +62,49 @@ const splash = readFileSync("src/splash.html", "utf8")
   .replace("<!--WORDMARK-->", () => readFileSync("src/brand/wordmark.svg", "utf8"))
   .replace("/*SCRIPT*/", () => splashScript.outputFiles[0].text.replace(/<\/script/gi, "<\\/script"));
 writeFileSync("dist/splash.html", splash);
+
+// The tab strip, with the web app's own icons and typeface.
+const WEB = "../web";
+const icons = await build({
+  stdin: {
+    contents: `
+      import { createElement } from "react";
+      import { renderToStaticMarkup } from "react-dom/server";
+      import { House } from "@phosphor-icons/react";
+      import { Icon } from "./src/ui/Icon";
+      const small = (name) => renderToStaticMarkup(createElement(Icon, { name, size: "xs" }));
+      export default {
+        flowmap: small("flow"), bom: small("bom"), survey: small("sketch"), proposal: small("proposal"),
+        invoice: small("invoice"), project: small("folder"), close: small("close"),
+        plus: renderToStaticMarkup(createElement(Icon, { name: "plus" })),
+        page: renderToStaticMarkup(createElement(House, { size: 16, "aria-hidden": true })),
+      };`,
+    resolveDir: WEB,
+    loader: "js",
+  },
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  jsx: "automatic",
+  write: false,
+  logLevel: "warning",
+});
+const iconModule = { exports: {} };
+new Function("module", "exports", "require", icons.outputFiles[0].text)(iconModule, iconModule.exports, createRequire(import.meta.url));
+const stripScript = await build({
+  entryPoints: ["src/strip-client.ts"],
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: "chrome120",
+  minify: true,
+  write: false,
+  define: { ICONS: JSON.stringify(iconModule.exports.default) },
+});
+const geist = readFileSync(`${WEB}/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2`).toString("base64");
+const strip = readFileSync("src/strip.html", "utf8")
+  .replace("/*FONT*/", () => `@font-face { font-family: "Geist Variable"; font-weight: 100 900; src: url(data:font/woff2;base64,${geist}) format("woff2"); }`)
+  .replace("/*TOKENS*/", () => tokensCss())
+  .replace("/*STRIP*/", () => readFileSync("src/strip.css", "utf8"))
+  .replace("/*SCRIPT*/", () => stripScript.outputFiles[0].text.replace(/<\/script/gi, "<\\/script"));
+writeFileSync("dist/strip.html", strip);

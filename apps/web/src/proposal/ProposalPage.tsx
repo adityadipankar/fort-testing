@@ -27,6 +27,7 @@ import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
 import type { SaveState } from "../editor/useEditor";
 import { STATUS_LABEL } from "../pages/OptionPage";
+import { useTabTitle } from "../desktopTabs";
 import { linkProps, navigate } from "../router";
 import { useSession } from "../session";
 import { AccountMenu } from "../ui/AccountMenu";
@@ -135,11 +136,13 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   // ── Save (shortly after each change) ───────────────────────────────────
   const pending = useRef<{ doc?: ProposalDoc; name?: string }>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saving = useRef(0);
   const flush = useCallback(async () => {
     const patch = pending.current;
     pending.current = {};
     if (!patch.doc && !patch.name) return;
     setSaveState("saving");
+    saving.current += 1;
     try {
       const saved = await api.saveProposal(proposalId, patch);
       setImages((m) => ({ ...saved.images, ...m }));
@@ -150,6 +153,8 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), 5000);
       void e;
+    } finally {
+      saving.current -= 1;
     }
   }, [proposalId]);
   const queue = useCallback(
@@ -161,8 +166,12 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     },
     [flush],
   );
+  // Save before the tab closes, and hold it until that is done.
   useEffect(() => {
-    const away = () => void flush();
+    const away = (e: BeforeUnloadEvent) => {
+      void flush();
+      if (saving.current || pending.current.doc || pending.current.name) e.preventDefault();
+    };
     window.addEventListener("beforeunload", away);
     return () => (window.removeEventListener("beforeunload", away), void flush());
   }, [flush]);
@@ -581,6 +590,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
 }
 
 function Topbar({ name, children }: { name: string; children?: ReactNode }) {
+  useTabTitle(children ? name : null);
   useEffect(() => {
     const before = document.title;
     document.title = `${name} · RiggStudio`;

@@ -2,6 +2,7 @@ import type { AccountingOverview, Invoice, InvoiceSourceKind, InvoiceSources } f
 import { BOM_INVOICE_DETAILS, PAYMENT_METHODS, PAYMENT_TERMS, dueDateFor, formatMoney, type BomInvoiceDetail, invoiceTotals, lineAmount, taxLabel, type InvoiceLine, type PaymentTermsId } from "@signal/core";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, newId } from "../api";
+import { useTabTitle } from "../desktopTabs";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { BrandMark } from "../ui/Brand";
@@ -52,6 +53,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
     document.title = `${inv.number ?? "Draft invoice"} · RiggStudio`;
     return () => void (document.title = before);
   }, [inv?.number]);
+
+  useTabTitle(inv && invoiceName(inv));
 
   if (!inv) return error ? <div className="empty page">{error}</div> : <AppLoading />;
   const canEdit = inv.canEdit;
