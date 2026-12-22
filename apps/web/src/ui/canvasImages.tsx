@@ -206,12 +206,13 @@ export function ImageLayer(p: {
   const start = (im: CanvasImage, mode: Drag["mode"]) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    e.preventDefault();
     p.onSelect(im.id);
     const base = { x: im.x, y: im.y, w: im.w, h: im.h };
     setDrag({ id: im.id, mode, start: { x: e.clientX, y: e.clientY }, base, box: base, moved: false, copy: false });
   };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  // Keeps the browser's own drag away. Not on pointerdown: that would drop the mousedown which open menus close on.
+  const hold = (e: React.MouseEvent) => (e.stopPropagation(), e.preventDefault());
   const controls = (node: ReactNode) => (p.controlsIn ? createPortal(<g data-canvas-image={p.selectedId ?? ""}>{node}</g>, p.controlsIn) : node);
   const copied = drag?.copy && drag.moved ? p.images.find((im) => im.id === drag.id) : undefined;
   const to = (x: number, y: number) => ({ x: x * p.frame.scale + p.frame.tx, y: y * p.frame.scale + p.frame.ty });
@@ -238,7 +239,7 @@ export function ImageLayer(p: {
                 height={h}
                 className="canvas-image-hit"
                 onPointerDown={start(im, "move")}
-                onMouseDown={stop}
+                onMouseDown={hold}
                 onClick={stop}
               >
                 <title>{im.name || "Picture"}</title>
@@ -261,7 +262,7 @@ export function ImageLayer(p: {
                     className={`canvas-image-handle ${c === "nw" || c === "se" ? "nwse" : "nesw"}`}
                     vectorEffect="non-scaling-stroke"
                     onPointerDown={start(im, c)}
-                    onMouseDown={stop}
+                    onMouseDown={hold}
                     onClick={stop}
                   />
                 );
