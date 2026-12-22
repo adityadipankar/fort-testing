@@ -147,7 +147,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 
 /* ------------------------------------------------------------ App shell */
 .shell { display: grid; grid-template-rows: var(--size-topbar) 1fr; height: 100%; min-height: 0; }
-/* The email banner sits above the editor: the editor shrinks to fit instead of pushing the bottom toolbar off screen. */
+/* The top strip (email, billing) sits above the editor: the editor shrinks to fit instead of pushing the bottom toolbar off screen. */
 #root:has(> .shell) { display: flex; flex-direction: column; }
 .topbar { display: flex; align-items: center; gap: var(--gap-md); padding: 0 var(--inset-lg); background: var(--bg-surface); border-bottom: 1px solid var(--border-default); }
 .crumbs { display: flex; align-items: center; gap: var(--gap-sm); min-width: 0; }
@@ -1046,11 +1046,13 @@ button.auth-google { cursor: pointer; }
 /* Password reset and email verification */
 .auth-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap-sm); }
 .auth-forgot { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
-.verify-banner { display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-sm) var(--inset-lg); background: var(--bg-warning-subtle); color: var(--text-warning); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
-.verify-banner > span { flex: 1; }
-.verify-banner .auth-link { color: inherit; font-size: inherit; }
-.verify-banner-error { color: var(--text-error); }
-.verify-banner-close { display: grid; place-items: center; width: var(--size-icon-md); height: var(--size-icon-md); border: 0; background: none; color: inherit; border-radius: var(--radius-sm); }
+.top-strip { display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-sm) var(--inset-lg); background: var(--bg-warning-subtle); color: var(--text-warning); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.top-strip.error { background: var(--bg-error-subtle); color: var(--text-error); }
+.top-strip > span { flex: 1; }
+.top-strip > button { flex: none; }
+.top-strip .auth-link { color: inherit; font-size: inherit; }
+.top-strip-error { color: var(--text-error); }
+.top-strip-close { display: grid; place-items: center; width: var(--size-icon-md); height: var(--size-icon-md); border: 0; background: none; color: inherit; border-radius: var(--radius-sm); }
 /* "New version available": floats bottom-right above everything, including the editor's panels. */
 .update-banner { position: fixed; right: var(--inset-lg); bottom: var(--inset-lg); z-index: var(--layer-float); display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-sm) var(--inset-sm) var(--inset-sm) var(--inset-md); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-2); animation: rise-in var(--motion-normal) var(--ease-out); }
 .update-banner-text { display: flex; flex-direction: column; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }

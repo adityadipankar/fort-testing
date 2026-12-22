@@ -135,12 +135,22 @@ export function paddleApi(cfg: PaddleConfig) {
     /** Cancels a subscription now (when the team that pays for it is deleted). */
     cancelNow: (subscriptionId: string) =>
       request("POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, { effective_from: "immediately" }) as Promise<PaddleSubscription>,
-    /** A signed link to Paddle's customer portal: invoices, payment method, cancel. */
-    portalUrl: async (customerId: string, subscriptionId?: string | null) => {
+    /** Starts a paused subscription again now: a new billing period, charged to the card on file. */
+    resume: (subscriptionId: string) =>
+      request("POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/resume`, { effective_from: "immediately" }) as Promise<PaddleSubscription>,
+    /** Calls off a scheduled cancellation. */
+    keep: (subscriptionId: string) =>
+      request("PATCH", `/subscriptions/${encodeURIComponent(subscriptionId)}`, { scheduled_change: null }) as Promise<PaddleSubscription>,
+    /**
+     * A signed link to Paddle's customer portal: invoices, payment method, cancel.
+     * `card` goes straight to updating the subscription's card (and paying what's overdue).
+     */
+    portalUrl: async (customerId: string, subscriptionId?: string | null, card = false) => {
       const data = (await request("POST", `/customers/${encodeURIComponent(customerId)}/portal-sessions`, {
         subscription_ids: subscriptionId ? [subscriptionId] : [],
-      })) as { urls?: { general?: { overview?: string } } };
-      const url = data?.urls?.general?.overview;
+      })) as { urls?: { general?: { overview?: string }; subscriptions?: { id: string; update_subscription_payment_method?: string }[] } };
+      const cardUrl = card ? data?.urls?.subscriptions?.find((s) => s.id === subscriptionId)?.update_subscription_payment_method : undefined;
+      const url = cardUrl ?? data?.urls?.general?.overview;
       if (!url) throw new PaddleError("Paddle didn't return a portal link");
       return url;
     },

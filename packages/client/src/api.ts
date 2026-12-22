@@ -161,7 +161,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     // Plans and billing (Paddle)
     billing: () => call<BillingInfo>("GET", "/billing"),
     /** A link to Paddle's customer portal: invoices, payment method, cancel. */
-    billingPortal: () => call<{ url: string }>("POST", "/billing/portal"),
+    billingPortal: (to?: "card") => call<{ url: string }>("POST", "/billing/portal", to ? { to } : undefined),
+    /** Starts a paused plan again, or calls off a cancellation that hasn't happened yet. */
+    resumePlan: () => call<{ ok: true }>("POST", "/billing/resume"),
     /** Switch an existing subscription to another plan or interval (prorated). */
     startCheckout: (plan: "pro" | "team", interval: "month" | "year") => call<{ url: string }>("POST", "/billing/checkout", { plan, interval }),
     changePlan: (plan: "pro" | "team", interval: "month" | "year") => call<{ ok: true }>("POST", "/billing/change", { plan, interval }),

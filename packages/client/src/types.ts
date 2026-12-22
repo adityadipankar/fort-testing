@@ -503,6 +503,8 @@ export interface BillingInfo {
   seats: number;
   currentPeriodEnd: string | null;
   cancelAt: string | null;
+  /** When the subscription was canceled, once it has been. Older servers leave it out. */
+  endedAt?: string | null;
   hasSubscription: boolean;
   /** proposalsThisMonth: new proposals started this calendar month (UTC). Older servers leave it out. */
   usage: { editors: number; projects: number; proposalsThisMonth?: number };

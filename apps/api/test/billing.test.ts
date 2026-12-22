@@ -21,7 +21,9 @@ const paddle: PaddleConfig = {
   enforceLimits: true,
   request: async (method, path, body) => {
     calls.push({ method, path, body });
-    if (path.endsWith("/portal-sessions")) return { urls: { general: { overview: "https://customer-portal.paddle.com/x" } } };
+    if (path.endsWith("/portal-sessions")) return { urls: { general: { overview: "https://customer-portal.paddle.com/x" }, subscriptions: (body as { subscription_ids: string[] }).subscription_ids.map((id) => ({ id, update_subscription_payment_method: `https://customer-portal.paddle.com/card/${id}` })) } };
+    if (path.endsWith("/resume") || (body && "scheduled_change" in (body as object)))
+      return { id: path.split("/")[2], status: "active", customer_id: "ctm_1", scheduled_change: null, items: [{ quantity: 1, price: { id: "pri_pro_y" } }] };
     if (path === "/transactions") return { id: "txn_1", checkout: { url: `${(body as { checkout: { url: string } }).checkout.url}?_ptxn=txn_1` } };
     const b = body as { items: { price_id: string; quantity: number }[] };
     return { id: path.split("/").pop(), status: "active", customer_id: "ctm_1", items: [{ quantity: b.items[0]!.quantity, price: { id: b.items[0]!.price_id } }] };
@@ -225,6 +227,42 @@ describe("billing", () => {
     // Everything they made stays; they just can't add more on Free.
     expect((await json("GET", "/projects", owner)).length).toBe(4);
     expect((await req("POST", "/projects", owner, { name: "P6" })).status).toBe(402);
+  });
+
+  it("sends a failed payment to the card page, and resumes a paused or cancelled plan", async () => {
+    const owner = (await signUp("resume@billing.test", { teamName: "Resume Co" })).token;
+    const custom = (await json("GET", "/billing", owner)).checkout.customData;
+    const at = (s: number) => new Date(Date.now() - 60_000 + s * 1000);
+    const send = (over: Record<string, unknown>, when: Date) => webhook("subscription.updated", subscription(custom, { id: "sub_resume", ...over }), when);
+    expect((await req("POST", "/billing/resume", owner)).status).toBe(400);
+
+    await send({ status: "past_due" }, at(1));
+    expect(await json("GET", "/billing", owner)).toMatchObject({ status: "past_due", effective: "pro", endedAt: null });
+    expect(await json("POST", "/billing/portal", owner, { to: "card" })).toEqual({ url: "https://customer-portal.paddle.com/card/sub_resume" });
+    expect(await json("POST", "/billing/portal", owner)).toEqual({ url: "https://customer-portal.paddle.com/x" });
+    // Nothing is paused or cancelled, so there's nothing to resume.
+    expect((await req("POST", "/billing/resume", owner)).status).toBe(400);
+
+    await send({ status: "paused" }, at(2));
+    const { code } = await json("POST", "/team/invites", owner, { role: "member" });
+    const member = (await signUp("resume-member@billing.test", { inviteCode: code })).token;
+    expect((await req("POST", "/billing/resume", member)).status).toBe(403);
+    expect((await req("POST", "/billing/resume", owner)).status).toBe(200);
+    expect(calls).toContainEqual({ method: "POST", path: "/subscriptions/sub_resume/resume", body: { effective_from: "immediately" } });
+    // The teammate who joined while it was paused is billed from now on.
+    expect(calls.at(-1)).toMatchObject({ path: "/subscriptions/sub_resume", body: { items: [{ quantity: 2 }] } });
+    expect(await json("GET", "/billing", owner)).toMatchObject({ status: "active", effective: "pro", seats: 2 });
+
+    await send({ scheduled_change: { action: "cancel", effective_at: "2027-12-19T00:00:00Z" } }, new Date(Date.now() + 1000));
+    expect((await json("GET", "/billing", owner)).cancelAt).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 1100));
+    expect((await req("POST", "/billing/resume", owner)).status).toBe(200);
+    expect(calls.at(-1)).toEqual({ method: "PATCH", path: "/subscriptions/sub_resume", body: { scheduled_change: null } });
+    expect((await json("GET", "/billing", owner)).cancelAt).toBeNull();
+
+    await send({ status: "canceled" }, new Date(Date.now() + 1000));
+    expect((await json("GET", "/billing", owner)).endedAt).not.toBeNull();
+    expect((await req("POST", "/billing/resume", owner)).status).toBe(400);
   });
 
   it("gives Free 3 new proposals a month, keeps money features for paid plans, and locks nothing already made", async () => {

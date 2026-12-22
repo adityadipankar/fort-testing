@@ -10,8 +10,9 @@ import { OptionPage } from "./pages/OptionPage";
 import { HomePage } from "./pages/HomePage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { SurveyPage } from "./pages/SurveyPage";
-import { ForgotPage, ResetPage, VerifyBanner, VerifyPage } from "./pages/RecoverPages";
+import { ForgotPage, ResetPage, VerifyPage } from "./pages/RecoverPages";
 import { JoinPage, TEAM_SECTIONS, TeamPage, type TeamSection } from "./pages/TeamPage";
+import { TopStrips } from "./billing/BillingStrip";
 import { BillingPage, PayPage } from "./pages/BillingPage";
 import { AdminPage } from "./pages/AdminPage";
 import { match, useLocation } from "./router";
@@ -106,7 +107,7 @@ export function App() {
   // Keyed by team so switching teams reloads every page's data.
   return (
     <>
-      <VerifyBanner />
+      <TopStrips />
       <Routes key={session.team.id} path={path} />
       <ShareHost />
       <ExportHost />
