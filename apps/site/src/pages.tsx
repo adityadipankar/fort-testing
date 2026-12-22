@@ -388,7 +388,7 @@ function Loop({ name, w, h, alt }: { name: string; w: number; h: number; alt: st
 }
 
 const pct = (n: number, of: number) => `${(100 * n) / of}%`;
-/** The same iPhone as above around a recording. */
+/** A recording in the teal iPhone from the store images. */
 function IPhoneLoop({ name, alt }: { name: string; alt: string }) {
   return (
     // ramp-exempt: device geometry, as shares of the frame's own size
@@ -396,7 +396,7 @@ function IPhoneLoop({ name, alt }: { name: string; alt: string }) {
       <div className="bento-phone-screen" style={{ left: pct(FRAME.x, FRAME.w), top: pct(FRAME.y, FRAME.h), width: pct(FRAME.sw, FRAME.w), height: pct(FRAME.sh, FRAME.h), borderRadius: `${pct(FRAME.r, FRAME.sw)} / ${pct(FRAME.r, FRAME.sh)}` }}>
         <Loop name={name} w={660} h={1434} alt={alt} />
       </div>
-      <img src={`${ASSETS}/iphone-17-frame.webp`} alt="" width={FRAME.w} height={FRAME.h} loading="lazy" />
+      <img src={`${ASSETS}/iphone-17-frame-teal.webp`} alt="" width={FRAME.w} height={FRAME.h} loading="lazy" />
     </div>
   );
 }
@@ -404,14 +404,15 @@ function IPhoneLoop({ name, alt }: { name: string; alt: string }) {
 /**
  * The product itself on each bento card (Aditya, 2026-12-22), by the point's
  * `art`. Captured from the apps with the sample project. The line drawings
- * these replaced are still in living.ts.
+ * these replaced are still in living.ts, and the approval form is still in
+ * public/bento-approval.webp.
  */
 const BENTO_SHOTS: Record<string, ReactNode> = {
-  chain: <img className="bento-shot" src={`${ASSETS}/bento-project.webp`} width={2880} height={1520} loading="lazy" alt="A project in RiggStudio: one room with its site sketch and two flowmap options." />,
-  flowmap: <img className="bento-shot" src={`${ASSETS}/shot-flowmapzoom-light.webp`} width={1622} height={1500} loading="lazy" alt="A flowmap with displays, cameras and speakers joined by cable runs." />,
+  chain: <img className="bento-shot" src={`${ASSETS}/bento-project.webp`} width={1728} height={1908} loading="lazy" alt="A room in a RiggStudio project, with its site sketch and flowmap side by side." />,
+  flowmap: <img className="bento-shot" src={`${ASSETS}/bento-flowmap.webp`} width={1728} height={1254} loading="lazy" alt="Close-up of a flowmap: a flat panel display with its ports and cable runs." />,
   survey: <IPhoneLoop name="bento-survey" alt="Rigg Survey on an iPhone: a room is drawn, then a wall device is placed and turned." />,
-  approval: <img className="bento-shot is-whole" src={`${ASSETS}/bento-approval.webp`} width={655} height={615} loading="lazy" alt="The client's decision form, with buttons to request changes or approve." />,
-  proposals: <Loop name="bento-proposal" w={1008} h={864} alt="A proposal scrolling from its cover to the summary, drawings and bill of materials." />,
+  calm: <img className="bento-shot" src={`${ASSETS}/bento-templates.webp`} width={2784} height={1254} loading="lazy" alt="The templates screen in RiggStudio, with rooms to start from: meeting room, auditorium, video wall." />,
+  proposals: <Loop name="bento-proposal" w={1512} h={1350} alt="A proposal scrolling from its cover to the summary, drawings and bill of materials." />,
   team: (
     <div className="bento-window">
       <div className="bento-window-bar" aria-hidden="true">
@@ -420,7 +421,7 @@ const BENTO_SHOTS: Record<string, ReactNode> = {
         <i />
         <span>app.rigg.design</span>
       </div>
-      <img src={`${ASSETS}/bento-live.webp`} width={2880} height={1520} loading="lazy" alt="Three people working on one flowmap, each with a named cursor, one of them typing a message." />
+      <Loop name="bento-live" w={1920} h={960} alt="Three people working on one flowmap, each with a named cursor, one of them typing a message." />
     </div>
   ),
 };
@@ -691,7 +692,7 @@ function Home(c: SiteConfig) {
 
       <section className="section wrap grid-band products-band" aria-labelledby="products">
         <h2 id="products" className="section-title">
-          Survey sites, draw systems, build BOMs, win proposals, invoice jobs.
+          Win the job, and get it right the first time
         </h2>
         <ul className="steps products">
           {HOME_POINTS.map((x) => (
