@@ -558,6 +558,8 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
       base.guide = { id: grabbed.id, axis: grabbed.axis, isNew: false };
     } else if (e.button === 1 || props.tool === "hand") base.mode = "pan";
     else if (props.tool === "select") {
+      // Set again here in case the drawing changed under a still pointer since it last moved.
+      setResizing(resizeCursorAt(pt));
       const vx = vertexAt(pt);
       const fe = vx ? undefined : fixtureEndAt(pt);
       const chip = vx || fe ? undefined : chipAt(pt);
