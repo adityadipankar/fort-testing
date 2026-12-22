@@ -46,13 +46,15 @@ button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 1 var(--size-tab-w);
+  /* A set width, not a flex-basis: the strip sizes itself from its tabs, so a basis would let the name and close button move them. */
+  flex: 0 1 auto;
+  width: var(--size-tab-w);
   min-width: var(--size-tab-min-w);
   box-sizing: border-box;
   margin-top: var(--space-2);
   border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
-.tab.home { flex: none; min-width: 0; }
+.tab.home { flex: none; width: auto; min-width: 0; }
 .tab:hover { background: var(--bg-pressed); }
 .tab.on { background: var(--bg-surface); color: var(--text-primary); }
 .tab.dragging { z-index: var(--layer-dragging); opacity: var(--opacity-soft); }
@@ -96,7 +98,7 @@ button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -
   border-radius: var(--radius-sm);
   color: var(--icon-default);
 }
-/* A tab at rest gives its whole width to the name. */
+/* A tab at rest gives its whole width to the name; the close button shortens the name, never the tab. */
 .tab:hover .close, .tab.on .close, .tab:focus-within .close { display: grid; }
 .close:hover, .new:hover { background: var(--bg-action-secondary-hover); }
 .new {
