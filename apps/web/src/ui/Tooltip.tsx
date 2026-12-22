@@ -56,7 +56,9 @@ export function Tooltip() {
       const raw = el.dataset.tip ?? "";
       const m = raw.match(SHORTCUT);
       const above = r.top > window.innerHeight / 2;
-      setTip({ text: m ? raw.slice(0, m.index) : raw, key: m?.[1], x: r.left + r.width / 2, y: above ? r.top - gap.sm : r.bottom + gap.sm, above });
+      // In a two-row toolbar the bubble clears the whole bar, so a bottom button's name never covers the button above it.
+      const edge = el.closest(".toolbar.two-row")?.getBoundingClientRect() ?? r;
+      setTip({ text: m ? raw.slice(0, m.index) : raw, key: m?.[1], x: r.left + r.width / 2, y: above ? edge.top - gap.sm : edge.bottom + gap.sm, above });
     };
     const over = (e: PointerEvent) => {
       const el = tipTarget(e.target);
