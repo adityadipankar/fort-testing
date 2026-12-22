@@ -259,6 +259,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .tree-row .type-icon { flex: none; display: grid; place-items: center; width: var(--size-icon-sm); height: var(--size-icon-sm); color: var(--icon-default); }
 .tree-row .label { display: flex; align-items: center; gap: var(--gap-xs); min-width: 0; flex: none; max-width: 70%; }
 .tree-row .meta { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--gap-xs); }
+/* The rack size and "no device" chip keep their room; a long name gives way so its ID never runs under them. */
+.tree-row:has(> .meta > :is(.size, .chip)) > .label { flex: 0 1 auto; max-width: none; }
+.tree-row:has(> .meta > :is(.size, .chip)) > .meta { flex: 1 0 auto; }
 .tree-row .ref, .tree-row .mono, .tree-row .port-name, .tree-row .far, .tree-row .size, .tree-row .io-summary { font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-mono); }
 .tree-row .ref { flex: none; color: var(--text-tertiary); }
 .tree-row .mono { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
