@@ -3,6 +3,7 @@ import { ProjectInvoices } from "../invoice/ProjectInvoices";
 import { ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type FileKind as SeatFileKind, type RoomType } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, isPlanLimit, newId } from "../api";
+import { useTabTitle } from "../desktopTabs";
 import { linkProps, navigate, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { NewUpdates, useRemoteUpdates } from "../ui/RemoteUpdates";
@@ -52,6 +53,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const rights = tree?.access?.rights;
   const sees = (k: SeatFileKind) => !rights || rights[k] !== "none";
   const edits = (k: SeatFileKind) => canEdit && (!rights || rights[k] === "edit");
+  useTabTitle(tree?.name);
   const [error, setError] = useState<string | null>(null);
   const [roomFilter, setRoomFilter] = useState<string | null>(null);
   // Rooms (sketches, flowmaps, BOMs) · Proposals · Invoices, in the address so a link or Back keeps the tab.

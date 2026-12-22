@@ -1,0 +1,111 @@
+/* The Mac app's tab strip, in place of the window's title bar. The active tab joins the app's top bar below it. Tokens only. */
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-line);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+.strip {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--size-tab-strip);
+  padding: 0 var(--inset-sm);
+  background: var(--bg-rail);
+  -webkit-app-region: drag;
+}
+/* Room for the window's close, minimise and zoom buttons. */
+.mac:not(.full) .strip { padding-left: var(--size-tab-lights); }
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+button {
+  -webkit-app-region: no-drag;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+.tab {
+  -webkit-app-region: no-drag;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 var(--size-tab-w);
+  min-width: var(--size-tab-min-w);
+  box-sizing: border-box;
+  margin-top: var(--space-2);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.tab.home { flex: none; min-width: 0; }
+.tab:hover { background: var(--bg-pressed); }
+.tab.on { background: var(--bg-surface); color: var(--text-primary); }
+.tab.dragging { z-index: var(--layer-dragging); opacity: var(--opacity-soft); }
+.pick {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--inset-sm);
+  border-radius: inherit;
+  text-align: left;
+}
+.home .pick { justify-content: center; width: var(--size-control-lg); padding: 0; }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.on .name { font-weight: var(--weight-medium); }
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  border-radius: var(--radius-sm);
+  color: var(--icon-on-stage);
+}
+.tile svg { display: block; }
+.k-flowmap { background: var(--bg-stage-flowmap); }
+.k-bom, .k-invoice { background: var(--bg-stage-billing); }
+.k-survey { background: var(--bg-sketch-paper); color: var(--icon-on-paper); }
+.k-proposal { background: var(--bg-stage-proposal); }
+.k-project { background: var(--bg-stage-project); }
+.k-page { background: none; color: inherit; }
+.close {
+  display: none;
+  place-items: center;
+  flex: none;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  margin-right: var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--icon-default);
+}
+/* A tab at rest gives its whole width to the name. */
+.tab:hover .close, .tab.on .close, .tab:focus-within .close { display: grid; }
+.close:hover, .new:hover { background: var(--bg-action-secondary-hover); }
+.new {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--size-control-md);
+  height: var(--size-control-md);
+  margin-left: var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--icon-default);
+}

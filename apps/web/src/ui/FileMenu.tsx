@@ -103,7 +103,8 @@ export function fileActions(f: {
       onSelect: () =>
         api.moveToTrash(f.kind, f.id).then(() => {
           toast(`"${f.name}" moved to Recently Deleted`, { label: "Undo", run: () => api.restore(f.kind, f.id).then(() => navigate(f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`)) });
-          navigate(`/projects/${f.projectId}`);
+          // In the same tab, so its Undo stays on screen.
+          navigate(`/projects/${f.projectId}`, { replace: true });
         }, fail(`delete the ${noun}`)),
     },
   );

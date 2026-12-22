@@ -3,7 +3,7 @@ import { DEFAULT_NOTIFICATION_PREFS, type CommentLevel, type NotificationPrefs, 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "../api";
 import { linkProps, navigate } from "../router";
-import { setSession, useSession } from "../session";
+import { endSession, setSession, useSession } from "../session";
 import { setThemePreference, useThemePreference, type ThemePreference } from "../theme";
 import { Avatar } from "./Avatar";
 import { confirmDialog, noticeDialog, promptDialog } from "./Dialog";
@@ -550,7 +550,7 @@ export async function deleteAccount() {
       return;
     }
     await api.deleteAccount();
-    setSession(null);
+    endSession();
     navigate("/", { replace: true });
   } catch (e) {
     await noticeDialog({ title: "Couldn't delete your account", body: e instanceof Error ? e.message : String(e) });
