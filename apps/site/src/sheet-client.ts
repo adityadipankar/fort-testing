@@ -19,7 +19,7 @@ type Layout = { across: number; boxes: Box[]; words: Box[]; rows: number };
 /**
  * Where everything goes on a sheet `cols` by `rows` steps, in whole steps from
  * its corner: the sketch, the prices, the proposal, the client link. The
- * proposal is A4, which is seven steps by ten or ten by fourteen to within one
+ * proposal is A4, which is 7 by 10, 10 by 14, 12 by 17 or 14 by 20 steps to within one
  * percent; the others are laid out to whatever box they get.
  */
 function lay(cols: number, rows: number, phone: boolean): Layout {
@@ -27,15 +27,17 @@ function lay(cols: number, rows: number, phone: boolean): Layout {
   const n = cols - side * 2;
   const top = phone ? 5 : 4;
   const words = 3;
-  for (const [h, paper, sketch] of [[14, 10, 8], [10, 7, 6]] as const) {
-    if (h === 14 && rows < top + h + words + 3) continue;
+  for (const [h, paper, sketch] of [[20, 14, 12], [17, 12, 10], [14, 10, 8], [10, 7, 6]] as const) {
+    if (h > 10 && rows < top + h + words + 3) continue;
     const free = n - paper - sketch - 6; // three gaps of at least two steps
     if (free < 13) continue;
-    const room = Math.min(free, h * 2);
+    // What is left goes to the prices and the link, until they are wide enough; then to the gaps, a step each at a time.
+    const wider = Math.max(0, Math.ceil((free - h * 1.5) / 3));
+    const room = free - wider * 3;
     const prices = Math.floor(room / 2);
     const link = room - prices;
-    const gap = 2 + Math.floor((free - room) / 3);
-    let x = side + Math.floor((free - room - (gap - 2) * 3) / 2);
+    const gap = 2 + wider;
+    let x = side;
     const boxes = ([[sketch, h], [prices, h], [paper, h], [link, Math.ceil((link * 250) / 361)]] as const).map(([w, tall]) => {
       const b = { x, y: top + h - tall, w, h: tall }; // the shorter link stands on the shared bottom line, over its words
       x += w + gap;
