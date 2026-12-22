@@ -1,4 +1,4 @@
-import type { NotificationPrefs, NotificationReason, PricedSnapshot, RoomType, SeatRights, TourId } from "@signal/core";
+import type { NotificationPrefs, NotificationReason, PageFooter, PageHeader, PricedSnapshot, RoomType, SeatRights, TourId } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
   bigint,
@@ -148,6 +148,9 @@ export interface TeamSettings extends TeamPricing {
   invoicing?: InvoiceSettings;
   /** Family name of an uploaded team font used on proposals and invoices; unset = Merriweather Sans. */
   documentFont?: string;
+  /** The header and footer new proposals start with; unset, the app's own. */
+  proposalHeader?: PageHeader;
+  proposalFooter?: PageFooter;
 }
 
 export const teamMembers = pgTable(

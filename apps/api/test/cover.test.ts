@@ -133,6 +133,9 @@ describe("team logo", () => {
 
     expect((await req("POST", "/team/logo/upload", member, { contentType: "image/png" })).status).toBe(403);
     expect((await req("PUT", "/team/logo", member, { key: null })).status).toBe(403);
+    // Nor the company details, or the header and footer new proposals start with.
+    expect((await req("PATCH", "/team/invoicing", member, { company: { address: "Elsewhere" } })).status).toBe(403);
+    expect((await req("PATCH", "/team/settings", member, { proposalHeader: null })).status).toBe(403);
     expect((await req("POST", "/team/logo/upload", owner, { contentType: "image/svg+xml" })).status).toBe(400);
 
     const form = await (await req("POST", "/team/logo/upload", owner, { contentType: "image/png" })).json();
@@ -150,7 +153,7 @@ describe("team logo", () => {
     // So does the page a client opens from the proposal's link.
     const { link } = await (await req("POST", `/proposals/${prop.id}/client-link`, owner)).json();
     const page = await (await app.request(`/p/${link.token}`)).json();
-    expect(page.html).toContain(`<img class="abs logo" src="https://bucket.test/${form.key}?signed"`);
+    expect(page.html).toContain(`<img class="logo" src="https://bucket.test/${form.key}?signed"`);
 
     // An SVG goes through the API and only its cleaned drawing is stored.
     expect((await req("POST", "/team/logo/svg", member, { svg: "<svg/>" })).status).toBe(403);

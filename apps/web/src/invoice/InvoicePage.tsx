@@ -5,13 +5,14 @@ import { ApiError, api, newId } from "../api";
 import { useTabTitle } from "../desktopTabs";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
-import { BrandMark } from "../ui/Brand";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { AppLoading } from "../ui/EditorLoading";
 import { EditorHeader } from "../ui/EditorHeader";
 import { FileName } from "../ui/FileMenu";
 import { confirmDialog } from "../ui/Dialog";
 import { HelpMenu } from "../ui/HelpMenu";
+import { CompanyPanel } from "../ui/CompanyPanel";
+import { useTeamChanged } from "../ui/SettingsDialog";
 import { Icon } from "../ui/Icon";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { printHtml } from "../ui/printFrame";
@@ -51,6 +52,10 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   useEffect(() => {
     api.invoice(invoiceId).then(setInv, (e) => setError(errText(e)));
   }, [invoiceId]);
+  // Company details, logo or payment details saved in Settings: redraw with them, leaving the draft alone.
+  useTeamChanged(() => {
+    api.invoice(invoiceId).then((n) => setInv((i) => i && { ...i, print: n.print }), () => undefined);
+  });
   useEffect(() => {
     if (!inv) return;
     const before = document.title;
@@ -66,7 +71,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   return (
     <div className="shell folded" style={{ "--right-w": `${panelW.width("doc")}px` } as CSSProperties}>
       <EditorHeader
-        panes={{ left: false, right: panelW.width("doc") }}
+        panes={{ left: false, right: canEdit ? panelW.width("doc") : null }}
         left={
           <>
             <FileName name={invoiceName(inv)} readOnly onRename={() => undefined} menu={() => fileMenu(inv, setInv)} label="Invoice" />
@@ -85,14 +90,15 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           </>
         }
       />
-      <div className="workspace no-left inv-workspace">
-        <PanelHandle side="doc" width={panelW.width("doc")} other={0} onResize={(w) => panelW.set("doc", w)} />
+      <div className={`workspace no-left inv-workspace${canEdit ? "" : " no-right"}`}>
+        {canEdit && <PanelHandle side="doc" width={panelW.width("doc")} other={0} onResize={(w) => panelW.set("doc", w)} />}
         <main className="stage inv-stage">
           <InvoicePaper inv={inv} headRoom />
           <HelpMenu tour="invoice" canEdit={canEdit && inv.state === "draft"} guide={{ slug: "invoice-a-proposal", label: "Invoice guide" }} />
         </main>
-        <aside className="panel right inv-inspector" aria-label="Invoice">
-          {inv.state === "draft" && canEdit ? (
+        {/* For people who can change the invoice. View-only people see the page alone. */}
+        {canEdit && <aside className="panel right inv-inspector" aria-label="Invoice">
+          {inv.state === "draft" ? (
             <>
               {inv.kind === "manual" ? (
                 <div className="panel-tabs" role="tablist" aria-label="Lines from" data-tour="invoice-source">
@@ -113,7 +119,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           ) : (
             <SentPanel inv={inv} canEdit={canEdit} onChange={setInv} />
           )}
-        </aside>
+        </aside>}
       </div>
     </div>
   );
@@ -346,6 +352,7 @@ function DraftPanel({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
 
   return (
     <>
+      {inv.print && <CompanyPanel name={inv.print.company.name} logo={inv.print.company.logo} details={inv.print.company.details} teamId={inv.teamId} />}
       <div className="section" data-tour="invoice-details">
         <h3>Bill to</h3>
         <input className="input" placeholder="Client name" value={billTo.name} maxLength={200} aria-label="Client name" onChange={(e) => (setBillTo({ ...billTo, name: e.target.value }), save({ billTo: { ...billTo, name: e.target.value } }))} />

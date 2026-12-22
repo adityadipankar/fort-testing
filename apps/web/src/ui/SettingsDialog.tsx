@@ -1,7 +1,10 @@
-import type { SessionSummary, TeamFont, TeamRole } from "@signal/client";
+import type { SessionSummary, TeamFont, TeamInfo, TeamRole } from "@signal/client";
 import { DEFAULT_NOTIFICATION_PREFS, type CommentLevel, type NotificationPrefs, type RequestLevel } from "@signal/core";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError } from "../api";
+import { InvoicingBlock } from "../invoice/InvoicingBlock";
+import { TeamLogoBlock } from "../pages/TeamLogoBlock";
+import { ProposalHeaderFooterBlock } from "../proposal/PageLineFields";
 import { linkProps, navigate } from "../router";
 import { endSession, setSession, useSession } from "../session";
 import { setThemePreference, useThemePreference, type ThemePreference } from "../theme";
@@ -13,9 +16,10 @@ import { toast } from "./Toast";
 import { useExitAnimation } from "./useExitAnimation";
 import { askDesktopPermission, desktopPermission, forgetInboxPrefs } from "./Inbox";
 
-export type SettingsTab = "account" | "notifications" | "security";
+export type SettingsTab = "account" | "company" | "notifications" | "security";
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "account", label: "Account" },
+  { id: "company", label: "Company" },
   { id: "notifications", label: "Notifications" },
   { id: "security", label: "Security" },
 ];
@@ -24,6 +28,18 @@ let openSettingsFn: ((tab: SettingsTab) => void) | null = null;
 /** Open Settings at a tab (from the account menu, the inbox's gear…). */
 export function openSettings(tab: SettingsTab = "account") {
   openSettingsFn?.(tab);
+}
+
+const TEAM_CHANGED = "signal:team-changed";
+/** Run something when the team's details are saved in Settings, e.g. to redraw an open invoice. */
+export function useTeamChanged(onChange: () => void) {
+  const f = useRef(onChange);
+  f.current = onChange;
+  useEffect(() => {
+    const go = () => f.current();
+    window.addEventListener(TEAM_CHANGED, go);
+    return () => window.removeEventListener(TEAM_CHANGED, go);
+  }, []);
 }
 
 /** Mount once (in App). */
@@ -41,8 +57,12 @@ export function SettingsHost() {
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : "Couldn't reach the server. Try again.");
 
-/** Settings, like Figma's: Account, Notifications and Security tabs in one dialog. */
-function SettingsDialog({ tab, onTab, onClose }: { tab: SettingsTab; onTab: (t: SettingsTab) => void; onClose: () => void }) {
+/** Settings, like Figma's: Account, Company, Notifications and Security tabs in one dialog. */
+function SettingsDialog({ tab: asked, onTab, onClose }: { tab: SettingsTab; onTab: (t: SettingsTab) => void; onClose: () => void }) {
+  // People only see settings they can change: the company's are for owners and admins.
+  const isAdmin = useSession()?.role !== "member";
+  const tabs = TABS.filter((t) => t.id !== "company" || isAdmin);
+  const tab = tabs.some((t) => t.id === asked) ? asked : "account";
   const ref = useRef<HTMLDivElement>(null);
   useExitAnimation(ref);
   useEffect(() => {
@@ -55,7 +75,7 @@ function SettingsDialog({ tab, onTab, onClose }: { tab: SettingsTab; onTab: (t: 
       <div className="modal settings-modal" role="dialog" aria-modal="true" aria-label="Settings">
         <div className="settings-head">
           <div className="seg settings-tabs" role="tablist" aria-label="Settings">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => onTab(t.id)}>
                 {t.label}
               </button>
@@ -68,6 +88,7 @@ function SettingsDialog({ tab, onTab, onClose }: { tab: SettingsTab; onTab: (t: 
         </div>
         <div className="settings-body" role="tabpanel">
           {tab === "account" && <AccountTab onClose={onClose} />}
+          {tab === "company" && <CompanyTab />}
           {tab === "notifications" && <NotificationsTab />}
           {tab === "security" && <SecurityTab onClose={onClose} />}
         </div>
@@ -83,6 +104,44 @@ function Section({ title, children, note }: { title: string; note?: ReactNode; c
       {note && <p className="muted settings-note">{note}</p>}
       {children}
     </section>
+  );
+}
+
+// ------------------------------------------------------------------ Company
+
+/** What proposals and invoices say about the team: the same blocks as Team › Settings. */
+function CompanyTab() {
+  const [info, setInfo] = useState<TeamInfo | null>(null);
+  const [error, setError] = useState("");
+  const load = useCallback(() => api.team().then(setInfo), []);
+  useEffect(() => void load().catch((e) => setError(message(e))), [load]);
+  const run = async (f: () => Promise<unknown>) => {
+    setError("");
+    try {
+      await f();
+      await load();
+      window.dispatchEvent(new Event(TEAM_CHANGED));
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+  return (
+    <div className="settings-company">
+      {error && (
+        <div className="auth-error" role="alert">
+          <Icon name="alert" />
+          <span>{error}</span>
+        </div>
+      )}
+      {!info && !error && <div className="muted">Loading…</div>}
+      {info && (
+        <>
+          <InvoicingBlock canEdit run={run} />
+          <TeamLogoBlock logoUrl={info.logoUrl} canEdit run={run} />
+          <ProposalHeaderFooterBlock settings={info.settings} canEdit run={run} />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -275,7 +334,7 @@ function AccountTab({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </Section>
-      <FontsSection />
+      {session.role !== "member" && <FontsSection />}
       <Section title="Delete account" note="Deletes your account for good, with any team only you are in. You can't undo it.">
         <div>
           <button
@@ -344,9 +403,9 @@ function guessFont(fileName: string): { family: string; weight: number; style: T
   return { family: family.join(" ").trim() || base, weight, style };
 }
 
+/** The team's fonts, for the owners and admins who manage them. */
 function FontsSection() {
   const session = useSession()!;
-  const canManage = session.role !== "member";
   const [fonts, setFonts] = useState<TeamFont[] | null>(null);
   const [draft, setDraft] = useState<{ file: File; format: TeamFont["format"]; family: string; weight: number; style: TeamFont["style"]; licenceNote: string; licensed: boolean } | null>(null);
   const [error, setError] = useState("");
@@ -442,17 +501,14 @@ function FontsSection() {
                   {f.licenceNote ? ` (${f.licenceNote})` : ""}
                 </span>
               </div>
-              {canManage && (
-                <button className="btn ghost small danger" onClick={() => void remove(f)}>
-                  Remove
-                </button>
-              )}
+              <button className="btn ghost small danger" onClick={() => void remove(f)}>
+                Remove
+              </button>
             </li>
           ))}
         </ul>
       )}
-      {canManage &&
-        (draft ? (
+      {draft ? (
           <form className="settings-font-form" onSubmit={add}>
             <div className="faint text-caption">{draft.file.name}</div>
             <div className="row wrap">
@@ -489,14 +545,14 @@ function FontsSection() {
               <Icon name="plus" /> Upload font
             </button>
           </div>
-        ))}
+        )}
       {fonts && docFamily !== null && (families.length > 0 || docFamily) && (
         <label className="settings-doc-font">
           <span className="grow">
             <span className="w-semibold">Proposals and invoices</span>
             <span className="faint text-caption">The typeface on proposals and invoices, on screen, in client links and in PDFs.</span>
           </span>
-          <select className="input auto" aria-label="Typeface for proposals and invoices" disabled={!canManage} value={docFamily} onChange={(e) => void chooseDocFamily(e.target.value)}>
+          <select className="input auto" aria-label="Typeface for proposals and invoices" value={docFamily} onChange={(e) => void chooseDocFamily(e.target.value)}>
             <option value="">Merriweather Sans (default)</option>
             {families.map((f) => (
               <option key={f} value={f}>
@@ -507,7 +563,6 @@ function FontsSection() {
           </select>
         </label>
       )}
-      {!canManage && <p className="faint text-caption settings-note">Team owners and admins add and remove fonts and choose the one for proposals and invoices.</p>}
       <input
         ref={input}
         type="file"

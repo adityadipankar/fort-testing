@@ -270,7 +270,7 @@ export function LayersPanel({
         {expanded && (
           <>
             {p && (
-              <Row depth={depth + 1} compact icon={<Logo brand={p.brand || p.name} size="xs" />} children={<span className="mono">{p.model || p.sku || p.name}</span>} />
+              <Row depth={depth + 1} compact icon={<Logo brand={p.brand} name={p.name} size="xs" />} children={<span className="mono">{p.model || p.sku || p.name}</span>} />
             )}
             <Row
               depth={depth + 1}

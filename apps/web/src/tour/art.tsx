@@ -655,20 +655,30 @@ const SCENES = {
       </>
     );
   },
-  /** Words typed straight onto the page. */
-  writeOnPage: (t) => (
+  /** A page is clicked, and the note typed in its settings shows on it. */
+  pageNote: (t) => (
     <>
-      <Box x={72} y={16} w={216} h={168} r={radius.sm} />
-      <T x={92} y={44}>
+      <Box x={24} y={16} w={152} h={168} r={radius.sm} on={t > 0.18} />
+      <T x={40} y={42}>
         Boardroom
       </T>
-      <rect x={90} y={54} width={180} height={28} rx={radius.sm} fill="none" stroke={t > 0.22 ? PICK : "none"} strokeWidth={2} />
-      {t < 0.28 ? <T x={98} y={73} soft>Add a paragraph</T> : <T x={98} y={73}>{typed(t, 0.28, 0.6, "Seats 14, with two displays")}</T>}
-      <rect x={92} y={96} width={176} height={72} fill="var(--map-area-fill)" stroke={AREA} strokeDasharray="6 4" />
-      <Tech x={128} y={132} context="ceiling" />
-      <Tech x={180} y={132} context="floor" />
-      <Tech x={232} y={132} context="ceiling" />
-      <Pointer t={t} path={[[0, 316, 150], [0.04, 316, 150], [0.2, 180, 70], [0.28, 180, 70], [0.42, 304, 104]]} clicks={[0.22]} />
+      <T x={40} y={64} soft>
+        {typed(t, 0.42, 0.62, "Seats 14 people")}
+      </T>
+      <rect x={40} y={80} width={120} height={84} fill="var(--map-area-fill)" stroke={AREA} strokeDasharray="6 4" />
+      <Tech x={72} y={122} context="ceiling" />
+      <Tech x={128} y={122} context="floor" />
+      <In t={t} a={0.22}>
+        <Box x={196} y={48} w={140} h={92} r={radius.lg} />
+        <T x={212} y={74}>
+          Page note
+        </T>
+        <rect x={208} y={88} width={116} height={32} rx={radius.md} fill="var(--bg-surface-subtle)" stroke={t > 0.38 ? PICK : "none"} strokeWidth={2} />
+        <T x={216} y={108}>
+          {typed(t, 0.42, 0.62, "Seats 14 people")}
+        </T>
+      </In>
+      <Pointer t={t} path={[[0, 188, 188], [0.04, 188, 188], [0.16, 100, 108], [0.24, 100, 108], [0.36, 264, 108], [0.42, 264, 108], [0.54, 308, 164]]} clicks={[0.17, 0.37]} />
     </>
   ),
   /** The document's size changes, and every page with it. */
