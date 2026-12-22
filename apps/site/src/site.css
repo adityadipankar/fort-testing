@@ -538,7 +538,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .showcase.flip .showcase-frame .screen { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
   .showcase.flip .showcase-frame .frame-name { left: 0; }
   .why { grid-template-columns: 1fr 1fr; }
-  .products-band .products { grid-template-columns: 1fr 1fr; }
   .products-band .step { height: auto; min-height: var(--grid-7); }
   .why-band .why, .download-band .downloads { grid-template-columns: 1fr 1fr; column-gap: var(--grid-1); }
   .download-band li { height: auto; min-height: var(--grid-6); }
@@ -570,7 +569,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .section { padding-top: var(--space-11); padding-bottom: var(--space-11); }
   .section-title, .cta-band h2 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
   .why, .faq { grid-template-columns: 1fr; }
-  .products-band .products { grid-template-columns: 1fr; }
   .why-band .why, .download-band .downloads { grid-template-columns: 1fr; }
   .download-pointer { display: none; }
   .all-features { grid-template-columns: 1fr; }
@@ -790,22 +788,30 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .all-group h3 { line-height: var(--grid-1); margin-bottom: 0; }
 .all-group ul { gap: 0; }
 /*
- * Products, two by two on desktop (Aditya, 2026-12-21), so each card's visual
- * can be large: two columns of whole steps with a two-step gap, a step between
- * the rows, and guide lines along every row's top and bottom.
+ * Products, two by two (one by one on phones) with no gaps: neighbours share
+ * one line, down the middle and between the rows (Aditya, 2026-12-22). The
+ * content width is an even number of steps, so the pair fills it with every
+ * edge on a dot. The list draws the full-width lines above and below.
  */
+.products-band .products { grid-template-columns: repeat(2, calc(var(--wrap-w) / 2)); gap: 0; }
+/* The page's own guide line is the left edge; the clear border keeps the drawings (living.ts) a step in from it. */
+.products-band .step { border-left-color: transparent; border-right: 0; }
+.products-band .step:nth-child(2n) { border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide); }
+.products-band .step:nth-child(3)::before {
+  content: ""; position: absolute; top: 0; left: calc(-1 * var(--bleed) - 1px); right: auto; width: 100vw; height: 0;
+  border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
+}
 @media not all and (max-width: 960px) {
-  /* One step between cards both ways (Aditya). Two whole-step cards and a one-step gap can't fill the even-step width, so the pair is one step short of the right edge. */
-  .products-band .products { --card-w: calc(var(--wrap-w) / 2 - var(--grid-1)); grid-template-columns: repeat(2, var(--card-w)); gap: var(--grid-1); }
-  .products-band .products::before, .products-band .products::after { content: none; }
-  .products-band .step { position: relative; height: calc(var(--grid-1) * 14); }
+  .products-band .step { height: calc(var(--grid-1) * 14); }
   .products-band .product-shot { height: calc(var(--grid-1) * 10); }
-  .products-band .step:nth-child(2n + 1)::before, .products-band .step:nth-child(2n + 1)::after {
-    content: ""; position: absolute; left: calc(-1 * var(--bleed) - 1px); right: auto; width: 100vw; height: 0;
+}
+@media (max-width: 720px) {
+  .products-band .products { grid-template-columns: var(--wrap-w); }
+  .products-band .step, .products-band .step:nth-child(2n) { border-left-color: transparent; border-right: 1px solid var(--site-guide); }
+  .products-band .step:nth-child(n + 2)::before {
+    content: ""; position: absolute; top: 0; left: calc(-1 * var(--bleed) - 1px); right: auto; width: 100vw; height: 0;
     border: 0; border-top: 1px solid var(--site-guide); border-radius: 0; background: none; pointer-events: none;
   }
-  .products-band .step:nth-child(2n + 1)::before { top: 0; }
-  .products-band .step:nth-child(2n + 1)::after { top: 100%; }
 }
 
 /* Square buttons on the site, so their corners sit on the dots (Aditya, 2026-12-21). The app keeps its own radii. */
