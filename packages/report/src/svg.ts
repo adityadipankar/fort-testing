@@ -29,11 +29,26 @@ interface Tone {
   /** Solid fill under the hatch of closed shapes. */
   floor: string;
   line: number;
+  /** An area's outline, where it differs from a plain object's. */
+  area?: { stroke: string; line: number; dash: string };
+  /** Outline width of the objects placed on the plan. */
+  object: number;
 }
 const TONES: Record<"app" | "print", Tone> = {
-  app: { ink: palette.info[600], marker: C["bg-marker"], hatch: C["line-subtle"], paper: C["bg-surface-raised"], fill: C["bg-canvas"], floor: "none", line: 1.5 },
-  // Exported PDFs: architectural drawing look (dark ink, warm sand floor) to match the report pages.
-  print: { ink: palette.print.ink, marker: palette.print.ink, hatch: palette.print.hatch, paper: palette.print.paper, fill: palette.print.paper, floor: palette.print.sand, line: 1.2 },
+  app: { ink: palette.info[600], marker: C["bg-marker"], hatch: C["line-subtle"], paper: C["bg-surface-raised"], fill: C["bg-canvas"], floor: "none", line: 1.5, object: 1 },
+  // Proposals, reports and exported drawings: areas look as they do on the app's sketch canvas
+  // (pale teal floor, quiet hatch, dashed outline), with the report pages' dark ink for everything else.
+  print: {
+    ink: palette.print.ink,
+    marker: palette.print.ink,
+    hatch: palette.neutral[300],
+    paper: palette.print.white,
+    fill: palette.print.white,
+    floor: palette.neutral[200],
+    line: 1.2,
+    area: { stroke: palette.neutral[400], line: 1, dash: "4 2.5" },
+    object: 1.5,
+  },
 };
 
 function unionBounds(list: Bounds[]): Bounds | null {
@@ -43,18 +58,22 @@ function unionBounds(list: Bounds[]): Bounds | null {
 
 /** A drawn outline. Areas are hatched over the floor tint; a plain object (a table, a pillar) is just its outline. */
 function shapePath(s: Shape, map: (p: Point) => Point, t: Tone, hatch: string, area = true): string {
+  const edge = area && t.area && isClosedShape(s) ? t.area : undefined;
+  const outline = edge
+    ? `stroke="${edge.stroke}" stroke-width="${edge.line}" stroke-dasharray="${edge.dash}"`
+    : `stroke="${t.ink}" stroke-width="${t.line}"`;
   if (s.kind === "circle") {
     const [c, e] = s.points as [Point, Point];
     const cc = map(c);
     const r = Math.hypot(map(e).x - cc.x, map(e).y - cc.y);
     const under = !area || t.floor === "none" ? "" : `<circle cx="${cc.x}" cy="${cc.y}" r="${r}" fill="${t.floor}"/>`;
-    return `${under}<circle class="sv-shape" cx="${cc.x}" cy="${cc.y}" r="${r}" fill="${area ? `url(#${hatch})` : "none"}" stroke="${t.ink}" stroke-width="${t.line}"/>`;
+    return `${under}<circle class="sv-shape" cx="${cc.x}" cy="${cc.y}" r="${r}" fill="${area ? `url(#${hatch})` : "none"}" ${outline}/>`;
   }
   const pts = shapeVertices(s).map(map);
   const closed = isClosedShape(s) && area;
   const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") + (isClosedShape(s) ? " Z" : "");
   const under = closed && t.floor !== "none" ? `<path d="${d}" fill="${t.floor}"/>` : "";
-  return `${under}<path class="sv-shape" d="${d}" fill="${closed ? `url(#${hatch})` : "none"}" stroke="${t.ink}" stroke-width="${t.line}"/>`;
+  return `${under}<path class="sv-shape" d="${d}" fill="${closed ? `url(#${hatch})` : "none"}" ${outline}/>`;
 }
 
 /**
@@ -126,8 +145,8 @@ export function sketchSvg(
     parts.push(
       `<g class="sv-obj" data-id="${esc(o.id)}">`,
       square
-        ? `<rect class="sv-object" x="${p.x - 8}" y="${p.y - 8}" width="16" height="16" fill="${t.fill}" stroke="${t.marker}"/>`
-        : `<circle class="sv-object" cx="${p.x}" cy="${p.y}" r="8" fill="${t.fill}" stroke="${t.marker}"/>`,
+        ? `<rect class="sv-object" x="${p.x - 8}" y="${p.y - 8}" width="16" height="16" fill="${t.fill}" stroke="${t.marker}" stroke-width="${t.object}"/>`
+        : `<circle class="sv-object" cx="${p.x}" cy="${p.y}" r="8" fill="${t.fill}" stroke="${t.marker}" stroke-width="${t.object}"/>`,
       `<text class="sv-label" x="${p.x}" y="${p.y + 2.5}" font-size="6.5" text-anchor="middle" font-family="${MONO}" fill="${t.marker}">${label}</text>`,
       opts.labels ? `<text class="sv-ref" x="${p.x}" y="${p.y + 17}" font-size="6" text-anchor="middle" font-family="${MONO}" fill="${t.ink}">${esc(o.ref)}</text>` : "",
       `</g>`,
