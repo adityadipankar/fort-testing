@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { colors } from "../../../packages/tokens/src/index";
 import { createTapper, HAPTIC_CHANNEL, loadNativeHaptics } from "./haptic";
 import { classify, DEFAULT_APP_URL, userAgent } from "./links";
+import { createGoogleSignIn, isGoogleStart, SCHEME } from "./signin";
 import { HOLD, motion, TOTAL } from "./splash-timeline";
 
 const APP_URL = process.env.RIGG_APP_URL || DEFAULT_APP_URL;
@@ -56,8 +57,14 @@ function openExternal(url: string) {
 
 function guard(contents: WebContents) {
   const onNavigate = (e: { preventDefault(): void }, url: string) => {
+    if (isGoogleStart(url, APP_URL)) {
+      e.preventDefault();
+      signInWindow = BrowserWindow.fromWebContents(contents);
+      openExternal(google.start(url));
+      return;
+    }
     const target = classify(url, APP_URL);
-    if (target === "app" || target === "sign-in") return;
+    if (target === "app") return;
     e.preventDefault();
     if (target === "external") openExternal(url);
   };
@@ -80,6 +87,30 @@ function guard(contents: WebContents) {
     return { action: "deny" };
   });
   contents.on("did-create-window", (child) => guard(child.webContents));
+}
+
+// ---------------------------------------------------------------------------
+// Sign in with Google happens in the user's browser (see signin.ts), which
+// comes back with a riggstudio://auth link.
+
+const google = createGoogleSignIn(APP_URL, (url, init) => session.defaultSession.fetch(url, init));
+/** The window that asked, so it is the one signed in. */
+let signInWindow: BrowserWindow | null = null;
+
+async function openAppLink(link: string) {
+  await app.whenReady();
+  const next = await google.finish(link);
+  let win = signInWindow && !signInWindow.isDestroyed() ? signInWindow : focused();
+  if (next) {
+    signInWindow = null;
+    if (win) void win.loadURL(next);
+    else win = createWindow(next);
+  }
+  // Even a link that changes nothing was a click on "Open RiggStudio": show the app.
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  app.focus({ steal: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -267,7 +298,17 @@ function buildMenu() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
+  app.setAsDefaultProtocolClient(SCHEME);
+  // Mac: links arrive as an event, which can come before "ready".
+  app.on("open-url", (e, url) => {
+    e.preventDefault();
+    void openAppLink(url);
+  });
+
+  app.on("second-instance", (_e, argv) => {
+    // Elsewhere (running from source on Linux or Windows) the link is an argument.
+    const link = argv.find((a) => a.startsWith(`${SCHEME}://`));
+    if (link) return void openAppLink(link);
     const win = focused();
     if (!win) return void createWindow();
     if (win.isMinimized()) win.restore();

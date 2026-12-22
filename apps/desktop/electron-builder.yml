@@ -12,6 +12,12 @@ files:
   - dist/**
   - package.json
 asar: true
+# riggstudio://auth brings a Google sign-in back from the browser (src/signin.ts).
+protocols:
+  - name: RiggStudio
+    role: Viewer
+    schemes:
+      - riggstudio
 # Native code can't load from inside app.asar.
 asarUnpack:
   - dist/haptic.node
