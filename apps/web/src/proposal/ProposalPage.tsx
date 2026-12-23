@@ -31,7 +31,7 @@ import {
   type ProposalDoc,
   type RichNode,
 } from "@signal/core";
-import { DESK_CSS, proposalPricedSnapshot, proposalSums, renderProposal, type ProposalSums, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
+import { DESK_CSS, proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, type ProposalSums, type ProposalTier, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
 import { palette, print, size } from "@signal/tokens";
 import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
@@ -56,6 +56,7 @@ import { toast } from "../ui/Toast";
 import { CompanyPanel } from "../ui/CompanyPanel";
 import { useTeamChanged } from "../ui/SettingsDialog";
 import { PageFooterFields, PageHeaderFields } from "./PageLineFields";
+import { BudgetTierSettings } from "./BudgetTierSettings";
 import { DiscountSettings } from "./DiscountSettings";
 import { RichTextEditor } from "./RichTextEditor";
 import { revisionsDialog } from "../ui/RevisionsDialog";
@@ -265,7 +266,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     return diff.changed ? diff : null;
   }, [baseline, drawn, shownDoc, arrived]);
   const render = drawn?.render;
-  const sums = useMemo(() => (drawn ? proposalSums(drawn.input) : null), [drawn]);
+  // The totals and tiers, with the team's margins, for the Investment page's settings.
+  const onInvestment = sel?.kind === "block" && doc?.blocks.find((b) => b.id === sel.id)?.kind === "investment";
+  const sums = useMemo(() => (drawn && onInvestment ? proposalSums(drawn.input) : null), [drawn, onInvestment]);
+  const tiers = useMemo(() => (drawn && onInvestment ? (proposalTiers(drawn.input)?.tiers ?? null) : null), [drawn, onInvestment]);
 
   // ── Downloads ───────────────────────────────────────────────────────────
   const [busy, setBusy] = useState(false);
@@ -588,7 +592,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
               accepted={baseline?.snapshot.groups.map((g) => g.optionId)}
               setInTotal={(roomId, ids) => update((d) => ({ ...d, inTotal: { ...d.inTotal, [roomId]: ids } }))}
               discount={doc.discount}
-              sums={selectedBlock.kind === "investment" ? sums : null}
+              sums={sums}
+              tiers={tiers}
+              budgetTiers={doc.budgetTiers}
+              setBudgetTiers={(budgetTiers) => update((d) => ({ ...d, budgetTiers }))}
               pricing={tree.resolvedPricing}
               setDiscount={(discount) => update((d) => ({ ...d, discount }))}
               canEdit={canEdit}
@@ -1281,6 +1288,9 @@ function BlockSettings({
   sums,
   pricing,
   setDiscount,
+  tiers,
+  budgetTiers,
+  setBudgetTiers,
   canEdit,
   patch,
   remove,
@@ -1305,6 +1315,10 @@ function BlockSettings({
   sums: ProposalSums | null;
   pricing?: Pricing;
   setDiscount: (d: ProposalDoc["discount"]) => void;
+  /** The budget tiers of what's in the total; null without alternatives. */
+  tiers: ProposalTier[] | null;
+  budgetTiers: ProposalDoc["budgetTiers"];
+  setBudgetTiers: (v: ProposalDoc["budgetTiers"]) => void;
   canEdit: boolean;
   patch: (p: Partial<ProposalBlock>) => void;
   remove: () => void;
@@ -1474,6 +1488,7 @@ function BlockSettings({
       )}
       {block.kind === "investment" && <TotalPicks tree={tree} blocks={blocks} inTotal={inTotal} accepted={accepted} canEdit={canEdit} setInTotal={setInTotal} />}
       {block.kind === "investment" && <DiscountSettings discount={discount} sums={sums} pricing={pricing} canEdit={canEdit} onChange={setDiscount} />}
+      {block.kind === "investment" && <BudgetTierSettings value={budgetTiers} tiers={tiers} pricing={pricing} canEdit={canEdit} onChange={setBudgetTiers} />}
       {about[block.kind] && (
         <div className="section">
           <p className="faint pp-note">{about[block.kind]}</p>

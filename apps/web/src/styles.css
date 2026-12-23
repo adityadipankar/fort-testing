@@ -927,6 +927,9 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .tier-extras .tier-add { align-self: flex-start; }
 .bom-tiers { margin-top: var(--gap-lg); flex-wrap: wrap; }
 .bom-tiers .mono { color: inherit; font-weight: var(--weight-regular); }
+.tier-sums { display: flex; flex-direction: column; gap: var(--gap-sm); margin: 0; padding: 0; list-style: none; }
+.tier-sums li { display: flex; align-items: baseline; gap: var(--gap-sm); }
+.tier-low { color: var(--text-error); }
 .spec-source { color: var(--text-link); text-decoration: underline; }
 .comment-add { display: flex; align-items: center; gap: var(--gap-sm); margin-top: var(--gap-sm); }
 

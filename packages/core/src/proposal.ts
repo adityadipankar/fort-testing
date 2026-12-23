@@ -259,6 +259,8 @@ export const ProposalDoc = z.object({
    */
   inTotal: z.record(id, z.array(id).max(100)).optional(),
   discount: ProposalDiscount.optional(),
+  /** Print the budget tiers side by side after the Investment page. `recommended`: the tier the team marks (a TeamTier id). */
+  budgetTiers: z.object({ show: z.boolean(), recommended: z.string().max(40).optional() }).optional(),
   /** The last day the client can accept it (YYYY-MM-DD); unset, it doesn't expire. */
   validUntil: z
     .string()
