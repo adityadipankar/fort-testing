@@ -351,8 +351,8 @@ export const HOME_POINTS: readonly { art: string; text: string; path: string; mo
   { art: "proposals", text: "Your client opens something that looks as good as the room you're promising.", path: "/products/rigg-proposals", more: "See Rigg Proposals", sheet: "credibility" },
   { art: "team", text: "Your team works on the same flowmap at once, so nobody has to merge two versions.", path: "/features#collaboration", more: "See all features", sheet: "connection" },
   { art: "install", text: "Cable IDs, labels and rack totals from the same drawing.", path: "/products/rigg-flowmap", more: "See Rigg Flowmap", sheet: "accuracy" },
-  { art: "flowmap", text: "Your engineers can draw the system without a CAD specialist.", path: "/products/rigg-flowmap", more: "See Rigg Flowmap", sheet: "flexibility" },
-  { art: "calm", text: "Calm, clear screens, so the work happens in it and not around it.", path: "/features", more: "See all features", sheet: "simplicity" },
+  { art: "flowmap", text: "Your engineers can draw the system without a CAD specialist.", path: "/features", more: "See all features", sheet: "simplicity" },
+  { art: "change", text: "Swap a product on the flowmap, and the BOM and the proposal follow.", path: "/products/rigg-flowmap", more: "See Rigg Flowmap", sheet: "flexibility" },
 ];
 
 export const WHY = [

@@ -24,7 +24,7 @@ describe("website", () => {
 
   it("keeps the sheets' addresses free of the homepage's own places", () => {
     const h = html("index");
-    const sheets = Array.from(h.matchAll(/data-sheet="([^"]+)"/g), (m) => m[1]);
+    const sheets = Array.from(h.matchAll(/class="sheet-body" data-sheet="([^"]+)"/g), (m) => m[1]);
     expect(sheets.length).toBeGreaterThan(3);
     for (const s of sheets) expect(h, `#${s}`).not.toContain(` id="${s}"`);
   });
@@ -71,6 +71,7 @@ describe("website", () => {
     const text = (x: string) => x.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
     const cards = Array.from(h.matchAll(/<a href="[^"]*" data-opens-sheet="([^"]+)"[^>]*>([^<]+)</g), (m) => [m[1]!, text(m[2]!)]);
     expect(cards.length).toBe(6);
+    expect(Array.from(h.matchAll(/class="sheet-body" data-sheet="([^"]+)"/g), (m) => m[1]), "the sheets turn in the cards' order").toEqual(cards.map((c) => c[0]));
     for (const [slug, title] of cards) {
       const head = text(h.match(new RegExp(`<h2 id="sheet-${slug}"[^>]*>(.*?)</h2>`, "s"))![1]!);
       const [keyword, headline] = head.split(" / ");
@@ -82,7 +83,7 @@ describe("website", () => {
   it("draws every highlighted row's outline the same way, above the rows beside it (Aditya, 2026-12-23)", () => {
     const dir = join(__dirname, "../public");
     const rows = readdirSync(dir).filter((f) => f.endsWith(".html")).map((f) => [f, readFileSync(join(dir, f), "utf8")] as const).filter(([, h]) => /class="r"[^]*?class="lit"/.test(h));
-    expect(rows.map(([f]) => f)).toEqual(["sheet-follows.html", "sheet-line.html", "sheet-options.html", "sheet-priced.html"]);
+    expect(rows.map(([f]) => f)).toEqual(["bento-swap.html", "sheet-follows.html", "sheet-line.html", "sheet-options.html", "sheet-priced.html"]);
     const styles = new Set(rows.map(([, h]) => h.match(/^\.lit \{[^}]*\}/m)?.[0]));
     expect(styles.size).toBe(1);
     // On both of the row's dividers, and in front: the next row would cover its foot.

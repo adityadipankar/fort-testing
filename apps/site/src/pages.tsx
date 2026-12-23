@@ -388,6 +388,11 @@ const BENTO_SHOTS: Record<string, ReactNode> = {
     </div>
   ),
   survey: <DeviceLoop name="bento-survey" w={880} h={1802} alt="Rigg Survey on a phone: a room is drawn, then a wall device is placed and turned." />,
+  change: (
+    <div className="bento-shot">
+      <iframe src={`${ASSETS}/bento-swap.html`} title="A display swapped on the flowmap, from an NEC P501 to a Sony FW-65BZ40L, and the bill of materials following: the new line at $2,600.00, and the grand total going from $21,690.25 to $21,800.25." loading="lazy" tabIndex={-1} inert />
+    </div>
+  ),
   // Phones get a closer view of the same screen, so both read at their size.
   calm: (
     <>

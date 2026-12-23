@@ -43,20 +43,6 @@ export const SHEETS: readonly Sheet[] = [
       { piece: "bom", text: "Priced from your BOM" },
     ],
   },
-  { slug: "accuracy", name: "Accuracy", title: "Designed right, priced right",
-    hero: [
-      { file: "sheet-measured", is: "measured", alt: "A survey sketch of a room with the length of every wall typed in, from 0.80 to 8.00 meters." },
-      { file: "sheet-check", is: "check", alt: "Two devices on the flowmap. A check marks a cable that joins HDMI to Ethernet; the cable is moved to the HDMI port and no problems are found." },
-      { file: "sheet-rack", is: "rack", alt: "An equipment rack with its totals: 3U of 4U used, 341 W, 1,163 BTU/h and 9.7 kg." },
-      { file: "sheet-cables", is: "cables", alt: "Cables C-002, C-006 and C-007 run from a display, a camera and an access point and gather into one thick trunk, labeled 3 × 10GXS12, into the rack's network switch. Under it: 9 cables in this room, $430.25." },
-    ],
-    points: [
-      { piece: "measured", text: "Measured on site" },
-      { piece: "check", text: "Mistakes caught on the drawing" },
-      { piece: "rack", text: "Power, heat and space, added up" },
-      { piece: "cables", text: "Clean cabling, drawn and counted" },
-    ],
-  },
   { slug: "connection", name: "Connection", title: "Everyone and everything in one flow",
     // One camera, from the site walk to the client's yes: it lights up in the first three in turn.
     hero: [
@@ -72,19 +58,18 @@ export const SHEETS: readonly Sheet[] = [
       { piece: "approved", text: "Accepted by the client" },
     ],
   },
-  { slug: "flexibility", name: "Flexibility", title: "Changes, handled once",
-    // The swap in the first carries on through the other three.
+  { slug: "accuracy", name: "Accuracy", title: "Designed right, priced right",
     hero: [
-      { file: "sheet-swap", is: "swap", alt: "A display on the flowmap, changed from an NEC P501 to a Sony FW-65BZ40L picked from the team library." },
-      { file: "sheet-follows", is: "follows", alt: "The bill of materials linked to the flowmap: the new display at $2,600.00, and the grand total going from $21,690.25 to $21,800.25." },
-      { file: "sheet-line", is: "line", alt: "The proposal's bill of materials page, with the same new display on its third line." },
-      { file: "sheet-options", is: "options", alt: "The proposal's investment page: Option A, Standard, going from $21,690.25 to $21,800.25 with the new display, and Option B, Premium, at $24,700.25." },
+      { file: "sheet-measured", is: "measured", alt: "A survey sketch of a room with the length of every wall typed in, from 0.80 to 8.00 meters." },
+      { file: "sheet-check", is: "check", alt: "Two devices on the flowmap. A check marks a cable that joins HDMI to Ethernet; the cable is moved to the HDMI port and no problems are found." },
+      { file: "sheet-rack", is: "rack", alt: "An equipment rack with its totals: 3U of 4U used, 341 W, 1,163 BTU/h and 9.7 kg." },
+      { file: "sheet-cables", is: "cables", alt: "Cables C-002, C-006 and C-007 run from a display, a camera and an access point and gather into one thick trunk, labeled 3 × 10GXS12, into the rack's network switch. Under it: 9 cables in this room, $430.25." },
     ],
     points: [
-      { piece: "swap", text: "Swap the display" },
-      { piece: "follows", text: "The BOM follows" },
-      { piece: "line", text: "So does the proposal" },
-      { piece: "options", text: "Two options, each with its own total" },
+      { piece: "measured", text: "Measured on site" },
+      { piece: "check", text: "Mistakes caught on the drawing" },
+      { piece: "rack", text: "Power, heat and space, added up" },
+      { piece: "cables", text: "Clean cabling, drawn and counted" },
     ],
   },
   { slug: "simplicity", name: "Simplicity", title: "If you can sketch it, you can design it",
@@ -100,6 +85,21 @@ export const SHEETS: readonly Sheet[] = [
       { piece: "becomes", text: "It becomes a flowmap" },
       { piece: "drag", text: "Drag to connect" },
       { piece: "templates", text: "Or start from a template" },
+    ],
+  },
+  { slug: "flexibility", name: "Flexibility", title: "Changes, handled once",
+    // The swap in the first carries on through the other three.
+    hero: [
+      { file: "sheet-swap", is: "swap", alt: "A display on the flowmap, changed from an NEC P501 to a Sony FW-65BZ40L picked from the team library." },
+      { file: "sheet-follows", is: "follows", alt: "The bill of materials linked to the flowmap: the new display at $2,600.00, and the grand total going from $21,690.25 to $21,800.25." },
+      { file: "sheet-line", is: "line", alt: "The proposal's bill of materials page, with the same new display on its third line." },
+      { file: "sheet-options", is: "options", alt: "The proposal's investment page: Option A, Standard, going from $21,690.25 to $21,800.25 with the new display, and Option B, Premium, at $24,700.25." },
+    ],
+    points: [
+      { piece: "swap", text: "Swap the display" },
+      { piece: "follows", text: "The BOM follows" },
+      { piece: "line", text: "So does the proposal" },
+      { piece: "options", text: "Two options, each with its own total" },
     ],
   },
 ];

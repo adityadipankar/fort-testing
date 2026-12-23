@@ -884,7 +884,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .is-team { --r: 1.7143; --bar: var(--grid-1); }
 .products-band .is-install { --r: 0.5831; }
 .products-band .is-flowmap { --r: 0.5618; }
-.products-band .is-calm { --r: 1.8955; --bar: var(--grid-1); }
+.products-band .is-change { --r: 1.2; }
 .products-band .product-shot { position: relative; flex: none; height: calc(var(--inset) + var(--row)); overflow: visible; }
 /* Titles only, a size up from other cards and a weight lighter. */
 .products-band .step h3 { display: flex; flex: 1; align-self: stretch; max-width: none; margin-inline: calc(-1 * var(--grid-half)); align-items: center; justify-content: center; text-align: center; }
@@ -896,19 +896,19 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 }
 @media not all and (max-width: 1200px) {
   .products-band .products { grid-template-columns: var(--unit) calc(var(--wrap-w) - 2 * var(--unit)) var(--unit); }
-  .products-band .step:is(.is-proposals, .is-team, .is-calm) { --w: var(--pair); }
+  .products-band .step:is(.is-proposals, .is-team, .is-change) { --w: var(--pair); }
   /* Proposals as tall as they go, with the phone level with them. */
   .products-band .step:is(.is-survey, .is-proposals) { --inset: calc(var(--grid-1) + var(--grid-half)); --row: round(down, (var(--pair) - 2 * var(--inset)) / 1.2664, var(--grid-half)); }
   .products-band .step:is(.is-team, .is-install) { --row: round(down, (var(--pair) - 2 * var(--inset)) / 1.7143 + var(--grid-1), var(--grid-half)); }
-  .products-band .step:is(.is-flowmap, .is-calm) { --row: round(down, (var(--pair) - 2 * var(--inset)) / 1.8955 + var(--grid-1), var(--grid-half)); }
+  .products-band .step:is(.is-flowmap, .is-change) { --row: round(down, (var(--pair) - 2 * var(--inset)) / 1.8955 + var(--grid-1), var(--grid-half)); }
   .products-band .is-survey { grid-area: 1 / 1; --own: calc((var(--w) - 2 * var(--grid-1)) / var(--r)); }
   .products-band .is-proposals { grid-area: 1 / 2 / auto / span 2; }
   .products-band .is-team { grid-area: 2 / 1 / auto / span 2; }
   .products-band .is-install { grid-area: 2 / 3; }
   .products-band .is-flowmap { grid-area: 3 / 1; }
-  .products-band .is-calm { grid-area: 3 / 2 / auto / span 2; }
+  .products-band .is-change { grid-area: 3 / 2 / auto / span 2; }
   .products-band .step:is(.is-survey, .is-team, .is-flowmap) { border-left-color: transparent; }
-  .products-band .step:is(.is-proposals, .is-install, .is-calm) { border-right: 1px solid var(--site-guide); }
+  .products-band .step:is(.is-proposals, .is-install, .is-change) { border-right: 1px solid var(--site-guide); }
   .products-band .step:is(.is-team, .is-flowmap)::before { content: ""; }
 }
 @media (max-width: 1200px) {
@@ -919,6 +919,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .products-band .step.is-survey { grid-area: 1 / 1; border-right: 0; }
   .products-band .step.is-flowmap { grid-area: 1 / 2; border-left-color: var(--site-guide); }
   .products-band .step.is-install { --row: calc(var(--grid-12) + var(--grid-3)); }
+  .products-band .step.is-change { --inset: var(--grid-1); }
   .products-band .step:not(.is-survey, .is-flowmap)::before { content: ""; }
 }
 @media (max-width: 720px) {
@@ -927,7 +928,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .products-band .step:nth-child(n) { --w: var(--wrap-w); --row: round(down, min(var(--own), var(--grid-12)), var(--grid-half)); grid-area: auto; border-left-color: transparent; border-right: 1px solid var(--site-guide); }
   .products-band .step:nth-child(n + 2)::before { content: ""; left: calc(-1 * var(--bleed) - 1px); width: 100vw; }
   .products-band .is-team { --r: 1; --bar: 0px; }
-  .products-band .is-calm { --r: 1.1408; --bar: 0px; }
   .products-band .is-proposals { --r: 0.6667; --fade: var(--grid-half); } /* upright pages: eight steps by twelve */
 }
 
@@ -957,6 +957,12 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 
 /* The pictures, whole, in the middle of their space. */
 .products-band .product-shot > * { position: absolute; top: calc(var(--inset) + (var(--row) - var(--pic)) / 2); left: 50%; translate: -50% 0; width: calc((var(--pic) - var(--bar)) * var(--r)); height: var(--pic); max-width: none; }
+/* This one lays itself out in any shape, so it fills its space. */
+.products-band .is-change .product-shot > * { top: var(--inset); width: calc(var(--w) - 2 * var(--inset)); height: var(--row); }
+@media (max-width: 720px) {
+  .products-band .step.is-change:nth-child(n) { --inset: var(--grid-half); --row: calc(var(--grid-12) + var(--grid-6)); }
+  .products-band .is-change .product-shot > * { width: calc(var(--w) - var(--inset)); }
+}
 .bento-shot { display: block; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--elevation-soft); }
 .bento-shot > :is(video, iframe) { display: block; width: 100%; height: 100%; }
 .products-band .product-shot > .device { --edge: calc(var(--space-3) + 1px); width: calc((var(--pic) - 2 * var(--edge)) * 880 / 1802 + 2 * var(--edge)); }
