@@ -3,12 +3,12 @@ import type { MyFile, MyFiles, Project, ProjectSummary, TrashItem } from "@signa
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { api, ApiError } from "../api";
-import { linkProps, navigate, useLocation } from "../router";
+import { linkProps, navigate, openFile, useLocation } from "../router";
 import { useSession } from "../session";
 import { HelpMenu } from "../ui/HelpMenu";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { AccountMenu } from "../ui/AccountMenu";
-import { NewUpdates, useRemoteUpdates } from "../ui/RemoteUpdates";
+import { NewUpdates, useReloadOnReturn, useRemoteUpdates } from "../ui/RemoteUpdates";
 import { InboxButton } from "../ui/Inbox";
 import { BrandMark, OrgName } from "../ui/Brand";
 import { SelectCard, useCardSelection } from "../ui/SelectCard";
@@ -87,6 +87,7 @@ export function HomePage({ view }: { view: HomeView }) {
     reload();
     api.providers().then((p) => setUploads(!!p.uploads));
   }, [reload]);
+  useReloadOnReturn(() => (setError(false), reload()));
   useEffect(() => setCreating(false), [view]);
   // Who may change what: a project's access decides for its sketches and flowmaps too.
   const canEdit = (projectId: string) => [...(projects ?? []), ...(shared ?? [])].find((p) => p.id === projectId)?.access?.role !== "view";
@@ -469,7 +470,7 @@ function FileGrid({ files, onStar, card }: { files: MyFile[]; onStar: (f: MyFile
             <SelectCard
               selected={sel === `${f.kind}:${f.id}`}
               onSelect={() => setSel(`${f.kind}:${f.id}`)}
-              onOpen={() => navigate(filePath(f))}
+              onOpen={() => openFile(filePath(f))}
               onMenu={(e) => card.onMenu(e, f)}
             >
               <div className="sheet">
