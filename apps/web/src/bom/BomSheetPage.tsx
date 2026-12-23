@@ -464,11 +464,6 @@ function RelinkDialog({ doc, option, pricing, onClose, onDone }: { doc: BomSheet
 
 function Topbar({ name, children }: { name: string; children?: ReactNode }) {
   useTabTitle(children ? name : null);
-  useEffect(() => {
-    const before = document.title;
-    document.title = `${name} · RiggStudio`;
-    return () => void (document.title = before);
-  }, [name]);
   return (
     <header className="topbar">
       <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>

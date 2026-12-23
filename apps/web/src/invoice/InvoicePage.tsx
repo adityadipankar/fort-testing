@@ -56,13 +56,6 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   useTeamChanged(() => {
     api.invoice(invoiceId).then((n) => setInv((i) => i && { ...i, print: n.print }), () => undefined);
   });
-  useEffect(() => {
-    if (!inv) return;
-    const before = document.title;
-    document.title = `${inv.number ?? "Draft invoice"} · RiggStudio`;
-    return () => void (document.title = before);
-  }, [inv?.number]);
-
   useTabTitle(inv && invoiceName(inv));
 
   if (!inv) return error ? <div className="empty page">{error}</div> : <AppLoading />;

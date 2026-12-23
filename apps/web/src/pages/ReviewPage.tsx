@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type { ApprovalDecision, ApprovalReview } from "@signal/client";
 import { designLookup, generateBom, formatMoney, productLookup } from "@signal/core";
 import { proposalHtml, type ProposalOrientation } from "@signal/report";
+import { nameFileTab } from "../analytics";
 import { ApiError, api } from "../api";
 import { Canvas, type CanvasControls } from "../editor/Canvas";
 import { BrandMark } from "../ui/Brand";
@@ -30,7 +31,7 @@ export function ReviewPage({ token }: { token: string }) {
     );
   }, [token]);
   useEffect(() => {
-    if (review) document.title = `Review ${review.snapshot.flowmap.name} · ${review.snapshot.project.name}`;
+    if (review) nameFileTab(`Review ${review.snapshot.flowmap.name}`, review.snapshot.project.name);
   }, [review]);
 
   if (!review)
