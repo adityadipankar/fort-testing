@@ -139,6 +139,7 @@ export function Popover({
   visible,
   title,
   onClose,
+  onDismiss,
   bottom,
   top,
   right,
@@ -148,6 +149,8 @@ export function Popover({
   visible: boolean;
   title?: string;
   onClose: () => void;
+  /** As on Sheet: after the pop-up has finished closing (iOS). */
+  onDismiss?: () => void;
   /** Distance from the screen's bottom (a pop-up above a toolbar) or top (a menu under a button). */
   bottom?: number;
   top?: number;
@@ -157,7 +160,7 @@ export function Popover({
   children: ReactNode;
 }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={ORIENTATIONS}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={ORIENTATIONS}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
       <View style={[s.popover, { bottom, top, right, width, maxHeight: size["popover-max-h"] }]}>
         {title ? <Text style={s.popoverTitle}>{title}</Text> : null}

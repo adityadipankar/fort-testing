@@ -1,3 +1,4 @@
+import AVFoundation
 import ExpoModulesCore
 import RoomPlan
 import UIKit
@@ -26,25 +27,43 @@ public class RiggRoomScanModule: Module {
         promise.reject("ERR_ROOM_SCAN_UNSUPPORTED", "Room scanning needs an iPhone or iPad with LiDAR.")
         return
       }
-      guard self.controller == nil else {
-        promise.reject("ERR_ROOM_SCAN_BUSY", "A room scan is already open.")
-        return
+      // Without the camera RoomPlan only shows a black screen, so ask before opening it.
+      AVCaptureDevice.requestAccess(for: .video) { allowed in
+        DispatchQueue.main.async {
+          guard allowed else {
+            promise.reject("ERR_ROOM_SCAN_NO_CAMERA", "Rigg Survey can't use the camera. Allow it in Settings > Apps > Rigg Survey, then scan again.")
+            return
+          }
+          self.open(options, promise)
+        }
       }
-      guard let presenter = self.appContext?.utilities?.currentViewController() else {
-        promise.reject("ERR_ROOM_SCAN_NO_VIEW", "Couldn't open the scanner.")
-        return
-      }
-      let vc = RoomScanViewController(tint: UIColor(hex: options.tint)) { [weak self] room in
-        self?.controller = nil
-        // null when cancelled, else the room as JSON.
-        let value: Any? = room.map(RoomScanJSON.encode)
-        promise.resolve(value)
-      }
-      vc.modalPresentationStyle = .fullScreen
-      self.controller = vc
-      presenter.present(vc, animated: true)
     }
     .runOnQueue(DispatchQueue.main)
+  }
+
+  private func open(_ options: ScanOptions, _ promise: Promise) {
+    guard controller == nil else {
+      promise.reject("ERR_ROOM_SCAN_BUSY", "A room scan is already open.")
+      return
+    }
+    guard let presenter = appContext?.utilities?.currentViewController() else {
+      promise.reject("ERR_ROOM_SCAN_NO_VIEW", "Couldn't open the scanner.")
+      return
+    }
+    let vc = RoomScanViewController(tint: UIColor(hex: options.tint)) { [weak self] room in
+      self?.controller = nil
+      // null when cancelled, else the room as JSON.
+      let value: Any? = room.map(RoomScanJSON.encode)
+      promise.resolve(value)
+    }
+    vc.modalPresentationStyle = .fullScreen
+    controller = vc
+    presenter.present(vc, animated: true)
+    // iOS refuses without an error, for example when something else is opening.
+    if vc.presentingViewController == nil {
+      controller = nil
+      promise.reject("ERR_ROOM_SCAN_NO_VIEW", "Couldn't open the scanner. Try again.")
+    }
   }
 }
 
@@ -123,6 +142,16 @@ final class RoomScanViewController: UIViewController, RoomCaptureViewDelegate {
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     UIApplication.shared.isIdleTimerDisabled = false
+  }
+
+  /// Closed by something other than its own buttons: stop, and count it as cancelled, so the next scan can open.
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    guard isBeingDismissed || presentingViewController == nil, let onFinish else { return }
+    self.onFinish = nil
+    if scanning { captureView.captureSession.stop() }
+    scanning = false
+    onFinish(nil)
   }
 
   private func style(_ b: UIButton, title: String, filled: Bool) {

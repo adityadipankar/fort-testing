@@ -202,10 +202,18 @@ export default function RoomScreen() {
     [id, store, design],
   );
 
+  // The scanner opens only once the menu it was picked from has closed. On top of a closing menu, iOS
+  // closes the scanner instead and leaves the menu there unseen, blocking every touch on the sketch.
+  const scanNext = useRef(false);
   const startScan = useCallback(() => {
+    scanNext.current = true;
     setSheet(null);
     setTool("select");
     setPlacing(null);
+  }, []);
+  const scanAfterMenu = useCallback(() => {
+    if (!scanNext.current) return;
+    scanNext.current = false;
     // iPadOS keeps the camera from an app that shares the screen, and the scan would just stay black.
     const screen = Dimensions.get("screen");
     if (isPad && width * height < screen.width * screen.height) return Alert.alert("Make Rigg Survey full screen", "Scanning a room uses the camera, which needs the whole screen.");
@@ -553,6 +561,7 @@ export default function RoomScreen() {
       <DrawSheet
         visible={sheet === "draw"}
         onClose={() => setSheet(null)}
+        onDismiss={scanAfterMenu}
         onPick={(k) => {
           setDrawTool(k);
           setTool("draw");
@@ -688,6 +697,7 @@ export default function RoomScreen() {
       <MenuSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
+        onDismiss={scanAfterMenu}
         anchor={{ top: rim + size["control-xl"] + space[3] + (syncStatus.attention ? size["control-lg"] : 0), right: space[5] + insets.right }}
         items={[
           {
