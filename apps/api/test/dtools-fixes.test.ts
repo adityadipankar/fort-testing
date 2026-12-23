@@ -130,6 +130,17 @@ describe("MCP server", () => {
     expect(JSON.parse(projects.content[0].text)).toEqual(projects.structuredContent);
     expect((await call("get_project", { project_id: s.projectId })).structuredContent.rooms[0].flowmaps[0].id).toBe(s.optionId);
     expect((await call("get_bom", { flowmap_id: s.optionId })).structuredContent.lines.length).toBeGreaterThan(0);
+
+    // Nothing has a cost, so there is no margin to report. Team currency and taxes count, as in RiggStudio.
+    const plain = (await call("get_bom", { flowmap_id: s.optionId })).structuredContent;
+    expect(plain).toMatchObject({ cost: null, margin: null, marginPercent: null, taxes: [], subtotal: { currency: "USD" } });
+    expect(plain.uncosted).toBe(plain.lines.length);
+    await json("PATCH", "/team/settings", s.owner, { currency: "INR", exchangeRates: { USD: 80 }, taxRates: [{ id: "gst", name: "GST", percent: 18, default: true }] });
+    const taxed = (await call("get_bom", { flowmap_id: s.optionId })).structuredContent;
+    expect(taxed.subtotal.currency).toBe("INR");
+    expect(taxed.taxes).toMatchObject([{ name: "GST", percent: 18 }]);
+    expect(taxed.grandTotal.amount).toBe(taxed.subtotal.amount + taxed.taxes[0].amount.amount);
+    expect((await json("GET", `/v1/flowmaps/${s.optionId}/bom`, key)).grandTotal).toEqual(taxed.grandTotal);
     const cables = (await call("get_cable_schedule", { flowmap_id: s.optionId })).structuredContent;
     expect(cables.cables[0].id).toMatch(/^C-\d{3}$/);
 
