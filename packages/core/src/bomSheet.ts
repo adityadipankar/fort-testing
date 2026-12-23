@@ -547,7 +547,7 @@ export function lineCellText(l: BomLine, f: BomField): string {
 }
 
 /** Hours typed or pasted ("1.5", "1,5 h", "2 hrs"). Null when it isn't a number. */
-function parseHoursText(text: string): number | null {
+export function parseHoursText(text: string): number | null {
   const q = parseQuantityText(text);
   return q === null ? null : Math.min(1000, Math.round(q * 100) / 100);
 }

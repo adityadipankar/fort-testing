@@ -138,6 +138,15 @@ describe("planPriceListImport", () => {
     ]);
     expect(p.skipped).toEqual([{ row: 3, reason: "Same item as row 2" }]);
   });
+
+  it("files a new item by its name when no column says what it is", () => {
+    const p = plan([
+      ["Brand", "Model", "Description", "Price"],
+      ["JBL", "Control 26CT", "6.5in ceiling speaker 70V", "165"],
+      ["Acme", "X1", "Widget", "10"],
+    ]);
+    expect(p.items.map((i) => i.item.category)).toEqual(["speaker", "accessory"]);
+  });
 });
 
 describe("priceAge", () => {

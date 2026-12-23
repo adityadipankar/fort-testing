@@ -79,6 +79,7 @@ import {
   tierResults,
   ITEM_TYPES,
 } from "@signal/core";
+import { TierFillSection } from "../editor/TierAlternatives";
 import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
 import { EditorLoading } from "../ui/EditorLoading";
 import { DROP_MAX_PX, DROP_STEP_PX, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
@@ -1802,6 +1803,7 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
         Drag from a port dot to another port to connect them. Select a card, cable or rack to edit it. Press <kbd>?</kbd> for keyboard shortcuts.
       </p>
     </div>
+      <TierFillSection design={design} library={ed.library} lookup={ed.lookup} pricing={ed.pricing} readOnly={ed.readOnly} apply={ed.apply} />
       <LoadRows totals={loads.room} title="Room totals" />
     </>
   );

@@ -385,9 +385,15 @@ export function lineMargin(l: BomLine): number | null {
   return l.totalCost && l.total.amount ? marginPercent(l.total.amount, l.totalCost.amount) : null;
 }
 
+// Making a formatter is slow next to using one, and long tables format thousands of prices.
+const formatters = new Map<string, Intl.NumberFormat>();
+
 /** Format minor units as a currency string, e.g. 2998000 USD → "$29,980.00". */
 export function formatMoney(m: Money, locale = "en-US"): string {
-  return new Intl.NumberFormat(locale, { style: "currency", currency: m.currency }).format(m.amount / 100);
+  const key = `${locale}|${m.currency}`;
+  let f = formatters.get(key);
+  if (!f) formatters.set(key, (f = new Intl.NumberFormat(locale, { style: "currency", currency: m.currency })));
+  return f.format(m.amount / 100);
 }
 
 /** BOM as CSV for export (one row per line plus a total row). */

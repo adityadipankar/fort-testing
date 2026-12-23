@@ -75,6 +75,7 @@ describe("seats", () => {
     expect((await req("POST", "/projects", viewer.token, { name: "Mine" })).status).toBe(403);
     expect((await req("POST", "/sample-project", viewer.token)).status).toBe(403);
     expect((await req("PUT", "/library/x1", viewer.token, { id: "x1", name: "Amp" })).status).toBe(403);
+    expect((await req("POST", "/library/save", viewer.token, { remove: ["x1"] })).status).toBe(403);
 
     // A viewer can't manage seats; an admin can't be put on a viewer seat.
     const viewerId = (await memberOf(owner, "viewer@seats.test")).id;
