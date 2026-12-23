@@ -26,6 +26,12 @@ export interface RouteBox {
   h: number;
   /** Soft: cables may cross it at a cost (a rack frame). Hard: they go around (a device card). */
   soft?: boolean;
+  /**
+   * The room an area's name takes up when the map is zoomed out (names keep
+   * their size on screen). Cables and their labels keep off it while there is
+   * another way, but may pass where there isn't.
+   */
+  name?: boolean;
 }
 
 export interface RouteEnd {
@@ -96,6 +102,8 @@ const EPS = 0.01;
 const CROWD = 0.6;
 /** Running along a line its own bundle already takes costs a cable this share of the length, so bundles gather. */
 const SHARE = 0.15;
+/** Length through the room kept for an area's name counts this many times: worth stepping round, not a long detour. */
+const NAME_COST = 4;
 type Dir = 0 | 1 | 2 | 3; // right, down, left, up
 const DX = [1, 0, -1, 0];
 const DY = [0, 1, 0, -1];
@@ -119,10 +127,9 @@ export function routeBundled(
   trunkLabel?: (cables: string[], all: string[]) => { w: number; h: number; short?: { w: number; h: number } } | null,
 ): { routes: CableRoute[]; trunks: CableTrunk[] } {
   const o = fullOptions(opts);
-  const hard = boxes.filter((b) => !b.soft);
-  const soft = boxes.filter((b) => b.soft);
+  const { hard, soft, names } = sortBoxes(boxes);
   const cables = requested.map((c) => ({ ...c, a: leaveRack(c.a, soft, hard), b: leaveRack(c.b, soft, hard) }));
-  const grid = cables.some((c) => !c.via?.length) ? buildGrid(cables, hard, soft, o) : null;
+  const grid = cables.some((c) => !c.via?.length) ? buildGrid(cables, hard, [...soft, ...names], o) : null;
   const bundles = bundleMembers(cables);
   const routes: CableRoute[] = new Array(cables.length);
   const route = (i: number, shared?: Shared) => {
@@ -144,8 +151,8 @@ export function routeBundled(
     for (const k of [...members].sort((x, y) => reach(y) - reach(x) || x - y)) route(k, shared);
   });
   const bundleOf = cables.map((c) => (!c.via?.length && c.bundle !== undefined && bundles.has(c.bundle) ? c.bundle : undefined));
-  spread(routes, "h", cables, bundleOf, hard, o);
-  spread(routes, "v", cables, bundleOf, hard, o);
+  spread(routes, "h", cables, bundleOf, hard, names, o);
+  spread(routes, "v", cables, bundleOf, hard, names, o);
   for (const r of routes) r.points = simplify(r.points);
   const trunks: CableTrunk[] = [];
   const spots: LabelSpot[] = [];
@@ -167,8 +174,9 @@ export function routeBundled(
       return size && bundled.has(r.id) === inTrunk ? [{ points: r.points, size, leads: true, set: (at) => (r.label = at) }] : [];
     });
   // A bundled cable's own label only shows while it is picked out, so it gives way to all the others.
-  const placed = placeLabels([...spots, ...own(false)], hard, o.labelGap);
-  placeLabels(own(true), hard, o.labelGap, placed);
+  const avoid = [...hard, ...names];
+  const placed = placeLabels([...spots, ...own(false)], avoid, o.labelGap);
+  placeLabels(own(true), avoid, o.labelGap, placed);
   return { routes, trunks };
 }
 
@@ -190,8 +198,7 @@ export function fanOut(
   taken: { label: Point & { turned?: boolean }; w: number; h: number }[] = [],
 ): CableRoute[] {
   const o = fullOptions(opts);
-  const hard = boxes.filter((b) => !b.soft);
-  const soft = boxes.filter((b) => b.soft);
+  const { hard, soft, names } = sortBoxes(boxes);
   const ids = new Set(open);
   const cables: CableRequest[] = [];
   const fanned: CableRoute[] = [];
@@ -201,16 +208,17 @@ export function fanOut(
     fanned.push({ id: c.id, points: routes[i]!.points.map((p) => ({ ...p })), pinned: routes[i]!.pinned });
   });
   const apart = cables.map(() => undefined);
-  spread(fanned, "h", cables, apart, hard, o, FAN_STEPS);
-  spread(fanned, "v", cables, apart, hard, o, FAN_STEPS);
+  spread(fanned, "h", cables, apart, hard, names, o, FAN_STEPS);
+  spread(fanned, "v", cables, apart, hard, names, o, FAN_STEPS);
   for (const r of fanned) r.points = simplify(r.points);
   const spots = fanned.flatMap((r, i): LabelSpot[] => {
     const size = cables[i]!.label;
     return size ? [{ points: r.points, size, leads: true, set: (at) => (r.label = at) }] : [];
   });
   const others = taken.map((t) => pillRect(t.label, t, !!t.label.turned));
-  placeLabels(spots, hard, o.labelGap, others);
-  if (crowded(fanned, cables)) listLabels(fanned, cables, hard, others, o.labelGap);
+  const avoid = [...hard, ...names];
+  placeLabels(spots, avoid, o.labelGap, others);
+  if (crowded(fanned, cables)) listLabels(fanned, cables, avoid, others, o.labelGap);
   return fanned;
 }
 
@@ -292,6 +300,13 @@ function listLabels(routes: CableRoute[], cables: CableRequest[], hard: RouteBox
     for (const r of list) r.route.label = place(r, side);
   }
 }
+
+/** What cables go around, what they cross at a cost, and the area names they keep off where they can. */
+const sortBoxes = (boxes: RouteBox[]) => ({
+  hard: boxes.filter((b) => !b.soft && !b.name),
+  soft: boxes.filter((b) => b.soft && !b.name),
+  names: boxes.filter((b) => b.name),
+});
 
 const fullOptions = (opts: RouteOptions): Required<RouteOptions> => ({ bendCost: opts.lead * 2, softCost: 40, ...opts, labelGap: opts.labelGap ?? 0 });
 
@@ -423,13 +438,15 @@ function buildGrid(cables: CableRequest[], hard: RouteBox[], soft: RouteBox[], o
       }
   });
   soft.forEach((b, bi) => {
-    const [x0, x1] = span(xs, b.x, b.x + b.w);
-    const [y0, y1] = span(ys, b.y, b.y + b.h);
+    // Beside a name counts as on it: the cable's own label needs room too.
+    const pad = b.name ? c : 0;
+    const [x0, x1] = span(xs, b.x - pad, b.x + b.w + pad);
+    const [y0, y1] = span(ys, b.y - pad, b.y + b.h + pad);
     for (let j = y0; j <= y1; j++)
       for (let i = x0; i <= x1; i++) {
         const n = j * W + i;
-        if (i + 1 < W && inside(b, (xs[i]! + xs[i + 1]!) / 2, ys[j]!, 0)) add(hSoft, n, bi);
-        if (j + 1 < H && inside(b, xs[i]!, (ys[j]! + ys[j + 1]!) / 2, 0)) add(vSoft, n, bi);
+        if (i + 1 < W && inside(b, (xs[i]! + xs[i + 1]!) / 2, ys[j]!, pad)) add(hSoft, n, bi);
+        if (j + 1 < H && inside(b, xs[i]!, (ys[j]! + ys[j + 1]!) / 2, pad)) add(vSoft, n, bi);
       }
   });
   return { xs, ys, hard, soft, nodeIn, hBlock, vBlock, hSoft, vSoft, hUse: new Uint16Array(W * H), vUse: new Uint16Array(W * H) };
@@ -511,7 +528,7 @@ function findPath(g: Grid, c: CableRequest, o: Required<RouteOptions>, shared?: 
   const skip = new Set<number>([...(g.nodeIn[sj * W + si] ?? []), ...(g.nodeIn[tj * W + ti] ?? [])].filter((i) => !owners.has(g.hard[i]!.id)));
   const own = new Set(g.soft.flatMap((b, i) => ([...(c.a.within ?? []), ...(c.b.within ?? [])].includes(b.id) ? [i] : [])));
   const blocked = (list: number[] | null) => !!list && list.some((i) => !skip.has(i));
-  const softCost = (list: number[] | null) => (list && list.some((i) => !own.has(i)) ? o.softCost : 1);
+  const softCost = (list: number[] | null) => (list ? list.reduce((t, i) => (own.has(i) ? t : Math.max(t, g.soft[i]!.name ? NAME_COST : o.softCost)), 1) : 1);
   const startDir: Dir = c.a.side === "r" ? 0 : 2;
   // The cable has to arrive at the far lead heading into the port.
   const endDir: Dir = c.b.side === "r" ? 2 : 0;
@@ -825,10 +842,10 @@ function lanes(segs: Seg[], bundleOf: (string | undefined)[]): Lane[] {
 
 /**
  * Spread cables that share a run (same line, overlapping) `lane` apart, centred
- * on the run but kept clear of cards, and keep each lead's straight length.
+ * on the run but kept clear of cards (and of area names, where they fit), and keep each lead's straight length.
  * A bundle's trunk moves as one. `steps`: the shares of a lane to try, widest first.
  */
-function spread(routes: CableRoute[], axis: "h" | "v", cables: CableRequest[], bundleOf: (string | undefined)[], hard: RouteBox[], o: Required<RouteOptions>, steps = [1, 0.75, 0.5]) {
+function spread(routes: CableRoute[], axis: "h" | "v", cables: CableRequest[], bundleOf: (string | undefined)[], hard: RouteBox[], names: RouteBox[], o: Required<RouteOptions>, steps = [1, 0.75, 0.5]) {
   const segs: Seg[] = [];
   routes.forEach((r, ri) => {
     const p = r.points;
@@ -880,16 +897,17 @@ function spread(routes: CableRoute[], axis: "h" | "v", cables: CableRequest[], b
     const fixedAt = g.findIndex((s) => s.fixed);
     const origin = fixedAt >= 0 ? g[fixedAt]!.at : base;
     /** How far the whole run may shift with these lanes: clear of cards (on the side each run already is), leads kept. */
-    const range = (slot: number[]) => {
+    const range = (slot: number[], boxes: RouteBox[]) => {
       let min = -Infinity;
       let max = Infinity;
       g.forEach((s, i) => {
         const at = origin + slot[i]!;
-        for (const b of hard) {
+        for (const b of boxes) {
+          const gap = b.name ? o.clearance : o.clearance / 2;
           const [bl, bh, ba, bz] = axis === "h" ? [b.x, b.x + b.w, b.y, b.y + b.h] : [b.y, b.y + b.h, b.x, b.x + b.w];
           if (bh <= s.lo + EPS || bl >= s.hi - EPS) continue;
-          if (bz <= s.at + EPS) min = Math.max(min, bz + o.clearance / 2 - at);
-          else if (ba >= s.at - EPS) max = Math.min(max, ba - o.clearance / 2 - at);
+          if (bz <= s.at + EPS) min = Math.max(min, bz + gap - at);
+          else if (ba >= s.at - EPS) max = Math.min(max, ba - gap - at);
         }
         if (axis !== "v" || s.fixed) return;
         // A vertical run straight after a lead must stay at least a lead away from that card.
@@ -909,9 +927,10 @@ function spread(routes: CableRoute[], axis: "h" | "v", cables: CableRequest[], b
     // Full lanes if they fit, else closer lanes; failing that the runs stay where they were routed.
     let slot: number[] | null = null;
     let shift = 0;
-    for (const f of steps) {
+    const tries = (names.length ? [[...hard, ...names], hard] : [hard]).flatMap((boxes) => steps.map((f) => ({ f, boxes })));
+    for (const { f, boxes } of tries) {
       const tryS = g.map((_, i) => (fixedAt >= 0 ? i - fixedAt : i - (n - 1) / 2) * o.lane * f);
-      const { min, max } = range(tryS);
+      const { min, max } = range(tryS, boxes);
       if (min > max + EPS) continue;
       if (fixedAt >= 0 && (min > EPS || max < -EPS)) continue;
       slot = tryS;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveSegment, pinnedVia, routeCables, snapSegment, type RouteBox } from "../src/routing";
+import { moveSegment, pinnedVia, routeBundled, routeCables, snapSegment, type RouteBox } from "../src/routing";
 
 const opts = { lead: 24, clearance: 12, lane: 16 };
 const orthogonal = (pts: { x: number; y: number }[]) => pts.every((p, i) => i === 0 || p.x === pts[i - 1]!.x || p.y === pts[i - 1]!.y);
@@ -59,6 +59,46 @@ describe("routeCables", () => {
       { x: 100, y: 50 },
       { x: 300, y: 50 },
     ]);
+  });
+
+  describe("around the room an area's name grows into", () => {
+    // Two cards with a wall of an area between them, its name on top: 20 tall at 100%, 40 zoomed out.
+    const area: RouteBox = { id: "area", x: 150, y: 0, w: 200, h: 200 };
+    const name: RouteBox = { id: "label:area", x: 150, y: -20, w: 90, h: 20 };
+    const grown: RouteBox = { id: "label:area:grown", x: 150, y: -40, w: 180, h: 40, name: true };
+    const floor: RouteBox = { id: "floor", x: -200, y: 220, w: 900, h: 400 };
+    const left: RouteBox = { id: "left", x: 0, y: 0, w: 100, h: 100 };
+    const right: RouteBox = { id: "right", x: 400, y: 0, w: 100, h: 100 };
+    const cable = (id: string, y: number, bundle?: string) => ({ id, a: { x: 100, y, side: "r" as const, owner: "left" }, b: { x: 400, y, side: "l" as const, owner: "right" }, label: { w: 60, h: 14 }, bundle });
+    const boxes = [area, name, floor, left, right];
+    const pill = (at: { x: number; y: number; turned?: boolean }) => (at.turned ? { x: at.x - 7, y: at.y - 30, w: 14, h: 60 } : { x: at.x - 30, y: at.y - 7, w: 60, h: 14 });
+    const over = (p: { x: number; y: number; w: number; h: number }, b: RouteBox) => p.x < b.x + b.w && p.x + p.w > b.x && p.y < b.y + b.h && p.y + p.h > b.y;
+
+    it("keeps the cables and their labels off it", () => {
+      // Without that room, a cable runs through it.
+      expect(crosses(routeCables([cable("c1", 30)], boxes, opts)[0]!.points, grown)).toBe(true);
+      const rs = routeCables([cable("c1", 30), cable("c2", 60), cable("c3", 80)], [...boxes, grown], opts);
+      for (const r of rs) {
+        expect(crosses(r.points, grown)).toBe(false);
+        expect(over(pill(r.label!), grown)).toBe(false);
+      }
+    });
+
+    it("keeps a bundle together around it", () => {
+      const { routes, trunks } = routeBundled([cable("c1", 30, "b"), cable("c2", 60, "b")], [...boxes, grown], opts, () => ({ w: 60, h: 14 }));
+      expect(trunks).toHaveLength(1);
+      expect(trunks[0]!.cables).toEqual(["c1", "c2"]);
+      for (const r of routes) expect(crosses(r.points, grown)).toBe(false);
+      expect(over(pill(trunks[0]!.label!), grown)).toBe(false);
+    });
+
+    it("still passes, off the name itself, when there is no other way", () => {
+      const roof: RouteBox = { id: "roof", x: -5000, y: -450, w: 10000, h: 400 };
+      const [r] = routeCables([cable("c1", 30)], [...boxes, roof, grown].map((b) => (b.id === "floor" ? { ...b, x: -5000, w: 10000, y: 200 } : b)), opts);
+      expect(crosses(r!.points, name)).toBe(false);
+      expect(crosses(r!.points, roof)).toBe(false);
+      expect(crosses(r!.points, grown)).toBe(true);
+    });
   });
 
   it("spreads cables sharing a run a lane apart", () => {
