@@ -7,6 +7,8 @@ import {
   RoomDesign,
   CABLE_TYPES,
   ITEM_TYPES,
+  isItemType,
+  rekeyProduct,
   assignCableIds,
   keepLockedIds,
   canTransition,
@@ -20,7 +22,7 @@ import {
   type Product,
 } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api";
+import { api, newId } from "../api";
 import { LiveRoom, type LiveStatus, type Peer, type ServerMessage } from "./live";
 
 export type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error";
@@ -433,11 +435,29 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
   const saveToLibrary = useCallback(
     async (product: Product) => {
       try {
-        const saved = await api.saveLibraryItem(product);
+        // A device started from a built-in type still has the type's id, which every team and every
+        // design shares: give it its own before it goes in the library, here and in the design.
+        const own = isItemType(product.id) && !library.some((x) => x.id === product.id) ? newId("lib") : product.id;
+        const saved = await api.saveLibraryItem({ ...product, id: own });
+        if (own !== product.id && latest.current) apply(rekeyProduct(latest.current, product.id, own));
         setLibrary((l) => [...l.filter((x) => x.id !== saved.id), saved]);
         flash(`Saved ${[saved.brand, saved.model].filter(Boolean).join(" ") || saved.name} to your team library`);
       } catch {
         flash("Couldn't save to the library");
+      }
+    },
+    [flash, library, apply],
+  );
+  /** Put a Rigg catalog product in the team's library and hand back the item, or null when it failed. */
+  const takeFromCatalog = useCallback(
+    async (id: string) => {
+      try {
+        const { item } = await api.takeFromCatalog(id);
+        setLibrary((l) => [...l.filter((x) => x.id !== item.id), item]);
+        return item;
+      } catch {
+        flash("Couldn't add it from the Rigg catalog");
+        return null;
       }
     },
     [flash],
@@ -461,6 +481,7 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     catalog,
     library,
     saveToLibrary,
+    takeFromCatalog,
     removeFromLibrary,
     lookup,
     design,

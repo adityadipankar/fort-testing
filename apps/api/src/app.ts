@@ -90,6 +90,7 @@ import {
   type Comment,
   ADVANCED_EXPORT_FORMATS,
   type PaidFeature,
+  CATALOG_TERMS_VERSION,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -239,6 +240,12 @@ import {
   listLibrary,
   importLibraryItems,
   mergeLibrary,
+  CATALOG_PAGE,
+  catalogSharingInfo,
+  searchCatalog,
+  setCatalogSharing,
+  setItemPrivate,
+  takeFromCatalog,
   IMPORT_LIMIT,
   saveLibraryItem,
   deleteLibraryItem,
@@ -588,6 +595,12 @@ export interface AppOptions {
    * Been Pwned range API; off under tests or with PASSWORD_BREACH_CHECK=off.
    */
   breachCheck?: BreachCheck | false;
+  /**
+   * The Rigg catalog: product facts teams opt in to share (core
+   * sharedCatalog.ts). Off unless SHARED_CATALOG=on: the consent wording and
+   * terms need Aditya's and a lawyer's yes before anyone sees them.
+   */
+  sharedCatalog?: boolean;
   /** Sign in with Google. Defaults to GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET; off when unset. */
   google?: GoogleConfig | false;
   /** Sign in with Apple (default: from APPLE_BUNDLE_IDS / APPLE_SIGN_IN). */
@@ -1465,7 +1478,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/bom-sheets/:id", ownBomSheet);
   // A viewer seat opens and comments; making projects or changing the team's
   // library and templates needs an editor seat (project writes are capped in sharing.ts).
-  const VIEWER_SEAT_BLOCKED = /^\/(projects|sample-project|library\/[^/]+|templates\/[^/]+)$/;
+  const VIEWER_SEAT_BLOCKED = /^\/(projects|sample-project|library\/[^/]+|shared-catalog\/[^/]+\/take|templates\/[^/]+)$/;
   app.use("*", async (c, next) => {
     if (c.var.session.seat === "viewer" && c.req.method !== "GET" && VIEWER_SEAT_BLOCKED.test(c.req.path))
       throw new ForbiddenError("You have a viewer seat in this team. Ask a team admin for an editor seat to make or change designs.");
@@ -2157,6 +2170,52 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.delete("/library/:id", async (c) => {
     await deleteLibraryItem(db, c.var.session.team.id, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+
+  // The Rigg catalog: product facts, no prices, from teams that chose to share them.
+  const sharedCatalog = opts.sharedCatalog ?? process.env.SHARED_CATALOG === "on";
+  const requireCatalog = () => {
+    if (!sharedCatalog) throw new NotFoundError("Not found");
+  };
+  app.get("/shared-catalog/status", (c) => c.json({ available: sharedCatalog }));
+  app.get("/shared-catalog", async (c) => {
+    requireCatalog();
+    const query = z
+      .object({ q: z.string().max(200).optional(), category: ProductCategory.optional(), offset: z.coerce.number().int().min(0).max(1_000_000).optional(), limit: z.coerce.number().int().min(1).max(CATALOG_PAGE).optional() })
+      .safeParse({ q: c.req.query("q"), category: c.req.query("category") || undefined, offset: c.req.query("offset"), limit: c.req.query("limit") });
+    if (!query.success) throw new HTTPException(400, { message: "That search can't be read" });
+    return c.json(await searchCatalog(db, query.data));
+  });
+  // Into the team's library: a new item without a price, or the blanks of the one they have.
+  app.post("/shared-catalog/:id/take", async (c) => {
+    requireCatalog();
+    return c.json(await takeFromCatalog(db, c.var.session.team.id, c.req.param("id"), c.var.session.user.id));
+  });
+  // Whether the team shares its own facts: owners and admins only, off until they turn it on.
+  // Turning it off works even where the catalog itself is switched off.
+  app.get("/team/catalog-sharing", async (c) => {
+    requireAdmin(c);
+    return c.json({ available: sharedCatalog, ...(await catalogSharingInfo(db, c.var.session.team.id)) });
+  });
+  app.put("/team/catalog-sharing", async (c) => {
+    requireAdmin(c);
+    // `terms` is the wording the admin had on screen: agreeing to an older one doesn't count.
+    const input = await body(c, z.discriminatedUnion("on", [z.object({ on: z.literal(true), terms: z.string().max(60) }), z.object({ on: z.literal(false) })]));
+    const { team, user } = c.var.session;
+    if (input.on) {
+      requireCatalog();
+      if (input.terms !== CATALOG_TERMS_VERSION) throw new HTTPException(409, { message: "The sharing terms have changed. Refresh the page and read them again." });
+    }
+    const { changed, items } = await setCatalogSharing(db, team.id, input.on, user.id);
+    if (changed) await audit.team(team.id, user, "team.catalog_sharing_changed", { kind: "team", id: team.id, name: team.name }, { on: input.on, items, ...(input.on ? { terms: input.terms } : {}) });
+    return c.json({ available: sharedCatalog, ...(await catalogSharingInfo(db, team.id)) });
+  });
+  app.put("/library/:id/keep-private", async (c) => {
+    requireAdmin(c);
+    const { keepPrivate } = await body(c, z.object({ keepPrivate: z.boolean() }));
+    const item = await setItemPrivate(db, c.var.session.team.id, c.req.param("id"), keepPrivate);
+    await audit.team(c.var.session.team.id, c.var.session.user, "team.catalog_item_changed", { kind: "team", name: [item.brand, item.model].filter(Boolean).join(" ") || item.name }, { keepPrivate });
     return c.json({ ok: true });
   });
 

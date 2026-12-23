@@ -1388,6 +1388,10 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               anchor={popup.at}
               onPick={pick.product}
               onRemoveFromLibrary={(id) => void ed.removeFromLibrary(id)}
+              onTake={async (id) => {
+                const item = await ed.takeFromCatalog(id);
+                if (item) pick.product(item);
+              }}
               onClose={closePopup}
             />
           ) : null;

@@ -274,6 +274,13 @@
       "when": 1798017210302,
       "tag": "0040_welcome_email",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798033037641,
+      "tag": "0041_shared_catalog",
+      "breakpoints": true
     }
   ]
 }

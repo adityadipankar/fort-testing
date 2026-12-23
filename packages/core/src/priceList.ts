@@ -6,9 +6,9 @@ import { formatMoney } from "./bom";
 /**
  * Supplier price lists, read into a team's own library.
  *
- * Rigg has no catalog: a team brings its suppliers' price lists (CSV or
- * Excel) and they fill or refresh that team's private library. Nothing is
- * shared between teams. The flow is:
+ * A team brings its suppliers' price lists (CSV or Excel) and they fill or
+ * refresh that team's private library. Prices are never shared between teams;
+ * product facts are, only if the team opted in (sharedCatalog.ts). The flow is:
  *
  *   rows = table from the file (string cells)
  *   header = findHeaderRow(rows)            which row names the columns

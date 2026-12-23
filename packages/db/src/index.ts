@@ -10,6 +10,7 @@ export * from "./versions";
 export * from "./sharing";
 export * from "./billing";
 export * from "./library";
+export * from "./sharedCatalog";
 export * from "./onboarding";
 export * from "./audit";
 export * from "./approvals";

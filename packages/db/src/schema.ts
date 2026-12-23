@@ -27,6 +27,9 @@ import type {
   SurveyStatus,
   BillingSchedule,
   BillTo,
+  CatalogFacts,
+  CatalogStatus,
+  CatalogFactField,
   CompanyDetails,
   InvoiceLine,
   InvoiceSettings,
@@ -102,6 +105,8 @@ export const teams = pgTable("teams", {
   name: text("name").notNull(),
   /** Team-wide preferences, e.g. the cable ID pattern. See TeamSettings. */
   settings: jsonb("settings").$type<TeamSettings>().notNull().default({}),
+  /** Consent to share product facts with the Rigg catalog (core sharedCatalog.ts); null = off. A column, so saving other settings can never bring a withdrawn consent back. */
+  catalogSharing: jsonb("catalog_sharing").$type<CatalogSharing>(),
   /** The team's logo in media storage (teams/<id>/logo-…); shown on its proposals. Null for none. */
   logoKey: text("logo_key"),
   /** The number the team's next sent invoice gets; taken and bumped in one statement so there are no gaps or repeats. */
@@ -153,6 +158,14 @@ export interface TeamSettings extends TeamPricing {
   /** The header and footer new proposals start with; unset, the app's own. */
   proposalHeader?: PageHeader;
   proposalFooter?: PageFooter;
+}
+
+/** A team's consent to share product facts: when, by whom, and the wording they agreed to. */
+export interface CatalogSharing {
+  since: string;
+  /** User id. */
+  by: string;
+  terms: string;
 }
 
 export const teamMembers = pgTable(
@@ -582,10 +595,71 @@ export const libraryItems = pgTable(
       .references(() => teams.id, { onDelete: "cascade" }),
     category: text("category").$type<ProductCategory>().notNull(),
     data: jsonb("data").$type<Product>().notNull(),
+    /** An admin keeps this item out of the Rigg catalog, even while the team shares. */
+    keepPrivate: boolean("keep_private").notNull().default(false),
     createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
     ...timestamps,
   },
   (t) => [index("library_items_team_idx").on(t.teamId)],
+);
+
+// ------------------------------------------------------------- the Rigg catalog
+
+/**
+ * The facts each sharing team gives for its own items. Never shown to other
+ * teams as such: `catalog_products` is what they see. A row goes when its
+ * item, its team or the team's consent does.
+ */
+export const catalogContributions = pgTable(
+  "catalog_contributions",
+  {
+    itemId: text("item_id")
+      .primaryKey()
+      .references(() => libraryItems.id, { onDelete: "cascade" }),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** Which product it is (core catalogKey). */
+    key: text("key").notNull(),
+    facts: jsonb("facts").$type<CatalogFacts>().notNull(),
+    ...timestamps,
+  },
+  (t) => [index("catalog_contributions_key_idx").on(t.key), index("catalog_contributions_team_idx").on(t.teamId)],
+);
+
+/** The Rigg catalog: one row per product, worked out from the contributions (core mergeCatalogFacts). Holds no team. */
+export const catalogProducts = pgTable("catalog_products", {
+  /** Made from the key, so a product that leaves and comes back keeps its id. */
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  brand: text("brand").notNull(),
+  model: text("model").notNull(),
+  category: text("category").$type<ProductCategory>().notNull(),
+  facts: jsonb("facts").$type<CatalogFacts>().notNull(),
+  status: text("status").$type<CatalogStatus>().notNull(),
+  unconfirmed: jsonb("unconfirmed").$type<CatalogFactField[]>().notNull(),
+  differs: jsonb("differs").$type<CatalogFactField[]>().notNull(),
+  /** Lowercase text searches look in. */
+  search: text("search").notNull(),
+  ...timestamps,
+});
+
+/**
+ * Facts a team took from the catalog, so they aren't counted again as that
+ * team's own word (core ownCatalogFacts). Kept per product, not per item: it
+ * still holds when the item is deleted and saved again.
+ */
+export const catalogTakes = pgTable(
+  "catalog_takes",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    facts: jsonb("facts").$type<CatalogFacts>().notNull(),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.key] })],
 );
 
 // ------------------------------------------------------------- room templates

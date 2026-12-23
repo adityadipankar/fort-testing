@@ -130,6 +130,14 @@ export const Product = z.object({
   model: z.string().default(""),
   name: z.string().min(1), // "65\" flat panel"
   category: ProductCategory,
+  /**
+   * The built-in kind of item this is ("type_display_65", "type_cbl_hdmi"; see
+   * itemTypes.ts), finer than the category. Missing until someone picks one or
+   * it can be told from the name (guessItemType).
+   */
+  itemType: z.string().max(64).optional(),
+  /** Screen diagonal in inches, for displays, video walls and projection screens. */
+  screenInches: z.number().positive().max(2000).optional(),
   description: z.string().optional(),
   /** Sell price: what the client pays per unit (per metre for per-metre cables). Zero while nobody has entered a price yet. */
   unitPrice: Money.default({ amount: 0, currency: "USD" }),

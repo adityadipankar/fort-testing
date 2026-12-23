@@ -22,6 +22,7 @@ import { StarButton } from "../ui/StarButton";
 import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { DashboardSearch, SearchResultsView } from "./Search";
 import { LibraryView } from "./LibraryView";
+import { RiggCatalog } from "./RiggCatalog";
 import { TemplatesView } from "./TemplatesView";
 import { AgentView } from "./AgentView";
 
@@ -60,7 +61,7 @@ const filePath = (f: MyFile) => (f.kind === "survey" ? `/rooms/${f.id}/survey` :
  * The dashboard after signing in: a left navigation with Recent (the files
  * this person opened lately, shown first), Projects and Favorites.
  */
-export function HomePage({ view }: { view: HomeView }) {
+export function HomePage({ view, riggCatalog }: { view: HomeView; /** In the library view: the Rigg catalog instead of the team's own items. */ riggCatalog?: boolean }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   // Projects other teams shared with this person.
   const [shared, setShared] = useState<ProjectSummary[] | null>(null);
@@ -160,7 +161,7 @@ export function HomePage({ view }: { view: HomeView }) {
   const starred = new Set(files?.starredProjects ?? []);
   const { query } = useLocation();
   const q = view === "search" ? (query.get("q") ?? "") : "";
-  const title = view === "search" && q.trim() ? `Results for “${q.trim()}”` : TITLES[view];
+  const title = view === "search" && q.trim() ? `Results for “${q.trim()}”` : riggCatalog ? "Rigg catalog" : TITLES[view];
   const starredList = (files?.starredProjects ?? []).map((id) => projects?.find((p) => p.id === id)).filter((p): p is ProjectSummary => !!p);
   // A viewer seat opens and comments; making projects needs an editor seat.
   const session = useSession();
@@ -296,7 +297,7 @@ export function HomePage({ view }: { view: HomeView }) {
           <Favorites projects={starredList} files={files.favorites} projectGrid={projectGrid} onStar={starFile} card={fileCard} />
         )}
         {view === "trash" && <TrashView onChanged={reload} />}
-        {view === "library" && <LibraryView />}
+        {view === "library" && (riggCatalog ? <RiggCatalog /> : <LibraryView />)}
         {view === "templates" && <TemplatesView />}
         {view === "invoices" && <InvoicesView />}
         {view === "agent" && <AgentView />}

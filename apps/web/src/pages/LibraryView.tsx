@@ -4,8 +4,9 @@ import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { MergeLibraryDialog } from "./MergeLibraryDialog";
 import { api } from "../api";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
-import { navigate } from "../router";
+import { linkProps, navigate } from "../router";
 import { useSession } from "../session";
+import { useRiggCatalog } from "../ui/catalogFacts";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
@@ -24,7 +25,12 @@ const priceText = (p: Product) => (p.unitPrice.amount ? `${formatMoney(p.unitPri
  * team allows (Team > Settings > Pricing) are flagged so the team knows to ask their supplier for a fresh list.
  */
 export function LibraryView() {
-  const viewerSeat = useSession()?.seat === "viewer";
+  const session = useSession();
+  const viewerSeat = session?.seat === "viewer";
+  const isAdmin = !!session && session.role !== "member";
+  const riggCatalog = useRiggCatalog();
+  // Items an admin keeps out of the Rigg catalog; null while the team doesn't share (or to members).
+  const [keptOut, setKeptOut] = useState<Set<string> | null>(null);
   const [items, setItems] = useState<Product[] | null>(null);
   const [staleDays, setStaleDays] = useState(PRICE_STALE_DAYS);
   const [failed, setFailed] = useState(false);
@@ -48,6 +54,17 @@ export function LibraryView() {
     [],
   );
   useEffect(() => void load(), [load]);
+  useEffect(() => {
+    if (isAdmin && riggCatalog) api.catalogSharing().then((s) => setKeptOut(s.sharing ? new Set(s.privateIds) : null), () => undefined);
+  }, [isAdmin, riggCatalog]);
+  const setKeepOut = (p: Product, out: boolean) =>
+    api.setLibraryItemPrivate(p.id, out).then(
+      () => {
+        setKeptOut((cur) => cur && new Set(out ? [...cur, p.id] : [...cur].filter((id) => id !== p.id)));
+        toast(out ? `${itemTitle(p)} is out of the Rigg catalog` : `${itemTitle(p)} can be in the Rigg catalog`);
+      },
+      () => toast("Couldn't save that. Check the connection and try again."),
+    );
 
   const now = useMemo(() => new Date(), [items]); // eslint-disable-line react-hooks/exhaustive-deps
   const stale = useMemo(() => (items ?? []).filter((p) => priceAge(p, now, staleDays)?.stale), [items, now, staleDays]);
@@ -84,6 +101,9 @@ export function LibraryView() {
     return [
       p.discontinued ? { label: "Mark as current", onSelect: () => setDiscontinued(p, false) } : { label: "Mark discontinued", icon: "discontinued", onSelect: () => setDiscontinued(p, true) },
       { label: group ? `Merge with ${group.length - 1} duplicate${group.length === 2 ? "" : "s"}…` : "Merge with…", icon: "join", disabled: !group && (items?.length ?? 0) < 2, onSelect: () => setMerging(group ?? [p]) },
+      ...(keptOut && p.brand && p.model
+        ? [keptOut.has(p.id) ? { label: "Share with the Rigg catalog", icon: "share" as const, onSelect: () => void setKeepOut(p, false) } : { label: "Keep out of the Rigg catalog", icon: "lock" as const, onSelect: () => void setKeepOut(p, true) }]
+        : []),
       "separator",
       { label: "Remove from the library", icon: "trash", danger: true, onSelect: () => void remove(p) },
     ];
@@ -111,6 +131,12 @@ export function LibraryView() {
       Import price list
     </button>
   );
+  const catalogLink = riggCatalog && (
+    <a className="btn" {...linkProps("/library/rigg-catalog")}>
+      <Icon name="search" size="sm" />
+      Rigg catalog
+    </a>
+  );
   const dialog = importing && (
     <PriceListImport
       library={items}
@@ -132,7 +158,10 @@ export function LibraryView() {
         <p className="muted lib-empty-note">
           Import your suppliers' price lists (CSV or Excel) to fill it, or save devices from a flowmap. Only your team sees it, and you pick items from it when you choose a device.
         </p>
-        {importButton}
+        <div className="row">
+          {catalogLink}
+          {importButton}
+        </div>
         {dialog}
       </div>
     );
@@ -173,6 +202,7 @@ export function LibraryView() {
         <span className="grow faint text-caption">
           {shown.length === items.length ? `${items.length} item${items.length === 1 ? "" : "s"}` : `${shown.length} of ${items.length}`}
         </span>
+        {catalogLink}
         {importButton}
       </div>
       <div className="admin-table-wrap">
