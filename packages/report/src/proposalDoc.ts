@@ -18,6 +18,7 @@ import {
   type PricedSnapshot,
   generateBom,
   paperMm,
+  productBrand,
   productLabel,
   revisionRows,
   taxLabel,
@@ -75,8 +76,10 @@ export interface ProposalDocInput {
   /** The proposal's own name, used as the document title when the cover has none. */
   name?: string;
   companyName?: string;
-  /** A link to the team's logo; the acceptance page shows it in place of the team's name. */
+  /** A link to the team's logo: in the header of every page, and on the acceptance page in place of the team's name. */
   companyLogo?: string;
+  /** Where the brand logo library is served (".../brand-logos/"), to show each product's brand on its line. Left out = no brand logos. */
+  brandLogos?: string;
   /** The team's website (Settings > Invoicing), linked on the cover and beside the team's name on the acceptance page. */
   companyWebsite?: string;
   /** The team's legal name and address, under its logo or name on the acceptance page. */
@@ -180,6 +183,11 @@ ${preview ? DESK_CSS : ""}
 .page { width: ${mm(W)}; height: ${mm(H)}; position: relative; overflow: hidden; background: ${palette.print.paper}; ${spreads ? "flex: none;" : "page-break-after: always; break-after: page;"} }
 ${spreads ? "" : ".page:last-child { page-break-after: auto; break-after: auto; }"}
 .hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: ${portrait ? "1fr 1fr auto" : `calc(50% - 7mm) 1fr auto`}; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; z-index: 2; }
+/* The header's right part, then the team's logo at the outer edge, centred on the header's text line. */
+.hd-end { display: flex; justify-content: flex-end; align-items: center; gap: ${print.space[6]}mm; height: 1lh; }
+.hd-logo { display: block; flex: none; height: ${print.space[7]}mm; max-width: ${print.space[12] * 2}mm; object-fit: contain; object-position: right center; }
+/* Over a full-page cover photo the logo gets a white plate, so any logo colour reads. */
+.cover-full .hd-logo { background: ${palette.print.white}; padding: ${print.space[1]}mm; height: ${print.space[9]}mm; }
 .hd .up { text-transform: uppercase; }
 .ft { position: absolute; bottom: 4mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[8]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; z-index: 1; }
 .ft span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -215,7 +223,7 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 /* Split cover: the picture on one half, the words on the other. */
 .split-img img { object-fit: cover; }
 .split-text { display: flex; flex-direction: column; padding: ${print.space[7]}mm ${print.space[9]}mm ${print.space[9]}mm; }
-.split-hd { display: flex; justify-content: space-between; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; }
+.split-hd { display: flex; justify-content: space-between; align-items: center; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; }
 .split-sub { margin-top: ${print.space[8]}mm; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; }
 .split-sub .gap { height: 3mm; }
 .split-title { margin-top: auto; }
@@ -272,6 +280,10 @@ th { text-align: left; font-size: ${print.type["caption"]}pt; font-weight: ${fon
 td { font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; padding: ${print.space[5]}mm ${print.space[3]}mm ${print.space[5]}mm 0; vertical-align: top; border-bottom: ${print.rule}pt solid ${palette.print.line}; overflow-wrap: anywhere; }
 tr:last-child td { border-bottom: none; }
 td.ink { color: ${palette.print.ink}; }
+/* A product line's brand logo: a small box ahead of the item, as tall as a line of text and the same width on every line so the names stay in a column. */
+.branded { display: grid; grid-template-columns: ${print.space[9]}mm 1fr; column-gap: ${print.space[4]}mm; }
+.brand-logo { display: block; width: ${print.space[9]}mm; height: 1lh; object-fit: contain; }
+.brand-logo.dark { background: ${palette.print.ink}; padding: ${print.space[1]}mm; }
 .num { text-align: right; }
 tr.total td { border-top: ${print.rule}pt solid ${palette.print.line}; border-bottom: none; color: ${palette.print.ink}; font-size: ${print.type["emphasis"]}pt; padding-top: ${print.space[5]}mm; }
 .gaps { margin-top: ${print.space[5]}mm; }
@@ -433,6 +445,20 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     }
   };
   const images = input.images ?? {};
+  /** The end of the running header: its right part from the proposal's settings, if any, and the team's logo. */
+  const headerEnd = (right: string) =>
+    input.companyLogo
+      ? `<span class="hd-end">${right ? `<span>${right}</span>` : ""}<img class="hd-logo" src="${esc(input.companyLogo)}" alt="${esc(company)}"></span>`
+      : `<span>${right}</span>`;
+  /** Whether a table of product lines has any brand logo to show; without one its items keep the full width. */
+  const anyBrand = (lines: readonly { brand: string; name: string }[]) => !!input.brandLogos && lines.some((l) => productBrand(l));
+  /** An item cell's contents, with its brand's logo ahead of it when the table shows them. */
+  const withBrand = (show: boolean, l: { brand: string; name: string }, item: string) => {
+    if (!show) return item;
+    const b = productBrand(l);
+    const logo = b ? `<img class="brand-logo${b.dark ? " dark" : ""}" src="${esc(input.brandLogos!)}${b.id}.svg" alt="">` : "<span></span>";
+    return `<div class="branded">${logo}<span>${item}</span></div>`;
+  };
   const titleBlock = (heading: string, sub: string | undefined) =>
     `<h2 class="big">${esc(heading)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h2>`;
 
@@ -531,7 +557,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       label: "Cover",
       html: `${art ? `<div class="fig split-img" style="${img.box}">${art}</div>` : ""}
       <div class="abs split-text" style="${text}">
-        <div class="split-hd"><span>${coverLine(headerLine.left)}</span><span>${coverLine(headerLine.right)}</span></div>
+        <div class="split-hd"><span>${coverLine(headerLine.left)}</span>${headerEnd(coverLine(headerLine.right))}</div>
         <div class="split-sub">${subLines}</div>
         <div class="split-title">${coverWords}</div>
       </div>`,
@@ -543,7 +569,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       kind: "cover",
       label: "Cover",
       html: `${full ? `<div class="fig" style="inset:0">${coverImg ? art : artFor(W, H)}</div><div class="shade"></div>` : ""}
-      <div class="hd"><span>${coverLine(headerLine.left)}</span><span></span><span>${coverLine(headerLine.right)}</span></div>
+      <div class="hd"><span>${coverLine(headerLine.left)}</span><span></span>${headerEnd(coverLine(headerLine.right))}</div>
       <div class="cover-sub">${subLines}</div>
       ${!full && art ? `<div class="fig" style="left:7mm;right:7mm;top:${artTop}mm;bottom:${mm(artBottom)}">${art}</div>` : ""}
       <div class="cover-title">
@@ -555,6 +581,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const coverClass = full ? "cover-full" : "";
 
   // Table pages: heading and intro on the first page, the table running on.
+  // A row with one line of text is just under 10mm: the line, its padding and the rule.
   const TABLE_ROW = 10;
   const schedule = <T,>(o: {
     blockId: string;
@@ -654,6 +681,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       bom.grandTotal ? esc(formatMoney(bom.grandTotal, locale)) : "Mixed currencies"
     }</td></tr></tbody></table>${bom.gaps.length ? `<p class="gaps">Not priced yet: ${esc(clip(bom.gaps.map((g) => g.label).join(", "), 300))}</p>` : ""}`;
     const narrow = portrait || W < 250;
+    const brands = anyBrand(bom.lines);
     schedule({
       blockId: o.blockId,
       kind: o.kind,
@@ -671,7 +699,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       rows: bom.lines,
       row: (l, n) => {
         const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""}`;
-        const item = esc(clip(productLabel(l), 44));
+        const item = withBrand(brands, l, esc(clip(productLabel(l), 44)));
         const money = `<td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td>`;
         return narrow
           ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(`${l.name} · ${l.location}`, 50))}</td><td class="num">${qty}</td>${money}</tr>`
@@ -681,9 +709,9 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const scaleW = (W - 14) / (narrow ? 196 : 283);
         const lines = (text: string, chars: number) => Math.max(1, Math.ceil(text.length / (chars * scaleW)));
         const n = narrow
-          ? Math.max(lines(clip(`${l.name} · ${l.location}`, 50), 24), lines(clip(productLabel(l), 44), 28))
-          : Math.max(lines(clip(l.name, 44), 33), lines(clip(l.location, 30), 26), lines(clip(productLabel(l), 44), 35));
-        return 7 + (n - 1) * 3.8;
+          ? Math.max(lines(clip(`${l.name} · ${l.location}`, 50), 34), lines(clip(productLabel(l), 44), brands ? 27 : 34))
+          : Math.max(lines(clip(l.name, 44), 40), lines(clip(l.location, 30), 32), lines(clip(productLabel(l), 44), brands ? 35 : 42));
+        return TABLE_ROW + (n - 1) * 3.8;
       },
       empty: "No line items yet.",
       after,
@@ -884,7 +912,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
               ? `<tr><td class="ink">${esc(r.id)}</td><td>${from}</td><td>${to}</td><td>${esc(clip(r.cableType || signalName(r.signal), 30))}${r.lengthM ? ` · ${len}` : ""}</td></tr>`
               : `<tr><td class="ink">${esc(r.id)}</td><td>${from}</td><td>${to}</td><td>${esc(signalName(r.signal))}</td><td>${esc(clip(r.cableType || "Not chosen", 34))}</td><td class="num">${len}</td></tr>`;
           },
-          height: () => 12,
+          height: () => TABLE_ROW + 3.8,
           empty: "No cable runs on this flowmap yet.",
         });
         break;
@@ -1015,6 +1043,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const base = at >= 0 ? list[at] : undefined;
         const title = base ? `Change order ${at + 1}` : "Change order";
         const diff = base ? diffPricedSnapshots(base.snapshot, snapshotNow()) : null;
+        const brands = anyBrand(diff?.lines ?? []);
         const money = (m: Money | null) => (m ? esc(formatMoney(m, locale)) : "—");
         const delta = (d: { amount: number; currency: string } | null) => (d ? esc(formatMoneyDelta(d, locale)) : "—");
         const CHANGE_WORD = { added: "Added", removed: "Removed", changed: "Changed" } as const;
@@ -1048,10 +1077,10 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           }%"><col style="width:${portrait ? 14 : 16}%"><col style="width:14%"></colgroup><thead><tr><th>Change</th><th>Item</th><th>Where</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>`,
           rows: diff?.lines ?? [],
           row: (l) =>
-            `<tr><td class="ink">${CHANGE_WORD[l.change]}</td><td class="ink">${esc(clip(productLabel(l), 44))}<br>${esc(clip(l.name, 44))}</td><td>${esc(
+            `<tr><td class="ink">${CHANGE_WORD[l.change]}</td><td class="ink">${withBrand(brands, l, `${esc(clip(productLabel(l), 44))}<br>${esc(clip(l.name, 44))}`)}</td><td>${esc(
               clip([l.room, l.flowmap, l.location].filter(Boolean).join(" · "), 60),
             )}</td><td class="num">${esc(qty(l))}</td><td class="num">${price(l)}</td><td class="num ink">${delta(l.delta)}</td></tr>`,
-          height: () => 13,
+          height: () => TABLE_ROW + 3.8,
           empty: base ? "No line has changed since the proposal was accepted." : "Nothing to compare yet.",
           after,
           afterH: diff ? 30 + taxRowsH(diff.after) : 0,
@@ -1131,7 +1160,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const total = pages.length;
   const out: ProposalPage[] = pages.map((p, i) => {
     const line = (part: PagePart, top: boolean) => partHtml(part, { section: p.section ?? "", page: i + 1, pages: total }, top);
-    const header = p.section ? `<div class="hd"><span>${line(headerLine.left, true)}</span><span class="mid">${line(headerLine.middle, true)}</span><span>${line(headerLine.right, true)}</span></div>` : "";
+    const header = p.section ? `<div class="hd"><span>${line(headerLine.left, true)}</span><span class="mid">${line(headerLine.middle, true)}</span>${headerEnd(line(headerLine.right, true))}</div>` : "";
     const footer =
       p.section && hasFooter
         ? `<div class="ft"><span>${footerLine.website ? siteLink : ""}</span><span class="end">${line(other, false)}</span></div>`

@@ -64,7 +64,7 @@ export function ProductPicker({
   };
   const row = (p: Product, kind: "lib" | "own" | "type") => (
     <div key={p.id} className={`popover-item product-row ${p.id === object.productId ? "active" : ""}`} role="button" tabIndex={0} onClick={() => onPick(p)} onKeyDown={(e) => e.key === "Enter" && onPick(p)}>
-      <Logo brand={p.brand || p.name} size="row" />
+      <Logo brand={p.brand} name={p.name} size="row" />
       <span className="grow">
         <div className="model ellipsis">{kind === "type" ? p.name : productTitle(p)}</div>
         <div className="sub ellipsis">

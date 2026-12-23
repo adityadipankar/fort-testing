@@ -387,6 +387,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .card-product .model { font-family: var(--font-mono); font-weight: var(--weight-medium); font-size: var(--text-mono-body-sm-size); line-height: var(--text-mono-body-sm-line); color: var(--text-primary); }
 .card-product .desc { font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); color: var(--text-secondary); }
 .logo { border-radius: var(--radius-sm); display: grid; place-items: center; font-weight: var(--weight-bold); flex: none; letter-spacing: var(--tracking-tight); overflow: hidden; }
+.logo.mark { border: 1px solid var(--border-default); }
+.logo.mark img { display: block; object-fit: contain; }
 .logo.light { border: var(--size-map-stroke) solid var(--border-default); }
 .dashed-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--gap-xs); height: var(--size-control-sm); border: var(--size-map-stroke) dashed var(--map-area-border); background: var(--bg-surface-raised); border-radius: var(--radius-full); padding: 0 var(--inset-md); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
 .dashed-btn:hover { border-color: var(--border-selected); color: var(--text-link); }
@@ -2000,6 +2002,11 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .bom-grid.read-only td.cell { cursor: default; }
 .cell-lookup { position: absolute; top: 100%; left: 0; z-index: var(--layer-popover); min-width: var(--size-popover-md); max-height: var(--size-popover-max-h); overflow: auto; margin: 0; padding: var(--inset-xs); list-style: none; background: var(--bg-surface-raised); border-radius: var(--radius-md); box-shadow: var(--elevation-2); }
 .cell-lookup li { display: flex; align-items: center; gap: var(--gap-sm); padding: var(--inset-xs) var(--inset-sm); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; }
+/* The brand field in the product editor: type any name, or pick one with its logo (editor/BrandField.tsx). */
+.brand-field { position: relative; display: flex; align-items: center; gap: var(--gap-sm); }
+.brand-field > .input { flex: 1; min-width: 0; }
+.brand-field > .cell-lookup { left: auto; right: 0; min-width: 100%; margin-top: var(--gap-xs); }
+.brand-field > .cell-lookup li { cursor: var(--cursor-arrow); }
 .cell-lookup li:hover, .cell-lookup li.on { background: var(--bg-hover); }
 .bom-flags .bom-flag-list { list-style: none; padding-left: 0; margin-top: var(--gap-sm); display: grid; gap: var(--gap-xs); }
 .bom-flags .bom-flag-list li { gap: var(--gap-sm); align-items: flex-start; }
@@ -2103,13 +2110,17 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .lib-tools .filter-chip:not(.on) { color: var(--text-warning); border-color: var(--border-warning); }
 .lib-empty-note { margin-bottom: var(--gap-sm); }
 .lib-table td.ellipsis, .lib-table .ellipsis { max-width: var(--size-popover-sm); }
+.lib-item { text-align: left; display: flex; align-items: center; gap: var(--gap-md); min-width: 0; }
+.lib-item > div { min-width: 0; }
 .lib-model { color: var(--text-primary); font-weight: var(--weight-medium); }
 .lib-stale { display: inline-flex; align-items: center; gap: var(--gap-xs); color: var(--text-warning); white-space: nowrap; }
 .lib-actions { width: var(--size-control-md); text-align: right; white-space: nowrap; }
 .lib-actions .btn.small { margin-right: var(--gap-xs); }
 .lib-tools .filter-chip.plain:not(.on) { color: var(--text-secondary); border-color: var(--border-default); }
 .lib-tag { display: inline-flex; align-items: center; gap: var(--gap-xs); margin-left: var(--gap-sm); padding: 0 var(--inset-xs); border-radius: var(--radius-full); background: var(--bg-surface-subtle); color: var(--text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-regular); vertical-align: middle; }
-.lib-discontinued .lib-model { color: var(--text-secondary); }
+.lib-discontinued .lib-item { display: flex; align-items: center; gap: var(--gap-md); min-width: 0; }
+.lib-item > div { min-width: 0; }
+.lib-model { color: var(--text-secondary); }
 .lib-table tr.lib-group-start td { border-top: 1px solid var(--border-strong); }
 .merge-modal { display: flex; flex-direction: column; gap: var(--gap-lg); }
 .merge-modal .modal-head { margin-bottom: 0; }
@@ -2148,6 +2159,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pl-row-n { width: var(--size-control-md); color: var(--text-tertiary); }
 .pl-up { color: var(--text-warning); }
 .pl-down { color: var(--text-success); }
+.pl-modal .pl-logos { align-self: stretch; max-width: none; margin: 0; text-align: left; }
 .pl-more { padding: var(--inset-sm) 0; }
 .pl-modal .check-label { align-self: flex-start; }
 .price-date { display: flex; align-items: center; gap: var(--gap-xs); min-width: 0; margin-top: var(--gap-xs); }

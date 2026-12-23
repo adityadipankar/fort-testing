@@ -229,6 +229,34 @@ describe("renderProposal", () => {
     expect(page).toContain("Signed online by Dana Reyes");
   });
 
+  it("puts the team's logo in the header of every page but blank ones, and leaves headers alone without one", () => {
+    const blocks = [...base.blocks, { id: "b0", kind: "blank" as const }];
+    for (const template of ["classic", "split"] as const) {
+      const r = renderProposal({ ...input({ blocks, cover: { ...base.cover, template } }), companyLogo: "https://bucket.test/logo.png" });
+      for (const p of r.pages) expect(p.html.split('class="hd-logo"').length - 1, `${template} ${p.label}`).toBe(p.kind === "blank" ? 0 : 1);
+    }
+    expect(renderProposal(input({ blocks })).html).not.toContain('class="hd-logo"');
+  });
+
+  it("shows each product line's brand logo ahead of the item, and none without a logo address", () => {
+    const bom = (i: ProposalDocInput) => renderProposal(i).pages.filter((p) => p.kind === "bom").map((p) => p.html).join("");
+    const html = bom({ ...input(), brandLogos: "https://app.test/brand-logos/" });
+    expect(html).toMatch(/<div class="branded"><img class="brand-logo( dark)?" src="https:\/\/app\.test\/brand-logos\/[a-z0-9-]+\.svg" alt="">/);
+    // Lines whose brand has no logo keep an empty slot, so the names stay in a column.
+    expect(html.split('class="branded"').length).toBe(html.split('<td class="ink">').length);
+    expect(bom(input())).not.toContain("branded");
+  });
+
+  it("runs a long bill of materials on to more pages, with no more rows than the paper holds", () => {
+    const design = withBom();
+    const objects = Array.from({ length: 60 }, (_, i) => ({ ...design.objects[i % design.objects.length]!, id: `x${i}`, ref: `X${i}`, productId: `q${i}` }));
+    const products = Object.fromEntries(objects.map((o, i) => [o.productId, { ...SAMPLE_PRODUCTS[i % SAMPLE_PRODUCTS.length]!, id: o.productId }]));
+    const flowmaps = { o1: { name: "Option A", roomId: "r1", design: { ...design, objects, products, connections: [] } } };
+    const pages = renderProposal({ ...input(), flowmaps }).pages.filter((p) => p.kind === "bom");
+    // A4 landscape is 210mm high and a row just under 10mm; the table starts at 62mm on the first page and 16mm after.
+    pages.forEach((p, i) => expect(p.html.split('<td class="ink">').length - 1, p.label).toBeLessThanOrEqual(i === 0 ? 13 : 18));
+  });
+
   it("gives drawings the full width in portrait, with the legend and note in a band underneath", () => {
     const r = renderProposal(input({ orientation: "portrait" }));
     for (const kind of ["sketch", "flowmap"]) {
