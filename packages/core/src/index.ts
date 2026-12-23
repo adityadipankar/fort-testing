@@ -46,6 +46,7 @@ export * from "./teamPolicy";
 export * from "./seatRights";
 export * from "./tiers";
 export * from "./changeOrder";
+export * from "./choice";
 export * from "./invoice";
 export * from "./idLock";
 export * from "./libraryTidy";

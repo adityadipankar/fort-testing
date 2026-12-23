@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
-import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
+import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalChoice, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
 import { docFont } from "../ui/docFont";
 import { ClientLinkDialog } from "./ClientLinkDialog";
@@ -20,17 +20,19 @@ import {
   countedFlowmapIds,
   diffPricedSnapshots,
   emptyDesign,
+  formatMoney,
   formatMoneyDelta,
   productLookup,
   type CoverPresetId,
   type PageBackground,
   type PaperSize,
+  type Pricing,
   type Product,
   type ProposalBlock,
   type ProposalDoc,
   type RichNode,
 } from "@signal/core";
-import { DESK_CSS, proposalPricedSnapshot, renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
+import { DESK_CSS, proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, type ProposalSums, type ProposalTier, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
 import { palette, print, size } from "@signal/tokens";
 import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
@@ -55,6 +57,9 @@ import { toast } from "../ui/Toast";
 import { CompanyPanel } from "../ui/CompanyPanel";
 import { useTeamChanged } from "../ui/SettingsDialog";
 import { PageFooterFields, PageHeaderFields } from "./PageLineFields";
+import { BudgetTierSettings } from "./BudgetTierSettings";
+import { ChoiceDialog, waitingChoice } from "./ChoiceDialog";
+import { DiscountSettings } from "./DiscountSettings";
 import { RichTextEditor } from "./RichTextEditor";
 import { revisionsDialog } from "../ui/RevisionsDialog";
 
@@ -90,6 +95,14 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   useEffect(() => {
     api.proposalClientLink(proposalId).then(setClientStatus, () => undefined);
   }, [proposalId]);
+  // The client's choice between budget tiers: its link, and what came back.
+  const [choice, setChoice] = useState<ProposalChoice | null>(null);
+  const [choiceOpen, setChoiceOpen] = useState(false);
+  useEffect(() => {
+    api.proposalChoice(proposalId).then(setChoice, () => undefined);
+  }, [proposalId]);
+  const waiting = waitingChoice(choice);
+  const choiceUrl = choice?.link && !choice.link.expired && choice.answers[0]?.state !== "approved" ? choice.link.url || undefined : undefined;
   const [doc, setDoc] = useState<ProposalDoc | null>(null);
   const [name, setName] = useState("");
   const [tree, setTree] = useState<ProjectTree | null>(null);
@@ -250,9 +263,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       font: docFont(proposal?.font),
       accepted: clientStatus?.accepted ?? undefined,
       acceptances: [...(clientStatus?.acceptances ?? [])].reverse().map((a) => ({ id: a.id, name: a.name, at: a.at, snapshot: a.snapshot })),
+      choiceUrl,
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, sheets, arrived, lookup, images, name, proposal?.createdByName, proposal?.madeWith, proposal?.logoUrl, proposal?.company, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances]);
+  }, [shownDoc, tree, rooms, options, sheets, arrived, lookup, images, name, proposal?.createdByName, proposal?.madeWith, proposal?.logoUrl, proposal?.company, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances, choiceUrl]);
   // Changed since the client accepted: the priced lines now against the accepted ones.
   const baseline = clientStatus?.acceptances?.[0];
   const sinceAccepted = useMemo(() => {
@@ -263,6 +277,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     return diff.changed ? diff : null;
   }, [baseline, drawn, shownDoc, arrived]);
   const render = drawn?.render;
+  // The totals and tiers, with the team's margins, for the Investment page's settings.
+  const onInvestment = sel?.kind === "block" && doc?.blocks.find((b) => b.id === sel.id)?.kind === "investment";
+  const sums = useMemo(() => (drawn && onInvestment ? proposalSums(drawn.input) : null), [drawn, onInvestment]);
+  const tiers = useMemo(() => (drawn && onInvestment ? (proposalTiers(drawn.input)?.tiers ?? null) : null), [drawn, onInvestment]);
 
   // ── Downloads ───────────────────────────────────────────────────────────
   const [busy, setBusy] = useState(false);
@@ -502,11 +520,23 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             items={[
               { label: "Team access…", onSelect: () => shareProject({ projectId: proposal.projectId, item: "This proposal", path: `/proposals/${proposal.id}` }) },
               { label: clientStatus?.accepted ? `Client link (accepted by ${clientStatus.accepted.name})…` : clientStatus?.link ? "Client link (sent)…" : "Client link…", onSelect: () => setClientLinkOpen(true) },
+              ...(choice?.available || choice?.link || choice?.answers.length ? [{ label: waiting ? `Client choice (${waiting.name} sent one)…` : choice.link ? "Client choice (sent)…" : "Client choice…", onSelect: () => setChoiceOpen(true) }] : []),
               ...(clientStatus?.accepted ? [{ label: "Billing and invoices…", onSelect: () => setBillingOpen(true) }] : []),
             ]}
           />
         )}
         {clientLinkOpen && <ClientLinkDialog proposalId={proposal.id} canEdit={canEdit} onClose={() => setClientLinkOpen(false)} onChange={setClientStatus} />}
+        {choiceOpen && (
+          <ChoiceDialog
+            proposalId={proposal.id}
+            choice={choice}
+            pricing={tree.resolvedPricing}
+            canEdit={canEdit}
+            onClose={() => setChoiceOpen(false)}
+            onChange={setChoice}
+            onApproved={() => Object.keys(options).forEach((id) => void api.option(id).then((o) => setOptions((m) => ({ ...m, [o.id]: o })), () => undefined))}
+          />
+        )}
         {billingOpen && <BillingDialog proposalId={proposal.id} projectId={proposal.projectId} canEdit={canEdit} onClose={() => setBillingOpen(false)} />}
       </Topbar>
 
@@ -539,7 +569,18 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         </aside>
 
         <main className="stage pp-stage" data-tour="proposal-stage">
-          {sinceAccepted && baseline && (
+          {waiting && (
+            <div className="pp-banner" role="status">
+              <Icon name="info" size="sm" />
+              <span className="grow">
+                {waiting.name} sent their choice of options: {formatMoney(waiting.total)}.
+              </span>
+              <button className="btn" onClick={() => setChoiceOpen(true)}>
+                Review
+              </button>
+            </div>
+          )}
+          {!waiting && sinceAccepted && baseline && (
             <div className="pp-banner" role="status">
               <Icon name="info" size="sm" />
               <span className="grow">
@@ -584,6 +625,15 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
               inTotal={doc.inTotal}
               accepted={baseline?.snapshot.groups.map((g) => g.optionId)}
               setInTotal={(roomId, ids) => update((d) => ({ ...d, inTotal: { ...d.inTotal, [roomId]: ids } }))}
+              discount={doc.discount}
+              sums={sums}
+              tiers={tiers}
+              budgetTiers={doc.budgetTiers}
+              choice={choice}
+              openChoice={() => setChoiceOpen(true)}
+              setBudgetTiers={(budgetTiers) => update((d) => ({ ...d, budgetTiers }))}
+              pricing={tree.resolvedPricing}
+              setDiscount={(discount) => update((d) => ({ ...d, discount }))}
               canEdit={canEdit}
               patch={(p) => patchBlock(selectedBlock.id, p)}
               remove={() => removeBlock(selectedBlock.id)}
@@ -1270,6 +1320,15 @@ function BlockSettings({
   inTotal,
   accepted,
   setInTotal,
+  discount,
+  sums,
+  pricing,
+  setDiscount,
+  tiers,
+  budgetTiers,
+  choice,
+  openChoice,
+  setBudgetTiers,
   canEdit,
   patch,
   remove,
@@ -1289,6 +1348,17 @@ function BlockSettings({
   inTotal: ProposalDoc["inTotal"];
   accepted?: string[];
   setInTotal: (roomId: string, optionIds: string[]) => void;
+  /** The proposal's discount, and its totals with the team's margin (Investment page). */
+  discount: ProposalDoc["discount"];
+  sums: ProposalSums | null;
+  pricing?: Pricing;
+  setDiscount: (d: ProposalDoc["discount"]) => void;
+  /** The budget tiers of what's in the total; null without alternatives. */
+  tiers: ProposalTier[] | null;
+  budgetTiers: ProposalDoc["budgetTiers"];
+  choice: ProposalChoice | null;
+  openChoice: () => void;
+  setBudgetTiers: (v: ProposalDoc["budgetTiers"]) => void;
   canEdit: boolean;
   patch: (p: Partial<ProposalBlock>) => void;
   remove: () => void;
@@ -1457,6 +1527,8 @@ function BlockSettings({
         </div>
       )}
       {block.kind === "investment" && <TotalPicks tree={tree} blocks={blocks} inTotal={inTotal} accepted={accepted} canEdit={canEdit} setInTotal={setInTotal} />}
+      {block.kind === "investment" && <DiscountSettings discount={discount} sums={sums} pricing={pricing} canEdit={canEdit} onChange={setDiscount} />}
+      {block.kind === "investment" && <BudgetTierSettings value={budgetTiers} tiers={tiers} pricing={pricing} canEdit={canEdit} choice={choice} onChoice={openChoice} onChange={setBudgetTiers} />}
       {about[block.kind] && (
         <div className="section">
           <p className="faint pp-note">{about[block.kind]}</p>

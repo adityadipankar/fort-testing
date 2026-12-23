@@ -25,6 +25,7 @@ import { ShareHost } from "./ui/ShareDialog";
 import { PricingHost } from "./ui/PricingDialog";
 import { MoveHost } from "./ui/MoveDialog";
 import { ClientProposalPage } from "./pages/ClientProposalPage";
+import { ClientChoicePage } from "./pages/ClientChoicePage";
 import { ClientInvoicePage } from "./invoice/ClientInvoicePage";
 import { InvoicePage } from "./invoice/InvoicePage";
 import { NewProposalHost } from "./proposal/newProposal";
@@ -63,9 +64,9 @@ export function App() {
     startInbox();
     loadTeamFonts();
   }, [signedIn]);
-  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" && path !== AGENT_SIGN_IN_PATH ? "Onboarding" : undefined;
+  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") && !path.startsWith("/c/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" && path !== AGENT_SIGN_IN_PATH ? "Onboarding" : undefined;
   useEffect(() => {
-    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/")) return;
+    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") && !path.startsWith("/c/")) return;
     pageView(path, screen);
   }, [path, screen, session === undefined]);
   // Back from Google sign-in: the API marks whether it was a sign-up.
@@ -106,6 +107,9 @@ export function App() {
   // A proposal's client link: read it and accept it, no account needed.
   const clientLink = match("/p/:token", path);
   if (clientLink) return <ClientProposalPage token={clientLink.token!} />;
+  // Where a proposal's client chooses between budget tiers, no account needed.
+  const choice = match("/c/:token", path);
+  if (choice) return <ClientChoicePage token={choice.token!} />;
   // An invoice's client link: read it and download it, no account needed.
   const clientInvoice = match("/i/:token", path);
   if (clientInvoice) return <ClientInvoicePage token={clientInvoice.token!} />;

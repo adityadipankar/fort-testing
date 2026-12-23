@@ -232,6 +232,14 @@ export const DEFAULT_PAGE_HEADER: PageHeader = {
 };
 export const DEFAULT_PAGE_FOOTER: PageFooter = { website: false, other: { show: false, kind: "page", text: "" } };
 
+/** One discount on the whole proposal, taken off before tax. */
+export const ProposalDiscount = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("percent"), value: z.number().min(0).max(100) }),
+  /** Minor units, in the currency it was typed in. */
+  z.object({ kind: z.literal("amount"), value: z.number().int().min(0).max(1e13), currency: z.string().length(3) }),
+]);
+export type ProposalDiscount = z.infer<typeof ProposalDiscount>;
+
 export const ProposalDoc = z.object({
   paper: z.enum(PAPER_SIZE_IDS).default("A4"),
   orientation: z.enum(["portrait", "landscape"]).default("landscape"),
@@ -250,6 +258,9 @@ export const ProposalDoc = z.object({
    * the rest are alternatives with a price of their own. Unset: see countedFlowmapIds.
    */
   inTotal: z.record(id, z.array(id).max(100)).optional(),
+  discount: ProposalDiscount.optional(),
+  /** Print the budget tiers side by side after the Investment page. `recommended`: the tier the team marks (a TeamTier id). */
+  budgetTiers: z.object({ show: z.boolean(), recommended: z.string().max(40).optional() }).optional(),
   /** The last day the client can accept it (YYYY-MM-DD); unset, it doesn't expire. */
   validUntil: z
     .string()

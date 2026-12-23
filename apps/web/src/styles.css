@@ -927,6 +927,9 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .tier-extras .tier-add { align-self: flex-start; }
 .bom-tiers { margin-top: var(--gap-lg); flex-wrap: wrap; }
 .bom-tiers .mono { color: inherit; font-weight: var(--weight-regular); }
+.tier-sums { display: flex; flex-direction: column; gap: var(--gap-sm); margin: 0; padding: 0; list-style: none; }
+.tier-sums li { display: flex; align-items: baseline; gap: var(--gap-sm); }
+.tier-low { color: var(--text-error); }
 .spec-source { color: var(--text-link); text-decoration: underline; }
 .comment-add { display: flex; align-items: center; gap: var(--gap-sm); margin-top: var(--gap-sm); }
 
@@ -1633,6 +1636,49 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
   .review-map { min-height: 60vh; }
   .client-pages { min-height: 70vh; }
   .review-side { border-left: 0; border-top: 1px solid var(--border-default); }
+}
+
+/* A client choosing between budget tiers, and the team's answer. */
+.choice-content { overflow: auto; }
+.choice-list { display: flex; flex-direction: column; gap: var(--gap-xl); padding: var(--inset-xl); }
+.choice-all, .choice-room-head { display: flex; align-items: center; gap: var(--gap-md); flex-wrap: wrap; }
+.choice-room { display: flex; flex-direction: column; gap: var(--gap-lg); }
+.choice-room-head h2 { margin: 0; }
+.choice-item { min-width: 0; margin: 0; padding: 0; border: 0; }
+.choice-item legend { margin-bottom: var(--gap-sm); padding: 0; font-weight: var(--weight-medium); }
+.choice-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-popover-sm)), 1fr)); gap: var(--gap-sm); }
+.choice-option { position: relative; display: flex; flex-direction: column; gap: var(--gap-xs); padding: var(--inset-md); border-radius: var(--radius-lg); border: 1px solid var(--border-default); background: var(--bg-surface-raised); cursor: pointer; }
+.choice-option:hover { border-color: var(--border-strong); }
+.choice-option.on { border-color: var(--border-selected); background: var(--bg-selected); }
+.choice-option:has(input:focus-visible) { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.choice-item:disabled .choice-option { cursor: default; }
+.choice-item:disabled .choice-option:not(.on) { border-color: var(--border-default); color: var(--text-tertiary); }
+.choice-option input { position: absolute; opacity: 0; pointer-events: none; }
+.choice-option-head { display: flex; align-items: baseline; gap: var(--gap-sm); font-weight: var(--weight-semibold); }
+.choice-product { overflow-wrap: anywhere; }
+.choice-fixed summary, .choice-past summary { cursor: pointer; }
+.choice-fixed { color: var(--text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.choice-fixed ul { margin: var(--gap-sm) 0 0; padding-left: var(--inset-xl); }
+.choice-made { padding: 0 var(--inset-xl) var(--inset-xl); }
+.choice-form, .choice-state, .choice-reply { display: flex; flex-direction: column; gap: var(--gap-md); }
+.choice-state h2 { margin: 0; }
+.choice-totals { display: flex; flex-direction: column; gap: var(--gap-xs); }
+.choice-sum, .choice-total { display: flex; align-items: baseline; gap: var(--gap-sm); font-variant-numeric: tabular-nums; }
+.choice-total strong { font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
+.choice-changes { display: flex; flex-direction: column; gap: var(--gap-sm); margin: 0; padding: 0; list-style: none; }
+.choice-changes li { display: flex; flex-direction: column; gap: var(--gap-xs); }
+.choice-past { font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.choice-past summary { display: flex; gap: var(--gap-sm); padding: var(--inset-xs) 0; }
+.choice-past p { margin: var(--gap-sm) 0 0; }
+.choice-past .choice-changes { margin: var(--gap-sm) 0; }
+/* The total stays in sight on a phone, where the summary is below the options. */
+.choice-bar { display: none; }
+@media (max-width: 599px) {
+  .choice-bar { position: sticky; bottom: 0; z-index: var(--layer-raised); display: flex; align-items: baseline; gap: var(--gap-sm); padding: var(--inset-md) var(--inset-lg); border-top: 1px solid var(--border-default); background: var(--bg-surface-raised); font-variant-numeric: tabular-nums; }
+  /* Once it's sent, what happened comes first. */
+  .choice-main.answered .review-side { order: -1; border-top: 0; border-bottom: 1px solid var(--border-default); }
+  .choice-content { overflow: visible; }
+  .choice-list { padding: var(--inset-lg); }
 }
 
 /* Client approval dialog (flowmap top bar). */

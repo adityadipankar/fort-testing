@@ -1,7 +1,8 @@
 import { generateBom, type Bom } from "./bom";
 import type { Money, RoomDesign } from "./model";
 import type { ProductLookup } from "./ops";
-import type { Pricing } from "./pricing";
+import { taxAmount, type Pricing } from "./pricing";
+import type { ProposalDiscount } from "./proposal";
 
 /**
  * Change orders: what a proposal's priced lines were when the client accepted
@@ -38,9 +39,21 @@ export interface PricedGroup {
   lines: PricedLine[];
 }
 
+/** Money taken off a proposal before tax. */
+export interface AppliedDiscount {
+  /** The lines' total before it. */
+  before: Money;
+  /** What it takes off. */
+  amount: Money;
+  /** When it was given as a percentage. */
+  percent?: number;
+}
+
 export interface PricedTotals {
-  /** Before tax; null when the lines mix currencies. */
+  /** Before tax and after any discount, so it's what gets billed; null when the lines mix currencies. */
   subtotal: Money | null;
+  /** The discount already taken off `subtotal`. */
+  discount?: AppliedDiscount;
   taxes: { name: string; percent: number; amount: Money }[];
   total: Money | null;
 }
@@ -49,8 +62,16 @@ export interface PricedSnapshot extends PricedTotals {
   groups: PricedGroup[];
 }
 
-/** Every BOM's subtotal, taxes and total added up; null when any is unpriced or they mix currencies. */
-export function sumBomTotals(boms: Bom[]): (PricedTotals & { subtotal: Money; total: Money }) | null {
+/** What a discount takes off an amount: never more than all of it, and nothing when it's set in another currency. */
+export function applyDiscount(before: Money, discount: ProposalDiscount | undefined): AppliedDiscount | undefined {
+  if (!discount?.value || (discount.kind === "amount" && discount.currency !== before.currency)) return undefined;
+  const off = discount.kind === "percent" ? Math.round((before.amount * discount.value) / 100) : Math.round(discount.value);
+  const amount = Math.min(off, before.amount);
+  return amount > 0 ? { before, amount: { currency: before.currency, amount }, ...(discount.kind === "percent" ? { percent: discount.value } : {}) } : undefined;
+}
+
+/** Every BOM's subtotal, taxes and total added up, less the proposal's discount; null when any is unpriced or they mix currencies. */
+export function sumBomTotals(boms: Bom[], discount?: ProposalDiscount): (PricedTotals & { subtotal: Money; total: Money }) | null {
   const priced = boms.filter((b) => b.lines.length);
   if (!priced.length || priced.some((b) => !b.subtotal || !b.grandTotal)) return null;
   const currency = priced[0]!.subtotal!.currency;
@@ -62,12 +83,18 @@ export function sumBomTotals(boms: Bom[]): (PricedTotals & { subtotal: Money; to
       taxes.set(t.id, { name: t.name, percent: t.percent, amount: { currency, amount: (cur?.amount.amount ?? 0) + t.amount.amount } });
     }
   const add = (f: (b: Bom) => Money) => ({ currency, amount: priced.reduce((n, b) => n + f(b).amount, 0) });
-  return { subtotal: add((b) => b.subtotal!), taxes: [...taxes.values()], total: add((b) => b.grandTotal!) };
+  const before = add((b) => b.subtotal!);
+  const off = applyDiscount(before, discount);
+  if (!off) return { subtotal: before, taxes: [...taxes.values()], total: add((b) => b.grandTotal!) };
+  // Tax is charged on what's left.
+  const subtotal = { currency, amount: before.amount - off.amount.amount };
+  const after = [...taxes.values()].map((t) => ({ ...t, amount: { currency, amount: taxAmount(subtotal.amount, t.percent) } }));
+  return { subtotal, discount: off, taxes: after, total: { currency, amount: subtotal.amount + after.reduce((n, t) => n + t.amount.amount, 0) } };
 }
 
 /** The priced lines of the given BOMs, one group per flowmap, with their totals. */
-export function snapshotOfBoms(groups: { optionId: string; name: string; room: string; bom: Bom }[]): PricedSnapshot {
-  const sum = sumBomTotals(groups.map((g) => g.bom));
+export function snapshotOfBoms(groups: { optionId: string; name: string; room: string; bom: Bom }[], discount?: ProposalDiscount): PricedSnapshot {
+  const sum = sumBomTotals(groups.map((g) => g.bom), discount);
   return {
     groups: groups.map((g) => ({
       optionId: g.optionId,
@@ -86,6 +113,7 @@ export function snapshotOfBoms(groups: { optionId: string; name: string; room: s
       })),
     })),
     subtotal: sum?.subtotal ?? null,
+    ...(sum?.discount ? { discount: sum.discount } : {}),
     taxes: sum?.taxes ?? [],
     total: sum?.total ?? null,
   };
@@ -129,6 +157,8 @@ const minus = (a: Money | null, b: Money | null): MoneyDelta | null =>
   a && b && a.currency === b.currency ? { amount: a.amount - b.amount, currency: a.currency } : null;
 const sameMoney = (a: Money, b: Money) => a.amount === b.amount && a.currency === b.currency;
 
+const totals = (s: PricedSnapshot): PricedTotals => ({ subtotal: s.subtotal, ...(s.discount ? { discount: s.discount } : {}), taxes: s.taxes, total: s.total });
+
 /** What changed between the accepted priced lines and the current ones. Lines match by flowmap, product and location. */
 export function diffPricedSnapshots(before: PricedSnapshot, after: PricedSnapshot): ChangeOrderDiff {
   type Entry = { g: PricedGroup; l: PricedLine };
@@ -167,8 +197,8 @@ export function diffPricedSnapshots(before: PricedSnapshot, after: PricedSnapsho
   const totalsDiffer = !!before.total !== !!after.total || (!!delta && delta.amount !== 0) || (!delta && !!before.total && !!after.total);
   return {
     lines,
-    before: { subtotal: before.subtotal, taxes: before.taxes, total: before.total },
-    after: { subtotal: after.subtotal, taxes: after.taxes, total: after.total },
+    before: totals(before),
+    after: totals(after),
     delta,
     subtotalDelta,
     changed: lines.length > 0 || totalsDiffer,

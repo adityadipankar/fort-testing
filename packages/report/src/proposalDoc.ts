@@ -1,3 +1,4 @@
+import { encode } from "uqr";
 import {
   coverImageKey,
   isAbstractCover,
@@ -20,13 +21,22 @@ import {
   type ChangeLine,
   type PagePart,
   type PricedSnapshot,
+  type PricedTotals,
   generateBom,
+  marginPercent,
   nameTile,
   paperMm,
   productBrand,
   productLabel,
   revisionRows,
   taxLabel,
+  BASE_TIER,
+  picksForTier,
+  teamTiers,
+  tierBlockers,
+  tierDesign,
+  tierGroups,
+  type TeamTier,
   type Bom,
   type Money,
   type Pricing,
@@ -111,6 +121,8 @@ export interface ProposalDocInput {
    * order page compares the current prices with one of them (its number is its place here).
    */
   acceptances?: ProposalAcceptanceInput[];
+  /** The page where the client chooses between budget tiers, when the team made one: a link and a QR code by the totals. */
+  choiceUrl?: string;
   date?: string;
   locale?: string;
   units?: "css" | "points";
@@ -302,6 +314,13 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 
 /* Tables */
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.choice { display: flex; align-items: center; gap: ${print.space[5]}mm; margin-top: ${print.space[6]}mm; color: ${palette.print.ink}; text-decoration: none; }
+.choice svg { flex: none; width: 22mm; height: 22mm; }
+.choice b { display: block; color: ${palette.print.ink}; font-size: ${print.type["body"]}pt; font-weight: ${fontWeight.medium}; }
+.choice span { font-size: ${print.type["caption"]}pt; line-height: ${print.line["body"]}; color: ${palette.print.grey}; overflow-wrap: anywhere; }
+th.best, td.best { font-weight: ${fontWeight.medium}; }
+th .tag { margin-left: ${print.space[3]}mm; color: ${palette.print.grey}; font-weight: ${fontWeight.regular}; }
+.tier-totals { margin-top: ${print.space[4]}mm; }
 th { text-align: left; font-size: ${print.type["caption"]}pt; font-weight: ${fontWeight.medium}; padding: 0 ${print.space[3]}mm ${print.space[4]}mm 0; border-bottom: ${print.rule}pt solid ${palette.print.line}; }
 td { font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; padding: ${print.space[5]}mm ${print.space[3]}mm ${print.space[5]}mm 0; vertical-align: top; border-bottom: ${print.rule}pt solid ${palette.print.line}; overflow-wrap: anywhere; }
 tr:last-child td { border-bottom: none; }
@@ -420,23 +439,122 @@ export function countedSources(sources: readonly PricedSource[], input: Pick<Pro
   return sources.filter((s) => s.kind === "sheet" || counted.has(s.id));
 }
 
-/**
- * The proposal's priced lines, one group per BOM in its total (each flowmap's
- * linked BOM, each BOM sheet), with the totals the Investment page prints:
- * what an acceptance keeps, and what a change order compares with.
- */
-export function proposalPricedSnapshot(input: Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing" | "acceptances">): PricedSnapshot {
-  return snapshotOfBoms(
-    countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).map((src) => {
-      if (src.kind === "sheet") {
-        const sh = input.bomSheets![src.id]!;
-        return { optionId: src.id, name: sh.name, room: "", bom: sheetBom(sh.doc, input.pricing) };
-      }
-      const f = input.flowmaps[src.id]!;
-      return { optionId: src.id, name: f.name, room: input.rooms[f.roomId]?.name ?? "Room", bom: generateBom(f.design, input.lookup, input.pricing) };
-    }),
-  );
+export type PricedInput = Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing" | "acceptances">;
+
+/** The BOMs the proposal's total adds up: each flowmap's linked BOM (in a budget tier, when given), each BOM sheet. */
+export function countedBoms(input: PricedInput, tier: string = BASE_TIER): { optionId: string; name: string; room: string; bom: Bom }[] {
+  return countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).map((src) => {
+    if (src.kind === "sheet") {
+      const sh = input.bomSheets![src.id]!;
+      return { optionId: src.id, name: sh.name, room: "", bom: sheetBom(sh.doc, input.pricing) };
+    }
+    const f = input.flowmaps[src.id]!;
+    return { optionId: src.id, name: f.name, room: input.rooms[f.roomId]?.name ?? "Room", bom: generateBom(tier === BASE_TIER ? f.design : tierDesign(f.design, picksForTier(f.design, tier, input.pricing)).design, input.lookup, input.pricing) };
+  });
 }
+
+/**
+ * The proposal's priced lines, one group per BOM in its total, with the
+ * totals the Investment page prints: what an acceptance keeps, and what a
+ * change order compares with.
+ */
+export function proposalPricedSnapshot(input: PricedInput): PricedSnapshot {
+  return snapshotOfBoms(countedBoms(input), input.doc.discount);
+}
+
+/** The proposal's totals with what it costs the team and the margin left after any discount. Team only. */
+export interface ProposalSums extends PricedTotals {
+  subtotal: Money;
+  total: Money;
+  cost: Money;
+  margin: Money;
+  marginPercent: number | null;
+  /** Priced lines with no cost. */
+  uncosted: number;
+}
+
+export function proposalSums(input: PricedInput, tier?: string): ProposalSums | null {
+  const boms = countedBoms(input, tier).map((g) => g.bom);
+  const sum = sumBomTotals(boms, input.doc.discount);
+  if (!sum) return null;
+  const cost = boms.reduce((n, b) => n + (b.cost?.amount ?? 0), 0);
+  const { currency, amount } = sum.subtotal;
+  return {
+    ...sum,
+    cost: { currency, amount: cost },
+    margin: { currency, amount: amount - cost },
+    marginPercent: marginPercent(amount, cost),
+    uncosted: boms.reduce((n, b) => n + b.uncosted, 0),
+  };
+}
+
+/** The proposal in one budget tier. */
+export interface ProposalTier {
+  tier: TeamTier;
+  sums: ProposalSums | null;
+  /** Alternatives in it with no price. */
+  unpriced: string[];
+  /** Cables that have nowhere to go in it. */
+  problems: string[];
+  /** Every alternative is priced and fits, so it can be shown to the client. */
+  ready: boolean;
+}
+
+/** A device that differs between tiers: what it is in each. */
+export interface TierItem {
+  item: string;
+  quantity: number;
+  where: string;
+  /** The product in each tier, by tier id. */
+  products: Record<string, string>;
+}
+
+/** The budget tiers of the flowmaps in the proposal's total. Null when nothing in it has an alternative. */
+export function proposalTiers(input: PricedInput): { tiers: ProposalTier[]; items: TierItem[] } | null {
+  const flowmaps = countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).flatMap((s) => (s.kind === "flowmap" ? [input.flowmaps[s.id]!] : []));
+  const groups = flowmaps.map((f) => ({ f, groups: tierGroups(f.design, input.pricing) }));
+  const used = new Set(groups.flatMap((g) => g.groups.flatMap((x) => x.tiers)));
+  if (!used.size) return null;
+  const tiers = teamTiers(input.pricing)
+    .filter((t) => t.id === BASE_TIER || used.has(t.id))
+    .map((tier): ProposalTier => {
+      const blockers = flowmaps.map((f) => tierBlockers(f.design, tier.id, input.pricing));
+      const sums = proposalSums(input, tier.id);
+      const unpriced = [...new Set(blockers.flatMap((b) => b.unpriced))];
+      const problems = [...new Set(blockers.flatMap((b) => b.problems.map((p) => p.message)))];
+      return { tier, sums, unpriced, problems, ready: !!sums && !unpriced.length && !problems.length };
+    });
+  const items = groups.flatMap(({ f, groups: gs }) =>
+    gs.flatMap((g) =>
+      g.productIds.map((id): TierItem => {
+        const devices = g.objects.filter((o) => o.productId === id);
+        const name = (productId: string) => {
+          const p = f.design.products[productId] ?? input.lookup(productId);
+          return p ? productLabel(p) : "";
+        };
+        return {
+          item: (f.design.products[id] ?? input.lookup(id))?.name ?? devices[0]!.name,
+          quantity: devices.reduce((n, o) => n + o.bomQuantity, 0),
+          where: input.rooms[f.roomId]?.name ?? "Room",
+          products: Object.fromEntries(tiers.map(({ tier }) => [tier.id, name(f.design.tiers?.[id]?.alternatives[tier.id]?.productId ?? id)])),
+        };
+      }),
+    ),
+  );
+  return { tiers, items };
+}
+
+/** A QR code as one black path, drawn as big as its box. */
+function qrSvg(text: string): string {
+  const { data, size } = encode(text, { ecc: "M", border: 0 });
+  const d = data.flatMap((row, y) => row.flatMap((on, x) => (on ? [`M${x} ${y}h1v1h-1z`] : []))).join("");
+  return `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="QR code"><path d="${d}" fill="${palette.print.ink}"/></svg>`;
+}
+
+/** The link to the client's choice page, for screen and for paper. */
+const choiceBlock = (url: string) =>
+  `<a class="choice" href="${esc(url)}">${qrSvg(url)}<span><b>Compare the options for your rooms</b>See what each option does to the total, and send us the mix you prefer. We check it before anything is final.<br>${esc(url)}</span></a>`;
+const CHOICE_H = 30;
 
 /** Draw a saved proposal. */
 export function renderProposal(input: ProposalDocInput): ProposalRender {
@@ -534,8 +652,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   );
   const counted = priced.filter((s) => countedIds.has(s.id));
   let currentSnapshot: PricedSnapshot | undefined;
-  const snapshotNow = () => (currentSnapshot ??= snapshotOfBoms(counted.map((s) => ({ optionId: s.id, name: s.name, room: s.room, bom: s.bom }))));
-  const sum = sumBoms(counted.map((s) => s.bom));
+  const snapshotNow = () => (currentSnapshot ??= snapshotOfBoms(counted.map((s) => ({ optionId: s.id, name: s.name, room: s.room, bom: s.bom })), doc.discount));
+  const sum = sumBoms(counted.map((s) => s.bom), doc.discount);
   const grand = new Map<string, number>();
   if (sum) grand.set(sum.total.currency, sum.total.amount);
   else for (const s of counted) for (const l of s.bom.lines) if (l.total) grand.set(l.total.currency, (grand.get(l.total.currency) ?? 0) + l.total.amount);
@@ -546,13 +664,21 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const firstSketch = blocks.flatMap((b) => (b.kind === "sketch" ? [input.rooms[b.roomId]!.survey] : [])).find((s) => !isBlankSketch(s));
   const firstFlow = shownFlowmaps[0] ? input.flowmaps[shownFlowmaps[0]]!.design : undefined;
   const roomName = (roomId: string) => input.rooms[roomId]?.name ?? "Room";
-  const taxRows = (b: { subtotal: Money | null; taxes: { name: string; percent: number; amount: Money }[] }, width: number) =>
-    b.subtotal && b.taxes.length
-      ? `<tr><td style="width:${width}%">Subtotal</td><td class="num">${esc(formatMoney(b.subtotal, locale))}</td></tr>${b.taxes
+  type Steps = Omit<PricedTotals, "total">;
+  // The steps from the lines to the total: a discount, when there is one, then tax on what's left.
+  const taxRows = (b: Steps, width: number) =>
+    b.subtotal && (b.taxes.length || b.discount)
+      ? `${
+          b.discount
+            ? `<tr><td style="width:${width}%">Before discount</td><td class="num">${esc(formatMoney(b.discount.before, locale))}</td></tr><tr><td>Discount${
+                b.discount.percent !== undefined ? ` (${Number(b.discount.percent.toFixed(2))}%)` : ""
+              }</td><td class="num">${esc(formatMoneyDelta({ amount: -b.discount.amount.amount, currency: b.discount.amount.currency }, locale))}</td></tr>`
+            : ""
+        }${b.taxes.length ? `<tr><td style="width:${width}%">Subtotal</td><td class="num">${esc(formatMoney(b.subtotal, locale))}</td></tr>` : ""}${b.taxes
           .map((t) => `<tr><td>${esc(taxLabel(t))}</td><td class="num">${esc(formatMoney(t.amount, locale))}</td></tr>`)
           .join("")}`
       : "";
-  const taxRowsH = (b: { subtotal: Money | null; taxes: unknown[] }) => (b.subtotal && b.taxes.length ? 7 * (1 + b.taxes.length) : 0);
+  const taxRowsH = (b: Steps) => (b.subtotal ? 7 * ((b.taxes.length ? 1 + b.taxes.length : 0) + (b.discount ? 2 : 0)) : 0);
 
   const drafts: Draft[] = [];
 
@@ -1076,6 +1202,12 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       case "investment": {
         const alternatives = counted.length < priced.length;
         const taxed = !!input.pricing?.taxes.length;
+        const tiered = doc.budgetTiers?.show ? proposalTiers(input) : null;
+        const offered = tiered?.tiers.filter((t) => t.ready) ?? [];
+        // One tier on its own is nothing to compare.
+        const compares = offered.length > 1;
+        // The link to choose goes under the tiers, or under the total when they aren't printed.
+        const choice = input.choiceUrl;
         schedule({
           blockId: b.id,
           kind: "investment",
@@ -1099,9 +1231,44 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
             }</td><td class="num${countedIds.has(src.id) ? " ink" : ""}">${src.bom.grandTotal ? esc(formatMoney(src.bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`;
           },
           empty: "No bills of materials in this proposal.",
-          after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table>`,
-          afterH: 14 + (sum ? taxRowsH(sum) : 0),
+          after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table>${choice && !compares ? choiceBlock(choice) : ""}`,
+          afterH: 14 + (sum ? taxRowsH(sum) : 0) + (choice && !compares ? CHOICE_H : 0),
         });
+        if (tiered && compares) {
+          const best = offered.find((t) => t.tier.id === doc.budgetTiers!.recommended);
+          const itemW = offered.length > 3 ? 22 : 28;
+          const cols = `<colgroup><col style="width:${itemW}%">${offered.map(() => `<col style="width:${(100 - itemW) / offered.length}%">`).join("")}</colgroup>`;
+          const chars = Math.floor((portrait ? 78 : 118) / offered.length);
+          const baseTotal = offered.find((t) => t.tier.id === BASE_TIER)?.sums?.total;
+          const cells = (f: (t: ProposalTier) => string, ink = true) =>
+            offered.map((t) => `<td class="${ink ? "ink" : ""}${t === best ? " best" : ""}">${f(t)}</td>`).join("");
+          schedule({
+            blockId: b.id,
+            kind: "investment",
+            section: "Budget tiers",
+            label: "Budget tiers",
+            toc: "Budget tiers",
+            heading: "Budget tiers",
+            intro: `The same design at ${offered.length} budgets. Only the items below change; everything else in this proposal is the same in each total${
+              sum?.discount ? ", and the discount is taken off" : ""
+            }.${best ? ` We recommend ${best.tier.name}.` : ""}`,
+            head: `${cols}<thead><tr><th>Item</th>${offered.map((t) => `<th class="${t === best ? "best" : ""}">${esc(t.tier.name)}${t === best ? `<span class="tag">Recommended</span>` : ""}</th>`).join("")}</tr></thead>`,
+            rows: tiered.items,
+            row: (i) =>
+              `<tr><td class="ink">${esc(clip(i.item, 32))}${i.quantity > 1 ? ` × ${i.quantity}` : ""}<br>${esc(clip(i.where, 32))}</td>${cells((t) => esc(clip(i.products[t.tier.id] ?? "", chars)))}</tr>`,
+            height: () => TABLE_ROW + 3.8,
+            empty: "",
+            after: `<table class="tier-totals">${cols}<tbody><tr class="total"><td>Indicative total${input.pricing?.taxes.length ? " incl. tax" : ""}</td>${cells((t) => esc(formatMoney(t.sums!.total, locale)))}</tr>${
+              baseTotal
+                ? `<tr><td>Difference</td>${cells(
+                    (t) => (t.tier.id === BASE_TIER ? "—" : esc(formatMoneyDelta({ amount: t.sums!.total.amount - baseTotal.amount, currency: baseTotal.currency }, locale))),
+                    false,
+                  )}</tr>`
+                : ""
+            }</tbody></table>${choice ? choiceBlock(choice) : ""}`,
+            afterH: 24 + (choice ? CHOICE_H : 0),
+          });
+        }
         break;
       }
 
@@ -1185,7 +1352,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
             : money((l.after ?? l.before)!.unitPrice);
         const after = diff
           ? `<table><tbody><tr><td style="width:60%">Accepted total · ${esc(formatDate(base!.at, locale).date)}</td><td class="num">${money(diff.before.total)}</td></tr>${
-              diff.after.subtotal && diff.after.taxes.length ? taxRows(diff.after, 60) : ""
+              taxRows(diff.after, 60)
             }<tr><td>Change</td><td class="num">${delta(diff.delta)}</td></tr><tr class="total"><td>New total</td><td class="num">${
               diff.after.total ? money(diff.after.total) : esc(moneyList(grand, locale))
             }</td></tr></tbody></table>`

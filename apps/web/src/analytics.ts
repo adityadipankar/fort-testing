@@ -59,6 +59,7 @@ export function screenName(path: string): string {
     "/invoices": "Invoices",
     "/invoices/:id": "Invoice",
     "/p/:id": "Client proposal",
+    "/c/:id": "Client choice",
     "/i/:id": "Client invoice",
     "/options/:id": "Flowmap",
     "/options/:id/bom": "BOM",

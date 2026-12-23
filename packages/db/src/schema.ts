@@ -1,4 +1,4 @@
-import type { NotificationPrefs, NotificationReason, PageFooter, PageHeader, PricedSnapshot, RoomType, SeatRights, TourId } from "@signal/core";
+import type { ChoiceChange, ChoiceOffer, ChoicePicks, Money, NotificationPrefs, NotificationReason, PageFooter, PageHeader, PricedSnapshot, RoomType, SeatRights, TourId } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
   bigint,
@@ -786,6 +786,64 @@ export const proposalAcceptances = pgTable(
     acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("proposal_acceptances_proposal_idx").on(t.proposalId, t.acceptedAt)],
+);
+
+/**
+ * The page where a proposal's client chooses between budget tiers, opened by
+ * its token without an account. `offer` is what they choose from, copied when
+ * it's sent so its prices hold; sending new prices replaces it and moves
+ * `revision` on. Withdrawing the link keeps the answers.
+ */
+export const choiceLinks = pgTable(
+  "choice_links",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull(),
+    proposalId: text("proposal_id")
+      .notNull()
+      .references(() => proposals.id, { onDelete: "cascade" }),
+    offer: jsonb("offer").$type<ChoiceOffer>().notNull(),
+    revision: integer("revision").notNull().default(1),
+    /** When the prices on it were last sent. */
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull().default(""),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("choice_links_token_idx").on(t.token), index("choice_links_proposal_idx").on(t.proposalId)],
+);
+
+/** Where a client's choice stands: waiting for the team, replaced by a newer one, or answered. */
+export type ChoiceState = "pending" | "replaced" | "approved" | "sent_back";
+
+/** A choice a client sent, kept whatever happens to it. */
+export const choiceAnswers = pgTable(
+  "choice_answers",
+  {
+    id: text("id").primaryKey(),
+    linkId: text("link_id")
+      .notNull()
+      .references(() => choiceLinks.id, { onDelete: "cascade" }),
+    /** The link's revision they chose from. */
+    revision: integer("revision").notNull(),
+    picks: jsonb("picks").$type<ChoicePicks>().notNull(),
+    /** What it changes from the drawing, and the totals they saw. */
+    changes: jsonb("changes").$type<ChoiceChange[]>().notNull(),
+    total: jsonb("total").$type<Money>().notNull(),
+    name: text("name").notNull(),
+    email: text("email").notNull().default(""),
+    note: text("note").notNull().default(""),
+    ip: text("ip").notNull().default(""),
+    userAgent: text("user_agent").notNull().default(""),
+    state: text("state").$type<ChoiceState>().notNull().default("pending"),
+    /** The team's note when they sent it back. */
+    reply: text("reply").notNull().default(""),
+    answeredByName: text("answered_by_name").notNull().default(""),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("choice_answers_link_idx").on(t.linkId, t.createdAt)],
 );
 
 // ------------------------------------------------------------- BOM sheets
