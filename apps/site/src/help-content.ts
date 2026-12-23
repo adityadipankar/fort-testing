@@ -440,6 +440,12 @@ export const ARTICLES: Article[] = [
       ] },
       { p: "Cables route themselves around devices. Each port's color shows its signal type, so a mismatch stands out." },
       { shot: "map-cable" },
+      { h2: "Move a cable to another port" },
+      { steps: [
+        "Point at the end of the cable, where it meets the port.",
+        "Drag it out and drop it on another port. The ports it fits light up.",
+      ] },
+      { p: "The cable keeps its ID, type and length. Drop it anywhere else, or press `Esc`, and it goes back to where it was." },
       { h2: "Shape a route" },
       { bullets: [
         "Drag part of a cable to move it. It stays where you put it.",

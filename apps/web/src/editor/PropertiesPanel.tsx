@@ -334,7 +334,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
               onClick={(e) => !readOnly && p.openPortPicker(o.id, port.id, { x: e.clientX - 380, y: e.clientY })}
               title={readOnly ? undefined : "Connect this port"}
             >
-              <span>{port.name}</span>
+              <span className="ellipsis" title={port.name}>{port.name}</span>
               <span className="faint row gap-xs">{readOnly ? "open" : <><Icon name="plus" size="xs" /> connect</>}</span>
               <span className="dot" />
             </div>
@@ -345,11 +345,11 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           const cable = c.cable.productId ? lookup(c.cable.productId) : undefined;
           return (
             <div key={c.id} className="conn-row" onClick={() => p.select({ kind: "connection", id: c.id })}>
-              <span>{port.name}</span>
-              <span className={`cable ellipsis ${cable ? "" : "missing"}`}>
+              <span className="ellipsis" title={port.name}>{port.name}</span>
+              <span className={`cable ellipsis ${cable ? "" : "missing"}`} title={cable ? productTitle(cable) : undefined}>
                 {cable ? productTitle(cable).toUpperCase() : "NO CABLE"}
               </span>
-              <span className="muted ellipsis peer">
+              <span className="muted ellipsis peer" title={op ? `${op.object.ref} · ${op.port.name}` : undefined}>
                 {op ? `${op.object.ref} · ${op.port.name}` : "?"}
               </span>
             </div>
@@ -522,10 +522,10 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             Choose a device type to get its typical ports, or add ports with + on the card.
           </div>
         ) : (
-          <>
+          <div className="port-conns">
             {portList("IN", ins)}
             {portList("OUT", outs)}
-          </>
+          </div>
         )}
       </div>
       {objIssues.length > 0 && <IssuesList issues={objIssues} design={design} select={p.select} title="Issues" />}
