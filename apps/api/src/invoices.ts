@@ -158,7 +158,7 @@ export interface InvoiceDeps {
   /** The project's flowmaps and standalone BOMs an invoice can take its lines from. */
   invoiceSources: (projectId: string) => Promise<InvoiceSources>;
   /** A flowmap's BOM (kind flowmap or bom) or a standalone BOM (sheet) in the project, priced; null when it isn't there. */
-  sourceBom: (projectId: string, kind: InvoiceSourceKind, id: string) => Promise<{ title: string; bom: Bom } | null>;
+  sourceBom: (projectId: string, kind: InvoiceSourceKind, id: string, bomId?: string) => Promise<{ title: string; bom: Bom } | null>;
   /** QuickBooks / Xero: told when an invoice is sent, paid or voided; gives each invoice's sync status. */
   accounting?: {
     changed: (teamId: string, invoiceId: string) => void;
@@ -168,10 +168,10 @@ export interface InvoiceDeps {
 
 export type InvoiceSourceKind = "flowmap" | "bom" | "sheet";
 export interface InvoiceSources {
-  flowmaps: { id: string; name: string; room: string; bomName: string | null; total: Money | null }[];
+  flowmaps: { id: string; name: string; room: string; bomName: string | null; moreBoms: { id: string; name: string; grandTotal: Money | null }[]; total: Money | null }[];
   sheets: { id: string; name: string; lineCount: number; total: Money | null }[];
 }
-const FillInput = z.object({ kind: z.enum(["flowmap", "bom", "sheet"]), id: z.string().min(1).max(80), detail: BomInvoiceDetail.default("lines") });
+const FillInput = z.object({ kind: z.enum(["flowmap", "bom", "sheet"]), id: z.string().min(1).max(80), /** One of a flowmap's other linked BOMs. */ bomId: z.string().max(64).optional(), detail: BomInvoiceDetail.default("lines") });
 
 const LineInput = InvoiceLine.extend({ description: z.string().trim().max(500).default("") });
 const DraftInput = z.object({
@@ -334,14 +334,14 @@ export function invoiceRoutes(app: AnyApp, deps: InvoiceDeps) {
       /** The names a fill writes into "For", so a later fill can replace them. */
       const sourceTitles = async (projectId: string) => {
         const { flowmaps, sheets } = await deps.invoiceSources(projectId);
-        return new Set([...flowmaps.flatMap((f) => [`${f.room} · ${f.name}`, ...(f.bomName ? [`${f.room} · ${f.bomName}`] : [])]), ...sheets.map((sh) => sh.name)]);
+        return new Set([...flowmaps.flatMap((f) => [`${f.room} · ${f.name}`, ...(f.bomName ? [`${f.room} · ${f.bomName}`] : []), ...f.moreBoms.map((b) => `${f.room} · ${b.name}`)]), ...sheets.map((sh) => sh.name)]);
       };
       app.post("/invoices/:id/fill", async (c: Authed) => {
         const input = await body(c, FillInput);
         const current = await getInvoice(db, c.req.param("id")!);
         if (current.state !== "draft") throw new HTTPException(409, { message: "Only a draft's lines can change." });
         if (current.kind !== "manual") throw new HTTPException(409, { message: "This invoice bills a proposal stage or change order, so its lines come from there." });
-        const src = await deps.sourceBom(current.projectId, input.kind, input.id);
+        const src = await deps.sourceBom(current.projectId, input.kind, input.id, input.bomId);
         if (!src) throw new NotFoundError(input.kind === "sheet" ? "BOM not found" : "Flowmap not found");
         const made = invoiceFromBom(src.bom, src.title, input.detail);
         if (!made.ok) throw new HTTPException(409, { message: made.problem });

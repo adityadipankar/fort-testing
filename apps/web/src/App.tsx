@@ -154,6 +154,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/boms/:id", path))) return <BomSheetPage key={m.id} sheetId={m.id!} />;
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
+  if ((m = match("/options/:id/bom/:bom", path))) return <OptionPage optionId={m.id!} view="bom" bomId={m.bom!} />;
   if ((m = match("/options/:id/cables", path))) return <OptionPage optionId={m.id!} view="cables" />;
   if ((m = match("/options/:id/versions/:version", path))) return <VersionPage key={m.version} optionId={m.id!} versionId={m.version!} />;
   // The old Sketch tab: now the Site panel beside the map.

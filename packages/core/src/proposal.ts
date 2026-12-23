@@ -161,7 +161,8 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
     hide: z.array(ProposalPageText).max(8).optional(),
   }),
   /** A flowmap's bill of materials (its linked BOM; a note page when the flowmap has none). */
-  z.object({ id, kind: z.literal("bom"), optionId: id }),
+  /** With `bomId`, one of the flowmap's other linked BOMs. The total takes the flowmap's first BOM page. */
+  z.object({ id, kind: z.literal("bom"), optionId: id, bomId: id.optional() }),
   /** A project's independent BOM sheet, drawn like a flowmap's BOM. */
   z.object({ id, kind: z.literal("bomSheet"), sheetId: id }),
   /** A flowmap's cable schedule: one row per cable run. */
@@ -367,7 +368,7 @@ export function indicativeProposalDoc(
 
 /** The rooms and flowmaps a new proposal can start from. */
 export interface ProposalSource {
-  rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string; /** It has a linked BOM; absent counts as yes. */ hasBom?: boolean }[] }[];
+  rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string; /** It has a linked BOM; absent counts as yes. */ hasBom?: boolean; /** Its other linked BOMs. */ moreBoms?: string[] }[] }[];
   /** The project's independent BOM sheets, which `include.sheets` can pick. */
   sheets?: { id: string }[];
 }
@@ -379,7 +380,7 @@ export function defaultFlowmapOf<F extends { id: string; approved: boolean; upda
   return [...pool].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 }
 
-/** What someone picked for a new proposal: room ids for sketches, flowmap ids for flowmaps and BOMs. */
+/** What someone picked for a new proposal: room ids for sketches, flowmap ids for flowmaps and BOMs ("flowmap/bom" for one of its other linked BOMs). */
 export const ProposalInclude = z.object({
   sketches: z.array(z.string().max(100)).max(1000).default([]),
   flowmaps: z.array(z.string().max(100)).max(1000).default([]),
@@ -411,12 +412,14 @@ export function defaultProposalDoc(source: ProposalSource, newId: (prefix: strin
       const pick = defaultFlowmapOf(r.flowmaps);
       if (pick) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: pick.id });
       if (pick && pick.hasBom !== false) blocks.push({ id: newId("pb"), kind: "bom", optionId: pick.id });
+      else if (pick?.moreBoms?.length) blocks.push({ id: newId("pb"), kind: "bom", optionId: pick.id, bomId: pick.moreBoms[0] });
       continue;
     }
     for (const f of r.flowmaps) {
       if (flowmaps.has(f.id)) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: f.id });
       // A BOM page only for a flowmap that has a BOM.
       if (boms.has(f.id) && f.hasBom !== false) blocks.push({ id: newId("pb"), kind: "bom", optionId: f.id });
+      for (const bomId of f.moreBoms ?? []) if (boms.has(`${f.id}/${bomId}`)) blocks.push({ id: newId("pb"), kind: "bom", optionId: f.id, bomId });
     }
   }
   const sheets = new Set(include?.sheets);
@@ -536,4 +539,10 @@ export function countedFlowmapIds(
 /** Blocks that show one of a flowmap's views (drawing, BOM, cables, racks): their flowmap. */
 export function blockOptionId(b: ProposalBlock): string | null {
   return b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks" ? b.optionId : null;
+}
+
+/** Which of a flowmap's linked BOMs a proposal prices it with: its first BOM page's. Undefined: the flowmap's first BOM. */
+export function pricedBomId(doc: Pick<ProposalDoc, "blocks">, optionId: string): string | undefined {
+  for (const b of doc.blocks) if (b.kind === "bom" && b.optionId === optionId) return b.bomId;
+  return undefined;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { gap, inset } from "@signal/tokens";
 import { Icon, type IconName } from "./Icon";
 
@@ -24,6 +24,11 @@ export type MenuItem =
       keepOpen?: boolean;
     }
   | "separator";
+
+/** The pointer moves the same highlight the arrow keys do, so only one item is ever lit. */
+const follow = (e: MouseEvent<HTMLButtonElement>) => {
+  if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
+};
 
 /**
  * A right-click menu at the pointer. It stays inside the window, and closes on
@@ -56,19 +61,23 @@ export function ContextMenu({ at, items, label, onClose }: { at: { x: number; y:
     const away = (e: Event) => {
       if (!ref.current?.contains(e.target as Node)) onClose();
     };
+    // Scrolling a long menu itself isn't scrolling away from it.
+    const scrolled = (e: Event) => {
+      if (!(e.target instanceof Node && ref.current?.contains(e.target))) onClose();
+    };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") (e.stopPropagation(), onClose());
     };
     document.addEventListener("mousedown", away, true);
     document.addEventListener("contextmenu", away, true);
-    document.addEventListener("scroll", onClose, true);
+    document.addEventListener("scroll", scrolled, true);
     window.addEventListener("keydown", key, true);
     window.addEventListener("blur", onClose);
     window.addEventListener("resize", onClose);
     return () => {
       document.removeEventListener("mousedown", away, true);
       document.removeEventListener("contextmenu", away, true);
-      document.removeEventListener("scroll", onClose, true);
+      document.removeEventListener("scroll", scrolled, true);
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("blur", onClose);
       window.removeEventListener("resize", onClose);
@@ -110,6 +119,7 @@ export function ContextMenu({ at, items, label, onClose }: { at: { x: number; y:
             className={`ctx-item${item.under ? " two" : ""}${item.danger ? " danger" : ""}${item.items && sub?.i === i ? " open" : ""}`}
             disabled={item.disabled}
             onMouseEnter={(e) => (item.items ? openSub(i, e.currentTarget) : setSub(null))}
+            onMouseMove={follow}
             onKeyDown={(e) => {
               if (item.items && e.key === "ArrowRight") (e.preventDefault(), openSub(i, e.currentTarget));
             }}
@@ -176,6 +186,7 @@ function SubMenu({ at, items, label, onClose, onBack }: { at: { x: number; y: nu
             role="menuitem"
             className={`ctx-item${item.under ? " two" : ""}${item.danger ? " danger" : ""}`}
             disabled={item.disabled}
+            onMouseMove={follow}
             onClick={() => {
               onClose();
               item.onSelect?.();

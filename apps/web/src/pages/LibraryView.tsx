@@ -6,6 +6,7 @@ import {
   libraryCellText,
   libraryDuplicates,
   libraryReadiness,
+  orderTier,
   suggestTierPicks,
   type LibraryCellEdit,
   type LibraryField,
@@ -52,7 +53,7 @@ const sortValue = (p: Product, f: LibraryField, text: (p: Product) => string): s
  * typed in, saved from a flowmap or imported from a supplier price list. The
  * filters above it are what still needs doing before a flowmap can fill its
  * budget tiers from here: items without a type or a price, old prices,
- * duplicates, and kinds of item with no pick for a tier.
+ * duplicates, and kinds of item with nothing in a tier.
  */
 export function LibraryView() {
   const session = useSession();
@@ -140,6 +141,24 @@ export function LibraryView() {
   }, [q, filter, sort, byKind, loads, !items]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Rows added since then, at the end. */
   const [fresh, setFresh] = useState<string[]>([]);
+  /** Items of a kind that share a tier, in the team's order: what autofill tries first. */
+  const places = useMemo(() => {
+    const out = new Map<string, { at: number; ids: string[]; tier: string }>();
+    for (const g of ready.groups)
+      if (g.known)
+        for (const t of tiers) {
+          const ids = (g.order[t.id] ?? []).map((p) => p.id);
+          if (ids.length > 1) ids.forEach((id, at) => out.set(id, { at, ids, tier: t.name }));
+        }
+    return out;
+  }, [ready.groups, tiers]);
+  // Grouped by type, each tier's items sit together in that order, unless a column is sorted.
+  // Then the tier sits beside the name, so the order can be read without scrolling sideways.
+  const fields = useMemo(() => {
+    const shown = costs ? LIBRARY_FIELDS : LIBRARY_FIELDS.filter((f) => f !== "cost" && f !== "hours");
+    return byKind ? (["name", "tier", ...shown.filter((f) => f !== "name" && f !== "tier")] as const) : shown;
+  }, [costs, byKind]);
+  const inOrder = byKind && !sort && filter !== "duplicates";
   useEffect(() => setFresh([]), [layout]);
 
   const sections = useMemo((): GridSection[] => {
@@ -151,6 +170,10 @@ export function LibraryView() {
       if (!list.length) return [];
       if (key.startsWith("dup:")) return [{ key, items: list, head: <DuplicateHead items={list} onMerge={viewerSeat ? undefined : () => setMerging(list)} /> }];
       const g = groups.get(key);
+      if (g && inOrder) {
+        const at = new Map(tiers.flatMap((t) => g.order[t.id] ?? []).map((p, i) => [p.id, i]));
+        list.sort((a, b) => (at.get(a.id) ?? at.size) - (at.get(b.id) ?? at.size));
+      }
       return [{ key, items: list, head: key ? g ? <GroupHead group={g} tiers={tiers} /> : <strong>{libraryCellText(list[0]!, "type", tiers)}</strong> : undefined }];
     });
     const shown = new Set(layout.flatMap((g) => g.ids));
@@ -158,7 +181,7 @@ export function LibraryView() {
     if (!added.length) return out;
     if (out.length === 1 && !out[0]!.key) return [{ ...out[0]!, items: [...out[0]!.items, ...added] }];
     return [...out, { key: "new", items: added, head: layout.some((g) => g.key) ? <strong>New items</strong> : undefined }];
-  }, [layout, fresh, items, ready.groups, tiers, viewerSeat]);
+  }, [layout, fresh, items, ready.groups, tiers, viewerSeat, inOrder]);
   const shownCount = sections.reduce((n, s) => n + s.items.length, 0);
 
   // ── Edits ──────────────────────────────────────────────────────────────
@@ -167,13 +190,20 @@ export function LibraryView() {
     (edits: LibraryCellEdit[], base = latest.current, added: string[] = []) => {
       const r = editLibrary(base, edits, tiers);
       lib.change(r.items, [...new Set([...added, ...r.changed])]);
-      const from = r.replaced[0];
       if (r.error) toast(r.error);
-      else if (from) toast(`Takes ${tiers.find((t) => t.id === from.budgetTier)?.name ?? "the tier"} from ${itemTitle(from)}${r.replaced.length > 1 ? ` and ${r.replaced.length - 1} more` : ""}`, undoAction);
       return r;
     },
     [tiers, lib.change], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  /** Put an item at a place in its tier's order. */
+  const place = (id: string, to: number) => {
+    const p = places.get(id);
+    if (!p || to === p.at || to < 0 || to >= p.ids.length) return;
+    const ids = p.ids.filter((x) => x !== id);
+    ids.splice(to, 0, id);
+    const r = orderTier(latest.current, ids);
+    lib.change(r.items, r.changed);
+  };
   const blank = (): Product => ({ ...Product.parse({ id: newId("pd"), name: "-", category: "accessory", unitPrice: { amount: 0, currency } }), name: "" });
   const add = () => {
     // An empty row left from before is used again rather than a second one added.
@@ -219,7 +249,15 @@ export function LibraryView() {
     const one = list.length === 1;
     const twins = one ? duplicates.find((g) => g.some((x) => x.id === p.id)) : undefined;
     const all = one ? "" : ` ${list.length} items`;
+    const spot = one ? places.get(p.id) : undefined;
     return [
+      ...(spot
+        ? [
+            ...(spot.at > 0 ? [{ label: `Make first choice in ${spot.tier}`, onSelect: () => place(p.id, 0) }, { label: `Move up in ${spot.tier}`, icon: "arrowUp" as const, onSelect: () => place(p.id, spot.at - 1) }] : []),
+            ...(spot.at < spot.ids.length - 1 ? [{ label: `Move down in ${spot.tier}`, icon: "arrowDown" as const, onSelect: () => place(p.id, spot.at + 1) }] : []),
+            "separator" as const,
+          ]
+        : []),
       list.every((x) => x.discontinued)
         ? { label: `Mark${all} as current`, onSelect: () => setDiscontinued(ids, false) }
         : { label: `Mark${all} discontinued`, icon: "discontinued", onSelect: () => setDiscontinued(ids, true) },
@@ -306,7 +344,7 @@ export function LibraryView() {
         </div>
         <span className="grow faint text-caption lib-count">{shownCount === items.length ? count(named.length, "item") : `${shownCount} of ${named.length}`}</span>
         <SaveStatus state={lib.saveState} />
-        <button type="button" className={`btn${byKind ? " on" : ""}`} aria-pressed={byKind} disabled={filter === "picks"} onClick={toggleGrouped} title="Put items of the same kind and size together, with your pick for each tier">
+        <button type="button" className={`btn${byKind ? " on" : ""}`} aria-pressed={byKind} disabled={filter === "picks"} onClick={toggleGrouped} title="Put items of the same kind and size together, in your order for each tier">
           <Icon name="group" size="sm" />
           Group by type
         </button>
@@ -318,7 +356,7 @@ export function LibraryView() {
         {importButton}
       </div>
       <div className="lib-tools lib-todo" role="group" aria-label="What needs doing">
-        {chip("picks", "coins", `${count(left.picks, "type")} missing a tier pick`, "Kinds of item where you haven't picked one for every budget tier")}
+        {chip("picks", "coins", `${count(left.picks, "type")} missing a tier`, "Kinds of item with nothing in one of your budget tiers")}
         {chip("untyped", "info", `${left.untyped} without a type`, "Pick a type for these, so they can be compared with items like them")}
         {chip("unpriced", "coins", `${left.unpriced} without a price`, "Items nobody has priced yet")}
         {chip("stale", "alert", count(left.stale, "old price"), `Prices last confirmed more than ${count(staleDays, "day")} ago`)}
@@ -332,10 +370,12 @@ export function LibraryView() {
       </div>
       <LibraryGrid
         sections={sections}
-        fields={costs ? LIBRARY_FIELDS : LIBRARY_FIELDS.filter((f) => f !== "cost" && f !== "hours")}
+        fields={fields}
         tiers={tiers}
         staleDays={staleDays}
         readOnly={viewerSeat}
+        places={places}
+        onPlace={inOrder ? place : undefined}
         sort={sort}
         onSort={(f) => setSort((s) => (s?.field !== f ? { field: f, down: false } : s.down ? null : { field: f, down: true }))}
         onEdit={(edits) => void edit(edits)}
@@ -369,7 +409,7 @@ export function LibraryView() {
   );
 }
 
-/** A kind of item and the team's pick in each tier. */
+/** A kind of item and the team's first choice in each tier. */
 function GroupHead({ group, tiers }: { group: LibraryGroup; tiers: readonly { id: string; name: string }[] }) {
   return (
     <>
@@ -379,8 +419,9 @@ function GroupHead({ group, tiers }: { group: LibraryGroup; tiers: readonly { id
         tiers.map((t) => {
           const pick = group.picks[t.id];
           return (
-            <span key={t.id} className={`lib-pick ellipsis ${pick ? "" : group.missing.length ? "missing" : "faint"}`}>
+            <span key={t.id} className={`lib-pick ellipsis ${pick ? "" : group.missing.length ? "missing" : "faint"}`} title={pick && `First choice in ${t.name}`}>
               {t.name}: {pick ? itemTitle(pick) : "none"}
+              {(group.order[t.id]?.length ?? 0) > 1 && ` +${group.order[t.id]!.length - 1}`}
             </span>
           );
         })

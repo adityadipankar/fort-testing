@@ -50,6 +50,8 @@ import {
   richPlainText,
   type RichNode,
   type RoomDesign,
+  bomView,
+  pricedBomId,
 } from "@signal/core";
 import { colors, fontWeight, opacity, palette, print } from "@signal/tokens";
 import { flowBundleLegend, flowSvg, type BundleLegendRow } from "./flow";
@@ -184,8 +186,8 @@ export const DRAWING_GLYPH = {
   flowmap: "M160,112h48a16,16,0,0,0,16-16V48a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16V64H128a24,24,0,0,0-24,24v32H72v-8A16,16,0,0,0,56,96H24A16,16,0,0,0,8,112v32a16,16,0,0,0,16,16H56a16,16,0,0,0,16-16v-8h32v32a24,24,0,0,0,24,24h16v16a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V160a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16v16H128a8,8,0,0,1-8-8V88a8,8,0,0,1,8-8h16V96A16,16,0,0,0,160,112ZM56,144H24V112H56v32Zm104,16h48v48H160Zm0-112h48V96H160Z",
 };
 
-/** Pages on a desk with gaps between them and a soft shadow under each, for showing a document on screen. Never part of what prints. */
-export const DESK_CSS = `html, body { background: ${colors("light")["bg-desk"]}; } body { padding: ${print.space[10]}mm 0; } .page { margin: 0 auto ${print.space[10]}mm; } @media screen { .page { box-shadow: ${print["page-shadow"]}; } }`;
+/** Pages on a desk with gaps between them and a soft shadow under each, for showing a document on screen. The desk's colour is the frame's own, so it follows the app's theme. Never part of what prints. */
+export const DESK_CSS = `html, body { background: transparent; } body { padding: ${print.space[10]}mm 0; } .page { margin: 0 auto ${print.space[10]}mm; } @media screen { .page { box-shadow: ${print["page-shadow"]}; } }`;
 
 /** Display type grows a little on big paper and shrinks on small paper; body type stays put. */
 const displayScale = (W: number, H: number) => Math.min(1.35, Math.max(0.8, Math.min(W, H) / 210));
@@ -198,7 +200,7 @@ function css(W: number, H: number, portrait: boolean, k: number, preview: boolea
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: ${palette.print.paper}; }
 body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${palette.print.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-${preview ? DESK_CSS : ""}
+${preview ? `${DESK_CSS} html { background: ${colors("light")["bg-desk"]}; }` : ""}
 .sheet { display: flex; width: ${mm(sheetW)}; height: ${mm(H)}; page-break-after: always; break-after: page; }
 .sheet:last-child { page-break-after: auto; break-after: auto; }
 .page { width: ${mm(W)}; height: ${mm(H)}; position: relative; overflow: hidden; background: ${palette.print.paper}; ${spreads ? "flex: none;" : "page-break-after: always; break-after: page;"} }
@@ -445,6 +447,9 @@ export function countedSources(sources: readonly PricedSource[], input: Pick<Pro
 
 export type PricedInput = Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing" | "acceptances">;
 
+/** What a flowmap's BOM goes by: the flowmap's name, or its own for one of the others. */
+const bomTitle = (f: ProposalDocFlowmap, bomId?: string) => (bomId && f.design.moreBoms?.find((b) => b.id === bomId)?.name) || f.name;
+
 /** The BOMs the proposal's total adds up: each flowmap's linked BOM (in a budget tier, when given), each BOM sheet. */
 export function countedBoms(input: PricedInput, tier: string = leadTier(input.doc)): { optionId: string; name: string; room: string; bom: Bom }[] {
   return countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).map((src) => {
@@ -453,7 +458,9 @@ export function countedBoms(input: PricedInput, tier: string = leadTier(input.do
       return { optionId: src.id, name: sh.name, room: "", bom: sheetBom(sh.doc, input.pricing) };
     }
     const f = input.flowmaps[src.id]!;
-    return { optionId: src.id, name: f.name, room: input.rooms[f.roomId]?.name ?? "Room", bom: generateBom(tier === BASE_TIER ? f.design : tierDesign(f.design, picksForTier(f.design, tier, input.pricing)).design, input.lookup, input.pricing) };
+    const bomId = pricedBomId(input.doc, src.id);
+    const design = bomView(f.design, bomId);
+    return { optionId: src.id, name: bomTitle(f, bomId), room: input.rooms[f.roomId]?.name ?? "Room", bom: generateBom(tier === BASE_TIER ? design : tierDesign(design, picksForTier(design, tier, input.pricing)).design, input.lookup, input.pricing) };
   });
 }
 
@@ -520,7 +527,7 @@ export interface TierItem {
 export function isBudgetProposal(input: PricedInput): boolean {
   return (
     input.doc.blocks.some((b) => b.kind === "flowmap" && b.note?.trimStart().startsWith("*")) ||
-    countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).some((s) => s.kind === "flowmap" && hasEstimates(input.flowmaps[s.id]!.design))
+    countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).some((s) => s.kind === "flowmap" && hasEstimates(bomView(input.flowmaps[s.id]!.design, pricedBomId(input.doc, s.id))))
   );
 }
 
@@ -653,9 +660,10 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
           : true,
   );
   const boms = new Map<string, Bom>();
-  const bomOf = (optionId: string) => {
-    let b = boms.get(optionId);
-    if (!b) boms.set(optionId, (b = generateBom(input.flowmaps[optionId]!.design, lookup, input.pricing)));
+  const bomOf = (optionId: string, bomId = pricedBomId(doc, optionId)) => {
+    const key = bomId ? `${optionId}/${bomId}` : optionId;
+    let b = boms.get(key);
+    if (!b) boms.set(key, (b = generateBom(bomView(input.flowmaps[optionId]!.design, bomId), lookup, input.pricing)));
     return b;
   };
   const sheetBomOf = (sheetId: string) => {
@@ -671,7 +679,7 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
   const priced = sources.map((src) =>
     src.kind === "sheet"
       ? { id: src.id, room: "", name: sheets[src.id]!.name, bom: sheetBomOf(src.id) }
-      : { id: src.id, room: input.rooms[input.flowmaps[src.id]!.roomId]?.name ?? "Room", name: input.flowmaps[src.id]!.name, bom: bomOf(src.id) },
+      : { id: src.id, room: input.rooms[input.flowmaps[src.id]!.roomId]?.name ?? "Room", name: bomTitle(input.flowmaps[src.id]!, pricedBomId(doc, src.id)), bom: bomOf(src.id) },
   );
   const counted = priced.filter((s) => countedIds.has(s.id));
   let currentSnapshot: PricedSnapshot | undefined;
@@ -1143,21 +1151,23 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
       case "bom": {
         const f = input.flowmaps[b.optionId]!;
         const room = roomName(f.roomId);
-        const bom = bomOf(b.optionId);
+        const lead = pricedBomId(doc, b.optionId);
+        const bom = b.bomId === lead ? bomOf(b.optionId) : generateBom(bomView(f.design, b.bomId), lookup, input.pricing);
+        const name = bomTitle(f, b.bomId);
         bomPages({
           blockId: b.id,
           kind: "bom",
           bom,
           section: `${room} · Bill of materials`,
-          label: `Bill of materials · ${room} · ${f.name}`,
-          toc: `${room} · ${f.name} · Bill of materials`,
-          sub: `${room} · ${f.name}`,
+          label: `Bill of materials · ${room} · ${name}`,
+          toc: `${room} · ${name} · Bill of materials`,
+          sub: `${room} · ${name}`,
           intro: budget
             ? `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${room}, worked out from the site survey${
                 bom.lines.some((l) => l.notes === ASSUMED_NOTE) ? ". Items marked Assumed are what a room like this needs to run what we surveyed" : ""
               }`
-            : `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room}, from its bill of materials${countedIds.has(b.optionId) ? "" : ". It is an alternative, so its price is not in the proposal's total"}`,
-          total: `Total, ${f.name}`,
+            : `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${name} in ${room}${b.bomId ? "" : ", from its bill of materials"}${countedIds.has(b.optionId) && b.bomId === lead ? "" : ". It is an alternative, so its price is not in the proposal's total"}`,
+          total: `Total, ${name}`,
         });
         break;
       }

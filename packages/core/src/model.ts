@@ -180,8 +180,8 @@ export const Product = z.object({
    */
   discontinued: z.boolean().optional(),
   /**
-   * The team tier this is the library's pick for, among items of the same kind
-   * (libraryTiers.ts): what a device of that kind becomes in that tier.
+   * The team tier the library files this under, among items of the same kind
+   * (libraryTiers.ts): what a device of that kind can become in that tier.
    */
   budgetTier: z.string().max(40).optional(),
   /** Its place among the items of the same kind in that tier, first choice first (0, 1, 2…). Missing: the team hasn't put them in order. */
@@ -652,6 +652,11 @@ export const RoomDesign = z.object({
   bomFlags: z.array(BomFlag).max(500).optional(),
   /** Notes typed on the BOM's counted lines. Absent: none, or a build that doesn't know them. */
   bomNotes: z.array(BomNote).max(5000).optional(),
+  /** Its linked BOMs after the first, each with its own rows and notes (linkedBoms.ts). Absent: none, or a build that doesn't know them. */
+  moreBoms: z
+    .array(z.object({ id: z.string().min(1).max(64), name: z.string().max(200), createdAt: z.string(), extras: z.array(BomItem).max(500).optional(), notes: z.array(BomNote).max(5000).optional() }))
+    .max(50)
+    .optional(),
   /** Budget tiers, by the id of the product on the drawing (tiers.ts). Absent: none, or a build that doesn't know them. */
   tiers: z.record(z.string(), ProductTiers).optional(),
   /** Cable and device IDs locked once issued (idLock.ts). Absent or null: not locked (null kept apart so an unlock isn't undone by an older app). */

@@ -300,13 +300,17 @@ export function keepCosting(stored: RoomDesign, incoming: RoomDesign): RoomDesig
     if (kept !== p) changed = true;
     products[id] = kept;
   }
-  const oldExtras = new Map((stored.bomExtras ?? []).map((e) => [e.id, e]));
-  const bomExtras = incoming.bomExtras?.map((e) => {
-    const kept = fill(e, oldExtras.get(e.id));
-    if (kept !== e) changed = true;
-    return kept;
-  });
-  return changed ? { ...incoming, products, ...(bomExtras ? { bomExtras } : {}) } : incoming;
+  const rows = (next: BomItem[] | undefined, old: BomItem[] | undefined) => {
+    const was = new Map((old ?? []).map((e) => [e.id, e]));
+    return next?.map((e) => {
+      const kept = fill(e, was.get(e.id));
+      if (kept !== e) changed = true;
+      return kept;
+    });
+  };
+  const bomExtras = rows(incoming.bomExtras, stored.bomExtras);
+  const moreBoms = incoming.moreBoms?.map((b) => ({ ...b, extras: rows(b.extras, stored.moreBoms?.find((x) => x.id === b.id)?.extras) }));
+  return changed ? { ...incoming, products, ...(bomExtras ? { bomExtras } : {}), ...(moreBoms ? { moreBoms } : {}) } : incoming;
 }
 
 /**
@@ -318,6 +322,8 @@ export function withoutCosts(design: RoomDesign): RoomDesign {
   return {
     ...design,
     products,
+    // A client sees the BOM they were sent, never the team's others.
+    ...(design.moreBoms ? { moreBoms: undefined } : {}),
     ...(design.bomExtras ? { bomExtras: design.bomExtras.map(({ unitCost: _c, ...e }) => e) } : {}),
     ...(design.tiers ? { tiers: mapTierExtras(design.tiers, ({ unitCost: _c, ...e }) => e) } : {}),
   };
@@ -352,6 +358,14 @@ export function freezeCosts(stored: RoomDesign, incoming: RoomDesign): RoomDesig
     ...incoming,
     products,
     ...(incoming.bomExtras ? { bomExtras: incoming.bomExtras.map((e) => withCost(e, old.get(e.id))) } : {}),
+    ...(incoming.moreBoms
+      ? {
+          moreBoms: incoming.moreBoms.map((b) => {
+            const was = new Map((stored.moreBoms?.find((x) => x.id === b.id)?.extras ?? []).map((e) => [e.id, e.unitCost]));
+            return b.extras ? { ...b, extras: b.extras.map((e) => withCost(e, was.get(e.id))) } : b;
+          }),
+        }
+      : {}),
     ...(incoming.tiers ? { tiers: mapTierExtras(incoming.tiers, (e) => withCost(e, oldTier.get(e.id))) } : {}),
   };
 }

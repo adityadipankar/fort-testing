@@ -129,6 +129,36 @@ describe("BOM sheets", () => {
     expect((await req("GET", `/bom-sheets/${sheet.id}`, me)).status).toBe(404);
   });
 
+  it("link beside a BOM the flowmap already has, each with its own rows, total and invoice", async () => {
+    const me = await signUp("bom-several@studio.test");
+    const p = await json("POST", "/projects", me, { name: "Hall" });
+    const room = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Hall" });
+    const opt = await json("POST", `/rooms/${room.id}/options`, me, { name: "Option A" });
+    const design = { ...embedProducts(sampleDesign(), productLookup(SAMPLE_PRODUCTS)), bom: { name: "First", createdAt: "2026-12-23T00:00:00.000Z" }, bomExtras: [], bomNotes: [] };
+    await json("PUT", `/options/${opt.id}/design`, me, { baseVersion: opt.version, design });
+    const doc: BomSheetDoc = { sections: [{ id: "s", name: "Services", items: [BomItem.parse({ id: "ship", name: "Shipping", unitPrice: { amount: 9900, currency: "USD" } })] }] };
+    const sheet = await json("POST", `/projects/${p.id}/bom-sheets`, me, { name: "Second", doc });
+    const prop = await json("POST", `/projects/${p.id}/proposals`, me, { doc: { blocks: [{ id: "pb1", kind: "bomSheet", sheetId: sheet.id }] } });
+    const { bomId } = await json("POST", `/bom-sheets/${sheet.id}/relink`, me, { optionId: opt.id });
+    expect(bomId).toBeTruthy();
+    const after = await json("GET", `/options/${opt.id}`, me);
+    expect(after.design.bom.name).toBe("First");
+    expect(after.design.bomExtras).toEqual([]);
+    expect(after.design.moreBoms).toMatchObject([{ id: bomId, name: "Second", extras: [{ name: "Shipping" }] }]);
+    expect((await json("GET", `/proposals/${prop.id}`, me)).doc.blocks[0]).toEqual({ id: "pb1", kind: "bom", optionId: opt.id, bomId });
+
+    const [a, b] = await Promise.all([json("GET", `/options/${opt.id}/bom`, me), json("GET", `/options/${opt.id}/bom?bom=${bomId}`, me)]);
+    expect(b.lines).toHaveLength(a.lines.length + 1);
+    expect((await req("GET", `/options/${opt.id}/bom?bom=nope`, me)).status).toBe(404);
+    const row = (await json("GET", `/projects/${p.id}`, me)).rooms[0].options.find((o: { id: string }) => o.id === opt.id);
+    expect(row).toMatchObject({ bomName: "First", moreBoms: [{ id: bomId, name: "Second", grandTotal: b.grandTotal }] });
+
+    // An app that doesn't know the others saves the flowmap: they stay.
+    const { moreBoms: _m, ...older } = after.design;
+    const put = await json("PUT", `/options/${opt.id}/design`, me, { baseVersion: after.version, design: older });
+    expect(put.design.moreBoms).toHaveLength(1);
+  });
+
   it("go into new proposals when picked, and copies of the project point at copied sheets", async () => {
     const me = await signUp("bom-proposal@studio.test");
     const p = await json("POST", "/projects", me, { name: "Atrium" });

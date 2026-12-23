@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
-import { exchangeRate, generateBom, resolvePricing, stageOf, type OptionStatus, type ProductLookup, type TrackStep } from "@signal/core";
+import { exchangeRate, generateBom, resolvePricing, stageOf, type OptionStatus, type ProductLookup, type TrackStep, linkedBoms } from "@signal/core";
 import type { Db } from "./client";
 import { approvalLinks, bomSheets, invoicePayments, invoices, projectLinkVisits, projects, proposalAcceptances, proposalLinks, proposals, roomOptions, rooms, teams, users } from "./schema";
 
@@ -135,7 +135,7 @@ export async function teamOverview(db: Db, teamId: string, lookup: ProductLookup
     const set = (step: TrackStep, at: string | undefined) => at && (track[step] = at);
     set("survey", first(drawn.map((r) => r.createdAt)));
     set("flowmap", first(myOptions.map((o) => o.createdAt)));
-    set("bom", first([...myOptions.map((o) => o.design.bom?.createdAt), ...sheetRows.filter((x) => x.projectId === p.id).map((x) => x.createdAt)]));
+    set("bom", first([...myOptions.flatMap((o) => linkedBoms(o.design).map((b) => b.createdAt)), ...sheetRows.filter((x) => x.projectId === p.id).map((x) => x.createdAt)]));
     set("proposal", first(myProposals.map((x) => x.createdAt)));
     set("sent", first(myLinks.filter((l) => !l.revokedAt || l.acceptedAt).map((l) => l.createdAt)));
     set("accepted", first([...myLinks.map((l) => l.acceptedAt), ...acceptanceRows.filter((a) => proposalProject.get(a.proposalId) === p.id).map((a) => a.acceptedAt)]));

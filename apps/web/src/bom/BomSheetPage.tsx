@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BomSheet, Option, ProjectTree } from "@signal/client";
+import { linkedBomPath } from "@signal/client";
 import {
   LABOUR_LOCATION,
   formatMoney,
   generateBom,
   itemHasContent,
+  type ImportedSection,
   linkDiff,
   productLookup,
   relinkChoices,
@@ -18,6 +20,7 @@ import {
   type Product,
   type RelinkChoice,
   type RelinkRow,
+  linkedBoms,
 } from "@signal/core";
 import { api, newId } from "../api";
 import { exportBomSheet } from "../editor/exports";
@@ -43,6 +46,7 @@ import { shareProject } from "../ui/ShareDialog";
 import { toast } from "../ui/Toast";
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { BomFoot } from "./BomFoot";
+import { ImportButton } from "./ImportButton";
 import { BomGrid, type GridGroup } from "./BomGrid";
 
 interface History {
@@ -156,6 +160,9 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
     setDoc(next);
     queue({ doc: next });
   };
+  // For the message after an import, which outlives this render.
+  const undoNow = useRef(undo);
+  undoNow.current = undo;
   const rename = (n: string) => {
     setName(n);
     queue({ name: n });
@@ -172,7 +179,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
       const cur = ls[0]?.total.currency;
       return cur && ls.every((l) => l.total.currency === cur) ? formatMoney({ amount: ls.reduce((n, l) => n + l.total.amount, 0), currency: cur }) : "";
     };
-    const labourGroup: GridGroup[] = labour.length ? [{ id: "labour", label: LABOUR_LOCATION, kind: "lines", lines: labour, subtotal: sum(labour) }] : [];
+    const labourGroup: GridGroup[] = labour.length ? [{ id: "labour", label: LABOUR_LOCATION, icon: "clock", kind: "lines", lines: labour, subtotal: sum(labour) }] : [];
     return doc.sections.map((s): GridGroup => {
       const label = sectionLabel(s, doc);
       const ls = bom.lines.filter((l) => l.location === label);
@@ -199,6 +206,15 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
     const filled = s.items.filter(itemHasContent).length;
     if (filled && !(await confirmDialog({ title: `Remove ${sectionLabel(s, doc)}?`, body: `Its ${filled} row${filled === 1 ? "" : "s"} go with it. Undo (⌘Z) brings them back.`, action: "Remove section", danger: true }))) return;
     update((d) => ({ ...d, sections: d.sections.filter((x) => x.id !== id) }));
+  };
+  const importRows = (sections: ImportedSection[], from: string) => {
+    const rows = sections.reduce((n, s) => n + s.items.length, 0);
+    update((d) => ({
+      ...d,
+      // A BOM nothing has been typed in yet becomes the file; otherwise its rows come after what's here.
+      sections: [...(d.sections.some((s) => s.items.some(itemHasContent)) ? d.sections : []), ...sections.map((s) => ({ id: newId("bs"), name: s.name || from, items: s.items }))],
+    }));
+    toast(`${rows} row${rows === 1 ? "" : "s"} imported`, { label: "Undo", run: () => undoNow.current() });
   };
   const download = async (format: "csv" | "xlsx") => {
     if (await attention.confirmExport()) exportBomSheet(format, doc, { project, name, pricing });
@@ -251,7 +267,6 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
       </Topbar>
       <div className="bom on-desk">
         <div className="bom-top">
-          <h1 className="sr-only">Bill of materials</h1>
           <div className="row bom-bar">
             {source ? (
               <span className="chip" title="Made from a flowmap's BOM and edited on its own since. Link it back to compare.">
@@ -264,6 +279,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
             )}
             {attention.button}
             <span className="grow" />
+            {canEdit && <ImportButton currency={pricing.currency} onImport={importRows} title="Add rows from a CSV file or an Excel workbook" />}
             <ExportButton onExport={(f) => void download(f)} data-tour="bom-export" title="Download the BOM as a CSV file or an Excel workbook" />
             {canEdit && (
               <button className="btn" onClick={addSection} title="A new section with its own subtotal (e.g. Displays, Audio, Labor)">
@@ -280,6 +296,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
             <p className="mt-xs">Those lines stay in their own currency, so there's no single total.</p>
           </div>
         )}
+        <h1 className="text-h4 bom-title">Bill of materials</h1>
         <BomGrid
           groups={groups}
           headTour="bom-sheet"
@@ -315,7 +332,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
             await flush();
             const out = await api.relinkBomSheet(sheetId, choices, source ? undefined : option.id);
             toast(`Linked to ${option.name}`);
-            navigate(`/options/${out.optionId}/bom`, { replace: true });
+            navigate(linkedBomPath(out.optionId, out.bomId), { replace: true });
           }}
         />
       )}
@@ -397,7 +414,7 @@ function RelinkDialog({ doc, back, flowmaps, pricing, onClose, onDone }: { doc: 
             </h2>
             <span className="muted text-caption">{back
                 ? "The BOM follows the flowmap again. Choose what happens to each difference; this BOM file is then removed."
-                : "The BOM follows the flowmap from then on, and gets everything on it. This file is replaced by the flowmap's BOM."}</span>
+                : "The BOM follows the flowmap from then on, and gets everything on it. This file becomes one of the flowmap's BOMs."}</span>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} disabled={busy} title="Close (Esc)" aria-label="Close">
             <Icon name="close" />
@@ -416,7 +433,7 @@ function RelinkDialog({ doc, back, flowmaps, pricing, onClose, onDone }: { doc: 
             </Select>
           </label>
         )}
-        {!back && fresh?.design.bom && <p className="hint">{fresh.name} already has a linked BOM, {fresh.design.bom.name}. These rows join it.</p>}
+        {fresh && linkedBoms(fresh.design).length > 0 && <p className="hint">{fresh.name} already has {linkedBoms(fresh.design).map((b) => b.name).join(", ")}. This is linked as another BOM beside it.</p>}
         {!picked || (err && !fresh) ? null : !rows ? (
           <div className="muted">Comparing with the flowmap…</div>
         ) : rows.length === 0 ? (

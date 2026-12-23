@@ -128,6 +128,7 @@ export function restoredDesign(now: RoomDesign, then: RoomDesign): RoomDesign {
     bomExtras: now.bomExtras,
     bomFlags: now.bomFlags,
     bomNotes: now.bomNotes,
+    moreBoms: now.moreBoms,
   });
 }
 
