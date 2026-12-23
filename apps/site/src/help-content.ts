@@ -993,6 +993,8 @@ export const ARTICLES: Article[] = [
       { h2: "The toolbar" },
       { p: "At the bottom of the map: **Select** (`V`), **Pan** (`H`), **Comment** (`C`) and **Tidy cables** (`Shift+T`), then the technical objects you add most, then **Area** (`A`) and **Rack** (`R`)." },
       { shot: "map-toolbar" },
+      { h2: "Tidy an area" },
+      { p: "Double-click an area's edge to line its objects up in columns with even spacing and fit the area around them. You can also right-click the area and choose **Tidy area**, or tidy them all with **Tidy Areas** in the file menu. Locked objects stay where they are." },
       { h2: "The right panel" },
       { bullets: [
         "With something selected: its **Properties**, such as a device's brand, model, ports and price.",

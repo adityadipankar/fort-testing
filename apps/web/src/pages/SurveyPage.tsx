@@ -904,7 +904,7 @@ function SurveyTopBar({
   return (
     <EditorHeader
       panes={{ left: false, right: rightW }}
-      left={<FileName name={room.sketchName || "Sketch"} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Sketch" />}
+      left={<FileName name={room.sketchName || "Sketch"} project={ed.tree?.name} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Sketch" />}
       notice={<NewUpdates show={ed.remoteUpdates} onSync={ed.syncRemote} what="this sketch" />}
       right={
         <>

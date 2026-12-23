@@ -736,7 +736,7 @@ function AreaProps(p: Props & { area: Area }) {
         </Field>
         {!readOnly && !area.mapLocked && (
           <div className="hint">
-            Drag the area by any empty spot to move it, and by any edge or corner to resize it (double-click a corner to fit it to its objects). Drag an object out of it to take it out of the area.
+            Drag the area by any empty spot to move it, and by any edge or corner to resize it (double-click an edge to tidy what's in it). Drag an object out of it to take it out of the area.
             {box?.w || box?.h ? (
               <>
                 {" "}

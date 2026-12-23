@@ -226,7 +226,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
   return (
     <div className="shell">
       <Topbar name={name}>
-        <FileName name={name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="BOM" />
+        <FileName name={name} project={project} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="BOM" />
         <div className="grow" />
         {source && canEdit && (
           <button className="btn" onClick={() => setRelinking(true)} title={`Link this BOM back to ${source.name}: compare it with the flowmap and choose what to bring across`}>
