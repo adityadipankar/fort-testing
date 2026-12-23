@@ -218,7 +218,7 @@ export function invoiceFromBom(bom: Bom, title: string, detail: BomInvoiceDetail
   const lines = priced.slice(0, 500).map((l, i) => {
     const what = [l.brand, l.model].filter(Boolean).join(" ");
     const name = what && what !== l.name ? `${l.name} (${what})` : l.name || what || "Item";
-    const unit = l.priceUnit === "meter" ? ", per metre" : l.priceUnit === "hour" ? ", per hour" : "";
+    const unit = l.priceUnit === "meter" ? ", per meter" : l.priceUnit === "hour" ? ", per hour" : "";
     // A line whose rounded quantity × price wouldn't match the BOM's total is billed as one lot.
     const exact = Math.round(l.quantity * l.unitPrice.amount) === l.total.amount;
     return {
@@ -270,7 +270,7 @@ export function invoiceStatus(inv: { state: InvoiceState; total: number; paid: n
 export const PAYMENT_METHODS = [
   { id: "bank", label: "Bank transfer" },
   { id: "card", label: "Card" },
-  { id: "cheque", label: "Cheque" },
+  { id: "cheque", label: "Check" },
   { id: "cash", label: "Cash" },
   { id: "other", label: "Other" },
 ] as const;

@@ -1,4 +1,5 @@
 import {
+  formatRunLength,
   areaKindLabel,
   cableLabel,
   commentThreads,
@@ -26,6 +27,7 @@ import { SvgXml } from "react-native-svg";
 import { Icon } from "../../components/Icon";
 import { SyncBar } from "../../components/SyncBadge";
 import { shareSurveyPdf } from "../../lib/pdf";
+import { phoneUnit } from "../../lib/units";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { colors, mono, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../../theme";
 
@@ -55,7 +57,6 @@ export default function OptionScreen() {
   const catalog = useStore((s) => s.catalog);
   const userName = useStore((s) => s.settings.userName);
   const [tab, setTab] = useState<Tab>("map");
-  const [focus, setFocus] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
 
   const design = local?.option.design;
@@ -88,7 +89,7 @@ export default function OptionScreen() {
     if (!text) return;
     const comment: Comment = {
       id: newId("cm"),
-      target: focus ? { kind: "object", objectId: focus } : { kind: "canvas", position: { x: 0, y: 0 } },
+      target: { kind: "canvas", position: { x: 0, y: 0 } },
       author: userName || "Site engineer",
       text,
       createdAt: new Date().toISOString(),
@@ -163,7 +164,7 @@ export default function OptionScreen() {
                   </Text>
                   {objs.length === 0 ? <Text style={st.muted}>No objects.</Text> : null}
                   {objs.map((o) => (
-                    <ObjectCard key={o.id} obj={o} design={design} lookup={lookup} focused={focus === o.id} onPress={() => setFocus(focus === o.id ? null : o.id)} />
+                    <ObjectCard key={o.id} obj={o} design={design} lookup={lookup} />
                   ))}
                 </View>
               );
@@ -172,7 +173,7 @@ export default function OptionScreen() {
               <View style={{ marginTop: space[5] }}>
                 <Text style={st.section}>Room (no area)</Text>
                 {looseObjects(design).map((o) => (
-                  <ObjectCard key={o.id} obj={o} design={design} lookup={lookup} focused={focus === o.id} onPress={() => setFocus(focus === o.id ? null : o.id)} />
+                  <ObjectCard key={o.id} obj={o} design={design} lookup={lookup} />
                 ))}
               </View>
             ) : null}
@@ -244,7 +245,7 @@ export default function OptionScreen() {
                   </Text>
                   <Text style={[st.connMeta, !c.cable.productId && { color: colors.warning }]}>
                     {c.cable.productId ? cableLabel(design, c.id, lookup) : "No cable chosen"}
-                    {c.cable.lengthM ? ` · ${c.cable.lengthM} m` : ""}
+                    {c.cable.lengthM ? ` · ${formatRunLength(c.cable.lengthM, phoneUnit(design))}` : ""}
                   </Text>
                 </View>
               ))}
@@ -342,15 +343,10 @@ export default function OptionScreen() {
       </ScrollView>
 
       <View style={[st.composer, { paddingBottom: insets.bottom + 10 }]}>
-        {focus ? (
-          <Pressable onPress={() => setFocus(null)} style={st.target}>
-            <Text style={st.targetText}>On {objRef(focus)} ✕</Text>
-          </Pressable>
-        ) : null}
         <TextInput
           value={draft}
           onChangeText={setDraft}
-          placeholder={focus ? "Comment on this object" : "Add a comment"}
+          placeholder="Add a comment"
           placeholderTextColor={colors.textFaint}
           style={st.input}
           onSubmitEditing={addComment}
@@ -374,25 +370,18 @@ function ObjectCard({
   obj,
   design,
   lookup,
-  focused,
-  onPress,
 }: {
   obj: DeviceObject;
   design: RoomDesign;
   lookup: ReturnType<typeof productLookup>;
-  focused: boolean;
-  onPress: () => void;
 }) {
   const p = obj.productId ? lookup(obj.productId) : undefined;
   const connected = new Set(design.connections.flatMap((c) => [c.from, c.to]).filter((r) => r.objectId === obj.id).map((r) => r.portId));
-  const comments = design.comments.filter((c) => c.target.kind === "object" && c.target.objectId === obj.id && !c.resolved && !c.parentId).length;
   return (
-    <Pressable onPress={onPress} style={[st.card, { marginTop: space[3] }, focused && { borderColor: colors.brand }]}>
+    <View style={[st.card, { marginTop: space[3] }]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
         <Text style={[st.mono, st.ref]}>{obj.ref}</Text>
         <Text style={st.bomName}>{obj.name}</Text>
-        <View style={{ flex: 1 }} />
-        {comments ? <Text style={st.badge}>{comments}</Text> : null}
       </View>
       <Text style={[st.connMeta, !p && { color: colors.warning }]}>{p ? productLabel(p) : "No device chosen yet"}</Text>
       {obj.ports.length > 0 && (
@@ -405,7 +394,7 @@ function ObjectCard({
           ))}
         </View>
       )}
-    </Pressable>
+    </View>
   );
 }
 
@@ -428,7 +417,6 @@ const st = themed(() => StyleSheet.create({
   muted: { color: colors.textMuted, textAlign: "center", paddingHorizontal: space[7] },
   mono: { fontFamily: mono },
   ref: { color: colors.flowIcon, fontWeight: weight.bold },
-  badge: { backgroundColor: colors.warning, color: colors.onBrand, fontFamily: sans, fontSize: type.caption2, fontWeight: weight.bold, paddingHorizontal: space[2], borderRadius: radius.md, overflow: "hidden" },
   ports: { flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[3] },
   port: { fontFamily: sans, fontSize: type.caption2, color: colors.textMuted, backgroundColor: colors.surfaceSubtle, paddingHorizontal: space[2], paddingVertical: space[1], borderRadius: radius.sm, overflow: "hidden" },
   portOn: { backgroundColor: colors.inkSoft, color: colors.ink },
@@ -459,8 +447,6 @@ const st = themed(() => StyleSheet.create({
     borderTopWidth: 1,
     borderColor: colors.border,
   },
-  target: { backgroundColor: colors.brandSoft, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
-  targetText: { color: colors.brand, fontWeight: weight.semibold, fontFamily: sans, fontSize: type.caption },
   input: { flex: 1, backgroundColor: colors.canvas, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[4], color: colors.text },
   send: { backgroundColor: colors.brand, width: size["m-send"], height: size["m-send"], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
 }));

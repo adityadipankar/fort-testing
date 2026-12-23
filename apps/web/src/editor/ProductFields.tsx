@@ -1,9 +1,11 @@
 import { formatMoney, marginPercent, percentText, priceAge, priceAgeText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
+import { useMemo } from "react";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { linkProps } from "../router";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
+import { BrandField } from "./BrandField";
 import { Field, TextField } from "./PropertiesPanel";
 
 /**
@@ -25,6 +27,7 @@ export function ProductFields({
   loads,
   currency,
   pricing,
+  library = [],
 }: {
   product: Product;
   design: RoomDesign;
@@ -47,9 +50,12 @@ export function ProductFields({
   loads?: "device" | "poe-draw" | "poe-supply" | "rack";
   /** The project's currency: a product priced for the first time takes it. */
   currency?: string;
-  /** The project's pricing: the team's markup, minimum margin and labour rates. */
+  /** The project's pricing: the team's markup, minimum margin, labour rates and when a price counts as old. */
   pricing?: Pricing;
+  /** The team's library: its brands are offered first in the brand field. */
+  library?: readonly Product[];
 }) {
+  const brands = useMemo(() => [...Object.values(design.products ?? {}), ...library].map((p) => p.brand), [design.products, library]);
   const uses = productUseCount(design, product.id);
   // Cost and margin are on paid plans; a cost already entered still shows.
   const costOpen = usePlanIncludes("costMargin");
@@ -67,7 +73,7 @@ export function ProductFields({
         <TextField value={product.name} disabled={readOnly} placeholder="What it is" onCommit={(v) => v.trim() && onChange({ name: v.trim() })} />
       </Field>
       <Field label="Brand">
-        <TextField value={product.brand} disabled={readOnly} placeholder="Any brand" onCommit={(v) => onChange({ brand: v.trim() })} />
+        <BrandField value={product.brand} name={product.name} disabled={readOnly} own={brands} onCommit={(brand) => onChange({ brand })} />
       </Field>
       <Field label="Model">
         <TextField value={product.model} mono disabled={readOnly} placeholder="Model" onCommit={(v) => onChange({ model: v.trim() })} />
@@ -106,7 +112,7 @@ export function ProductFields({
             onChange={(code) => onChange({ unitPrice: { ...product.unitPrice, currency: code }, ...(product.unitCost ? { unitCost: { ...product.unitCost, currency: code } } : {}) })}
           />
         </div>
-        <PriceDate product={product} />
+        <PriceDate product={product} staleDays={pricing?.priceStaleDays} />
       </Field>
       <Field label={perM ? "Cost per m" : "Unit cost"}>
         <div className="row">
@@ -166,7 +172,7 @@ export function ProductFields({
             type="number"
             mono
             disabled={readOnly}
-            placeholder="No labour"
+            placeholder="No labor"
             onCommit={(v) => {
               const n = Number(v);
               if (v.trim() === "") onChange({ labourHours: 0 });
@@ -177,11 +183,11 @@ export function ProductFields({
         </div>
       </Field>
       {rates.length > 1 && !!product.labourHours && (
-        <Field label="Labour rate">
+        <Field label="Labor rate">
           <Select
             value={rates.some((r) => r.id === product.labourRateId) ? product.labourRateId : ""}
             disabled={readOnly}
-            aria-label="Labour rate"
+            aria-label="Labor rate"
             onChange={(e) => onChange({ labourRateId: e.target.value })}
           >
             <option value="">Team default ({(rates.find((r) => r.default) ?? rates[0])!.name})</option>
@@ -198,7 +204,7 @@ export function ProductFields({
           <div className="seg" role="group" aria-label="How it is sold">
             {(["meter", "each"] as const).map((u) => (
               <button key={u} className={product.priceUnit === u ? "on" : ""} aria-pressed={product.priceUnit === u} disabled={readOnly} onClick={() => onChange({ priceUnit: u })}>
-                {u === "meter" ? "By the metre" : "Each"}
+                {u === "meter" ? "By the meter" : "Each"}
               </button>
             ))}
           </div>
@@ -284,9 +290,9 @@ export function productPrice(p: Product): string {
   return p.unitPrice.amount ? formatMoney(p.unitPrice).replace(/\.00$/, "") + (p.priceUnit === "meter" ? "/m" : "") : "No price";
 }
 
-/** Under a price: where it came from and how old it is, in the warning colour once it's stale. */
-export function PriceDate({ product }: { product: Product }) {
-  const age = product.unitPrice.amount ? priceAge(product) : null;
+/** Under a price: where it came from and how old it is, in the warning colour once it's older than the team allows. */
+export function PriceDate({ product, staleDays }: { product: Product; staleDays?: number }) {
+  const age = product.unitPrice.amount ? priceAge(product, undefined, staleDays) : null;
   if (!age) return null;
   const when = age.days < 1 ? "dated today" : priceAgeText(age.days);
   return (

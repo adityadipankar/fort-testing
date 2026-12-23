@@ -5,6 +5,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
 import { localMediaUri } from "./media";
+import { phoneUnit } from "./units";
 import type { State } from "./store";
 
 // One photo per object goes into the PDF; cap what is embedded so a big survey still renders.
@@ -60,6 +61,7 @@ export async function shareSurveyPdf(state: State, roomId: string, option?: { na
     lookup: productLookup(state.catalog),
     photos: await reportPhotos(option ? [local.survey, option.design] : [local.survey]),
     // iOS lays HTML out at 1px = 1pt; Android and the browser use CSS inches.
+    lengthUnit: phoneUnit(local.survey),
     units: Platform.OS === "ios" ? "points" : "css",
   });
   if (Platform.OS === "web") {

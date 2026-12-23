@@ -21,7 +21,7 @@ export function FileName({ name, readOnly, onRename, menu, label }: { name: stri
   // The open menu closes itself on a mousedown outside it, this button's too: then the click shouldn't reopen it.
   const wasOpen = useRef(false);
   return (
-    <div className="file-name">
+    <div className="file-name" data-tour="file-menu">
       <EditableName value={name} readOnly={readOnly} onRename={onRename} editKey={editKey} />
       <button
         type="button"

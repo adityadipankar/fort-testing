@@ -76,7 +76,7 @@ export default function DeleteAccountScreen() {
             {plan.teamsDeleted.map((t) => (
               <Text key={t.id} style={st.item}>
                 <Text style={st.strong}>{t.name}</Text> is deleted too, with {plural(t.projects, "project")} and all their sketches and flowmaps.
-                {t.subscriptionId ? " Its subscription is cancelled now, with no refund for the rest of the period." : ""}
+                {t.subscriptionId ? " Its subscription is canceled now, with no refund for the rest of the period." : ""}
               </Text>
             ))}
             {plan.teamsLeft.map((t) => (

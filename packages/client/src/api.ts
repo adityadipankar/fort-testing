@@ -1,4 +1,4 @@
-import type { NotificationPrefs, OnboardingAnswers } from "@signal/core";
+import type { NotificationPrefs, OnboardingAnswers, TourId } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
 import type { PaidFeature } from "@signal/core";
 import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync } from "./types";
@@ -81,6 +81,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** Answers to the questions after sign-up; `next` is the page to open. */
     saveOnboarding: (answers: OnboardingAnswers & { skipped?: boolean }) =>
       call<{ session: Session; next: string }>("POST", "/me/onboarding", answers),
+    /** A guided tour was shown: don't open it by itself again. */
+    tourSeen: (tour: TourId) => call<{ ok: true }>("POST", "/me/tours", { tour }),
     providers: () =>
       call<{ google: boolean; apple?: boolean; appleWeb?: { clientId: string; redirectUri: string }; passwordReset?: boolean; uploads?: boolean }>("GET", "/auth/providers").catch(() => ({ google: false, apple: false, appleWeb: undefined, passwordReset: false, uploads: false })),
     /** Email a password reset link (answers the same whether or not the account exists). */
@@ -161,7 +163,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     // Plans and billing (Paddle)
     billing: () => call<BillingInfo>("GET", "/billing"),
     /** A link to Paddle's customer portal: invoices, payment method, cancel. */
-    billingPortal: () => call<{ url: string }>("POST", "/billing/portal"),
+    billingPortal: (to?: "card") => call<{ url: string }>("POST", "/billing/portal", to ? { to } : undefined),
+    /** Starts a paused plan again, or calls off a cancellation that hasn't happened yet. */
+    resumePlan: () => call<{ ok: true }>("POST", "/billing/resume"),
     /** Switch an existing subscription to another plan or interval (prorated). */
     startCheckout: (plan: "pro" | "team", interval: "month" | "year") => call<{ url: string }>("POST", "/billing/checkout", { plan, interval }),
     changePlan: (plan: "pro" | "team", interval: "month" | "year") => call<{ ok: true }>("POST", "/billing/change", { plan, interval }),

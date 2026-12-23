@@ -1,6 +1,6 @@
-import { FIRST_DESIGN_ROOMS, type ExploreFirst, type FirstDesignRoom, type OnboardingAnswers } from "@signal/core";
+import { FIRST_DESIGN_ROOMS, type ExploreFirst, type FirstDesignRoom, type OnboardingAnswers, type TourId } from "@signal/core";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./client";
 import { createOption, createProject, createRoom } from "./repo";
 import { users } from "./schema";
@@ -13,6 +13,15 @@ export async function saveOnboarding(db: Db, userId: string, answers: Onboarding
 export async function getOnboarding(db: Db, userId: string): Promise<{ answers: OnboardingAnswers | null; onboardedAt: Date | null }> {
   const [row] = await db.select({ answers: users.onboarding, onboardedAt: users.onboardedAt }).from(users).where(eq(users.id, userId));
   return { answers: row?.answers ?? null, onboardedAt: row?.onboardedAt ?? null };
+}
+
+/** Remember that a guided tour was shown to someone. Added in one statement, so two tabs can't undo each other. */
+export async function markTourSeen(db: Db, userId: string, tour: TourId): Promise<void> {
+  const one = sql`${JSON.stringify([tour])}::jsonb`;
+  await db
+    .update(users)
+    .set({ toursSeen: sql`${users.toursSeen} || ${one}` })
+    .where(and(eq(users.id, userId), sql`not ${users.toursSeen} @> ${one}`));
 }
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;

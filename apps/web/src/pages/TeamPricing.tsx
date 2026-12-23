@@ -1,5 +1,5 @@
 import type { TeamSettings } from "@signal/client";
-import { CURRENCIES, DEFAULT_CURRENCY, rateText, type LabourRate, type TaxRate } from "@signal/core";
+import { CURRENCIES, DEFAULT_CURRENCY, PRICE_STALE_DAYS, PriceStaleDays, rateText, type LabourRate, type TaxRate } from "@signal/core";
 import { useState } from "react";
 import { api } from "../api";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
@@ -21,7 +21,7 @@ const okNumber = (t: string, max: number) => t.trim() === "" || (Number(t) >= 0 
 /**
  * The team's pricing: the currency BOMs are shown in unless a project picks
  * another, exchange rates into it (the team's own, no live feed), and the tax
- * rates projects can add. Owners and admins edit it; everyone can read it.
+ * rates projects can add, and when a price counts as old. Owners and admins edit it; everyone can read it.
  */
 export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettings; canEdit: boolean; run: (f: () => Promise<unknown>) => Promise<void> }) {
   // Markup, margin targets and labour costs are cost-and-margin settings, on paid plans.
@@ -33,6 +33,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
     taxes: (settings?.taxRates ?? []).map((t) => ({ id: t.id, name: t.name, percent: String(t.percent), default: !!t.default })),
     markup: settings?.markupPercent === undefined ? "" : String(settings.markupPercent),
     minMargin: settings?.minMarginPercent === undefined ? "" : String(settings.minMarginPercent),
+    staleDays: String(settings?.priceStaleDays ?? PRICE_STALE_DAYS),
     labour: (settings?.labourRates ?? []).map((r) => ({ id: r.id, name: r.name, rate: major(r.rate), cost: major(r.cost), default: !!r.default })),
   };
   const [draft, setDraft] = useState<typeof saved | null>(null);
@@ -48,7 +49,9 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
   const taxOk = (t: TaxRow) => t.name.trim() && t.percent.trim() !== "" && Number(t.percent) >= 0 && Number(t.percent) <= 100;
   const dupes = new Set(v.rates.map((r) => r.code)).size !== v.rates.length;
   const labourOk = (r: LabourRow) => r.name.trim() && r.rate.trim() !== "" && okNumber(r.rate, 1e7) && okNumber(r.cost, 1e7);
-  const valid = !dupes && v.rates.every(rateOk) && v.taxes.every(taxOk) && v.labour.every(labourOk) && okNumber(v.markup, 1000) && okNumber(v.minMargin, 99);
+  // Blank goes back to the default.
+  const staleOk = v.staleDays.trim() === "" || PriceStaleDays.safeParse(Number(v.staleDays)).success;
+  const valid = staleOk && !dupes && v.rates.every(rateOk) && v.taxes.every(taxOk) && v.labour.every(labourOk) && okNumber(v.markup, 1000) && okNumber(v.minMargin, 99);
   const unused = CURRENCIES.find((c) => c.code !== v.currency && !v.rates.some((r) => r.code === c.code))?.code;
 
   const save = () =>
@@ -61,6 +64,8 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
           : null,
         markupPercent: v.markup.trim() === "" ? null : Number(v.markup),
         minMarginPercent: v.minMargin.trim() === "" ? null : Number(v.minMargin),
+        // The default is stored as "missing".
+        priceStaleDays: v.staleDays.trim() === "" || Number(v.staleDays) === PRICE_STALE_DAYS ? null : Number(v.staleDays),
         labourRates: v.labour.length
           ? v.labour.map(
               (r, i): LabourRate => ({
@@ -205,14 +210,14 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
           <span className="muted text-caption">BOM lines below it are marked for the team. Clients never see costs or margins.</span>
         </div>
 
-        <span className="pricing-label">Labour rates</span>
+        <span className="pricing-label">Labor rates</span>
         <div className="pricing-rows">
           {v.labour.length === 0 && (
-            <span className="muted text-caption">No labour rates yet. Add one, e.g. Installation, and install hours on products become labour lines on the BOM.</span>
+            <span className="muted text-caption">No labor rates yet. Add one, e.g. Installation, and install hours on products become labor lines on the BOM.</span>
           )}
           {v.labour.map((r, i) => (
             <div key={r.id} className="row">
-              <input className="input pricing-name" disabled={!canEdit} value={r.name} maxLength={40} placeholder="Name, e.g. Installation" aria-label="Labour rate name" onChange={(e) => setLabour(i, { name: e.target.value })} />
+              <input className="input pricing-name" disabled={!canEdit} value={r.name} maxLength={40} placeholder="Name, e.g. Installation" aria-label="Labor rate name" onChange={(e) => setLabour(i, { name: e.target.value })} />
               <input
                 className="input mono pricing-num"
                 type="number"
@@ -221,7 +226,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
                 disabled={!canEdit}
                 value={r.rate}
                 placeholder="Rate"
-                aria-label={`${r.name || "Labour"} rate per hour`}
+                aria-label={`${r.name || "Labor"} rate per hour`}
                 onChange={(e) => setLabour(i, { rate: e.target.value })}
               />
               <span className="mono muted nowrap">{v.currency}/h</span>
@@ -233,7 +238,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
                 disabled={!canCost}
                 value={r.cost}
                 placeholder="Cost"
-                aria-label={`${r.name || "Labour"} cost per hour`}
+                aria-label={`${r.name || "Labor"} cost per hour`}
                 title="What an hour costs the team, for the margin"
                 onChange={(e) => setLabour(i, { cost: e.target.value })}
               />
@@ -243,7 +248,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
                 Default
               </label>
               {canEdit && (
-                <button type="button" className="icon-btn" title="Remove this rate" aria-label="Remove this labour rate" onClick={() => edit({ labour: v.labour.filter((_, j) => j !== i) })}>
+                <button type="button" className="icon-btn" title="Remove this rate" aria-label="Remove this labor rate" onClick={() => edit({ labour: v.labour.filter((_, j) => j !== i) })}>
                   <Icon name="trash" size="sm" />
                 </button>
               )}
@@ -251,16 +256,37 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
           ))}
           {canEdit && v.labour.length < 20 && (
             <button type="button" className="btn ghost pricing-add" onClick={() => edit({ labour: [...v.labour, { id: newLabourId(), name: v.labour.length ? "" : "Installation", rate: "", cost: "", default: v.labour.length === 0 }] })}>
-              <Icon name="plus" size="sm" /> Add a labour rate
+              <Icon name="plus" size="sm" /> Add a labor rate
             </button>
           )}
         </div>
+
+        {canEdit && (
+          <>
+            <span className="pricing-label">Old prices</span>
+            <div className="row">
+              <input
+                className="input mono pricing-num"
+                type="number"
+                min="1"
+                max="3650"
+                step="1"
+                value={v.staleDays}
+                placeholder={String(PRICE_STALE_DAYS)}
+                aria-label="Days before a price is flagged as old"
+                onChange={(e) => edit({ staleDays: e.target.value })}
+              />
+              <span className="muted">days</span>
+              <span className="muted text-caption">Library prices not updated for longer than this are flagged as old.</span>
+            </div>
+          </>
+        )}
       </div>
 
       {canEdit && draft && (
         <div className="row mt-sm">
           <span className={`text-caption grow ${valid ? "muted" : "pattern-error"}`}>
-            {valid ? "Every project that follows the team updates when you save." : dupes ? "Each currency needs one rate." : "Fill in each rate, tax and labour rate, or remove it."}
+            {valid ? "Every project that follows the team updates when you save." : dupes ? "Each currency needs one rate." : !staleOk ? "Old prices need a whole number of days, from 1 to 3650." : "Fill in each rate, tax and labor rate, or remove it."}
           </span>
           <button type="button" className="btn" onClick={() => setDraft(null)}>
             Cancel

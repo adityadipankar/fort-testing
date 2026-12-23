@@ -50,7 +50,7 @@ export function ClientInvoicePage({ token }: { token: string }) {
             <div className="review-panel">
               <StatusChip status={inv.status} />
               {inv.status === "void" ? (
-                <p className="muted">This invoice was cancelled. There's nothing to pay on it.</p>
+                <p className="muted">This invoice was canceled. There's nothing to pay on it.</p>
               ) : (
                 <>
                   <div className="inv-totals">

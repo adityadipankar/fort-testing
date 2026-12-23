@@ -1,12 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { colors as tokenColors } from "@signal/tokens";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
   Animated,
   BackHandler,
   Easing,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -15,42 +15,74 @@ import {
   View,
   useWindowDimensions,
   type NativeScrollEvent,
+  type ImageSourcePropType,
   type NativeSyntheticEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Defs, G, Line, Path, Pattern, Rect } from "react-native-svg";
+import Svg, { Circle, Defs, Path, Pattern, Rect } from "react-native-svg";
 import { useTheme } from "../lib/ThemeContext";
-import { closeTour } from "../lib/tour";
-import { colors, line, motion, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../theme";
+import { FRAME_HELD, closeTour, frameFade } from "../lib/tour";
+import { colors, currentScheme, line, motion, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../theme";
 import { Button } from "./ui";
 
-/** The illustrations sit on the splash's green with its white lines, so the splash runs straight into the tour. */
-const LOGO = tokenColors("light");
-const INK = LOGO["logo-lines"];
-const TILE = LOGO["logo-tile"];
+/**
+ * The pictures are the app's own screens (and RiggStudio's), taken from the
+ * running apps with the demo company's project, in light and dark. They are
+ * kept in assets/tour; retake them when a screen they show changes.
+ */
+const SHOTS = {
+  light: {
+    projects: require("../../assets/tour/projects-light.png") as ImageSourcePropType,
+    project: require("../../assets/tour/project-light.png") as ImageSourcePropType,
+    areas: require("../../assets/tour/areas-light.png") as ImageSourcePropType,
+    objects: require("../../assets/tour/objects-light.png") as ImageSourcePropType,
+    room: require("../../assets/tour/room-light.png") as ImageSourcePropType,
+    object: require("../../assets/tour/object-light.png") as ImageSourcePropType,
+    studioAreas: require("../../assets/tour/studio-areas-light.png") as ImageSourcePropType,
+    studioRoom: require("../../assets/tour/studio-room-light.png") as ImageSourcePropType,
+  },
+  dark: {
+    projects: require("../../assets/tour/projects-dark.png") as ImageSourcePropType,
+    project: require("../../assets/tour/project-dark.png") as ImageSourcePropType,
+    areas: require("../../assets/tour/areas-dark.png") as ImageSourcePropType,
+    objects: require("../../assets/tour/objects-dark.png") as ImageSourcePropType,
+    room: require("../../assets/tour/room-dark.png") as ImageSourcePropType,
+    object: require("../../assets/tour/object-dark.png") as ImageSourcePropType,
+    studioAreas: require("../../assets/tour/studio-areas-dark.png") as ImageSourcePropType,
+    studioRoom: require("../../assets/tour/studio-room-dark.png") as ImageSourcePropType,
+  },
+};
+type Shot = keyof (typeof SHOTS)["light"];
 
-/** The dot grid's pitch; every illustration is drawn on its dots. */
+/** Width over height of the phone screens and of the RiggStudio window's page. */
+const PHONE_RATIO = 320 / 660;
+const STUDIO_RATIO = 540 / 360;
+
+/** The dot grid's pitch; the drafting lines around each picture run along its dots. */
 const P = space[7];
-/** Each illustration is 10 by 7 grid cells. */
-const COLS = 10;
-const ROWS = 7;
-/** One loop of an illustration: it draws itself, holds, and fades for the next pass. */
-const LOOP = motion.linger;
-/** Share of the screen the green illustration panel takes. */
-const PANEL = 0.56;
+/** How long each screen of a card stays up. */
+const FRAME_MS = motion.linger / 2;
+/** Room kept under the picture for the title, two or three lines of text, the page dots and the button. */
+const COPY = space[8] + line.title1 * 2 + space[4] + line.body * 3 + space[7] * 2 + size["status-dot"] + size["m-button"] + space[5];
 
-type Card = { title: string; body: string; art: (t: Animated.Value) => ReactNode };
+/** Width Skip takes at the top right: its word and the padding around it. */
+const SKIP_W = space[4] * 2 + space[8];
+
+/** `phone`: the screens the drawn phone goes through. `studio`: the same for a RiggStudio window behind it. */
+type Card = { title: string; body: string; phone: Shot[]; studio?: Shot[] };
 
 const CARDS: Card[] = [
-  { title: "Survey any site from your phone", body: "Your projects and their rooms are in your pocket, ready when you walk in.", art: (t) => <PhoneArt t={t} /> },
-  { title: "Sketch the room", body: "Draw the room's areas with your finger, then drop in the devices it needs.", art: (t) => <SketchArt t={t} /> },
-  { title: "Capture the details", body: "Add photos and voice notes to any object, right where it goes.", art: (t) => <DetailsArt t={t} /> },
-  { title: "Works offline, syncs to RiggStudio", body: "No signal on site is fine. Your team picks it up on the web as soon as you're back online.", art: (t) => <SyncArt t={t} /> },
+  { title: "Survey any site from your phone", body: "Your projects and their rooms are in your pocket, ready when you walk in.", phone: ["projects", "project"] },
+  { title: "Sketch the room", body: "Draw the room's areas with your finger, then drop in the devices it needs.", phone: ["areas", "objects", "room"] },
+  { title: "Capture the details", body: "Add photos and voice notes to any object, right where it goes.", phone: ["room", "object"] },
+  { title: "Works offline, syncs to RiggStudio", body: "No signal on site is fine. Your team picks it up on the web as soon as you're back online.", phone: ["room"], studio: ["studioAreas", "studioRoom"] },
 ];
 
+const framesOf = (c: Card) => c.studio ?? c.phone;
+
 /**
- * The first-launch tour: four full-screen cards you swipe through, each with a
- * looping drawing on the dot grid, a title and one sentence. Skip closes it at
+ * The first-launch tour: four full-screen cards you swipe through, each with
+ * real screens of the app in a drawn phone on the dot grid, a title and one sentence. Skip closes it at
  * any point; the last card's button starts surveying. Account > Replay tour
  * opens it again.
  */
@@ -70,7 +102,7 @@ export function Tour() {
     Animated.timing(shown, { toValue: 1, duration: motion.slow, useNativeDriver: true }).start();
   }, [shown]);
 
-  // Only the card on screen moves; it starts over each time you land on it. Reduce Motion shows it drawn, still.
+  // Only the card on screen moves; it starts over each time you land on it. Reduce Motion holds its last screen.
   useEffect(() => {
     let loop: Animated.CompositeAnimation | undefined;
     let live = true;
@@ -79,8 +111,8 @@ export function Tour() {
       .catch(() => false)
       .then((reduce) => {
         if (!live) return;
-        if (reduce) return t.setValue(HELD);
-        loop = Animated.loop(Animated.timing(t, { toValue: 1, duration: LOOP, easing: Easing.linear, useNativeDriver: false }));
+        if (reduce) return t.setValue(FRAME_HELD);
+        loop = Animated.loop(Animated.timing(t, { toValue: 1, duration: FRAME_MS * framesOf(CARDS[page]!).length, easing: Easing.linear, useNativeDriver: true }));
         loop.start();
       });
     return () => {
@@ -109,16 +141,14 @@ export function Tour() {
   };
   const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => setPage(Math.round(e.nativeEvent.contentOffset.x / width));
 
-  const panelH = Math.round(height * PANEL);
-  // The grid is centred on the panel, and each drawing starts on one of its dots, centred below the status bar.
-  const offX = (width % P) / 2;
-  const offY = (panelH % P) / 2;
-  const ox = offX + P * Math.floor(((width - offX) / P - COLS) / 2);
-  const oy = offY + P * Math.round((insets.top + (panelH - insets.top) / 2 - (ROWS * P) / 2 - offY) / P);
+  const panelH = Math.round(height - insets.bottom - COPY);
+  // The grid is centred across the panel; its rows start at the panel's top edge.
+  const offX = (width / 2) % P;
+  const top = insets.top + space[5];
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, st.root, { opacity: shown }]} pointerEvents={closing ? "none" : "auto"} accessibilityViewIsModal>
-      <StatusBar style="light" />
+      <StatusBar style={currentScheme() === "dark" ? "light" : "dark"} />
       <Animated.ScrollView
         ref={scroller}
         horizontal
@@ -134,13 +164,13 @@ export function Tour() {
             <View style={[st.panel, { height: panelH }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <Svg width={width} height={panelH}>
                 <Defs>
-                  <Pattern id={`dots${i}`} x={offX - P / 2} y={offY - P / 2} width={P} height={P} patternUnits="userSpaceOnUse">
-                    <Circle cx={P / 2} cy={P / 2} r={size["status-dot"] / 4} fill={INK} fillOpacity={opacity.muted} />
+                  <Pattern id={`dots${i}`} x={offX - P / 2} y={-P / 2} width={P} height={P} patternUnits="userSpaceOnUse">
+                    <Circle cx={P / 2} cy={P / 2} r={size["status-dot"] / 5} fill={colors.mapGrid} />
                   </Pattern>
                 </Defs>
                 <Rect width={width} height={panelH} fill={`url(#dots${i})`} />
-                <G transform={`translate(${ox} ${oy})`}>{i === page ? c.art(t) : c.art(STILL)}</G>
               </Svg>
+              <Picture card={c} t={i === page ? t : STILL} width={width} top={top} bottom={panelH - space[5]} />
             </View>
             <View style={st.copy}>
               <Text style={st.title}>{c.title}</Text>
@@ -179,183 +209,114 @@ export function Tour() {
 }
 
 const DOT = size["status-dot"];
-/** Where a still drawing is frozen: fully drawn, before the loop fades it. */
-const HELD = 0.85;
-const STILL = new Animated.Value(HELD);
+/** Cards off screen hold their last screen. */
+const STILL = new Animated.Value(FRAME_HELD);
+
+/** A card's picture: its phone (and RiggStudio window) between drafting lines on the dot grid, shown whole. */
+function Picture({ card, t, width, top, bottom }: { card: Card; t: Animated.Value; width: number; top: number; bottom: number }) {
+  // The lines sit on whole grid steps, inside the space the panel has.
+  const below = (y: number) => Math.ceil(y / P) * P;
+  const y1 = Math.floor(bottom / P) * P;
+  const mid = width / 2;
+
+  if (!card.studio) {
+    const fit = (y0: number) => {
+      const inner = y1 - y0 - space[4] * 2;
+      const w = Math.round(inner * PHONE_RATIO);
+      return { y0, inner, w, half: Math.ceil((w / 2 + space[4]) / P) * P };
+    };
+    // Beside Skip when the lines clear it, below it when they don't.
+    let box = fit(below(top));
+    if (mid + box.half + P / 2 > width - SKIP_W) box = fit(below(top + space[7]));
+    const { y0, inner, w, half } = box;
+    return (
+      <>
+        <DraftingLines width={width} x0={mid - half} x1={mid + half} y0={y0} y1={y1} />
+        <Phone shots={card.phone} t={t} style={{ left: mid - w / 2, top: y0 + space[4], width: w, height: inner }} />
+      </>
+    );
+  }
+  // The window across the width, with the phone in front of its empty corner.
+  const y0 = below(top + space[7]);
+  const inner = y1 - y0 - space[4] * 2;
+  const half = Math.floor((mid - space[5]) / P) * P;
+  const w = Math.min(half * 2 - space[4] * 2, (inner * 2) / 3 * STUDIO_RATIO);
+  const phoneH = Math.min(Math.round(inner * 0.72), Math.round((w * 0.48) / PHONE_RATIO));
+  const phoneW = Math.round(phoneH * PHONE_RATIO);
+  return (
+    <>
+      <DraftingLines width={width} x0={mid - half} x1={mid + half} y0={y0} y1={y1} />
+      <View style={[st.window, { left: mid - w / 2, top: y0 + space[4], width: w }]}>
+        <View style={st.windowBar}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={st.windowDot} />
+          ))}
+        </View>
+        <View style={{ aspectRatio: STUDIO_RATIO }}>
+          <Frames shots={card.studio} t={t} />
+        </View>
+      </View>
+      <Phone shots={card.phone} t={t} style={{ left: mid + w / 2 - phoneW, top: y1 - space[4] - phoneH, width: phoneW, height: phoneH }} />
+    </>
+  );
+}
+
+/** A plain drawn phone, no maker's frame, with the app's screens inside it. */
+function Phone({ shots, t, style }: { shots: Shot[]; t: Animated.Value; style: { left: number; top: number; width: number; height: number } }) {
+  return (
+    <View style={[st.phone, style]}>
+      <View style={st.screen}>
+        <Frames shots={shots} t={t} />
+      </View>
+    </View>
+  );
+}
+
+/** Screens stacked on each other, each fading in over the one before. */
+function Frames({ shots, t }: { shots: Shot[]; t: Animated.Value }) {
+  const set = SHOTS[currentScheme()];
+  return (
+    <>
+      {shots.map((s, i) => (
+        <Animated.View key={s} style={[StyleSheet.absoluteFill, i > 0 && { opacity: t.interpolate({ ...frameFade(i, shots.length), extrapolate: "clamp" }) }]}>
+          <Image source={set[s]} style={st.shot} resizeMode="cover" fadeDuration={0} />
+        </Animated.View>
+      ))}
+    </>
+  );
+}
+
+/** Thin green lines along the picture's edges, crossing a step past each corner, as on a drafting sheet. */
+function DraftingLines({ width, x0, x1, y0, y1 }: { width: number; x0: number; x1: number; y0: number; y1: number }) {
+  const over = P / 2;
+  const edges = [x0, x1].map((x) => `M${x} ${y0 - over} V${y1 + over}`).concat([y0, y1].map((y) => `M${x0 - over} ${y} H${x1 + over}`));
+  const crosses = [x0, x1].flatMap((x) => [y0, y1].map((y) => `M${x - over} ${y} H${x + over} M${x} ${y - over} V${y + over}`));
+  return (
+    <Svg width={width} height={y1 + P} style={StyleSheet.absoluteFill}>
+      <Path d={edges.join(" ")} stroke={colors.brand} strokeOpacity={opacity.tint} strokeWidth={1} />
+      <Path d={crosses.join(" ")} stroke={colors.brand} strokeWidth={1} />
+    </Svg>
+  );
+}
 
 const st = themed(() =>
   StyleSheet.create({
     root: { backgroundColor: colors.canvas },
-    panel: { backgroundColor: TILE, overflow: "hidden" },
+    panel: { backgroundColor: colors.surface, overflow: "hidden" },
+    phone: { position: "absolute", padding: space[2], borderRadius: radius.xl + space[2], borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
+    screen: { flex: 1, borderRadius: radius.xl, overflow: "hidden" },
+    window: { position: "absolute", borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: "hidden" },
+    windowBar: { flexDirection: "row", alignItems: "center", gap: space[2], height: space[5], paddingHorizontal: space[3], borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+    windowDot: { width: space[2], height: space[2], borderRadius: radius.full, backgroundColor: colors.borderStrong },
+    shot: { width: "100%", height: "100%" },
     copy: { paddingHorizontal: space[7], paddingTop: space[8] },
     title: { fontFamily: sans, fontSize: type.title1, lineHeight: line.title1, fontWeight: weight.bold, letterSpacing: tracking.tight, color: colors.text },
     body: { fontFamily: sans, fontSize: type.body, lineHeight: line.body, color: colors.textMuted, marginTop: space[4] },
     skip: { position: "absolute", right: space[4], paddingHorizontal: space[4], paddingVertical: space[3] },
-    skipText: { fontFamily: sans, fontSize: type.body, fontWeight: weight.semibold, color: INK },
+    skipText: { fontFamily: sans, fontSize: type.body, fontWeight: weight.semibold, color: colors.textMuted },
     foot: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space[7], gap: space[7] },
     dots: { flexDirection: "row", gap: space[3], alignSelf: "center" },
     dot: { height: DOT, borderRadius: radius.full, backgroundColor: colors.text },
     next: { alignSelf: "stretch" },
   }),
 );
-
-// ------------------------------------------------------------ illustrations
-
-const AG = Animated.createAnimatedComponent(G);
-const APath = Animated.createAnimatedComponent(Path);
-const ARect = Animated.createAnimatedComponent(Rect);
-const ACircle = Animated.createAnimatedComponent(Circle);
-
-/** A value that runs from `from` to `to` between two points of the loop (0 to 1), eased out. */
-const at = (t: Animated.Value, a: number, b: number, from = 0, to = 1) =>
-  t.interpolate({ inputRange: [a, b], outputRange: [from, to], easing: Easing.out(Easing.cubic), extrapolate: "clamp" });
-
-/** Every drawing fades in at the start of the loop and out at its end, so the next pass starts clean. */
-function Loop({ t, children }: { t: Animated.Value; children: ReactNode }) {
-  return <AG opacity={t.interpolate({ inputRange: [0, 0.06, 0.9, 1], outputRange: [0, 1, 1, 0], extrapolate: "clamp" })}>{children}</AG>;
-}
-
-const STROKE = 2;
-const g = (n: number) => n * P;
-
-/** A list row in a drawn phone: a small tile and a bar that grows. */
-function Row({ t, x, y, w, start, strong }: { t: Animated.Value; x: number; y: number; w: number; start: number; strong?: boolean }) {
-  return (
-    <AG opacity={at(t, start, start + 0.08)}>
-      <Rect x={g(x)} y={g(y)} width={g(0.75)} height={g(0.75)} rx={radius.xs} fill={INK} fillOpacity={strong ? 1 : opacity.soft} />
-      <ARect x={g(x + 1)} y={g(y + 0.25)} height={g(0.25)} rx={radius.xs} width={at(t, start, start + 0.15, 0, g(w))} fill={INK} fillOpacity={strong ? 1 : opacity.muted} />
-    </AG>
-  );
-}
-
-/** Card 1: a phone, its project, then the project's rooms, and a tap on one. */
-function PhoneArt({ t }: { t: Animated.Value }) {
-  return (
-    <Loop t={t}>
-      <Rect x={g(3)} y={0} width={g(4)} height={g(7)} rx={radius.xl} fill={TILE} stroke={INK} strokeWidth={STROKE} />
-      <Line x1={g(4.5)} y1={g(0.4)} x2={g(5.5)} y2={g(0.4)} stroke={INK} strokeWidth={STROKE} strokeLinecap="round" />
-      <Row t={t} x={3.5} y={1.25} w={2} start={0.08} strong />
-      <Line x1={g(3.5)} y1={g(2.5)} x2={g(6.5)} y2={g(2.5)} stroke={INK} strokeOpacity={opacity.tint} strokeWidth={StyleSheet.hairlineWidth * 2} />
-      <Row t={t} x={3.5} y={3} w={1.75} start={0.2} />
-      <Row t={t} x={3.5} y={4.25} w={1.25} start={0.3} />
-      <Row t={t} x={3.5} y={5.5} w={1.5} start={0.4} />
-      <ACircle cx={g(5.5)} cy={g(4.625)} r={at(t, 0.58, 0.78, 0, g(0.9))} fill="none" stroke={INK} strokeWidth={STROKE} strokeOpacity={at(t, 0.58, 0.8, 1, 0)} />
-      <ACircle cx={g(5.5)} cy={g(4.625)} r={g(0.3)} fill={INK} fillOpacity={t.interpolate({ inputRange: [0.55, 0.6, 0.72, 0.8], outputRange: [0, opacity.soft, opacity.soft, 0], extrapolate: "clamp" })} />
-    </Loop>
-  );
-}
-
-/** Card 2: a room's area traced dot to dot and hatched, then devices dropped in. */
-function SketchArt({ t }: { t: Animated.Value }) {
-  const len = g(26);
-  return (
-    <Loop t={t}>
-      <APath d={`M${g(1)} ${g(1)} H${g(9)} V${g(6)} H${g(1)} Z`} fill={INK} fillOpacity={at(t, 0.38, 0.48, 0, opacity.faint)} />
-      <APath
-        d={`M${g(1)} ${g(1)} H${g(9)} V${g(6)} H${g(1)} Z`}
-        fill="none"
-        stroke={INK}
-        strokeWidth={STROKE}
-        strokeLinejoin="round"
-        strokeDasharray={[len, len]}
-        strokeDashoffset={t.interpolate({ inputRange: [0.06, 0.38], outputRange: [len, 0], easing: Easing.inOut(Easing.cubic), extrapolate: "clamp" })}
-      />
-      {/* A speaker in the ceiling, a screen on the wall, an outlet low in the corner. */}
-      <AG opacity={at(t, 0.48, 0.54)}>
-        <ACircle cx={g(3)} cy={g(3.5)} r={at(t, 0.48, 0.58, 0, g(0.6))} fill={TILE} stroke={INK} strokeWidth={STROKE} />
-        <ACircle cx={g(3)} cy={g(3.5)} r={at(t, 0.5, 0.6, 0, g(0.2))} fill={INK} />
-      </AG>
-      <AG opacity={at(t, 0.58, 0.66)}>
-        <ARect x={g(5)} y={at(t, 0.58, 0.68, g(0.4), g(1) - g(0.3))} width={g(3)} height={g(0.6)} rx={radius.xs} fill={INK} />
-      </AG>
-      <AG opacity={at(t, 0.68, 0.76)}>
-        <ARect x={g(7.5)} y={at(t, 0.68, 0.78, g(4), g(4.5))} width={g(1)} height={g(1)} rx={radius.xs} fill={TILE} stroke={INK} strokeWidth={STROKE} />
-        <Line x1={g(7.85)} y1={g(4.85)} x2={g(7.85)} y2={g(5.15)} stroke={INK} strokeWidth={STROKE} />
-        <Line x1={g(8.15)} y1={g(4.85)} x2={g(8.15)} y2={g(5.15)} stroke={INK} strokeWidth={STROKE} />
-      </AG>
-    </Loop>
-  );
-}
-
-/** Card 3: a device, then a photo and a voice note pinned to it. */
-function DetailsArt({ t }: { t: Animated.Value }) {
-  const link = g(2);
-  const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.8];
-  return (
-    <Loop t={t}>
-      <Rect x={g(1)} y={g(2.5)} width={g(2)} height={g(2)} rx={radius.md} fill={TILE} stroke={INK} strokeWidth={STROKE} />
-      <Circle cx={g(2)} cy={g(3.5)} r={g(0.45)} fill="none" stroke={INK} strokeWidth={STROKE} />
-      <Circle cx={g(2)} cy={g(3.5)} r={g(0.12)} fill={INK} />
-      {/* Leads out to the photo and to the voice note. */}
-      {[`M${g(3)} ${g(3)} H${g(4)} V${g(2)} H${g(5)}`, `M${g(3)} ${g(4)} H${g(4)} V${g(5.5)} H${g(5)}`].map((d, i) => (
-        <APath
-          key={d}
-          d={d}
-          fill="none"
-          stroke={INK}
-          strokeWidth={STROKE}
-          strokeOpacity={opacity.soft}
-          strokeDasharray={[link * 1.5, link * 1.5]}
-          strokeDashoffset={at(t, 0.1 + i * 0.3, 0.22 + i * 0.3, link * 1.5, 0)}
-        />
-      ))}
-      {/* The photo: a frame with a hill and a sun, and a flash as it's taken. */}
-      <AG opacity={at(t, 0.22, 0.3)}>
-        <Rect x={g(5)} y={g(0.5)} width={g(4)} height={g(3)} rx={radius.sm} fill={TILE} stroke={INK} strokeWidth={STROKE} />
-        <Path d={`M${g(5)} ${g(3.5)} L${g(6.5)} ${g(2)} L${g(7.5)} ${g(3)} L${g(8)} ${g(2.5)} L${g(9)} ${g(3.5)} Z`} fill={INK} fillOpacity={opacity.muted} />
-        <Circle cx={g(8)} cy={g(1.4)} r={g(0.35)} fill={INK} />
-        <ARect x={g(5)} y={g(0.5)} width={g(4)} height={g(3)} rx={radius.sm} fill={INK} fillOpacity={t.interpolate({ inputRange: [0.22, 0.25, 0.34], outputRange: [0, opacity.soft, 0], extrapolate: "clamp" })} />
-      </AG>
-      {/* The voice note: bars that move while it plays. */}
-      <AG opacity={at(t, 0.52, 0.6)}>
-        <Rect x={g(5)} y={g(4.5)} width={g(4)} height={g(2)} rx={g(1)} fill={TILE} stroke={INK} strokeWidth={STROKE} />
-        {bars.map((b, i) => {
-          const steps = [0.55, 0.62, 0.69, 0.76, 0.83];
-          const h = steps.map((_, k) => g(1.2) * (0.25 + 0.75 * Math.abs(Math.sin((i + k * 2) * 0.9)) * b));
-          const hh = t.interpolate({ inputRange: steps, outputRange: h, extrapolate: "clamp" });
-          const cx = g(5.75 + i * 0.42);
-          return <ARect key={i} x={cx - STROKE} width={STROKE * 2} rx={STROKE} height={hh} y={Animated.subtract(g(5.5), Animated.multiply(hh, 0.5))} fill={INK} />;
-        })}
-      </AG>
-    </Loop>
-  );
-}
-
-/** Card 4: work saved on the phone, then sent across to RiggStudio on a laptop when it's back online. */
-function SyncArt({ t }: { t: Animated.Value }) {
-  return (
-    <Loop t={t}>
-      {/* The phone, with rows saved while offline. */}
-      <Rect x={g(0.5)} y={g(1.5)} width={g(2.5)} height={g(4.5)} rx={radius.lg} fill={TILE} stroke={INK} strokeWidth={STROKE} />
-      {[0, 1, 2].map((i) => (
-        <ARect key={i} x={g(1)} y={g(2.5 + i)} height={g(0.3)} rx={radius.xs} width={at(t, 0.08 + i * 0.07, 0.18 + i * 0.07, 0, g(1.5))} fill={INK} fillOpacity={opacity.soft} />
-      ))}
-      {/* The laptop. */}
-      <Rect x={g(5)} y={g(1)} width={g(4.5)} height={g(3.5)} rx={radius.sm} fill={TILE} stroke={INK} strokeWidth={STROKE} />
-      <Path d={`M${g(4.5)} ${g(5)} H${g(10)}`} stroke={INK} strokeWidth={STROKE} strokeLinecap="round" />
-      <Line x1={g(5)} y1={g(4.5)} x2={g(4.5)} y2={g(5)} stroke={INK} strokeWidth={STROKE} />
-      <Line x1={g(9.5)} y1={g(4.5)} x2={g(10)} y2={g(5)} stroke={INK} strokeWidth={STROKE} />
-      {/* The link between them, and the changes travelling across it. */}
-      <Line x1={g(3)} y1={g(3.75)} x2={g(5)} y2={g(2.75)} stroke={INK} strokeOpacity={opacity.tint} strokeWidth={STROKE} strokeDasharray={[STROKE * 2, STROKE * 2]} />
-      {[0, 1, 2].map((i) => {
-        const a = 0.34 + i * 0.06;
-        const b = a + 0.14;
-        return (
-          <ACircle
-            key={i}
-            cx={t.interpolate({ inputRange: [a, b], outputRange: [g(3), g(5)], extrapolate: "clamp" })}
-            cy={t.interpolate({ inputRange: [a, b], outputRange: [g(3.75), g(2.75)], extrapolate: "clamp" })}
-            r={g(0.15)}
-            fill={INK}
-            opacity={t.interpolate({ inputRange: [a - 0.01, a, b - 0.02, b], outputRange: [0, 1, 1, 0], extrapolate: "clamp" })}
-          />
-        );
-      })}
-      {[0, 1, 2].map((i) => (
-        <ARect key={i} x={g(5.5)} y={g(1.75 + i * 0.75)} height={g(0.3)} rx={radius.xs} width={at(t, 0.5 + i * 0.06, 0.6 + i * 0.06, 0, g(i === 0 ? 3.5 : 2.5))} fill={INK} fillOpacity={i === 0 ? 1 : opacity.muted} />
-      ))}
-      {/* A tick once it's synced. */}
-      <APath d={`M${g(8)} ${g(3.6)} l${g(0.3)} ${g(0.3)} l${g(0.6)} ${-g(0.6)}`} fill="none" stroke={INK} strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round" opacity={at(t, 0.7, 0.76)} />
-    </Loop>
-  );
-}

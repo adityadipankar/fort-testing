@@ -77,7 +77,12 @@ export const LabourRate = z.object({
 });
 export type LabourRate = z.infer<typeof LabourRate>;
 
-/** The team's side: home currency, rates into it, tax rates, markup and labour rates. */
+/** Prices older than this many days are flagged as old, unless the team picks its own age. */
+export const PRICE_STALE_DAYS = 180;
+/** The age a team can pick: whole days, up to ten years. */
+export const PriceStaleDays = z.number().int().min(1).max(3650);
+
+/** The team's side: home currency, rates into it, tax rates, markup, labour rates and when a price counts as old. */
 export const TeamPricing = z.object({
   currency: CurrencyCode.optional(),
   /** How much one unit of each currency is worth in the team's currency: { EUR: 1.08 } for a USD team. */
@@ -88,6 +93,8 @@ export const TeamPricing = z.object({
   /** BOM lines whose margin falls below this are marked for the team. */
   minMarginPercent: z.number().min(0).max(99).optional(),
   labourRates: z.array(LabourRate).max(20).optional(),
+  /** A price older than this many days is flagged as old. Missing = PRICE_STALE_DAYS. */
+  priceStaleDays: PriceStaleDays.optional(),
 });
 export type TeamPricing = z.infer<typeof TeamPricing>;
 
@@ -112,6 +119,8 @@ export interface Pricing {
   labourRates?: LabourRate[];
   markupPercent?: number;
   minMarginPercent?: number;
+  /** The team's own age for flagging old prices, in days. Missing = PRICE_STALE_DAYS. */
+  priceStaleDays?: number;
 }
 
 /** The project's pricing, filled in from the team's. */
@@ -128,6 +137,7 @@ export function resolvePricing(team: TeamPricing | undefined, project?: ProjectP
     ...(team?.labourRates?.length ? { labourRates: team.labourRates } : {}),
     ...(team?.markupPercent !== undefined ? { markupPercent: team.markupPercent } : {}),
     ...(team?.minMarginPercent !== undefined ? { minMarginPercent: team.minMarginPercent } : {}),
+    ...(team?.priceStaleDays !== undefined ? { priceStaleDays: team.priceStaleDays } : {}),
   };
 }
 
@@ -139,10 +149,11 @@ export function labourRateFor(pricing: Pick<Pricing, "labourRates"> | undefined,
 
 /**
  * Pricing as a client may see it: currency and taxes, and what labour is
- * charged at, but not what anything costs the team, its markup or margins.
+ * charged at, but not what anything costs the team, its markup or margins, or
+ * when it counts a price as old.
  */
 export function clientPricing(p: Pricing): Pricing {
-  const { labourRates, markupPercent: _m, minMarginPercent: _n, ...rest } = p;
+  const { labourRates, markupPercent: _m, minMarginPercent: _n, priceStaleDays: _s, ...rest } = p;
   return labourRates ? { ...rest, labourRates: labourRates.map(({ cost: _c, ...r }) => r) } : rest;
 }
 

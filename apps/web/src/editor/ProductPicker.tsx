@@ -19,6 +19,7 @@ export function ProductPicker({
   object,
   design,
   library,
+  priceStaleDays,
   anchor,
   onPick,
   onRemoveFromLibrary,
@@ -27,6 +28,8 @@ export function ProductPicker({
   object: DeviceObject;
   design: RoomDesign;
   library: Product[];
+  /** The team's age for flagging old prices; missing = the default. */
+  priceStaleDays?: number;
   anchor: Anchor;
   onPick: (p: Product) => void;
   onRemoveFromLibrary: (id: string) => void;
@@ -62,15 +65,19 @@ export function ProductPicker({
     priceUnit: "each",
     ports: [],
   };
+  const oldPrice = (p: Product) => {
+    const age = priceAge(p, undefined, priceStaleDays);
+    return age?.stale ? priceAgeText(age.days) : null;
+  };
   const row = (p: Product, kind: "lib" | "own" | "type") => (
     <div key={p.id} className={`popover-item product-row ${p.id === object.productId ? "active" : ""}`} role="button" tabIndex={0} onClick={() => onPick(p)} onKeyDown={(e) => e.key === "Enter" && onPick(p)}>
-      <Logo brand={p.brand || p.name} size="row" />
+      <Logo brand={p.brand} name={p.name} size="row" />
       <span className="grow">
         <div className="model ellipsis">{kind === "type" ? p.name : productTitle(p)}</div>
         <div className="sub ellipsis">
           {kind === "type" ? `${p.ports.length} typical port${p.ports.length === 1 ? "" : "s"}${p.rackUnits ? ` · ${p.rackUnits}U` : ""}` : `${p.name} · ${p.ports.length} ports`}
           {p.discontinued && <span className="stale"> · discontinued</span>}
-          {kind === "lib" && !p.discontinued && priceAge(p)?.stale && <span className="stale"> · price {priceAgeText(priceAge(p)!.days)}</span>}
+          {kind === "lib" && !p.discontinued && oldPrice(p) && <span className="stale"> · price {oldPrice(p)}</span>}
         </div>
       </span>
       {kind !== "type" && <span className="price">{productPrice(p)}</span>}

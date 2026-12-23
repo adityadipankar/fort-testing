@@ -141,7 +141,7 @@ export function RichTextEditor({
           <B icon="divider" label="Divider line" run={() => chain().setHorizontalRule().run()} />
           <span className="rich-sep" />
           <B icon="textLeft" label="Align left" on={!state.center && !state.right && !state.justify} run={() => chain().setTextAlign("left").run()} />
-          <B icon="textCenter" label="Centre" on={state.center} run={() => chain().setTextAlign("center").run()} />
+          <B icon="textCenter" label="Center" on={state.center} run={() => chain().setTextAlign("center").run()} />
           <B icon="textRight" label="Align right" on={state.right} run={() => chain().setTextAlign("right").run()} />
           <B icon="textJustify" label="Justify" on={state.justify} run={() => chain().setTextAlign("justify").run()} />
           {uploadImage && (

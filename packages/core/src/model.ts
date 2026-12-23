@@ -471,6 +471,7 @@ export const CommentTarget = z.discriminatedUnion("kind", [
    * general comment on the whole flowmap (older comments, the mobile app).
    */
   z.object({ kind: z.literal("canvas"), position: Point, pinned: z.boolean().optional(), areaId: Id.optional() }),
+  // Older comments were attached to things. No longer made; the web editor shows them as pins (comments.ts, pinAttached).
   z.object({ kind: z.literal("object"), objectId: Id }),
   z.object({ kind: z.literal("connection"), connectionId: Id }),
   z.object({ kind: z.literal("area"), areaId: Id }),

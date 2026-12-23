@@ -143,6 +143,7 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
         seats: b.seats,
         currentPeriodEnd: b.currentPeriodEnd,
         cancelAt: b.cancelAt,
+        endedAt: b.endedAt,
         hasSubscription: !!b.subscriptionId && b.status !== "canceled",
         usage: { ...usage, proposalsThisMonth: await proposalsThisMonth(db, team.id) },
         editorSeats: { used: usage.editors, limit: plan.maxEditors, viewers: await teamViewers(db, team.id) },
@@ -168,13 +169,37 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
       });
     });
 
-    // Paddle's customer portal: invoices, receipts, payment method, cancel.
+    // Paddle's customer portal: invoices, receipts, payment method, cancel. { to: "card" } opens the card page.
     app.post("/billing/portal", async (c: Authed) => {
       requireAdmin(c);
       if (!api) throw new HTTPException(404, { message: "Billing isn't set up on this server." });
       const b = (await getTeamBilling(db, c.var.session.team.id))!;
       if (!b.customerId) throw new HTTPException(400, { message: "This team has no billing account yet. Choose a plan first." });
-      return c.json({ url: await api.portalUrl(b.customerId, b.subscriptionId) });
+      const to = ((await c.req.json().catch(() => null)) as { to?: unknown } | null)?.to;
+      return c.json({ url: await api.portalUrl(b.customerId, b.subscriptionId, to === "card") });
+    });
+
+    // Start a paused plan again (charged now), or call off a cancellation that hasn't happened yet (no charge).
+    app.post("/billing/resume", async (c: Authed) => {
+      requireAdmin(c);
+      if (!api || !paddle) throw new HTTPException(404, { message: "Billing isn't set up on this server." });
+      const teamId = c.var.session.team.id;
+      const b = (await getTeamBilling(db, teamId))!;
+      const paused = b.status === "paused";
+      if (!b.subscriptionId || b.status === "canceled" || (!paused && !b.cancelAt)) throw new HTTPException(400, { message: "There's no paused or canceled plan to resume." });
+      let sub: PaddleSubscription;
+      try {
+        sub = paused ? await api.resume(b.subscriptionId) : await api.keep(b.subscriptionId);
+      } catch (e) {
+        console.error("paddle: resume", teamId, e);
+        reportError(e, { job: "paddle resume" });
+        throw new HTTPException(502, { message: "Paddle couldn't resume your plan. Check your card in Manage billing, then try again." });
+      }
+      const update = sub && toUpdate(sub, new Date());
+      if (update) await applySubscription(db, teamId, update);
+      // Seats aren't billed while a plan is paused, so catch up with who joined or left.
+      if (paused) await syncSeats(teamId);
+      return c.json({ ok: true });
     });
 
     // Start a new subscription: Paddle makes the checkout and we send the buyer to it on

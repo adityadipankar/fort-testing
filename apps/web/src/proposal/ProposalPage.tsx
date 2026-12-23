@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
 import { docFont } from "../ui/docFont";
@@ -6,10 +6,13 @@ import { ClientLinkDialog } from "./ClientLinkDialog";
 import {
   latestRevision,
   COVER_PRESETS,
+  DEFAULT_PAGE_FOOTER,
+  DEFAULT_PAGE_HEADER,
   PAPER_SIZES,
   PAPER_SIZE_IDS,
   PROPOSAL_BLOCK_LABEL,
   blockOptionId,
+  countedFlowmapIds,
   diffPricedSnapshots,
   emptyDesign,
   formatMoneyDelta,
@@ -22,36 +25,44 @@ import {
   type RichNode,
 } from "@signal/core";
 import { DESK_CSS, proposalPricedSnapshot, renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
-import { palette, print } from "@signal/tokens";
+import { palette, print, size } from "@signal/tokens";
 import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
 import type { SaveState } from "../editor/useEditor";
 import { STATUS_LABEL } from "../pages/OptionPage";
 import { useTabTitle } from "../desktopTabs";
 import { linkProps, navigate } from "../router";
-import { useSession } from "../session";
 import { AccountMenu } from "../ui/AccountMenu";
-import { BrandMark } from "../ui/Brand";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { confirmDialog } from "../ui/Dialog";
+import { EditorHeader, HEAD_ROOM } from "../ui/EditorHeader";
 import { EditorLoading } from "../ui/EditorLoading";
 import { FileName } from "../ui/FileMenu";
+import { HelpMenu } from "../ui/HelpMenu";
 import { Icon } from "../ui/Icon";
+import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { printHtml } from "../ui/printFrame";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Select } from "../ui/Select";
 import { shareProject } from "../ui/ShareDialog";
 import { toast } from "../ui/Toast";
+import { CompanyPanel } from "../ui/CompanyPanel";
+import { useTeamChanged } from "../ui/SettingsDialog";
+import { PageFooterFields, PageHeaderFields } from "./PageLineFields";
 import { RichTextEditor } from "./RichTextEditor";
 import { revisionsDialog } from "../ui/RevisionsDialog";
 
 const PX_PER_MM = 96 / 25.4;
 const THUMB_W = 132;
+/** Page thumbnails grow and shrink with the Pages pane. */
+const thumbWidth = (paneW: number) => THUMB_W + paneW - size["sidebar-w"];
 let seq = 0;
 const newBlockId = () => `pb_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 /** Where a built-in cover picture is served (apps/web/public/proposal-covers). Absolute, so printing frames load it too. */
 const presetUrl = (id: CoverPresetId) => new URL(`/proposal-covers/${id}.webp`, window.location.origin).href;
 const PRESET_IMAGES: Record<string, string> = Object.fromEntries(COVER_PRESETS.map((p) => [`preset:${p.id}`, presetUrl(p.id)]));
+/** Where the brand logo library is served (apps/web/public/brand-logos), absolute for the same reason. */
+const BRAND_LOGOS = new URL("/brand-logos/", window.location.origin).href;
 const EMPTY_TEXT: RichNode = { type: "doc", content: [{ type: "paragraph" }] };
 
 /** What's picked in the page list: the cover, a block, or nothing (document settings). */
@@ -64,7 +75,6 @@ type Selection = { kind: "cover" } | { kind: "block"; id: string } | null;
  * BOMs are drawn from the live designs every time.
  */
 export function ProposalPage({ proposalId }: { proposalId: string }) {
-  const session = useSession();
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [shareMenu, setShareMenu] = useState<{ x: number; y: number } | null>(null);
   const [clientLinkOpen, setClientLinkOpen] = useState(false);
@@ -86,6 +96,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const [images, setImages] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [sel, setSel] = useState<Selection>(null);
+  const panelW = usePanelWidths();
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const canEdit = proposal?.access?.role !== "view";
 
@@ -109,6 +120,11 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     );
     return () => void (live = false);
   }, [proposalId]);
+
+  // Company details, logo or website saved in Settings: redraw with them, leaving the edits here alone.
+  useTeamChanged(() => {
+    api.proposal(proposalId).then((n) => setProposal((p) => p && { ...p, company: n.company, logoUrl: n.logoUrl }), () => undefined);
+  });
 
   // Fetch the sketches, flowmaps and BOM sheets the proposal shows (and keep what's fetched).
   const asked = useRef(new Set<string>());
@@ -209,9 +225,14 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     const input = {
       doc: ready,
       name,
-      companyName: session?.team.name,
+      // The owning team and the creator, whoever has the proposal open: the same as the client's link.
+      companyName: proposal?.company?.name,
       companyLogo: proposal?.logoUrl ?? undefined,
-      preparedBy: session?.user.name,
+      brandLogos: BRAND_LOGOS,
+      companyWebsite: proposal?.company?.details.website,
+      companyLegalName: proposal?.company?.details.legalName,
+      companyAddress: proposal?.company?.details.address,
+      preparedBy: proposal?.createdByName || undefined,
       project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
       rooms: roomMap,
       flowmaps,
@@ -225,7 +246,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       acceptances: [...(clientStatus?.acceptances ?? [])].reverse().map((a) => ({ id: a.id, name: a.name, at: a.at, snapshot: a.snapshot })),
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, sheets, arrived, lookup, images, name, session, proposal?.madeWith, proposal?.logoUrl, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances]);
+  }, [shownDoc, tree, rooms, options, sheets, arrived, lookup, images, name, proposal?.createdByName, proposal?.madeWith, proposal?.logoUrl, proposal?.company, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances]);
   // Changed since the client accepted: the priced lines now against the accepted ones.
   const baseline = clientStatus?.acceptances?.[0];
   const sinceAccepted = useMemo(() => {
@@ -378,12 +399,11 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   if (!proposal || !doc || !tree || !render) return <EditorLoading kind="proposal" />;
 
   const fileMenu = (startRename: () => void): MenuItem[] => [
-    { label: "Rename", onSelect: startRename, disabled: !canEdit },
-    {
+    ...(canEdit ? [{ label: "Rename", onSelect: startRename }] : []),
+    ...(canEdit ? [{
       label: "Duplicate",
       onSelect: () => void api.duplicateProposal(proposalId).then((c) => navigate(`/proposals/${c.id}`), (e) => isPlanLimit(e) || toast("Couldn't duplicate the proposal.")),
-      disabled: !canEdit,
-    },
+    }] : []),
     {
       label: "Revisions…",
       detail: latestRevision(doc.revisions)?.rev,
@@ -391,11 +411,9 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     },
     "separator",
     { label: "Open project", onSelect: () => navigate(`/projects/${proposal.projectId}`) },
-    "separator",
-    {
+    ...(canEdit ? (["separator", {
       label: "Delete proposal",
       danger: true,
-      disabled: !canEdit,
       onSelect: async () => {
         if (!(await confirmDialog({ title: `Delete ${name}?`, body: "The sketches, flowmaps and BOMs it shows stay in the project.", action: "Delete proposal", danger: true }))) return;
         await api.deleteProposal(proposalId).then(
@@ -403,7 +421,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
           () => toast("Couldn't delete the proposal."),
         );
       },
-    },
+    }] as MenuItem[]) : []),
   ];
 
   const groups = groupPages(render.pages);
@@ -435,10 +453,8 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   };
 
   return (
-    <div className="shell">
-      <Topbar name={name}>
-        <FileName name={name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" />
-        <div className="grow" />
+    <div className="shell folded" style={{ "--left-w": `${panelW.width("pages")}px`, "--right-w": `${panelW.width("doc")}px` } as CSSProperties}>
+      <Topbar name={name} rightW={canEdit ? panelW.width("doc") : null} file={<FileName name={name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" />}>
         {canEdit ? (
           <SaveStatus state={saveState} />
         ) : (
@@ -454,14 +470,15 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             onClick={() => void download("spreads")}
             title="Two pages to a sheet, in the order that folds into a booklet. Print double-sided, flipping on the short edge, then fold and staple."
           >
-            <Icon name="booklet" size="sm" /> Print as booklet
+            <Icon name="booklet" size="sm" /> <span className="booklet-label">Print as booklet</span>
           </button>
         )}
         <button className="btn" disabled={busy} onClick={() => void download("pages")} title="Save the proposal as a PDF (opens the print dialog: choose Save as PDF)">
-          <Icon name="pdf" size="sm" /> Download PDF
+          <Icon name="pdf" size="sm" /> <span className="btn-label">Download PDF</span>
         </button>
         <button
           className="btn primary"
+          data-tour="proposal-share"
           aria-haspopup="menu"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
@@ -487,8 +504,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         {billingOpen && <BillingDialog proposalId={proposal.id} projectId={proposal.projectId} canEdit={canEdit} onClose={() => setBillingOpen(false)} />}
       </Topbar>
 
-      <div className="workspace pp-workspace">
-        <aside className="panel left pp-pages" aria-label="Pages">
+      <div className={`workspace pp-workspace${canEdit ? "" : " no-right"}`}>
+        <PanelHandle side="pages" width={panelW.width("pages")} other={canEdit ? panelW.width("doc") : 0} onResize={(w) => panelW.set("pages", w)} />
+        {canEdit && <PanelHandle side="doc" width={panelW.width("doc")} other={panelW.width("pages")} onResize={(w) => panelW.set("doc", w)} />}
+        <aside className="panel left pp-pages" data-tour="proposal-pages" aria-label="Pages">
           <div className="panel-head">
             <span className="grow">Pages</span>
             <span className="faint w-regular">{render.pages.length}</span>
@@ -503,16 +522,17 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             head={render.head}
             pxW={pxW}
             pxH={pxH}
+            thumbW={thumbWidth(panelW.width("pages"))}
             sel={sel}
             canEdit={canEdit}
             onPick={pick}
             warn={noBom}
             onMove={move}
-            onMenu={(id, at) => setMenu({ id, at })}
+            onMenu={(id, at) => canEdit && setMenu({ id, at })}
           />
         </aside>
 
-        <main className="stage pp-stage">
+        <main className="stage pp-stage" data-tour="proposal-stage">
           {sinceAccepted && baseline && (
             <div className="pp-banner" role="status">
               <Icon name="info" size="sm" />
@@ -528,12 +548,14 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             </div>
           )}
           <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} onPick={(blockId, kind) => setSel(kind === "cover" ? { kind: "cover" } : blockId ? { kind: "block", id: blockId } : null)}
-            onNote={canEdit ? (id, text) => update((d) => ({ ...d, blocks: d.blocks.map((b) => (b.id === id && (b.kind === "sketch" || b.kind === "flowmap") ? { ...b, note: text } : b)) })) : null}
             sel={sel}
+            headRoom={!canEdit}
           />
+          <HelpMenu tour="proposal" canEdit={canEdit} guide={{ slug: "build-a-proposal", label: "Proposal guide" }} />
         </main>
 
-        <aside className="panel right pp-inspector" aria-label="Settings">
+        {/* Settings, for people who can change them. View-only people see the pages alone. */}
+        {canEdit && <aside className="panel right pp-inspector" data-tour="proposal-settings" aria-label="Settings">
           {sel ? (
             <div className="panel-head">
               <button className="icon-btn" title="Document settings" aria-label="Back to document settings" onClick={() => setSel(null)}>
@@ -553,6 +575,9 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
               sheetList={sheetList}
               blocks={doc.blocks}
               addAfter={(kind, optionId) => addAfter(selectedBlock.id, kind, optionId)}
+              inTotal={doc.inTotal}
+              accepted={baseline?.snapshot.groups.map((g) => g.optionId)}
+              setInTotal={(roomId, ids) => update((d) => ({ ...d, inTotal: { ...d.inTotal, [roomId]: ids } }))}
               canEdit={canEdit}
               patch={(p) => patchBlock(selectedBlock.id, p)}
               remove={() => removeBlock(selectedBlock.id)}
@@ -563,9 +588,9 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             />
           )}
           {!sel && (
-            <DocSettings doc={doc} update={update} canEdit={canEdit} pages={render.pages.length} missing={missing} onAdd={(e) => setAddAt({ x: e.left, y: e.bottom })} />
+            <DocSettings doc={doc} company={proposal?.company} logo={proposal?.logoUrl} update={update} canEdit={canEdit} pages={render.pages.length} missing={missing} onAdd={(e) => setAddAt({ x: e.left, y: e.bottom })} />
           )}
-        </aside>
+        </aside>}
       </div>
 
       {addAt && <ContextMenu at={addAt} label="Add a page" items={addItems} onClose={() => setAddAt(null)} />}
@@ -575,13 +600,13 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
           label="Page"
           onClose={() => setMenu(null)}
           items={[
-            { label: "Move up", hint: "⌘↑", onSelect: () => nudge(menu.id, -1), disabled: !canEdit },
-            { label: "Move down", hint: "⌘↓", onSelect: () => nudge(menu.id, 1), disabled: !canEdit },
-            { label: "Duplicate", onSelect: () => duplicateBlock(menu.id), disabled: !canEdit },
+            { label: "Move up", hint: "⌘↑", onSelect: () => nudge(menu.id, -1) },
+            { label: "Move down", hint: "⌘↓", onSelect: () => nudge(menu.id, 1) },
+            { label: "Duplicate", onSelect: () => duplicateBlock(menu.id) },
             "separator",
-            { label: "Add a page after", items: addItems, disabled: !canEdit },
+            { label: "Add a page after", items: addItems },
             "separator",
-            { label: "Remove from proposal", hint: "⌫", danger: true, onSelect: () => removeBlock(menu.id), disabled: !canEdit },
+            { label: "Remove from proposal", hint: "⌫", danger: true, onSelect: () => removeBlock(menu.id) },
           ]}
         />
       )}
@@ -589,21 +614,16 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   );
 }
 
-function Topbar({ name, children }: { name: string; children?: ReactNode }) {
-  useTabTitle(children ? name : null);
+/** The header; before the proposal has loaded (no `file`), a plain bar with its name. */
+function Topbar({ name, file, rightW = null, children }: { name: string; file?: ReactNode; rightW?: number | null; children?: ReactNode }) {
+  useTabTitle(file ? name : null);
   useEffect(() => {
     const before = document.title;
     document.title = `${name} · RiggStudio`;
     return () => void (document.title = before);
   }, [name]);
   return (
-    <header className="topbar">
-      <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
-        <BrandMark size={28} neutral />
-      </a>
-      <nav className="crumbs">{children ? null : <span>{name}</span>}</nav>
-      {children}
-    </header>
+    <EditorHeader panes={file ? { left: true, right: rightW } : undefined} left={file ?? <span>{name}</span>} right={children} />
   );
 }
 
@@ -646,6 +666,7 @@ function PageList({
   head,
   pxW,
   pxH,
+  thumbW,
   sel,
   canEdit,
   onPick,
@@ -657,6 +678,7 @@ function PageList({
   head: string;
   pxW: number;
   pxH: number;
+  thumbW: number;
   sel: Selection;
   canEdit: boolean;
   onPick: (s: Selection, page?: number) => void;
@@ -719,7 +741,7 @@ function PageList({
                 title={g.blockId && canEdit ? `${p.label}. Drag to move, right-click for more.` : p.label}
                 onClick={() => onPick(g.kind === "cover" ? { kind: "cover" } : g.blockId ? { kind: "block", id: g.blockId } : null, g.start + pi)}
               >
-                <Thumb head={head} html={p.html} pxW={pxW} pxH={pxH} />
+                <Thumb head={head} html={p.html} pxW={pxW} pxH={pxH} width={thumbW} />
                 <span className="pp-thumb-label">
                   <span className="mono">{g.start + pi + 1}</span>
                   <span className="ellipsis">{g.kind === "blank" ? "Blank" : p.label}</span>
@@ -739,11 +761,11 @@ function PageList({
 }
 
 /** One page, drawn small. Unchanged pages keep their frame, so only edited pages redraw. */
-function Thumb({ head, html, pxW, pxH }: { head: string; html: string; pxW: number; pxH: number }) {
-  const scale = THUMB_W / pxW;
+function Thumb({ head, html, pxW, pxH, width }: { head: string; html: string; pxW: number; pxH: number; width: number }) {
+  const scale = width / pxW;
   const src = useMemo(() => `<!DOCTYPE html><html><head>${head}</head><body>${html}</body></html>`, [head, html]);
   return (
-    <span className="pp-thumb" style={{ width: THUMB_W, height: Math.round(pxH * scale) }}>
+    <span className="pp-thumb" style={{ width, height: Math.round(pxH * scale) }}>
       <iframe srcDoc={src} title="" tabIndex={-1} aria-hidden="true" loading="lazy" style={{ width: pxW, height: pxH, transform: `scale(${scale})` }} />
     </span>
   );
@@ -763,7 +785,7 @@ const Preview = function Preview({
   pxW,
   sel,
   onPick,
-  onNote,
+  headRoom,
 }: {
   ref: React.Ref<PreviewHandle>;
   head: string;
@@ -771,23 +793,15 @@ const Preview = function Preview({
   pxW: number;
   sel: Selection;
   onPick: (blockId: string | null, kind: DrawnPage["kind"]) => void;
-  /** A drawing page's paragraph, edited in place; null when nobody can edit. */
-  onNote: ((blockId: string, text: string) => void) | null;
+  /** Start the pages below the header's controls, which float over them when there is no settings pane. */
+  headRoom: boolean;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const noted = useRef(onNote);
-  noted.current = onNote;
-  // While a paragraph is being typed in, the pages aren't redrawn (it would lose the caret); they catch up on blur.
-  const editing = useRef(false);
-  const latest = useRef(pages);
-  latest.current = pages;
   const [ready, setReady] = useState(false);
   const [width, setWidth] = useState(0);
   const picked = useRef(onPick);
   picked.current = onPick;
-  const desk = `${DESK_CSS}.page{cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}${
-    onNote ? `[data-note]{cursor:text;}[data-note]:hover,[data-note][contenteditable]{outline:${print.rule}pt dashed ${palette.print.grey};outline-offset:${print.space[2]}mm;}[data-note][contenteditable]:focus{outline-style:solid;outline-color:${palette.print.ink};}` : ""
-  }`;
+  const desk = `${DESK_CSS}.page{cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}`;
 
   useEffect(() => {
     const el = frame.current?.parentElement;
@@ -803,7 +817,7 @@ const Preview = function Preview({
   }, [head, ready, desk]);
   useEffect(() => {
     const d = frame.current?.contentDocument;
-    if (!ready || !d || editing.current) return;
+    if (!ready || !d) return;
     d.body.innerHTML = pages.map((p) => p.html).join("");
   }, [pages, ready]);
   useEffect(() => {
@@ -816,8 +830,10 @@ const Preview = function Preview({
     const d = frame.current?.contentDocument;
     if (!ready || !d || !width) return;
     // Fit the page to the width, leaving a margin either side; never bigger than life size.
-    d.documentElement.style.zoom = String(Math.min(1, (width - 64) / pxW));
-  }, [width, pxW, ready]);
+    const zoom = Math.min(1, (width - 64) / pxW);
+    d.documentElement.style.zoom = String(zoom);
+    d.body.style.paddingTop = headRoom ? `${HEAD_ROOM / zoom}px` : "";
+  }, [width, pxW, ready, headRoom]);
   useEffect(() => {
     const h: PreviewHandle = {
       scrollTo(page) {
@@ -838,22 +854,6 @@ const Preview = function Preview({
       onLoad={() => {
         const d = frame.current?.contentDocument;
         d?.addEventListener("click", (e) => {
-          const note = (e.target as HTMLElement).closest("[data-note]") as HTMLElement | null;
-          const owner = note?.closest(".page") as HTMLElement | null;
-          if (note && owner?.dataset.block && noted.current && !note.isContentEditable) {
-            const blockId = owner.dataset.block;
-            editing.current = true;
-            note.contentEditable = "plaintext-only";
-            note.focus();
-            const done = () => {
-              note.removeAttribute("contenteditable");
-              editing.current = false;
-              d.body.innerHTML = latest.current.map((p) => p.html).join("");
-            };
-            note.addEventListener("input", () => noted.current?.(blockId, note.innerText));
-            note.addEventListener("keydown", (k) => k.key === "Escape" && note.blur());
-            note.addEventListener("blur", done, { once: true });
-          }
           const page = (e.target as HTMLElement).closest(".page") as HTMLElement | null;
           if (!page) return;
           const i = [...d.querySelectorAll(".page")].indexOf(page);
@@ -869,6 +869,8 @@ const Preview = function Preview({
 
 function DocSettings({
   doc,
+  company,
+  logo,
   update,
   canEdit,
   pages,
@@ -876,6 +878,9 @@ function DocSettings({
   onAdd,
 }: {
   doc: ProposalDoc;
+  /** The team's company details. */
+  company?: Proposal["company"];
+  logo?: string | null;
   update: (f: (d: ProposalDoc) => ProposalDoc) => void;
   canEdit: boolean;
   pages: number;
@@ -907,6 +912,18 @@ function DocSettings({
         </Field>
         <p className="faint">
           {pages} {pages === 1 ? "page" : "pages"}
+        </p>
+      </div>
+      {company && <CompanyPanel {...company} logo={logo} />}
+      <div className="section">
+        <h3>Header</h3>
+        <PageHeaderFields value={doc.header ?? DEFAULT_PAGE_HEADER} canEdit={canEdit} onChange={(header) => set({ header })} />
+      </div>
+      <div className="section">
+        <h3>Footer</h3>
+        <PageFooterFields value={doc.footer ?? DEFAULT_PAGE_FOOTER} website={company?.details.website} canEdit={canEdit} onChange={(footer) => set({ footer })} />
+        <p className="faint pp-note">
+          The header and footer are the same on every page; the cover has no footer or page number.
         </p>
       </div>
       <div className="section">
@@ -1135,6 +1152,9 @@ function BlockSettings({
   sheetList,
   blocks,
   addAfter,
+  inTotal,
+  accepted,
+  setInTotal,
   canEdit,
   patch,
   remove,
@@ -1150,6 +1170,10 @@ function BlockSettings({
   blocks: ProposalBlock[];
   /** Add one of the flowmap's other pages after this part. */
   addAfter: (kind: "flowmap" | "cables" | "racks", optionId: string) => void;
+  /** Flowmaps that count in the total, by room; and the ones the client last accepted. */
+  inTotal: ProposalDoc["inTotal"];
+  accepted?: string[];
+  setInTotal: (roomId: string, optionIds: string[]) => void;
   canEdit: boolean;
   patch: (p: Partial<ProposalBlock>) => void;
   remove: () => void;
@@ -1161,7 +1185,7 @@ function BlockSettings({
   const about: Partial<Record<ProposalBlock["kind"], string>> = {
     contents: "The rooms, flowmaps, devices and cable runs in the proposal, then every part with its page number. It updates as pages move.",
     summary: "The project's description, client and site, counts, and the indicative total of every BOM in the proposal.",
-    investment: "The total of each BOM in the proposal (flowmap BOMs and BOM sheets), and the overall total with taxes.",
+    investment: "The total of each BOM in the proposal (flowmap BOMs and BOM sheets), and the overall total with taxes. An alternative for the same room is listed but left out of the total.",
     bomSheet: "Lists the BOM sheet's lines as they are now, by section, priced in the project's currency. Its total goes into the Investment page.",
     cables: "Every cable run on the flowmap: its cable ID, both ends with their ports and where they are, the signal, the cable and its length.",
     racks: "The flowmap's racks as front elevations, unit 1 at the bottom, with each device in the units it fills.",
@@ -1275,7 +1299,8 @@ function BlockSettings({
           {(
             [
               ["kind", block.kind === "sketch" ? "Sketch line under the room's name" : "Flowmap line under the room's name"],
-              [block.kind === "sketch" ? "legend" : "details", block.kind === "sketch" ? "Legend" : "Racks and counts"],
+              ...(block.kind === "flowmap" ? ([["details", "Racks and counts"]] as const) : []),
+              ["legend", block.kind === "sketch" ? "Legend" : "Legend, with the cables in each bundle"],
               ["note", "Page note"],
             ] as const
           ).map(([item, label]) => {
@@ -1311,9 +1336,9 @@ function BlockSettings({
               onChange={(e) => patch({ note: e.target.value })}
             />
           </div>
-          <p className="faint pp-note">Or click the paragraph on the page to write it there.</p>
         </div>
       )}
+      {block.kind === "investment" && <TotalPicks tree={tree} blocks={blocks} inTotal={inTotal} accepted={accepted} canEdit={canEdit} setInTotal={setInTotal} />}
       {about[block.kind] && (
         <div className="section">
           <p className="faint pp-note">{about[block.kind]}</p>
@@ -1329,6 +1354,60 @@ function BlockSettings({
           </button>
         </div>
       )}
+    </>
+  );
+}
+
+/** For each room with more than one flowmap in the proposal: which count in the total. The others print as alternatives. */
+function TotalPicks({
+  tree,
+  blocks,
+  inTotal,
+  accepted,
+  canEdit,
+  setInTotal,
+}: {
+  tree: ProjectTree;
+  blocks: ProposalBlock[];
+  inTotal: ProposalDoc["inTotal"];
+  accepted?: string[];
+  canEdit: boolean;
+  setInTotal: (roomId: string, optionIds: string[]) => void;
+}) {
+  // In the proposal's order, as the total picks its default.
+  const ids = [...new Set(blocks.flatMap((b) => blockOptionId(b) ?? []))];
+  const rooms = tree.rooms
+    .map((r) => ({ id: r.id, name: r.name, flowmaps: ids.flatMap((id) => r.options.find((o) => o.id === id) ?? []) }))
+    .filter((r) => r.flowmaps.length > 1);
+  if (!rooms.length) return null;
+  const counted = countedFlowmapIds(
+    rooms.flatMap((r) => r.flowmaps.map((f) => ({ id: f.id, roomId: r.id }))),
+    inTotal,
+    new Set(accepted),
+  );
+  return (
+    <>
+      {rooms.map((r) => {
+        const on = r.flowmaps.filter((f) => counted.has(f.id)).map((f) => f.id);
+        return (
+          <div key={r.id} className="section pp-stack">
+            <h3>In the total · {r.name}</h3>
+            {r.flowmaps.map((f) => (
+              <label key={f.id} className="check-label">
+                <input
+                  type="checkbox"
+                  checked={counted.has(f.id)}
+                  // One always counts, so the room is never missing from the total.
+                  disabled={!canEdit || (on.length === 1 && counted.has(f.id))}
+                  onChange={(e) => setInTotal(r.id, e.target.checked ? [...on, f.id] : on.filter((x) => x !== f.id))}
+                />
+                {f.name}
+              </label>
+            ))}
+            <p className="faint pp-note">Flowmaps left out are listed as alternatives with their own price.</p>
+          </div>
+        );
+      })}
     </>
   );
 }

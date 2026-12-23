@@ -46,11 +46,10 @@ import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
 import { LoadRows } from "./Loads";
 import type { Anchor } from "../ui/Popover";
-import type { MapItem, Selection } from "./Canvas";
+import { bundleCables, type MapItem, type Selection } from "./Canvas";
 import type { ArrangeOp, Pricing } from "@signal/core";
 import { hint } from "./shortcuts";
 
-type CommentTargetT = Comment["target"];
 
 interface Props {
   design: RoomDesign;
@@ -133,10 +132,10 @@ export interface MultiActions {
 
 const ALIGN: { op: ArrangeOp; icon: "alignLeft" | "alignHCenter" | "alignRight" | "alignTop" | "alignVCenter" | "alignBottom"; label: string; key: string }[] = [
   { op: "left", icon: "alignLeft", label: "Align left", key: "A" },
-  { op: "hcenter", icon: "alignHCenter", label: "Align horizontal centres", key: "H" },
+  { op: "hcenter", icon: "alignHCenter", label: "Align horizontal centers", key: "H" },
   { op: "right", icon: "alignRight", label: "Align right", key: "D" },
   { op: "top", icon: "alignTop", label: "Align top", key: "W" },
-  { op: "vcenter", icon: "alignVCenter", label: "Align vertical centres", key: "V" },
+  { op: "vcenter", icon: "alignVCenter", label: "Align vertical centers", key: "V" },
   { op: "bottom", icon: "alignBottom", label: "Align bottom", key: "S" },
 ];
 
@@ -214,6 +213,7 @@ export function PropertiesPanel(p: Props) {
     const c = design.connections.find((x) => x.id === selection.id);
     if (c) return <ConnectionProps {...p} connectionId={c.id} />;
   }
+  if (selection?.kind === "bundle") return <BundleProps {...p} cables={bundleCables(selection.id)} />;
   if (selection?.kind === "rack") {
     const r = design.racks.find((x) => x.id === selection.id);
     if (r) return <RackProps {...p} rack={r} />;
@@ -225,7 +225,7 @@ export function PropertiesPanel(p: Props) {
   return (
     <aside className="panel right">
       {p.summary}
-      <Comments {...p} target={{ kind: "canvas", position: { x: 0, y: 0 } }} title="Comments" all />
+      <Comments {...p} />
     </aside>
   );
 }
@@ -371,7 +371,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
         >
           {product ? (
             <>
-              <Logo brand={product.brand || product.name} size="md" />
+              <Logo brand={product.brand} name={product.name} size="md" />
               <span className="grow">
                 <div className="sku ellipsis">{productTitle(product)}</div>
                 <div className="sub ellipsis">{product.brand || product.model ? product.name : "Brand and model not set"}</div>
@@ -392,6 +392,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             rackUnits={o.placement.kind === "rack"}
             loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
+            library={p.library}
             inLibrary={p.library.some((x) => x.id === product.id)}
             onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
             onDetach={() => apply(detachProduct(design, o.id, p.newId("pd"), lookup))}
@@ -436,7 +437,6 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
         )}
       </div>
       {objIssues.length > 0 && <IssuesList issues={objIssues} design={design} select={p.select} title="Issues" />}
-      <Comments {...p} target={{ kind: "object", objectId: o.id }} title="Comments" />
       {!readOnly && mapLockOf(design, o.id) && <LockedNote design={design} id={o.id} apply={apply} />}
       {!readOnly && !mapLockOf(design, o.id) && (
         <div className="section">
@@ -538,6 +538,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             pricing={p.pricing}
             priceUnit
             onChange={(patch) => apply(updateProduct(design, cable.id, patch, lookup))}
+            library={p.library}
             inLibrary={p.library.some((x) => x.id === cable.id)}
             onSaveToLibrary={() => p.saveToLibrary(cable)}
           />
@@ -546,7 +547,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
           <TextField
             value={c.cable.lengthM !== undefined ? String(c.cable.lengthM) : ""}
             type="number"
-            placeholder={cable?.priceUnit === "meter" ? "metres (needed for the BOM)" : "metres"}
+            placeholder={cable?.priceUnit === "meter" ? "meters (needed for the BOM)" : "meters"}
             disabled={readOnly}
             onCommit={(v) => {
               const n = Number(v);
@@ -579,7 +580,6 @@ function ConnectionProps(p: Props & { connectionId: string }) {
         <textarea className="textarea" placeholder="Add a note…" disabled={readOnly} defaultValue={c.note} onBlur={(e) => e.target.value !== c.note && set({ note: e.target.value })} />
       </div>
       {p.issues.some((i) => i.refs.includes(c.id)) && <IssuesList issues={p.issues.filter((i) => i.refs.includes(c.id))} design={design} select={p.select} title="Issues" />}
-      <Comments {...p} target={{ kind: "connection", connectionId: c.id }} title="Comments" />
       {!readOnly && (
         <div className="section">
           <button className="btn danger ghost" onClick={() => (apply(disconnect(design, c.id)), p.select(null))}>
@@ -587,6 +587,46 @@ function ConnectionProps(p: Props & { connectionId: string }) {
           </button>
         </div>
       )}
+    </aside>
+  );
+}
+
+/** A trunk's cables: pick one to edit it. */
+function BundleProps(p: Props & { cables: string[] }) {
+  const { design, lookup } = p;
+  const list = p.cables.flatMap((id) => design.connections.find((c) => c.id === id) ?? []);
+  const metres = list.reduce((t, c) => t + (c.cable.lengthM ?? 0), 0);
+  const unmeasured = list.filter((c) => !c.cable.lengthM).length;
+  return (
+    <aside className="panel right">
+      <div className="section">
+        <h3>Cable bundle</h3>
+        <Field label="Cables">
+          <span className="mono">{list.length}</span>
+        </Field>
+        <Field label="Total length">
+          <span className="mono">
+            {metres ? `${Math.round(metres * 10) / 10} m` : "Not set"}
+            {metres > 0 && unmeasured > 0 && <span className="muted"> · {unmeasured} not measured</span>}
+          </span>
+        </Field>
+      </div>
+      <div className="section">
+        {list.map((c) => {
+          const [a, b] = [findPort(design, c.from), findPort(design, c.to)];
+          const cable = c.cable.productId ? lookup(c.cable.productId) : undefined;
+          return (
+            <div key={c.id} className="conn-row" title={cable ? productTitle(cable) : "No cable chosen"} onClick={() => p.select({ kind: "connection", id: c.id })}>
+              <span className="mono">{c.cable.tag ?? "Cable"}</span>
+              <span className={`cable ellipsis ${cable ? "" : "missing"}`}>{cable ? productTitle(cable).toUpperCase() : "NO CABLE"}</span>
+              <span className="muted">
+                {a?.object.ref ?? "?"} · {b?.object.ref ?? "?"}
+              </span>
+            </div>
+          );
+        })}
+        <div className="hint">Cables between the same places share a line. Click empty map to close the bundle. Drag a handle on one cable to pull it out; Tidy cables puts it back.</div>
+      </div>
     </aside>
   );
 }
@@ -636,6 +676,7 @@ function RackProps(p: Props & { rack: Rack }) {
             pricing={p.pricing}
             loads="rack"
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
+            library={p.library}
             inLibrary={p.library.some((x) => x.id === product.id)}
             onSaveToLibrary={() => p.saveToLibrary(product)}
           />
@@ -731,7 +772,6 @@ function AreaProps(p: Props & { area: Area }) {
           )}
         </div>
       )}
-      <Comments {...p} target={{ kind: "area", areaId: area.id }} title="Comments" />
     </aside>
   );
 }
@@ -769,41 +809,24 @@ export function IssuesList({ issues, design, select, title = "Checks" }: { issue
   );
 }
 
-function sameTarget(a: CommentTargetT, b: CommentTargetT): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === "object" && b.kind === "object") return a.objectId === b.objectId;
-  if (a.kind === "connection" && b.kind === "connection") return a.connectionId === b.connectionId;
-  if (a.kind === "area" && b.kind === "area") return a.areaId === b.areaId;
-  return a.kind === "canvas" && b.kind === "canvas" && !a.pinned && !b.pinned;
-}
-
 /**
- * Comments in the side panel. With nothing selected: every thread on the
- * flowmap, newest activity first; a pin's thread opens on the map. With an
- * object, cable or area selected: its threads, with replies, and a box to
- * start one.
+ * Comments in the side panel, with nothing selected: every thread on the
+ * flowmap, newest activity first; a pin's thread opens on the map. Comments
+ * belong to the map, so objects, cables and areas have none of their own.
  */
-function Comments(p: Props & { target: CommentTargetT; title: string; all?: boolean }) {
+function Comments(p: Props) {
   const { design, comments: actions } = p;
   const [open, setOpen] = useState<string | null>(null);
   const threads = useThreads(design.comments);
-  const mine = p.all ? threads : threads.filter((t) => sameTarget(t.root.target, p.target));
-  const shown = mine.filter((t) => !t.root.resolved || p.showResolved || open === t.root.id);
-  const resolvedCount = mine.filter((t) => t.root.resolved).length;
+  const shown = threads.filter((t) => !t.root.resolved || p.showResolved || open === t.root.id);
+  const resolvedCount = threads.filter((t) => t.root.resolved).length;
   const where = (c: Comment) => {
-    const t = c.target;
-    if (t.kind === "object") return design.objects.find((o) => o.id === t.objectId)?.ref ?? "object";
-    if (t.kind === "connection") return "cable";
-    if (t.kind === "area") return design.areas.find((a) => a.id === t.areaId)?.name ?? "area";
-    if (t.pinned) return t.areaId ? `map · ${design.areas.find((a) => a.id === t.areaId)?.name ?? "area"}` : "map";
-    return "flowmap";
+    if (!isPin(c)) return "flowmap";
+    const { areaId } = c.target;
+    return areaId ? `map · ${design.areas.find((a) => a.id === areaId)?.name ?? "area"}` : "map";
   };
   const show = (c: Comment) => {
-    const t = c.target;
     if (isPin(c)) p.showThread(c.id);
-    else if (t.kind === "object") p.select({ kind: "object", id: t.objectId });
-    else if (t.kind === "connection") p.select({ kind: "connection", id: t.connectionId });
-    else if (t.kind === "area") p.select({ kind: "area", id: t.areaId });
     else setOpen(open === c.id ? null : c.id);
   };
   const last = (t: CommentThread) => (t.replies.length ? t.replies[t.replies.length - 1]!.createdAt : t.root.createdAt);
@@ -811,7 +834,7 @@ function Comments(p: Props & { target: CommentTargetT; title: string; all?: bool
     <div className="section">
       <h3>
         <span>
-          {p.title} {mine.length > 0 && <span className="muted">· {mine.length - resolvedCount} open</span>}
+          Comments {threads.length > 0 && <span className="muted">· {threads.length - resolvedCount} open</span>}
         </span>
         <span className="grow" />
         {resolvedCount > 0 && (
@@ -820,41 +843,35 @@ function Comments(p: Props & { target: CommentTargetT; title: string; all?: bool
           </label>
         )}
       </h3>
-      {p.all ? (
-        <>
-          {[...shown]
-            .sort((a, b) => last(b).localeCompare(last(a)))
-            .map((t) =>
-              open === t.root.id ? (
-                <ThreadView key={t.root.id} thread={t} actions={actions} compact />
-              ) : (
-                <button key={t.root.id} className={`comment-item${t.root.resolved ? " resolved" : ""}`} onClick={() => show(t.root)}>
-                  <span className="avatar small">{initials(t.root.author)}</span>
-                  <span className="comment-item-main">
-                    <span className="comment-msg-head">
-                      <span className="comment-author ellipsis">{t.root.author}</span>
-                      <span className="comment-time">{timeAgo(t.root.createdAt)}</span>
-                    </span>
-                    <span className="comment-item-text">{t.root.text}</span>
-                    <span className="comment-item-meta">
-                      on {where(t.root)}
-                      {t.replies.length ? ` · ${t.replies.length} ${t.replies.length === 1 ? "reply" : "replies"}` : ""}
-                      {t.root.resolved ? " · resolved" : ""}
-                    </span>
-                  </span>
-                </button>
-              ),
-            )}
-          {mine.length === 0 && (
-            <p className="muted comment-empty">
-              Press <kbd>C</kbd> and click anywhere on the map to leave a comment.
-            </p>
-          )}
-        </>
-      ) : (
-        shown.map((t) => <ThreadView key={t.root.id} thread={t} actions={actions} compact />)
+      {[...shown]
+        .sort((a, b) => last(b).localeCompare(last(a)))
+        .map((t) =>
+          open === t.root.id ? (
+            <ThreadView key={t.root.id} thread={t} actions={actions} compact />
+          ) : (
+            <button key={t.root.id} className={`comment-item${t.root.resolved ? " resolved" : ""}`} onClick={() => show(t.root)}>
+              <span className="avatar small">{initials(t.root.author)}</span>
+              <span className="comment-item-main">
+                <span className="comment-msg-head">
+                  <span className="comment-author ellipsis">{t.root.author}</span>
+                  <span className="comment-time">{timeAgo(t.root.createdAt)}</span>
+                </span>
+                <span className="comment-item-text">{t.root.text}</span>
+                <span className="comment-item-meta">
+                  on {where(t.root)}
+                  {t.replies.length ? ` · ${t.replies.length} ${t.replies.length === 1 ? "reply" : "replies"}` : ""}
+                  {t.root.resolved ? " · resolved" : ""}
+                </span>
+              </span>
+            </button>
+          ),
+        )}
+      {threads.length === 0 && (
+        <p className="muted comment-empty">
+          Press <kbd>C</kbd> and click anywhere on the map to leave a comment.
+        </p>
       )}
-      <NewGeneral placeholder={p.all ? "Comment on the whole flowmap…" : "Add a comment…"} onPost={(text) => actions.post(p.target, text)} />
+      <NewGeneral placeholder="Comment on the whole flowmap…" onPost={(text) => actions.post({ kind: "canvas", position: { x: 0, y: 0 } }, text)} />
     </div>
   );
 }

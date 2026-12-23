@@ -40,6 +40,7 @@ const PATHS: Record<string, string> = {
   alert: "M12 3L2 20h20L12 3zM12 10v4M12 17h.01",
   rotate: "M20 12a8 8 0 11-3-6.2M20 4v5h-5",
   search: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
+  ruler: "M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l3 3M13 6l2 2",
   pdf: "M6 3h9l4 4v14H6zM14 3v5h5",
   fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   lock: "M6 11h12v9H6zM9 11V8a3 3 0 016 0v3",

@@ -7,6 +7,7 @@ import {
   exchangeRate,
   generateBom,
   productLookup,
+  clientPricing,
   resolvePricing,
   sampleDesign,
   type RoomDesign,
@@ -45,6 +46,11 @@ describe("resolvePricing", () => {
   });
   it("defaults to USD and no tax for a team that set nothing", () => {
     expect(resolvePricing(undefined)).toEqual({ currency: "USD", base: "USD", rates: { USD: 1 }, taxes: [] });
+  });
+  it("carries the team's age for old prices, but not to clients", () => {
+    const p = resolvePricing({ priceStaleDays: 90 });
+    expect(p.priceStaleDays).toBe(90);
+    expect(clientPricing(p).priceStaleDays).toBeUndefined();
   });
 });
 

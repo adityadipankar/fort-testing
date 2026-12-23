@@ -32,6 +32,7 @@ import {
   checkPassword,
   PASSWORD_MAX,
   OnboardingAnswers,
+  TourId,
   isCableIdPattern,
   capRight,
   isPaidRights,
@@ -48,6 +49,7 @@ import {
   DEFAULT_CURRENCY,
   TaxRate,
   LabourRate,
+  PriceStaleDays,
   withoutCosts,
   clientPricing,
   ProjectPricing,
@@ -60,6 +62,8 @@ import {
   surveyMediaKeys,
   ProposalDoc,
   defaultProposalDoc,
+  PageFooter,
+  PageHeader,
   blockOptionId,
   ProposalInclude,
   PAPER_SIZE_IDS,
@@ -164,6 +168,7 @@ import {
   type AuditCategory,
   type AuditTargetKind,
   saveOnboarding,
+  markTourSeen,
   createFirstDesign,
   firstDesignPath,
   setMemberRole,
@@ -436,6 +441,8 @@ const TeamSettingsInput = z.object({
     .optional(),
   linkSharing: z.boolean().nullable().optional(),
   documentFont: z.string().trim().max(80).nullable().optional(),
+  proposalHeader: PageHeader.nullable().optional(),
+  proposalFooter: PageFooter.nullable().optional(),
   cableIdPattern: z
     .string()
     .trim()
@@ -456,10 +463,11 @@ const TeamSettingsInput = z.object({
     .optional(),
   markupPercent: z.number().min(0).max(1000).nullable().optional(),
   minMarginPercent: z.number().min(0).max(99).nullable().optional(),
+  priceStaleDays: PriceStaleDays.nullable().optional(),
   labourRates: z
     .array(LabourRate)
     .max(20)
-    .refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, "Each labour rate needs its own id")
+    .refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, "Each labor rate needs its own id")
     .nullable()
     .optional(),
 });
@@ -1100,7 +1108,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
     const code = c.req.query("code");
     if (!st || !st.state || c.req.query("state") !== st.state) return fail("Google sign-in expired. Try again.");
-    if (c.req.query("error") || !code) return fail("Google sign-in was cancelled.");
+    if (c.req.query("error") || !code) return fail("Google sign-in was canceled.");
     let profile;
     try {
       profile = await finishSignIn(google, { code, verifier: st.verifier, redirectUri: callbackUrl(c), nonce: st.nonce });
@@ -1492,6 +1500,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await saveOnboarding(db, user.id, skipped ? {} : answers);
     return c.json({ session: await getSession(db, c.var.token), next });
   });
+  // A guided tour was shown to them, so it doesn't open by itself again.
+  app.post("/me/tours", async (c) => {
+    const { tour } = await body(c, z.object({ tour: TourId }));
+    await markTourSeen(db, c.var.session.user.id, tour);
+    return c.json({ ok: true });
+  });
   // ------------------------------------------------- Settings > Account
   app.patch("/me", async (c) => {
     const { name } = await body(c, z.object({ name: z.string().trim().min(1, "Enter your name").max(100) }));
@@ -1626,7 +1640,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         format: z.enum(FONT_FORMATS),
         fileName: z.string().max(200).default(""),
         licenceNote: z.string().trim().max(500).default(""),
-        licensed: z.literal(true, { message: "Confirm your team holds a licence for this font." }),
+        licensed: z.literal(true, { message: "Confirm your team holds a license for this font." }),
       }),
     );
     const teamId = c.var.session.team.id;
@@ -2125,10 +2139,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const owner = await teamOfProject(db, p.projectId);
     const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     // The owning team's logo, for the acceptance page.
-    const { logoKey } = await teamBrandOfProject(db, p.projectId);
+    const { logoKey, name: teamName } = await teamBrandOfProject(db, p.projectId);
     const logoUrl = await readLogo(logoKey);
     const font = await docFontOf(owner, false);
-    return { ...p, images, madeWith, logoUrl, font, access: accessOf(c) };
+    const company = { teamId: owner, name: teamName, details: (owner && (await getTeamSettings(db, owner)).company) || {} };
+    return { ...p, images, madeWith, logoUrl, company, font, access: accessOf(c) };
   };
   const ProposalInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: ProposalDoc.optional() });
   const NewProposalInput = ProposalInput.extend({
@@ -2155,6 +2170,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         newId,
         input.include,
       );
+      // The team's own header and footer, copied in so a later change doesn't alter this proposal.
+      const owner = await teamOfProject(db, projectId);
+      const team = owner ? await getTeamSettings(db, owner) : undefined;
+      doc = { ...doc, header: team?.proposalHeader, footer: team?.proposalFooter };
     }
     if (input.paper) doc = { ...doc, paper: input.paper };
     if (input.orientation) doc = { ...doc, orientation: input.orientation };
@@ -2265,11 +2284,16 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     const { name: companyName, logoKey } = await teamBrandOfProject(db, p.projectId);
     const companyLogo = await readLogo(logoKey);
+    const details = owner ? (await getTeamSettings(db, owner)).company : undefined;
     const input: ProposalDocInput = {
       doc: { ...p.doc, blocks: p.doc.blocks.filter((_, i) => keep[i]) },
       name: p.name,
       companyName: companyName || undefined,
       companyLogo: companyLogo || undefined,
+      brandLogos: `${appUrl(c)}/brand-logos/`,
+      companyWebsite: details?.website,
+      companyLegalName: details?.legalName,
+      companyAddress: details?.address,
       preparedBy: p.createdByName || undefined,
       project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
       rooms,

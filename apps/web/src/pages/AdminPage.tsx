@@ -34,7 +34,7 @@ const STATUS_LABEL: Record<string, string> = {
   trialing: "Trial",
   past_due: "Past due",
   paused: "Paused",
-  canceled: "Cancelled",
+  canceled: "Canceled",
 };
 
 /** "+3 vs previous 30 days", with the direction as a word for screen readers. */
@@ -338,7 +338,7 @@ function Overview({ data, days }: { data: Insights; days: InsightRange }) {
             stacked
             bars={[
               { key: "subscriptions", label: "Started", tone: "good" },
-              { key: "cancellations", label: "Cancelled", tone: "bad" },
+              { key: "cancellations", label: "Canceled", tone: "bad" },
             ]}
           />
         </section>
@@ -388,7 +388,7 @@ function Overview({ data, days }: { data: Insights; days: InsightRange }) {
           )}
           {p.cancellations > 0 && (
             <p className="text-caption mt-sm">
-              {p.cancellations} cancelled in this range. <Delta now={p.cancellations} before={p.cancellationsPrev} days={days} invert />
+              {p.cancellations} canceled in this range. <Delta now={p.cancellations} before={p.cancellationsPrev} days={days} invert />
             </p>
           )}
         </section>
@@ -465,7 +465,7 @@ function Users({ data, days }: { data: Insights; days: InsightRange }) {
         <h3>Who signs up</h3>
         <p className="text-caption">Every account, from the questions after sign-up and how they signed in.</p>
         <div className="admin-breakdowns">
-          <Breakdown title="Organisation" items={data.onboarding.organization} total={t.users} />
+          <Breakdown title="Organization" items={data.onboarding.organization} total={t.users} />
           <Breakdown title="Team size" items={data.onboarding.teamSize} total={t.users} />
           <Breakdown title="Wanted to try first" items={data.onboarding.explore} total={t.users} />
           <Breakdown title="Signs in with" items={data.signupMethods} total={0} />
@@ -492,7 +492,7 @@ function Users({ data, days }: { data: Insights; days: InsightRange }) {
                   <th>Person</th>
                   <th>Team</th>
                   <th>Plan</th>
-                  <th>Organisation</th>
+                  <th>Organization</th>
                   <th>Signed in with</th>
                   <th>Signed up</th>
                   <th>Last seen</th>

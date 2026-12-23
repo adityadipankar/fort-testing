@@ -1,7 +1,7 @@
 import { designLookup, productLabel, shapeVertices, type ProductLookup, type RoomDesign } from "@signal/core";
 import { fontWeight, palette, print } from "@signal/tokens";
 import { drawSketch } from "./export";
-import { drawFlow } from "./flow";
+import { drawFlow, type FlowBundling } from "./flow";
 import { FONT_FACE, formatDate } from "./report";
 import { esc } from "./svg";
 import { vsdxFrom } from "./vsdx";
@@ -20,7 +20,7 @@ export const XML_MIME = "application/xml";
 // ---------------------------------------------------------------------------
 
 /** The flowmap as a Visio drawing: the same shapes and layers as the DXF. */
-export function flowVsdx(design: RoomDesign, lookup: ProductLookup, opts: { title?: string } = {}): Uint8Array {
+export function flowVsdx(design: RoomDesign, lookup: ProductLookup, opts: { title?: string } & FlowBundling = {}): Uint8Array {
   return vsdxFrom((v) => drawFlow(v, design, lookup, opts), { units: "none", title: opts.title });
 }
 
@@ -75,7 +75,7 @@ h2 { margin: 0 0 ${print.space[5]}mm; font-size: ${print.type.emphasis}pt; text-
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; font-size: ${print.type.body}pt; line-height: ${print.line.normal}; min-width: 100%; }
 th { text-align: left; font-weight: ${fontWeight.semibold}; color: ${P.grey}; font-size: ${print.type.caption}pt; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; }
-th, td { padding: ${print.space[3]}mm ${print.space[5]}mm; border-bottom: ${print.rule}pt solid ${P.sand}; white-space: nowrap; }
+th, td { padding: ${print.space[3]}mm ${print.space[5]}mm; border-bottom: ${print.rule}pt solid ${P.panel}; white-space: nowrap; }
 td.n { text-align: right; font-variant-numeric: tabular-nums; }
 footer { padding: ${print.space[6]}mm ${print.space[8]}mm; font-size: ${print.type.caption}pt; color: ${P.grey}; }
 @media print { .tools { display: none; } .view { height: auto; overflow: visible; } .view svg { position: static; transform: none !important; width: 100%; height: auto; } }

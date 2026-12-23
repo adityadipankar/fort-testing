@@ -79,9 +79,10 @@ import { sketchUnit, UnitProvider } from "../survey/unit";
 import { sketchSvg } from "@signal/report";
 import { size as sizes } from "@signal/tokens";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { EditorHeader, type EditorPanes } from "../ui/EditorHeader";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { api, newId } from "../api";
-import { Canvas, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
+import { Canvas, bundleCables, bundleId, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
 import { MentionPeople, NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { useOpenDevices } from "../editor/openDevices";
 import { LayersPanel } from "../editor/LayersPanel";
@@ -113,7 +114,6 @@ import { NewUpdates, useRemoteUpdates } from "../ui/RemoteUpdates";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
-import { BrandMark } from "../ui/Brand";
 
 /** Figma's align shortcuts with Alt (Option): A left, H horizontal centres, D right, W top, V vertical centres, S bottom. */
 const ALIGN_KEYS: Record<string, ArrangeOp> = { KeyA: "left", KeyH: "hcenter", KeyD: "right", KeyW: "top", KeyV: "vcenter", KeyS: "bottom" };
@@ -289,11 +289,13 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
 
   // A selection can point at something an undo just removed; treat it as none.
   const liveSelection: Selection =
-    selection &&
-    design &&
-    (selection.kind === "object" ? design.objects : selection.kind === "rack" ? design.racks : selection.kind === "area" ? design.areas : design.connections).some((x) => x.id === selection.id)
-      ? selection
-      : null;
+    selection?.kind === "bundle"
+      ? bundleOf(selection.id, design)
+      : selection &&
+          design &&
+          (selection.kind === "object" ? design.objects : selection.kind === "rack" ? design.racks : selection.kind === "area" ? design.areas : design.connections).some((x) => x.id === selection.id)
+        ? selection
+        : null;
   const rackDeviceSelected = liveSelection?.kind === "object" && design?.objects.find((o) => o.id === liveSelection.id)?.placement.kind === "rack";
   const openDevices = useOpenDevices(optionId, rackDeviceSelected ? liveSelection : null);
   const exists = (id: string) => !!design && (design.objects.some((o) => o.id === id) || design.areas.some((a) => a.id === id) || design.racks.some((r) => r.id === id));
@@ -412,7 +414,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   );
 
   const myChat: MyChat | null = chat && { ...chat, onText: typeChat, onDone: endChat };
-  const selKey = liveSelection ? `${liveSelection.kind}:${liveSelection.id}` : "";
+  const selKey = liveSelection && liveSelection.kind !== "bundle" ? `${liveSelection.kind}:${liveSelection.id}` : "";
   useEffect(() => {
     share({ selection: selKey ? { kind: selKey.slice(0, selKey.indexOf(":")), id: selKey.slice(selKey.indexOf(":") + 1) } : null });
   }, [share, selKey]);
@@ -491,6 +493,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       return;
     }
     if (!design || !liveSelection || readOnly) return;
+    if (liveSelection.kind === "bundle") return flash("Pick one cable of the bundle to delete it");
     if (liveSelection.kind !== "connection" && isMapLocked(design, liveSelection.id)) return flash(`Locked. Unlock to delete ${hint("Mod", "Shift", "L")}`);
     if (liveSelection.kind === "object") apply(removeObject(design, liveSelection.id));
     if (liveSelection.kind === "connection") apply(disconnect(design, liveSelection.id));
@@ -691,7 +694,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   /** ⇧⌘L on the selection: lock it, or unlock it when it's all locked already. */
   function toggleLockSelected() {
     if (!design) return;
-    const ids = liveMulti.length > 1 ? liveMulti.map((i) => i.id) : liveSelection && liveSelection.kind !== "connection" ? [liveSelection.id] : [];
+    const ids = liveMulti.length > 1 ? liveMulti.map((i) => i.id) : liveSelection && liveSelection.kind !== "connection" && liveSelection.kind !== "bundle" ? [liveSelection.id] : [];
     if (!ids.length) return flash("Select something to lock it");
     // Something held only by its area or rack: unlock that instead.
     if (ids.length === 1 && mapLockOf(design, ids[0]!) === "parent") return lockNow([parentOf(ids[0]!)!], false);
@@ -765,8 +768,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       label: area ? `Add object to ${area.name}` : "Add object",
       disabled: !edit || design!.areas.length === 0,
       items: [
-        ...contexts.map((ctx): MenuItem => ({ label: `${CONTEXT_LABEL[ctx]} object`, onSelect: add(ctx, GENERIC_OBJECT[ctx]!) })),
-        ...contexts.map((ctx): MenuItem => ({ label: `${CONTEXT_LABEL[ctx]} outlet`, onSelect: add(ctx, "power_clock") })),
+        ...contexts.map((ctx): MenuItem => ({ label: techLabel(ctx, "object"), onSelect: add(ctx, GENERIC_OBJECT[ctx]!) })),
+        ...contexts.map((ctx): MenuItem => ({ label: techLabel(ctx, "clock"), onSelect: add(ctx, "power_clock") })),
         "separator",
         { label: "Other object…", hint: area ? "P" : undefined, onSelect: () => (area ? openAddObject(area.id, at) : setPopup({ kind: "chooseArea", at })) },
       ],
@@ -790,6 +793,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         { label: "Add rack", hint: "R", disabled: !edit, onSelect: addRackNow },
         addObjectItem(null, at, edit),
         "separator",
+        { label: "Comment", hint: "C", onSelect: () => setTool("comment") },
         { label: "Zoom to fit", hint: k("Shift", "1"), onSelect: () => controls.current?.fit() },
         { label: "Keyboard shortcuts", hint: "?", onSelect: () => setHelpOpen(true) },
       );
@@ -808,10 +812,10 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       const arr = (op: ArrangeOp) => edit && controls.current?.arrange(many, op);
       items.push(
         { label: "Align left", hint: k("Alt", "A"), disabled: !edit, onSelect: () => arr("left") },
-        { label: "Align horizontal centres", hint: k("Alt", "H"), disabled: !edit, onSelect: () => arr("hcenter") },
+        { label: "Align horizontal centers", hint: k("Alt", "H"), disabled: !edit, onSelect: () => arr("hcenter") },
         { label: "Align right", hint: k("Alt", "D"), disabled: !edit, onSelect: () => arr("right") },
         { label: "Align top", hint: k("Alt", "W"), disabled: !edit, onSelect: () => arr("top") },
-        { label: "Align vertical centres", hint: k("Alt", "V"), disabled: !edit, onSelect: () => arr("vcenter") },
+        { label: "Align vertical centers", hint: k("Alt", "V"), disabled: !edit, onSelect: () => arr("vcenter") },
         { label: "Align bottom", hint: k("Alt", "S"), disabled: !edit, onSelect: () => arr("bottom") },
         { label: "Space evenly across", disabled: !edit || many.length < 3, onSelect: () => arr("hspace") },
         { label: "Space evenly down", disabled: !edit || many.length < 3, onSelect: () => arr("vspace") },
@@ -836,7 +840,6 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       { label: "Paste", hint: k("Mod", "V"), disabled: !clipboard || !edit, onSelect: () => pasteInto(target) },
       { label: "Duplicate", hint: k("Mod", "D"), disabled: !edit, onSelect: () => duplicateNow([target as MapItem]) },
       "separator",
-      { label: "Comment", hint: "C", onSelect: () => (setSelection(target), setTool("comment")) },
       { label: "Zoom to", hint: k("Shift", "2"), onSelect: () => controls.current?.zoomToItem(target.id) },
       "separator",
       lockItem([target.id], edit),
@@ -909,7 +912,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       } else if (key === "d") {
         // Also keeps the browser's bookmark dialog away.
         stop();
-        duplicateNow(liveMulti.length > 1 ? liveMulti : sel && sel.kind !== "connection" ? [sel as MapItem] : []);
+        duplicateNow(liveMulti.length > 1 ? liveMulti : sel && sel.kind !== "connection" && sel.kind !== "bundle" ? [sel as MapItem] : []);
       } else if (key === "c") {
         // Selected text copies as usual.
         if (window.getSelection()?.toString()) return;
@@ -941,6 +944,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     } else if (e.shiftKey && !mod && !e.altKey && e.code === "KeyL") {
       stop();
       setMapView({ cableIds: !getMapView().cableIds });
+    } else if (e.shiftKey && !mod && !e.altKey && e.code === "KeyB") {
+      stop();
+      setMapView({ bundle: !getMapView().bundle });
     } else if (e.shiftKey && !mod && !e.altKey && e.code === "KeyT") {
       stop();
       if (canEdit()) tidyNow();
@@ -954,10 +960,10 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       stop();
       if (e.code === "Digit1") controls.current?.fit();
       else if (e.code === "Digit0") controls.current?.zoomTo(1);
-      else if (sel && sel.kind !== "connection") controls.current?.zoomToItem(sel.id);
+      else if (sel && sel.kind !== "connection" && sel.kind !== "bundle") controls.current?.zoomToItem(sel.id);
       else flash("Select something to zoom to it");
     } else if (e.key.startsWith("Arrow") && !mod && !e.altKey) {
-      if ((!sel || sel.kind === "connection") && liveMulti.length < 2) return;
+      if ((!sel || sel.kind === "connection" || sel.kind === "bundle") && liveMulti.length < 2) return;
       stop();
       if (!canEdit()) return;
       const step = e.shiftKey ? 10 : 1;
@@ -1036,10 +1042,14 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
 
   return (
     <MentionPeople.Provider value={people}>
-    <div className="shell">
+    <div
+      className={`shell${view === "map" ? " folded" : ""}`}
+      style={{ "--left-w": `${panelW.width("left")}px`, "--right-w": `${panelW.width(rightSide)}px` } as CSSProperties}
+    >
       <TopBar
         editor={ed}
         view={view}
+        panes={view === "map" ? { left: panels.layers, right: panels.props ? panelW.width(rightSide) : null } : undefined}
         followId={followed?.id ?? null}
         onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
         onHistory={openHistory}
@@ -1048,7 +1058,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         onSync={syncSketch}
       />
       {view === "map" ? (
-        <div className={`workspace${panels.layers ? "" : " no-left"}${!panels.props ? " no-right" : wideRight ? " with-site" : ""}`} style={{ "--left-w": `${panelW.width("left")}px`, "--right-w": `${panelW.width(rightSide)}px` } as CSSProperties}>
+        <div className={`workspace${panels.layers ? "" : " no-left"}${panels.props ? "" : " no-right"}`}>
           {panels.layers && <PanelHandle side="left" width={panelW.width("left")} other={panels.props ? panelW.width(rightSide) : 0} onResize={(w) => panelW.set("left", w)} />}
           {panels.props && <PanelHandle side={rightSide} width={panelW.width(rightSide)} other={panels.layers ? panelW.width("left") : 0} onResize={(w) => panelW.set(rightSide, w)} />}
           {panels.layers && (
@@ -1068,7 +1078,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               onLock={(id, locked) => lockNow([id], locked)}
             />
           )}
-          <div className="stage" onMouseDownCapture={followed ? stopFollowing : undefined} onWheelCapture={followed ? stopFollowing : undefined}>
+          <div className="stage" data-tour="flowmap-canvas" onMouseDownCapture={followed ? stopFollowing : undefined} onWheelCapture={followed ? stopFollowing : undefined}>
             {followed && (
               <div className={`follow-frame peer-${followed.color}`}>
                 <span className="follow-chip">
@@ -1138,6 +1148,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 open: (id, at) => openThread(id, at),
                 place: (target, at) => setPopup({ kind: "newComment", target, at }),
                 move: (id, target) => ed.updateComments((cs) => moveCommentPin(cs, id, target.position, target.areaId)),
+                settle: ed.settleComments,
               }}
               onDuplicate={(spots, pins, by) => duplicateAt(spots, pins, by)}
               onLayout={(patch, moveTo, resized) => {
@@ -1153,7 +1164,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 <Icon name="eye" size="xs" /> {ed.viewOnly ? "View only: you can look and comment" : "View only: this option is approved"}
               </div>
             )}
-            <HelpMenu onShortcuts={() => setHelpOpen(true)} guide={{ slug: "explore-the-flowmap-editor", label: "Flowmap guide" }} />
+            <HelpMenu tour="flowmap" canEdit={!readOnly} onShortcuts={() => setHelpOpen(true)} guide={{ slug: "explore-the-flowmap-editor", label: "Flowmap guide" }} />
             <MapToolbar
               design={design}
               readOnly={readOnly}
@@ -1176,7 +1187,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 <button type="button" role="tab" aria-selected={rightTab === "main"} className={`panel-tab${rightTab === "main" ? " on" : ""}`} onClick={closeChecks}>
                   {liveMulti.length > 1 ? (selectedGroup ? "Group" : "Selection") : liveSelection ? "Properties" : "Overview"}
                 </button>
-                <button type="button" role="tab" aria-selected={checksOpen} className={`panel-tab${checksOpen ? " on" : ""}`} onClick={openChecks}>
+                <button type="button" role="tab" data-tour="flowmap-checks" aria-selected={checksOpen} className={`panel-tab${checksOpen ? " on" : ""}`} onClick={openChecks}>
                   Checks
                   {ed.issues.length > 0 && <span className={`chip ${ed.issues.some((i) => i.severity === "error") ? "error" : "warn"}`}>{ed.issues.length}</span>}
                 </button>
@@ -1257,6 +1268,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               object={o}
               design={design}
               library={ed.library}
+              priceStaleDays={ed.pricing.priceStaleDays}
               anchor={popup.at}
               onPick={pick.product}
               onRemoveFromLibrary={(id) => void ed.removeFromLibrary(id)}
@@ -1345,7 +1357,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
             {TECH_OBJECTS.filter((t) => t.mark !== "object").map((t) => (
               <button key={t.mark} className="popover-item" onClick={() => placeObject(popup.context, t.type(popup.context), popup.at)}>
                 <TechIcon context={popup.context} mark={t.mark} size="lg" />
-                <span className="grow">{t.label}</span>
+                <span className="grow">{techLabel(popup.context, t.mark)}</span>
               </button>
             ))}
           </div>
@@ -1390,6 +1402,13 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   );
 }
 
+/** A selected bundle, less any cable deleted since: one left is a plain cable, none is nothing. */
+function bundleOf(id: string, design: RoomDesign | null): Selection {
+  const left = bundleCables(id).filter((c) => design?.connections.some((x) => x.id === c));
+  if (left.length > 1) return { kind: "bundle", id: bundleId(left) };
+  return left.length ? { kind: "connection", id: left[0]! } : null;
+}
+
 /** How many free units run downwards from `topU` (a device must fit below its top), full width or in `bay` of split units. */
 export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, lookup: (id: string) => Product | undefined, bay?: RackBay): number {
   if (!design.racks.some((r) => r.id === rackId)) return 0;
@@ -1406,9 +1425,12 @@ function TopBar({
   onAddTemplate,
   newUpdates = false,
   onSync,
+  panes,
 }: {
   editor: Editor;
   view: EditorView;
+  /** The map's side panes, which carry the header; unset on the BOM and cable views, which have none. */
+  panes?: EditorPanes;
   followId: string | null;
   onFollow: (peerId: string) => void;
   onHistory: () => void;
@@ -1485,6 +1507,7 @@ function TopBar({
         // A radio group: the menu goes two levels deep, so the three modes sit here in a row of their own.
         ...CABLE_MODES.map((m) => ({ label: `Cables: ${m.label}`, hint: m.id === "show" ? "⇧C" : undefined, checked: mapView.cables === m.id, onSelect: () => setMapView({ cables: m.id }) })),
         { label: "Cable IDs", hint: "⇧L", checked: mapView.cables !== "hide" && mapView.cableIds, disabled: mapView.cables === "hide", onSelect: () => setMapView({ cableIds: !mapView.cableIds }) },
+        { label: "Bundle cables", hint: "⇧B", checked: mapView.cables === "show" && mapView.bundle, disabled: mapView.cables !== "show", onSelect: () => setMapView({ bundle: !mapView.bundle }) },
       ],
     },
     { label: "Show Version History", onSelect: onHistory },
@@ -1526,7 +1549,7 @@ function TopBar({
     if (!ed.design || !linked) return;
     const ok = await confirmDialog({
       title: `Delete ${linked.name}?`,
-      body: "The flowmap stays as it is. Its extra lines (shipping, labour, services) and any warnings from linking a BOM back go with the BOM. You can create a new BOM from the flowmap at any time.",
+      body: "The flowmap stays as it is. Its extra lines (shipping, labor, services) and any warnings from linking a BOM back go with the BOM. You can create a new BOM from the flowmap at any time.",
       action: "Delete BOM",
       danger: true,
     });
@@ -1544,12 +1567,10 @@ function TopBar({
     ...(linked ? ["separator" as const, { label: "Delete BOM", danger: true, disabled: ed.readOnly, onSelect: () => void removeLinked() } as MenuItem] : []),
   ];
   return (
-    <header className="topbar">
-      <a className="topbar-home" title="Dashboard" aria-label="Go to dashboard" {...linkProps("/")}>
-        <BrandMark size={28} neutral />
-      </a>
-      <nav className="crumbs">
-        {view === "bom" ? (
+    <EditorHeader
+      panes={panes}
+      left={
+        view === "bom" ? (
           <FileName
             name={linked?.name ?? `${option.name} BOM`}
             readOnly={ed.readOnly || !linked}
@@ -1559,24 +1580,27 @@ function TopBar({
           />
         ) : (
           <FileName name={option.name} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Flowmap" />
-        )}
-      </nav>
-      <div className="grow" />
-      {view !== "map" && (
-        <a className="btn" {...linkProps(`/options/${option.id}`)} title={view === "bom" ? "The flowmap this BOM is counted from" : "Back to the flowmap"}>
-          <Icon name="flow" size="sm" /> {view === "bom" ? "Open flowmap" : "Back to flowmap"}
-        </a>
-      )}
-      <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
-      {onSync && <NewUpdates show={newUpdates} onSync={onSync} what="this flowmap's sketch" />}
-      <LiveBadge status={ed.liveStatus} />
-      <SaveStatus state={ed.saveState} />
-      <AccountMenu />
-      <button type="button" className="btn" onClick={() => shareProject({ projectId: ed.tree?.id ?? "", item: "This flowmap", path: `/options/${option.id}` })} disabled={!ed.tree} title="Who has access to this project">
-        <Icon name="share" size="sm" /> Share
-      </button>
-      {view === "bom" && <StatusActions editor={ed} />}
-    </header>
+        )
+      }
+      notice={onSync && <NewUpdates show={newUpdates} onSync={onSync} what="this flowmap's sketch" />}
+      right={
+        <>
+          {view !== "map" && (
+            <a className="btn" {...linkProps(`/options/${option.id}`)} title={view === "bom" ? "The flowmap this BOM is counted from" : "Back to the flowmap"}>
+              <Icon name="flow" size="sm" /> {view === "bom" ? "Open flowmap" : "Back to flowmap"}
+            </a>
+          )}
+          <Presence peers={ed.peers} following={followId} onFollow={view === "map" ? onFollow : undefined} />
+          <LiveBadge status={ed.liveStatus} />
+          <SaveStatus state={ed.saveState} />
+          <AccountMenu />
+          <button type="button" className="btn" onClick={() => shareProject({ projectId: ed.tree?.id ?? "", item: "This flowmap", path: `/options/${option.id}` })} disabled={!ed.tree} title="Who has access to this project">
+            <Icon name="share" size="sm" /> Share
+          </button>
+          {view === "bom" && <StatusActions editor={ed} />}
+        </>
+      }
+    />
   );
 }
 
@@ -1717,6 +1741,8 @@ const TECH_OBJECTS: { mark: TechMark; label: string; type: (ctx: string) => stri
   { mark: "quad", label: "Quad outlet", type: () => "power_quad" },
 ];
 const CONTEXT_LABEL = { wall: "Wall", ceiling: "Ceiling", floor: "Floor" } as const;
+/** A technical object's full name, the same in tooltips, menus and lists: "Wall object", "Ceiling clock outlet". */
+const techLabel = (ctx: TechContext, mark: TechMark) => `${CONTEXT_LABEL[ctx]} ${TECH_OBJECTS.find((t) => t.mark === mark)!.label.toLowerCase()}`;
 
 /** The map toolbar from the design: tools, technical objects, then area / rack. */
 function MapToolbar({
@@ -1753,16 +1779,16 @@ function MapToolbar({
   };
   const noAreas = design.areas.length === 0;
   const objectBtn = (ctx: TechContext) => (
-    <button data-key={ctx === "wall" ? "object" : undefined} className="icon-btn" title={`${ctx[0]!.toUpperCase()}${ctx.slice(1)}${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
+    <button data-key={ctx === "wall" ? "object" : undefined} className="icon-btn" title={`${techLabel(ctx, "object")}${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
       <TechIcon context={ctx} mark="object" size="lg" />
     </button>
   );
   const outletBtn = (ctx: TechContext, mark: TechMark) => (
     <span className="tool-caret">
-      <button className="icon-btn" title="Outlet" disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
+      <button className="icon-btn" title={techLabel(ctx, mark)} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
         <TechIcon context={ctx} mark={mark} size="lg" />
       </button>
-      <button className="caret-btn" title="More" disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
+      <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
         <Icon name="caretUp" size="xs" weight="bold" />
       </button>
     </span>
@@ -1799,7 +1825,7 @@ function MapToolbar({
       ) : (
         <>
           <span className="sep" />
-          <div className="tool-grid">
+          <div className="tool-grid" data-tour="flowmap-add">
             {/* One column per surface: its object, and its outlet below. */}
             {(["wall", "ceiling", "floor"] as const).map((ctx) => (
               <Fragment key={ctx}>
@@ -1863,7 +1889,7 @@ function AddObjectPicker({
   const [q, setQ] = useState("");
   const ctx = techContext(areaKind);
   const hit = (label: string) => !q || label.toLowerCase().includes(q.toLowerCase());
-  const tech = TECH_OBJECTS.map((t) => ({ ...t, full: `${CONTEXT_LABEL[ctx]} ${t.label.toLowerCase()}` })).filter((t) => hit(t.full) || hit(t.label));
+  const tech = TECH_OBJECTS.map((t) => ({ ...t, full: techLabel(ctx, t.mark) })).filter((t) => hit(t.full) || hit(t.label));
   const order = [areaKind, ...GROUP_ORDER.filter((g) => g !== areaKind)].filter((g) => GROUP_ORDER.includes(g));
   const groups = order
     .map((g) => ({ g, types: OBJECT_TYPES.filter((t) => t.group === g && hit(t.label)) }))
@@ -1886,7 +1912,7 @@ function AddObjectPicker({
             {tech.map((t) => (
               <button key={t.mark} className="popover-item" onClick={() => onPick(t.type(ctx))}>
                 <TechIcon context={ctx} mark={t.mark} size="lg" />
-                <span className="grow">{t.full.charAt(0).toUpperCase() + t.full.slice(1)}</span>
+                <span className="grow">{t.full}</span>
               </button>
             ))}
           </div>
@@ -1959,7 +1985,7 @@ function RackDevicePicker({
                 const fits = (p.rackUnits ?? 1) <= freeU;
                 return (
                   <button key={p.id} className="popover-item" disabled={!fits} onClick={() => onPick(type.key, p)} title={fits ? undefined : `Needs ${p.rackUnits}U`}>
-                    <Logo brand={p.brand || p.name} size="md" />
+                    <Logo brand={p.brand} name={p.name} size="md" />
                     <span className="grow">
                       <div className="mono w-semibold">
                         {productTitle(p)}
@@ -1999,7 +2025,7 @@ function NoBom({ editor: ed }: { editor: Editor }) {
     <div className="bom">
       <div className="home-empty">
         <h2>{option.name} has no BOM yet</h2>
-        <p className="muted">A BOM made from this flowmap counts its devices and cables, and follows the map as it changes. You can add shipping, labour and services to it.</p>
+        <p className="muted">A BOM made from this flowmap counts its devices and cables, and follows the map as it changes. You can add shipping, labor and services to it.</p>
         {!ed.readOnly && (
           <button className="btn primary" onClick={create}>
             <Icon name="bom" size="sm" /> Create BOM from this flowmap
@@ -2075,7 +2101,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           <h1 className="text-h3">Bill of materials</h1>
           <div className="muted mt-xs">
             {ed.room?.name} · {option.name} · {bom.lines.length} lines ·{" "}
-            <span className="chip" title="Lines are counted from the flowmap. Add shipping, labour and services under Other items.">
+            <span className="chip" data-tour="bom-linked" title="Lines are counted from the flowmap. Add shipping, labor and services under Other items.">
               <Icon name="link" size="2xs" /> Linked to the flowmap
             </span>
           </div>
@@ -2100,7 +2126,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         <button className="btn" onClick={() => download("csv")} title={`Download the BOM ${grouping === "area" ? "by area" : "by product"} as CSV`}>
           <Icon name="download" /> CSV
         </button>
-        <button className="btn" onClick={() => download("xlsx")} title="Download the BOM as an Excel workbook, by area and by product">
+        <button className="btn" onClick={() => download("xlsx")} data-tour="bom-export" title="Download the BOM as an Excel workbook, by area and by product">
           <Icon name="download" /> Excel
         </button>
         <CostsToggle on={showCosts} onToggle={toggleCosts} />
@@ -2192,6 +2218,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         </div>
         <StatusActions editor={ed} />
       </div>
+      <HelpMenu fixed tour="bom" canEdit={!ed.readOnly} guide={{ slug: "create-a-bom-from-a-flowmap", label: "BOM guide" }} />
     </div>
   );
 }
@@ -2275,7 +2302,7 @@ const GAP_TEXT: Record<string, string> = {
   cable_without_length: "cable length missing",
   unknown_product: "product details missing",
   product_without_price: "no price entered",
-  labour_without_rate: "install hours with no labour rate; owners and admins add one under Team, Pricing",
+  labour_without_rate: "install hours with no labor rate; owners and admins add one under Team, Pricing",
 };
 
 /**
@@ -2354,7 +2381,7 @@ export function GroupRows({ location, lines }: { location: string; lines: Return
         <tr key={l.key}>
           <td>
             <div className="row">
-              <Logo brand={l.brand || l.name} size="sm" />
+              <Logo brand={l.brand} name={l.name} size="sm" />
               <span>{l.name}</span>
             </div>
           </td>

@@ -56,6 +56,8 @@ export type GridEdit = Record<string, BomItem[]>;
 interface Props {
   groups: GridGroup[];
   readOnly: boolean;
+  /** The guided tour's name for the header row, when this BOM has a step about typing in it. */
+  headTour?: string;
   /** Currency of new rows. */
   currency: string;
   /** Why counted lines can't be edited, shown when someone tries. */
@@ -534,7 +536,7 @@ export function BomGrid(p: Props) {
                     focusGrid();
                   }}
                 >
-                  <Logo brand={m.brand || m.name} size="sm" />
+                  <Logo brand={m.brand} name={m.name} size="sm" />
                   <span className="grow ellipsis">{productLabel(m)}</span>
                   <span className="muted mono">{m.unitPrice.amount ? formatMoney(m.unitPrice) : ""}</span>
                 </li>
@@ -551,7 +553,7 @@ export function BomGrid(p: Props) {
       shown =
         f === "name" ? (
           <span className="row">
-            {l.labour ? <Icon name="clock" size="sm" /> : <Logo brand={l.brand || l.name} size="sm" />}
+            {l.labour ? <Icon name="clock" size="sm" /> : <Logo brand={l.brand} name={l.name} size="sm" />}
             <span className="ellipsis">{l.name}</span>
           </span>
         ) : f === "unitCost" ? (
@@ -626,7 +628,7 @@ export function BomGrid(p: Props) {
           ))}
         </colgroup>
         <thead>
-          <tr>
+          <tr data-tour={p.headTour}>
             <th className="n" aria-label="Row" />
             {F.map((f) => (
               <th key={f} className={NUMERIC.has(f) ? "num" : ""}>
@@ -639,7 +641,7 @@ export function BomGrid(p: Props) {
           {rows.map((row) => {
             if (row.kind === "group")
               return (
-                <tr key={`g:${row.g.id}`} className="loc">
+                <tr key={`g:${row.g.id}`} className="loc" data-tour={`bom-${row.g.id}`}>
                   <td className="n" />
                   <td colSpan={F.indexOf("total")}>
                     <GroupLabel group={row.g} canEdit={!readOnly && row.g.kind === "items" && !!row.g.section} onRename={p.onRenameGroup} onRemove={p.onRemoveGroup} />

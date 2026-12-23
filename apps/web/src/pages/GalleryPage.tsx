@@ -21,6 +21,7 @@ import { newProposal } from "../proposal/newProposal";
 import { newBomSheet } from "../bom/newBomSheet";
 import { PAPER_SIZES, type PaperSize } from "@signal/core";
 import { editProjectPricing, pricingText } from "../ui/PricingDialog";
+import { HelpMenu } from "../ui/HelpMenu";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { Icon, type IconName } from "../ui/Icon";
 import { StarButton } from "../ui/StarButton";
@@ -441,7 +442,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           <h1 className="text-h4 grow ellipsis">{tab === "rooms" ? (roomFilter ? tree.rooms.find((r) => r.id === roomFilter)?.name : "All rooms") : PROJECT_TABS.find((t) => t.id === tab)!.label}</h1>
           {canEdit ? (
             <>
-              <div className="btn-split" role="group" aria-label="New">
+              <div className="btn-split" role="group" aria-label="New" data-tour="project-new">
                 <button type="button" className="btn" disabled={busy || newItems.main.disabled} onClick={(e) => newItems.main.run(below(e))} title={newItems.main.title}>
                   <Icon name="plus" size="sm" /> New {newItems.main.label}
                 </button>
@@ -477,7 +478,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             <Icon name="history" />
           </button>
         </div>
-        <div className="seg project-tabs" role="tablist" aria-label="Show">
+        <div className="seg project-tabs" data-tour="project-tabs" role="tablist" aria-label="Show">
           {PROJECT_TABS.filter((t) => t.id !== "proposals" || sees("proposal")).map((t) => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
               <Icon name={t.icon} size="sm" /> {t.label}
@@ -566,7 +567,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                 </button>
               )}
             </div>
-            <div className="sheets">
+            <div className="sheets" data-tour="room-files">
               {sees("sketch") && (
               <SheetCard
                 selected={sel?.kind === "survey" && sel.roomId === room.id}
@@ -626,6 +627,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             </div>
           </section>
         ))}
+        <HelpMenu fixed tour="project" canEdit={canEdit} guide={{ slug: "create-your-first-project", label: "Project guide" }} />
       </main>
 
       {sheetMenu && (

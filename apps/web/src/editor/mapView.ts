@@ -1,15 +1,17 @@
 import { useSyncExternalStore } from "react";
 import type { CableMode } from "./cableView";
 
-/** What the flowmap canvas shows. Kept per browser, like the sketch's View menu; exports always show everything. */
+/** What the flowmap canvas shows. Kept per browser, like the sketch's View menu; exports always show every cable, bundled or not as here. */
 export interface MapView {
   /** Show every cable, only stubs that open on hover (Hint), or none. */
   cables: CableMode;
   cableIds: boolean;
+  /** Cables between the same places share a trunk line (core bundles.ts). */
+  bundle: boolean;
 }
 
 const KEY = "rigg.flowmap.view.v1";
-const DEFAULTS: MapView = { cables: "show", cableIds: true };
+const DEFAULTS: MapView = { cables: "show", cableIds: true, bundle: true };
 
 function read(): MapView {
   try {

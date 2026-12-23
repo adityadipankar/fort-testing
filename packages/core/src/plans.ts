@@ -166,6 +166,52 @@ export function effectivePlan(
   return "free";
 }
 
+/** What the billing strip at the top of the app says. The first two stay until they're fixed. */
+export type BillingNotice =
+  | { kind: "payment-failed" | "paused"; plan: PaidPlanId }
+  /** `days`: calendar days until it ends, 0 = today. */
+  | { kind: "trial-ending" | "plan-ending"; plan: PaidPlanId; days: number }
+  | { kind: "trial-ended" | "plan-ended" };
+
+/** The strip appears this many days before a trial or cancelled plan ends, the day the reminder email goes out. */
+export const BILLING_NOTICE_DAYS = TRIAL_REMINDER_DAYS;
+/** ...and for this many days after a team has dropped to Free. */
+export const BILLING_ENDED_DAYS = 14;
+
+/** What a team's owners and admins should be told about its billing now, most urgent first, or null. */
+export function billingNotice(
+  b: {
+    plan: PlanId;
+    effective: PlanId;
+    status: string | null;
+    trialing: boolean;
+    trialEndsAt: string | null;
+    cancelAt: string | null;
+    /** When the subscription was canceled, once it has been. */
+    endedAt?: string | null;
+  },
+  now: Date = new Date(),
+): BillingNotice | null {
+  const DAY = 86_400_000;
+  const until = (s: string) => new Date(s).getTime() - now.getTime();
+  const soon = (s: string | null) => !!s && until(s) > 0 && until(s) <= BILLING_NOTICE_DAYS * DAY;
+  const recent = (s: string | null | undefined) => !!s && until(s) <= 0 && until(s) > -BILLING_ENDED_DAYS * DAY;
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = (s: string) => Math.round((midnight(new Date(s)) - midnight(now)) / DAY);
+
+  if (b.plan !== "free") {
+    if (b.status === "past_due") return { kind: "payment-failed", plan: b.plan };
+    if (b.status === "paused") return { kind: "paused", plan: b.plan };
+    if (b.effective !== "free" && !b.trialing && soon(b.cancelAt)) return { kind: "plan-ending", plan: b.plan, days: days(b.cancelAt!) };
+  }
+  // A tab left open past the end still holds trialing: true, so the date decides, not the flag.
+  if (b.trialing && soon(b.trialEndsAt)) return { kind: "trial-ending", plan: TRIAL_PLAN, days: days(b.trialEndsAt!) };
+  if (b.effective !== "free" && !b.trialing) return null;
+  if (b.status === "canceled" && !b.trialing && recent(b.endedAt)) return { kind: "plan-ended" };
+  if (!b.status && recent(b.trialEndsAt)) return { kind: "trial-ended" };
+  return null;
+}
+
 /**
  * Seats in a team, like Figma's: an editor seat (billed) changes designs; a
  * viewer seat (free) opens projects and comments. Owners and admins always

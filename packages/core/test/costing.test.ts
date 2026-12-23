@@ -74,7 +74,7 @@ describe("BOM cost, margin and labour", () => {
     const labour = bom.lines.filter((l) => l.labour);
     expect(labour.map((l) => l.name).sort()).toEqual(["Installation", "Programming"]);
     const inst = labour.find((l) => l.name === "Installation")!;
-    expect(inst).toMatchObject({ location: "Labour", priceUnit: "hour", unitPrice: { amount: 9500, currency: "USD" }, unitCost: { amount: 5500, currency: "USD" } });
+    expect(inst).toMatchObject({ location: "Labor", priceUnit: "hour", unitPrice: { amount: 9500, currency: "USD" }, unitCost: { amount: 5500, currency: "USD" } });
     const hours = labour.reduce((n, l) => n + l.quantity, 0);
     expect(hours).toBeCloseTo(bom.labourHours);
     // Labour is sold: it's in the subtotal.

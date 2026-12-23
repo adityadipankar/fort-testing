@@ -319,6 +319,8 @@ export interface Proposal extends ProposalSummary {
   madeWith?: boolean;
   /** A signed link to the owning team's logo, for the acceptance page. */
   logoUrl?: string | null;
+  /** The owning team and its company details: the website is on the cover and the acceptance page. */
+  company?: { teamId: string | null; name: string; details: CompanyDetails };
   /** The team's typeface for proposals, when it chose one. */
   font?: DocFontInfo | null;
   access?: { role: ProjectRole; canShare: boolean };
@@ -352,6 +354,8 @@ export interface Session {
   user: { id: string; email: string; name: string; /** False until they open the link in the sign-up email (or sign in with Google). */ emailVerified?: boolean;
     /** False until they answer (or skip) the questions shown after sign-up. Older servers leave it out. */
     onboarded?: boolean;
+    /** Guided tours already shown to them. Older servers leave it out (then no tour opens by itself). */
+    toursSeen?: import("@signal/core").TourId[];
     /** Changes with the profile picture; null or absent = initials. Shown from /users/:id/avatar. */
     avatar?: string | null;
     /** False for accounts that sign in with Google or Apple only. */
@@ -413,6 +417,9 @@ export interface TeamSettings extends TeamPricing {
   invoicing?: InvoiceSettings;
   /** Family of an uploaded team font used on proposals and invoices; unset = Merriweather Sans. */
   documentFont?: string;
+  /** The header and footer new proposals start with; unset, the app's own. */
+  proposalHeader?: import("@signal/core").PageHeader;
+  proposalFooter?: import("@signal/core").PageFooter;
   /** Only people with an email at one of these domains can join the team. Missing = anyone with an invite. */
   allowedDomains?: string[];
   /** false: "Anyone with the link" is turned off for the team's projects. Missing = allowed. */
@@ -503,6 +510,8 @@ export interface BillingInfo {
   seats: number;
   currentPeriodEnd: string | null;
   cancelAt: string | null;
+  /** When the subscription was canceled, once it has been. Older servers leave it out. */
+  endedAt?: string | null;
   hasSubscription: boolean;
   /** proposalsThisMonth: new proposals started this calendar month (UTC). Older servers leave it out. */
   usage: { editors: number; projects: number; proposalsThisMonth?: number };

@@ -3,6 +3,7 @@ import {
   cableSchedule,
   designLookup,
   formatMoney,
+  formatRunLength,
   generateBom,
   getObjectType,
   looseObjects,
@@ -11,6 +12,7 @@ import {
   signalName,
   taxLabel,
   type DeviceObject,
+  type LengthUnit,
   type Pricing,
   type ProductLookup,
   type RoomDesign,
@@ -52,6 +54,8 @@ export interface SurveyReportInput {
    * lays out HTML; mm and pt are rewritten to px so the page still fills A4.
    */
   units?: "css" | "points";
+  /** How cable lengths read; unset, the sketch's own unit, else metres. */
+  lengthUnit?: LengthUnit;
 }
 
 const AREA_KIND_LABEL: Record<string, string> = { wall: "Wall", floor: "Floor", ceiling: "Ceiling", table: "Table", other: "Area" };
@@ -63,7 +67,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 // What the survey report adds to the proposal's paper CSS: site photos.
 const EXTRA_CSS = `
-.ph { background: ${palette.print.sand} center / cover no-repeat; }
+.ph { background: ${palette.print.panel} center / cover no-repeat; }
 .fig .ph { width: 100%; height: 100%; }
 .thumb { width: 36mm; height: 20mm; }
 .dcol p.facts { margin-bottom: ${print.space[8]}mm; }
@@ -296,7 +300,7 @@ export function surveyReportHtml(input: SurveyReportInput): string {
       toc: { title: `Flowmap · ${option.name}` },
       column: `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(
         [plural(d.objects.length, "device", "devices"), plural(d.connections.length, "cable run", "cable runs")].join(" · "),
-      )}</p><p class="dnote">Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.</p>`,
+      )}</p><p class="dnote">Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labeled with the cable and its length; dashed lines have no cable chosen yet.</p>`,
       cols: 1,
       draw: (w, h) => flowSvg(d, lookup, { aspect: w / h }),
     });
@@ -314,7 +318,7 @@ export function surveyReportHtml(input: SurveyReportInput): string {
         const end = (e: typeof r.from) => `${esc(clip(cableEndText(e), 46))}${e.location ? `<br>${esc(clip(e.location, 40))}` : ""}`;
         return `<tr><td class="ink">${esc(r.id)}</td><td>${end(r.from)}</td><td>${end(r.to)}</td><td>${esc(signalName(r.signal))}</td><td>${esc(
           clip(r.cableType || "Not chosen", 34),
-        )}</td><td class="num">${r.lengthM ? `${r.lengthM} m` : "—"}</td></tr>`;
+        )}</td><td class="num">${r.lengthM ? formatRunLength(r.lengthM, input.lengthUnit ?? survey.sketch.unit ?? "m") : "—"}</td></tr>`;
       },
       height: () => 12,
       empty: "No cable runs yet.",
