@@ -41,7 +41,7 @@ If any step fails, staging keeps last week's data and GitHub emails the repo own
 | --- | --- |
 | Account names and emails | `User 7`, `user-<tag>@example.com` (the same person gets the same address everywhere, so shares and invites still line up) |
 | Passwords, Google/Apple links, avatars | Every account gets the one staging password (SSM `/riggstudio/staging/password`); Google/Apple sign-in is unlinked |
-| Sessions, email tokens, sign-in codes, API keys, webhooks, webhook deliveries, Paddle event ids | Deleted |
+| Sessions, email tokens, sign-in codes, API keys, webhooks, webhook deliveries, Paddle event ids, phone push tokens, QuickBooks and Xero connections | Deleted |
 | Team names, logos, company block (legal name, address, phone, email, tax number, bank details), allowed domains, Paddle ids | `Team 3`, removed or `masked` |
 | Project names, clients, sites, descriptions, covers | `Project 12`, `Client <tag>`, `Site <tag>`, placeholder text |
 | Client approvals and proposal acceptances | Names, emails, initials, signatures, IPs and browsers replaced; link tokens re-randomised |
