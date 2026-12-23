@@ -725,7 +725,6 @@ function Home(c: SiteConfig) {
           <li>
             <PlatformIcons platforms={["web"]} />
             <h3>RiggStudio on the web</h3>
-            <p>Nothing to install, just a browser.</p>
             <a className="btn btn-primary" href={app(c, "/?signup")}>
               Get started free <Arrow />
             </a>
@@ -733,7 +732,6 @@ function Home(c: SiteConfig) {
           <li>
             <PlatformIcons platforms={["mac"]} />
             <h3>RiggStudio for Mac</h3>
-            <p>The whole studio as a desktop app.</p>
             <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
               <Apple /> Download for Mac
             </a>
@@ -741,13 +739,11 @@ function Home(c: SiteConfig) {
           <li>
             <PlatformIcons platforms={["iphone"]} />
             <h3>Rigg Survey for iPhone</h3>
-            <p>Survey the site, even with no signal.</p>
             <StoreBadges only="App Store" />
           </li>
           <li>
             <PlatformIcons platforms={["android"]} />
             <h3>Rigg Survey for Android</h3>
-            <p>Survey the site, even with no signal.</p>
             <StoreBadges only="Google Play" />
           </li>
         </ul>

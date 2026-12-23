@@ -21,7 +21,6 @@ const SNAP_TEXT = [
   ".grid-band .body-lg",
   ".why-band .why h3",
   ".download-band li h3",
-  ".download-band li p",
   ".nav-panel b",
 ].join(", ");
 /** Blocks whose baselines stand on a row; the rest are centred between rows. */

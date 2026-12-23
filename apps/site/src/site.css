@@ -456,7 +456,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .grid-band .eyebrow { line-height: var(--grid-half); margin-bottom: var(--grid-half); }
 .grid-band .section-title { line-height: var(--grid-1); margin-bottom: 0; }
 .grid-band .body-lg { line-height: var(--grid-1); }
-.products-band .products, .why-band .why, .download-band .downloads {
+.products-band .products, .why-band .why {
   /*
    * Four cards filling the content width exactly, every edge on a dot: gaps of
    * two grid steps when that leaves whole-step cards, else four. At full width
@@ -482,20 +482,38 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .platforms { margin-top: auto; }
 /* No ports or cables between the product cards (Aditya, 2026-12-21). */
 .products-band .step::before, .products-band .step::after { content: none; }
-/* Download: the four ways in (web, Mac, iPhone, Android), cards on the same four-across rule, guide lines along their top and bottom. */
-.download-band .downloads { display: grid; list-style: none; padding: 0; }
-/* Two across until four fit with a full button in each, as .cards-4 does. */
-@media (max-width: 1511px) { .download-band .downloads { --gap: var(--grid-2); grid-template-columns: repeat(2, calc((var(--wrap-w) - var(--gap)) / 2)); } }
-.download-band .downloads::before, .download-band .downloads::after { content: ""; position: absolute; left: calc(-1 * var(--bleed)); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
-.download-band .downloads::before { top: 0; }
+/*
+ * Download: the four ways in (web, Mac, iPhone, Android), side by side with one shared line between neighbours
+ * (Aditya, 2026-12-23). Every line stands on a column of dots, so the two outer cards can be half a step wider.
+ */
+.download-band .downloads {
+  --outer: round(up, var(--wrap-w) / 4, var(--grid-1)); --inner: calc(var(--wrap-w) / 2 - var(--outer));
+  position: relative; display: grid; grid-template-columns: var(--outer) var(--inner) var(--inner) var(--outer); margin-top: var(--grid-1); list-style: none; padding: 0;
+}
+.download-band .downloads::before, .download-band .downloads::after, .download-band li::before { content: ""; position: absolute; left: calc(-1 * var(--bleed)); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
+.download-band .downloads::before, .download-band li::before { top: 0; }
 .download-band .downloads::after { bottom: 0; transform: translateY(1px); }
 .download-band li {
-  box-sizing: border-box; height: var(--grid-6); padding: var(--grid-half); display: flex; flex-direction: column; align-items: flex-start;
-  border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide);
+  position: relative; box-sizing: border-box; min-height: var(--grid-6); padding: var(--grid-1); display: flex; flex-direction: column; align-items: flex-start;
+  border-left: 1px solid var(--site-guide);
+}
+.download-band li:first-child { border-left-color: transparent; } /* the page's own guide line runs there */
+.download-band li::before { content: none; }
+.download-band li:last-child { border-right: 1px solid var(--site-guide); }
+/* Two across until four fit with a full button in each, as .cards-4 does; then one. A new row draws its own line. */
+@media (max-width: 1511px) {
+  .download-band .downloads { grid-template-columns: repeat(2, calc(var(--wrap-w) / 2)); }
+  .download-band li:nth-child(even) { border-right: 1px solid var(--site-guide); }
+  .download-band li:nth-child(odd) { border-left-color: transparent; }
+  .download-band li:nth-child(3)::before { content: ""; left: calc(-1 * var(--bleed) - 1px); }
+}
+@media (max-width: 720px) {
+  .download-band .downloads { grid-template-columns: var(--wrap-w); }
+  .download-band li:nth-child(n) { padding-inline: clamp(var(--grid-half), (var(--wrap-w) - var(--grid-6)) * 99, var(--grid-1)); border-left-color: transparent; border-right: 1px solid var(--site-guide); }
+  .download-band li:nth-child(n + 2)::before { content: ""; left: calc(-1 * var(--bleed) - 1px); }
 }
 .download-band .platforms { flex: none; display: flex; height: var(--grid-1); align-items: center; color: var(--icon-muted); }
-.download-band li h3 { line-height: var(--grid-1); margin: 0; }
-.download-band li p { line-height: var(--grid-1); margin: 0; color: var(--text-secondary); }
+.download-band li h3 { line-height: var(--grid-1); margin: 0 0 var(--grid-1); }
 .download-band li > .btn, .download-band .stores { margin-top: auto; }
 /*
  * "Why Rigg": the two points the bento grid leaves out, as cards across the
@@ -550,7 +568,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .showcase.flip .showcase-frame .frame-name { left: 0; }
   .why { grid-template-columns: 1fr 1fr; }
   .products-band .step { height: auto; min-height: var(--grid-7); }
-  .download-band li { height: auto; min-height: var(--grid-6); }
   .why-band .why li { height: auto; min-height: var(--grid-7); }
   .nav-panel { grid-template-columns: 1fr; width: var(--size-popover-w); }
   .showcase, .showcase.flip { grid-template-columns: 1fr; gap: var(--space-9); }
@@ -572,7 +589,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .section { padding-top: var(--space-11); padding-bottom: var(--space-11); }
   .section-title, .cta-band h2 { font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
   .why, .faq { grid-template-columns: 1fr; }
-  .why-band .why, .download-band .downloads { grid-template-columns: 1fr; }
+  .why-band .why { grid-template-columns: 1fr; }
   .download-pointer { display: none; }
   .cta-band-inner { padding: var(--space-11) var(--space-6); }
   .prose h1 { font-size: var(--text-h1-size); line-height: var(--text-h1-line); }
@@ -744,13 +761,10 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .step p { line-height: var(--grid-1); margin: 0; }
 .why-band .why li { padding: 0 var(--grid-1) var(--grid-1); }
 .why-shot { margin: 0 calc(-1 * var(--grid-1)) 0; }
-.download-band li { padding: var(--grid-half) var(--grid-1) var(--grid-1); }
 .hero .btn, .hero-nav .nav-login, .download-band .btn, .download-band .store { flex: none; }
 .hero-nav { margin-bottom: var(--space-5); }
 .products-band .step { padding-bottom: var(--grid-half); }
 .products-band .platforms { height: var(--grid-1); }
-.download-band li { height: var(--grid-7); }
-@media (max-width: 960px) { .download-band li { height: var(--grid-8); } }
 
 /*
  * The Products menu, full width (Aditya, 2026-12-21): it drops from the
@@ -1165,8 +1179,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
  * One hover for every card that opens something: a light teal fill the dots still show through, no outline, no change
  * of size (Aditya, 2026-12-22). The outline is kept for keyboard focus.
  */
-.cards > a, .cards-linked > *, .site-nav .nav-panel a, .products-band .step.can-open { transition: background var(--motion-instant) var(--ease-standard); }
-:is(.cards > a, .cards-linked > *, .products-band .step.can-open, .cable-band, .site-nav .nav-panel a):hover, .site-nav .nav-panel a[aria-current="page"] { background: color-mix(in srgb, var(--site-teal-light) 20%, transparent); }
+.cards > a, .cards-linked > *, .site-nav .nav-panel a, .products-band .step.can-open, .download-band li { transition: background var(--motion-instant) var(--ease-standard); }
+:is(.cards > a, .cards-linked > *, .products-band .step.can-open, .cable-band, .download-band li, .site-nav .nav-panel a):hover, .site-nav .nav-panel a[aria-current="page"] { background: color-mix(in srgb, var(--site-teal-light) 20%, transparent); }
 /* Cards that are one link: the link fills the card. */
 .cards-linked > * { padding: 0; }
 .cards-linked > * > a { height: 100%; padding: var(--grid-1); }
