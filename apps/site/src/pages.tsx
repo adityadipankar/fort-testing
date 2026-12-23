@@ -197,6 +197,7 @@ function Footer({ c }: { c: SiteConfig }) {
         <div>
           <h2>Legal</h2>
           <a href={href(c, "/privacy")}>Privacy</a>
+          <a href={href(c, "/privacy#rights")}>GDPR</a>
           <a href={href(c, "/terms")}>Terms</a>
           <a href={href(c, "/refunds")}>Refunds</a>
           <a href={href(c, "/delete-account")}>Delete account</a>

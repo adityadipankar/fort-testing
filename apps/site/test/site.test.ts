@@ -154,6 +154,14 @@ describe("website", () => {
     expect(readFileSync(join(dir, "llms.txt"), "utf8")).toContain("## Quick answers");
   });
 
+  it("points the footer's GDPR link at the privacy rights, and never claims to be compliant", () => {
+    expect(html("privacy")).toContain('id="rights"');
+    for (const p of PAGES) {
+      expect(html(p.file), p.path).toContain('<a href="/privacy#rights">GDPR</a>');
+      expect(html(p.file), p.path).not.toMatch(/GDPR[- ](?:compliant|certified)/i);
+    }
+  });
+
   it("welcomes AI crawlers and dates the sitemap by content, not by build", () => {
     const robots = readFileSync(join(dir, "robots.txt"), "utf8");
     for (const bot of ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"]) expect(robots).toContain(`User-agent: ${bot}`);
