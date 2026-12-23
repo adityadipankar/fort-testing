@@ -21,6 +21,7 @@ import {
   MonitorIcon,
   ArrowsOutLineVerticalIcon,
   XIcon,
+  LockSimpleIcon,
 } from "@phosphor-icons/react/dist/ssr";
 /** Interface marks and platform logos only. Products go by name, with no icon of their own (Aditya, 2026-12-23). */
 export const Arrow = () => <ArrowRightIcon size={16} weight="bold" aria-hidden="true" />;
@@ -42,6 +43,7 @@ export const Caret = () => <CaretDownIcon size={14} weight="bold" aria-hidden="t
 export const PauseMark = () => <PauseIcon size={16} aria-hidden="true" className="mark-pause" />;
 export const PlayMark = () => <PlayIcon size={16} aria-hidden="true" className="mark-play" />;
 export const Close = () => <XIcon size={20} aria-hidden="true" />;
+export const Lock = () => <LockSimpleIcon size={24} aria-hidden="true" />;
 export const Tick = () => <CheckIcon size={16} weight="bold" aria-hidden="true" />;
 
 /** Icons for calculator inputs, by what the input measures. */

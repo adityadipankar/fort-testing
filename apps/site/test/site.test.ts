@@ -157,8 +157,18 @@ describe("website", () => {
   it("points the footer's GDPR mark at our summary, and never claims to be compliant", () => {
     expect(html("privacy")).toContain('id="gdpr"');
     for (const p of PAGES) {
-      expect(html(p.file), p.path).toContain('<a class="gdpr-mark" href="/privacy#gdpr">');
-      expect(html(p.file), p.path).not.toMatch(/GDPR[- ](?:compliant|certified)/i);
+      expect(html(p.file), p.path).toContain('<a class="trust-mark" href="/privacy#gdpr">');
+      expect(html(p.file), p.path).not.toMatch(/(?:GDPR|SOC ?2|ISO ?27001)[- ](?:compliant|certified)/i);
+      expect(html(p.file), p.path).toContain("Payments secured by Paddle");
+    }
+  });
+
+  it("shows the stores' own badges, both on every page, with the credit lines they ask for", () => {
+    for (const p of PAGES) {
+      const h = html(p.file);
+      for (const alt of ["Download on the App Store", "Get it on Google Play"]) expect(h, p.path).toContain(`alt="${alt}"`);
+      expect(h, p.path).toContain("trademarks of Apple Inc.");
+      expect(h, p.path).toContain("trademarks of Google LLC");
     }
   });
 
