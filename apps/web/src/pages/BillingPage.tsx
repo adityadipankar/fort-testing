@@ -2,6 +2,7 @@ import type { BillingInfo, BillingInterval } from "@signal/client";
 import { PAID_PLANS, PLANS, yearlySaving, type PlanId } from "@signal/core";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
+import { openBillingPortal, resumePlan, shareBilling } from "../billing/plan";
 import { loadPaddle } from "../paddle";
 import { trackPurchase } from "../analytics";
 import { linkProps } from "../router";
@@ -20,12 +21,13 @@ export function BillingPage() {
   const [info, setInfo] = useState<BillingInfo | null>(null);
   const [error, setError] = useState("");
   const [interval, setInterval_] = useState<BillingInterval>("year");
-  const [busy, setBusy] = useState<PlanId | "portal" | "">("");
+  const [busy, setBusy] = useState<PlanId | "portal" | "resume" | "">("");
 
   const load = useCallback(async () => {
     try {
       const b = await api.billing();
       setInfo(b);
+      shareBilling(b);
       if (b.interval) setInterval_(b.interval);
       return b;
     } catch (e) {
@@ -83,9 +85,13 @@ export function BillingPage() {
     });
 
   const portal = () =>
-    run("portal", async () => {
-      const { url } = await api.billingPortal();
-      window.open(url, "_blank", "noopener");
+    run("portal", () => openBillingPortal());
+
+  const resume = () =>
+    run("resume", async () => {
+      if (!info) return;
+      await resumePlan(info);
+      await load();
     });
 
   const current = info?.effective ?? "free";
@@ -109,7 +115,7 @@ export function BillingPage() {
       {info && (
         <>
           {info.checkout?.environment === "sandbox" && (
-            <p className="billing-note warn">Test mode: checkout uses Paddle's sandbox, and no real payments are taken.</p>
+            <p className="billing-note warn mb-lg">Test mode: checkout uses Paddle's sandbox, and no real payments are taken.</p>
           )}
           <div className="card-block">
             <div className="row">
@@ -121,6 +127,11 @@ export function BillingPage() {
                   info.interval && current !== "free" && <span className="chip billing-chip">{info.interval === "year" ? "Yearly" : "Monthly"}</span>
                 )}
               </h3>
+              {info.canManage && info.hasSubscription && (info.cancelAt || info.status === "paused") && (
+                <button className="btn primary" disabled={busy !== ""} onClick={() => void resume()}>
+                  {info.status === "paused" ? "Resume plan" : `Keep ${PLANS[info.plan].name}`}
+                </button>
+              )}
               {info.canManage && info.hasSubscription && (
                 <button className="btn" disabled={busy === "portal"} onClick={() => void portal()}>
                   {busy === "portal" ? "Opening…" : "Manage billing"}
@@ -221,8 +232,10 @@ export function BillingPage() {
                       </button>
                     ) : null
                   ) : (
+                    // A paused plan is resumed (above) before it can be switched.
                     info.canManage &&
-                    info.checkout && (
+                    info.checkout &&
+                    info.status !== "paused" && (
                       <button className={`btn${isCurrent ? "" : " primary"}`} disabled={isCurrent || busy !== ""} onClick={() => void choose(id)}>
                         {isCurrent ? "Your plan" : busy === id ? "Opening…" : current === "free" || trialing ? `Upgrade to ${p.name}` : `Switch to ${p.name}`}
                       </button>

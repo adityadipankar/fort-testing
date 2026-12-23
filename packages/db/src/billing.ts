@@ -34,6 +34,8 @@ export interface TeamBilling {
   subscriptionId: string | null;
   currentPeriodEnd: Date | null;
   cancelAt: Date | null;
+  /** When the subscription was canceled, once it has been. */
+  endedAt: Date | null;
 }
 
 /** What a plan limit was about: a count, or a paid-only feature. */
@@ -66,6 +68,7 @@ export async function getTeamBilling(db: Db, teamId: string): Promise<TeamBillin
     subscriptionId: t.paddleSubscriptionId,
     currentPeriodEnd: t.currentPeriodEnd,
     cancelAt: t.cancelAt,
+    endedAt: t.billingStatus === "canceled" ? t.billingUpdatedAt : null,
   };
 }
 

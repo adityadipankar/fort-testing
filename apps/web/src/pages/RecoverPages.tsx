@@ -4,6 +4,7 @@ import { api, ApiError } from "../api";
 import { navigate, useLocation } from "../router";
 import { setSession, useSession } from "../session";
 import { Icon } from "../ui/Icon";
+import { TopStrip } from "../ui/TopStrip";
 import { AuthLayout, PasswordMeter } from "./AuthPage";
 
 const failure = (err: unknown) => (err instanceof ApiError ? err.message : "Couldn't reach the server. Check your connection and try again.");
@@ -230,19 +231,12 @@ export function VerifyBanner() {
     }
   };
   return (
-    <div className="verify-banner" role="status">
-      <span>
-        {state === "sent" ? `We've sent a new link to ${session.user.email}.` : `Confirm your email: open the link we sent to ${session.user.email}.`}
-        {error && <span className="verify-banner-error"> {error}</span>}
-      </span>
-      {state !== "sent" && (
-        <button type="button" className="auth-link" disabled={state === "busy"} onClick={resend}>
-          Send it again
-        </button>
-      )}
-      <button type="button" className="verify-banner-close" aria-label="Hide" onClick={() => setState("hidden")}>
-        <Icon name="close" />
-      </button>
-    </div>
+    <TopStrip
+      error={error}
+      action={state === "sent" ? undefined : { label: "Send it again", busy: state === "busy", run: () => void resend() }}
+      onClose={() => setState("hidden")}
+    >
+      {state === "sent" ? `We've sent a new link to ${session.user.email}.` : `Confirm your email: open the link we sent to ${session.user.email}.`}
+    </TopStrip>
   );
 }
