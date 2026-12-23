@@ -11,7 +11,7 @@ import { SOLUTION_PAGES } from "./solutions";
 import { HELP_PAGES } from "./help";
 import { SOLUTIONS } from "./solutions-content";
 import { STUDIO_WORDMARK } from "./wordmark";
-import { DraftingSheets } from "./sheets";
+import { DraftingSheets, sheetTitle } from "./sheets";
 import { Zoom } from "./zoom";
 import { Parts, Scenes } from "./scenes";
 
@@ -682,17 +682,17 @@ function Home(c: SiteConfig) {
         </h2>
         <ul className="steps products">
           {HOME_POINTS.map((x) => (
-            <li key={x.title} className={`step is-${x.art}`}>
+            <li key={x.sheet} className={`step is-${x.art}`}>
               <div className="product-shot">{BENTO_SHOTS[x.art]}</div>
               <h3>
                 <a href={href(c, x.path)} data-opens-sheet={x.sheet}>
-                  {x.title}
+                  {sheetTitle(x.sheet)}
                 </a>
               </h3>
             </li>
           ))}
         </ul>
-        <DraftingSheets assets={ASSETS} pages={Object.fromEntries(HOME_POINTS.flatMap((x) => (x.sheet ? [[x.sheet, { href: href(c, x.path), title: x.title, more: x.more }]] : [])))} />
+        <DraftingSheets assets={ASSETS} pages={Object.fromEntries(HOME_POINTS.map((x) => [x.sheet, { href: href(c, x.path), more: x.more }]))} />
       </section>
 
       <section className="section wrap grid-band why-band" aria-labelledby="why">

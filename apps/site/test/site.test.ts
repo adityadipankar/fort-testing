@@ -66,6 +66,19 @@ describe("website", () => {
     for (const [, selectors] of big) for (const s of selectors!.split(",").filter((x) => x.includes(".btn"))) expect(s.trim()).toMatch(/^\.home-hero /);
   });
 
+  it("titles each homepage card with the headline of the sheet it opens, without its keyword (Aditya, 2026-12-23)", () => {
+    const h = html("index");
+    const text = (x: string) => x.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+    const cards = Array.from(h.matchAll(/<a href="[^"]*" data-opens-sheet="([^"]+)"[^>]*>([^<]+)</g), (m) => [m[1]!, text(m[2]!)]);
+    expect(cards.length).toBe(6);
+    for (const [slug, title] of cards) {
+      const head = text(h.match(new RegExp(`<h2 id="sheet-${slug}"[^>]*>(.*?)</h2>`, "s"))![1]!);
+      const [keyword, headline] = head.split(" / ");
+      expect(title, slug).toBe(headline);
+      expect(title!.toLowerCase(), slug).not.toContain(keyword!.replace(/ ?:$/, "").toLowerCase());
+    }
+  });
+
   it("draws every highlighted row's outline the same way, above the rows beside it (Aditya, 2026-12-23)", () => {
     const dir = join(__dirname, "../public");
     const rows = readdirSync(dir).filter((f) => f.endsWith(".html")).map((f) => [f, readFileSync(join(dir, f), "utf8")] as const).filter(([, h]) => /class="r"[^]*?class="lit"/.test(h));

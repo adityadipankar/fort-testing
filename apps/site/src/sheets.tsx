@@ -104,13 +104,16 @@ export const SHEETS: readonly Sheet[] = [
   },
 ];
 
+/** A sheet's headline, which is also the title of the card that opens it. */
+export const sheetTitle = (slug: string) => SHEETS.find((s) => s.slug === slug)!.title;
+
 /** Between a sheet's subject and its headline. */
 const BETWEEN = "/";
 
 const letter = (i: number) => "ABCD"[i];
 
 /** `pages`: the page behind each sheet's card, linked from the title block. */
-export function DraftingSheets({ assets, pages }: { assets: string; pages: Record<string, { href: string; title: string; more: string }> }) {
+export function DraftingSheets({ assets, pages }: { assets: string; pages: Record<string, { href: string; more: string }> }) {
   const first = pages[SHEETS[0]!.slug];
   return (
     <dialog className="sheet" aria-labelledby={`sheet-${SHEETS[0]!.slug}`}>
