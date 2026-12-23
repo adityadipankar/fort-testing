@@ -914,6 +914,32 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .products-band .is-proposals { --r: 0.6667; --fade: var(--grid-half); } /* upright pages: eight steps by twelve */
 }
 
+/*
+ * The cable band under the six cards: a card as wide as the window, on the cards' rules. --r is each drawing's own
+ * width over height (public/band-cables.html has one for wide windows, one for laptops and one for phones), and the
+ * window keeps the app's smallest names readable by growing the drawing past the content width.
+ */
+.cable-band {
+  --r: 2.1229; --pic-w: min(round(down, 100vw - var(--grid-2), var(--grid-2)), var(--grid-1) * 54);
+  position: relative; display: flex; box-sizing: border-box; flex-direction: column; align-items: center; width: 100vw; margin-left: calc(-1 * var(--bleed));
+  height: calc(round(up, var(--pic-w) / var(--r), var(--grid-1)) + var(--grid-4)); padding-top: var(--grid-1); border-bottom: 1px solid var(--site-guide);
+  transition: background var(--motion-fast) var(--ease-standard);
+}
+/* The page's guide line stops at the drawing, which crosses it: the dots alone run on, under the card's hover fill. */
+.cable-band::before {
+  content: ""; position: absolute; z-index: -1; inset-block: 0; left: calc(var(--bleed) - var(--grid-half)); width: var(--grid-1);
+  background: radial-gradient(circle at center, var(--site-dot) 0 1.5px, transparent 2px) 0 calc(var(--dots, 0px) - var(--grid-half)) / var(--grid-1) var(--grid-1) var(--bg-canvas);
+}
+.cable-band iframe { display: block; flex: none; width: var(--pic-w); aspect-ratio: var(--r); border: 0; pointer-events: none; }
+.cable-band h3 { display: flex; flex: 1; align-items: center; margin: 0; font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-medium); text-align: center; text-wrap: balance; }
+.cable-band a { color: inherit; text-decoration: none; }
+.cable-band a::after { content: ""; position: absolute; inset: 0; }
+.cable-band a:focus-visible { outline: none; }
+.cable-band:has(a:focus-visible) { box-shadow: inset 0 0 0 2px var(--border-selected); }
+@media (max-width: 1511px) { .cable-band { --r: 1.4355; --pic-w: min(round(down, 100vw - var(--grid-2), var(--grid-2)), var(--grid-1) * 30); } }
+@media (max-width: 960px) { .cable-band { --pic-w: calc(100vw - var(--grid-half)); } }
+@media (max-width: 720px) { .cable-band { --r: 0.3902; --pic-w: min(100vw - var(--grid-half), var(--grid-1) * 14); } }
+
 /* The pictures, whole, in the middle of their space. */
 .products-band .product-shot > * { position: absolute; top: calc(var(--inset) + (var(--row) - var(--pic)) / 2); left: 50%; translate: -50% 0; width: calc((var(--pic) - var(--bar)) * var(--r)); height: var(--pic); max-width: none; }
 .bento-shot { display: block; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--elevation-soft); }
@@ -1135,7 +1161,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
  * of size (Aditya, 2026-12-22). The outline is kept for keyboard focus.
  */
 .cards > a, .cards-linked > *, .site-nav .nav-panel a, .products-band .step.can-open { transition: background var(--motion-instant) var(--ease-standard); }
-:is(.cards > a, .cards-linked > *, .products-band .step.can-open, .site-nav .nav-panel a):hover, .site-nav .nav-panel a[aria-current="page"] { background: color-mix(in srgb, var(--site-teal-light) 20%, transparent); }
+:is(.cards > a, .cards-linked > *, .products-band .step.can-open, .cable-band, .site-nav .nav-panel a):hover, .site-nav .nav-panel a[aria-current="page"] { background: color-mix(in srgb, var(--site-teal-light) 20%, transparent); }
 /* Cards that are one link: the link fills the card. */
 .cards-linked > * { padding: 0; }
 .cards-linked > * > a { height: 100%; padding: var(--grid-1); }

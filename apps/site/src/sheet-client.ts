@@ -246,7 +246,7 @@ if (sheet) {
   let resume: (() => void)[] = [];
   const hush = () => {
     const videos = Array.from(document.querySelectorAll("video")).filter((v) => !v.paused);
-    const loops = Array.from(document.querySelectorAll<HTMLIFrameElement>(".product-shot iframe")).flatMap((f) => f.contentDocument?.getAnimations() ?? []);
+    const loops = Array.from(document.querySelectorAll<HTMLIFrameElement>(".product-shot iframe, .cable-band iframe")).flatMap((f) => f.contentDocument?.getAnimations() ?? []);
     for (const v of videos) v.pause();
     for (const l of loops) l.pause();
     resume = [...videos.map((v) => () => void v.play().catch(() => {})), ...loops.map((l) => () => l.play())];

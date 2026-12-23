@@ -401,6 +401,13 @@ export const HOME_POINTS: readonly { art: string; title: string; text: string; p
   { art: "calm", title: "Software your team will want to open", text: "Calm, clear screens, so the work happens in it and not around it.", path: "/features", more: "See all features", sheet: "simplicity" },
 ];
 
+/** The full-width band under the six points: the flowmap itself, its cables routing and bundling. */
+export const CABLE_BAND = {
+  title: "Clean cabling, drawn for you",
+  path: "/products/rigg-flowmap",
+  alt: "A flowmap of a room's devices and its equipment rack. Each cable finds its own way, cables going the same way gather into thick bundles with their names, and one bundle opens to show the cables inside.",
+} as const;
+
 export const WHY = [
   { art: "seats", title: "Only editors pay", text: "Reviewers and clients are free." },
   { art: "bom", title: "Your gear, your prices", text: "No stale catalog in charge of your quotes." },

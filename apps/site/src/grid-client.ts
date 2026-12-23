@@ -72,6 +72,8 @@ function placeCards() {
       c.classList.toggle("is-row", i === 0 || boxes[i]!.top > boxes[i - 1]!.top + 1);
     });
   }
+  // The cable band repaints a column of dots, and starts on a row of them or halfway between two.
+  for (const el of document.querySelectorAll<HTMLElement>(".cable-band")) el.style.setProperty("--dots", `${-((el.getBoundingClientRect().top + scrollY) % PITCH)}px`);
 }
 
 function snapToGrid() {
