@@ -18,6 +18,7 @@
 --     so staging never reads production files
 --   * API keys, webhooks and their deliveries, Paddle event ids, phone push tokens and
 --     QuickBooks / Xero connections deleted, so staging can't reach a real phone or books
+--   * links where a client picks options, and what they picked, deleted
 -- Every text/jsonb column must be listed in deploy/staging/columns.txt; the
 -- workflow refuses to run when a new column appears that nobody has reviewed.
 
@@ -140,6 +141,8 @@ delete from billing_events;
 delete from push_devices;
 delete from accounting_syncs;
 delete from accounting_connections;
+delete from choice_answers;
+delete from choice_links;
 
 -- ---------------------------------------------------------------- people
 
