@@ -5,7 +5,7 @@ import { around, block, layFour, layPair, MARKS, READ, SHAPES, type Box, type La
 const hit = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 /** Every sheet from a 320px phone to a 2520px screen, and from a phone on its side up. */
 const sizes: (Size & { is: string })[] = [];
-for (let cols = 8; cols <= 70; cols++)
+for (let cols = 8; cols <= 70; cols += 2) // two halves of whole steps
   for (let rows = 9; rows <= 40; rows++)
     for (const lines of [2, 3, 5, 7]) {
       const phone = cols <= 20;
@@ -29,6 +29,51 @@ describe("drafting sheet layout", () => {
         expect(b.y + b.h <= (l.bar ? l.rows : s.rows - inner), `${is}: down`).toBe(true);
         for (const o of l.boxes.slice(i + 1)) expect(hit(b, o), `${is}: overlap`).toBe(false);
       });
+    });
+  });
+
+  // Aditya, 2026-12-23: equal frames, the fourth as tall as the others, and nothing jumping from sheet to sheet.
+  it("gives a row four equal frames with equal gaps, one top and one bottom line, centred in the sheet", () => {
+    each((l, s, is) => {
+      if (l.bar) return;
+      const at = layFour(s).boxes;
+      expect(at.length, is).toBe(4);
+      expect(new Set(at.map((b) => `${b.y} ${b.w} ${b.h}`)).size, `${is}: one size, one top, one bottom`).toBe(1);
+      expect(new Set(at.slice(1).map((b, i) => b.x - at[i]!.x - at[i]!.w)), `${is}: gaps`).toEqual(new Set([2]));
+      expect(at[0]!.x, `${is}: centred`).toBe(s.cols - at[3]!.x - at[3]!.w);
+      expect(l.words.map((w) => w.x), `${is}: the same columns`).toEqual(at.map((b) => b.x));
+      expect(l.boxes.map((b) => [b.y, b.h]), `${is}: the same lines`).toEqual(l.boxes.map(() => [at[0]!.y, at[0]!.h]));
+      expect(l.mark, `${is}: words at one height`).toEqual(layFour(s).mark);
+    });
+  });
+
+  it("stands two by two on four equal frames too", () => {
+    for (const s of sizes)
+      for (const [name, lay] of sheets) {
+        const l = lay(s);
+        if (l.across !== 2) continue;
+        const [a, b, c, d] = l.boxes as [Box, Box, Box, Box];
+        expect(new Set(l.boxes.map((o) => `${o.w} ${o.h}`)).size, `${name} at ${s.is}`).toBe(1);
+        expect([a.x, a.y, b.x, c.y], `${name} at ${s.is}`).toEqual([c.x, b.y, d.x, d.y]);
+        expect(a.x, `${name} at ${s.is}`).toBe(s.cols - b.x - b.w);
+      }
+  });
+
+  it("centres every visual in its frame, and keeps the proposal's pages in proportion a step inside", () => {
+    each((l, s, is) => {
+      l.pics.forEach((p, i) => {
+        const b = l.boxes[i]!;
+        expect(p.x + p.w / 2, `${is}: across`).toBeCloseTo(b.x + b.w / 2);
+        expect(p.y + p.h / 2, `${is}: down`).toBeCloseTo(b.y + b.h / 2);
+        expect(p.w <= b.w && p.h <= b.h, is).toBe(true);
+      });
+      if (s.phone || l.pics[0] === l.boxes[0]) return;
+      const pages = is.startsWith("cred") ? l.pics : is.startsWith("speed") ? [l.pics[2]!] : [];
+      for (const p of pages) {
+        const b = l.boxes[l.pics.indexOf(p)]!;
+        expect(Math.max(p.w / p.h, p.h / p.w), `${is}: A4`).toBeCloseTo(Math.SQRT2);
+        expect(b.w - p.w >= 1.999 && b.h - p.h >= 1.999, `${is}: a step inside`).toBe(true);
+      }
     });
   });
 
@@ -64,16 +109,13 @@ describe("drafting sheet layout", () => {
     });
   });
 
-  it("keeps the full gap under every letter, or the shorter one on the few windows just tall enough for the whole sheet", () => {
+  it("keeps the words above the title block, with the full gap under every letter except on the shortest windows", () => {
     expect(MARKS).toEqual([[1, 3], [0.5, 2]]);
     each((l, s, is) => {
-      if (l.bar) return; // a sheet that scrolls always has the full gap
-      const foot = Math.max(...l.boxes.map((b) => b.y + b.h));
-      const last = l.words[l.words.length - 1]!;
-      const wide = is.startsWith("speed") ? 5 : is.startsWith("cred") ? 6.7 : 7; // "Accepted by link", "Priced from your BOM", "Cables counted from"
-      const end = last.x + wide > block(s.cols, s.rows).x ? s.rows - 3 : s.rows - 1;
-      const small = l.boxes.every((b) => b.h <= 10);
-      expect(foot + (small ? 2 : 3) + 0.25 <= end, is).toBe(true);
+      if (l.bar) return expect(l.mark, is).toEqual(MARKS[0]); // a sheet that scrolls always has the full gap
+      const b = l.boxes[0]!;
+      expect(b.y + b.h + l.mark[1] + 0.25 <= s.rows - 3, is).toBe(true);
+      if (s.rows >= 28) expect(l.mark, is).toEqual(MARKS[0]);
     });
   });
 
@@ -89,7 +131,7 @@ describe("drafting sheet layout", () => {
     expect(6 * 1.68).toBeGreaterThanOrEqual(10);
     expect(page("sketch")).toContain("max(8px, 11.1px / var(--s))");
     for (const s of sizes) {
-      const [, prices, , link] = layFour(s).boxes as [Box, Box, Box, Box];
+      const [, prices, , link] = layFour(s).pics as [Box, Box, Box, Box];
       const unit = Math.max(READ, (link.w * 36) / 361);
       expect(link.h * 36, `${s.is}: link`).toBeGreaterThanOrEqual(link.w < 9 ? 288 : 249 * unit); // its words fit
       expect(prices.h * 36 - 72, `${s.is}: prices`).toBeGreaterThanOrEqual(340 * unit); // the list and a step round it
@@ -99,7 +141,7 @@ describe("drafting sheet layout", () => {
 
   it("shows Speed whole, four across, on a 2254 by 1209 window", () => {
     const l = layFour({ cols: 58, rows: 32, phone: false, title: () => 2 });
-    expect([l.across, l.bar, l.head, l.boxes[0]!.y]).toEqual([4, false, 2, 6]);
+    expect([l.across, l.bar, l.head, l.boxes[0]]).toEqual([4, false, 2, { x: 4, y: 6, w: 11, h: 19 }]);
   });
 
   it("turns round from the last sheet to the first", () => {

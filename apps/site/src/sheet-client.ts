@@ -5,7 +5,7 @@
  * goes back to the card. Without this script a card is a plain link.
  */
 import { grid, motion as ramp } from "@signal/tokens";
-import { around, block as corner, layFour, layPair, MARKS, READ, SHAPES, type Box } from "./sheet-layout";
+import { around, block as corner, layFour, layPair, READ, SHAPES, type Box } from "./sheet-layout";
 
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
 const PITCH = grid[1];
@@ -194,25 +194,15 @@ if (sheet) {
     const put = (e: HTMLElement, b: Box) => {
       for (const k of ["x", "y", "w", "h"] as const) e.style.setProperty(`--${k}`, String(b[k]));
     };
-    pieces.forEach((e, i) => put(e, l.boxes[i]!));
+    pieces.forEach((e, i) => put(e, l.pics[i]!));
     unit();
     const words = Array.from(body.querySelectorAll<HTMLElement>(".sheet-points li"));
     words.forEach((e, i) => put(e, l.words[i]!));
     for (const k of ["rows", "side", "head"] as const) body.style.setProperty(`--${k}`, String(l[k]));
     words.forEach(hang);
     const block = corner(cols, rows);
-    const margin = phone.matches ? 0 : PITCH;
-    for (const [mark, base] of MARKS) {
-      body.style.setProperty("--mark", String(mark));
-      body.style.setProperty("--base", String(base));
-      const clear = words.every((e) => {
-        const text = e.querySelector<HTMLElement>("h3")!;
-        const foot = e.offsetTop + margin + text.offsetTop + text.offsetHeight;
-        const under = e.offsetLeft + text.offsetLeft + text.offsetWidth > block.x * PITCH;
-        return foot <= (under ? block.y : rows - 1) * PITCH;
-      });
-      if (l.bar || clear) break;
-    }
+    body.style.setProperty("--mark", String(l.mark[0]));
+    body.style.setProperty("--base", String(l.mark[1]));
     // One line along each level the pictures share, from the first to the last; one down each side of each picture.
     const levels = new Map<number, [number, number]>();
     const lines: [number, number, number, number][] = [];

@@ -74,8 +74,8 @@ body { font: 12px/16px "Geist Variable", system-ui, sans-serif; letter-spacing: 
 .r_60t{white-space:nowrap;flex:none;min-width:38.5156px;display:block;height:16px;box-sizing:border-box;color:rgb(135, 155, 148);transform-origin:19.2578px 8px}
 .fit { --s: min(1.2, tan(atan2(100vw - 2 * var(--in), 300px)), tan(atan2(100vh - 2 * var(--in), 584px))); position: absolute; inset: 0; margin: auto; width: calc(300px * var(--s)); height: calc(584px * var(--s)); }
 .in { width: 300px; height: 584px; transform-origin: 0 0; transform: scale(var(--s)); } .at { position: absolute; width: 300px; }
-@media (max-width: 300px) { .at span[class$='0t'] { font-family: inherit; letter-spacing: 0; } }
-@media (max-width: 270px) { .at span[class$='0t'] { letter-spacing: -.05em; } }
+@media (max-width: 300px), (max-height: 516px) { .at span[class$='0t'] { font-family: inherit; letter-spacing: 0; } }
+@media (max-width: 270px), (max-height: 470px) { .at span[class$='0t'] { letter-spacing: -.05em; } }
 .sum { position: absolute; left: 0; right: 0; bottom: 0; } .sum b { display: block; font-weight: 500; font-size: max(12px, 11.1px / var(--s)); margin-bottom: 4px; }
 .sum p { display: flex; justify-content: space-between; margin: 0; padding: 5px 0; border-top: 1px solid #d7e0dd; font-size: max(12px, 11.1px / var(--s)); color: #5d6f69; } .sum p span { font-family: "JetBrains Mono Variable", monospace; color: #212c28; }
 .wait .fit { visibility: hidden; }
