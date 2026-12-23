@@ -15,7 +15,9 @@ import { JoinPage, TEAM_SECTIONS, TeamPage, type TeamSection } from "./pages/Tea
 import { TopStrips } from "./billing/BillingStrip";
 import { BillingPage, PayPage } from "./pages/BillingPage";
 import { AdminPage } from "./pages/AdminPage";
-import { match, useLocation } from "./router";
+import { match, navigate, useLocation } from "./router";
+import { OAuthPage } from "./pages/OAuthPage";
+import { AGENT_SIGN_IN_PATH, rememberAgentSignIn, takeAgentSignIn } from "./pages/agentReturn";
 import { setSession, useSession } from "./session";
 import { ToastHost } from "./ui/Toast";
 import { ShareHost } from "./ui/ShareDialog";
@@ -60,7 +62,7 @@ export function App() {
     startInbox();
     loadTeamFonts();
   }, [signedIn]);
-  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" ? "Onboarding" : undefined;
+  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" && path !== AGENT_SIGN_IN_PATH ? "Onboarding" : undefined;
   useEffect(() => {
     if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/")) return;
     pageView(path, screen);
@@ -74,6 +76,13 @@ export function App() {
     u.searchParams.delete("signed_in");
     history.replaceState(history.state, "", u.pathname + u.search + u.hash);
   }, [query.get("signed_in")]);
+  // Sign in with Rigg: logging in with Google comes back to the dashboard, so go on to the request from there.
+  useEffect(() => {
+    if (session === null && path === AGENT_SIGN_IN_PATH) rememberAgentSignIn(location.search);
+    if (!signedIn) return;
+    const waiting = takeAgentSignIn();
+    if (waiting && path === "/") navigate(waiting, { replace: true });
+  }, [signedIn, session === null, path]);
   // Public pages, readable without an account (Google's consent screen links here).
   if (path === "/privacy") return <PrivacyPage />;
   if (path === "/terms") return <TermsPage />;
@@ -101,6 +110,8 @@ export function App() {
   if (clientInvoice) return <ClientInvoicePage token={clientInvoice.token!} />;
   if (session === undefined) return <AppLoading />;
   if (session === null) return <AuthPage />;
+  // ChatGPT, Claude or another agent asking to read this person's team; new accounts answer this before the questions.
+  if (path === AGENT_SIGN_IN_PATH) return <OAuthPage key={session.user.id} search={location.search} />;
   // New accounts answer a few questions first (once; "Skip for now" counts).
   // Not on /join: accepting a teammate's invite skips the questions.
   if (session.user.onboarded === false && path !== "/join") return <OnboardingPage />;
@@ -148,6 +159,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/trash") return <HomePage view="trash" />;
   if (path === "/library") return <HomePage view="library" />;
   if (path === "/templates") return <HomePage view="templates" />;
+  if (path === "/connect-agent") return <HomePage view="agent" />;
   if (path === "/shared") return <HomePage view="shared" />;
   return <HomePage view="recent" />;
 }

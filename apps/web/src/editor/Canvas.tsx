@@ -24,6 +24,7 @@ import {
   type RackSlot,
   type RoomDesign,
   arrangeBoxes,
+  tidyCards,
   boxInside,
   boxesTouch,
   liveGroups,
@@ -124,6 +125,8 @@ interface Props extends CanvasActions {
   tool: Tool;
   /** Save new map positions and sizes (`resized`: the area resized, as it was before); `moveTo` re-homes an object into another area, or out of every area (`null`). */
   onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }, resized?: Record<string, LayoutBox>) => void;
+  /** An area's edge or corner was double-clicked: tidy it. */
+  onTidyAreas?: (ids: string[]) => void;
   /** Copies dropped with ⌥/Alt: where each goes, how far it was dragged (null: into a rack), and `pins` for what's auto-placed now. */
   onDuplicate?: (spots: CopySpot[], pins: Record<string, LayoutBox>, by: Point | null) => void;
   /** A still picture of the whole map (gallery thumbnails): always fitted to the frame, no interaction. */
@@ -240,6 +243,8 @@ export interface CanvasControls {
   revealPin: (id: string) => Anchor | null;
   /** Line up or evenly space several areas, racks and cards. */
   arrange: (items: MapItem[], op: ArrangeOp) => void;
+  /** What tidying these areas changes: their cards in even columns and each area fitted around them, with the cards that move. Null when they're tidy already. */
+  tidyAreas: (ids: string[]) => { layout: Record<string, LayoutBox>; moved: string[]; areas: string[] } | null;
   /** Move several things by (dx, dy) map px. */
   nudgeMany: (items: MapItem[], dx: number, dy: number) => void;
   /**
@@ -499,6 +504,31 @@ export function Canvas(p: Props) {
     return () => ro.disconnect();
   }, [snapshot, fitAll]);
 
+  // Hiding, showing or resizing a side panel moves the canvas's own corner on
+  // screen. Move the view the other way so the drawing stays where it was.
+  // Only when its size changed too: scrolling the page around it also moves the corner.
+  const frame = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const holdStill = useCallback(() => {
+    const v = viewport.current;
+    if (!v || snapshot) return;
+    const r = v.getBoundingClientRect();
+    const prev = frame.current;
+    frame.current = { x: r.left, y: r.top, w: r.width, h: r.height };
+    if (!prev || !fitted.current || (prev.w === r.width && prev.h === r.height)) return;
+    const dx = r.left - prev.x;
+    const dy = r.top - prev.y;
+    if (dx || dy) setView((cur) => ({ ...cur, x: cur.x - dx, y: cur.y - dy }));
+  }, [snapshot]);
+  // Before paint when the editor itself changes; the observer catches changes around it.
+  useLayoutEffect(holdStill);
+  useEffect(() => {
+    const v = viewport.current;
+    if (!v) return;
+    const ro = new ResizeObserver(holdStill);
+    ro.observe(v);
+    return () => ro.disconnect();
+  }, [holdStill]);
+
   const zoomAt = useCallback((f: number | ((z: number) => number), cx?: number, cy?: number) => {
     setView((v) => {
       const el = viewport.current;
@@ -539,7 +569,7 @@ export function Canvas(p: Props) {
   }, []);
 
   useEffect(() => {
-    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), zoomTo: (z) => zoomAt(() => z), fit, zoomToItem, reveal, nudge, revealPin, arrange, nudgeMany, spotBelow };
+    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), zoomTo: (z) => zoomAt(() => z), fit, zoomToItem, reveal, nudge, revealPin, arrange, tidyAreas, nudgeMany, spotBelow };
   });
 
   // Wheel: pan, or zoom with ctrl/⌘ (also trackpad pinch). Non-passive so we can preventDefault.
@@ -728,6 +758,24 @@ export function Canvas(p: Props) {
       if (e) patch[e[0]] = e[1];
     }
     if (Object.keys(patch).length) p.onLayout({ ...autoPins(), ...patch });
+  }
+  function tidyAreas(ids: string[]): ReturnType<CanvasControls["tidyAreas"]> {
+    const patch: Record<string, LayoutBox> = {};
+    const moved: string[] = [];
+    const done: string[] = [];
+    for (const a of areas) {
+      const f = layout.frames.find((x) => x.id === a.id);
+      if (!ids.includes(a.id) || !f || !a.objects.length || isMapLocked(design, a.id)) continue;
+      const cards = Object.fromEntries(a.objects.map((o) => [o.id, { ...layout.cards[o.id]!, h: heights[o.id] ?? 120 }]));
+      const spots = tidyCards(cards, { cardW: CARD_W, left: PAD_X, top: HEAD, gap: GAP, colGap: COL_GAP, fixed: (id) => isMapLocked(design, id) });
+      const box = design.layout?.[a.id];
+      if (!Object.keys(spots).length && !box?.w && !box?.h) continue;
+      // No stored size: the area fits its cards, with the standard padding.
+      Object.assign(patch, spots, { [a.id]: store(f) });
+      moved.push(...Object.keys(spots));
+      done.push(a.id);
+    }
+    return done.length ? { layout: { ...autoPins(), ...patch }, moved, areas: done } : null;
   }
   /** What a drag box picks: areas wholly inside it; cards and racks it touches (not cards of a picked area). */
   function marqueeHits(r: SnapBox): MapItem[] {
@@ -1603,13 +1651,10 @@ export function Canvas(p: Props) {
                 key={`${r.hx}${r.hy}`}
                 className={`resize-handle ${r.hx && r.hy ? "corner" : "edge"} ${r.hy < 0 ? "n" : r.hy > 0 ? "s" : ""}${r.hx < 0 ? "w" : r.hx > 0 ? "e" : ""}`}
                 data-drag={`resize|${a.id}|${r.hx}|${r.hy}`}
-                title={r.hx && r.hy ? `Drag to resize this area (${keyLabel("Alt")} from its center) · double-click to fit it to its objects` : undefined}
+                title={`Drag to resize this area (${keyLabel("Alt")} from its center)${a.objects.length ? " · double-click to tidy it" : ""}`}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
-                  // Snap to the objects inside (as "Fit to contents" does): drop the stored size, keep the place.
-                  const box = design.layout?.[a.id];
-                  if (!a.objects.length || !(box?.w || box?.h)) return;
-                  p.onLayout({ ...autoPins(), [a.id]: store(f) });
+                  if (p.tool === "select") p.onTidyAreas?.([a.id]);
                 }}
               />
             ));
@@ -2270,39 +2315,30 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
               <i key={i} className="u-line" style={{ top: U * (i + 1) }} />
             ))}
             {!c.readOnly &&
-              Array.from({ length: size }, (_, i) => [
-                <button
-                  key={`add${i}`}
-                  className="u-add"
-                  data-u-add={top - i}
-                  data-hit
-                  aria-label={`Add a device at U${top - i}`}
-                  style={{ top: U * i, height: U }}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top - i, at(e)))}
-                >
-                  <span className="hint">
-                    <Icon name="plus" size="3xs" />U{top - i}
-                  </span>
-                </button>,
-                c.actions.splitRackUnit && (
-                  <button
-                    key={`split${i}`}
-                    className="u-split"
-                    data-u-split={top - i}
-                    data-hit
-                    aria-label={`Split U${top - i} into two halves`}
-                    style={{ top: U * i, height: U }}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onClick={(e) => (e.stopPropagation(), c.actions.splitRackUnit!(rack.id, top - i))}
-                  >
-                    <span className="pill">
-                      <Icon name="split" size="3xs" />
-                      Split
-                    </span>
-                  </button>
-                ),
-              ])}
+              Array.from({ length: size }, (_, i) => {
+                const add = (e: RMouseEvent) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top - i, at(e)));
+                return (
+                  // Clicking anywhere in the unit adds a device, as the Add button does.
+                  <div key={`free${i}`} className="u-free" data-u-free={top - i} data-hit style={{ top: U * i, height: U }} onMouseDown={(e) => e.stopPropagation()} onClick={add}>
+                    {c.actions.splitRackUnit && (
+                      <button
+                        className="u-act"
+                        data-u-split={top - i}
+                        data-hit
+                        aria-label={`Split U${top - i} into two halves`}
+                        onClick={(e) => (e.stopPropagation(), c.actions.splitRackUnit!(rack.id, top - i))}
+                      >
+                        <Icon name="split" size="3xs" />
+                        Split
+                      </button>
+                    )}
+                    <button className="u-act" data-u-add={top - i} data-hit aria-label={`Add a device at U${top - i}`} onClick={add}>
+                      <Icon name="plus" size="3xs" />
+                      Add
+                    </button>
+                  </div>
+                );
+              })}
           </div>
         </div>,
       );

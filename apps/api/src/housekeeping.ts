@@ -1,4 +1,4 @@
-import { MEDIA_PREFIXES, purgeTrash, referencedMediaKeys, type Db } from "@signal/db";
+import { MEDIA_PREFIXES, pruneOAuth, purgeTrash, referencedMediaKeys, type Db } from "@signal/db";
 import type { MediaStore } from "./media";
 import { reportError } from "./sentry";
 
@@ -7,7 +7,8 @@ import { reportError } from "./sentry";
  * and erasure):
  *  1. the Trash: projects, sketches and flowmaps deleted over 30 days ago;
  *  2. the media sweep: uploaded files that no database row mentions any more
- *     (deleted teams, accounts, purged projects, replaced pictures).
+ *     (deleted teams, accounts, purged projects, replaced pictures);
+ *  3. expired Sign in with Rigg tokens and the connections they leave empty.
  *
  * A file is only removed once it is older than MEDIA_GRACE_DAYS, so an upload
  * whose record hasn't been saved yet (a phone mid-sync) is never caught.
@@ -67,6 +68,7 @@ export async function sweepMedia(db: Db, media: MediaStore, now = new Date(), op
 
 export async function runHousekeeping(db: Db, media: MediaStore | null, now = new Date()) {
   const trash = await purgeTrash(db, now);
+  await pruneOAuth(db, now);
   const sweep = media ? await sweepMedia(db, media, now, { dryRun: process.env.MEDIA_SWEEP === "dry" }) : null;
   console.info("housekeeping", { trash, sweep });
   return { trash, sweep };

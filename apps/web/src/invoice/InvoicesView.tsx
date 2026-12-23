@@ -2,10 +2,11 @@ import type { InvoiceList, InvoiceSummary, ProjectSummary } from "@signal/client
 import { convertMoney, type InvoiceStatus } from "@signal/core";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "../api";
-import { linkProps, navigate } from "../router";
+import { fileLinkProps, linkProps, navigate, openFile } from "../router";
 import { ContextMenu } from "../ui/ContextMenu";
 import { downloadFile } from "../ui/download";
 import { Icon } from "../ui/Icon";
+import { useReloadOnReturn } from "../ui/RemoteUpdates";
 import { toast } from "../ui/Toast";
 import { StatusChip, SyncChips, money } from "./shared";
 
@@ -33,6 +34,7 @@ export function InvoicesView() {
   useEffect(() => {
     api.invoices().then(setData, (e) => setError(e instanceof ApiError ? e.message : "Couldn't reach the server. Refresh to try again."));
   }, []);
+  useReloadOnReturn(() => api.invoices().then(setData, () => {}));
 
   const figures = useMemo(() => {
     if (!data) return null;
@@ -201,9 +203,9 @@ export function InvoicesView() {
             </thead>
             <tbody>
               {shown.map((i) => (
-                <tr key={i.id} className="inv-row" onClick={() => navigate(`/invoices/${i.id}`)}>
+                <tr key={i.id} className="inv-row" onClick={(e) => e.detail < 2 && openFile(`/invoices/${i.id}`)}>
                   <td className="mono">
-                    <a {...linkProps(`/invoices/${i.id}`)} onClick={(e) => e.stopPropagation()}>
+                    <a {...fileLinkProps(`/invoices/${i.id}`)}>
                       {i.number ?? "Draft"}
                     </a>
                   </td>

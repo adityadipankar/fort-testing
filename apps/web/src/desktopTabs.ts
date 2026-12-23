@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { nameFileTab } from "./analytics";
 import type { ThemePreference } from "./theme";
 
 /**
@@ -33,9 +34,11 @@ export function leavesFile(from: string, to: string): boolean {
   return fileOf(from) !== fileOf(to);
 }
 
-/** Names the desktop tab this page is in, once the name is known. */
+/** Names the browser or Mac app tab this page is in, once the name is known. */
 export function useTabTitle(name: string | null | undefined, view = "") {
   useEffect(() => {
-    if (name) desktopTabs()?.title(location.pathname, name);
+    if (!name) return;
+    desktopTabs()?.title(location.pathname, name);
+    nameFileTab(name);
   }, [name, view]);
 }

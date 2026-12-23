@@ -4,9 +4,9 @@ import { ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type FileKind as Se
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, isPlanLimit, newId } from "../api";
 import { useTabTitle } from "../desktopTabs";
-import { linkProps, navigate, useLocation } from "../router";
+import { linkProps, navigate, openFile, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
-import { NewUpdates, useRemoteUpdates } from "../ui/RemoteUpdates";
+import { NewUpdates, useReloadOnReturn, useRemoteUpdates } from "../ui/RemoteUpdates";
 import { getSession } from "../session";
 import { BrandMark, OrgName } from "../ui/Brand";
 import { SelectCard, useCardSelection } from "../ui/SelectCard";
@@ -72,6 +72,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
 
   // Something in the project changed elsewhere (Rigg Survey on site, a teammate): offer "New updates · Sync".
   const remote = useRemoteUpdates({ poll: () => api.projectStamp(projectId).then((r) => r.stamp) });
+  const loadedId = useRef<string | null>(null);
   const load = useCallback(async () => {
     try {
       const [t, props, bs] = await Promise.all([
@@ -83,14 +84,18 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       setProposals(props);
       setSheets(bs);
       setError(null);
+      loadedId.current = projectId;
       remote.rebase();
     } catch (e) {
+      // A refresh that can't reach the server leaves the page as it was.
+      if (loadedId.current === projectId && !(e instanceof ApiError && e.status === 404)) return;
       setError(e instanceof ApiError && e.status === 404 ? (e.message.includes("Recently Deleted") ? e.message : "This project doesn't exist.") : "Couldn't reach the server.");
     }
   }, [projectId, remote.rebase]);
   useEffect(() => {
     void load();
   }, [load]);
+  useReloadOnReturn(load);
 
   // This person's stars on the project and its files.
   const [stars, setStars] = useState<Set<string>>(new Set());
@@ -501,7 +506,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   <SelectCard
                     selected={selProposal === p.id}
                     onSelect={() => setSelProposal(p.id)}
-                    onOpen={() => navigate(`/proposals/${p.id}`)}
+                    onOpen={() => openFile(`/proposals/${p.id}`)}
                     onMenu={(e) => setProposalMenu({ at: { x: e.clientX, y: e.clientY }, p })}
                     title={`${PAPER_SIZES[p.paper as PaperSize]?.label ?? p.paper} ${p.orientation} · ${p.blockCount} parts${p.createdByName ? ` · by ${p.createdByName}` : ""}`}
                   >
@@ -526,7 +531,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   <SelectCard
                     selected={selProposal === b.id}
                     onSelect={() => setSelProposal(b.id)}
-                    onOpen={() => navigate(`/boms/${b.id}`)}
+                    onOpen={() => openFile(`/boms/${b.id}`)}
                     onMenu={(e) => setSheetMenu({ at: { x: e.clientX, y: e.clientY }, b })}
                     title={`${plural(b.lineCount, "line")}${b.sourceOptionId ? " · Unlinked from a flowmap" : ""}${b.createdByName ? ` · by ${b.createdByName}` : ""}`}
                   >
@@ -572,7 +577,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
               <SheetCard
                 selected={sel?.kind === "survey" && sel.roomId === room.id}
                 onSelect={() => setSel({ kind: "survey", roomId: room.id })}
-                onOpen={() => navigate(`/rooms/${room.id}/survey`)}
+                onOpen={() => openFile(`/rooms/${room.id}/survey`)}
                 kind="survey"
                 name={room.sketchName || "Sketch"}
                 onRename={edits("sketch") ? (n) => void renameSketch(room, n) : undefined}
@@ -593,7 +598,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   key={o.id}
                   selected={sel?.kind === "option" && sel.optionId === o.id}
                   onSelect={() => setSel({ kind: "option", roomId: room.id, optionId: o.id })}
-                  onOpen={() => navigate(`/options/${o.id}`)}
+                  onOpen={() => openFile(`/options/${o.id}`)}
                   kind="flowmap"
                   name={o.name}
                   onRename={edits("flowmap") ? (n) => void renameOption(o, n) : undefined}
@@ -613,7 +618,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   <SelectCard
                     selected={selProposal === `bom:${o.id}`}
                     onSelect={() => setSelProposal(`bom:${o.id}`)}
-                    onOpen={() => navigate(`/options/${o.id}/bom`)}
+                    onOpen={() => openFile(`/options/${o.id}/bom`)}
                     onMenu={(e) => setLinkedMenu({ at: { x: e.clientX, y: e.clientY }, optionId: o.id })}
                     title={`Linked to ${o.name}: lines are counted from the flowmap\nBOM total ${o.grandTotal ? formatMoney(o.grandTotal) : "—"}`}
                   >

@@ -41,7 +41,7 @@ export function SelectCard({
       }
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter") (onOpen ?? onSelect)();
+        if (e.key === "Enter" && !e.repeat) (onOpen ?? onSelect)();
         if (e.key === " ") (e.preventDefault(), onSelect());
         if (onMenu && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
           e.preventDefault();

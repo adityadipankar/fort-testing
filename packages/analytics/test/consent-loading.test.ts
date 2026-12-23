@@ -86,4 +86,42 @@ describe("loading the tags", () => {
     a.initAnalytics(ids);
     expect(scripts).toHaveLength(2);
   });
+
+  it("keeps Clarity off pages titled with a file's name, and gives GA the plain title", async () => {
+    vi.useFakeTimers();
+    try {
+      const scripts = fakeBrowser({ timeZone: "Asia/Kolkata" });
+      const at = (pathname: string) => vi.stubGlobal("location", { hostname: "rigg.design", protocol: "https:", origin: "https://rigg.design", pathname });
+      const clarityTags = () => scripts.filter((s) => s.includes("clarity.ms")).length;
+      const a = await import("../src");
+      at("/options/o1");
+      a.initAnalytics({ ...ids, app: "web", named: (p) => p.startsWith("/options/") });
+      a.trackPage("/options/o1", "Flowmap");
+      a.nameTab("Acme HQ");
+      vi.runAllTimers();
+      expect(document.title).toBe("Acme HQ");
+      expect(clarityTags()).toBe(0);
+      expect(JSON.stringify(window.dataLayer!.map((x) => [...(x as unknown[])]))).not.toContain("Acme");
+
+      at("/projects");
+      document.title = "Projects";
+      a.trackPage("/projects", "Projects");
+      expect(clarityTags()).toBe(1);
+
+      // Clarity is running: it is stopped, and the tab is named only once it has stayed so.
+      const calls: unknown[] = [];
+      const stub = () => {};
+      window.clarity = Object.assign((m: unknown) => (calls.push(m), m === "stop" && (window.clarity = stub)), { v: "1" }) as never;
+      a.beforePage("/options/o1");
+      at("/options/o1");
+      a.nameTab("Acme HQ");
+      vi.advanceTimersByTime(300);
+      expect(calls).toEqual(["stop"]);
+      expect(document.title).toBe("Projects");
+      vi.advanceTimersByTime(700);
+      expect(document.title).toBe("Acme HQ");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

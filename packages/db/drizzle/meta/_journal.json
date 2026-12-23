@@ -253,6 +253,13 @@
       "when": 1797964429486,
       "tag": "0037_tours_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798006913282,
+      "tag": "0038_oauth",
+      "breakpoints": true
     }
   ]
 }

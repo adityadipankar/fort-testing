@@ -406,7 +406,7 @@ export const ARTICLES: Article[] = [
     who: { plans: ALL, access: "Requires an editor seat", on: DESK },
     body: [
       { h2: "Built-in templates" },
-      { p: "Rigg has 12 starter flowmaps for common rooms. You'll find them in the strip of pictures at the top of a project, on the **Templates** page of the dashboard, and in the **New flowmap** dialog." },
+      { p: "Rigg has 64 starter flowmaps, from huddle rooms and classrooms to churches, restaurants, courtrooms, homes and security systems. You'll find them in the strip of pictures at the top of a project, on the **Templates** page of the dashboard, and in the **New flowmap** dialog. Search by name, or filter by the kind of room." },
       { shot: "template-strip" },
       { h2: "Your team's room templates" },
       { p: "Save any finished room to reuse its design on the next job." },
@@ -460,8 +460,9 @@ export const ARTICLES: Article[] = [
       { p: "Racks show their units, so you can place equipment exactly where it will go." },
       { steps: [
         "Drag a rack-mounted device into the rack. It snaps to the nearest free units.",
+        "Or hover over an empty unit and click Add to pick a device for it. Split turns the unit into two halves.",
         "Drag it up or down to move it.",
-        "Select the rack to change its size or add another.",
+        "Select the rack to change its size or add another. The rack redraws as you type. If you make it shorter, devices that would fall off the top move down into free units, and it stops at the units in use.",
       ] },
       { shot: "rack" },
       { p: "Each rack and room shows its totals: rack units used, power draw, heat in BTU, weight and PoE budget. Totals come from each product's fields, so fill in power and weight on your products to keep them right." },
@@ -989,6 +990,8 @@ export const ARTICLES: Article[] = [
       { h2: "The toolbar" },
       { p: "At the bottom of the map: **Select** (`V`), **Pan** (`H`), **Comment** (`C`) and **Tidy cables** (`Shift+T`), then the technical objects you add most, then **Area** (`A`) and **Rack** (`R`)." },
       { shot: "map-toolbar" },
+      { h2: "Tidy an area" },
+      { p: "Double-click an area's edge to line its objects up in columns with even spacing and fit the area around them. You can also right-click the area and choose **Tidy area**, or tidy them all with **Tidy Areas** in the file menu. Locked objects stay where they are." },
       { h2: "The right panel" },
       { bullets: [
         "With something selected: its **Properties**, such as a device's brand, model, ports and price.",

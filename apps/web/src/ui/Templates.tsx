@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import { STARTER_TEMPLATES, type StarterTemplate } from "@signal/core";
+import { STARTER_GROUPS, STARTER_TEMPLATES, type StarterGroup, type StarterTemplate } from "@signal/core";
 import type { RoomTemplate } from "@signal/client";
 import { api } from "../api";
 import { Icon } from "./Icon";
+import { TemplatePicture } from "./TemplatePicture";
 import { useExitAnimation } from "./useExitAnimation";
 
 /**
- * Starter templates: the 12 built-in flowmaps (one per built-in cover
- * picture) and the team's own saved rooms, shown as picture cards to start
- * a project, a room or a flowmap from.
+ * Starter templates: the built-in flowmaps, by the kind of room or system
+ * they are for, and the team's own saved rooms, shown as picture cards to
+ * start a project, a room or a flowmap from.
  */
 
-/** Where a built-in template's picture is served (apps/web/public/proposal-covers). */
-export const templateImage = (t: StarterTemplate) => `/proposal-covers/${t.cover}.webp`;
+/** Templates with a cover picture (apps/web/public/proposal-covers), which the strip shows. */
+const PICTURED = STARTER_TEMPLATES.filter((t) => t.cover);
+
+/** A built-in template's cover picture, or a small drawing of its flowmap until it has one. */
+function StarterPicture({ t }: { t: StarterTemplate }) {
+  return t.cover ? <img src={`/proposal-covers/${t.cover}.webp`} alt="" loading="lazy" draggable={false} /> : <TemplatePicture outline={t.outline} />;
+}
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const starterSub = (t: StarterTemplate) => `${plural(t.deviceCount, "device")} · ${plural(t.cableCount, "cable")}${t.rackU ? ` · ${t.rackU}U rack` : ""}`;
@@ -21,7 +27,7 @@ const starterSub = (t: StarterTemplate) => `${plural(t.deviceCount, "device")} �
 export function StarterCard({ t, onPick, disabled }: { t: StarterTemplate; onPick: (t: StarterTemplate) => void; disabled?: boolean }) {
   return (
     <button type="button" className="template-card" title={t.description} disabled={disabled} onClick={() => onPick(t)}>
-      <img src={templateImage(t)} alt="" loading="lazy" draggable={false} />
+      <StarterPicture t={t} />
       <span className="template-card-text">
         <span className="template-card-name ellipsis">{t.name}</span>
         <span className="template-card-sub ellipsis">{starterSub(t)}</span>
@@ -56,17 +62,17 @@ export function TemplateStrip({ onPick, onSeeAll, busy }: { onPick: (t: StarterT
       </div>
       <div className="template-row">
         <div className="template-fit">
-          {STARTER_TEMPLATES.map((t) => (
+          {PICTURED.map((t) => (
             <StarterCard key={t.id} t={t} onPick={onPick} disabled={busy} />
           ))}
         </div>
         <button type="button" className="template-more" onClick={onSeeAll}>
           <span className="template-more-pics" aria-hidden="true">
-            {STARTER_TEMPLATES.slice(-4).map((t) => (
-              <img key={t.id} src={templateImage(t)} alt="" loading="lazy" draggable={false} />
+            {PICTURED.slice(-4).map((t) => (
+              <StarterPicture key={t.id} t={t} />
             ))}
           </span>
-          <span className="template-more-label">See all templates</span>
+          <span className="template-more-label">See all {STARTER_TEMPLATES.length} templates</span>
         </button>
       </div>
     </section>
@@ -149,9 +155,10 @@ export function TemplatesDialog({
 }
 
 /**
- * The templates themselves: an optional Blank start, the built-in templates
- * with their pictures, then the team's own (deletable by whoever may). Shared
- * by the dialogs and the dashboard's Templates page.
+ * The templates themselves: a search field and a filter by kind of room, an
+ * optional Blank start, the built-in templates group by group, then the
+ * team's own (deletable by whoever may). Shared by the dialogs and the
+ * dashboard's Templates page.
  */
 export function TemplateGallery({
   blank,
@@ -167,6 +174,16 @@ export function TemplateGallery({
   onPick: (pick: TemplatePick) => void;
 }) {
   const [team, setTeam] = useState<RoomTemplate[] | null>(null);
+  const [q, setQ] = useState("");
+  const [group, setGroup] = useState<StarterGroup | "all" | "team">("all");
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (...text: string[]) => words.every((w) => text.join(" ").toLowerCase().includes(w));
+  const groups = STARTER_GROUPS.filter((g) => group === "all" || group === g.id)
+    .map((g) => ({ ...g, templates: STARTER_TEMPLATES.filter((t) => t.group === g.id && matches(t.name, t.description, g.label)) }))
+    .filter((g) => g.templates.length > 0);
+  const teamShown = group === "all" || group === "team" ? team?.filter((t) => matches(t.name, t.description)) : [];
+  // The team's section explains itself while empty, but stays out of a search or filter it has nothing for.
+  const showTeam = group === "team" || !!teamShown?.length || (group === "all" && !words.length);
   useEffect(() => {
     api.templates().then(setTeam, () => setTeam([]));
   }, []);
@@ -175,8 +192,23 @@ export function TemplateGallery({
   };
   return (
     <>
-      <div className="templates-grid">
-        {blank && (
+      <div className="templates-tools">
+        <div className="search templates-search">
+          <span className="search-icon">
+            <Icon name="search" />
+          </span>
+          <input className="input" type="search" placeholder="Search templates…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search templates" />
+        </div>
+        <div className="templates-filters" role="group" aria-label="Show">
+          {[{ id: "all" as const, label: "All" }, ...STARTER_GROUPS, { id: "team" as const, label: "Your team's" }].map((g) => (
+            <button key={g.id} type="button" className={`filter-chip ${group === g.id ? "on" : ""}`} aria-pressed={group === g.id} onClick={() => setGroup(g.id)}>
+              {g.label}
+            </button>
+          ))}
+        </div>
+      </div>
+        {blank && group === "all" && !words.length && (
+        <div className="templates-grid">
           <button type="button" className="template-card template-blank" disabled={disabled} onClick={() => onPick({ kind: "blank" })}>
             <span className="template-blank-pic" aria-hidden="true">
               <Icon name="plus" size="lg" />
@@ -186,46 +218,59 @@ export function TemplateGallery({
               <span className="template-card-sub ellipsis">{blank.sub}</span>
             </span>
           </button>
-        )}
-        {STARTER_TEMPLATES.map((t) => (
-          <StarterCard key={t.id} t={t} disabled={disabled} onPick={(s) => onPick({ kind: "starter", id: s.id, name: s.name })} />
-        ))}
-      </div>
-      <section className="templates-team" aria-labelledby="templates-team-title">
-        <h3 id="templates-team-title" className="eyebrow">
-          Your team's templates
-        </h3>
-        {!team && <div className="muted text-caption">Loading…</div>}
-        {team?.length === 0 && <div className="muted text-caption">None yet. Right-click a room's name in a project and choose Save as Template to reuse its sketch and flowmaps.</div>}
-        {!!team?.length && (
+        </div>
+      )}
+      {groups.map((g) => (
+        <section key={g.id} className="templates-group" aria-labelledby={`templates-${g.id}`}>
+          <h3 id={`templates-${g.id}`} className="eyebrow">
+            {g.label}
+          </h3>
           <div className="templates-grid">
-            {team.map((t) => (
-              <div key={t.id} className="template-team-item">
-                <button type="button" className="template-card template-team" title={t.description || t.name} disabled={disabled} onClick={() => onPick({ kind: "team", id: t.id, name: t.name })}>
-                  <span className="template-blank-pic" aria-hidden="true">
-                    <Icon name="template" size="lg" />
-                  </span>
-                  <span className="template-card-text">
-                    <span className="template-card-name ellipsis">{t.name}</span>
-                    <span className="template-card-sub ellipsis">{[plural(t.flowmaps.length, "flowmap"), t.createdByName && `by ${t.createdByName}`].filter(Boolean).join(" · ")}</span>
-                  </span>
-                </button>
-                {onDeleteTeam && canDeleteTeam?.(t) && (
-                  <button
-                    type="button"
-                    className="icon-btn small template-delete"
-                    title="Delete template (rooms made from it keep everything)"
-                    aria-label={`Delete template ${t.name}`}
-                    onClick={() => void remove(t)}
-                  >
-                    <Icon name="trash" size="xs" />
-                  </button>
-                )}
-              </div>
+            {g.templates.map((t) => (
+              <StarterCard key={t.id} t={t} disabled={disabled} onPick={(s) => onPick({ kind: "starter", id: s.id, name: s.name })} />
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      ))}
+      {!groups.length && !showTeam && <div className="muted text-caption">No templates match your search.</div>}
+      {showTeam && (
+        <section className="templates-group" aria-labelledby="templates-team-title">
+          <h3 id="templates-team-title" className="eyebrow">
+            Your team's templates
+          </h3>
+          {!team && <div className="muted text-caption">Loading…</div>}
+          {!!team?.length && !teamShown?.length && <div className="muted text-caption">None match your search.</div>}
+          {team?.length === 0 && <div className="muted text-caption">None yet. Right-click a room's name in a project and choose Save as Template to reuse its sketch and flowmaps.</div>}
+          {!!teamShown?.length && (
+            <div className="templates-grid">
+              {teamShown.map((t) => (
+                <div key={t.id} className="template-team-item">
+                  <button type="button" className="template-card template-team" title={t.description || t.name} disabled={disabled} onClick={() => onPick({ kind: "team", id: t.id, name: t.name })}>
+                    <span className="template-blank-pic" aria-hidden="true">
+                      <Icon name="template" size="lg" />
+                    </span>
+                    <span className="template-card-text">
+                      <span className="template-card-name ellipsis">{t.name}</span>
+                      <span className="template-card-sub ellipsis">{[plural(t.flowmaps.length, "flowmap"), t.createdByName && `by ${t.createdByName}`].filter(Boolean).join(" · ")}</span>
+                    </span>
+                  </button>
+                  {onDeleteTeam && canDeleteTeam?.(t) && (
+                    <button
+                      type="button"
+                      className="icon-btn small template-delete"
+                      title="Delete template (rooms made from it keep everything)"
+                      aria-label={`Delete template ${t.name}`}
+                      onClick={() => void remove(t)}
+                    >
+                      <Icon name="trash" size="xs" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </>
   );
 }

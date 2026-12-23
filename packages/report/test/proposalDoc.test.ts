@@ -242,9 +242,27 @@ describe("renderProposal", () => {
     const bom = (i: ProposalDocInput) => renderProposal(i).pages.filter((p) => p.kind === "bom").map((p) => p.html).join("");
     const html = bom({ ...input(), brandLogos: "https://app.test/brand-logos/" });
     expect(html).toMatch(/<div class="branded"><img class="brand-logo( dark)?" src="https:\/\/app\.test\/brand-logos\/[a-z0-9-]+\.svg" alt="">/);
-    // Lines whose brand has no logo keep an empty slot, so the names stay in a column.
+    // Every line has the slot, so the names stay in a column.
     expect(html.split('class="branded"').length).toBe(html.split('<td class="ink">').length);
     expect(bom(input())).not.toContain("branded");
+  });
+
+  it("shows a name tile for a maker with no logo, and an empty slot for a line with no brand", () => {
+    const design = withBom();
+    const [a, b, c] = design.objects.slice(0, 3).map((o, i) => ({ ...o, id: `x${i}`, ref: `X${i}`, productId: `q${i}` }));
+    const as = (i: number, brand: string) => ({ ...SAMPLE_PRODUCTS[0]!, id: `q${i}`, brand, model: `M${i}`, name: "Thing" });
+    const html = (brands: string[]) => {
+      const products = Object.fromEntries(brands.map((x, i) => [`q${i}`, as(i, x)]));
+      const flowmaps = { o1: { name: "Option A", roomId: "r1", design: { ...design, objects: [a!, b!, c!].slice(0, brands.length), racks: [], products, connections: [] } } };
+      return renderProposal({ ...input(), flowmaps, brandLogos: "https://app.test/brand-logos/" }).pages.filter((p) => p.kind === "bom").map((p) => p.html).join("");
+    };
+    const mixed = html(["Shure", "<cme AV", ""]);
+    expect(mixed).toContain('src="https://app.test/brand-logos/shure.svg"');
+    expect(mixed).toContain('<span class="name-tile">&lt;C</span>');
+    expect(mixed).toContain('<div class="branded"><span></span>');
+    // A table where no maker has a logo still shows their tiles.
+    expect(html(["Acme"])).toContain('<span class="name-tile">AC</span>');
+    expect(html([""])).not.toContain("branded");
   });
 
   it("runs a long bill of materials on to more pages, with no more rows than the paper holds", () => {

@@ -132,6 +132,7 @@ delete from sessions;
 delete from login_codes;
 delete from email_tokens;
 delete from api_keys;
+delete from oauth_clients; -- takes their grants and tokens with them (cascade)
 delete from webhook_deliveries;
 delete from webhooks;
 delete from billing_events;

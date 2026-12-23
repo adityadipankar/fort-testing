@@ -60,6 +60,7 @@ import {
   type ArrangeOp,
   pinCable,
   tidyCables,
+  tidyCablesOf,
   canvasImages,
   dropBox,
   setCanvasImages,
@@ -793,6 +794,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         { label: "Add rack", hint: "R", disabled: !edit, onSelect: addRackNow },
         addObjectItem(null, at, edit),
         "separator",
+        ...tidyItem(design.areas.map((a) => a.id), edit),
         { label: "Comment", hint: "C", onSelect: () => setTool("comment") },
         { label: "Zoom to fit", hint: k("Shift", "1"), onSelect: () => controls.current?.fit() },
         { label: "Keyboard shortcuts", hint: "?", onSelect: () => setHelpOpen(true) },
@@ -819,6 +821,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         { label: "Align bottom", hint: k("Alt", "S"), disabled: !edit, onSelect: () => arr("bottom") },
         { label: "Space evenly across", disabled: !edit || many.length < 3, onSelect: () => arr("hspace") },
         { label: "Space evenly down", disabled: !edit || many.length < 3, onSelect: () => arr("vspace") },
+        ...tidyItem(many.filter((i) => i.kind === "area").map((i) => i.id), edit),
         "separator",
         group && (!inMulti || selectedGroup)
           ? { label: "Ungroup", hint: k("Mod", "Shift", "G"), disabled: !edit, onSelect: ungroupSelected }
@@ -832,7 +835,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     }
     const obj = target.kind === "object" ? design.objects.find((o) => o.id === target.id) : undefined;
     if (obj) items.push({ label: obj.productId ? "Change product…" : "Find a product…", hint: k("Mod", "K"), disabled: !edit, onSelect: () => setPopup({ kind: "product", objectId: obj.id, at }) });
-    if (target.kind === "area") items.push(addObjectItem(target.id, at, edit));
+    if (target.kind === "area") items.push(addObjectItem(target.id, at, edit), ...tidyItem([target.id], edit));
     if (obj?.placement.kind === "area") items.push(addObjectItem(obj.placement.areaId, at, edit));
     if (items.length) items.push("separator");
     items.push(
@@ -861,6 +864,20 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     apply(next);
     flash("Cables tidied");
   };
+
+  /** Lay out what's in these areas in even columns, fit each area around it, and let the cables of what moved route themselves again. One undo step. */
+  const tidyAreasNow = (ids: string[]) => {
+    if (!design || !canEditNow()) return;
+    const r = controls.current?.tidyAreas(ids);
+    if (!r) return flash(ids.length === 1 ? "This area is already tidy" : "Areas are already tidy");
+    apply(tidyCablesOf({ ...design, layout: { ...design.layout, ...r.layout } }, r.moved));
+    flash(`Tidied ${r.areas.length === 1 ? (design.areas.find((a) => a.id === r.areas[0])?.name ?? "area") : `${r.areas.length} areas`}`);
+  };
+  /** The Tidy menu item for these areas; nothing when there's nothing in them to lay out, or they're locked. */
+  function tidyItem(ids: string[], edit: boolean): MenuItem[] {
+    const can = ids.filter((id) => !isMapLocked(design!, id) && design!.objects.some((o) => o.placement.kind === "area" && o.placement.areaId === id));
+    return edit && can.length ? [{ label: ids.length === 1 ? "Tidy area" : "Tidy areas", onSelect: () => tidyAreasNow(can) }] : [];
+  }
 
   function onMapKey(e: KeyboardEvent) {
     if (!design || e.defaultPrevented || isTyping(e.target)) return;
@@ -1053,6 +1070,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         followId={followed?.id ?? null}
         onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
         onHistory={openHistory}
+        onTidyAreas={view === "map" && !readOnly && tidyItem(design.areas.map((a) => a.id), true).length ? () => tidyAreasNow(design.areas.map((a) => a.id)) : undefined}
         onAddTemplate={view === "map" && !readOnly ? () => setAddingTemplate(true) : undefined}
         newUpdates={sketchWatch.updates}
         onSync={syncSketch}
@@ -1150,6 +1168,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 move: (id, target) => ed.updateComments((cs) => moveCommentPin(cs, id, target.position, target.areaId)),
                 settle: ed.settleComments,
               }}
+              onTidyAreas={tidyAreasNow}
               onDuplicate={(spots, pins, by) => duplicateAt(spots, pins, by)}
               onLayout={(patch, moveTo, resized) => {
                 let next: RoomDesign = { ...design, layout: { ...design.layout, ...patch } };
@@ -1422,6 +1441,7 @@ function TopBar({
   followId,
   onFollow,
   onHistory,
+  onTidyAreas,
   onAddTemplate,
   newUpdates = false,
   onSync,
@@ -1434,6 +1454,8 @@ function TopBar({
   followId: string | null;
   onFollow: (peerId: string) => void;
   onHistory: () => void;
+  /** Tidy every area on the map (map view, editors only). */
+  onTidyAreas?: () => void;
   /** Open the template picker to add a template into this flowmap (map view, editors only). */
   onAddTemplate?: () => void;
   /** The sketch changed elsewhere: show "New updates · Sync". */
@@ -1511,7 +1533,9 @@ function TopBar({
       ],
     },
     { label: "Show Version History", onSelect: onHistory },
-    ...(onAddTemplate ? ["separator" as const, { label: "Add from Template…", onSelect: onAddTemplate } as MenuItem] : []),
+    ...(onAddTemplate || onTidyAreas ? ["separator" as const] : []),
+    ...(onTidyAreas ? [{ label: "Tidy Areas", onSelect: onTidyAreas } as MenuItem] : []),
+    ...(onAddTemplate ? [{ label: "Add from Template…", onSelect: onAddTemplate } as MenuItem] : []),
     "separator",
     ...bomItems(),
     "separator",
@@ -1577,9 +1601,10 @@ function TopBar({
             onRename={(n) => ed.design && linked && ed.apply({ ...ed.design, bom: { ...linked, name: n.trim() || linked.name } })}
             menu={bomMenu}
             label="BOM"
+            project={ed.tree?.name}
           />
         ) : (
-          <FileName name={option.name} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Flowmap" />
+          <FileName name={option.name} project={ed.tree?.name} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Flowmap" />
         )
       }
       notice={onSync && <NewUpdates show={newUpdates} onSync={onSync} what="this flowmap's sketch" />}

@@ -617,11 +617,6 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
 /** The header; before the proposal has loaded (no `file`), a plain bar with its name. */
 function Topbar({ name, file, rightW = null, children }: { name: string; file?: ReactNode; rightW?: number | null; children?: ReactNode }) {
   useTabTitle(file ? name : null);
-  useEffect(() => {
-    const before = document.title;
-    document.title = `${name} · RiggStudio`;
-    return () => void (document.title = before);
-  }, [name]);
   return (
     <EditorHeader panes={file ? { left: true, right: rightW } : undefined} left={file ?? <span>{name}</span>} right={children} />
   );

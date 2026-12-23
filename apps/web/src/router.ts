@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { leavingFor } from "./analytics";
+import { desktopApp } from "./desktopApp";
 import { desktopTabs, leavesFile } from "./desktopTabs";
 import { getSession } from "./session";
 
@@ -64,6 +66,7 @@ const notify = () => {
 };
 if (typeof window !== "undefined")
   window.addEventListener("popstate", () => {
+    leavingFor(location.pathname);
     index = stateIndex() ?? 0;
     mark(location.pathname);
     notify();
@@ -81,6 +84,7 @@ export function goPage(dir: -1 | 1): boolean {
 export function navigate(to: string, opts: { replace?: boolean; here?: boolean } = {}) {
   const tabs = desktopTabs();
   if (tabs && !opts.replace && !opts.here && getSession() && leavesFile(location.pathname, to)) return tabs.open(to);
+  leavingFor(to);
   if (opts.replace) history.replaceState({ idx: index }, "", to);
   else {
     index += 1;
@@ -90,6 +94,36 @@ export function navigate(to: string, opts: { replace?: boolean; here?: boolean }
   }
   mark(new URL(to, location.origin).pathname);
   notify();
+}
+
+let openedAway = false;
+/** Whether this page has opened a file in another tab, so what it lists may change there. */
+export const hasOpenedFiles = () => openedAway;
+
+/**
+ * Open a file from the dashboard or a project page in a tab of its own, so the
+ * page stays where it was (Aditya, 2026-12-23). The Mac app picks the tab
+ * itself; versions of it without tabs open the file in place. Call it straight
+ * from the click: browsers block new tabs opened later.
+ */
+export function openFile(to: string) {
+  openedAway = true;
+  if (desktopApp()) return navigate(to);
+  // noopener also keeps this tab's sessionStorage (its history arrows) out of the new one.
+  window.open(new URL(to, location.origin).toString(), "_blank", "noopener");
+}
+
+/** A link to a file on those pages, inside a row that opens it too. */
+export function fileLinkProps(to: string) {
+  return {
+    href: to,
+    onClick: (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      if (e.detail < 2) openFile(to);
+    },
+  };
 }
 
 // The Mac app moves this tab, for example to a comment in a file that was already open.

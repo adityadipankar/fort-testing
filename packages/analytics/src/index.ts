@@ -32,10 +32,13 @@ export interface AnalyticsConfig {
   hosts?: (host: string) => boolean;
   /** Link to the privacy policy shown in the banner. */
   privacyUrl?: string;
+  /** Pages whose tab title holds a customer's file name (see nameTab). Clarity never runs on them: it records the title and can't mask it. */
+  named?: (path: string) => boolean;
 }
 
 type Gtag = (...args: unknown[]) => void;
-type Clarity = ((...args: unknown[]) => void) & { q?: unknown[] };
+/** `v` is there only while Clarity is running. */
+type Clarity = ((...args: unknown[]) => void) & { q?: unknown[]; v?: string };
 declare global {
   interface Window {
     dataLayer?: unknown[];
@@ -86,7 +89,7 @@ export function normalizePath(path: string): string {
     .map((s, i, all) => {
       if (!s) return s;
       const prev = all[i - 1];
-      if (prev && ["projects", "rooms", "options", "review", "join"].includes(prev)) return ":id";
+      if (prev && ["projects", "rooms", "options", "boms", "proposals", "invoices", "review", "p", "i", "join"].includes(prev)) return ":id";
       return s;
     })
     .join("/");
@@ -161,6 +164,8 @@ function applyConsent(c: Consent) {
 }
 
 let tagsLoaded = false;
+/** The title Google Analytics is given: never a customer's file name. */
+let pageTitle = "";
 /** Who identify() last named, replayed when the tags load after a late "Accept". */
 let identity: { userId: string | null; traits: Params } | null = null;
 let traits: Params = {};
@@ -181,21 +186,71 @@ function loadTags() {
     window.gtag("js", new Date());
     // Page views are sent by trackPage, with ids taken out of the path.
     window.gtag("config", config.gaId, { send_page_view: false, app: config.app });
-    window.gtag("set", { app: config.app });
+    window.gtag("set", { app: config.app, page_title: pageTitle || document.title });
     loadScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(config.gaId)}`);
   }
-  if (config.clarityId) {
-    // Clarity's own stub: calls queue as `arguments` until the tag loads.
-    window.clarity ??= function clarityStub() {
-      // eslint-disable-next-line prefer-rest-params
-      (window.clarity!.q ??= []).push(arguments);
-    } as Clarity;
-    loadScript(`https://www.clarity.ms/tag/${encodeURIComponent(config.clarityId)}`);
-    clarity("consentv2", { ad_Storage: "denied", analytics_Storage: "granted" });
-    clarity("set", "app", config.app);
-  }
+  loadClarity();
   if (identity) identify(identity.userId, identity.traits);
   if (Object.keys(traits).length) setTraits(traits);
+}
+
+/** The Clarity tag, unless this is a page it must not run on: then trackPage loads it on the first page it may. */
+function loadClarity() {
+  const config = cfg;
+  if (!config?.clarityId || clarityLoaded || config.named?.(location.pathname)) return;
+  clarityLoaded = true;
+  // Clarity's own stub: calls queue as `arguments` until the tag loads.
+  window.clarity ??= function clarityStub() {
+    // eslint-disable-next-line prefer-rest-params
+    (window.clarity!.q ??= []).push(arguments);
+  } as Clarity;
+  loadScript(`https://www.clarity.ms/tag/${encodeURIComponent(config.clarityId)}`);
+  clarity("consentv2", { ad_Storage: "denied", analytics_Storage: "granted" });
+  clarity("set", "app", config.app);
+}
+
+let clarityLoaded = false;
+/** Clarity has been seen running, so once it is stopped only we start it again. */
+let claritySeen = false;
+let clarityStopped = false;
+function stopClarity() {
+  if (!window.clarity?.v) return;
+  claritySeen = clarityStopped = true;
+  clarity("stop");
+}
+
+/**
+ * Call just before the address changes to `path`. Clarity restarts itself on
+ * an address change, so it has to be stopped before one, not after.
+ */
+export function beforePage(path: string) {
+  if (enabled && cfg?.named?.(path)) stopClarity();
+}
+
+const QUIET_CHECK_MS = 100;
+/** Clarity restarts 250 ms after an address change; stopped for longer than that, it stays stopped. */
+const QUIET_CHECKS = 6;
+let naming = 0;
+/**
+ * Puts a customer's file name in the browser tab (on a `named` page), once
+ * Clarity can no longer read it. Google Analytics is given the title from
+ * trackPage instead. Never names the tab if Clarity may still be starting.
+ */
+export function nameTab(title: string) {
+  const run = ++naming;
+  const path = location.pathname;
+  let quiet = 0;
+  const step = () => {
+    if (run !== naming || location.pathname !== path) return;
+    if (clarityLoaded) {
+      quiet = window.clarity?.v ? 0 : quiet + 1;
+      stopClarity();
+      if (!claritySeen || quiet < QUIET_CHECKS) return void setTimeout(step, QUIET_CHECK_MS);
+    }
+    document.title = title;
+  };
+  // After this render, which may still set the page's plain title.
+  setTimeout(step, 0);
 }
 
 /** True once the GA / Clarity scripts were put on the page (consent was given). */
@@ -276,8 +331,21 @@ export function track(name: string, params?: Params) {
 /** A page view. Ids in the path are replaced, so pages group by kind. */
 export function trackPage(path: string, title?: string, params?: Params) {
   if (!enabled) return;
+  pageTitle = title ?? (pageTitle || document.title);
   const p = normalizePath(path);
-  gtag("event", "page_view", clean({ page_location: `${location.origin}${p}`, page_path: p, page_title: title ?? document.title, ...params }));
+  // Every later event too: without this GA reads the tab's title, which can be a file's name.
+  gtag("set", { page_title: pageTitle });
+  gtag("event", "page_view", clean({ page_location: `${location.origin}${p}`, page_path: p, page_title: pageTitle, ...params }));
+  if (cfg?.named?.(path)) stopClarity();
+  else if (consent === "granted") {
+    if (!clarityLoaded) {
+      loadClarity();
+      if (clarityLoaded && identity) identify(identity.userId, { ...identity.traits, ...traits });
+    } else if (clarityStopped) {
+      clarityStopped = false;
+      clarity("start");
+    }
+  }
 }
 
 /**

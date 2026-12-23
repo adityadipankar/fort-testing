@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ClientProposal } from "@signal/client";
 import { DESK_CSS } from "@signal/report";
+import { nameFileTab } from "../analytics";
 import { ApiError, api } from "../api";
 import { BrandMark } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
@@ -20,7 +21,7 @@ export function ClientProposalPage({ token }: { token: string }) {
     api.clientProposal(token).then(setData, (e) => setError(e instanceof ApiError ? e.message : "Couldn't reach the server. Check the connection and reload the page."));
   }, [token]);
   useEffect(() => {
-    if (data) document.title = `${data.name} · ${data.project.name}`;
+    if (data) nameFileTab(data.name, data.project.name);
   }, [data]);
 
   return (

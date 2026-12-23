@@ -1,6 +1,6 @@
 import { createApi, type Api } from "@signal/client";
 import { describe, expect, it } from "vitest";
-import { API_EVENTS, screenName, withTracking } from "../src/analytics";
+import { API_EVENTS, isNamedPage, screenName, withTracking } from "../src/analytics";
 
 const fakeApi = {
   signUp: async () => ({ session: {} }),
@@ -74,5 +74,12 @@ describe("Clarity masking", () => {
     const { readFileSync } = await import("node:fs");
     const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
     expect(html).toMatch(/<body[^>]*data-clarity-mask="true"/);
+  });
+});
+
+describe("isNamedPage", () => {
+  it("covers files and client links, and no dashboard page", () => {
+    for (const p of ["/options/o1", "/options/o1/bom", "/boms/b1", "/proposals/p1", "/invoices/i1", "/rooms/r1/survey", "/review/t", "/p/t", "/i/t"]) expect(isNamedPage(p), p).toBe(true);
+    for (const p of ["/", "/invoices", "/projects", "/projects/p1", "/team/people", "/privacy", "/pay"]) expect(isNamedPage(p), p).toBe(false);
   });
 });

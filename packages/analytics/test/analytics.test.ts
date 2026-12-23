@@ -37,6 +37,8 @@ describe("normalizePath", () => {
     expect(normalizePath("/projects/prj_9")).toBe("/projects/:id");
     expect(normalizePath("/rooms/r1/survey")).toBe("/rooms/:id/survey");
     expect(normalizePath("/review/tok")).toBe("/review/:id");
+    expect(normalizePath("/proposals/pr_1")).toBe("/proposals/:id");
+    expect(normalizePath("/p/secret")).toBe("/p/:id");
     expect(normalizePath("/pricing")).toBe("/pricing");
     expect(normalizePath("/")).toBe("/");
   });
