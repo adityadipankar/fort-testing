@@ -1971,16 +1971,19 @@ function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; 
 /** Product band of an object card: brand tile, model and description (Figma Object Card, Stage=Product), or the "+ Product" chip (Stage=Spec). */
 function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
   const product = object.productId ? c.lookup(object.productId) : undefined;
-  if (product)
+  if (product) {
+    const model = product.model || product.sku || product.name;
+    const desc = product.brand ? `${product.brand} · ${product.name}` : product.model || product.sku ? product.name : null;
     return (
       <div className="card-product">
         <Logo brand={product.brand} name={product.name} size="card" />
         <div className="grow">
-          <div className="model ellipsis">{product.model || product.sku || product.name}</div>
-          <div className="desc ellipsis">{product.brand ? `${product.brand} · ${product.name}` : product.model || product.sku ? product.name : "Brand and model not set"}</div>
+          <div className="model ellipsis" title={model}>{model}</div>
+          {desc ? <div className="desc ellipsis" title={desc}>{desc}</div> : <div className="desc unset ellipsis">Brand and model not set</div>}
         </div>
       </div>
     );
+  }
   return (
     <div className="card-product spec">
       {c.readOnly ? (
@@ -2014,7 +2017,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
     >
       <div className="card-head">
         <TypeSymbol object={object} zoom={c.zoom} />
-        <EditableName value={object.name} readOnly={c.readOnly} className="name ellipsis" onRename={(name) => c.actions.rename("object", object.id, name)} />
+        <EditableName value={object.name} readOnly={c.readOnly} className="name ellipsis" title={object.name} onRename={(name) => c.actions.rename("object", object.id, name)} />
         {object.mapLocked && <span className="lock-mark" title="Locked"><Icon name="lock" size="xs" /></span>}
         <span className="ref">{object.ref}</span>
       </div>
@@ -2147,7 +2150,7 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
       }}
     >
       <div className="name">
-        <span className="ellipsis">{obj.name}</span>
+        <span className="ellipsis" title={obj.name}>{obj.name}</span>
         {!half && <span className="ref">{obj.ref}</span>}
         {/* A half slot has no room for the button until it is open. */}
         {(!half || open) && (
@@ -2164,9 +2167,13 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
         )}
       </div>
       {prod ? (
-        <div className="model ellipsis">
-          {[prod.brand, prod.model].filter(Boolean).join(" ") || prod.name}
-        </div>
+        prod.brand || prod.model ? (
+          <div className="model ellipsis" title={[prod.brand, prod.model].filter(Boolean).join(" ")}>
+            {[prod.brand, prod.model].filter(Boolean).join(" ")}
+          </div>
+        ) : (
+          <div className="model unset ellipsis">Brand and model not set</div>
+        )
       ) : c.readOnly ? (
         <div className="model faint ellipsis">No device details yet</div>
       ) : (

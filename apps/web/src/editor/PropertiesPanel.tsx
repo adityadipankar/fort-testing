@@ -41,6 +41,7 @@ import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { ConnectionGlyph } from "../ui/Glyph";
+import { SeverityIcon } from "./ChecksPanel";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
@@ -447,7 +448,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
               <Logo brand={product.brand} name={product.name} size="md" />
               <span className="grow">
                 <div className="sku ellipsis">{productTitle(product)}</div>
-                <div className="sub ellipsis">{product.brand || product.model ? product.name : "Brand and model not set"}</div>
+                <div className={`sub ellipsis ${product.brand || product.model ? "" : "unset"}`}>{product.brand || product.model ? product.name : "Brand and model not set"}</div>
               </span>
               {!readOnly && <Icon name="chevron" />}
             </>
@@ -542,7 +543,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
         </span>
         <span className="grow" />
         <span className="sku ellipsis">{info.object.productId ? lookup(info.object.productId)?.model || "" : ""}</span>
-        <TypeSymbol object={info.object} px={tokenSize["icon-sm"]} />
+        <TypeSymbol object={info.object} px={tokenSize["icon-lg"]} />
       </button>
     );
   return (
@@ -863,7 +864,8 @@ export function IssuesList({ issues, design, select, title = "Checks" }: { issue
               else if (design.racks.some((r) => r.id === id)) select({ kind: "rack", id });
             }}
           >
-            {i.message}
+            <SeverityIcon severity={i.severity} />
+            <span className="grow">{i.message}</span>
           </li>
         ))}
       </ul>
