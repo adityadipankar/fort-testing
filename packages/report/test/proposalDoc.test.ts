@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
+import { starterTemplateContent, assignCableIds, BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
 import { bookletOrder, paginateRich, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "../src";
 import { palette } from "@signal/tokens";
 
@@ -421,6 +421,31 @@ describe("BOMs as the proposal's source", () => {
     expect(page.html).toBe(linked.pages.find((p) => p.kind === "bom")!.html);
     expect(proposalPricedSnapshot(noBom)).toEqual(proposalPricedSnapshot(input()));
     expect(r.pages.find((p) => p.kind === "investment")!.html).not.toContain("No bills of materials in this proposal.");
+  });
+
+  it("explains a flowmap's cable bundles in its legend: every key on the drawing, every cable in it", () => {
+    for (const template of ["starter:auditorium", "starter:retail-sports-bar"])
+      for (const orientation of ["landscape", "portrait"] as const) {
+        const design = assignCableIds(starterTemplateContent(template, newId)!.flowmaps[0]!.design);
+        const pages = renderProposal({ ...input({ orientation }), flowmaps: { o1: { name: "Option A", roomId: "r1", design } } }).pages.filter((x) => x.kind === "flowmap");
+        const drawing = pages[0]!.html;
+        const onDrawing = [...drawing.matchAll(/>(B\d+)(?: · [^<]*)?<\/text>/g)].map((m) => m[1]!);
+        // A list too long for the page goes on, in full, to the next.
+        const list = pages.length > 1 ? pages.slice(1).map((x) => x.html).join("") : drawing;
+        const listed = [...list.matchAll(/<(?:span class="ref"|td class="ink")>(B\d+)</g)].map((m) => m[1]!);
+        expect(listed.length).toBeGreaterThan(5);
+        expect(new Set(onDrawing)).toEqual(new Set(listed));
+        expect(list).toMatch(/C-\d+(–C-\d+)?.* · /);
+      }
+  });
+
+  it("leaves a flowmap's legend off when asked, with cable IDs back on the bundles", () => {
+    const design = assignCableIds(starterTemplateContent("starter:auditorium", newId)!.flowmaps[0]!.design);
+    const blocks = base.blocks.map((b) => (b.kind === "flowmap" ? { ...b, hide: ["legend" as const] } : b));
+    const page = renderProposal({ ...input({ blocks }), flowmaps: { o1: { name: "Option A", roomId: "r1", design } } }).pages.find((x) => x.kind === "flowmap")!.html;
+    expect(page).not.toContain("Legend");
+    expect(page).not.toMatch(/>B1 · /);
+    expect(page).toMatch(/ × [^<]* · C-\d+/);
   });
 
   it("draws a flowmap's cable schedule and rack layout", () => {

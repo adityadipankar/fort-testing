@@ -33,7 +33,7 @@ import {
   type RoomDesign,
 } from "@signal/core";
 import { colors, fontWeight, opacity, palette, print } from "@signal/tokens";
-import { flowSvg } from "./flow";
+import { flowBundleLegend, flowSvg, type BundleLegendRow } from "./flow";
 import { rackSvg } from "./rack";
 import { docFontCss, type DocFont } from "./docFont";
 import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
@@ -267,9 +267,19 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .dcol .dnote { margin-top: ${print.space[8]}mm; white-space: pre-line; }
 .dcol > :first-child { margin-top: 0; }
 .dcol .legend { grid-template-columns: ${print.space[11]}mm 1fr; }
+/* A flowmap's legend: the line styles, then every bundle with its key, where it runs and its cables. */
+.bundles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; column-gap: ${print.space[8]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["loose"]}; }
+.bundles .row { display: grid; grid-template-columns: ${print.space[10]}mm 1fr; }
+.bundles .ink, .bundles .ref { color: ${palette.print.ink}; }
+.bundles .bundle { padding-top: ${print.space[3]}mm; }
+.bundles > div > .bundle:first-child { padding-top: 0; }
+.bundles .row > * { min-width: 0; overflow-wrap: anywhere; }
+.bundles svg { width: ${print.space[8]}mm; height: 1lh; }
+.dcol p + h3, .dcol p + div > h3:first-child { margin-top: ${print.space[8]}mm; }
 .dcol .legend.three { grid-template-columns: repeat(3, ${print.space[11]}mm 1fr); }
 .dcol.band { display: grid; grid-template-columns: 1fr; column-gap: ${print.space[10]}mm; align-content: start; }
 .dcol.band.both { grid-template-columns: 3fr 1fr; }
+.dcol.band.both > div > .dnote { margin-top: ${print.space[8]}mm; }
 .dcol.band .dnote { margin-top: 0; }
 .dcol .legend.two { grid-template-columns: ${print.space[11]}mm 1fr ${print.space[11]}mm 1fr; }
 .legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: ${print.space[3]}mm; }
@@ -588,7 +598,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     kind: ProposalPage["kind"];
     section: string;
     label: string;
-    toc: string;
+    /** Its line in the contents; none for a page that goes with the one before. */
+    toc?: string;
     heading: string;
     sub?: string;
     intro: string;
@@ -620,7 +631,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         kind: o.kind,
         label: chunks.length > 1 ? `${o.label} (${ci + 1}/${chunks.length})` : o.label,
         section: o.section,
-        toc: first ? { title: o.toc } : undefined,
+        toc: first && o.toc ? { title: o.toc } : undefined,
         html: `${first ? head : ""}<div class="abs" style="left:7mm;right:7mm;top:${first ? FIRST_TOP : REST_TOP}mm"><table>${o.head}<tbody>${body}</tbody></table>${last ? (o.after ?? "") : ""}</div>`,
       });
     });
@@ -646,16 +657,16 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   // bottom, under a full-width drawing. With nothing to show, the drawing takes the whole page.
   const BAND_H = 30;
   const BAND_ROWS = Math.max(3, Math.floor((BAND_H - 6) / LINE));
-  const drawingColumn = (main: string, note: string, cols: number, top: number) => {
+  const drawingColumn = (main: string, note: string, cols: number, top: number, bandH = BAND_H) => {
     const body = main + note;
     if (portrait) {
-      const drawH = H - top - 10 - (body ? BAND_H + print.space[10] : 0);
+      const drawH = H - top - 10 - (body ? bandH + print.space[10] : 0);
       const both = main && note ? " both" : "";
       return {
         drawLeft: 7,
         drawW: W - 14,
         drawH,
-        html: body ? `<div class="abs side dcol band${both}" style="left:7mm;right:7mm;bottom:10mm;height:${BAND_H}mm">${main ? `<div>${main}</div>` : ""}${note}</div>` : "",
+        html: body ? `<div class="abs side dcol band${both}" style="left:7mm;right:7mm;bottom:10mm;height:${mm(bandH)}">${main ? `<div>${main}</div>` : ""}${note}</div>` : "",
       };
     }
     const w = body ? COL_W * cols : 0;
@@ -666,6 +677,55 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       drawH: H - top - 10,
       html: body ? `<div class="abs side dcol" style="left:7mm;width:${mm(w)};top:${top}mm;bottom:10mm">${body}</div>` : "",
     };
+  };
+  const CHAR_W = print.type.caption * 0.3528 * 0.52; // a caption character's width in mm, a little over the average
+  /** Lines a caption takes when it wraps, word by word, in `w` mm. */
+  const textLines = (s: string, w: number) => {
+    const room = Math.max(1, Math.floor(w / CHAR_W));
+    let lines = 1;
+    let used = 0;
+    for (const word of s.split(/\s+/)) {
+      if (used && used + 1 + word.length > room) {
+        lines++;
+        used = 0;
+      }
+      lines += Math.max(0, Math.ceil(word.length / room) - 1);
+      used += (used ? 1 : 0) + (word.length % room || word.length);
+    }
+    return lines;
+  };
+  /** A flowmap's legend in columns `rows` lines tall, `cellW` mm of text wide; `left` counts the bundles there was no room for. */
+  const bundleLegend = (bundles: BundleLegendRow[], cols: number, rows: number, cellW: number) => {
+    const swatch = (width: number, dash = "") =>
+      `<svg viewBox="0 0 24 12" aria-hidden="true"><line x1="0" y1="6" x2="24" y2="6" stroke="${palette.print.ink}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}"` : ""}/></svg>`;
+    const line = (glyph: string, text: string) => ({ lines: 1, html: `<div class="row">${glyph}<span>${text}</span></div>` });
+    const items = [
+      line(swatch(3), "Cable bundle"),
+      line(swatch(1), "Single cable"),
+      line(swatch(1, "4 3"), "No cable chosen yet"),
+      ...bundles.map((r) => ({
+        lines: textLines(r.where, cellW) + r.cables.reduce((n, c) => n + textLines(c, cellW), 0) + print.space[3] / LINE,
+        html: `<div class="row bundle"><span class="ref">${r.key}</span><div><span class="ink">${esc(r.where)}</span>${r.cables.map((c) => `<br>${esc(c)}`).join("")}</div></div>`,
+      })),
+    ];
+    const columns: string[] = [""];
+    let used = 0;
+    let shown = 0;
+    for (const it of items) {
+      // The last column keeps a line for "more on the next page".
+      const room = rows - (columns.length === cols ? 1 : 0);
+      if (used + it.lines > room && used) {
+        if (columns.length === cols) break;
+        columns.push("");
+        used = 0;
+      }
+      columns[columns.length - 1] += it.html;
+      used += it.lines;
+      shown++;
+    }
+    const left = items.length - shown;
+    if (left) columns[columns.length - 1] += `<div class="row"><span></span><span>+${left} more on the next page</span></div>`;
+    return { html: `<h3>Legend</h3><div class="bundles">${columns.map((c) => `<div>${c}</div>`).join("")}</div>`, left };
   };
   const statsHtml = (cls = "stats") => {
     const devices = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.objects.length, 0);
@@ -831,14 +891,37 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         ].filter(Boolean);
         const hide = new Set(b.hide ?? []);
         const top = hide.has("kind") ? DRAW_TOP - KIND_LINE : DRAW_TOP;
-        const col = drawingColumn(
-          hide.has("details") ? "" : `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(facts.join(" · "))}</p>`,
-          hide.has("note")
-              ? ""
-              : `<p class="dnote">${esc(b.note?.trim() ? b.note : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.")}</p>`,
-          1,
-          top,
-        );
+        const details = hide.has("details") ? "" : `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(facts.join(" · "))}</p>`;
+        const noteText = b.note?.trim()
+          ? b.note
+          : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.";
+        const note = hide.has("note") ? "" : `<p class="dnote">${esc(noteText)}</p>`;
+        // The legend: how lines are drawn, then every bundle with the cables in it. How wide the drawing is depends
+        // on the legend's columns, and which cables meet on it depends on how wide it is, so try one column, then two.
+        const keys = !hide.has("legend");
+        // Lines the details and the note take in a column `w` mm wide, with the space around them.
+        const aside = (w: number) => (details ? textLines(clip(racks, 160), w) + textLines(facts.join(" · "), w) + 3 : 0) + (note ? textLines(noteText, w) + 2 : 0);
+        // In portrait the details and the note stand in a quarter-width column beside the legend: the band fits them too.
+        const beside = aside((W - 14 - print.space[10]) / 4);
+        const place = (cols: number) => {
+          const bandH = portrait ? Math.min(H * 0.36, Math.max(cols + 3, beside) * LINE) : 0;
+                    const legendW = !portrait ? COL_W * cols : details || note ? (W - 14 - print.space[10]) * 0.75 : W - 14;
+          const fits = portrait ? Math.floor(bandH / LINE) - 3 : Math.floor((H - top - 12) / LINE) - aside(legendW) - 3;
+          const nCols = portrait ? 3 : cols;
+          const colW = (legendW - print.space[8] * (nCols - 1)) / nCols;
+          const col = (legend: string) =>
+            portrait && legend ? drawingColumn(legend, details || note ? `<div>${details}${note}</div>` : "", 1, top, bandH) : drawingColumn(details + (legend && details ? `<div>${legend}</div>` : legend), note, legend ? nCols : 1, top);
+          const box = col("<i></i>");
+          const rows = flowBundleLegend(d, lookup, box.drawW / box.drawH);
+          const legend = bundleLegend(rows, nCols, Math.max(4, fits), colW - print.space[10]);
+          return { col, rows, ...legend };
+        };
+        // In portrait the "columns" tried are the rows of a band across the page, from short to tall.
+        const tries = portrait ? [6, 10, 14, 20, 26] : [1, 2];
+        let legend = keys ? place(tries[0]!) : null;
+        for (const n of tries.slice(1)) if (legend?.left) legend = place(n);
+        const bundled = legend?.rows.length ? legend : null;
+        const col = bundled ? bundled.col(bundled.html) : drawingColumn(details, note, 1, top);
         drafts.push({
           blockId: b.id,
           kind: "flowmap",
@@ -846,8 +929,24 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           section: `${room} · Flowmap`,
           toc: { title: `${room} · ${f.name}` },
           html: `${drawingTitle(room, "flowmap", hide.has("kind") ? null : `Flowmap · ${f.name}`)}${col.html}
-               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${top}mm;height:${mm(col.drawH)}">${flowSvg(d, lookup, { aspect: col.drawW / col.drawH })}</div>`,
+               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${top}mm;height:${mm(col.drawH)}">${flowSvg(d, lookup, { aspect: col.drawW / col.drawH, keys: !!bundled })}</div>`,
         });
+        // More bundles than the page has room for: the whole list on the next one.
+        if (bundled?.left)
+          schedule({
+            blockId: b.id,
+            kind: "flowmap",
+            section: `${room} · Flowmap`,
+            label: `Cable bundles · ${room} · ${f.name}`,
+            heading: "Cable bundles",
+            sub: `${room} · ${f.name}`,
+            intro: "Cables that run between the same places are drawn as one line. Each bundle carries its key on the drawing.",
+            head: `<colgroup><col style="width:10%"><col style="width:30%"><col style="width:50%"><col style="width:10%"></colgroup><thead><tr><th>Bundle</th><th>Runs</th><th>Contains</th><th class="num">Cables</th></tr></thead>`,
+            rows: bundled.rows,
+            row: (r) => `<tr><td class="ink">${r.key}</td><td>${esc(clip(r.where, 60))}</td><td>${r.cables.map(esc).join("<br>")}</td><td class="num">${r.count}</td></tr>`,
+            height: (r) => TABLE_ROW + (r.cables.reduce((n, c) => n + textLines(c, (W - 14) * 0.46), 0) - 1) * 3.8,
+            empty: "",
+          });
         break;
       }
 
