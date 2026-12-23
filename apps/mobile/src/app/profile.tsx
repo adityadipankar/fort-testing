@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input } from "../components/ui";
@@ -34,7 +34,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <View style={[st.root, { paddingTop: insets.top }]}>
+    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === "android"} style={[st.root, { paddingTop: insets.top }]}>
       <SyncBar />
       <View style={[st.nav, column]}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back to Account">
@@ -65,7 +65,7 @@ export default function ProfileScreen() {
           )}
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

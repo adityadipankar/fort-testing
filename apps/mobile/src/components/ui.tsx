@@ -46,7 +46,7 @@ const ORIENTATIONS: ModalProps["supportedOrientations"] = isPad ? ["portrait", "
 /** A sheet with less height than this above the keyboard (an iPad mini in landscape) scrolls its buttons with the form, to leave room to type. */
 const SHORT = 420;
 
-function useKeyboardOpen(): boolean {
+export function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const ios = Platform.OS === "ios";

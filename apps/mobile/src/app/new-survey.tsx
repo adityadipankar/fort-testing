@@ -1,7 +1,7 @@
 import { DEFAULT_ROOM_TYPE, ROOM_TYPES, nextRoomCode, nextSketchName, type RoomType } from "@signal/core";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input, Select } from "../components/ui";
@@ -84,7 +84,8 @@ export default function NewSurveyScreen() {
   };
 
   return (
-    <View style={[st.root, { paddingTop: space[5], paddingBottom: insets.bottom + space[5] }]}>
+    // On iPhone this is a card below the status bar; on Android it fills the screen.
+    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === "android"} style={[st.root, { paddingTop: (Platform.OS === "android" ? insets.top : 0) + space[5], paddingBottom: insets.bottom + space[5] }]}>
       <View style={st.head}>
         <Pressable onPress={() => (choosing && projectId ? setChoosing(false) : router.back())} style={st.headBtn} accessibilityRole="button">
           <Text style={st.headBtnText}>{choosing && projectId ? "Back" : "Cancel"}</Text>
@@ -168,7 +169,7 @@ export default function NewSurveyScreen() {
           <Button label={existing ? "Open sketch" : "Create sketch"} icon="sketch" disabled={!trimmed} onPress={create} style={{ marginTop: space[6] }} />
         </ScrollView>
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

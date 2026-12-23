@@ -21,10 +21,11 @@ import {
 import { sketchSvg } from "@signal/report";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { Icon } from "../../components/Icon";
 import { SyncBar } from "../../components/SyncBadge";
+import { useKeyboardOpen } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { useInsets, useLayout } from "../../lib/layout";
 import { phoneUnit } from "../../lib/units";
@@ -49,6 +50,7 @@ export default function OptionScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useInsets();
+  const typing = useKeyboardOpen();
   const { width } = useWindowDimensions();
   const { split } = useLayout();
   const store = useStoreApi();
@@ -109,7 +111,7 @@ export default function OptionScreen() {
   const beside = split && tab === "map" && !!plan;
 
   return (
-    <View style={[st.root, { paddingTop: insets.top }]}>
+    <KeyboardAvoidingView behavior="padding" style={[st.root, { paddingTop: insets.top }]}>
       <SyncBar />
       <View style={st.nav}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back">
@@ -159,7 +161,7 @@ export default function OptionScreen() {
           </View>
         </View>
       )}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space[5], paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space[5], paddingBottom: space[7] }} keyboardShouldPersistTaps="handled">
         {tab === "map" && (
           <>
             {plan && !beside ? (
@@ -355,7 +357,7 @@ export default function OptionScreen() {
       </ScrollView>
       </View>
 
-      <View style={[st.composer, { paddingBottom: insets.bottom + 10 }]}>
+      <View style={[st.composer, { paddingBottom: (typing ? 0 : insets.bottom) + space[4] }]}>
         <TextInput
           value={draft}
           onChangeText={setDraft}
@@ -369,7 +371,7 @@ export default function OptionScreen() {
           <Icon name="send" size={18} color={colors.onBrand} />
         </Pressable>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -450,10 +452,6 @@ const st = themed(() => StyleSheet.create({
   reply: { marginTop: space[3], paddingLeft: space[4], borderLeftWidth: 2, borderLeftColor: colors.border },
   link: { color: colors.brand, fontWeight: weight.semibold, marginTop: space[3] },
   composer: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: space[3],

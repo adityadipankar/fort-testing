@@ -13,7 +13,8 @@ function focusedInput(): ReturnType<typeof TextInput.State.currentlyFocusedInput
 /**
  * A ScrollView that keeps the field being typed in where it can be seen: when the keyboard makes
  * the view shorter, when another field is picked, and as a note grows. For use inside a
- * KeyboardAvoidingView; a whole screen can use ScrollView's automaticallyAdjustKeyboardInsets.
+ * KeyboardAvoidingView; a whole screen can use ScrollView's automaticallyAdjustKeyboardInsets,
+ * which only works on iOS, so on Android it needs a KeyboardAvoidingView too.
  */
 export function FormScroll(props: ScrollViewProps) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
