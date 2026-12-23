@@ -153,7 +153,8 @@ export function createStore(
       if (key.startsWith("room:")) rooms[key.slice(5)] = (await read<LocalRoom>(key))!;
       if (key.startsWith("option:")) options[key.slice(7)] = (await read<LocalOption>(key))!;
     }
-    const token = await secrets.getItem("token");
+    // An unreadable keychain counts as signed out: the app would otherwise stay on the splash. Local edits stay.
+    const token = await secrets.getItem("token").catch(() => null);
     const session = await read<Session>(K.session);
     set({
       loaded: true,

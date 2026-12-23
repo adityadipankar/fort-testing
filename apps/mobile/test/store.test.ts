@@ -198,6 +198,19 @@ describe("store login", () => {
     expect(store.getState().projects).toEqual([]);
   });
 
+  it("opens signed out, with local work kept, when the keychain can't be read", async () => {
+    const kv = signedInKv();
+    const before = createStore(kv, { apiUrl: "http://127.0.0.1:1", userName: "Asha" });
+    await before.load();
+    const roomId = newId();
+    before.createRoom("prj_frankfurt_hq", roomId, "Lobby", "LB-01");
+    const store = createStore(kv, { apiUrl: url, userName: "" }, undefined, { ...kv, getItem: () => Promise.reject(new Error("keychain")) });
+    await store.load();
+    expect(store.getState().loaded).toBe(true);
+    expect(store.getState().auth).toBeNull();
+    expect(store.getState().rooms[roomId]?.meta.name).toBe("Lobby");
+  });
+
   it("logs in, keeps the session on the device, and logs out clearing data", async () => {
     const kv = memoryKv();
     const store = createStore(kv, { apiUrl: url, userName: "" });
