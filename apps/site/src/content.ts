@@ -233,8 +233,8 @@ export const PRODUCTS: Product[] = [
       demo: ["phone-sketch", "phone-objects", "phone-object", "phone-project"],
       chapters: [
         { title: "Sketch to scale", text: "Rooms and areas drawn to scale on your phone, with real measurements.", shot: "phone-sketch" },
-        { title: "Capture every item", text: "Floor, wall and ceiling items, each with photos and notes.", shot: "phone-object" },
-        { title: "Works with no signal", text: "Everything saves on the phone, photos too, and syncs when you're back online.", shot: "phone-project" },
+        { title: "Capture every item", text: "Floor, wall and ceiling items, each with photos and notes.", shot: "phone-media" },
+        { title: "Works with no signal", text: "Everything saves on the phone, photos too, and syncs when you're back online.", shot: "phone-offline" },
       ],
     },
   },

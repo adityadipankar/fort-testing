@@ -21,7 +21,7 @@ const seen = new IntersectionObserver((entries) => {
 for (const v of loops) seen.observe(v);
 
 // The drawings that move in pages of their own wait off screen too, and the cable band starts from its first cable.
-const drawings = Array.from(document.querySelectorAll<HTMLIFrameElement>(".product-shot iframe, .cable-band iframe"));
+const drawings = Array.from(document.querySelectorAll<HTMLIFrameElement>(".product-shot iframe, .cable-band iframe, .part iframe"));
 const watched = new IntersectionObserver((entries) => {
   for (const e of entries) {
     const f = e.target as HTMLIFrameElement;

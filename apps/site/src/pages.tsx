@@ -517,9 +517,7 @@ function ProductScene({ p }: { p: Product }) {
   if (p.slug === "rigg-survey")
     return (
       <div className="phones">
-        <Phone src={`${ASSETS}/shot-phone-sketch.webp`} eager alt="Rigg Survey: a room sketched on the phone with AV objects in it" />
-        <Phone src={`${ASSETS}/shot-phone-objects.webp`} eager alt="Rigg Survey: the objects palette for placing AV devices in a room" />
-        <Phone src={`${ASSETS}/shot-phone-object.webp`} eager alt="Rigg Survey: the details of one AV object placed in a room sketch" />
+        <Phone src={`${ASSETS}/shot-phone-sketch.webp`} eager alt="Rigg Survey on a phone: Conference Room 4.02 sketched to scale, with a display, a camera and an access point on the north wall, boxes in the floor, and a projector, speakers and microphones on the ceiling." />
       </div>
     );
   if (p.slug === "rigg-proposals")
@@ -549,7 +547,7 @@ function ProductPage(p: Product) {
   return (c: SiteConfig) => {
     return (
       <>
-        <section className="hero product-hero">
+        <section className={`hero product-hero${p.slug === "rigg-survey" ? " is-phone" : ""}`}>
           <div className="wrap hero-grid">
             <div className="hero-copy">
               <h1>{p.h1}</h1>

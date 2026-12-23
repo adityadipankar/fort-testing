@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Rigg Survey: saved offline, then synced</title>
+<!-- Rigg Survey's own screens: the bar it shows with no signal, while it syncs, and once everything is on RiggStudio. -->
+<style>
+  html, body { margin: 0; overflow: hidden; }
+  div { position: relative; aspect-ratio: 412 / 844; }
+  img { position: absolute; top: 0; left: 0; display: block; width: 100%; height: auto; }
+  .syncing { opacity: 0; animation: syncing 11s linear infinite; }
+  .done { opacity: 0; animation: done 11s linear infinite; }
+  @keyframes syncing { 0%, 41% { opacity: 0; } 42%, 58% { opacity: 1; } 59%, 100% { opacity: 0; } }
+  @keyframes done { 0%, 56% { opacity: 0; } 58%, 97% { opacity: 1; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .syncing { animation: none; } .done { animation: none; opacity: 1; } }
+</style>
+<div>
+  <img src="shot-phone-offline.webp" width="412" height="844" alt="" />
+  <img class="syncing" src="sync-ing.webp" width="412" height="42" alt="" />
+  <img class="done" src="sync-done.webp" width="412" height="42" alt="" />
+</div>
+</html>

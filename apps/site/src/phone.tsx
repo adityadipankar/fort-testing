@@ -1,3 +1,14 @@
+/** A phone whose screen moves: a page of its own (public/*.html), the same 412 x 844. */
+export function PhoneLoop({ src, title }: { src: string; title: string }) {
+  return (
+    <span className="device">
+      <span className="device-screen">
+        <iframe src={src} title={title} loading="lazy" tabIndex={-1} inert />
+      </span>
+    </span>
+  );
+}
+
 /** Where a small control is on a screen, in percent of the screen. */
 export type Mark = { x: number; y: number; w: number; h: number };
 

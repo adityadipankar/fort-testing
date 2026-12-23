@@ -7,7 +7,7 @@
  */
 import type { ReactNode } from "react";
 import { ASSETS, BentoWindow, bentoShot } from "./pages";
-import { Phone } from "./phone";
+import { Phone, PhoneLoop } from "./phone";
 
 type Pic = { shot: string; w: number; h: number; alt: string };
 type Scene = { title: string; size: "wide" | "narrow" | "half" } & (Pic | { bento: string } | { phone: string; alt: string }) & {
@@ -21,7 +21,7 @@ const COVERAGE: Pic = { shot: "coverage", w: 1200, h: 760, alt: "A room sketch i
 const SCENES: Record<string, Scene[][]> = {
   survey: [
     [
-      { size: "narrow", title: "Saved with no signal, synced later", phone: "phone-project", alt: "Rigg Survey: a project's sketches on the phone." },
+      { size: "narrow", title: "Saved with no signal, synced later", phone: "phone-offline", alt: "The sketch saved on the phone with no signal: a bar at the top says Not synced, offline, with a Sync changes button." },
       { size: "wide", title: "Straight to the engineer's screen", shot: "survey", w: 1120, h: 780, alt: "The same room sketch open in RiggStudio, with its wall, floor and ceiling areas and the devices in each.", instead: { ...COVERAGE, title: "Coverage, checked before anyone drills" } },
     ],
   ],
@@ -88,9 +88,9 @@ function picture(s: Scene): ReactNode {
 /** The picture beside each section of a product page, in the order of its `parts` (content.ts). None is the one the page opens with. */
 const PARTS: Record<string, (() => ReactNode)[]> = {
   "rigg-survey": [
-    () => picture({ size: "narrow", title: "", bento: "survey" }),
-    () => picture({ size: "narrow", title: "", phone: "phone-project", alt: "Rigg Survey: a project's sketches on the phone." }),
-    () => picture({ size: "wide", title: "", shot: "survey", w: 1120, h: 780, alt: "The same room sketch open in RiggStudio, with its wall, floor and ceiling areas and the devices in each." }),
+    () => picture({ size: "narrow", title: "", phone: "phone-draw", alt: "A room half drawn on the phone: the north wall and the floor are done, and the ceiling is being dragged out, its size showing as it grows." }),
+    () => <PhoneLoop src={`${ASSETS}/survey-sync.html`} title="A sketch on the phone. With no signal, a bar says Not synced, offline. Back online it says Syncing, then All synced." />,
+    () => picture({ size: "narrow", title: "", phone: "phone-media", alt: "A display on the north wall with what was captured on site: two photos, a voice note and a video." }),
   ],
   "rigg-flowmap": [
     () => picture({ size: "wide", title: "", shot: "map-survey", w: 960, h: 672, alt: "A new flowmap made from a survey: a camera and an access point on the North Wall and a projector on the Ceiling, each with its ports, before any cables." }),

@@ -540,12 +540,12 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .why li { padding: var(--space-8); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); }
 .why h3 { font-size: var(--text-h4-size); line-height: var(--text-h4-line); margin-bottom: var(--space-3); }
 .why p { color: var(--text-secondary); }
-/* Product pages: phones in a row, proposal pages side by side, each one whole. */
+/* Product pages: one large phone beside the words, or proposal pages side by side, each one whole. */
 .product-hero { padding-top: var(--grid-3); }
 .product-hero h1 { font-size: var(--text-display-lg-size); line-height: var(--text-display-lg-line); }
 .product-hero .stores { margin-top: var(--space-4); }
-.phones { display: flex; gap: var(--grid-1); }
-.phones .device { width: var(--grid-6); flex: none; }
+.phones { display: grid; justify-items: center; }
+.phones .device, .part .scene-pic > .device { width: 100%; max-width: calc(var(--grid-5) * 2); }
 
 .proposal-sheets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--grid-1); }
 .proposal-sheets img { display: block; width: 100%; height: auto; box-shadow: var(--elevation-2); }
@@ -969,13 +969,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 /* A mobile device in outline: a light body whose edge catches the light at the top. No make of phone. */
 .device { --corner: var(--radius-3xl); display: block; position: relative; box-sizing: border-box; padding: var(--space-3); border: 1px solid transparent; border-radius: var(--corner); background: linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box, linear-gradient(to bottom, var(--line-subtle), var(--border-strong)) border-box; box-shadow: var(--elevation-soft); }
 .device-screen { display: block; position: relative; }
+.device-screen > iframe { display: block; width: 100%; aspect-ratio: 412 / 844; border: 0; border-radius: calc(var(--corner) - var(--space-3)); pointer-events: none; }
 .device :is(video, img) { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: calc(var(--corner) - var(--space-3)); }
-.phones .device { --corner: var(--radius-2xl); padding: var(--space-2); }
-@media (max-width: 960px) { .phones .device { flex: 1 1 0; width: auto; max-width: var(--grid-6); } }
-@media (max-width: 720px) {
-  .phones { flex-direction: column; align-items: center; }
-  .phones .device { flex: none; width: var(--grid-7); max-width: none; }
-}
 /* Rings one small control on a whole screen. */
 .device-mark { position: absolute; border: 2px solid var(--site-teal); border-radius: var(--radius-full); }
 /* The document scrolls out of the desk and back into it. A step of room each side keeps its shadow inside the fade. */
@@ -1276,8 +1271,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .part .scene-pic > img { max-width: 100%; height: auto; max-height: calc(var(--grid-7) * 2); }
 .part-shot { display: grid; max-width: 100%; border-radius: var(--radius-lg); box-shadow: var(--elevation-soft); overflow: hidden; }
 .part-shot img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(var(--grid-7) * 2); }
-.part .scene-pic > .device { height: calc(var(--grid-7) * 2); }
-.part .device-screen { height: 100%; }
+.part .scene-pic > .device :is(video, img) { width: 100%; height: auto; }
 /* One page of a proposal, landscape like the paper. */
 .part-page { display: block; width: 100%; max-width: calc(var(--grid-7) * 3); aspect-ratio: 3 / 2; border: 0; border-radius: var(--radius-lg); box-shadow: var(--elevation-soft); pointer-events: none; }
 .part-sheet { width: 100%; max-width: calc(var(--grid-7) * 2); height: calc(var(--grid-7) * 2); }
@@ -1286,8 +1280,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .part-copy { padding-block: var(--grid-1) 0; }
   .part .scene-pic { min-height: 0; border-left: 1px solid var(--site-guide); }
   .part-copy { border-left: 1px solid var(--site-guide); }
-  .part .scene-pic > .device { width: 100%; max-width: var(--grid-7); height: auto; }
-  .part .scene-pic > .device :is(video, img) { width: 100%; height: auto; }
   .part .scene-pic > .bento-shot:has(> iframe) { width: 100%; max-width: var(--grid-7); }
   .part-sheet { height: calc(var(--grid-6) * 2); }
   .part-page { aspect-ratio: auto; height: var(--grid-6); }
@@ -1329,6 +1321,10 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 /* Product pages lead with a tall picture: their hero grows to hold it, instead of the homepage's fixed twelve steps. */
 .product-hero .hero-grid { height: auto; row-gap: var(--grid-2); }
 @media (max-width: 960px) { .product-hero .hero-scene { margin-left: 0; } }
+/* A phone stands in the column the page's other phones stand in. */
+@media not all and (max-width: 960px) {
+  .product-hero.is-phone .hero-grid { --a: round(nearest, var(--wrap-w) * 5 / 12, var(--grid-1)); grid-template-columns: var(--a) calc(var(--wrap-w) - var(--a)); gap: 0; }
+}
 /* The closing "Area / Get started" keeps its own look, a dashed selected area; only its edges follow the card rule. */
 .cta-band-inner.card-solo { padding: var(--grid-3) var(--grid-1); }
 .cta-band h2 { font-size: var(--text-h1-size); line-height: var(--grid-1); font-weight: var(--weight-extralight); max-width: none; }
