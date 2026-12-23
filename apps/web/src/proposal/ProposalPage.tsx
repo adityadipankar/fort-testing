@@ -12,6 +12,7 @@ import {
   PAPER_SIZE_IDS,
   PROPOSAL_BLOCK_LABEL,
   blockOptionId,
+  countedFlowmapIds,
   diffPricedSnapshots,
   emptyDesign,
   formatMoneyDelta,
@@ -574,6 +575,9 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
               sheetList={sheetList}
               blocks={doc.blocks}
               addAfter={(kind, optionId) => addAfter(selectedBlock.id, kind, optionId)}
+              inTotal={doc.inTotal}
+              accepted={baseline?.snapshot.groups.map((g) => g.optionId)}
+              setInTotal={(roomId, ids) => update((d) => ({ ...d, inTotal: { ...d.inTotal, [roomId]: ids } }))}
               canEdit={canEdit}
               patch={(p) => patchBlock(selectedBlock.id, p)}
               remove={() => removeBlock(selectedBlock.id)}
@@ -1148,6 +1152,9 @@ function BlockSettings({
   sheetList,
   blocks,
   addAfter,
+  inTotal,
+  accepted,
+  setInTotal,
   canEdit,
   patch,
   remove,
@@ -1163,6 +1170,10 @@ function BlockSettings({
   blocks: ProposalBlock[];
   /** Add one of the flowmap's other pages after this part. */
   addAfter: (kind: "flowmap" | "cables" | "racks", optionId: string) => void;
+  /** Flowmaps that count in the total, by room; and the ones the client last accepted. */
+  inTotal: ProposalDoc["inTotal"];
+  accepted?: string[];
+  setInTotal: (roomId: string, optionIds: string[]) => void;
   canEdit: boolean;
   patch: (p: Partial<ProposalBlock>) => void;
   remove: () => void;
@@ -1174,7 +1185,7 @@ function BlockSettings({
   const about: Partial<Record<ProposalBlock["kind"], string>> = {
     contents: "The rooms, flowmaps, devices and cable runs in the proposal, then every part with its page number. It updates as pages move.",
     summary: "The project's description, client and site, counts, and the indicative total of every BOM in the proposal.",
-    investment: "The total of each BOM in the proposal (flowmap BOMs and BOM sheets), and the overall total with taxes.",
+    investment: "The total of each BOM in the proposal (flowmap BOMs and BOM sheets), and the overall total with taxes. An alternative for the same room is listed but left out of the total.",
     bomSheet: "Lists the BOM sheet's lines as they are now, by section, priced in the project's currency. Its total goes into the Investment page.",
     cables: "Every cable run on the flowmap: its cable ID, both ends with their ports and where they are, the signal, the cable and its length.",
     racks: "The flowmap's racks as front elevations, unit 1 at the bottom, with each device in the units it fills.",
@@ -1326,6 +1337,7 @@ function BlockSettings({
           </div>
         </div>
       )}
+      {block.kind === "investment" && <TotalPicks tree={tree} blocks={blocks} inTotal={inTotal} accepted={accepted} canEdit={canEdit} setInTotal={setInTotal} />}
       {about[block.kind] && (
         <div className="section">
           <p className="faint pp-note">{about[block.kind]}</p>
@@ -1341,6 +1353,60 @@ function BlockSettings({
           </button>
         </div>
       )}
+    </>
+  );
+}
+
+/** For each room with more than one flowmap in the proposal: which count in the total. The others print as alternatives. */
+function TotalPicks({
+  tree,
+  blocks,
+  inTotal,
+  accepted,
+  canEdit,
+  setInTotal,
+}: {
+  tree: ProjectTree;
+  blocks: ProposalBlock[];
+  inTotal: ProposalDoc["inTotal"];
+  accepted?: string[];
+  canEdit: boolean;
+  setInTotal: (roomId: string, optionIds: string[]) => void;
+}) {
+  // In the proposal's order, as the total picks its default.
+  const ids = [...new Set(blocks.flatMap((b) => blockOptionId(b) ?? []))];
+  const rooms = tree.rooms
+    .map((r) => ({ id: r.id, name: r.name, flowmaps: ids.flatMap((id) => r.options.find((o) => o.id === id) ?? []) }))
+    .filter((r) => r.flowmaps.length > 1);
+  if (!rooms.length) return null;
+  const counted = countedFlowmapIds(
+    rooms.flatMap((r) => r.flowmaps.map((f) => ({ id: f.id, roomId: r.id }))),
+    inTotal,
+    new Set(accepted),
+  );
+  return (
+    <>
+      {rooms.map((r) => {
+        const on = r.flowmaps.filter((f) => counted.has(f.id)).map((f) => f.id);
+        return (
+          <div key={r.id} className="section pp-stack">
+            <h3>In the total · {r.name}</h3>
+            {r.flowmaps.map((f) => (
+              <label key={f.id} className="check-label">
+                <input
+                  type="checkbox"
+                  checked={counted.has(f.id)}
+                  // One always counts, so the room is never missing from the total.
+                  disabled={!canEdit || (on.length === 1 && counted.has(f.id))}
+                  onChange={(e) => setInTotal(r.id, e.target.checked ? [...on, f.id] : on.filter((x) => x !== f.id))}
+                />
+                {f.name}
+              </label>
+            ))}
+            <p className="faint pp-note">Flowmaps left out are listed as alternatives with their own price.</p>
+          </div>
+        );
+      })}
     </>
   );
 }

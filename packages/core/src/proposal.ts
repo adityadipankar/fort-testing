@@ -192,6 +192,11 @@ export const ProposalDoc = z.object({
   sectionsOnRight: z.boolean().default(false),
   cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, template: "classic" }),
   blocks: z.array(ProposalBlock).max(500).default([]),
+  /**
+   * Which flowmaps count in the total, by room, for rooms that show more than one:
+   * the rest are alternatives with a price of their own. Unset: see countedFlowmapIds.
+   */
+  inTotal: z.record(id, z.array(id).max(100)).optional(),
   /** The last day the client can accept it (YYYY-MM-DD); unset, it doesn't expire. */
   validUntil: z
     .string()
@@ -362,7 +367,36 @@ export function remapProposalDoc(
       if (sheetId) blocks.push({ ...b, sheetId });
     } else blocks.push(b);
   }
-  return { ...doc, blocks };
+  if (!doc.inTotal) return { ...doc, blocks };
+  const inTotal: NonNullable<ProposalDoc["inTotal"]> = {};
+  for (const [room, picks] of Object.entries(doc.inTotal)) {
+    const roomId = roomIds.get(room);
+    const ids = picks.flatMap((p) => optionIds.get(p) ?? []);
+    if (roomId && ids.length) inTotal[roomId] = ids;
+  }
+  return { ...doc, blocks, inTotal };
+}
+
+/**
+ * The flowmaps whose prices add up to the proposal's total. Several flowmaps of
+ * one room are alternatives, so only one counts: the ones picked in `inTotal`,
+ * else the ones the client last accepted (so a signed total never moves by
+ * itself), else the room's first in the proposal. A room's only flowmap always counts.
+ */
+export function countedFlowmapIds(
+  shown: readonly { id: string; roomId: string }[],
+  inTotal: ProposalDoc["inTotal"],
+  accepted: ReadonlySet<string> = new Set(),
+): Set<string> {
+  const byRoom = new Map<string, string[]>();
+  for (const f of shown) byRoom.set(f.roomId, [...(byRoom.get(f.roomId) ?? []), f.id]);
+  const out = new Set<string>();
+  for (const [roomId, ids] of byRoom) {
+    const picked = ids.filter((id) => inTotal?.[roomId]?.includes(id));
+    const signed = ids.filter((id) => accepted.has(id));
+    for (const id of picked.length ? picked : signed.length ? signed : ids.slice(0, 1)) out.add(id);
+  }
+  return out;
 }
 
 /** Blocks that show one of a flowmap's views (drawing, BOM, cables, racks): their flowmap. */
