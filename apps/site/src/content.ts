@@ -297,6 +297,7 @@ export const PRODUCTS: Product[] = [
     lede: "Connect every device, port and cable on one map your whole team can edit.",
     parts: [
       { title: "Start with the room already there", text: "The survey's devices are on the map when you open it, grouped by area." },
+      { title: "Follow every cable", text: "Cables that run together are drawn as one bundle. Click it to see what's inside." },
       { title: "See what's missing before you quote", text: "Checks flag signal, port, power and cable problems right where they are." },
       { title: "Hand installers a drawing they can use", text: "Cable IDs, labels and rack totals come from the same map." },
     ],

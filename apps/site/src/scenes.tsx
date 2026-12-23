@@ -93,7 +93,8 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
     () => picture({ size: "wide", title: "", shot: "survey", w: 1120, h: 780, alt: "The same room sketch open in RiggStudio, with its wall, floor and ceiling areas and the devices in each." }),
   ],
   "rigg-flowmap": [
-    () => picture({ size: "wide", title: "", shot: "flowmapzoom", w: 1200, h: 800, alt: "A whole flowmap: devices in their areas, joined by cables from port to port, and the rack." }),
+    () => picture({ size: "wide", title: "", shot: "map-survey", w: 960, h: 741, alt: "A new flowmap made from a survey: the North Wall, Floor and Ceiling, each with its devices and their ports, before any cables." }),
+    () => picture({ size: "wide", title: "", shot: "map-bundle", w: 960, h: 672, alt: "A cable bundle opened on the flowmap: its three cables spread apart, each with its own ID and type, from the display to the rack." }),
     () => picture({ size: "narrow", title: "", shot: "checks", w: 300, h: 560, alt: "The Checks panel: devices with nothing connected, a cable with no type and a device with no product." }),
     () => picture({ size: "wide", title: "", shot: "cables", w: 1200, h: 760, alt: "A cable schedule: each cable's ID, both ends, signal, type and length, with the total length." }),
   ],
@@ -117,7 +118,7 @@ function help(name: string, w: number, h: number, alt: string): ReactNode {
   );
 }
 
-/** A product page's sections: a heading and one sentence beside one whole picture. Works for two or three. */
+/** A product page's sections: a heading and one sentence beside one whole picture. Works for two, three or four. */
 export function Parts({ slug, parts }: { slug: string; parts: readonly { title: string; text: string }[] }) {
   return (
     <div className="parts">
