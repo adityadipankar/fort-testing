@@ -90,7 +90,7 @@ export const users = pgTable(
     welcomeSentAt: timestamp("welcome_sent_at", { withTimezone: true }),
     /** The guided tours RiggStudio has shown them (each shows by itself once; the ? menu replays it). */
     toursSeen: jsonb("tours_seen").$type<TourId[]>().notNull().default([]),
-    /** Profile picture in the media store (avatars/<userId>/…). Null = initials. */
+    /** Profile picture in the media store (avatars/<userId>/…), or a built-in one (preset:<id>, core DEFAULT_AVATARS). Null = initials. */
     avatarKey: text("avatar_key"),
     /** Settings > Notifications. Missing keys take the defaults in @signal/core (notifications.ts). */
     notificationPrefs: jsonb("notification_prefs").$type<Partial<NotificationPrefs>>().notNull().default({}),

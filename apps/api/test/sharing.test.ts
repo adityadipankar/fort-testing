@@ -79,7 +79,7 @@ describe("project sharing", () => {
     expect((await json("GET", `/projects/${s.projectId}`, s.member)).access.role).toBe("view");
     expect(await ids(s.member)).toContain(s.projectId);
     const share = await json("PATCH", `/projects/${s.projectId}/share/members/${encodeURIComponent("invited-member@studio.test")}`, s.owner, { role: "edit" });
-    expect(share.members).toEqual([{ email: "invited-member@studio.test", name: "invited-member", joined: true, role: "edit", inTeam: true }]);
+    expect(share.members).toMatchObject([{ email: "invited-member@studio.test", name: "invited-member", joined: true, role: "edit", inTeam: true }]);
     expect((await json("GET", `/projects/${s.projectId}`, s.member)).access.role).toBe("edit");
     await json("DELETE", `/projects/${s.projectId}/share/members/${encodeURIComponent("invited-member@studio.test")}`, s.owner);
     expect((await req("GET", `/projects/${s.projectId}`, s.member)).status).toBe(404);

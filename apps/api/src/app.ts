@@ -31,6 +31,9 @@ import {
   sheetBom,
   productLookup,
   COVER_PICTURES,
+  defaultAvatarOf,
+  defaultAvatarPath,
+  isDefaultAvatarKey,
   emptyDesign,
   validateDesign,
   checkPassword,
@@ -1699,12 +1702,15 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
     }
     const { previous } = await setAvatar(db, userId, key);
-    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    if (previous && previous !== key && !isDefaultAvatarKey(previous) && media) await media.remove(previous).catch((e) => console.error("media", e));
     return c.json(await getSession(db, c.var.token));
   });
   // Anyone's picture, for people who share a team with them: a short-lived link.
   app.get("/users/:id/avatar", async (c) => {
-    const key = media ? await avatarKeyFor(db, c.var.session.user.id, c.req.param("id")) : null;
+    const key = await avatarKeyFor(db, c.var.session.user.id, c.req.param("id"));
+    // The apps show built-in pictures themselves; this is for open tabs from before they could.
+    const preset = defaultAvatarOf(key);
+    if (preset) return c.redirect(`${appUrl(c)}${defaultAvatarPath(preset)}`, 302);
     if (!key || !media) throw new NotFoundError("No picture");
     c.header("Cache-Control", "private, max-age=3000");
     return c.redirect(await media.readUrl(key), 302);
@@ -1883,7 +1889,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
     }
     const previous = await setTeamLogo(db, teamId, key);
-    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    if (previous && previous !== key && !isDefaultAvatarKey(previous) && media) await media.remove(previous).catch((e) => console.error("media", e));
     await audit.team(teamId, c.var.session.user, "team.logo_changed", { kind: "team", id: teamId, name: c.var.session.team.name }, { removed: key === null });
     return c.json({ logoUrl: await logoUrlOf(teamId) });
   });
@@ -3043,7 +3049,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
     }
     const previous = await setProjectCover(db, id, key);
-    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    if (previous && previous !== key && !isDefaultAvatarKey(previous) && media) await media.remove(previous).catch((e) => console.error("media", e));
     return c.json(await card(c, id));
   });
   // Open tabs poll this to offer "New updates · Sync" when the project changed elsewhere.

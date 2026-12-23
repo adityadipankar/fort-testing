@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { defaultAvatarOf } from "@signal/core";
 import { openDb, seed, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
 import type { Mail } from "../src/mail";
@@ -28,7 +29,7 @@ async function signUp(email: string, extra: Record<string, unknown> = {}) {
     headers: { "Content-Type": "application/json", "x-forwarded-for": email, "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Chrome/130.0" },
     body: JSON.stringify({ email, password: PASSWORD, name: email.split("@")[0], client: "app", ...extra }),
   });
-  return (await res.json()) as { token: string; session: { user: { id: string } } };
+  return (await res.json()) as { token: string; session: { user: { id: string; avatar: string | null } } };
 }
 const logIn = async (email: string, password = PASSWORD) =>
   (await (await app.request("/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, client: "app" }) })).json()) as { token: string };
@@ -50,10 +51,24 @@ describe("account", () => {
     expect((await logIn("ana2@settings.test")).token).toBeTruthy();
   });
 
-  it("refuses picture uploads without storage, and serves no picture for strangers", async () => {
+  it("starts new accounts with a built-in picture, which they can remove", async () => {
     const a = await signUp("pic@settings.test");
-    expect((await req("POST", "/me/avatar/upload", a.token, { contentType: "image/png" })).status).toBe(503);
+    const preset = defaultAvatarOf(a.session.user.avatar);
+    expect(preset).toBeTruthy();
+    // Tabs open from before the apps knew these pictures still get one.
+    const shown = await req("GET", `/users/${a.session.user.id}/avatar`, a.token);
+    expect([shown.status, shown.headers.get("location")]).toEqual([302, `https://app.test/default-avatars/${preset}.webp`]);
+
+    const removed = await json("PUT", "/me/avatar", a.token, { key: null });
+    expect(removed.user.avatar).toBeNull();
     expect((await req("GET", `/users/${a.session.user.id}/avatar`, a.token)).status).toBe(404);
+  });
+
+  it("refuses picture uploads without storage, and serves no picture for strangers", async () => {
+    const a = await signUp("upload@settings.test");
+    const stranger = await signUp("stranger@settings.test");
+    expect((await req("POST", "/me/avatar/upload", a.token, { contentType: "image/png" })).status).toBe(503);
+    expect((await req("GET", `/users/${a.session.user.id}/avatar`, stranger.token)).status).toBe(404);
   });
 });
 

@@ -35,8 +35,9 @@ import {
 } from "@signal/core";
 import { formatLength, mapLockOf, rackMinSize, resizeRack, setMapLocked } from "@signal/core";
 import { useLengthUnit } from "../survey/unit";
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import { ThreadView, initials, timeAgo, useThreads, type CommentActions } from "./Comments";
+import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { Avatar } from "../ui/Avatar";
+import { MentionPeople, ThreadView, timeAgo, useThreads, type CommentActions } from "./Comments";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
@@ -899,6 +900,7 @@ export function IssuesList({ issues, design, select, title = "Checks" }: { issue
 function Comments(p: Props) {
   const { design, comments: actions } = p;
   const [open, setOpen] = useState<string | null>(null);
+  const people = useContext(MentionPeople);
   const threads = useThreads(design.comments);
   const shown = threads.filter((t) => !t.root.resolved || p.showResolved || open === t.root.id);
   const resolvedCount = threads.filter((t) => t.root.resolved).length;
@@ -932,7 +934,7 @@ function Comments(p: Props) {
             <ThreadView key={t.root.id} thread={t} actions={actions} compact />
           ) : (
             <button key={t.root.id} className={`comment-item${t.root.resolved ? " resolved" : ""}`} onClick={() => show(t.root)}>
-              <span className="avatar small">{initials(t.root.author)}</span>
+              <Avatar id={t.root.authorId} name={t.root.author} avatar={people.find((p) => p.id === t.root.authorId)?.avatar} size="small" />
               <span className="comment-item-main">
                 <span className="comment-msg-head">
                   <span className="comment-author ellipsis">{t.root.author}</span>

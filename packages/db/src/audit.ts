@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import type { Db } from "./client";
-import { ForbiddenError } from "./accounts";
+import { ForbiddenError, avatarVersion } from "./accounts";
 import { NotFoundError } from "./repo";
 import { auditEvents, projectLinkVisits, projectMembers, projects, roomOptions, rooms, teamMembers, users } from "./schema";
 
@@ -148,7 +148,8 @@ export interface AuditInput {
 export interface AuditEvent {
   id: string;
   at: string;
-  actor: { id: string | null; name: string; email: string };
+  /** `avatar` is their picture now, not when it happened. */
+  actor: { id: string | null; name: string; email: string; avatar: string | null };
   action: string;
   category: AuditCategory;
   target: { kind: string; id: string; name: string };
@@ -244,11 +245,14 @@ export async function listAudit(db: Db, teamId: string, q: AuditQuery = {}): Pro
     .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
     .limit(limit + 1);
   const page = rows.slice(0, limit);
+  const actorIds = [...new Set(page.flatMap((r) => (r.actorId ? [r.actorId] : [])))];
+  const people = actorIds.length ? await db.select({ id: users.id, avatarKey: users.avatarKey }).from(users).where(inArray(users.id, actorIds)) : [];
+  const avatars = new Map(people.map((p) => [p.id, avatarVersion(p.avatarKey)]));
   return {
     events: page.map((r) => ({
       id: r.id,
       at: r.createdAt.toISOString(),
-      actor: { id: r.actorId, name: r.actorName, email: r.actorEmail },
+      actor: { id: r.actorId, name: r.actorName, email: r.actorEmail, avatar: (r.actorId && avatars.get(r.actorId)) || null },
       action: r.action,
       category: auditCategory(r.action),
       target: { kind: r.targetKind, id: r.targetId, name: r.targetName },
