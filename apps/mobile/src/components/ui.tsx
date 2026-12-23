@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,10 +15,10 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, mono, opacity, radius, sans, shadow, size, space, themed, tracking, type, weight } from "../theme";
 import { isPad } from "../lib/device";
-import { useLayout } from "../lib/layout";
+import { useInsets, useLayout } from "../lib/layout";
+import { FormScroll } from "./FormScroll";
 import { Icon, type IconName } from "./Icon";
 
 export function CircleButton({ icon, onPress, label }: { icon: IconName; onPress: () => void; label: string }) {
@@ -41,6 +42,22 @@ export function ContextPill({ icon, label, onPress }: { icon: IconName; label: s
 
 /** A sheet is its own window on iOS, so it has to be told which ways it may turn: with the iPad, never on a phone. */
 const ORIENTATIONS: ModalProps["supportedOrientations"] = isPad ? ["portrait", "portrait-upside-down", "landscape-left", "landscape-right"] : ["portrait"];
+
+/** A sheet with less height than this above the keyboard (an iPad mini in landscape) scrolls its buttons with the form, to leave room to type. */
+const SHORT = 420;
+
+function useKeyboardOpen(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const subs = [
+      Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () => setOpen(true)),
+      Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setOpen(false)),
+    ];
+    return () => subs.forEach((x) => x.remove());
+  }, []);
+  return open;
+}
 
 /** The part of the screen a sheet leaves clear: above `top` (a bottom sheet) or left of `left` (a side card). */
 export type Clear = { top: number } | { left: number };
@@ -76,15 +93,22 @@ export function Sheet({
   onDismiss?: () => void;
 }) {
   const { wide } = useLayout();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
+  const typing = useKeyboardOpen();
+  const [area, setArea] = useState(Infinity);
+  const short = typing && area < SHORT;
+  // The keyboard covers the home indicator, so there is nothing to keep clear of while it is up.
+  const bottom = typing ? 0 : insets.bottom;
+  const margin = typing ? space[3] : space[5];
+  const foot = footer && <View style={[s.footer, { paddingBottom: wide ? space[4] : bottom + space[4] }]}>{footer}</View>;
   const card = wide && [s.sheetCard, beside ? s.sheetBeside : s.sheetDialog];
   return (
     <Modal visible={visible} transparent animationType={wide ? "fade" : "slide"} onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={ORIENTATIONS}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
-        <View style={wide ? [s.cardArea, !beside && s.cardAreaDialog, { paddingTop: insets.top + space[5], paddingBottom: insets.bottom + space[5] }] : s.sheetArea} pointerEvents="box-none">
+        <View style={wide ? [s.cardArea, !beside && s.cardAreaDialog, { paddingTop: insets.top + margin, paddingBottom: bottom + margin }] : s.sheetArea} pointerEvents="box-none" onLayout={(e) => setArea(e.nativeEvent.layout.height)}>
           <View
-            style={[s.sheet, card || { maxHeight }, { paddingBottom: footer ? 0 : wide ? space[4] : insets.bottom + space[4] }]}
+            style={[s.sheet, card || { maxHeight }, { paddingBottom: footer ? 0 : wide ? space[4] : bottom + space[4] }]}
             onLayout={onClear && (!wide || beside) ? (e) => onClear(wide ? { left: e.nativeEvent.layout.x } : { top: e.nativeEvent.layout.y }) : undefined}
           >
             {!wide && <View style={s.grab} />}
@@ -94,10 +118,11 @@ export function Sheet({
                 <Icon name="close" size={14} color={colors.textMuted} />
               </Pressable>
             </View>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[5] }}>
+            <FormScroll contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: short && footer ? 0 : space[5] }}>
               {children}
-            </ScrollView>
-            {footer && <View style={[s.footer, { paddingBottom: wide ? space[4] : insets.bottom + space[4] }]}>{footer}</View>}
+              {short && foot ? <View style={{ marginTop: space[5], marginHorizontal: -space[5] }}>{foot}</View> : null}
+            </FormScroll>
+            {!short && foot}
           </View>
         </View>
       </KeyboardAvoidingView>

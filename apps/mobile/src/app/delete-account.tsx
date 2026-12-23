@@ -1,13 +1,13 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input } from "../components/ui";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import { deviceName } from "../lib/device";
 import { useTheme } from "../lib/ThemeContext";
+import { useInsets } from "../lib/layout";
 import { colors, column, radius, sans, size, space, themed, type, weight } from "../theme";
 
 type Plan = Awaited<ReturnType<ReturnType<ReturnType<typeof useStoreApi>["api"]>["deletionPlan"]>>;
@@ -22,7 +22,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
  */
 export default function DeleteAccountScreen() {
   useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const store = useStoreApi();
   const email = useStore((s) => s.auth?.session.user.email ?? "");
   const pending = store.pendingCount();
@@ -66,7 +66,7 @@ export default function DeleteAccountScreen() {
         </Pressable>
         <View style={{ flex: 1 }} />
       </View>
-      <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingBottom: space[9] + insets.bottom }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingBottom: space[9] + insets.bottom }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Text style={st.title}>Delete account</Text>
         <Text style={st.body}>This deletes {email || "your account"} for good. You can&apos;t undo it.</Text>
 

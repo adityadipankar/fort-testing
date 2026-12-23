@@ -18,12 +18,12 @@ import {
   type ImageSourcePropType,
   type NativeSyntheticEvent,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, Path, Pattern, Rect } from "react-native-svg";
 import { deviceName, isPad } from "../lib/device";
 import { useTheme } from "../lib/ThemeContext";
 import { FRAME_HELD, closeTour, frameFade } from "../lib/tour";
 import { colors, column, currentScheme, line, motion, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../theme";
+import { useInsets } from "../lib/layout";
 import { Button } from "./ui";
 
 /**
@@ -90,7 +90,7 @@ const framesOf = (c: Card) => c.studio ?? c.phone;
 export function Tour() {
   useTheme();
   const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const [page, setPage] = useState(0);
   const [x] = useState(() => new Animated.Value(0));

@@ -1,6 +1,6 @@
 import { productLookup, type Pricing, type RoomDesign } from "@signal/core";
 import { REPORT_PAGE, surveyReportHtml } from "@signal/report";
-import { File } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
@@ -72,7 +72,10 @@ export async function shareSurveyPdf(state: State, roomId: string, option?: { na
   }
   const { uri } = await Print.printToFileAsync({ html, width: REPORT_PAGE.widthPt, height: REPORT_PAGE.heightPt, margins: { top: 0, right: 0, bottom: 0, left: 0 } });
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, { UTI: ".pdf", mimeType: "application/pdf", dialogTitle: `${local.meta.name} survey` });
+    // Named after the room; the printed file itself has a random name.
+    const named = new File(Paths.cache, `${local.meta.name.replace(/[^\p{L}\p{N} ._-]+/gu, " ").trim().slice(0, 80) || "Room"} survey.pdf`);
+    await new File(uri).move(named, { overwrite: true });
+    await Sharing.shareAsync(named.uri, { UTI: ".pdf", mimeType: "application/pdf", dialogTitle: `${local.meta.name} survey` });
   } else {
     await Print.printAsync({ uri });
   }

@@ -1,19 +1,19 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input } from "../components/ui";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import { deviceName } from "../lib/device";
 import { useTheme } from "../lib/ThemeContext";
+import { useInsets } from "../lib/layout";
 import { colors, column, radius, sans, size, space, themed, type, weight } from "../theme";
 
 /** The name on their sketches, Log out and Delete account. Opened from the card at the top of Account, which already shows the email and team. */
 export default function ProfileScreen() {
   useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const store = useStoreApi();
   const auth = useStore((s) => s.auth);
   const savedName = useStore((s) => s.settings.userName);
@@ -43,7 +43,7 @@ export default function ProfileScreen() {
         </Pressable>
         <View style={{ flex: 1 }} />
       </View>
-      <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingBottom: space[9] + insets.bottom }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingBottom: space[9] + insets.bottom }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Text style={st.title}>Profile</Text>
         <Field label="Your name (shown as Surveyed by)">
           <Input value={userName} onChangeText={(v) => (setUserName(v), setSaved(false))} placeholder="e.g. Stefan Brandt" autoCapitalize="words" />

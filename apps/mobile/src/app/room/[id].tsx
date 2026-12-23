@@ -24,7 +24,6 @@ import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { canScanRoom, scanRoom } from "../../../modules/rigg-room-scan";
 import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
@@ -34,7 +33,7 @@ import { SyncBar, useSyncStatus } from "../../components/SyncBadge";
 import { CircleButton, ContextPill, OptionSheet, PromptSheet, type Clear } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { isPad } from "../../lib/device";
-import { useLayout } from "../../lib/layout";
+import { useInsets, useLayout } from "../../lib/layout";
 import { lerpViewport, resizeViewport, revealViewport } from "../../lib/reveal";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { lengthExample, lengthHelp, lengthKeyboard, phoneUnit, readLength, unitOptions } from "../../lib/units";
@@ -69,6 +68,9 @@ import {
 import { breakpoint, colors, mono, motion, radius, sans, shadow, size, space, themed, type } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
+const MAKING_PDF = "Making the PDF…";
+
+/** Everything drawn or placed, objects outside any area included. */
 function designBounds(d: RoomDesign) {
   const pts: Point[] = d.sketch.shapes.flatMap((s) => {
     const b = shapeBounds(s);
@@ -77,13 +79,17 @@ function designBounds(d: RoomDesign) {
       { x: b.maxX, y: b.maxY },
     ];
   });
+  for (const o of d.objects) {
+    const p = objectPosition(o);
+    if (p) pts.push(p);
+  }
   return boundsOf(pts);
 }
 
 export default function RoomScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const { width, height } = useWindowDimensions();
   const { wide } = useLayout();
   const store = useStoreApi();
@@ -686,9 +692,11 @@ export default function RoomScreen() {
             icon: "pdf" as const,
             onPress: () => {
               setSheet(null);
+              setToast(MAKING_PDF);
               shareSurveyPdf(store.getState(), id)
                 .then(() => void store.api().exported("survey", id, "pdf", "survey-report"))
-                .catch((e) => Alert.alert("Couldn't create the PDF", String(e)));
+                .catch((e) => Alert.alert("Couldn't create the PDF", String(e)))
+                .finally(() => setToast((cur) => (cur === MAKING_PDF ? null : cur)));
             },
           },
           { label: "Units", icon: "ruler" as const, onPress: () => setSheet("units") },

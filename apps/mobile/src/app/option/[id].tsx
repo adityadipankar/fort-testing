@@ -22,12 +22,11 @@ import { sketchSvg } from "@signal/report";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SvgXml } from "react-native-svg";
 import { Icon } from "../../components/Icon";
 import { SyncBar } from "../../components/SyncBadge";
 import { shareSurveyPdf } from "../../lib/pdf";
-import { useLayout } from "../../lib/layout";
+import { useInsets, useLayout } from "../../lib/layout";
 import { phoneUnit } from "../../lib/units";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { colors, mono, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../../theme";
@@ -49,7 +48,7 @@ const STATUS_LABEL: Record<string, string> = { mapping: "Mapping", bom_review: "
 export default function OptionScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const { width } = useWindowDimensions();
   const { split } = useLayout();
   const store = useStoreApi();
@@ -160,7 +159,7 @@ export default function OptionScreen() {
           </View>
         </View>
       )}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space[5], paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space[5], paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {tab === "map" && (
           <>
             {plan && !beside ? (

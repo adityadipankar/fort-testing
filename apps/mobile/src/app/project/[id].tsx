@@ -3,12 +3,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { sketchSvg } from "@signal/report";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
 import { SyncBar, usePullSync } from "../../components/SyncBadge";
 import { Field, Input, PromptSheet } from "../../components/ui";
 import { ago, FileCard, SKETCH_THUMB } from "../../components/FileCard";
-import { useCardGrid } from "../../lib/layout";
+import { useCardGrid, useInsets } from "../../lib/layout";
 import { STATUS_LABEL } from "../../lib/labels";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { nextName } from "../../lib/surveyOps";
@@ -20,7 +19,7 @@ import { useTheme } from "../../lib/ThemeContext";
 export default function ProjectScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const store = useStoreApi();
   const project = useStore((s) => s.trees[id] ?? s.projects.find((p) => p.id === id));
   const trees = useStore((s) => s.trees);

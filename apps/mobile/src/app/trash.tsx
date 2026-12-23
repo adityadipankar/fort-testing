@@ -1,7 +1,6 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
@@ -9,6 +8,7 @@ import { Button } from "../components/ui";
 import { useStoreApi } from "../lib/StoreContext";
 import { useTheme } from "../lib/ThemeContext";
 import type { TrashItem } from "../lib/types";
+import { useInsets } from "../lib/layout";
 import { colors, column, radius, sans, size, space, themed, type, weight } from "../theme";
 
 const KIND: Record<TrashItem["kind"], string> = { project: "Project", survey: "Sketch", option: "Flowmap" };
@@ -17,7 +17,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 
 /** The team's Recently Deleted (the Trash), as on the dashboard. It needs the server: nothing here is kept on the device. */
 export default function TrashScreen() {
   useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const store = useStoreApi();
   const [items, setItems] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState("");

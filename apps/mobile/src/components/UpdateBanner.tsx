@@ -1,9 +1,9 @@
 import { watchForUpdates } from "@signal/client";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../lib/ThemeContext";
 import { colors, radius, sans, shadow, size, space, themed, type, weight } from "../theme";
+import { useInsets } from "../lib/layout";
 import { Icon } from "./Icon";
 
 /** The web build this page is running (set by the Vercel build; unset in dev and in the native apps). */
@@ -16,7 +16,7 @@ const RUNNING = process.env.EXPO_PUBLIC_APP_VERSION;
  */
 export function UpdateBanner() {
   useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [available, setAvailable] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
   useEffect(() => (Platform.OS === "web" ? watchForUpdates(RUNNING, setAvailable) : undefined), []);

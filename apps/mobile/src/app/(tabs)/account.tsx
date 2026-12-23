@@ -179,6 +179,7 @@ function PushSettings() {
           thumbColor={colors.onBrand}
           ios_backgroundColor={colors.fieldFill}
           accessibilityLabel="Push notifications"
+          style={{ alignSelf: "center" }}
         />
       </View>
       {error ? (
@@ -235,7 +236,8 @@ const st = themed(() => StyleSheet.create({
   // Email and team: the name's size, in regular weight.
   metaText: { flex: 1, fontFamily: sans, fontSize: type.body, fontWeight: weight.regular, color: colors.textMuted },
   segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1] },
-  segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
+  // Wider for a longer label, so none is cut off in a narrow window.
+  segment: { flexGrow: 1, flexShrink: 1, flexBasis: "auto", paddingHorizontal: space[3], height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.segmentOn },
   segmentText: { fontFamily: sans, fontSize: type.label, color: colors.textMuted },
   segmentTextOn: { color: colors.text, fontWeight: weight.semibold },

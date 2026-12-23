@@ -2,13 +2,13 @@ import { DEFAULT_ROOM_TYPE, ROOM_TYPES, nextRoomCode, nextSketchName, type RoomT
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input, Select } from "../components/ui";
 import { newId, useStore, useStoreApi } from "../lib/StoreContext";
 import { nextName } from "../lib/surveyOps";
 import { useTheme } from "../lib/ThemeContext";
+import { useInsets } from "../lib/layout";
 import { colors, column, radius, sans, size, space, themed, type, weight } from "../theme";
 
 /**
@@ -20,7 +20,7 @@ import { colors, column, radius, sans, size, space, themed, type, weight } from 
  */
 export default function NewSurveyScreen() {
   useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const store = useStoreApi();
   const projects = useStore((s) => s.projects);
   const shared = useStore((s) => s.shared);
@@ -100,6 +100,7 @@ export default function NewSurveyScreen() {
           keyExtractor={(p) => p.id}
           contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingTop: space[5] }}
           keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
           ListHeaderComponent={
             <View style={st.card}>
               <Field label="New project">
@@ -127,7 +128,7 @@ export default function NewSurveyScreen() {
           }}
         />
       ) : (
-        <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingTop: space[5] }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingTop: space[5] }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           <Field label="Project">
             <Pressable style={st.picker} onPress={() => setChoosing(true)} accessibilityRole="button" accessibilityLabel={`Project, ${projectName}. Change`}>
               <Icon name="folder" size={size["icon-md"]} color={colors.textMuted} />

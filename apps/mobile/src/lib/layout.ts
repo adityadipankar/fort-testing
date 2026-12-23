@@ -1,6 +1,8 @@
 import { useWindowDimensions } from "react-native";
+import { useSafeAreaInsets, type EdgeInsets } from "react-native-safe-area-context";
 import { breakpoint, size, space } from "../theme";
 import { columnsIn } from "./columns";
+import { isPad } from "./device";
 
 /**
  * How much room the window gives. It goes by the window, not the device: an iPad app in a
@@ -17,4 +19,14 @@ export function useLayout(): { wide: boolean; split: boolean } {
 export function useCardGrid(): { columns: number; width: number } {
   const { width } = useWindowDimensions();
   return columnsIn(width - space[5] * 2, size["m-card-min"], space[4]);
+}
+
+/**
+ * The safe area. In an iPad window that isn't full screen, iPadOS puts its own window buttons in the
+ * top left corner without counting them in the plain insets, so there the top one reaches below them.
+ */
+export function useInsets(): EdgeInsets {
+  const insets = useSafeAreaInsets();
+  const { top } = useSafeAreaInsets({ cornerAdaptation: "vertical" });
+  return isPad && top > insets.top ? { ...insets, top } : insets;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, StyleSheet, Text } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { onToast } from "../lib/toast";
+import { useInsets } from "../lib/layout";
 import { colors, mono, motion, radius, space, themed, type } from "../theme";
 
 /**
@@ -9,7 +9,7 @@ import { colors, mono, motion, radius, space, themed, type } from "../theme";
  * the bottom, stays a moment, then slides back out. Sits above the tab bar.
  */
 export function Toast() {
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [text, setText] = useState<string | null>(null);
   const [y] = useState(() => new Animated.Value(1));
   const anim = useRef<Animated.CompositeAnimation | null>(null);
