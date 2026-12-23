@@ -2,8 +2,8 @@ import { colors as tokenColors } from "@signal/tokens";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, PixelRatio, StyleSheet, useWindowDimensions } from "react-native";
-import Svg, { Circle, G, Path } from "react-native-svg";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, PixelRatio, StyleSheet, View, useWindowDimensions } from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
 import { motion, opacity, size, space } from "../theme";
 import { MARK_PATH } from "./Brand";
 import { SURVEY_WORDMARK } from "./wordmark";
@@ -66,20 +66,38 @@ const OUTLINE = `M3 21 V12.2842 A${OUTER_R} ${OUTER_R} 0 0 1 12.2842 3 H21 V9.44
 const OUTLINE_LEN = 4 * (21 - 12.2842) + 2 * (9.44141 - 3) + (Math.PI / 2) * (OUTER_R + INNER_R);
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const AnimatedG = Animated.createAnimatedComponent(G);
+
+/** The dots' radius, and the height of the strip each row of them is drawn in. */
+const DOT_R = size["status-dot"] / 4;
+const STRIP = Math.ceil(DOT_R) * 2;
+const GUIDE_W = StyleSheet.hairlineWidth * 2;
+
+/** An eased curve as straight steps, because the native driver can't take an easing function. */
+const EASE_STEPS = 12;
+function eased([a, b]: readonly [number, number], from: number, to: number, ease: (x: number) => number) {
+  const steps = Array.from({ length: EASE_STEPS + 1 }, (_, i) => i / EASE_STEPS);
+  return { inputRange: steps.map((x) => a + (b - a) * x), outputRange: steps.map((x) => from + (to - from) * ease(x)), extrapolate: "clamp" as const };
+}
 
 /**
  * The launch screen. The native splash is plain green; the in-app one draws the
  * mark from a dot grid (about four seconds), then shows the Rigg Survey wordmark
  * and fades into the first screen (Sketches when signed in, otherwise Sign in).
  * With Reduce Motion on it shows the mark and wordmark only.
+ *
+ * Everything the size of the screen (dots, guides) is drawn once and then only moved
+ * or faded by the native driver. Redrawing the grid every frame was too slow on a
+ * large iPad, and the animation didn't play. Only the small mark is redrawn.
  */
 export function Splash({ ready }: { ready: boolean }) {
   const { width, height } = useWindowDimensions();
-  const [shownAt] = useState(() => Date.now());
+  /** When the drawing began: the first layout, which can come well after the first render on a busy launch. */
+  const [startedAt, setStartedAt] = useState<number | null>(null);
   const [gone, setGone] = useState(false);
   const [screen] = useState(() => new Animated.Value(1));
+  /** The same clock twice: `t` redraws the mark from JS, `nt` runs everything else natively. */
   const [t] = useState(() => new Animated.Value(0));
+  const [nt] = useState(() => new Animated.Value(0));
   const [loader] = useState(() => new Animated.Value(0));
   const [minShow, setMinShow] = useState(TOTAL + HOLD);
 
@@ -90,31 +108,35 @@ export function Splash({ ready }: { ready: boolean }) {
   }, [ready, loader]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || startedAt === null) return;
     const id = setTimeout(
       () => Animated.timing(screen, { toValue: 0, duration: motion.slow, easing: Easing.inOut(Easing.quad), useNativeDriver: true }).start(() => setGone(true)),
-      Math.max(0, minShow - (Date.now() - shownAt)),
+      Math.max(0, minShow - (Date.now() - startedAt)),
     );
     return () => clearTimeout(id);
-  }, [ready, screen, shownAt, minShow]);
+  }, [ready, screen, startedAt, minShow]);
 
   const start = () => {
+    if (startedAt !== null) return; // laid out again, as when an iPad turns
+    setStartedAt(Date.now());
     void SplashScreen.hideAsync().catch(() => {});
     void AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => false)
       .then((reduce) => {
         if (reduce) {
           t.setValue(TOTAL);
+          nt.setValue(TOTAL);
           setMinShow(motion.spin);
           return;
         }
-        Animated.timing(t, { toValue: TOTAL, duration: TOTAL, easing: Easing.linear, useNativeDriver: false }).start();
+        const clock = { toValue: TOTAL, duration: TOTAL, easing: Easing.linear };
+        Animated.timing(nt, { ...clock, useNativeDriver: true }).start();
+        Animated.timing(t, { ...clock, useNativeDriver: false }).start();
       });
   };
 
   /** A value that runs from `from` to `to` during one beat, eased out. */
-  const during = ([a, b]: readonly [number, number], from: number, to: number, ease = Easing.out(Easing.cubic)) =>
-    t.interpolate({ inputRange: [a, b], outputRange: [from, to], easing: ease, extrapolate: "clamp" });
+  const during = (clock: Animated.Value, beat: readonly [number, number], from: number, to: number, ease = Easing.out(Easing.cubic)) => clock.interpolate(eased(beat, from, to, ease));
 
   // The mark's top-left, on a whole device pixel, and the grid measured from it, so the R sits on the dots exactly.
   const left = PixelRatio.roundToNearestPixel((width - MARK) / 2);
@@ -132,18 +154,18 @@ export function Splash({ ready }: { ready: boolean }) {
   /** Each row comes in a little after the one above, brightens, then settles. */
   const rowOpacity = (i: number) => {
     const s0 = BEAT.rows[0] + ((BEAT.rows[1] - BEAT.rows[0]) * i) / Math.max(1, rows.length - 1);
-    return t.interpolate({ inputRange: [s0, s0 + motion.normal, s0 + motion.normal + motion.slow], outputRange: [0, 1, opacity.muted], extrapolate: "clamp" });
+    return nt.interpolate({ inputRange: [s0, s0 + motion.normal, s0 + motion.normal + motion.slow], outputRange: [0, 1, opacity.muted], extrapolate: "clamp" });
   };
   // The four guides: down the R's left and right edges, then across its top and bottom, one after another.
   const guides = [
-    { d: `M${ox} 0 V${height}`, len: height },
-    { d: `M${ox + SPAN * UNIT} 0 V${height}`, len: height },
-    { d: `M0 ${oy} H${width}`, len: width },
-    { d: `M0 ${oy + SPAN * UNIT} H${width}`, len: width },
+    { x: ox, y: 0, down: true },
+    { x: ox + SPAN * UNIT, y: 0, down: true },
+    { x: 0, y: oy, down: false },
+    { x: 0, y: oy + SPAN * UNIT, down: false },
   ];
   const guideStep = (BEAT.guides[1] - BEAT.guides[0]) / guides.length;
-  const guidesOpacity = t.interpolate({ inputRange: [BEAT.guidesOut[0], BEAT.guidesOut[1]], outputRange: [opacity.disabled, 0], extrapolate: "clamp" });
-  const gridOpacity = during(BEAT.gridOut, 1, 0);
+  const guidesOpacity = nt.interpolate({ inputRange: [BEAT.guidesOut[0], BEAT.guidesOut[1]], outputRange: [opacity.disabled, 0], extrapolate: "clamp" });
+  const gridOpacity = during(nt, BEAT.gridOut, 1, 0);
 
   if (gone) return null;
   return (
@@ -157,27 +179,26 @@ export function Splash({ ready }: { ready: boolean }) {
 
       {/* The grid, across the screen, a third of the R apart and lined up with its edges, and the guides the R is drawn on. */}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: gridOpacity }]} pointerEvents="none">
-        <Svg width={width} height={height}>
-          {rows.map((row, i) => (
-            <AnimatedG key={row.y} opacity={rowOpacity(i)}>
+        {rows.map((row, i) => (
+          <Animated.View key={i} style={[st.strip, { top: row.y - STRIP / 2, opacity: rowOpacity(i) }]}>
+            <Svg width={width} height={STRIP}>
               {row.xs.map((x) => (
-                <Circle key={x} cx={x} cy={row.y} r={size["status-dot"] / 4} fill={LINE} />
+                <Circle key={x} cx={x} cy={STRIP / 2} r={DOT_R} fill={LINE} />
               ))}
-            </AnimatedG>
-          ))}
-          <AnimatedG opacity={guidesOpacity}>
-            {guides.map((g, i) => (
-              <AnimatedPath
-                key={g.d}
-                d={g.d}
-                stroke={LINE}
-                strokeWidth={StyleSheet.hairlineWidth * 2}
-                strokeDasharray={[g.len, g.len]}
-                strokeDashoffset={during([BEAT.guides[0] + guideStep * i, BEAT.guides[0] + guideStep * i + motion.slow + motion.normal], g.len, 0, Easing.inOut(Easing.cubic))}
-              />
-            ))}
-          </AnimatedG>
-        </Svg>
+            </Svg>
+          </Animated.View>
+        ))}
+        {/* Each guide slides in along itself, clipped to its own line, so it looks ruled from one end. */}
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: guidesOpacity }]}>
+          {guides.map(({ x, y, down }, i) => {
+            const slide = during(nt, [BEAT.guides[0] + guideStep * i, BEAT.guides[0] + guideStep * i + motion.slow + motion.normal], down ? -height : -width, 0, Easing.inOut(Easing.cubic));
+            return (
+              <View key={i} style={[st.guide, down ? { left: x - GUIDE_W / 2, top: 0, width: GUIDE_W, height } : { left: 0, top: y - GUIDE_W / 2, width, height: GUIDE_W }]}>
+                <Animated.View style={[st.guideLine, { transform: [down ? { translateY: slide } : { translateX: slide }] }]} />
+              </View>
+            );
+          })}
+        </Animated.View>
       </Animated.View>
 
       {/* The mark: traced dot to dot, then filled in. */}
@@ -191,18 +212,18 @@ export function Splash({ ready }: { ready: boolean }) {
             strokeLinejoin="round"
             strokeLinecap="round"
             strokeDasharray={[OUTLINE_LEN, OUTLINE_LEN]}
-            strokeDashoffset={during(BEAT.trace, OUTLINE_LEN, 0, Easing.inOut(Easing.cubic))}
+            strokeDashoffset={during(t, BEAT.trace, OUTLINE_LEN, 0, Easing.inOut(Easing.cubic))}
             strokeOpacity={t.interpolate({ inputRange: [BEAT.trace[0], BEAT.fill[0], BEAT.fill[1]], outputRange: [1, 1, 0], extrapolate: "clamp" })}
           />
           <AnimatedPath
             d={MARK_PATH}
             fill={LINE}
-            fillOpacity={during(BEAT.fill, 0, 1)}
+            fillOpacity={during(t, BEAT.fill, 0, 1)}
           />
         </Svg>
       </Animated.View>
 
-      <Animated.View style={[st.word, { opacity: during(BEAT.word, 0, 1), transform: [{ translateY: during(BEAT.word, space[3], 0) }] }]}>
+      <Animated.View style={[st.word, { opacity: during(nt, BEAT.word, 0, 1), transform: [{ translateY: during(nt, BEAT.word, space[3], 0) }] }]}>
         <Svg width={WORD_W} height={WORD_H} viewBox={SURVEY_WORDMARK.viewBox} accessibilityLabel="Rigg Survey">
           {SURVEY_WORDMARK.paths.map((d) => (
             <Path key={d} d={d} fill={LINE} fillOpacity={opacity.soft} />
@@ -220,6 +241,9 @@ export function Splash({ ready }: { ready: boolean }) {
 
 const st = StyleSheet.create({
   root: { backgroundColor: LOGO["logo-tile"], alignItems: "center", justifyContent: "center", zIndex: 100 },
+  strip: { position: "absolute", left: 0, right: 0, height: STRIP },
+  guide: { position: "absolute", overflow: "hidden" },
+  guideLine: { flex: 1, backgroundColor: LINE },
   mark: { position: "absolute", width: MARK, height: MARK },
   // Below the centred mark, without moving it from where the native launch screen drew it.
   word: { position: "absolute", top: "50%", marginTop: MARK / 2 + WORD_GAP },
