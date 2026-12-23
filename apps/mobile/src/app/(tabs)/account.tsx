@@ -2,6 +2,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import type { CommentLevel, NotificationPrefs } from "@signal/core";
+import { Avatar } from "../../components/Avatar";
 import { Icon, type IconName } from "../../components/Icon";
 import { TabHeader } from "../../components/TabHeader";
 import { Button, Field, Input } from "../../components/ui";
@@ -57,6 +58,7 @@ export default function AccountScreen() {
       <View style={st.cards}>
       {auth && (
         <Pressable style={[st.account, st.syncRow, st.profile]} onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel={`${auth.session.user.name}. Profile`}>
+          <Avatar />
           <View style={{ flex: 1 }}>
             <Text style={st.accountName}>{auth.session.user.name}</Text>
             <View style={[st.meta, { marginTop: space[6] }]}>

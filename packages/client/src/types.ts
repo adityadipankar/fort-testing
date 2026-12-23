@@ -36,6 +36,9 @@ export interface Access {
 
 /** One person in a project's Share dialog. */
 export interface ShareMember {
+  /** Their account, once they have joined. Older servers leave out the id and picture. */
+  id?: string | null;
+  avatar?: string | null;
   email: string;
   name: string;
   /** Has a RiggStudio account with this email, confirmed. */
@@ -56,9 +59,9 @@ export interface ProjectSharing {
   generalRole: ProjectRole;
   members: ShareMember[];
   /** The team's owners and admins: they can always edit. */
-  admins: { email: string; name: string }[];
+  admins: { id?: string; email: string; name: string; avatar?: string | null }[];
   /** Who owns the project; absent from older servers, null for an old project nobody owns. */
-  owner?: { id: string; email: string; name: string } | null;
+  owner?: { id: string; email: string; name: string; avatar?: string | null } | null;
   canShare: boolean;
 }
 
@@ -83,7 +86,7 @@ export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exp
 export interface AuditEvent {
   id: string;
   at: string;
-  actor: { id: string | null; name: string; email: string };
+  actor: { id: string | null; name: string; email: string; avatar?: string | null };
   /** e.g. "project.created", "flowmap.approved", "team.member_removed". */
   action: string;
   category: AuditCategory;
@@ -370,7 +373,7 @@ export interface Session {
     onboarded?: boolean;
     /** Guided tours already shown to them. Older servers leave it out (then no tour opens by itself). */
     toursSeen?: import("@signal/core").TourId[];
-    /** Changes with the profile picture; null or absent = initials. Shown from /users/:id/avatar. */
+    /** Changes with the profile picture; null or absent = initials. A built-in one is `preset:<id>` (core defaultAvatarOf); others are shown from /users/:id/avatar. */
     avatar?: string | null;
     /** False for accounts that sign in with Google or Apple only. */
     hasPassword?: boolean };
