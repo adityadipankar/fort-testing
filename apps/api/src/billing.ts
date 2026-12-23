@@ -186,7 +186,7 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
       const teamId = c.var.session.team.id;
       const b = (await getTeamBilling(db, teamId))!;
       const paused = b.status === "paused";
-      if (!b.subscriptionId || b.status === "canceled" || (!paused && !b.cancelAt)) throw new HTTPException(400, { message: "There's no paused or cancelled plan to resume." });
+      if (!b.subscriptionId || b.status === "canceled" || (!paused && !b.cancelAt)) throw new HTTPException(400, { message: "There's no paused or canceled plan to resume." });
       let sub: PaddleSubscription;
       try {
         sub = paused ? await api.resume(b.subscriptionId) : await api.keep(b.subscriptionId);

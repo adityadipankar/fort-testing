@@ -47,7 +47,7 @@ export const PRICE_LIST_FIELD_LABEL: Record<PriceListField, string> = {
   description: "Description",
   price: "Sell price",
   cost: "Cost",
-  labourHours: "Labour hours",
+  labourHours: "Labor hours",
   currency: "Currency",
   priceUnit: "Price unit",
   category: "Category",

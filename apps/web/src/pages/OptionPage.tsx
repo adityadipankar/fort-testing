@@ -812,10 +812,10 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       const arr = (op: ArrangeOp) => edit && controls.current?.arrange(many, op);
       items.push(
         { label: "Align left", hint: k("Alt", "A"), disabled: !edit, onSelect: () => arr("left") },
-        { label: "Align horizontal centres", hint: k("Alt", "H"), disabled: !edit, onSelect: () => arr("hcenter") },
+        { label: "Align horizontal centers", hint: k("Alt", "H"), disabled: !edit, onSelect: () => arr("hcenter") },
         { label: "Align right", hint: k("Alt", "D"), disabled: !edit, onSelect: () => arr("right") },
         { label: "Align top", hint: k("Alt", "W"), disabled: !edit, onSelect: () => arr("top") },
-        { label: "Align vertical centres", hint: k("Alt", "V"), disabled: !edit, onSelect: () => arr("vcenter") },
+        { label: "Align vertical centers", hint: k("Alt", "V"), disabled: !edit, onSelect: () => arr("vcenter") },
         { label: "Align bottom", hint: k("Alt", "S"), disabled: !edit, onSelect: () => arr("bottom") },
         { label: "Space evenly across", disabled: !edit || many.length < 3, onSelect: () => arr("hspace") },
         { label: "Space evenly down", disabled: !edit || many.length < 3, onSelect: () => arr("vspace") },
@@ -1549,7 +1549,7 @@ function TopBar({
     if (!ed.design || !linked) return;
     const ok = await confirmDialog({
       title: `Delete ${linked.name}?`,
-      body: "The flowmap stays as it is. Its extra lines (shipping, labour, services) and any warnings from linking a BOM back go with the BOM. You can create a new BOM from the flowmap at any time.",
+      body: "The flowmap stays as it is. Its extra lines (shipping, labor, services) and any warnings from linking a BOM back go with the BOM. You can create a new BOM from the flowmap at any time.",
       action: "Delete BOM",
       danger: true,
     });
@@ -2025,7 +2025,7 @@ function NoBom({ editor: ed }: { editor: Editor }) {
     <div className="bom">
       <div className="home-empty">
         <h2>{option.name} has no BOM yet</h2>
-        <p className="muted">A BOM made from this flowmap counts its devices and cables, and follows the map as it changes. You can add shipping, labour and services to it.</p>
+        <p className="muted">A BOM made from this flowmap counts its devices and cables, and follows the map as it changes. You can add shipping, labor and services to it.</p>
         {!ed.readOnly && (
           <button className="btn primary" onClick={create}>
             <Icon name="bom" size="sm" /> Create BOM from this flowmap
@@ -2101,7 +2101,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           <h1 className="text-h3">Bill of materials</h1>
           <div className="muted mt-xs">
             {ed.room?.name} · {option.name} · {bom.lines.length} lines ·{" "}
-            <span className="chip" data-tour="bom-linked" title="Lines are counted from the flowmap. Add shipping, labour and services under Other items.">
+            <span className="chip" data-tour="bom-linked" title="Lines are counted from the flowmap. Add shipping, labor and services under Other items.">
               <Icon name="link" size="2xs" /> Linked to the flowmap
             </span>
           </div>
@@ -2302,7 +2302,7 @@ const GAP_TEXT: Record<string, string> = {
   cable_without_length: "cable length missing",
   unknown_product: "product details missing",
   product_without_price: "no price entered",
-  labour_without_rate: "install hours with no labour rate; owners and admins add one under Team, Pricing",
+  labour_without_rate: "install hours with no labor rate; owners and admins add one under Team, Pricing",
 };
 
 /**

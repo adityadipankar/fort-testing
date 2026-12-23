@@ -1596,7 +1596,7 @@ export function Canvas(p: Props) {
                 key={`${r.hx}${r.hy}`}
                 className={`resize-handle ${r.hx && r.hy ? "corner" : "edge"} ${r.hy < 0 ? "n" : r.hy > 0 ? "s" : ""}${r.hx < 0 ? "w" : r.hx > 0 ? "e" : ""}`}
                 data-drag={`resize|${a.id}|${r.hx}|${r.hy}`}
-                title={r.hx && r.hy ? `Drag to resize this area (${keyLabel("Alt")} from its centre) · double-click to fit it to its objects` : undefined}
+                title={r.hx && r.hy ? `Drag to resize this area (${keyLabel("Alt")} from its center) · double-click to fit it to its objects` : undefined}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
                   // Snap to the objects inside (as "Fit to contents" does): drop the stored size, keep the place.

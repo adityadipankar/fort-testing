@@ -210,14 +210,14 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
           <span className="muted text-caption">BOM lines below it are marked for the team. Clients never see costs or margins.</span>
         </div>
 
-        <span className="pricing-label">Labour rates</span>
+        <span className="pricing-label">Labor rates</span>
         <div className="pricing-rows">
           {v.labour.length === 0 && (
-            <span className="muted text-caption">No labour rates yet. Add one, e.g. Installation, and install hours on products become labour lines on the BOM.</span>
+            <span className="muted text-caption">No labor rates yet. Add one, e.g. Installation, and install hours on products become labor lines on the BOM.</span>
           )}
           {v.labour.map((r, i) => (
             <div key={r.id} className="row">
-              <input className="input pricing-name" disabled={!canEdit} value={r.name} maxLength={40} placeholder="Name, e.g. Installation" aria-label="Labour rate name" onChange={(e) => setLabour(i, { name: e.target.value })} />
+              <input className="input pricing-name" disabled={!canEdit} value={r.name} maxLength={40} placeholder="Name, e.g. Installation" aria-label="Labor rate name" onChange={(e) => setLabour(i, { name: e.target.value })} />
               <input
                 className="input mono pricing-num"
                 type="number"
@@ -226,7 +226,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
                 disabled={!canEdit}
                 value={r.rate}
                 placeholder="Rate"
-                aria-label={`${r.name || "Labour"} rate per hour`}
+                aria-label={`${r.name || "Labor"} rate per hour`}
                 onChange={(e) => setLabour(i, { rate: e.target.value })}
               />
               <span className="mono muted nowrap">{v.currency}/h</span>
@@ -238,7 +238,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
                 disabled={!canCost}
                 value={r.cost}
                 placeholder="Cost"
-                aria-label={`${r.name || "Labour"} cost per hour`}
+                aria-label={`${r.name || "Labor"} cost per hour`}
                 title="What an hour costs the team, for the margin"
                 onChange={(e) => setLabour(i, { cost: e.target.value })}
               />
@@ -248,7 +248,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
                 Default
               </label>
               {canEdit && (
-                <button type="button" className="icon-btn" title="Remove this rate" aria-label="Remove this labour rate" onClick={() => edit({ labour: v.labour.filter((_, j) => j !== i) })}>
+                <button type="button" className="icon-btn" title="Remove this rate" aria-label="Remove this labor rate" onClick={() => edit({ labour: v.labour.filter((_, j) => j !== i) })}>
                   <Icon name="trash" size="sm" />
                 </button>
               )}
@@ -256,7 +256,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
           ))}
           {canEdit && v.labour.length < 20 && (
             <button type="button" className="btn ghost pricing-add" onClick={() => edit({ labour: [...v.labour, { id: newLabourId(), name: v.labour.length ? "" : "Installation", rate: "", cost: "", default: v.labour.length === 0 }] })}>
-              <Icon name="plus" size="sm" /> Add a labour rate
+              <Icon name="plus" size="sm" /> Add a labor rate
             </button>
           )}
         </div>
@@ -286,7 +286,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
       {canEdit && draft && (
         <div className="row mt-sm">
           <span className={`text-caption grow ${valid ? "muted" : "pattern-error"}`}>
-            {valid ? "Every project that follows the team updates when you save." : dupes ? "Each currency needs one rate." : !staleOk ? "Old prices need a whole number of days, from 1 to 3650." : "Fill in each rate, tax and labour rate, or remove it."}
+            {valid ? "Every project that follows the team updates when you save." : dupes ? "Each currency needs one rate." : !staleOk ? "Old prices need a whole number of days, from 1 to 3650." : "Fill in each rate, tax and labor rate, or remove it."}
           </span>
           <button type="button" className="btn" onClick={() => setDraft(null)}>
             Cancel

@@ -273,7 +273,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
             <Icon name="download" /> Excel
           </button>
           {canEdit && (
-            <button className="btn" onClick={addSection} title="A new section with its own subtotal (e.g. Displays, Audio, Labour)">
+            <button className="btn" onClick={addSection} title="A new section with its own subtotal (e.g. Displays, Audio, Labor)">
               <Icon name="plus" /> Section
             </button>
           )}
@@ -292,7 +292,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
           headTour="bom-sheet"
           readOnly={!canEdit}
           currency={pricing.currency}
-          lockedHint="Labour lines add up the hours typed on each row, at the team's labour rate."
+          lockedHint="Labor lines add up the hours typed on each row, at the team's labor rate."
           newItemId={() => newId("bi")}
           onEdit={(edit) => update((d) => ({ ...d, sections: d.sections.map((s) => (edit[s.id] ? { ...s, items: edit[s.id]! } : s)) }))}
           onRenameGroup={(id, n) => update((d) => ({ ...d, sections: d.sections.map((s) => (s.id === id ? { ...s, name: n } : s)) }))}

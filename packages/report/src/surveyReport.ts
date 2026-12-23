@@ -300,7 +300,7 @@ export function surveyReportHtml(input: SurveyReportInput): string {
       toc: { title: `Flowmap · ${option.name}` },
       column: `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(
         [plural(d.objects.length, "device", "devices"), plural(d.connections.length, "cable run", "cable runs")].join(" · "),
-      )}</p><p class="dnote">Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.</p>`,
+      )}</p><p class="dnote">Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labeled with the cable and its length; dashed lines have no cable chosen yet.</p>`,
       cols: 1,
       draw: (w, h) => flowSvg(d, lookup, { aspect: w / h }),
     });

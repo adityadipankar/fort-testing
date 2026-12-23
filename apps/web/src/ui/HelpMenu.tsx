@@ -36,7 +36,7 @@ export function HelpMenu({ tour: tourId, canEdit, onShortcuts, guide, fixed }: {
             )}
             <a role="menuitem" className="account-item" href={HELP_CENTRE_URL} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
               <Icon name="booklet" size="xs" />
-              Help centre
+              Help center
             </a>
             {guide && (
               <a role="menuitem" className="account-item" href={`${HELP_CENTRE_URL}/${guide.slug}`} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
