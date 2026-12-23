@@ -46,7 +46,7 @@ import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
 import { LoadRows } from "./Loads";
 import type { Anchor } from "../ui/Popover";
-import type { MapItem, Selection } from "./Canvas";
+import { bundleCables, type MapItem, type Selection } from "./Canvas";
 import type { ArrangeOp, Pricing } from "@signal/core";
 import { hint } from "./shortcuts";
 
@@ -213,6 +213,7 @@ export function PropertiesPanel(p: Props) {
     const c = design.connections.find((x) => x.id === selection.id);
     if (c) return <ConnectionProps {...p} connectionId={c.id} />;
   }
+  if (selection?.kind === "bundle") return <BundleProps {...p} cables={bundleCables(selection.id)} />;
   if (selection?.kind === "rack") {
     const r = design.racks.find((x) => x.id === selection.id);
     if (r) return <RackProps {...p} rack={r} />;
@@ -586,6 +587,46 @@ function ConnectionProps(p: Props & { connectionId: string }) {
           </button>
         </div>
       )}
+    </aside>
+  );
+}
+
+/** A trunk's cables: pick one to edit it. */
+function BundleProps(p: Props & { cables: string[] }) {
+  const { design, lookup } = p;
+  const list = p.cables.flatMap((id) => design.connections.find((c) => c.id === id) ?? []);
+  const metres = list.reduce((t, c) => t + (c.cable.lengthM ?? 0), 0);
+  const unmeasured = list.filter((c) => !c.cable.lengthM).length;
+  return (
+    <aside className="panel right">
+      <div className="section">
+        <h3>Cable bundle</h3>
+        <Field label="Cables">
+          <span className="mono">{list.length}</span>
+        </Field>
+        <Field label="Total length">
+          <span className="mono">
+            {metres ? `${Math.round(metres * 10) / 10} m` : "Not set"}
+            {metres > 0 && unmeasured > 0 && <span className="muted"> · {unmeasured} not measured</span>}
+          </span>
+        </Field>
+      </div>
+      <div className="section">
+        {list.map((c) => {
+          const [a, b] = [findPort(design, c.from), findPort(design, c.to)];
+          const cable = c.cable.productId ? lookup(c.cable.productId) : undefined;
+          return (
+            <div key={c.id} className="conn-row" title={cable ? productTitle(cable) : "No cable chosen"} onClick={() => p.select({ kind: "connection", id: c.id })}>
+              <span className="mono">{c.cable.tag ?? "Cable"}</span>
+              <span className={`cable ellipsis ${cable ? "" : "missing"}`}>{cable ? productTitle(cable).toUpperCase() : "NO CABLE"}</span>
+              <span className="muted">
+                {a?.object.ref ?? "?"} · {b?.object.ref ?? "?"}
+              </span>
+            </div>
+          );
+        })}
+        <div className="hint">Cables between the same places share a line. Drag a handle on one cable to pull it out; Tidy cables puts it back.</div>
+      </div>
     </aside>
   );
 }

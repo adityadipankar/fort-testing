@@ -45,6 +45,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { label: "Zoom out", keys: [["Mod", "−"], ["−"]] },
       { label: "Cables: show, hint or hide", keys: [["Shift", "C"]] },
       { label: "Show or hide cable IDs", keys: [["Shift", "L"]] },
+      { label: "Bundle cables into trunks", keys: [["Shift", "B"]] },
     ],
   },
   {

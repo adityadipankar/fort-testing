@@ -82,7 +82,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import { EditorHeader, type EditorPanes } from "../ui/EditorHeader";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { api, newId } from "../api";
-import { Canvas, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
+import { Canvas, bundleCables, bundleId, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
 import { MentionPeople, NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { useOpenDevices } from "../editor/openDevices";
 import { LayersPanel } from "../editor/LayersPanel";
@@ -289,11 +289,13 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
 
   // A selection can point at something an undo just removed; treat it as none.
   const liveSelection: Selection =
-    selection &&
-    design &&
-    (selection.kind === "object" ? design.objects : selection.kind === "rack" ? design.racks : selection.kind === "area" ? design.areas : design.connections).some((x) => x.id === selection.id)
-      ? selection
-      : null;
+    selection?.kind === "bundle"
+      ? bundleOf(selection.id, design)
+      : selection &&
+          design &&
+          (selection.kind === "object" ? design.objects : selection.kind === "rack" ? design.racks : selection.kind === "area" ? design.areas : design.connections).some((x) => x.id === selection.id)
+        ? selection
+        : null;
   const rackDeviceSelected = liveSelection?.kind === "object" && design?.objects.find((o) => o.id === liveSelection.id)?.placement.kind === "rack";
   const openDevices = useOpenDevices(optionId, rackDeviceSelected ? liveSelection : null);
   const exists = (id: string) => !!design && (design.objects.some((o) => o.id === id) || design.areas.some((a) => a.id === id) || design.racks.some((r) => r.id === id));
@@ -412,7 +414,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   );
 
   const myChat: MyChat | null = chat && { ...chat, onText: typeChat, onDone: endChat };
-  const selKey = liveSelection ? `${liveSelection.kind}:${liveSelection.id}` : "";
+  const selKey = liveSelection && liveSelection.kind !== "bundle" ? `${liveSelection.kind}:${liveSelection.id}` : "";
   useEffect(() => {
     share({ selection: selKey ? { kind: selKey.slice(0, selKey.indexOf(":")), id: selKey.slice(selKey.indexOf(":") + 1) } : null });
   }, [share, selKey]);
@@ -491,6 +493,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       return;
     }
     if (!design || !liveSelection || readOnly) return;
+    if (liveSelection.kind === "bundle") return flash("Pick one cable of the bundle to delete it");
     if (liveSelection.kind !== "connection" && isMapLocked(design, liveSelection.id)) return flash(`Locked. Unlock to delete ${hint("Mod", "Shift", "L")}`);
     if (liveSelection.kind === "object") apply(removeObject(design, liveSelection.id));
     if (liveSelection.kind === "connection") apply(disconnect(design, liveSelection.id));
@@ -691,7 +694,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   /** ⇧⌘L on the selection: lock it, or unlock it when it's all locked already. */
   function toggleLockSelected() {
     if (!design) return;
-    const ids = liveMulti.length > 1 ? liveMulti.map((i) => i.id) : liveSelection && liveSelection.kind !== "connection" ? [liveSelection.id] : [];
+    const ids = liveMulti.length > 1 ? liveMulti.map((i) => i.id) : liveSelection && liveSelection.kind !== "connection" && liveSelection.kind !== "bundle" ? [liveSelection.id] : [];
     if (!ids.length) return flash("Select something to lock it");
     // Something held only by its area or rack: unlock that instead.
     if (ids.length === 1 && mapLockOf(design, ids[0]!) === "parent") return lockNow([parentOf(ids[0]!)!], false);
@@ -909,7 +912,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       } else if (key === "d") {
         // Also keeps the browser's bookmark dialog away.
         stop();
-        duplicateNow(liveMulti.length > 1 ? liveMulti : sel && sel.kind !== "connection" ? [sel as MapItem] : []);
+        duplicateNow(liveMulti.length > 1 ? liveMulti : sel && sel.kind !== "connection" && sel.kind !== "bundle" ? [sel as MapItem] : []);
       } else if (key === "c") {
         // Selected text copies as usual.
         if (window.getSelection()?.toString()) return;
@@ -941,6 +944,9 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     } else if (e.shiftKey && !mod && !e.altKey && e.code === "KeyL") {
       stop();
       setMapView({ cableIds: !getMapView().cableIds });
+    } else if (e.shiftKey && !mod && !e.altKey && e.code === "KeyB") {
+      stop();
+      setMapView({ bundle: !getMapView().bundle });
     } else if (e.shiftKey && !mod && !e.altKey && e.code === "KeyT") {
       stop();
       if (canEdit()) tidyNow();
@@ -954,10 +960,10 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       stop();
       if (e.code === "Digit1") controls.current?.fit();
       else if (e.code === "Digit0") controls.current?.zoomTo(1);
-      else if (sel && sel.kind !== "connection") controls.current?.zoomToItem(sel.id);
+      else if (sel && sel.kind !== "connection" && sel.kind !== "bundle") controls.current?.zoomToItem(sel.id);
       else flash("Select something to zoom to it");
     } else if (e.key.startsWith("Arrow") && !mod && !e.altKey) {
-      if ((!sel || sel.kind === "connection") && liveMulti.length < 2) return;
+      if ((!sel || sel.kind === "connection" || sel.kind === "bundle") && liveMulti.length < 2) return;
       stop();
       if (!canEdit()) return;
       const step = e.shiftKey ? 10 : 1;
@@ -1396,6 +1402,13 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   );
 }
 
+/** A selected bundle, less any cable deleted since: one left is a plain cable, none is nothing. */
+function bundleOf(id: string, design: RoomDesign | null): Selection {
+  const left = bundleCables(id).filter((c) => design?.connections.some((x) => x.id === c));
+  if (left.length > 1) return { kind: "bundle", id: bundleId(left) };
+  return left.length ? { kind: "connection", id: left[0]! } : null;
+}
+
 /** How many free units run downwards from `topU` (a device must fit below its top), full width or in `bay` of split units. */
 export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, lookup: (id: string) => Product | undefined, bay?: RackBay): number {
   if (!design.racks.some((r) => r.id === rackId)) return 0;
@@ -1494,6 +1507,7 @@ function TopBar({
         // A radio group: the menu goes two levels deep, so the three modes sit here in a row of their own.
         ...CABLE_MODES.map((m) => ({ label: `Cables: ${m.label}`, hint: m.id === "show" ? "⇧C" : undefined, checked: mapView.cables === m.id, onSelect: () => setMapView({ cables: m.id }) })),
         { label: "Cable IDs", hint: "⇧L", checked: mapView.cables !== "hide" && mapView.cableIds, disabled: mapView.cables === "hide", onSelect: () => setMapView({ cableIds: !mapView.cableIds }) },
+        { label: "Bundle cables", hint: "⇧B", checked: mapView.cables === "show" && mapView.bundle, disabled: mapView.cables !== "show", onSelect: () => setMapView({ bundle: !mapView.bundle }) },
       ],
     },
     { label: "Show Version History", onSelect: onHistory },

@@ -1,4 +1,4 @@
-import { designLookup, productLabel, roundedCablePath, routeCables, type CableRoute, type DeviceObject, type Point, type ProductLookup, type Rack, type RouteBox, type RoomDesign } from "@signal/core";
+import { cableBundles, designLookup, productLabel, roundedCablePath, routeBundled, trunkText, type CableRoute, type DeviceObject, type Point, type ProductLookup, type Rack, type RouteBox, type RoomDesign } from "@signal/core";
 import { fontFamily, palette, space } from "@signal/tokens";
 import { Dxf, type DrawingPen } from "./dxf";
 import { esc } from "./svg";
@@ -66,14 +66,22 @@ function cableLabel(c: Connection, lookup: ProductLookup): string {
 }
 
 /** Two corners that take in a cable's label, whichever way it runs. */
-const labelReach = (l: NonNullable<CableRoute["label"]>): Point[] => {
-  const [dx, dy] = l.turned ? [LABEL_H, 60] : [60, LABEL_H];
+const labelReach = (l: NonNullable<CableRoute["label"]>, half = 60): Point[] => {
+  const [dx, dy] = l.turned ? [LABEL_H, half] : [half, LABEL_H];
   return [{ x: l.x - dx, y: l.y - dy }, { x: l.x + dx, y: l.y + dy }];
 };
 
 /** A cable's label on the drawing, as printed on its pill. */
 const pillText = (c: Connection, lookup: ProductLookup) => clip(cableLabel(c, lookup).toUpperCase(), 22);
 const pillW = (t: string) => t.length * 3.6 + 8;
+/** Cables between the same places share a trunk, as in the editor. */
+export interface FlowBundling {
+  /** Default on. */
+  bundle?: boolean;
+}
+/** A trunk's label: how many cables, their type and their IDs. */
+const trunkLabel = (cables: Connection[], lookup: ProductLookup) =>
+  trunkText(cables, (c) => clip((c.cable.label ?? (c.cable.productId ? lookup(c.cable.productId)?.model || lookup(c.cable.productId)?.name : "")) || "no cable", 22)).toUpperCase();
 
 /** The route of a cable on the drawing (as the editor routes it), or none when a port is missing. */
 function cableRoute(lay: Layout, c: Connection): CableRoute | undefined {
@@ -81,12 +89,12 @@ function cableRoute(lay: Layout, c: Connection): CableRoute | undefined {
 }
 
 /** Size of the flow drawing before scaling, so callers can pick a page layout. */
-export function flowSize(design: RoomDesign, lookup: ProductLookup, aspect?: number): { w: number; h: number } {
-  const { w, h } = layoutFlow(design, lookup, aspect);
+export function flowSize(design: RoomDesign, lookup: ProductLookup, aspect?: number, bundling: FlowBundling = {}): { w: number; h: number } {
+  const { w, h } = layoutFlow(design, lookup, aspect, bundling);
   return { w, h };
 }
 
-function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number) {
+function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number, { bundle = true }: FlowBundling = {}) {
   // Products kept in the design first, then the caller's lookup (the retired catalog, for older designs).
   const lookup = designLookup(design, fallback);
   const L = design.layout ?? {};
@@ -218,13 +226,20 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
     ...areaFrames.flatMap((f) => f.cards.map(({ o, box }) => ({ id: o.id, ...box }))),
     ...racks.flatMap((r) => [{ id: r.rack.id, ...r.box, soft: true }, ...r.devices.map(({ o, box }) => ({ id: o.id, ...box }))]),
   ];
+  const bundles = bundle ? cableBundles(design) : null;
   const wanted = design.connections.flatMap((c) => {
     const a = anchors.get(portKey(c.from.objectId, c.from.portId));
     const b = anchors.get(portKey(c.to.objectId, c.to.portId));
     const t = pillText(c, lookup);
-    return a && b ? [{ id: c.id, a, b, label: t ? { w: pillW(t), h: LABEL_H } : undefined }] : [];
+    return a && b ? [{ id: c.id, a, b, label: t ? { w: pillW(t), h: LABEL_H } : undefined, bundle: bundles?.get(c.id) }] : [];
   });
-  const routes = new Map(routeCables(wanted, boxes, ROUTING).map((r) => [r.id, r]));
+  const byId = new Map(design.connections.map((c) => [c.id, c]));
+  const textOf = (ids: string[]) => trunkLabel(ids.map((id) => byId.get(id)!), lookup);
+  const routed = routeBundled(wanted, boxes, ROUTING, (ids) => ({ w: pillW(textOf(ids)), h: LABEL_H }));
+  const routes = new Map(routed.routes.map((r) => [r.id, r]));
+  const trunks = routed.trunks.map((t) => ({ ...t, text: textOf(t.labelled) }));
+  // A trunk's label speaks for its cables.
+  const inTrunk = new Set(trunks.flatMap((t) => t.cables));
 
   // The drawing's extent: everything, plus cables and labels routed round the outside.
   const contentW = Math.max(x - COL_GAP, 200);
@@ -240,7 +255,14 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
       x1 = Math.max(x1, p.x);
       y1 = Math.max(y1, p.y);
     }
-  return { areaFrames, racks, anchors, routes, x0, y0, w: x1 - x0, h: y1 - y0, contentH };
+  for (const t of trunks)
+    for (const p of t.label ? labelReach(t.label, pillW(t.text) / 2) : []) {
+      x0 = Math.min(x0, p.x);
+      y0 = Math.min(y0, p.y);
+      x1 = Math.max(x1, p.x);
+      y1 = Math.max(y1, p.y);
+    }
+  return { areaFrames, racks, anchors, routes, trunks, inTrunk, x0, y0, w: x1 - x0, h: y1 - y0, contentH };
 }
 
 /**
@@ -250,10 +272,10 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
 export function flowSvg(
   design: RoomDesign,
   fallback: ProductLookup,
-  opts: { width?: number; height?: number; /** Width ÷ height of the box it goes in: wide maps wrap into rows to fill it. */ aspect?: number } = {},
+  opts: { width?: number; height?: number; /** Width ÷ height of the box it goes in: wide maps wrap into rows to fill it. */ aspect?: number } & FlowBundling = {},
 ): string {
   const lookup = designLookup(design, fallback);
-  const lay = layoutFlow(design, lookup, opts.aspect);
+  const lay = layoutFlow(design, lookup, opts.aspect, opts);
   const M = 40;
   const vw = lay.w + 2 * M;
   const vh = lay.h + 2 * M;
@@ -343,6 +365,16 @@ export function flowSvg(
 
   // Cables, routed as in the editor, labels where they don't collide.
   const labels: string[] = [];
+  const label = (t: string, mid: CableRoute["label"]) => {
+    if (!t || !mid) return;
+    const w = pillW(t);
+    labels.push(
+      mid.turned ? `<g transform="rotate(-90 ${mid.x.toFixed(1)} ${mid.y.toFixed(1)})">` : "<g>",
+      `<rect x="${(mid.x - w / 2).toFixed(1)}" y="${(mid.y - 5).toFixed(1)}" width="${w.toFixed(1)}" height="10" rx="5" fill="${PAPER}" stroke="${INK}" stroke-width=".5"/>`,
+      text(mid.x, mid.y + 2.2, t, { size: 6, mono: true, anchor: "middle" }),
+      "</g>",
+    );
+  };
   design.connections.forEach((c) => {
     const route = cableRoute(lay, c);
     if (!route) return;
@@ -350,18 +382,12 @@ export function flowSvg(
     cables.push(
       `<path d="${roundedCablePath(route.points, RADIUS)}" fill="none" stroke="${INK}" stroke-width="${done ? 0.9 : 0.8}"${done ? "" : ` stroke-dasharray="3 2"`}/>`,
     );
-    const t = pillText(c, lookup);
-    const mid = route.label;
-    if (t && mid) {
-      const w = pillW(t);
-      labels.push(
-        mid.turned ? `<g transform="rotate(-90 ${mid.x.toFixed(1)} ${mid.y.toFixed(1)})">` : "<g>",
-        `<rect x="${(mid.x - w / 2).toFixed(1)}" y="${(mid.y - 5).toFixed(1)}" width="${w.toFixed(1)}" height="10" rx="5" fill="${PAPER}" stroke="${INK}" stroke-width=".5"/>`,
-        text(mid.x, mid.y + 2.2, t, { size: 6, mono: true, anchor: "middle" }),
-        "</g>",
-      );
-    }
+    if (!lay.inTrunk.has(c.id)) label(pillText(c, lookup), route.label);
   });
+  for (const t of lay.trunks) {
+    for (const p of t.paths) cables.push(`<path d="${roundedCablePath(p, RADIUS)}" fill="none" stroke="${INK}" stroke-width="2.4"/>`);
+    label(t.text, t.label);
+  }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${opts.width ?? vw}" height="${opts.height ?? vh}" viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet">${frames.join("")}${cables.join("")}${parts.join("")}${labels.join(
     "",
@@ -373,20 +399,21 @@ export function flowSvg(
  * per kind of thing (areas, devices, ports, racks, cables, cable labels) so they
  * can be switched on and off. Drawing units are the drawing's own (not to scale).
  */
-export function flowDxf(design: RoomDesign, fallback: ProductLookup, opts: { title?: string } = {}): string {
+export function flowDxf(design: RoomDesign, fallback: ProductLookup, opts: { title?: string } & FlowBundling = {}): string {
   return drawFlow(new Dxf({ units: "none" }), design, fallback, opts).toString();
 }
 
 /** Draw the flowmap with a pen (DXF or Visio): one layer per kind of thing, in the map's own units. */
-export function drawFlow<P extends DrawingPen>(d: P, design: RoomDesign, fallback: ProductLookup, opts: { title?: string } = {}): P {
+export function drawFlow<P extends DrawingPen>(d: P, design: RoomDesign, fallback: ProductLookup, opts: { title?: string } & FlowBundling = {}): P {
   const lookup = designLookup(design, fallback);
-  const lay = layoutFlow(design, lookup);
+  const lay = layoutFlow(design, lookup, undefined, opts);
   d.layer("AREAS", 8, { dashed: true })
     .layer("DEVICES", 7)
     .layer("PORTS", 5)
     .layer("RACKS", 7)
     .layer("CABLES", 3)
     .layer("CABLES-UNSPECIFIED", 2, { dashed: true })
+    .layer("CABLE-TRUNKS", 3)
     .layer("CABLE-LABELS", 3)
     .layer("TEXT", 7);
   const productLine = (o: DeviceObject) => {
@@ -436,17 +463,23 @@ export function drawFlow<P extends DrawingPen>(d: P, design: RoomDesign, fallbac
     }
   }
 
+  const label = (t: string, at: CableRoute["label"]) => {
+    if (!t || !at) return;
+    // Just above a level run, or just left of an upright one, reading up it.
+    if (at.turned) d.text("CABLE-LABELS", at.x - 2, at.y, t.toUpperCase(), 4, { align: "center", rotationDeg: -90 });
+    else d.text("CABLE-LABELS", at.x, at.y - 2, t.toUpperCase(), 4, { align: "center" });
+  };
   design.connections.forEach((c) => {
     const route = cableRoute(lay, c);
     if (!route) return;
     const done = !!c.cable.productId;
     d.polyline(done ? "CABLES" : "CABLES-UNSPECIFIED", route.points);
-    const label = [c.cable.tag, cableLabel(c, lookup)].filter(Boolean).join(" ");
-    // Just above a level run, or just left of an upright one, reading up it.
-    if (label && route.label)
-      route.label.turned
-        ? d.text("CABLE-LABELS", route.label.x - 2, route.label.y, label.toUpperCase(), 4, { align: "center", rotationDeg: -90 })
-        : d.text("CABLE-LABELS", route.label.x, route.label.y - 2, label.toUpperCase(), 4, { align: "center" });
+    if (!lay.inTrunk.has(c.id)) label([c.cable.tag, cableLabel(c, lookup)].filter(Boolean).join(" "), route.label);
   });
+  // Every cable keeps its own line; the shared stretches are marked on a layer of their own.
+  for (const t of lay.trunks) {
+    for (const p of t.paths) d.polyline("CABLE-TRUNKS", p);
+    label(t.text, t.label);
+  }
   return d;
 }
