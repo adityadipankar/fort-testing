@@ -465,7 +465,7 @@ export const ARTICLES: Article[] = [
       { steps: [
         "Drag a rack-mounted device into the rack. It snaps to the nearest free units.",
         "Drag it up or down to move it.",
-        "Select the rack to change its size or add another.",
+        "Select the rack to change its size or add another. The rack redraws as you type. If you make it shorter, devices that would fall off the top move down into free units, and it stops at the units in use.",
       ] },
       { shot: "rack" },
       { p: "Each rack and room shows its totals: rack units used, power draw, heat in BTU, weight and PoE budget. Totals come from each product's fields, so fill in power and weight on your products to keep them right." },

@@ -29,6 +29,19 @@ export type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error";
 interface Step {
   before: RoomDesign;
   after: RoomDesign;
+  /** One edit made in several goes (a number being typed): changes with the same key stay one step. */
+  key?: string;
+}
+
+/** Add a change to the undo history, or to the last step when it goes on with the same edit. */
+export function pushStep(past: Step[], present: RoomDesign, next: RoomDesign, key?: string): Step[] {
+  const last = past[past.length - 1];
+  // Only straight after it: with a teammate's edit in between, undoing one long step would take theirs back too.
+  if (key && last?.key === key && last.after === present) {
+    const rest = past.slice(0, -1);
+    return same(last.before, next) ? rest : [...rest, { ...last, after: next }];
+  }
+  return [...past, { before: present, after: next, ...(key ? { key } : {}) }].slice(-100);
 }
 
 interface History {
@@ -240,12 +253,12 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
   const readOnly = option?.status === "approved" || viewOnly;
 
   const apply = useCallback(
-    (change: RoomDesign) => {
+    (change: RoomDesign, key?: string) => {
       if (readOnly) return;
       // Locked cable and device IDs stay as issued (the server holds to it too).
       const next = latest.current ? keepLockedIds(latest.current, change) : change;
       latest.current = next;
-      setHistory((h) => (h ? { past: [...h.past, { before: h.present, after: next }].slice(-100), present: next, future: [] } : h));
+      setHistory((h) => (h ? { past: pushStep(h.past, h.present, next, key), present: next, future: [] } : h));
       schedule();
     },
     [schedule, readOnly],
