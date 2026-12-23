@@ -384,7 +384,7 @@ const BENTO_SHOTS: Record<string, ReactNode> = {
   ),
   flowmap: (
     <div className="bento-shot">
-      <iframe src={`${ASSETS}/bento-drawing.html`} title="Two devices joined by an HDMI cable on the flowmap canvas, then the same devices and cable as a finished drawing." loading="lazy" tabIndex={-1} inert />
+      <iframe src={`${ASSETS}/bento-drawing.html`} title="A survey sketch of a room, with a display on the north wall and a floor box in the table, then the same two devices on the flowmap in the same two areas, joined by an HDMI cable." loading="lazy" tabIndex={-1} inert />
     </div>
   ),
   survey: <DeviceLoop name="bento-survey" w={880} h={1802} alt="Rigg Survey on a phone: a room is drawn, then a wall device is placed and turned." />,
