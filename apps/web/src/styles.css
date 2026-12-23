@@ -1025,6 +1025,14 @@ button.auth-google { cursor: pointer; }
 .integrations-intro { margin-bottom: var(--gap-md); }
 .secret-once { margin-top: var(--gap-md); }
 .secret-once .invite-link { margin-top: var(--gap-xs); }
+/* Dashboard > Connect your agent */
+.agent-page { max-width: var(--size-measure); }
+.agent-intro { margin: 0 0 var(--gap-lg); }
+.agent-page .seg { flex-wrap: wrap; }
+.agent-page .agent-note { margin: var(--gap-sm) 0 0; }
+.agent-made { display: flex; align-items: center; gap: var(--gap-sm); }
+.agent-copy { display: flex; align-items: flex-start; gap: var(--gap-sm); margin-top: var(--gap-sm); }
+.agent-copy .delivery-body { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .event-picks { display: flex; flex-wrap: wrap; gap: var(--gap-xs) var(--gap-lg); margin-top: var(--gap-md); }
 .webhook { margin-top: var(--gap-lg); padding-top: var(--gap-md); border-top: 1px solid var(--line-subtle); }
 .webhook-actions { gap: var(--gap-xs); }
