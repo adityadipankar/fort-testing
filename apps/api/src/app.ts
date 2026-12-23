@@ -48,6 +48,7 @@ import {
   DEFAULT_CURRENCY,
   TaxRate,
   LabourRate,
+  PriceStaleDays,
   withoutCosts,
   clientPricing,
   ProjectPricing,
@@ -460,6 +461,7 @@ const TeamSettingsInput = z.object({
     .optional(),
   markupPercent: z.number().min(0).max(1000).nullable().optional(),
   minMarginPercent: z.number().min(0).max(99).nullable().optional(),
+  priceStaleDays: PriceStaleDays.nullable().optional(),
   labourRates: z
     .array(LabourRate)
     .max(20)

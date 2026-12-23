@@ -76,4 +76,18 @@ describe("currency and tax", () => {
     expect((await json("PUT", `/projects/${p.id}/pricing`, owner, {})).currency).toBe("INR");
     expect(await json("PATCH", "/team/settings", owner, { currency: null, exchangeRates: null, taxRates: null })).toEqual({});
   });
+
+  it("keeps the team's age for old prices, set by admins", async () => {
+    const owner = await signUp("stale-owner@studio.test", { teamName: "Stale Co" });
+    const { code } = await json("POST", "/team/invites", owner, { role: "member" });
+    const member = await signUp("stale-member@studio.test", { inviteCode: code });
+    const p = await json("POST", "/projects", owner, { name: "Hotel" });
+    const room = await json("POST", `/projects/${p.id}/rooms`, owner, { name: "Ballroom" });
+    const opt = await json("POST", `/rooms/${room.id}/options`, owner, { name: "Option A" });
+    expect((await req("PATCH", "/team/settings", member, { priceStaleDays: 90 })).status).toBe(403);
+    for (const bad of [0, 1.5, 3651]) expect((await req("PATCH", "/team/settings", owner, { priceStaleDays: bad })).status).toBe(400);
+    expect(await json("PATCH", "/team/settings", owner, { priceStaleDays: 90 })).toEqual({ priceStaleDays: 90 });
+    expect((await json("GET", `/options/${opt.id}`, member)).pricing.priceStaleDays).toBe(90);
+    expect(await json("PATCH", "/team/settings", owner, { priceStaleDays: null })).toEqual({});
+  });
 });

@@ -1257,6 +1257,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               object={o}
               design={design}
               library={ed.library}
+              priceStaleDays={ed.pricing.priceStaleDays}
               anchor={popup.at}
               onPick={pick.product}
               onRemoveFromLibrary={(id) => void ed.removeFromLibrary(id)}

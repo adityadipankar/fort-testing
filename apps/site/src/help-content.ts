@@ -640,6 +640,7 @@ export const ARTICLES: Article[] = [
       { shot: "library" },
       { shot: "import-columns" },
       { shot: "import-review" },
+      { note: "Prices are flagged as old after 180 days. Owners and admins can change that on the Team page, under **Settings** > **Pricing**." },
     ],
   },
   {

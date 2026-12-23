@@ -1,6 +1,6 @@
 import { Product, ProductCategory, type PriceUnit } from "./model";
 import { parseMoneyText, parsePriceUnitText } from "./bomSheet";
-import { CURRENCIES } from "./pricing";
+import { CURRENCIES, PRICE_STALE_DAYS } from "./pricing";
 import { formatMoney } from "./bom";
 
 /**
@@ -393,16 +393,13 @@ export function planPriceListImport(library: Product[], entries: PriceListEntry[
   return { items, skipped, counts: { new: count("new"), changed: count("changed"), same: count("same"), skipped: skipped.length } };
 }
 
-/** A price older than this many days is flagged as stale. */
-export const PRICE_STALE_DAYS = 180;
-
-/** How old an item's price is: days since it was last imported or edited, and whether that's stale. Null when nobody dated it. */
-export function priceAge(p: Pick<Product, "priceUpdatedAt">, now: Date = new Date()): { days: number; stale: boolean } | null {
+/** How old an item's price is: days since it was last imported or edited, and whether that's older than the team allows (`staleDays`). Null when nobody dated it. */
+export function priceAge(p: Pick<Product, "priceUpdatedAt">, now: Date = new Date(), staleDays: number = PRICE_STALE_DAYS): { days: number; stale: boolean } | null {
   if (!p.priceUpdatedAt) return null;
   const t = Date.parse(p.priceUpdatedAt);
   if (!Number.isFinite(t)) return null;
   const days = Math.max(0, Math.floor((now.getTime() - t) / 86_400_000));
-  return { days, stale: days > PRICE_STALE_DAYS };
+  return { days, stale: days > staleDays };
 }
 
 /** "today", "12 days old", "3 months old", "1 year old": a price's age, said simply. */
