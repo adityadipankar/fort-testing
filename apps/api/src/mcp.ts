@@ -129,6 +129,8 @@ interface Tool {
   title: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** The main fields of the answer (structuredContent). More may come with them. */
+  outputSchema: Record<string, unknown>;
   /** Adds something to the team's work, so it needs a person's sign-in with the write scope. */
   writes?: boolean;
   run: (who: Reader, args: Record<string, unknown>, c: Context) => Promise<unknown>;
@@ -136,6 +138,11 @@ interface Tool {
 
 const str = (description: string) => ({ type: "string", description });
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
+/** What an answer always has, for the assistant to plan with. Loose on purpose: apps refuse an answer that breaks its schema. */
+const answer = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: true });
+const listOf = (description: string) => ({ type: "array", description, items: { type: "object" } });
+const text = (description: string) => ({ type: "string", description });
+const maybe = (type: string, description: string) => ({ type: [type, "null"], description });
 const idArg = (key: string, what: string) => z.object({ [key]: z.string().min(1).max(100) }).transform((a) => a[key] as string).describe(what);
 
 const CREATE_FLOWMAP_SCHEMA = obj(
@@ -238,10 +245,13 @@ function tools(db: Db, deps: McpDeps): Tool[] {
       title: "List projects",
       description: "Lists the projects in the Rigg team that this connection can read. Use it first, to find a project by its name, client or site. Returns projects (not those in the Trash), oldest first, with client, site and owner. Page with starting_after = the previous page's next.",
       inputSchema: obj({ limit: { type: "integer", minimum: 1, maximum: 500, description: "Projects per page, 1 to 500 (default 100)." }, starting_after: str("A project id: list the projects after it.") }),
+      outputSchema: answer({ data: listOf("The projects: id, name, client, site, description, the owner's name, and when each was made and last changed."), next: maybe("string", "Pass as starting_after for the next page. Null on the last page.") }),
       run: async (who, args) => {
         const a = z.object({ limit: z.number().int().min(1).max(500).default(100), starting_after: z.string().max(100).optional() }).parse(args);
         const only = who.viewer ? [...(await accessibleProjects(db, who.viewer)).keys()] : undefined;
-        return apiListProjects(db, who.teamId, { limit: a.limit, after: a.starting_after, only });
+        const page = await apiListProjects(db, who.teamId, { limit: a.limit, after: a.starting_after, only });
+        // The owner's name is enough to tell whose project it is; their email and account id stay in Rigg.
+        return { ...page, data: page.data.map((p) => ({ ...p, owner: p.owner && { name: p.owner.name } })) };
       },
     },
     {
@@ -249,6 +259,7 @@ function tools(db: Db, deps: McpDeps): Tool[] {
       title: "Get a project",
       description: "Gets one project with its rooms, and each room's flowmaps: ids, names, status and versions. Use it to find the room_id and flowmap_id that the other tools take. Returns no drawings.",
       inputSchema: obj({ project_id: str("The project's id.") }, ["project_id"]),
+      outputSchema: answer({ id: text("The project's id."), name: text("The project's name."), rooms: listOf("The rooms: id, name, code, status, and flowmaps with their ids, names, status and versions.") }),
       run: async (who, args) => {
         const id = idArg("project_id", "project").parse(args);
         await mayRead(who, id, "Project");
@@ -260,6 +271,7 @@ function tools(db: Db, deps: McpDeps): Tool[] {
       title: "Get a room's site sketch",
       description: "Gets a room and its site sketch as surveyed. Use it for questions about the room itself, or what was found on site. Returns the outline, doors and windows, areas (walls, ceiling, floor zones) and the devices placed in them.",
       inputSchema: obj({ room_id: str("The room's id, from get_project.") }, ["room_id"]),
+      outputSchema: answer({ id: text("The room's id."), name: text("The room's name."), sketch: { type: "object", description: "The site sketch: outline, openings, areas and devices." } }),
       run: async (who, args) => {
         const id = idArg("room_id", "room").parse(args);
         await mayRead(who, await projectOfRoom(db, id), "Room", "sketch");
@@ -283,6 +295,8 @@ function tools(db: Db, deps: McpDeps): Tool[] {
         },
         ["flowmap_id"],
       ),
+      // The rest depends on detail, so it isn't listed as always there.
+      outputSchema: answer({ id: text("The flowmap's id."), name: text("The flowmap's name."), status: text("Where the design stands, e.g. draft or approved."), version: { type: "integer", description: "The flowmap's version." } }),
       run: async (who, args) => {
         const { detail } = z.object({ detail: z.enum(["summary", "full"]).default("summary") }).parse(args);
         const f = await flowmap(who, args, "flowmap");
@@ -296,6 +310,13 @@ function tools(db: Db, deps: McpDeps): Tool[] {
       title: "Get a flowmap's bill of materials",
       description: "Gets the bill of materials counted from a flowmap. Use it for questions about quantities, prices and totals. Returns one line per product with quantity, unit price and total, by area, with taxes and totals.",
       inputSchema: obj({ flowmap_id: str("The flowmap's id, from get_project.") }, ["flowmap_id"]),
+      outputSchema: answer({
+        flowmapId: text("The flowmap's id."),
+        lines: listOf("One line per product: quantity, unit price and total. Amounts are in minor units (cents)."),
+        subtotal: maybe("object", "The lines' total before tax. Null when the lines mix currencies."),
+        taxes: listOf("Each tax: name, percent and amount."),
+        grandTotal: maybe("object", "The total with taxes. Null when the lines mix currencies."),
+      }),
       run: async (who, args) => {
         const f = await flowmap(who, args, "bom");
         return { flowmapId: f.id, version: f.version, status: f.status, ...(await flowmapBom(db, f.id, f.design)) };
@@ -306,6 +327,7 @@ function tools(db: Db, deps: McpDeps): Tool[] {
       title: "Get a flowmap's cable schedule",
       description: "Gets every cable on a flowmap. Use it for questions about cable runs, types and lengths, or what plugs into what. Returns each cable's ID, both ends (device, port, location), signal, cable type and length.",
       inputSchema: obj({ flowmap_id: str("The flowmap's id, from get_project.") }, ["flowmap_id"]),
+      outputSchema: answer({ flowmapId: text("The flowmap's id."), cables: listOf("The cables: ID, both ends, signal, cable type and length in meters.") }),
       run: async (who, args) => {
         const [f, catalog, settings] = await Promise.all([flowmap(who, args, "flowmap"), listProducts(db), getTeamSettings(db, who.teamId)]);
         const lookup = designLookup(f.design, productLookup(catalog));
@@ -317,6 +339,7 @@ function tools(db: Db, deps: McpDeps): Tool[] {
       title: "Search the team library",
       description: "Searches the devices, racks and cables the team saved or imported from supplier price lists. Use it to find a product the team already uses, or its price. Matches words in brand, model, name and SKU. Leave the query out to list them all.",
       inputSchema: obj({ query: str("Words to look for, e.g. 'shure ceiling mic'."), limit: { type: "integer", minimum: 1, maximum: 200, description: "Most items to return (default 50)." } }),
+      outputSchema: answer({ total: { type: "integer", description: "How many items match." }, items: listOf("The items: id, brand, model, name, SKU and price.") }),
       run: async (who, args) => {
         const a = z.object({ query: z.string().max(200).default(""), limit: z.number().int().min(1).max(200).default(50) }).parse(args);
         const words = a.query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -332,6 +355,7 @@ function tools(db: Db, deps: McpDeps): Tool[] {
         "Lists the built-in, brand-neutral device types a new flowmap can use (displays, cameras, DSPs, switches, outlets…) and the cable types. With a query or a category, each type comes with its usual ports. " +
         "Use it before create_flowmap, to get the type and port names it takes. For products the team already uses, see search_library.",
       inputSchema: obj({ query: str("Words to look for, e.g. 'display' or 'poe switch'. Leave query and category out for the names of all of them, without ports."), category: { type: "string", enum: ProductCategory.options.filter((c) => c !== "cable" && c !== "rack"), description: "Only this kind of device." } }),
+      outputSchema: answer({ devices: listOf("The device types."), cables: listOf("The cable types.") }),
       run: async (_who, args) => {
         const a = z.object({ query: z.string().max(200).default(""), category: ProductCategory.optional() }).parse(args);
         return { devices: deviceTypeList(a.query, a.category), cables: cableTypeList() };
@@ -345,6 +369,12 @@ function tools(db: Db, deps: McpDeps): Tool[] {
         "It starts from the room's sketch (see get_sketch), so surveyed devices are kept. Each call adds one new flowmap and never changes or replaces an existing one. " +
         "If the plan has a mistake, nothing is saved and the answer lists what to fix. Returns the flowmap's id and link, each device's reference, and what Rigg's design checks still find.",
       inputSchema: CREATE_FLOWMAP_SCHEMA,
+      outputSchema: answer({
+        saved: { type: "boolean", description: "False when check_only was set." },
+        devices: listOf("Each device with its key in the plan, its reference and its place."),
+        cables: { type: "integer", description: "How many cables the flowmap has." },
+        checks: { type: "object", description: "What Rigg's design checks still find: how many, and the first of them." },
+      }),
       writes: true,
       run: async (who, args, c) => {
         if (!who.viewer) throw new ForbiddenError("A team API key can only read. To create flowmaps, connect with Sign in with Rigg instead.");
@@ -430,7 +460,7 @@ export function mcpApp(db: Db, deps: McpDeps) {
           // A team key only reads, so it isn't offered what it can't use.
           tools: list
             .filter((t) => who.viewer || !t.writes)
-            .map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, securitySchemes: security(t), _meta: { securitySchemes: security(t) }, annotations: annotations(t) })),
+            .map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, outputSchema: t.outputSchema, securitySchemes: security(t), _meta: { securitySchemes: security(t) }, annotations: annotations(t) })),
         });
       case "tools/call": {
         const tool = typeof params.name === "string" ? byName.get(params.name) : undefined;

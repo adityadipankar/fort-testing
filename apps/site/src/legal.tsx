@@ -183,7 +183,7 @@ export function PrivacyContent() {
       <p>
         You can connect an AI assistant, such as Claude or ChatGPT, to RiggStudio. Nothing is sent to one unless you or your team connects it.
         When you ask it something, it can read what you can open in the team you chose: projects, sketches, flowmaps with their comments, bills of
-        materials, cable schedules and the team library, including the names and email addresses of project owners. If you allow it, it can also add new flowmaps, and rooms for them, to projects
+        materials, cable schedules and the team library, including the names of project owners, surveyors and people who commented. If you allow it, it can also add new flowmaps, and rooms for them, to projects
         you can edit. It can't change or delete anything that's already there.
       </p>
       <p>

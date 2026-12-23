@@ -112,17 +112,31 @@ describe("finding the sign-in", () => {
   });
 });
 
+describe("proving the address to OpenAI", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+  it("gives the token as plain text, and nothing when there is none", async () => {
+    expect((await req("GET", "/.well-known/openai-apps-challenge", null)).status).toBe(404);
+    vi.stubEnv("OPENAI_APPS_CHALLENGE", " tok_123\n");
+    const res = await req("GET", "/.well-known/openai-apps-challenge", null);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toMatch(/^text\/plain/);
+    expect(await res.text()).toBe("tok_123");
+  });
+});
+
 describe("registering", () => {
   it("only knows the hosted apps' own callbacks and the person's computer", () => {
     expect(appPlace(CHATGPT)?.name).toBe("ChatGPT");
     expect(appPlace("https://chatgpt.com/connector/oauth/abc_12-3")?.name).toBe("ChatGPT");
     expect(appPlace("https://claude.ai/api/mcp/auth_callback")?.name).toBe("Claude");
+    expect(appPlace("https://platform.openai.com/apps-manage/oauth")?.name).toBe("OpenAI");
     expect(appPlace("http://localhost:3118/callback")).toEqual({ name: null, host: "localhost" });
     for (const bad of [
       "https://evil.test/callback",
       "https://chatgpt.com.evil.test/connector_platform_oauth_redirect",
       "https://chatgpt.com@evil.test/connector_platform_oauth_redirect",
       "https://chatgpt.com/share/abc",
+      "https://platform.openai.com/apps-manage/oauth/other",
       "https://chatgpt.com/connector/oauth/../../share/abc",
       "http://chatgpt.com/connector_platform_oauth_redirect",
       "https://chatgpt.com:8443/connector_platform_oauth_redirect",
@@ -351,6 +365,7 @@ describe("creating a flowmap", () => {
 
     const out = (await call(t, "create_flowmap", { ...PLAN, room_id: roomId })).structuredContent;
     expect(out).toMatchObject({ saved: true, name: "Option by Claude", room: "Ballroom", project: "Hotel", url: `https://app.rigg.test/options/${out.flowmapId}` });
+    expect(out).toMatchObject({ devices: expect.any(Array), cables: expect.any(Number), checks: { total: expect.any(Number) } });
     expect(out.devices).toMatchObject([{ key: "tv", ref: "FP-01", location: "Front wall" }, { key: "pc" }]);
     const opened = await json("GET", `/options/${out.flowmapId}`, who.token);
     expect(opened).toMatchObject({ version: 1, status: "mapping" });

@@ -55,6 +55,8 @@ export function appPlace(uri: string): AppPlace | null {
   if (u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return { name: null, host: u.hostname };
   if (u.protocol !== "https:" || u.port) return null;
   if (u.hostname === "chatgpt.com" && /^\/(connector_platform_oauth_redirect|connector\/oauth\/[\w-]+)$/.test(u.pathname)) return { name: "ChatGPT", host: u.hostname };
+  // Where OpenAI's submission dashboard signs in to check a plugin before it's listed.
+  if (u.hostname === "platform.openai.com" && u.pathname === "/apps-manage/oauth") return { name: "OpenAI", host: u.hostname };
   if ((u.hostname === "claude.ai" || u.hostname === "claude.com") && u.pathname === "/api/mcp/auth_callback") return { name: "Claude", host: u.hostname };
   return null;
 }
@@ -162,6 +164,11 @@ export function oauthRoutes({ db, allow, clientIp, appUrl, auditTeam, limitAcces
           bearer_methods_supported: ["header"],
           resource_documentation: "https://rigg.design/developers",
         });
+      // Proves to OpenAI that this server is ours: the token its dashboard gives, as plain text and nothing else.
+      app.get("/.well-known/openai-apps-challenge", (c) => {
+        const token = process.env.OPENAI_APPS_CHALLENGE?.trim();
+        return token ? c.text(token) : c.json({ error: "Not found" }, 404);
+      });
       app.get("/.well-known/oauth-protected-resource", resource);
       app.get("/.well-known/oauth-protected-resource/mcp", resource);
       app.get("/.well-known/oauth-authorization-server", (c) => {

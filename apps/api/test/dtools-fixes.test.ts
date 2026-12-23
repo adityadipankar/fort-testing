@@ -128,6 +128,7 @@ describe("MCP server", () => {
     expect(projects.isError).toBe(false);
     expect(projects.structuredContent.data.map((p: { id: string }) => p.id)).toContain(s.projectId);
     expect(JSON.parse(projects.content[0].text)).toEqual(projects.structuredContent);
+    for (const p of projects.structuredContent.data) expect(Object.keys(p.owner ?? { name: "" })).toEqual(["name"]);
     expect((await call("get_project", { project_id: s.projectId })).structuredContent.rooms[0].flowmaps[0].id).toBe(s.optionId);
     expect((await call("get_bom", { flowmap_id: s.optionId })).structuredContent.lines.length).toBeGreaterThan(0);
 
@@ -161,6 +162,15 @@ describe("MCP server", () => {
       expect(t.title, t.name).toBeTruthy();
       expect(t.name.length, t.name).toBeLessThanOrEqual(64);
       expect(t.annotations, t.name).toMatchObject({ title: t.title, readOnlyHint: true, destructiveHint: false });
+    }
+
+    // Every answer has what its tool says it has: apps check the answer against outputSchema.
+    const roomId = (await call("get_project", { project_id: s.projectId })).structuredContent.rooms[0].id;
+    const samples: Record<string, unknown> = { get_project: { project_id: s.projectId }, get_sketch: { room_id: roomId }, get_flowmap: { flowmap_id: s.optionId }, get_bom: { flowmap_id: s.optionId }, get_cable_schedule: { flowmap_id: s.optionId } };
+    const typeOf = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : Number.isInteger(v) ? "integer" : typeof v);
+    for (const t of listed.result.tools) {
+      const out = (await call(t.name, (samples[t.name] ?? {}) as Record<string, unknown>)).structuredContent;
+      for (const [k, p] of Object.entries(t.outputSchema.properties as Record<string, { type: string | string[] }>)) expect([p.type].flat(), `${t.name}.${k}`).toContain(typeOf(out[k]));
     }
 
     // Another team's flowmap, bad arguments and unknown tools are errors the assistant can read.
