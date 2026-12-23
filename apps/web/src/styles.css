@@ -521,18 +521,15 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .bay-empty:hover { border-color: var(--border-selected); background: var(--bg-selected); color: var(--text-link); }
 span.bay-empty { cursor: var(--cursor-arrow); }
 .rack-dev.half .rack-ports { gap: var(--gap-sm); }
-.u-split, .u-join { opacity: 0; transition: opacity var(--motion-fast); }
-.u-split { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; padding: 0; border: 0; background: none; cursor: var(--cursor-arrow); }
-.u-add:hover + .u-split, .u-split:hover, .rack-row.split:hover .u-join { opacity: 1; }
-.u-split .pill, .u-join { display: inline-flex; align-items: center; gap: 2px; padding: 2px var(--inset-xs); border: var(--size-map-stroke) solid var(--border-strong); border-radius: var(--radius-full); background: var(--map-rack-bg); box-shadow: var(--shadow-map-chip); font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-mono); color: var(--text-secondary); }
-.u-join { grid-column: 2 / 4; justify-self: center; align-self: center; z-index: var(--layer-raised); cursor: var(--cursor-arrow); }
-.u-split:hover .pill, .u-join:hover { border-color: var(--border-selected); color: var(--text-link); }
-.canvas.dragging .u-split, .canvas.dragging .u-join, .canvas.dragging .bay-empty { pointer-events: none; }
-.u-add { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: flex-end; padding: 0 var(--inset-sm); border: 0; background: none; cursor: var(--cursor-arrow); }
-.u-add .hint { display: inline-flex; align-items: center; gap: 2px; font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-mono); color: var(--text-link); opacity: 0; }
-.u-add:hover { background: var(--bg-selected); }
-.u-add:hover .hint { opacity: 1; }
-.canvas.dragging .u-add { pointer-events: none; }
+.u-act, .u-join { opacity: 0; transition: opacity var(--motion-fast); }
+/* A free unit: hover shows Split and Add, centered. */
+.u-free { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: var(--inset-xs); cursor: var(--cursor-arrow); }
+.u-free:hover { background: var(--bg-selected); }
+.u-free:hover .u-act, .u-free:focus-within .u-act, .rack-row.split:hover .u-join { opacity: 1; }
+.u-act, .u-join { display: inline-flex; align-items: center; gap: 2px; padding: 2px var(--inset-xs); border: var(--size-map-stroke) solid var(--border-strong); border-radius: var(--radius-full); background: var(--map-rack-bg); box-shadow: var(--shadow-map-chip); font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-mono); color: var(--text-secondary); cursor: var(--cursor-arrow); }
+.u-join { grid-column: 2 / 4; justify-self: center; align-self: center; z-index: var(--layer-raised); }
+.u-act:hover, .u-join:hover { border-color: var(--border-selected); color: var(--text-link); }
+.canvas.dragging .u-free, .canvas.dragging .u-join, .canvas.dragging .bay-empty { pointer-events: none; }
 .rack-dev.sel { border-color: var(--border-canvas); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-canvas); }
 .rack-dev.hover { border-color: var(--border-canvas); box-shadow: 0 0 0 var(--size-map-stroke) var(--border-canvas); }
 .rack-dev.issue:not(.sel):not(.hover) { border-color: var(--border-warning); }

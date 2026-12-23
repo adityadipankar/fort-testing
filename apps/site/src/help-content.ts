@@ -464,6 +464,7 @@ export const ARTICLES: Article[] = [
       { p: "Racks show their units, so you can place equipment exactly where it will go." },
       { steps: [
         "Drag a rack-mounted device into the rack. It snaps to the nearest free units.",
+        "Or hover over an empty unit and click Add to pick a device for it. Split turns the unit into two halves.",
         "Drag it up or down to move it.",
         "Select the rack to change its size or add another. The rack redraws as you type. If you make it shorter, devices that would fall off the top move down into free units, and it stops at the units in use.",
       ] },
