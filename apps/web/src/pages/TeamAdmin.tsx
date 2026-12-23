@@ -347,7 +347,7 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
   }
   switch (what) {
     case "created":
-      return { verb: d.sample ? "added the sample project" : d.copyOf ? `made a copy of a ${k}:` : `created ${k}`, target: t, rest: d.fromTemplate ? ` from the template ${str(d.fromTemplate)}` : "" };
+      return { verb: d.sample ? "added the sample project" : d.copyOf ? `made a copy of a ${k}:` : `created ${k}`, target: t, rest: d.fromTemplate ? ` from the template ${str(d.fromTemplate)}` : d.agent ? ` with ${str(d.agent)}` : "" };
     case "renamed":
       return { verb: `renamed ${k}`, target: str(d.from), rest: ` to ${t}` };
     case "trashed":

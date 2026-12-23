@@ -1496,8 +1496,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Sign in with Rigg: how ChatGPT and other agents reach /mcp as a person (oauth.ts).
   const agentSignIn = oauthRoutes({ db, allow: limiter(120, 60 * 1000), clientIp, appUrl, auditTeam: audit.team, limitAccess: (teamId) => limitFeature(teamId, "apiAccess") });
   agentSignIn.publicRoutes(app);
-  // The same read API as MCP tools for AI assistants (mcp.ts), on the same keys and rate limit.
-  app.route("/mcp", mcpApp(db, allowApi));
+  // The same read API as MCP tools for AI assistants (mcp.ts), on the same keys and rate limit, plus create_flowmap for people who signed in.
+  app.route("/mcp", mcpApp(db, { allow: allowApi, appUrl, auditItem: audit.item, keepsCosts: (teamId) => featureOpen(teamId, "costMargin") }));
 
   // Everything below needs a session.
   app.use("*", async (c, next) => {
