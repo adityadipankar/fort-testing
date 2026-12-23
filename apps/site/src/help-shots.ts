@@ -65,7 +65,7 @@ export const SHOTS = {
   "project-pricing": { alt: "The Currency and tax dialog for a project.", width: 540, height: 209 },
   "sheet": { alt: "An independent BOM with editable rows, and Link back to flowmap at the top.", width: 1280, height: 640 },
   "relink": { alt: "The differences between a BOM and its flowmap, each with a choice of what to do.", width: 1200, height: 381 },
-  "library": { alt: "The team library, with products, prices and Import price list.", width: 1200, height: 520 },
+  "library": { alt: "The team library as a spreadsheet, grouped by type, with each item's tier and price.", width: 1440, height: 660 },
   "import-columns": { alt: "The Columns step, matching each column in the file to a field.", width: 720, height: 633 },
   "import-review": { alt: "The Review step, listing price changes and new items before the library is updated.", width: 720, height: 392 },
   "team-pricing": { alt: "The team's pricing settings: currency, exchange rates, tax, markup, minimum margin, labor rates and when prices count as old.", width: 792, height: 556 },

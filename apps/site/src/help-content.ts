@@ -673,6 +673,7 @@ export const ARTICLES: Article[] = [
         "Pick the **Header row**, then match each **Column in the file** to a field, such as **Model** and **Sell price**. Click **Review changes**.",
         "Check what's new, what changed and what's skipped, then click **Update library**.",
       ] },
+      { p: "The library works like a spreadsheet. Click a cell to change it, or paste rows from Excel. Set **Tier** to mark the item your team prefers for each budget tier, and click **Group by type** to see comparable items together." },
       { shot: "library" },
       { shot: "import-columns" },
       { shot: "import-review" },
