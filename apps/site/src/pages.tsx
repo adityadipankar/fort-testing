@@ -985,9 +985,9 @@ function About(c: SiteConfig) {
 
 function Contact(c: SiteConfig) {
   const cards = [
-    { title: "Book a demo", text: "See RiggStudio on one of your own projects, with someone from the team.", subject: "Demo request" },
-    { title: "Get help", text: "Stuck, or found a bug? Tell us what happened.", subject: "Help with RiggStudio" },
-    { title: "Partners and press", text: "Manufacturers, distributors, trade press and integrator networks.", subject: "Partnership" },
+    { title: "See how it works", text: "Step-by-step guides to every part of Rigg.", to: href(c, "/help"), link: "Open the help center" },
+    { title: "Get help", text: "Stuck, or found a bug? Tell us what happened.", to: `mailto:${CONTACT}?subject=${encodeURIComponent("Help with RiggStudio")}`, link: "Email us" },
+    { title: "Partners and press", text: "Manufacturers, distributors, trade press and integrator networks.", to: `mailto:${CONTACT}?subject=${encodeURIComponent("Partnership")}`, link: "Email us" },
   ];
   return (
     <>
@@ -1001,11 +1001,11 @@ function Contact(c: SiteConfig) {
       />
       <section className="section wrap contact-grid cards cards-3">
         {cards.map((k) => (
-          <a key={k.title} className="contact-card" href={`mailto:${CONTACT}?subject=${encodeURIComponent(k.subject)}`}>
+          <a key={k.title} className="contact-card" href={k.to}>
             <h2>{k.title}</h2>
             <p>{k.text}</p>
             <span className="text-link">
-              Email us <Arrow />
+              {k.link} <Arrow />
             </span>
           </a>
         ))}
@@ -1185,9 +1185,9 @@ export const PAGES: Page[] = [
   {
     path: "/contact",
     file: "contact",
-    title: "Contact RiggStudio: demos, help and partnerships",
+    title: "Contact RiggStudio: help and partnerships",
     crumb: "Contact",
-    description: `Book a demo, get help or talk partnerships. Email ${CONTACT}.`,
+    description: `Get help or talk partnerships. Email ${CONTACT}.`,
     render: Contact,
   },
   {
