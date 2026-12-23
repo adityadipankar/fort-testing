@@ -1,7 +1,7 @@
 import type { NotificationPrefs, OnboardingAnswers, TourId } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
 import type { PaidFeature } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -352,6 +352,22 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** Move a room, with its sketch and flowmaps, to another project of the team. */
     /** What happened to a flowmap and the sketch it was made from, newest first. */
     optionHistory: (id: string) => call<{ events: AuditEvent[] }>("GET", `/options/${encodeURIComponent(id)}/history`),
+    /** A flowmap's kept versions, newest first, and when the flowmap itself last changed. */
+    flowmapVersions: (id: string) => call<{ current: { at: string; editedBy: string }; versions: FlowmapVersionInfo[] }>("GET", `/options/${encodeURIComponent(id)}/versions`),
+    flowmapVersion: (id: string, versionId: string) => call<FlowmapVersion>("GET", `/options/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`),
+    /** Save the flowmap, as last saved on the server, to its version history with a name. */
+    saveFlowmapVersion: (id: string, label: { name: string; description?: string }) => call<FlowmapVersionInfo>("POST", `/options/${encodeURIComponent(id)}/versions`, label),
+    /** Name a version or change its name; an empty name makes it an unnamed one again. */
+    labelFlowmapVersion: (id: string, versionId: string, label: { name: string; description?: string }) =>
+      call<FlowmapVersionInfo>("PATCH", `/options/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`, label),
+    /** Put the flowmap back to a version, as a new save. The way it was is kept in the history. */
+    restoreFlowmapVersion: (id: string, versionId: string, liveId?: string) =>
+      call<Option>("POST", `/options/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}/restore`, liveId ? { liveId } : {}),
+    /** A new flowmap in the same room, started from a version. */
+    copyFlowmapVersion: (id: string, versionId: string, name?: string) =>
+      call<Option>("POST", `/options/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}/copy`, name ? { name } : {}),
+    flowmapVersionImage: (id: string, versionId: string, key: string) =>
+      call<{ url: string }>("GET", `/options/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}/image?key=${encodeURIComponent(key)}`),
     sketchHistory: (id: string) => call<{ events: AuditEvent[] }>("GET", `/rooms/${encodeURIComponent(id)}/history`),
     moveRoom: (id: string, projectId: string) => call<Room>("POST", `/rooms/${encodeURIComponent(id)}/move`, { projectId }),
     renameSketch: (id: string, sketchName: string) => call<Room>("PATCH", `/rooms/${id}`, { sketchName }),

@@ -427,11 +427,50 @@ export const roomOptions = pgTable(
     design: jsonb("design").$type<RoomDesign>().notNull(),
     /** The sketch version this flowmap started from (null: from a sketch that was never submitted). */
     basedOnRev: integer("based_on_rev"),
+    /** When the design itself was last saved, and by whom (`updatedAt` also moves on a rename or a status change). */
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    editedBy: text("edited_by").notNull().default(""),
     /** When it went to the Trash (null when it isn't there). Purged for good 30 days later. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("room_options_room_idx").on(t.roomId)],
+);
+
+/**
+ * Why a flowmap version was kept: by itself while people work ("auto"),
+ * because someone saved it ("saved"), as it was sent to the client ("sent"),
+ * or as it was just before an older one was restored ("before_restore").
+ */
+export type FlowmapVersionReason = "auto" | "saved" | "sent" | "before_restore";
+
+/**
+ * A flowmap's version history: the whole design at moments worth going back
+ * to (versions.ts says when), without its comments, which belong to the
+ * flowmap and not to a version. A name makes it a named version.
+ */
+export const flowmapVersions = pgTable(
+  "flowmap_versions",
+  {
+    id: text("id").primaryKey(),
+    optionId: text("option_id")
+      .notNull()
+      .references(() => roomOptions.id, { onDelete: "cascade" }),
+    /** The flowmap's save number (room_options.version) this is a copy of. */
+    version: integer("version").notNull(),
+    name: text("name").notNull().default(""),
+    description: text("description").notNull().default(""),
+    reason: text("reason").$type<FlowmapVersionReason>().notNull().default("auto"),
+    design: jsonb("design").$type<RoomDesign>().notNull(),
+    /** The sketch version the flowmap was based on then. */
+    basedOnRev: integer("based_on_rev"),
+    /** Who last changed the design before it was kept. */
+    editedBy: text("edited_by").notNull().default(""),
+    /** When the design was as kept here: its last save, not when the copy was made. */
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("flowmap_versions_option_idx").on(t.optionId, t.at)],
 );
 
 /**

@@ -409,11 +409,13 @@ export async function saveDesign(
   id: string,
   baseVersion: number,
   design: RoomDesign,
+  by = "",
 ): Promise<RoomOptionRow> {
   const parsed = RoomDesign.parse(design);
+  const now = new Date();
   const [row] = await db
     .update(roomOptions)
-    .set({ design: parsed, version: baseVersion + 1, updatedAt: new Date() })
+    .set({ design: parsed, version: baseVersion + 1, updatedAt: now, editedAt: now, editedBy: by })
     .where(and(eq(roomOptions.id, id), eq(roomOptions.version, baseVersion)))
     .returning();
   if (row) return row;

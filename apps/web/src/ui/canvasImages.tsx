@@ -50,7 +50,7 @@ export async function uploadCanvasImage(on: ImageHost, id: string, file: File): 
 }
 
 /** Links for a canvas's pictures: from memory, else signed (asked again when one fails to load). */
-export function useImageUrls(on: ImageHost, id: string, keys: string[]) {
+export function useImageUrls(on: ImageHost, id: string, keys: string[], /** Where a link comes from, when not from the design as it is now. */ link: (key: string) => Promise<{ url: string }> = (key) => api.imageUrl(on, id, key)) {
   const [urls, setUrls] = useState<Record<string, string | null>>({});
   const asked = useRef(new Set<string>());
   const want = keys.join("|");
@@ -66,7 +66,7 @@ export function useImageUrls(on: ImageHost, id: string, keys: string[]) {
       asked.current.add(key);
       // The saved design may not name the picture yet (autosave is a moment behind): try again shortly.
       const ask = (tries: number) =>
-        api.imageUrl(on, id, key).then(
+        link(key).then(
           (r) => live && setUrls((u) => ({ ...u, [key]: r.url })),
           () => (live && tries > 0 ? setTimeout(() => ask(tries - 1), 1500) : live && setUrls((u) => ({ ...u, [key]: null }))),
         );

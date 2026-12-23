@@ -193,6 +193,13 @@ import {
   type SessionInfo,
   type SignedIn,
   ConflictError,
+  autoKeepFlowmapVersion,
+  copyFlowmapVersion,
+  getFlowmapVersion,
+  keepFlowmapVersion,
+  labelFlowmapVersion,
+  listFlowmapVersions,
+  restoreFlowmapVersion,
   InvalidTransitionError,
   NotFoundError,
   createOption,
@@ -362,6 +369,10 @@ const SurveyStatusInput = z.object({ status: SurveyStatus });
 /** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the sketch. */
 const OptionInput = z.object({ id: ClientId, name: z.string().min(1), templateId: z.string().min(1).max(100).optional() });
 /** liveId: the saver's live connection, so its own save isn't echoed back to it. */
+const VersionLabelInput = z.object({ name: z.string().trim().max(120), description: z.string().trim().max(2000).default("") });
+const SaveVersionInput = VersionLabelInput.extend({ name: z.string().trim().min(1).max(120) });
+const RestoreVersionInput = z.object({ liveId: z.string().max(40).optional() });
+const CopyVersionInput = z.object({ name: z.string().trim().max(200).optional() });
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional() });
 const OptionStatusInput = z.object({ status: OptionStatus });
 const ReviewedInput = z.object({ rev: z.number().int().positive().optional() });
@@ -2761,6 +2772,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/options/:id/images/upload", imageUpload);
   app.get("/rooms/:id/image", async (c) => imageLink(c, (await getRoom(db, c.req.param("id"))).survey));
   app.get("/options/:id/image", async (c) => imageLink(c, (await getOption(db, c.req.param("id"))).design));
+  // An older version can show pictures the flowmap no longer has.
+  app.get("/options/:id/versions/:versionId/image", async (c) => imageLink(c, (await getFlowmapVersion(db, c.req.param("id"), c.req.param("versionId"))).design));
   // Photos, videos and voice notes from Rigg Survey: the phone asks for a signed
   // form per file and uploads it straight to storage under survey-media/<project>/,
   // then saves the key in the survey. Anyone who can open the project can read
@@ -2883,7 +2896,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!sameJson(strip(current.design), strip(design)))
         throw new ForbiddenError("You can view and comment on this flowmap but not edit it. Ask someone who can edit to give you edit access.");
     }
-    const saved = await saveDesign(db, c.req.param("id"), baseVersion, design);
+    const saved = await saveDesign(db, c.req.param("id"), baseVersion, design, c.var.session.user.name || c.var.session.user.email);
+    // The save stands whether or not the version history could be kept up.
+    await autoKeepFlowmapVersion(db, current).catch((e) => (console.error("versions", e), reportError(e, { job: "versions" })));
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, liveId ?? null);
     await emit("flowmap", saved.id, "flowmap.changed", c.var.session.user);
     await commentNotifications(c, saved.id, current.name, current.design.comments, saved.design.comments);
@@ -2950,6 +2965,42 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { events } = await listAudit(db, t.teamId, { targetIds: [o.id, o.roomId], limit: 200 });
     // A flowmap's history shows its own sketch's versions, not other flowmaps made from it.
     return c.json({ events: events.filter((e) => e.target.id === o.id || e.action.startsWith("sketch.")) });
+  });
+  // Its version history (packages/db/src/versions.ts): anyone who can open the flowmap can look
+  // through it; saving, naming, restoring and copying need edit access (the guard above).
+  app.get("/options/:id/versions", async (c) => {
+    const o = await getOption(db, c.req.param("id"));
+    return c.json({ current: { at: o.editedAt ?? o.updatedAt, editedBy: o.editedBy }, versions: await listFlowmapVersions(db, o.id) });
+  });
+  app.get("/options/:id/versions/:versionId", async (c) => c.json(await getFlowmapVersion(db, c.req.param("id"), c.req.param("versionId"))));
+  /** Save the flowmap as it is now to the version history, with a name. */
+  app.post("/options/:id/versions", async (c) => {
+    const label = await body(c, SaveVersionInput);
+    const row = await keepFlowmapVersion(db, await getOption(db, c.req.param("id")), "saved", label);
+    await audit.item(c.var.session.user, "flowmap", c.req.param("id"), "flowmap.version_named", { name: label.name });
+    return c.json(row, 201);
+  });
+  app.patch("/options/:id/versions/:versionId", async (c) => {
+    const label = await body(c, VersionLabelInput);
+    const row = await labelFlowmapVersion(db, c.req.param("id"), c.req.param("versionId"), label);
+    if (label.name) await audit.item(c.var.session.user, "flowmap", c.req.param("id"), "flowmap.version_named", { name: label.name });
+    return c.json(row);
+  });
+  app.post("/options/:id/versions/:versionId/restore", async (c) => {
+    const { liveId } = await body(c, RestoreVersionInput);
+    const { user } = c.var.session;
+    const { option: saved, version } = await restoreFlowmapVersion(db, c.req.param("id"), c.req.param("versionId"), user.name || user.email);
+    opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, liveId ?? null);
+    await audit.item(user, "flowmap", saved.id, "flowmap.version_restored", { name: version.name, versionAt: version.at.toISOString() });
+    await emit("flowmap", saved.id, "flowmap.changed", user);
+    return c.json(saved);
+  });
+  app.post("/options/:id/versions/:versionId/copy", async (c) => {
+    const { name } = await body(c, CopyVersionInput);
+    const { user } = c.var.session;
+    const copy = await copyFlowmapVersion(db, c.req.param("id"), c.req.param("versionId"), newId("opt"), name, user.name || user.email);
+    await audit.item(user, "flowmap", copy.id, "flowmap.created", { copyOf: c.req.param("id"), versionId: c.req.param("versionId") });
+    return c.json(copy, 201);
   });
   app.get("/rooms/:id/history", async (c) => {
     const r = await getRoom(db, c.req.param("id"));
@@ -3069,7 +3120,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const relinked = applyRelink(option.design, mapBom, rows, choices, newId);
     // The flowmap has a linked BOM again (keeping its name if it already had one).
     const next = { ...relinked, bom: option.design.bom ?? { name: sheet.name, createdAt: new Date().toISOString() } };
-    const saved = await saveDesign(db, option.id, option.version, next);
+    const saved = await saveDesign(db, option.id, option.version, next, c.var.session.user.name || c.var.session.user.email);
+    await autoKeepFlowmapVersion(db, option).catch((e) => (console.error("versions", e), reportError(e, { job: "versions" })));
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, null);
     // Proposals that showed this sheet show the flowmap's BOM from now on.
     for (const p of await listProposals(db, projectId)) {
