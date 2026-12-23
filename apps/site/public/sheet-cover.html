@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>A proposal cover, plain and branded</title>
 <!-- One sample proposal's cover twice, both drawn by packages/report renderProposal: first without a cover picture, team logo
-     or brand logos, then with all three. Landscape A4, or upright A5 where the frame is upright, on phones. A line crosses it once and leaves the branded page behind. sheet-client.ts sets when. -->
+     or brand logos, then with all three. Landscape A4, or upright A5 where the frame is upright, on phones. A line crosses it and comes back; sheet-client.ts says when. -->
 <style>@font-face { font-family: "Report Sans"; src: url(report-sans.woff2) format("woff2"); font-weight: 300 800; font-display: block; }
 @media (min-aspect-ratio: 1/1) {
 @page { size: 297mm 210mm; margin: 0; }
@@ -316,13 +316,17 @@ html, body { height: 100%; overflow: hidden; background: #ffffff; }
 .before, .after { position: absolute; inset: 0; background: #ffffff; }
 .page { transform-origin: 0 0; transform: scale(tan(atan2(100vw, 1122.5px)), tan(atan2(100vh, 793.7px))); }
 @media not all and (min-aspect-ratio: 1/1) { .page { transform: scale(tan(atan2(100vw, 559.4px)), tan(atan2(100vh, 793.7px))); } }
-.line { position: absolute; inset: 0; opacity: 0; }
+/* One line crosses both pages and comes back, over and over: --p is how far along it is, and --from and --wide say which stretch of its
+   way this page is (sheet-client.ts). It crosses in 5s, rests 3s on the finished page, comes back in 5s and rests 2s. */
+@property --p { syntax: "<number>"; inherits: true; initial-value: 1; }
+.fit { --here: clamp(0, (var(--p) - var(--from, 0)) / var(--wide, 1), 1); }
+.after { clip-path: inset(0 calc(100% - 100% * var(--here)) 0 0); }
+.line { position: absolute; inset: 0; transform: translateX(calc((100% + 4px) * var(--here) - 2px)); }
 .line::after { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: #0a7f58; }
-.wait .after { clip-path: inset(0 100% 0 0); }
-.play .after { animation: after var(--for, 2s) linear var(--at, .6s) backwards; }
-.play .line { animation: line var(--for, 2s) linear var(--at, .6s); }
-@keyframes after { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-@keyframes line { from { opacity: 1; transform: translateX(0); } to { opacity: 1; transform: translateX(100%); } }
+.wait .fit { --p: 0; } .fit:not(.play .fit) .line { display: none; }
+.play .fit { animation: sweep 15s .9s infinite backwards; }
+@keyframes sweep { 0% { --p: 0; animation-timing-function: cubic-bezier(.45, 0, .55, 1); } 33.33%, 53.33% { --p: 1; animation-timing-function: cubic-bezier(.45, 0, .55, 1); } 86.67%, 100% { --p: 0; } }
+@media (prefers-reduced-motion: reduce) { .play .fit { animation: none; } .line { display: none; } }
 </style></head><body><div class="fit"><div class="before"><div class="is-landscape"><section class="page">
       <div class="hd"><span>FRANKFURT HQ REFIT</span><span></span><span>2026</span></div>
       <div class="cover-sub"><div>Demo client · North Building · Level 4</div><div class="gap"></div><div>PROPOSAL</div><div>Dec 22, 2026</div></div>

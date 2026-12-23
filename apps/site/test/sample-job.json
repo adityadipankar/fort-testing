@@ -44,6 +44,18 @@
         { "item": "Legrand LEGR-441", "area": "Floor", "qty": 1, "total": "$420.00" },
         { "item": "Bosch LB0606", "area": "Ceiling", "qty": 4, "total": "$380.00" }
       ]
+    },
+    {
+      "room": "Room 1.08",
+      "option": "AV equipment",
+      "total": "$9,490.00",
+      "lines": [
+        { "item": "NEC P501", "area": "Room 1.08", "qty": 1, "total": "$2,490.00" },
+        { "item": "Sony SRG-X120", "area": "Room 1.08", "qty": 1, "total": "$2,800.00" },
+        { "item": "Shure MXA910", "area": "Room 1.08", "qty": 1, "total": "$3,490.00" },
+        { "item": "Bosch LB0606", "area": "Room 1.08", "qty": 4, "total": "$380.00" },
+        { "item": "Netgear WAX630", "area": "Room 1.08", "qty": 1, "total": "$330.00" }
+      ]
     }
   ]
 }

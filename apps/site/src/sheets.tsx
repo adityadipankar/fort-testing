@@ -34,7 +34,7 @@ export const SHEETS: readonly Sheet[] = [
     swept: true,
     hero: [
       { file: "sheet-cover", is: "cover", alt: "The cover of a proposal for Frankfurt HQ Refit, with a photo of a meeting room and Northline AV's logo." },
-      { file: "sheet-bom", is: "bom", alt: "The proposal's bill of materials: priced products with their makers' logos, under Northline AV's logo." },
+      { file: "sheet-bom", is: "bom", alt: "A bill of materials in Rigg BOM's editor, five priced lines, turning into its page in the proposal: the same lines with their makers' logos, under Northline AV's logo, and the same total of $9,490.00." },
     ],
     points: [
       { piece: "cover", text: "Your logo on every page" },

@@ -1,17 +1,19 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>A bill of materials, plain and branded</title>
-<!-- One sample proposal's bill of materials twice, both drawn by packages/report renderProposal: first without a cover picture, team logo
-     or brand logos, then with all three. Landscape A4, or upright A5 where the frame is upright, on phones. A line crosses it once and leaves the branded page behind. sheet-client.ts sets when. -->
-<style>@font-face { font-family: "Report Sans"; src: url(report-sans.woff2) format("woff2"); font-weight: 300 800; font-display: block; }
-@media (min-aspect-ratio: 1/1) {
-@page { size: 297mm 210mm; margin: 0; }
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>A working bill of materials and its page in the proposal</title>
+<!-- One sample bill of materials twice, line for line. First as Rigg BOM's editor shows it (the app's own markup and computed styles, its
+     rows set as tall as the page's), then as the page packages/report renderProposal makes from it, landscape A5. Where the frame is too small to
+     read those, a closer view of the same five lines in the same two styles takes their place. -->
+<style>
+@font-face { font-family: "Report Sans"; src: url(report-sans.woff2) format("woff2"); font-weight: 300 800; font-display: block; }
+@font-face { font-family: "Geist Variable"; src: url(geist-latin-wght-normal.woff2) format("woff2-variations"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(jetbrains-mono.woff2) format("woff2-variations"); font-weight: 100 800; font-display: block; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #ffffff; }
-body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: #212c28; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: #061c29; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
-.sheet { display: flex; width: 297mm; height: 210mm; page-break-after: always; break-after: page; }
+.sheet { display: flex; width: 210mm; height: 148mm; page-break-after: always; break-after: page; }
 .sheet:last-child { page-break-after: auto; break-after: auto; }
-.page { width: 297mm; height: 210mm; position: relative; overflow: hidden; background: #ffffff; page-break-after: always; break-after: page; }
+.page { width: 210mm; height: 148mm; position: relative; overflow: hidden; background: #ffffff; page-break-after: always; break-after: page; }
 .page:last-child { page-break-after: auto; break-after: auto; }
 .hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: calc(50% - 7mm) 1fr auto; font-size: 7.5pt; letter-spacing: 0.02em; z-index: 2; }
 /* The header's right part, then the team's logo at the outer edge, centered on the header's text line. */
@@ -20,181 +22,17 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 /* Over a full-page cover photo the logo gets a white plate, so any logo color reads. */
 .cover-full .hd-logo { background: #ffffff; padding: 1mm; height: 7mm; }
 .hd .up { text-transform: uppercase; }
-.ft { position: absolute; bottom: 4mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; font-size: 7.5pt; color: #5d6f69; z-index: 1; }
+.ft { position: absolute; bottom: 4mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; font-size: 7.5pt; color: #5b6670; z-index: 1; }
 .ft span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ft .end { text-align: right; }
 .made + .ft { left: 34mm; }
 .made { position: absolute; left: 7mm; bottom: 4mm; font-size: 7.5pt; color: inherit; opacity: 0.6; text-decoration: none; z-index: 2; }
-p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
-.big { font-size: 34pt; line-height: 1; font-weight: 400; letter-spacing: -0.005em; margin: 0; }
-.big span { display: block; color: #5d6f69; }
-.big .sub { font-size: 14pt; line-height: 1.2; margin-top: 2mm; }
-.mid-title { font-size: 20pt; line-height: 1.12; }
-.rule { border-top: 0.75pt solid #b3c1bc; }
-.abs { position: absolute; }
-.fig { position: absolute; display: flex; align-items: center; justify-content: center; }
-.fig svg { width: 100%; height: 100%; }
-.fig img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.panel { background: #eaf1ee; }
-
-/* Cover */
-.cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: 7.5pt; line-height: 1.3; z-index: 2; }
-.cover-sub .gap { height: 3mm; }
-/* The small lines at the top of every page sit back from the title; on a full-page cover photo they stay white. */
-.hd, .cover-sub, .split-hd, .split-sub { color: #5d6f69; }
-.cover-full .hd, .cover-full .cover-sub { color: inherit; }
-.cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; z-index: 2; }
-/* Titles keep the case they were typed in: the cover title and the line above it, page titles and text page headings. */
-.cover-title .code { font-size: 14pt; margin-bottom: 2mm; }
-.cover-title h1 { font-size: 60pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 6mm; margin-top: 7mm; }
-.cover-meta div { font-size: 7.5pt; padding-top: 1.5mm; border-top: 0.75pt solid #b3c1bc; }
-.cover-full .cover-meta div { border-top-color: currentColor; }
-.cover-meta span { display: block; opacity: .8; margin-top: 1mm; }
-/* Split cover: the picture on one half, the words on the other. */
-.split-img img { object-fit: cover; }
-.split-text { display: flex; flex-direction: column; padding: 5mm 7mm 7mm; }
-.split-hd { display: flex; justify-content: space-between; align-items: center; font-size: 7.5pt; letter-spacing: 0.02em; }
-.split-sub { margin-top: 6mm; font-size: 7.5pt; line-height: 1.3; }
-.split-sub .gap { height: 3mm; }
-.split-title { margin-top: auto; }
-.split-title .code { font-size: 14pt; margin-bottom: 2mm; }
-.split-title h1 { font-size: 48pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.cover-full { color: #ffffff; }
-.cover-full .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,28,41,.25) 0%, rgba(6,28,41,0) 30%, rgba(6,28,41,0) 55%, rgba(6,28,41,.45) 100%); z-index: 1; }
-
-/* Contents */
-.toc div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 3mm; border-top: 0.75pt solid #b3c1bc; }
-.toc div.sub { padding-left: 6mm; color: #5d6f69; }
-.prevs h3 { font-size: 7.5pt; font-weight: 500; text-transform: uppercase; letter-spacing: 0.02em; margin: 0 0 2mm; }
-.prevs table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.5pt; }
-.prevs th, .prevs td { text-align: left; padding: 1.5mm 2mm 2.5mm 0; border-top: 0.75pt solid #b3c1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prevs th { color: #5d6f69; font-weight: 400; }
-.prevs .rev { width: 12%; }
-.prevs .date { width: 22%; }
-.prevs .by { width: 24%; }
-
-/* Key-value fields */
-.fields { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; }
-.fields div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 2.5mm; border-top: 0.75pt solid #b3c1bc; }
-.fields div span:last-child { color: #5d6f69; text-align: right; }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 9pt; }
-.toc-stats { margin-bottom: 8mm; }
-.stats b { font-weight: 400; font-size: 20pt; display: block; margin-bottom: 1mm; }
-
-/* Drawing pages */
-.side h3 { font-size: 8.5pt; font-weight: 500; margin: 6mm 0 3mm; text-transform: uppercase; }
-.side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: 8.5pt; color: #5d6f69; line-height: 1.38; }
-.legend { display: grid; grid-template-columns: 14mm 1fr; font-size: 7.5pt; color: #5d6f69; line-height: 1.45; }
-.legend .ref { color: #212c28; }
-.dtitle h2 { margin: 0; font-weight: 400; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dkind { display: flex; align-items: center; gap: 2mm; margin-top: 1.5mm; font-size: 12pt; line-height: 1.3; color: #212c28; white-space: nowrap; overflow: hidden; }
-.dkind svg { flex: none; width: 1em; height: 1em; fill: #212c28; }
-.dkind span { overflow: hidden; text-overflow: ellipsis; }
-.dcol h3 { margin-top: 0; font-size: 7.5pt; }
-.dcol p { font-size: 7.5pt; line-height: 1.38; }
-.dcol p.ink { color: #212c28; }
-.dcol p + p { margin-top: 1.5mm; }
-.dcol .dnote { margin-top: 6mm; white-space: pre-line; }
-.dcol > :first-child { margin-top: 0; }
-.dcol .legend { grid-template-columns: 10mm 1fr; }
-/* A flowmap's legend: the line styles, then every bundle with its key, where it runs and its cables. */
-.bundles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; column-gap: 6mm; font-size: 7.5pt; color: #5d6f69; line-height: 1.45; }
-.bundles .row { display: grid; grid-template-columns: 8mm 1fr; }
-.bundles .ink, .bundles .ref { color: #212c28; }
-.bundles .bundle { padding-top: 2mm; }
-.bundles > div > .bundle:first-child { padding-top: 0; }
-.bundles .row > * { min-width: 0; overflow-wrap: anywhere; }
-.bundles svg { width: 6mm; height: 1lh; }
-.dcol p + h3, .dcol p + div > h3:first-child { margin-top: 6mm; }
-.dcol .legend.three { grid-template-columns: repeat(3, 10mm 1fr); }
-.dcol.band { display: grid; grid-template-columns: 1fr; column-gap: 8mm; align-content: start; }
-.dcol.band.both { grid-template-columns: 3fr 1fr; }
-.dcol.band.both > div > .dnote { margin-top: 6mm; }
-.dcol.band .dnote { margin-top: 0; }
-.dcol .legend.two { grid-template-columns: 10mm 1fr 10mm 1fr; }
-.legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: 2mm; }
-
-/* Tables */
-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-th { text-align: left; font-size: 7.5pt; font-weight: 500; padding: 0 2mm 2.5mm 0; border-bottom: 0.75pt solid #b3c1bc; }
-td { font-size: 7.5pt; color: #5d6f69; line-height: 1.38; padding: 3mm 2mm 3mm 0; vertical-align: top; border-bottom: 0.75pt solid #b3c1bc; overflow-wrap: anywhere; }
-tr:last-child td { border-bottom: none; }
-td.ink { color: #212c28; }
-/* A product line's brand logo: a small box ahead of the item, as tall as a line of text and the same width on every line so the names stay in a column. */
-.branded { display: grid; grid-template-columns: 7mm 1fr; column-gap: 2.5mm; }
-.brand-logo { display: block; width: 7mm; height: 1lh; object-fit: contain; }
-.brand-logo.dark { background: #212c28; padding: 1mm; }
-.num { text-align: right; }
-tr.total td { border-top: 0.75pt solid #b3c1bc; border-bottom: none; color: #212c28; font-size: 9pt; padding-top: 3mm; }
-.gaps { margin-top: 3mm; }
-
-/* Text pages */
-.rich { color: #212c28; }
-.rich p { font-size: 8.5pt; line-height: 1.45; color: #212c28; margin: 0 0 2mm; }
-.rich h2 { font-size: 20pt; line-height: 1.12; font-weight: 400; letter-spacing: -0.005em; margin: 5mm 0 3mm; }
-.rich h3 { font-size: 12pt; line-height: 1.2; font-weight: 400; margin: 5mm 0 2mm; }
-.rich h4 { font-size: 8.5pt; font-weight: 500; margin: 4mm 0 2mm; }
-.rich > :first-child { margin-top: 0; }
-.rich ul, .rich ol { margin: 0 0 2mm; padding-left: 6mm; font-size: 8.5pt; line-height: 1.45; }
-.rich li p { margin: 0; }
-.rich blockquote { margin: 0 0 2mm; padding-left: 4mm; border-left: 0.75pt solid #b3c1bc; }
-.rich blockquote p { font-size: 12pt; line-height: 1.2; color: #5d6f69; }
-.rich hr { border: 0; border-top: 0.75pt solid #b3c1bc; margin: 4mm 0; }
-.rich a { color: inherit; }
-.rich code { font-family: ui-monospace, Menlo, monospace; font-size: 7.5pt; }
-.rich figure { margin: 0 0 3mm; }
-.rich img { display: block; max-width: 100%; max-height: 90mm; }
-
-/* Acceptance */
-.accept { display: flex; flex-direction: column; }
-.accept > p { margin-top: 8mm; max-width: 120mm; }
-.signs { margin-top: auto; display: flex; flex-direction: column; row-gap: 10mm; }
-.sign .lbl { font-size: 7.5pt; text-transform: uppercase; }
-.sign .name { font-size: 14pt; margin: 2mm 0 14mm; }
-.sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: 4mm; font-size: 7.5pt; color: #5d6f69; }
-.sign .lines span { border-top: 0.75pt solid #b3c1bc; padding-top: 1.5mm; }
-.accept > p.valid { margin-top: 4mm; color: #212c28; }
-.accept > .terms { margin-top: 6mm; overflow: hidden; }
-.accept-terms { overflow: hidden; }
-.terms h3 { font-size: 7.5pt; font-weight: 500; text-transform: uppercase; margin: 0 0 2mm; }
-.terms p, .terms .rich p, .terms .rich ul, .terms .rich ol { font-size: 7.5pt; line-height: 1.38; }
-.sign .name.signature { font-style: italic; font-weight: 300; font-size: 20pt; line-height: 1; letter-spacing: -0.005em; }
-.logo { max-height: 14mm; max-width: 56mm; object-fit: contain; object-position: right bottom; }
-.site-link { color: inherit; text-decoration: none; }
-.studio { display: flex; flex-direction: column; align-items: flex-end; text-align: right; max-width: 50%; }
-.studio-lines { margin-top: 2mm; font-size: 7.5pt; line-height: 1.38; color: #5d6f69; overflow-wrap: anywhere; }
-.wordmark { font-size: 16pt; font-weight: 600; letter-spacing: -0.005em; color: #212c28; }
-.is-upright { display: none; }
-}
-@media not all and (min-aspect-ratio: 1/1) {
-@page { size: 148mm 210mm; margin: 0; }
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: #ffffff; }
-body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: #212c28; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-
-.sheet { display: flex; width: 148mm; height: 210mm; page-break-after: always; break-after: page; }
-.sheet:last-child { page-break-after: auto; break-after: auto; }
-.page { width: 148mm; height: 210mm; position: relative; overflow: hidden; background: #ffffff; page-break-after: always; break-after: page; }
-.page:last-child { page-break-after: auto; break-after: auto; }
-.hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr auto; font-size: 7.5pt; letter-spacing: 0.02em; z-index: 2; }
-/* The header's right part, then the team's logo at the outer edge, centered on the header's text line. */
-.hd-end { display: flex; justify-content: flex-end; align-items: center; gap: 4mm; height: 1lh; }
-.hd-logo { display: block; flex: none; height: 5mm; max-width: 24mm; object-fit: contain; object-position: right center; }
-/* Over a full-page cover photo the logo gets a white plate, so any logo color reads. */
-.cover-full .hd-logo { background: #ffffff; padding: 1mm; height: 7mm; }
-.hd .up { text-transform: uppercase; }
-.ft { position: absolute; bottom: 4mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; font-size: 7.5pt; color: #5d6f69; z-index: 1; }
-.ft span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ft .end { text-align: right; }
-.made + .ft { left: 34mm; }
-.made { position: absolute; left: 7mm; bottom: 4mm; font-size: 7.5pt; color: inherit; opacity: 0.6; text-decoration: none; z-index: 2; }
-p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
-.big { font-size: 24pt; line-height: 1; font-weight: 400; letter-spacing: -0.005em; margin: 0; }
-.big span { display: block; color: #5d6f69; }
-.big .sub { font-size: 12.8pt; line-height: 1.2; margin-top: 2mm; }
+p { font-size: 8.5pt; line-height: 1.38; color: #5b6670; margin: 0; }
+.big { font-size: 27.2pt; line-height: 1; font-weight: 400; letter-spacing: -0.005em; margin: 0; }
+.big span { display: block; color: #5b6670; }
+.big .sub { font-size: 11.2pt; line-height: 1.2; margin-top: 2mm; }
 .mid-title { font-size: 16pt; line-height: 1.12; }
-.rule { border-top: 0.75pt solid #b3c1bc; }
+.rule { border-top: 0.75pt solid #b8bec1; }
 .abs { position: absolute; }
 .fig { position: absolute; display: flex; align-items: center; justify-content: center; }
 .fig svg { width: 100%; height: 100%; }
@@ -205,14 +43,14 @@ p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
 .cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: 7.5pt; line-height: 1.3; z-index: 2; }
 .cover-sub .gap { height: 3mm; }
 /* The small lines at the top of every page sit back from the title; on a full-page cover photo they stay white. */
-.hd, .cover-sub, .split-hd, .split-sub { color: #5d6f69; }
+.hd, .cover-sub, .split-hd, .split-sub { color: #5b6670; }
 .cover-full .hd, .cover-full .cover-sub { color: inherit; }
 .cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; z-index: 2; }
 /* Titles keep the case they were typed in: the cover title and the line above it, page titles and text page headings. */
 .cover-title .code { font-size: 11.2pt; margin-bottom: 2mm; }
-.cover-title h1 { font-size: 38.4pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.cover-title h1 { font-size: 48pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 6mm; margin-top: 7mm; }
-.cover-meta div { font-size: 7.5pt; padding-top: 1.5mm; border-top: 0.75pt solid #b3c1bc; }
+.cover-meta div { font-size: 7.5pt; padding-top: 1.5mm; border-top: 0.75pt solid #b8bec1; }
 .cover-full .cover-meta div { border-top-color: currentColor; }
 .cover-meta span { display: block; opacity: .8; margin-top: 1mm; }
 /* Split cover: the picture on one half, the words on the other. */
@@ -228,44 +66,44 @@ p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
 .cover-full .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,28,41,.25) 0%, rgba(6,28,41,0) 30%, rgba(6,28,41,0) 55%, rgba(6,28,41,.45) 100%); z-index: 1; }
 
 /* Contents */
-.toc div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 3mm; border-top: 0.75pt solid #b3c1bc; }
-.toc div.sub { padding-left: 6mm; color: #5d6f69; }
+.toc div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 3mm; border-top: 0.75pt solid #b8bec1; }
+.toc div.sub { padding-left: 6mm; color: #5b6670; }
 .prevs h3 { font-size: 7.5pt; font-weight: 500; text-transform: uppercase; letter-spacing: 0.02em; margin: 0 0 2mm; }
 .prevs table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.5pt; }
-.prevs th, .prevs td { text-align: left; padding: 1.5mm 2mm 2.5mm 0; border-top: 0.75pt solid #b3c1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prevs th { color: #5d6f69; font-weight: 400; }
+.prevs th, .prevs td { text-align: left; padding: 1.5mm 2mm 2.5mm 0; border-top: 0.75pt solid #b8bec1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prevs th { color: #5b6670; font-weight: 400; }
 .prevs .rev { width: 12%; }
 .prevs .date { width: 22%; }
 .prevs .by { width: 24%; }
 
 /* Key-value fields */
 .fields { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; }
-.fields div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 2.5mm; border-top: 0.75pt solid #b3c1bc; }
-.fields div span:last-child { color: #5d6f69; text-align: right; }
+.fields div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 2.5mm; border-top: 0.75pt solid #b8bec1; }
+.fields div span:last-child { color: #5b6670; text-align: right; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 9pt; }
 .toc-stats { margin-bottom: 8mm; }
 .stats b { font-weight: 400; font-size: 16pt; display: block; margin-bottom: 1mm; }
 
 /* Drawing pages */
 .side h3 { font-size: 8.5pt; font-weight: 500; margin: 6mm 0 3mm; text-transform: uppercase; }
-.side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: 8.5pt; color: #5d6f69; line-height: 1.38; }
-.legend { display: grid; grid-template-columns: 14mm 1fr; font-size: 7.5pt; color: #5d6f69; line-height: 1.45; }
-.legend .ref { color: #212c28; }
+.side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: 8.5pt; color: #5b6670; line-height: 1.38; }
+.legend { display: grid; grid-template-columns: 14mm 1fr; font-size: 7.5pt; color: #5b6670; line-height: 1.45; }
+.legend .ref { color: #061c29; }
 .dtitle h2 { margin: 0; font-weight: 400; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dkind { display: flex; align-items: center; gap: 2mm; margin-top: 1.5mm; font-size: 12pt; line-height: 1.3; color: #212c28; white-space: nowrap; overflow: hidden; }
-.dkind svg { flex: none; width: 1em; height: 1em; fill: #212c28; }
+.dkind { display: flex; align-items: center; gap: 2mm; margin-top: 1.5mm; font-size: 12pt; line-height: 1.3; color: #061c29; white-space: nowrap; overflow: hidden; }
+.dkind svg { flex: none; width: 1em; height: 1em; fill: #061c29; }
 .dkind span { overflow: hidden; text-overflow: ellipsis; }
 .dcol h3 { margin-top: 0; font-size: 7.5pt; }
 .dcol p { font-size: 7.5pt; line-height: 1.38; }
-.dcol p.ink { color: #212c28; }
+.dcol p.ink { color: #061c29; }
 .dcol p + p { margin-top: 1.5mm; }
 .dcol .dnote { margin-top: 6mm; white-space: pre-line; }
 .dcol > :first-child { margin-top: 0; }
 .dcol .legend { grid-template-columns: 10mm 1fr; }
 /* A flowmap's legend: the line styles, then every bundle with its key, where it runs and its cables. */
-.bundles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; column-gap: 6mm; font-size: 7.5pt; color: #5d6f69; line-height: 1.45; }
+.bundles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; column-gap: 6mm; font-size: 7.5pt; color: #5b6670; line-height: 1.45; }
 .bundles .row { display: grid; grid-template-columns: 8mm 1fr; }
-.bundles .ink, .bundles .ref { color: #212c28; }
+.bundles .ink, .bundles .ref { color: #061c29; }
 .bundles .bundle { padding-top: 2mm; }
 .bundles > div > .bundle:first-child { padding-top: 0; }
 .bundles .row > * { min-width: 0; overflow-wrap: anywhere; }
@@ -281,30 +119,30 @@ p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
 
 /* Tables */
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-th { text-align: left; font-size: 7.5pt; font-weight: 500; padding: 0 2mm 2.5mm 0; border-bottom: 0.75pt solid #b3c1bc; }
-td { font-size: 7.5pt; color: #5d6f69; line-height: 1.38; padding: 3mm 2mm 3mm 0; vertical-align: top; border-bottom: 0.75pt solid #b3c1bc; overflow-wrap: anywhere; }
+th { text-align: left; font-size: 7.5pt; font-weight: 500; padding: 0 2mm 2.5mm 0; border-bottom: 0.75pt solid #b8bec1; }
+td { font-size: 7.5pt; color: #5b6670; line-height: 1.38; padding: 3mm 2mm 3mm 0; vertical-align: top; border-bottom: 0.75pt solid #b8bec1; overflow-wrap: anywhere; }
 tr:last-child td { border-bottom: none; }
-td.ink { color: #212c28; }
+td.ink { color: #061c29; }
 /* A product line's brand logo: a small box ahead of the item, as tall as a line of text and the same width on every line so the names stay in a column. */
 .branded { display: grid; grid-template-columns: 7mm 1fr; column-gap: 2.5mm; }
 .brand-logo { display: block; width: 7mm; height: 1lh; object-fit: contain; }
-.brand-logo.dark { background: #212c28; padding: 1mm; }
+.brand-logo.dark { background: #061c29; padding: 1mm; }
 .num { text-align: right; }
-tr.total td { border-top: 0.75pt solid #b3c1bc; border-bottom: none; color: #212c28; font-size: 9pt; padding-top: 3mm; }
+tr.total td { border-top: 0.75pt solid #b8bec1; border-bottom: none; color: #061c29; font-size: 9pt; padding-top: 3mm; }
 .gaps { margin-top: 3mm; }
 
 /* Text pages */
-.rich { color: #212c28; }
-.rich p { font-size: 8.5pt; line-height: 1.45; color: #212c28; margin: 0 0 2mm; }
+.rich { color: #061c29; }
+.rich p { font-size: 8.5pt; line-height: 1.45; color: #061c29; margin: 0 0 2mm; }
 .rich h2 { font-size: 16pt; line-height: 1.12; font-weight: 400; letter-spacing: -0.005em; margin: 5mm 0 3mm; }
 .rich h3 { font-size: 12pt; line-height: 1.2; font-weight: 400; margin: 5mm 0 2mm; }
 .rich h4 { font-size: 8.5pt; font-weight: 500; margin: 4mm 0 2mm; }
 .rich > :first-child { margin-top: 0; }
 .rich ul, .rich ol { margin: 0 0 2mm; padding-left: 6mm; font-size: 8.5pt; line-height: 1.45; }
 .rich li p { margin: 0; }
-.rich blockquote { margin: 0 0 2mm; padding-left: 4mm; border-left: 0.75pt solid #b3c1bc; }
-.rich blockquote p { font-size: 12pt; line-height: 1.2; color: #5d6f69; }
-.rich hr { border: 0; border-top: 0.75pt solid #b3c1bc; margin: 4mm 0; }
+.rich blockquote { margin: 0 0 2mm; padding-left: 4mm; border-left: 0.75pt solid #b8bec1; }
+.rich blockquote p { font-size: 12pt; line-height: 1.2; color: #5b6670; }
+.rich hr { border: 0; border-top: 0.75pt solid #b8bec1; margin: 4mm 0; }
 .rich a { color: inherit; }
 .rich code { font-family: ui-monospace, Menlo, monospace; font-size: 7.5pt; }
 .rich figure { margin: 0 0 3mm; }
@@ -316,9 +154,9 @@ tr.total td { border-top: 0.75pt solid #b3c1bc; border-bottom: none; color: #212
 .signs { margin-top: auto; display: flex; flex-direction: column; row-gap: 10mm; }
 .sign .lbl { font-size: 7.5pt; text-transform: uppercase; }
 .sign .name { font-size: 14pt; margin: 2mm 0 14mm; }
-.sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: 4mm; font-size: 7.5pt; color: #5d6f69; }
-.sign .lines span { border-top: 0.75pt solid #b3c1bc; padding-top: 1.5mm; }
-.accept > p.valid { margin-top: 4mm; color: #212c28; }
+.sign .lines { display: grid; grid-template-columns: 2fr 1fr; column-gap: 4mm; font-size: 7.5pt; color: #5b6670; }
+.sign .lines span { border-top: 0.75pt solid #b8bec1; padding-top: 1.5mm; }
+.accept > p.valid { margin-top: 4mm; color: #061c29; }
 .accept > .terms { margin-top: 6mm; overflow: hidden; }
 .accept-terms { overflow: hidden; }
 .terms h3 { font-size: 7.5pt; font-weight: 500; text-transform: uppercase; margin: 0 0 2mm; }
@@ -327,24 +165,130 @@ tr.total td { border-top: 0.75pt solid #b3c1bc; border-bottom: none; color: #212
 .logo { max-height: 14mm; max-width: 56mm; object-fit: contain; object-position: right bottom; }
 .site-link { color: inherit; text-decoration: none; }
 .studio { display: flex; flex-direction: column; align-items: flex-end; text-align: right; max-width: 50%; }
-.studio-lines { margin-top: 2mm; font-size: 7.5pt; line-height: 1.38; color: #5d6f69; overflow-wrap: anywhere; }
-.wordmark { font-size: 16pt; font-weight: 600; letter-spacing: -0.005em; color: #212c28; }
-.is-landscape { display: none; }
-}
-html, body { height: 100%; overflow: hidden; background: #ffffff; }
+.studio-lines { margin-top: 2mm; font-size: 7.5pt; line-height: 1.38; color: #5b6670; overflow-wrap: anywhere; }
+.wordmark { font-size: 16pt; font-weight: 600; letter-spacing: -0.005em; color: #061c29; }
+.k0{fill:rgba(0, 0, 0, 0)}
+.k1{fill:rgb(33, 44, 40)}
+.k2{display:block;flex-shrink:0;width:28px;height:28px;min-width:auto;box-sizing:border-box;transform-origin:14px 14px}
+.k3{display:grid;flex-shrink:0;align-items:center;justify-items:center;grid-template-columns:28px;width:28px;height:28px;min-width:auto;box-sizing:border-box;border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;transform-origin:14px 14px}
+.k4{display:flex;align-items:center;gap:8px;width:0px;height:0px;box-sizing:border-box}
+.k5{display:block;width:81.4531px;height:16px;box-sizing:border-box;transform-origin:40.7266px 8px}
+.k6{display:block;flex-shrink:0;width:16px;height:16px;min-width:auto;box-sizing:border-box;transform-origin:8px 8px;fill:rgb(73, 90, 84)}
+.k7{display:grid;flex-shrink:0;align-items:center;justify-items:center;grid-template-columns:28px;width:28px;height:28px;min-width:auto;box-sizing:border-box;color:rgb(73, 90, 84);border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;letter-spacing:normal;text-align:center;transform-origin:14px 14px}
+.k8{display:flex;align-items:center;gap:4px;width:113.453px;height:28px;box-sizing:border-box;font-weight:600;transform-origin:56.7266px 14px}
+.k9{display:block;flex-grow:1;flex-basis:0%;width:449.703px;height:0px;box-sizing:border-box;transform-origin:224.852px 0px}
+.ka{display:inline-grid;flex-shrink:0;align-items:center;justify-items:center;grid-template-columns:28px;width:28px;height:28px;box-sizing:border-box;color:rgb(9, 93, 65);background-color:rgb(231, 249, 243);border-top-left-radius:9999px;border-top-right-radius:9999px;border-bottom-left-radius:9999px;border-bottom-right-radius:9999px;box-shadow:rgb(13, 160, 111) 0px 0px 0px 1px inset;font-size:10px;font-weight:600;line-height:14px;transform-origin:14px 14px}
+.kb{display:inline-block;width:28px;height:28px;box-sizing:border-box;border-top-left-radius:9999px;border-top-right-radius:9999px;border-bottom-left-radius:9999px;border-bottom-right-radius:9999px;letter-spacing:normal;text-align:center;transform-origin:14px 14px}
+.kc{position:relative;left:0px;top:0px;right:0px;bottom:0px;display:block;flex-shrink:0;width:28px;height:28px;min-width:auto;box-sizing:border-box;transform-origin:14px 14px}
+.kd{display:block;flex-shrink:0;width:16px;height:16px;min-width:auto;box-sizing:border-box;transform-origin:8px 8px;fill:rgb(249, 251, 250)}
+.ke{display:flex;align-items:center;justify-content:center;gap:8px;width:82.8438px;height:28px;min-width:auto;box-sizing:border-box;padding-right:12px;padding-left:12px;color:rgb(249, 251, 250);background-color:rgb(10, 127, 88);border-top-width:1px;border-right-width:1px;border-bottom-width:1px;border-left-width:1px;border-top-style:solid;border-right-style:solid;border-bottom-style:solid;border-left-style:solid;border-top-color:rgba(0, 0, 0, 0);border-right-color:rgba(0, 0, 0, 0);border-bottom-color:rgba(0, 0, 0, 0);border-left-color:rgba(0, 0, 0, 0);border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;font-weight:500;letter-spacing:normal;text-align:center;white-space:nowrap;transform-origin:41.4219px 14px}
+.kf{display:flex;align-items:center;gap:12px;width:794px;height:48px;min-width:auto;box-sizing:border-box;padding-right:16px;padding-left:16px;background-color:rgb(255, 255, 255);border-bottom-width:1px;border-bottom-style:solid;border-bottom-color:rgb(238, 241, 240);transform-origin:397px 24px}
+.kg{display:block;width:268.312px;height:30px;box-sizing:border-box;font-size:24px;font-weight:600;line-height:30px;transform-origin:134.156px 15px}
+.kh{display:block;flex-shrink:0;width:11px;height:11px;min-width:auto;box-sizing:border-box;transform-origin:5.5px 5.5px;fill:rgb(93, 111, 105)}
+.ki{display:inline-flex;flex-shrink:0;align-items:center;gap:4px;width:104.922px;height:20px;box-sizing:border-box;padding-right:8px;padding-left:8px;background-color:rgb(240, 244, 243);border-top-left-radius:4px;border-top-right-radius:4px;border-bottom-left-radius:4px;border-bottom-right-radius:4px;font-family:"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;font-size:11px;white-space:nowrap;transform-origin:52.4609px 10px}
+.kj{display:block;width:268.312px;height:20px;box-sizing:border-box;margin-top:4px;color:rgb(93, 111, 105);transform-origin:134.156px 10px}
+.kk{display:block;flex-grow:1;flex-basis:0%;width:268.312px;height:54px;box-sizing:border-box;transform-origin:134.156px 27px}
+.kl{display:block;flex-shrink:0;width:16px;height:16px;min-width:auto;box-sizing:border-box;transform-origin:8px 8px;fill:rgb(33, 44, 40)}
+.km{display:flex;align-items:center;justify-content:center;gap:8px;width:74.7188px;height:28px;min-width:auto;box-sizing:border-box;padding-right:12px;padding-left:12px;background-color:rgb(226, 233, 231);border-top-width:1px;border-right-width:1px;border-bottom-width:1px;border-left-width:1px;border-top-style:solid;border-right-style:solid;border-bottom-style:solid;border-left-style:solid;border-top-color:rgba(0, 0, 0, 0);border-right-color:rgba(0, 0, 0, 0);border-bottom-color:rgba(0, 0, 0, 0);border-left-color:rgba(0, 0, 0, 0);border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;font-weight:500;letter-spacing:normal;text-align:center;white-space:nowrap;transform-origin:37.3594px 14px}
+.kn{display:flex;align-items:center;justify-content:center;gap:8px;width:115.359px;height:28px;min-width:auto;box-sizing:border-box;padding-right:12px;padding-left:12px;background-color:rgb(226, 233, 231);border-top-width:1px;border-right-width:1px;border-bottom-width:1px;border-left-width:1px;border-top-style:solid;border-right-style:solid;border-bottom-style:solid;border-left-style:solid;border-top-color:rgba(0, 0, 0, 0);border-right-color:rgba(0, 0, 0, 0);border-bottom-color:rgba(0, 0, 0, 0);border-left-color:rgba(0, 0, 0, 0);border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;font-weight:500;letter-spacing:normal;text-align:center;white-space:nowrap;transform-origin:57.6797px 14px}
+.ko{display:flex;align-items:center;justify-content:center;gap:8px;width:74.2344px;height:28px;min-width:auto;box-sizing:border-box;padding-right:12px;padding-left:12px;background-color:rgb(226, 233, 231);border-top-width:1px;border-right-width:1px;border-bottom-width:1px;border-left-width:1px;border-top-style:solid;border-right-style:solid;border-bottom-style:solid;border-left-style:solid;border-top-color:rgba(0, 0, 0, 0);border-right-color:rgba(0, 0, 0, 0);border-bottom-color:rgba(0, 0, 0, 0);border-left-color:rgba(0, 0, 0, 0);border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;font-weight:500;letter-spacing:normal;text-align:center;white-space:nowrap;transform-origin:37.1172px 14px}
+.kp{display:flex;align-items:center;justify-content:center;gap:8px;width:80.4531px;height:28px;min-width:auto;box-sizing:border-box;padding-right:12px;padding-left:12px;background-color:rgb(226, 233, 231);border-top-width:1px;border-right-width:1px;border-bottom-width:1px;border-left-width:1px;border-top-style:solid;border-right-style:solid;border-bottom-style:solid;border-left-style:solid;border-top-color:rgba(0, 0, 0, 0);border-right-color:rgba(0, 0, 0, 0);border-bottom-color:rgba(0, 0, 0, 0);border-left-color:rgba(0, 0, 0, 0);border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;font-weight:500;letter-spacing:normal;text-align:center;white-space:nowrap;transform-origin:40.2266px 14px}
+.kq{display:flex;align-items:center;justify-content:center;gap:8px;width:92.9219px;height:28px;min-width:auto;box-sizing:border-box;padding-right:12px;padding-left:12px;background-color:rgb(226, 233, 231);border-top-width:1px;border-right-width:1px;border-bottom-width:1px;border-left-width:1px;border-top-style:solid;border-right-style:solid;border-bottom-style:solid;border-left-style:solid;border-top-color:rgba(0, 0, 0, 0);border-right-color:rgba(0, 0, 0, 0);border-bottom-color:rgba(0, 0, 0, 0);border-left-color:rgba(0, 0, 0, 0);border-top-left-radius:8px;border-top-right-radius:8px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;font-weight:500;letter-spacing:normal;text-align:center;white-space:nowrap;transform-origin:46.4609px 14px}
+.kr{display:flex;align-items:center;gap:8px;width:746px;height:54px;box-sizing:border-box;transform-origin:373px 27px}
+.ks{display:block;width:746px;height:32px;box-sizing:border-box;margin-top:8px;color:rgb(135, 155, 148);transform-origin:373px 16px}
+.kt{transform-origin:14.9141px 139.594px;display:none}
+.ku{transform-origin:74.5938px 139.594px;display:none}
+.kv{transform-origin:41.0234px 139.594px;display:none}
+.kw{transform-origin:52.2188px 139.594px;display:none}
+.kx{transform-origin:26.1094px 139.594px;display:none}
+.ky{transform-origin:33.5938px 139.594px;display:none}
+.kz{transform-origin:373px 139.594px;display:none}
+.k10{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(135, 155, 148);border-bottom-width:1px;border-bottom-style:solid;border-bottom-color:rgb(238, 241, 240);font-weight:500;text-align:left;transform-origin:14.9141px 16.25px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:29.828125px;height:32.5px}
+.k11{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(135, 155, 148);border-bottom-width:1px;border-bottom-style:solid;border-bottom-color:rgb(238, 241, 240);font-weight:500;text-align:left;transform-origin:74.5938px 16.25px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:149.1875px;height:32.5px}
+.k12{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(135, 155, 148);border-bottom-width:1px;border-bottom-style:solid;border-bottom-color:rgb(238, 241, 240);font-weight:500;text-align:left;transform-origin:41.0234px 16.25px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:82.046875px;height:32.5px}
+.k13{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(135, 155, 148);border-bottom-width:1px;border-bottom-style:solid;border-bottom-color:rgb(238, 241, 240);font-weight:500;text-align:left;transform-origin:52.2188px 16.25px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:104.4375px;height:32.5px}
+.k14{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(135, 155, 148);border-bottom-width:1px;border-bottom-style:solid;border-bottom-color:rgb(238, 241, 240);font-weight:500;text-align:right;transform-origin:26.1094px 16.25px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:52.21875px;height:32.5px}
+.k15{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(135, 155, 148);border-bottom-width:1px;border-bottom-style:solid;border-bottom-color:rgb(238, 241, 240);font-weight:500;text-align:left;transform-origin:26.1094px 16.25px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:52.21875px;height:32.5px}
+.k16{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(135, 155, 148);border-bottom-width:1px;border-bottom-style:solid;border-bottom-color:rgb(238, 241, 240);font-weight:500;text-align:right;transform-origin:52.2188px 16.25px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:104.4375px;height:32.5px}
+.k17{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(135, 155, 148);border-bottom-width:1px;border-bottom-style:solid;border-bottom-color:rgb(238, 241, 240);font-weight:500;text-align:left;transform-origin:33.5938px 16.25px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:67.1875px;height:32.5px}
+.k18{transform-origin:373px 16.25px;display:flex;box-sizing:border-box;height:32.5px}
+.k19{transform-origin:373px 16.25px;display:block;box-sizing:border-box;width:746px}
+.k1a{position:relative;left:0px;top:0px;right:0px;bottom:0px;padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(93, 111, 105);background-color:rgb(240, 244, 243);font-weight:600;text-align:center;transform-origin:14.9141px 16.5px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:29.828125px;height:33px}
+.k1b{display:block;width:63.9219px;height:16px;min-width:auto;box-sizing:border-box;letter-spacing:normal;text-align:center;transform-origin:31.9609px 8px}
+.k1c{display:flex;align-items:center;gap:4px;width:520.547px;height:16px;box-sizing:border-box;transform-origin:260.273px 8px}
+.k1d{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(93, 111, 105);background-color:rgb(240, 244, 243);font-weight:600;transform-origin:272.273px 16.5px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:544.546875px;height:33px}
+.k1e{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(93, 111, 105);background-color:rgb(240, 244, 243);font-family:"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;font-weight:600;text-align:right;transform-origin:52.2188px 16.5px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:104.4375px;height:33px}
+.k1f{padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(93, 111, 105);background-color:rgb(240, 244, 243);font-weight:600;transform-origin:33.5938px 16.5px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:67.1875px;height:33px}
+.k1g{transform-origin:373px 16.5px;display:flex;box-sizing:border-box;height:33px}
+.k1h{box-sizing:border-box;font-family:"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace}
+.k1i{position:relative;left:0px;top:0px;right:0px;bottom:0px;padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;color:rgb(135, 155, 148);border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);text-align:center;transform-origin:14.9141px 18.7188px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:29.828125px;height:37.4375px}
+.k1j{display:block;width:149.188px;height:32px;box-sizing:border-box;padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform-origin:74.5938px 16px}
+.k1k{position:relative;left:0px;top:0px;right:0px;bottom:0px;border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);transform-origin:74.5938px 18.7188px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:149.1875px;height:37.4375px}
+.k1l{display:block;width:82.0469px;height:32px;box-sizing:border-box;padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform-origin:41.0234px 16px}
+.k1m{position:relative;left:0px;top:0px;right:0px;bottom:0px;border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);transform-origin:41.0234px 18.7188px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:82.046875px;height:37.4375px}
+.k1n{display:block;width:104.438px;height:32px;box-sizing:border-box;padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform-origin:52.2188px 16px}
+.k1o{position:relative;left:0px;top:0px;right:0px;bottom:0px;border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);font-family:"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;transform-origin:52.2188px 18.7188px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:104.4375px;height:37.4375px}
+.k1p{display:block;width:52.2188px;height:32px;box-sizing:border-box;padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform-origin:26.1094px 16px}
+.k1q{position:relative;left:0px;top:0px;right:0px;bottom:0px;border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);font-family:"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;text-align:right;transform-origin:26.1094px 18.7188px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:52.21875px;height:37.4375px}
+.k1r{position:relative;left:0px;top:0px;right:0px;bottom:0px;border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);transform-origin:26.1094px 18.7188px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:52.21875px;height:37.4375px}
+.k1s{position:relative;left:0px;top:0px;right:0px;bottom:0px;border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);font-family:"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;text-align:right;transform-origin:52.2188px 18.7188px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:104.4375px;height:37.4375px}
+.k1t{display:block;width:67.1875px;height:28px;box-sizing:border-box;padding-top:8px;padding-right:12px;padding-bottom:8px;padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform-origin:33.5938px 14px}
+.k1u{position:relative;left:0px;top:0px;right:0px;bottom:0px;border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);transform-origin:33.5938px 18.7188px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:67.1875px;height:37.4375px}
+.k1v{transform-origin:373px 18.7188px;display:flex;box-sizing:border-box;height:37.4375px}
+.k1w{position:relative;left:0px;top:0px;right:0px;bottom:0px;padding-top:4px;padding-right:12px;padding-bottom:4px;padding-left:12px;color:rgb(93, 111, 105);border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);text-align:center;transform-origin:14.9141px 13.25px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:29.828125px;height:26.5px}
+.k1x{display:block;flex-shrink:0;width:12px;height:12px;min-width:auto;box-sizing:border-box;transform-origin:6px 6px;fill:rgb(93, 111, 105)}
+.k1y{display:inline-flex;align-items:center;gap:4px;width:71.0469px;height:16px;box-sizing:border-box;letter-spacing:normal;text-align:center;transform-origin:35.5234px 8px}
+.k1z{padding-top:4px;padding-right:12px;padding-bottom:4px;padding-left:12px;color:rgb(93, 111, 105);border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);transform-origin:358.086px 13.25px;display:flex;flex-direction:column;justify-content:center;flex:none;box-sizing:border-box;width:716.171875px;height:26.5px}
+.k20{transform-origin:373px 13.25px;display:flex;box-sizing:border-box;height:26.5px}
+.k21{transform-origin:373px 123.344px;display:block;box-sizing:border-box;width:746px}
+.k22{background-color:rgb(255, 255, 255);border-top-left-radius:12px;border-top-right-radius:12px;border-bottom-left-radius:12px;border-bottom-right-radius:12px;box-shadow:rgb(238, 241, 240) 0px 0px 0px 1px;overflow:hidden;transform-origin:373px 139.594px;display:block;box-sizing:border-box;width:746px}
+.k23{display:block;width:746px;height:280.953px;box-sizing:border-box;padding-top:1.77px;margin-top:24px;transform-origin:373px 140.477px}
+.k24{display:block;width:84.0312px;height:16px;min-width:auto;box-sizing:border-box;color:rgb(93, 111, 105);transform-origin:42.0156px 8px}
+.k25{display:block;width:117.469px;height:16px;box-sizing:border-box;color:rgb(93, 111, 105);transform-origin:58.7344px 8px}
+.k26{box-sizing:border-box;font-size:24px;font-weight:600;line-height:30px}
+.k27{display:block;width:117.469px;height:46px;min-width:auto;box-sizing:border-box;transform-origin:58.7344px 23px}
+.k28{position:fixed;left:0px;top:508px;right:0px;bottom:0px;display:flex;align-items:center;justify-content:flow-end;gap:24px;width:794px;height:52px;box-sizing:border-box;padding-top:12px;padding-right:24px;padding-bottom:12px;padding-left:24px;background-color:rgb(255, 255, 255);border-top-width:1px;border-top-style:solid;border-top-color:rgb(238, 241, 240);transform-origin:397px 26px}
+.k29{display:block;width:794px;height:512px;min-width:auto;box-sizing:border-box;padding-top:24px;padding-right:24px;padding-bottom:76px;padding-left:24px;overflow:auto;transform-origin:397px 256px}
+.k2a{position:relative;left:0px;top:0px;right:0px;bottom:0px;display:grid;grid-template-columns:794px;width:794px;height:560px;min-width:auto;box-sizing:border-box;color:rgb(33, 44, 40);font-family:"Geist Variable", Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;font-size:12px;line-height:16px;letter-spacing:0.12px;transform-origin:397px 280px}
+html, body { height: 100%; overflow: hidden; background: #ffffff; -webkit-font-smoothing: antialiased; }
 .fit { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
-.before, .after { position: absolute; inset: 0; background: #ffffff; }
-.page { transform-origin: 0 0; transform: scale(tan(atan2(100vw, 1122.5px)), tan(atan2(100vh, 793.7px))); }
-@media not all and (min-aspect-ratio: 1/1) { .page { transform: scale(tan(atan2(100vw, 559.4px)), tan(atan2(100vh, 793.7px))); } }
-.line { position: absolute; inset: 0; opacity: 0; }
+.before, .after { position: absolute; inset: 0; } .before { background: #f0f4f3; } .after { background: #ffffff; }
+.page, .app { transform-origin: 0 0; transform: scale(tan(atan2(100vw, 793.7px)), tan(atan2(100vh, 559.4px))); }
+.app { position: relative; width: 794px; height: 560px; } .near { display: none; }
+@media (max-width: 700px) {
+  .page, .app { display: none; } .near { display: block; }
+  .fit { --in: 18px; --top: calc(37vh); --r: min(38px, (63vh - 50px) / 5.5); }
+  .near { position: absolute; inset: 0; font: 12px/16px "Geist Variable", system-ui, sans-serif; color: #212c28; }
+  .near > * { position: absolute; left: var(--in); right: var(--in); }
+  .g { display: grid; align-items: center; column-gap: 8px; height: var(--r); grid-template-columns: 26px 1fr 108px 20px 66px; }
+  .g i { font-style: normal; color: #879b94; text-align: center; } .q { text-align: right; } .m { font-family: "JetBrains Mono Variable", monospace; }
+  .bar { inset: 0 0 auto !important; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 var(--in); background: #ffffff; border-bottom: 1px solid #eef1f0; font-weight: 500; box-sizing: border-box; } .bar svg { width: 18px; height: 18px; }
+  .bar em { margin-left: auto; font-style: normal; background: #0a7f58; color: #ffffff; border-radius: 6px; padding: 3px 10px; }
+  .near h1 { top: calc((var(--top) - 48px + 36px) / 2 - 10px); margin: 0; font: 600 18px/20px "Geist Variable", system-ui, sans-serif; }
+  .grid { top: calc(var(--top) - 48px); left: calc(var(--in) - 8px) !important; right: calc(var(--in) - 8px) !important; background: #ffffff; border-radius: 10px; overflow: hidden; }
+  .grid .g { padding: 0 8px; box-sizing: border-box; border-top: 1px solid #eef1f0; } .grid .g.k { height: 24px; border: 0; color: #879b94; } .grid .g.u { height: 24px; background: #f0f4f3; color: #5d6f69; font-weight: 600; font-size: 11px; }
+  .foot { inset: auto 0 0 !important; height: 36px; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 var(--in); background: #ffffff; border-top: 1px solid #eef1f0; box-sizing: border-box; color: #5d6f69; } .foot b { font-size: 18px; font-weight: 600; color: #212c28; }
+  .doc { font-family: "Report Sans", sans-serif !important; color: #5d6f69 !important; } .doc b { font-weight: 500; color: #001e27; }
+  .doc .top { top: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; } .doc .top img { height: 13px; }
+  .doc h1 { top: calc((var(--top) - 24px + 30px) / 2 - 14px); font: 500 26px/28px "Report Sans", sans-serif; color: #001e27; }
+  .doc .rows { top: calc(var(--top) - 24px); } .doc .g { border-top: 1px solid #b3c1bc; box-sizing: border-box; } .doc .g.k { height: 24px; border: 0; color: #001e27; font-size: 11px; } .doc .g.k span:first-child { grid-column: 1 / 3; }
+  .doc .g img { width: 26px; height: 14px; object-fit: contain; } .doc .g img.shure { background: #0c0c0c; padding: 2px; box-sizing: border-box; } .doc .tot { display: flex; justify-content: space-between; border-top: 1px solid #b3c1bc; padding-top: 9px; font-size: 14px; }
+}
+@media (max-width: 440px) { .g { grid-template-columns: 26px 1fr 24px 66px; } .w { display: none; } }
+@media (max-width: 300px) { .fit { --in: 14px; } .g { column-gap: 6px; grid-template-columns: 24px 1fr 10px 66px; } .g.k .q:nth-last-child(2) { margin-left: -10px; } .grid .g { padding: 0 6px; grid-template-columns: 12px 1fr 10px 66px; } .doc h1 { font-size: 23px; } .doc .top span { font-size: 10px; } }
+/* One line crosses both pages and comes back, over and over: --p is how far along it is, and --from and --wide say which stretch of its
+   way this page is (sheet-client.ts). It crosses in 5s, rests 3s on the finished page, comes back in 5s and rests 2s. */
+@property --p { syntax: "<number>"; inherits: true; initial-value: 1; }
+.fit { --here: clamp(0, (var(--p) - var(--from, 0)) / var(--wide, 1), 1); }
+.after { clip-path: inset(0 calc(100% - 100% * var(--here)) 0 0); }
+.line { position: absolute; inset: 0; transform: translateX(calc((100% + 4px) * var(--here) - 2px)); }
 .line::after { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: #0a7f58; }
-.wait .after { clip-path: inset(0 100% 0 0); }
-.play .after { animation: after var(--for, 2s) linear var(--at, .6s) backwards; }
-.play .line { animation: line var(--for, 2s) linear var(--at, .6s); }
-@keyframes after { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-@keyframes line { from { opacity: 1; transform: translateX(0); } to { opacity: 1; transform: translateX(100%); } }
-</style></head><body><div class="fit"><div class="before"><div class="is-landscape"><section class="page"><div class="hd"><span>FRANKFURT HQ REFIT</span><span class="mid"><span class="up">Conference Room 4.02 · Bill of materials</span> - 2</span><span>2026</span></div><div class="abs" style="left:7mm;width:134.5mm;top:16mm"><h2 class="big">Bill of materials<span class="sub">Conference Room 4.02 · Option A · Standard</span></h2></div>
-           <div class="abs" style="left:50%;right:7mm;top:16mm"><p>16 line items for Option A · Standard in Conference Room 4.02, from its bill of materials. Prices are indicative until quoted by the supplier.</p></div><div class="abs" style="left:7mm;right:7mm;top:62mm"><table><colgroup><col style="width:7%"><col style="width:23%"><col style="width:22%"><col style="width:18%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc.</th><th>Location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead><tbody><tr><td>01</td><td class="ink">AVer CAM-PTZ310</td><td>PTZ camera</td><td>North Wall</td><td class="num">1</td><td class="num">$1,890.00</td><td class="num ink">$1,890.00</td></tr><tr><td>02</td><td class="ink">NEC P501</td><td>65&quot; flat panel display</td><td>North Wall</td><td class="num">1</td><td class="num">$2,490.00</td><td class="num ink">$2,490.00</td></tr><tr><td>03</td><td class="ink">Netgear WAX630</td><td>Wireless access point</td><td>North Wall</td><td class="num">1</td><td class="num">$330.00</td><td class="num ink">$330.00</td></tr><tr><td>04</td><td class="ink">Legrand LEGR-2211</td><td>Floor core</td><td>Floor</td><td class="num">1</td><td class="num">$310.00</td><td class="num ink">$310.00</td></tr><tr><td>05</td><td class="ink">Bosch LB0606</td><td>Ceiling speaker</td><td>Ceiling</td><td class="num">4</td><td class="num">$95.00</td><td class="num ink">$380.00</td></tr><tr><td>06</td><td class="ink">Epson EB-2247U</td><td>4,200 lm laser projector</td><td>Ceiling</td><td class="num">1</td><td class="num">$1,390.00</td><td class="num ink">$1,390.00</td></tr><tr><td>07</td><td class="ink">Shure MXA910</td><td>Ceiling mic array</td><td>Ceiling</td><td class="num">1</td><td class="num">$3,490.00</td><td class="num ink">$3,490.00</td></tr><tr><td>08</td><td class="ink">Legrand LEGR-441</td><td>Floor box</td><td>Conference Table</td><td class="num">1</td><td class="num">$420.00</td><td class="num ink">$420.00</td></tr><tr><td>09</td><td class="ink">Biamp TesiraFORTÉ X 400</td><td>Audio DSP</td><td>RK-01 Main Rack</td><td class="num">1</td><td class="num">$2,790.00</td><td class="num ink">$2,790.00</td></tr><tr><td>10</td><td class="ink">Extron DXP 84 HD 4K</td><td>8x4 HDMI matrix switcher</td><td>RK-01 Main Rack</td><td class="num">1</td><td class="num">$5,890.00</td><td class="num ink">$5,890.00</td></tr><tr><td>11</td><td class="ink">Middle Atlantic PTRK-1426</td><td>18U portable rack</td><td>RK-01 Main Rack</td><td class="num">1</td><td class="num">$890.00</td><td class="num ink">$890.00</td></tr></tbody></table></div></section></div><div class="is-upright"><section class="page"><div class="hd"><span>FRANKFURT HQ REFIT</span><span class="mid"><span class="up">Conference Room 4.02 · Bill of materials</span> - 2</span><span>2026</span></div><div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">Bill of materials<span class="sub">Conference Room 4.02 · Option A · Standard</span></h2></div>
-           <div class="abs" style="left:7mm;right:7mm;top:54mm"><p>16 line items for Option A · Standard in Conference Room 4.02, from its bill of materials. Prices are indicative until quoted by the supplier.</p></div><div class="abs" style="left:7mm;right:7mm;top:74mm"><table><colgroup><col style="width:7%"><col style="width:27%"><col style="width:24%"><col style="width:8%"><col style="width:17%"><col style="width:17%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc. / location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead><tbody><tr><td>01</td><td class="ink">AVer CAM-PTZ310</td><td>PTZ camera · North Wall</td><td class="num">1</td><td class="num">$1,890.00</td><td class="num ink">$1,890.00</td></tr><tr><td>02</td><td class="ink">NEC P501</td><td>65&quot; flat panel display · North Wall</td><td class="num">1</td><td class="num">$2,490.00</td><td class="num ink">$2,490.00</td></tr><tr><td>03</td><td class="ink">Netgear WAX630</td><td>Wireless access point · North Wall</td><td class="num">1</td><td class="num">$330.00</td><td class="num ink">$330.00</td></tr><tr><td>04</td><td class="ink">Legrand LEGR-2211</td><td>Floor core · Floor</td><td class="num">1</td><td class="num">$310.00</td><td class="num ink">$310.00</td></tr><tr><td>05</td><td class="ink">Bosch LB0606</td><td>Ceiling speaker · Ceiling</td><td class="num">4</td><td class="num">$95.00</td><td class="num ink">$380.00</td></tr><tr><td>06</td><td class="ink">Epson EB-2247U</td><td>4,200 lm laser projector · Ceiling</td><td class="num">1</td><td class="num">$1,390.00</td><td class="num ink">$1,390.00</td></tr><tr><td>07</td><td class="ink">Shure MXA910</td><td>Ceiling mic array · Ceiling</td><td class="num">1</td><td class="num">$3,490.00</td><td class="num ink">$3,490.00</td></tr></tbody></table></div></section></div></div><div class="after"><div class="is-landscape"><section class="page"><div class="hd"><span>FRANKFURT HQ REFIT</span><span class="mid"><span class="up">Conference Room 4.02 · Bill of materials</span> - 2</span><span class="hd-end"><span>2026</span><img class="hd-logo" src="northline-av.svg" alt="Northline AV"></span></div><div class="abs" style="left:7mm;width:134.5mm;top:16mm"><h2 class="big">Bill of materials<span class="sub">Conference Room 4.02 · Option A · Standard</span></h2></div>
-           <div class="abs" style="left:50%;right:7mm;top:16mm"><p>16 line items for Option A · Standard in Conference Room 4.02, from its bill of materials. Prices are indicative until quoted by the supplier.</p></div><div class="abs" style="left:7mm;right:7mm;top:62mm"><table><colgroup><col style="width:7%"><col style="width:23%"><col style="width:22%"><col style="width:18%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc.</th><th>Location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead><tbody><tr><td>01</td><td class="ink"><div class="branded"><span></span><span>AVer CAM-PTZ310</span></div></td><td>PTZ camera</td><td>North Wall</td><td class="num">1</td><td class="num">$1,890.00</td><td class="num ink">$1,890.00</td></tr><tr><td>02</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/nec.svg" alt=""><span>NEC P501</span></div></td><td>65&quot; flat panel display</td><td>North Wall</td><td class="num">1</td><td class="num">$2,490.00</td><td class="num ink">$2,490.00</td></tr><tr><td>03</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/netgear.svg" alt=""><span>Netgear WAX630</span></div></td><td>Wireless access point</td><td>North Wall</td><td class="num">1</td><td class="num">$330.00</td><td class="num ink">$330.00</td></tr><tr><td>04</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/legrand.svg" alt=""><span>Legrand LEGR-2211</span></div></td><td>Floor core</td><td>Floor</td><td class="num">1</td><td class="num">$310.00</td><td class="num ink">$310.00</td></tr><tr><td>05</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/bosch.svg" alt=""><span>Bosch LB0606</span></div></td><td>Ceiling speaker</td><td>Ceiling</td><td class="num">4</td><td class="num">$95.00</td><td class="num ink">$380.00</td></tr><tr><td>06</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/epson.svg" alt=""><span>Epson EB-2247U</span></div></td><td>4,200 lm laser projector</td><td>Ceiling</td><td class="num">1</td><td class="num">$1,390.00</td><td class="num ink">$1,390.00</td></tr><tr><td>07</td><td class="ink"><div class="branded"><img class="brand-logo dark" src="brand-logos/shure.svg" alt=""><span>Shure MXA910</span></div></td><td>Ceiling mic array</td><td>Ceiling</td><td class="num">1</td><td class="num">$3,490.00</td><td class="num ink">$3,490.00</td></tr><tr><td>08</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/legrand.svg" alt=""><span>Legrand LEGR-441</span></div></td><td>Floor box</td><td>Conference Table</td><td class="num">1</td><td class="num">$420.00</td><td class="num ink">$420.00</td></tr><tr><td>09</td><td class="ink"><div class="branded"><span></span><span>Biamp TesiraFORTÉ X 400</span></div></td><td>Audio DSP</td><td>RK-01 Main Rack</td><td class="num">1</td><td class="num">$2,790.00</td><td class="num ink">$2,790.00</td></tr><tr><td>10</td><td class="ink"><div class="branded"><img class="brand-logo dark" src="brand-logos/extron.svg" alt=""><span>Extron DXP 84 HD 4K</span></div></td><td>8x4 HDMI matrix switcher</td><td>RK-01 Main Rack</td><td class="num">1</td><td class="num">$5,890.00</td><td class="num ink">$5,890.00</td></tr><tr><td>11</td><td class="ink"><div class="branded"><span></span><span>Middle Atlantic PTRK-1426</span></div></td><td>18U portable rack</td><td>RK-01 Main Rack</td><td class="num">1</td><td class="num">$890.00</td><td class="num ink">$890.00</td></tr></tbody></table></div></section></div><div class="is-upright"><section class="page"><div class="hd"><span>FRANKFURT HQ REFIT</span><span class="mid"><span class="up">Conference Room 4.02 · Bill of materials</span> - 2</span><span class="hd-end"><span>2026</span><img class="hd-logo" src="northline-av.svg" alt="Northline AV"></span></div><div class="abs" style="left:7mm;right:7mm;top:16mm"><h2 class="big">Bill of materials<span class="sub">Conference Room 4.02 · Option A · Standard</span></h2></div>
-           <div class="abs" style="left:7mm;right:7mm;top:54mm"><p>16 line items for Option A · Standard in Conference Room 4.02, from its bill of materials. Prices are indicative until quoted by the supplier.</p></div><div class="abs" style="left:7mm;right:7mm;top:74mm"><table><colgroup><col style="width:7%"><col style="width:27%"><col style="width:24%"><col style="width:8%"><col style="width:17%"><col style="width:17%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc. / location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead><tbody><tr><td>01</td><td class="ink"><div class="branded"><span></span><span>AVer CAM-PTZ310</span></div></td><td>PTZ camera · North Wall</td><td class="num">1</td><td class="num">$1,890.00</td><td class="num ink">$1,890.00</td></tr><tr><td>02</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/nec.svg" alt=""><span>NEC P501</span></div></td><td>65&quot; flat panel display · North Wall</td><td class="num">1</td><td class="num">$2,490.00</td><td class="num ink">$2,490.00</td></tr><tr><td>03</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/netgear.svg" alt=""><span>Netgear WAX630</span></div></td><td>Wireless access point · North Wall</td><td class="num">1</td><td class="num">$330.00</td><td class="num ink">$330.00</td></tr><tr><td>04</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/legrand.svg" alt=""><span>Legrand LEGR-2211</span></div></td><td>Floor core · Floor</td><td class="num">1</td><td class="num">$310.00</td><td class="num ink">$310.00</td></tr><tr><td>05</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/bosch.svg" alt=""><span>Bosch LB0606</span></div></td><td>Ceiling speaker · Ceiling</td><td class="num">4</td><td class="num">$95.00</td><td class="num ink">$380.00</td></tr><tr><td>06</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/epson.svg" alt=""><span>Epson EB-2247U</span></div></td><td>4,200 lm laser projector · Ceiling</td><td class="num">1</td><td class="num">$1,390.00</td><td class="num ink">$1,390.00</td></tr><tr><td>07</td><td class="ink"><div class="branded"><img class="brand-logo dark" src="brand-logos/shure.svg" alt=""><span>Shure MXA910</span></div></td><td>Ceiling mic array · Ceiling</td><td class="num">1</td><td class="num">$3,490.00</td><td class="num ink">$3,490.00</td></tr></tbody></table></div></section></div></div><div class="line"></div></div></body></html>
+.wait .fit { --p: 0; } .fit:not(.play .fit) .line { display: none; }
+.play .fit { animation: sweep 15s .9s infinite backwards; }
+@keyframes sweep { 0% { --p: 0; animation-timing-function: cubic-bezier(.45, 0, .55, 1); } 33.33%, 53.33% { --p: 1; animation-timing-function: cubic-bezier(.45, 0, .55, 1); } 86.67%, 100% { --p: 0; } }
+@media (prefers-reduced-motion: reduce) { .play .fit { animation: none; } .line { display: none; } }
+</style></head><body><div class="fit"><div class="before"><div class="app"><span class="k2a"><span class="kf"><span class="k3"><svg width="28" height="28" viewBox="0 0 24 24" class="k2"><rect width="24" height="24" rx="0" class="k0"></rect><path d="M21 4.13672H12.2842C7.78453 4.13672 4.13672 7.78456 4.13672 12.2842V21H3V12.2842C3 7.15671 7.15667 3 12.2842 3H21V4.13672ZM21 6.97949H12.2842C9.35426 6.97949 6.97866 9.35432 6.97852 12.2842V21H5.46289V12.2842C5.46303 8.51718 8.51712 5.46387 12.2842 5.46387H21V6.97949ZM21 8.11523H12.2842C9.98208 8.11529 8.11621 9.98208 8.11621 12.2842V21H7.3584V12.2842C7.3584 9.56352 9.56351 7.35748 12.2842 7.35742H21V8.11523ZM21 9.44141H12.2842C10.7147 9.44143 9.44263 10.7138 9.44238 12.2832V20.999H8.30566V12.2832C8.30591 10.0859 10.0869 8.30471 12.2842 8.30469H21V9.44141ZM21 5.08301H12.2842C8.30774 5.08301 5.08398 8.3068 5.08398 12.2832V20.998H4.32617V12.2832C4.32617 7.88823 7.88917 4.3252 12.2842 4.3252H21V5.08301Z" class="k1"></path></svg></span><span class="k4"></span><span class="k8"><span class="k5">AV equipment</span><span class="k7"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" class="k6"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z" class=""></path></svg></span></span><span class="k9"></span><span class="kc"><span class="kb"><span class="ka">ML</span></span></span><span class="ke"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" class="kd"><path d="M176,160a39.89,39.89,0,0,0-28.62,12.09l-46.1-29.63a39.8,39.8,0,0,0,0-28.92l46.1-29.63a40,40,0,1,0-8.66-13.45l-46.1,29.63a40,40,0,1,0,0,55.82l46.1,29.63A40,40,0,1,0,176,160Zm0-128a24,24,0,1,1-24,24A24,24,0,0,1,176,32ZM64,152a24,24,0,1,1,24-24A24,24,0,0,1,64,152Zm112,72a24,24,0,1,1,24-24A24,24,0,0,1,176,224Z" class=""></path></svg> Share</span></span><span class="k29"><span class="kr"><span class="kk"><span class="kg">Bill of materials</span><span class="kj">Frankfurt HQ Refit · 5 lines · <span class="ki"><svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" fill="currentColor" viewBox="0 0 256 256" class="kh"><path d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM40,112H80v32H40Zm56,0H216v32H96ZM216,64V96H40V64ZM40,160H80v32H40Zm176,32H96V160H216v32Z" class=""></path></svg> Independent</span></span></span><span class="km"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" class="kl"><path d="M184,89.57V84c0-25.08-37.83-44-88-44S8,58.92,8,84v40c0,20.89,26.25,37.49,64,42.46V172c0,25.08,37.83,44,88,44s88-18.92,88-44V132C248,111.3,222.58,94.68,184,89.57ZM232,132c0,13.22-30.79,28-72,28-3.73,0-7.43-.13-11.08-.37C170.49,151.77,184,139,184,124V105.74C213.87,110.19,232,122.27,232,132ZM72,150.25V126.46A183.74,183.74,0,0,0,96,128a183.74,183.74,0,0,0,24-1.54v23.79A163,163,0,0,1,96,152,163,163,0,0,1,72,150.25Zm96-40.32V124c0,8.39-12.41,17.4-32,22.87V123.5C148.91,120.37,159.84,115.71,168,109.93ZM96,56c41.21,0,72,14.78,72,28s-30.79,28-72,28S24,97.22,24,84,54.79,56,96,56ZM24,124V109.93c8.16,5.78,19.09,10.44,32,13.57v23.37C36.41,141.4,24,132.39,24,124Zm64,48v-4.17c2.63.1,5.29.17,8,.17,3.88,0,7.67-.13,11.39-.35A121.92,121.92,0,0,0,120,171.41v23.46C100.41,189.4,88,180.39,88,172Zm48,26.25V174.4a179.48,179.48,0,0,0,24,1.6,183.74,183.74,0,0,0,24-1.54v23.79a165.45,165.45,0,0,1-48,0Zm64-3.38V171.5c12.91-3.13,23.84-7.79,32-13.57V172C232,180.39,219.59,189.4,200,194.87Z" class=""></path></svg> USD</span><span class="kn"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" class="kl"><path d="M224,200h-8V40a8,8,0,0,0-8-8H152a8,8,0,0,0-8,8V80H96a8,8,0,0,0-8,8v40H48a8,8,0,0,0-8,8v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16ZM160,48h40V200H160ZM104,96h40V200H104ZM56,144H88v56H56Z" class=""></path></svg> Show costs</span><span class="ko"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" class="kl"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z" class=""></path></svg> CSV</span><span class="kp"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" class="kl"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z" class=""></path></svg> Excel</span><span class="kq"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" class="kl"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z" class=""></path></svg> Section</span></span><span class="ks">Type in any cell. Tab and Enter move on, Shift selects a block, ⌘C copies it. Paste rows straight from Excel or Google Sheets; with a header row, columns are matched by name.</span><span class="k23"><span class="k22"><span class="kz"><span class="kt"></span><span class="ku"></span><span class="kv"></span><span class="kw"></span><span class="kx"></span><span class="kx"></span><span class="kw"></span><span class="kw"></span><span class="ky"></span></span><span class="k19"><span class="k18"><span class="k10"></span><span class="k11">Item</span><span class="k12">Brand</span><span class="k13">Model</span><span class="k14">Qty</span><span class="k15">Unit</span><span class="k16">Unit price</span><span class="k16">Total</span><span class="k17">Notes</span></span></span><span class="k21"><span class="k1g"><span class="k1a"></span><span class="k1d"><span class="k1c"><span class="k1b">ROOM 1.08</span></span></span><span class="k1e">$9,490.00</span><span class="k1f"></span></span><span class="k1v"><span class="k1i"><span class="k1h">1</span></span><span class="k1k"><span class="k1j">Flat panel display</span></span><span class="k1m"><span class="k1l">NEC</span></span><span class="k1o"><span class="k1n">P501</span></span><span class="k1q"><span class="k1p">1</span></span><span class="k1r"><span class="k1p">ea</span></span><span class="k1s"><span class="k1n">$2,490.00</span></span><span class="k1s"><span class="k1n">$2,490.00</span></span><span class="k1u"><span class="k1t"></span></span></span><span class="k1v"><span class="k1i"><span class="k1h">2</span></span><span class="k1k"><span class="k1j">PTZ camera</span></span><span class="k1m"><span class="k1l">Sony</span></span><span class="k1o"><span class="k1n">SRG-X120</span></span><span class="k1q"><span class="k1p">1</span></span><span class="k1r"><span class="k1p">ea</span></span><span class="k1s"><span class="k1n">$2,800.00</span></span><span class="k1s"><span class="k1n">$2,800.00</span></span><span class="k1u"><span class="k1t"></span></span></span><span class="k1v"><span class="k1i"><span class="k1h">3</span></span><span class="k1k"><span class="k1j">Ceiling mic array</span></span><span class="k1m"><span class="k1l">Shure</span></span><span class="k1o"><span class="k1n">MXA910</span></span><span class="k1q"><span class="k1p">1</span></span><span class="k1r"><span class="k1p">ea</span></span><span class="k1s"><span class="k1n">$3,490.00</span></span><span class="k1s"><span class="k1n">$3,490.00</span></span><span class="k1u"><span class="k1t"></span></span></span><span class="k1v"><span class="k1i"><span class="k1h">4</span></span><span class="k1k"><span class="k1j">Ceiling speaker</span></span><span class="k1m"><span class="k1l">Bosch</span></span><span class="k1o"><span class="k1n">LB0606</span></span><span class="k1q"><span class="k1p">4</span></span><span class="k1r"><span class="k1p">ea</span></span><span class="k1s"><span class="k1n">$95.00</span></span><span class="k1s"><span class="k1n">$380.00</span></span><span class="k1u"><span class="k1t"></span></span></span><span class="k1v"><span class="k1i"><span class="k1h">5</span></span><span class="k1k"><span class="k1j">Wireless AP</span></span><span class="k1m"><span class="k1l">Netgear</span></span><span class="k1o"><span class="k1n">WAX630</span></span><span class="k1q"><span class="k1p">1</span></span><span class="k1r"><span class="k1p">ea</span></span><span class="k1s"><span class="k1n">$330.00</span></span><span class="k1s"><span class="k1n">$330.00</span></span><span class="k1u"><span class="k1t"></span></span></span><span class="k20"><span class="k1w"></span><span class="k1z"><span class="k1y"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 256 256" class="k1x"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z" class=""></path></svg> Add a row</span></span></span></span></span></span><span class="k28"><span class="k24">8 units · 5 lines</span><span class="k27"><span class="k25">Grand total</span><span class="k26">$9,490.00</span></span></span></span></span></div>
+<div class="near"><div class="bar"><svg width="28" height="28" viewBox="0 0 24 24" class="k2"><rect width="24" height="24" rx="0" class="k0"></rect><path d="M21 4.13672H12.2842C7.78453 4.13672 4.13672 7.78456 4.13672 12.2842V21H3V12.2842C3 7.15671 7.15667 3 12.2842 3H21V4.13672ZM21 6.97949H12.2842C9.35426 6.97949 6.97866 9.35432 6.97852 12.2842V21H5.46289V12.2842C5.46303 8.51718 8.51712 5.46387 12.2842 5.46387H21V6.97949ZM21 8.11523H12.2842C9.98208 8.11529 8.11621 9.98208 8.11621 12.2842V21H7.3584V12.2842C7.3584 9.56352 9.56351 7.35748 12.2842 7.35742H21V8.11523ZM21 9.44141H12.2842C10.7147 9.44143 9.44263 10.7138 9.44238 12.2832V20.999H8.30566V12.2832C8.30591 10.0859 10.0869 8.30471 12.2842 8.30469H21V9.44141ZM21 5.08301H12.2842C8.30774 5.08301 5.08398 8.3068 5.08398 12.2832V20.998H4.32617V12.2832C4.32617 7.88823 7.88917 4.3252 12.2842 4.3252H21V5.08301Z" class="k1"></path></svg><span>AV equipment</span><em>Share</em></div><h1>Bill of materials</h1><div class="grid"><div class="g k"><i></i><span>Item</span><span class="w">Model</span><span class="q">Qty</span><span class="q">Total</span></div><div class="g u"><i></i><span>ROOM 1.08</span><span class="w"></span><span></span><span class="m q">$9,490.00</span></div><div class="g"><i>1</i><span>Flat panel display</span><span class="m w">P501</span><span class="m q">1</span><span class="m q">$2,490.00</span></div><div class="g"><i>2</i><span>PTZ camera</span><span class="m w">SRG-X120</span><span class="m q">1</span><span class="m q">$2,800.00</span></div><div class="g"><i>3</i><span>Ceiling mic array</span><span class="m w">MXA910</span><span class="m q">1</span><span class="m q">$3,490.00</span></div><div class="g"><i>4</i><span>Ceiling speaker</span><span class="m w">LB0606</span><span class="m q">4</span><span class="m q">$380.00</span></div><div class="g"><i>5</i><span>Wireless AP</span><span class="m w">WAX630</span><span class="m q">1</span><span class="m q">$330.00</span></div></div><div class="foot"><span>Grand total</span><b>$9,490.00</b></div></div></div>
+<div class="after"><section class="page" data-page="2" data-pages="2" data-block="c"><div class="hd"><span>FRANKFURT HQ REFIT</span><span class="mid"><span class="up">AV equipment · Bill of materials</span> - 2</span><span class="hd-end"><span>2026</span><img class="hd-logo" src="northline-av.svg" alt="Northline AV"></span></div><div class="abs" style="left:7mm;width:91mm;top:16mm"><h2 class="big">Bill of materials<span class="sub">AV equipment</span></h2></div>
+           <div class="abs" style="left:50%;right:7mm;top:16mm"><p>5 line items in AV equipment. Prices are indicative until quoted by the supplier.</p></div><div class="abs" style="left:7mm;right:7mm;top:62mm"><table><colgroup><col style="width:7%"><col style="width:27%"><col style="width:24%"><col style="width:8%"><col style="width:17%"><col style="width:17%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc. / location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead><tbody><tr><td>01</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/nec.svg" alt=""><span>NEC P501</span></div></td><td>Flat panel display · Room 1.08</td><td class="num">1</td><td class="num">$2,490.00</td><td class="num ink">$2,490.00</td></tr><tr><td>02</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/sony.svg" alt=""><span>Sony SRG-X120</span></div></td><td>PTZ camera · Room 1.08</td><td class="num">1</td><td class="num">$2,800.00</td><td class="num ink">$2,800.00</td></tr><tr><td>03</td><td class="ink"><div class="branded"><img class="brand-logo dark" src="brand-logos/shure.svg" alt=""><span>Shure MXA910</span></div></td><td>Ceiling mic array · Room 1.08</td><td class="num">1</td><td class="num">$3,490.00</td><td class="num ink">$3,490.00</td></tr><tr><td>04</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/bosch.svg" alt=""><span>Bosch LB0606</span></div></td><td>Ceiling speaker · Room 1.08</td><td class="num">4</td><td class="num">$95.00</td><td class="num ink">$380.00</td></tr><tr><td>05</td><td class="ink"><div class="branded"><img class="brand-logo" src="brand-logos/netgear.svg" alt=""><span>Netgear WAX630</span></div></td><td>Wireless AP · Room 1.08</td><td class="num">1</td><td class="num">$330.00</td><td class="num ink">$330.00</td></tr></tbody></table><table><tbody><tr class="total"><td style="width:70%">Total, AV equipment</td><td class="num">$9,490.00</td></tr></tbody></table></div></section>
+<div class="near doc"><div class="top"><span>FRANKFURT HQ REFIT</span><img src="northline-av.svg" alt=""></div><h1>Bill of materials</h1><div class="rows"><div class="g k"><span>Item</span><span class="w">Desc.</span><span class="q">Qty</span><span class="q">Total</span></div><div class="g"><img src="brand-logos/nec.svg" class="nec" alt=""><b>NEC P501</b><span class="w">Flat panel display</span><span class="q">1</span><b class="q">$2,490.00</b></div><div class="g"><img src="brand-logos/sony.svg" class="sony" alt=""><b>Sony SRG-X120</b><span class="w">PTZ camera</span><span class="q">1</span><b class="q">$2,800.00</b></div><div class="g"><img src="brand-logos/shure.svg" class="shure" alt=""><b>Shure MXA910</b><span class="w">Ceiling mic array</span><span class="q">1</span><b class="q">$3,490.00</b></div><div class="g"><img src="brand-logos/bosch.svg" class="bosch" alt=""><b>Bosch LB0606</b><span class="w">Ceiling speaker</span><span class="q">4</span><b class="q">$380.00</b></div><div class="g"><img src="brand-logos/netgear.svg" class="netgear" alt=""><b>Netgear WAX630</b><span class="w">Wireless AP</span><span class="q">1</span><b class="q">$330.00</b></div><div class="tot"><b>Total, AV equipment</b><b>$9,490.00</b></div></div></div></div><div class="line"></div></div></body></html>

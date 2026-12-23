@@ -80,8 +80,6 @@ if (sheet) {
   };
   /** When each piece moves, after the sketch starts; the proposal lands as a whole object. */
   const LANDS: Record<string, number> = { "is-proposal": 2700 };
-  /** How long the plain pages are read before the sweep, and how long it takes, in ms. */
-  const SWEEP = { wait: 900, lasts: 3200 };
   let timers: number[] = [];
   const start = (f: HTMLIFrameElement) => {
     const root = rootOf(f);
@@ -93,8 +91,8 @@ if (sheet) {
       const left = Math.min(...all.map((p) => p.left));
       const wide = across < 4 ? all[0]!.width : Math.max(...all.map((p) => p.right)) - left;
       const me = piece.getBoundingClientRect();
-      root.style.setProperty("--at", `${SWEEP.wait + (across < 4 ? 0 : (SWEEP.lasts * (me.left - left)) / wide)}ms`);
-      root.style.setProperty("--for", `${(SWEEP.lasts * me.width) / wide}ms`);
+      root.style.setProperty("--from", String(across < 4 ? 0 : (me.left - left) / wide));
+      root.style.setProperty("--wide", String(me.width / wide));
     } else if (across < 4) root.style.setProperty("--at", "0s");
     else root.style.removeProperty("--at");
     root.classList.remove("wait", "play");
