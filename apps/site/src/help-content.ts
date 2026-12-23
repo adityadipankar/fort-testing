@@ -631,6 +631,8 @@ export const ARTICLES: Article[] = [
     body: [
       { p: "An independent BOM isn't tied to a flowmap. Type in its cells, paste rows from Excel, and look up products from your team library. Totals update as you go." },
       { shot: "sheet" },
+      { h2: "Import a spreadsheet" },
+      { p: "Click **Import** and pick a CSV file or an Excel workbook (.xlsx). Its columns are matched by name, so it needs a top row such as Item, Brand, Model, Qty and Unit price. A Section or Location column becomes the BOM's sections. Totals and taxes in the file are left out, because the BOM works out its own. **Undo** takes the rows out again. In a BOM linked to a flowmap, imported rows go under Other items." },
       { h2: "Unlink a BOM" },
       { p: "To change a linked BOM's product lines by hand, open the BOM, click the arrow beside its name, and choose **Unlink from the flowmap**. It becomes its own file in the project and no longer follows the map." },
       { h2: "Link it back" },

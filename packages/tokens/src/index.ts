@@ -62,6 +62,8 @@ const semanticRefs = {
   "bg-toolbar-hover": ["neutral.200", "neutral.900"],
   /** A table's column headings: a step away from both its rows and its group rows, in either theme (code only). */
   "bg-table-head": ["neutral.200", "neutral.900"],
+  /** The rows that add a table up (subtotal, tax, total): a quiet teal (code only). */
+  "bg-table-total": ["primary.50", "neutral.750"],
   "bg-row-selected": ["neutral.150", "neutral.800"],
   "bg-pressed": ["neutral.200", "neutral.750"],
   "bg-rail": ["neutral.225", "neutral.825"],

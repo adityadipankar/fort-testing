@@ -91,6 +91,10 @@ import {
   removeLinkedBom,
   renameLinkedBom,
   type LinkedBom,
+  CABLING_LOCATION,
+  LABOUR_LOCATION,
+  itemHasContent,
+  type ImportedSection,
 } from "@signal/core";
 import { TierFillSection } from "../editor/TierAlternatives";
 import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
@@ -128,6 +132,7 @@ import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { HelpMenu } from "../ui/HelpMenu";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { ExportButton } from "../ui/ExportButton";
+import { ImportButton } from "../bom/ImportButton";
 import { MenuButton } from "../ui/MenuButton";
 import { useBomAttention } from "../bom/attention";
 import { useBomColumns } from "../bom/columns";
@@ -2244,12 +2249,12 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
       return cur && ls.every((l) => l.total.currency === cur) ? formatMoney({ amount: ls.reduce((n, l) => n + l.total.amount, 0), currency: cur }) : "";
     };
     const out: GridGroup[] = [];
-    if (grouping === "product") for (const g of bomByProduct(counted)) out.push({ id: `c:${g.label}`, label: g.label, kind: "lines", lines: g.lines, subtotal: sum(g.lines) });
+    if (grouping === "product") for (const g of bomByProduct(counted)) out.push({ id: `c:${g.label}`, label: g.label, icon: g.label === CABLING_LOCATION ? "plugs" : g.label === LABOUR_LOCATION ? "clock" : undefined, kind: "lines", lines: g.lines, subtotal: sum(g.lines) });
     else {
       const m = new Map<string, typeof bom.lines>();
       for (const l of counted) m.set(l.location, [...(m.get(l.location) ?? []), l]);
-      // Places get the icon the Layers panel gives them; cabling, labor and other items aren't places.
-      const icons = new Map<string, IconName>([[ROOM_LOCATION, "area"], ...shown.design.racks.map((k) => [`${k.ref} ${k.name}`, "rack"] as const), ...shown.design.areas.map((a) => [a.name, "area"] as const)]);
+      // Places get the icon the Layers panel gives them; cabling and labor have their own.
+      const icons = new Map<string, IconName>([[ROOM_LOCATION, "area"], ...shown.design.racks.map((k) => [`${k.ref} ${k.name}`, "rack"] as const), ...shown.design.areas.map((a) => [a.name, "area"] as const), [CABLING_LOCATION, "plugs"], [LABOUR_LOCATION, "clock"]]);
       for (const [loc, ls] of m) out.push({ id: `c:${loc}`, label: loc, icon: icons.get(loc), kind: "lines", lines: ls, subtotal: sum(ls) });
     }
     const typed = bom.lines.filter((l) => l.itemId);
@@ -2259,6 +2264,11 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
   const download = async (format: "csv" | "xlsx") =>
     (await attention.confirmExport()) &&
     exportBom(format, shown.design, ed.lookup, { ...(tiers.length > 1 ? { tier: shown.tier.name } : {}), optionId: option.id, room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined, name: option.name, grouping, pricing: ed.pricing });
+  const importRows = (sections: ImportedSection[]) => {
+    const rows = sections.flatMap((s) => s.items);
+    ed.apply({ ...design, bomExtras: [...(design.bomExtras ?? []).filter(itemHasContent), ...rows] });
+    toast(`${rows.length} row${rows.length === 1 ? "" : "s"} added under Other items`, { label: "Undo", run: () => void ed.undo() });
+  };
   const flags = design.bomFlags ?? [];
   const setFlags = (next: typeof flags) => ed.apply({ ...design, bomFlags: next });
   const baseName = teamTiers(ed.pricing).find((t) => t.id === BASE_TIER)!.name;
@@ -2304,8 +2314,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
   return (
     <div className="bom on-desk">
       <div className="bom-top">
-        {/* One row: the tier, then the tools. The name, project and flowmap are in the top bar and its menu, so the title is for screen readers only. */}
-        <h1 className="sr-only">Bill of materials</h1>
+        {/* One row: the tier, then the tools. The name, project and flowmap are in the top bar and its menu. */}
         <div className="row bom-bar">
           {tiers.length > 1 && (
             <div className="seg" role="group" aria-label="Budget tier">
@@ -2333,6 +2342,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
               { label: "By product", checked: grouping === "product", onSelect: () => setGrouping("product") },
             ]}
           />
+          {!ed.readOnly && onDrawing && <ImportButton currency={ed.pricing.currency} onImport={importRows} title="Add rows from a CSV file or an Excel workbook to Other items" />}
           <ExportButton onExport={(f) => void download(f)} data-tour="bom-export" title="Download the BOM as a CSV file or an Excel workbook" />
         </div>
       </div>
@@ -2400,6 +2410,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           </ul>
         </div>
       )}
+      <h1 className="text-h4 bom-title">Bill of materials</h1>
       <BomGrid
         key={shown.tier.id}
         groups={groups}

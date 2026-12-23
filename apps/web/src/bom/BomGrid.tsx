@@ -154,6 +154,9 @@ export function BomGrid(p: Props) {
   /** Where the header's column menu is open. */
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenuAt(null), []);
+  /** Where a cell's right-click menu is open. */
+  const [cellMenu, setCellMenu] = useState<{ x: number; y: number } | null>(null);
+  const closeCellMenu = useCallback(() => (setCellMenu(null), wrap.current?.focus({ preventScroll: true })), []);
   /** The line whose products are being chosen from, and where the list is open. */
   const [choosing, setChoosing] = useState<{ line: BomLine; at: { x: number; y: number } } | null>(null);
   const closeChoices = useCallback(() => (setChoosing(null), wrap.current?.focus({ preventScroll: true })), []);
@@ -565,6 +568,48 @@ export function BomGrid(p: Props) {
     setActive(pos);
     editCell(pos, row);
   };
+  // A click anywhere but a cell lets go of the selection; what was being typed is saved first (leaving its field saves it).
+  const selected = !!active;
+  useEffect(() => {
+    if (!selected) return;
+    const away = (e: MouseEvent) => {
+      const t = e.target;
+      if (!(t instanceof Element) || t.closest(".ctx-menu")) return;
+      if (wrap.current?.contains(t) && t.closest("td.cell, td.n")) return;
+      // The scroll bar isn't a click elsewhere.
+      const box = t.getBoundingClientRect();
+      if (t.scrollHeight > t.clientHeight && e.clientX >= box.left + t.clientLeft + t.clientWidth) return;
+      const field = document.activeElement;
+      if (field instanceof HTMLInputElement && wrap.current?.contains(field)) field.blur();
+      setActive(null);
+      setAnchor(null);
+    };
+    document.addEventListener("mousedown", away, true);
+    return () => document.removeEventListener("mousedown", away, true);
+  }, [selected]);
+  const onCellMenu = (e: React.MouseEvent, pos: Pos) => {
+    e.preventDefault();
+    if (editing) commit();
+    // Right-clicking inside a picked block acts on the block.
+    if (!inRange(pos.r, pos.c)) {
+      setAnchor(null);
+      setActive(pos);
+    }
+    setCellMenu({ x: e.clientX, y: e.clientY });
+  };
+  const cellMenuItems = (): MenuItem[] => {
+    if (!active || !range) return [];
+    const f = F[active.c]!;
+    const picked = cells.slice(range.r0, range.r1 + 1).flatMap((r) => F.slice(range.c0, range.c1 + 1).map((x) => ({ r, x })));
+    const canClear = picked.some(({ r, x }) => editable(r, x) && x !== "margin" && textOf(r, x) !== "");
+    const copyCells = () => void navigator.clipboard.writeText(copy()).catch(() => p.onMessage("Couldn't copy"));
+    return [
+      ...(!isBlock && choicesOf(activeRow, f) ? [{ label: "Change product…", onSelect: () => startEdit() }] : []),
+      ...(!isBlock && editable(activeRow, f) ? [{ label: "Edit", hint: "↵", onSelect: () => startEdit() }] : []),
+      { label: "Copy", hint: "⌘C", onSelect: copyCells },
+      ...(canClear ? [{ label: isBlock ? "Clear cells" : "Clear", hint: "⌫", onSelect: clear }] : []),
+    ];
+  };
   const onCellEnter = (pos: Pos) => {
     if (!dragging.current || !active) return;
     setAnchor((a) => a ?? active);
@@ -697,7 +742,7 @@ export function BomGrid(p: Props) {
         </span>
       );
     return (
-      <td key={f} className={`${cls}${low ? " low-margin" : ""}${missing ? " missing" : ""}`} title={hint} data-cell={`${ri}:${ci}`} onMouseDown={(e) => onCellDown(e, { r: ri, c: ci })} onMouseEnter={() => onCellEnter({ r: ri, c: ci })} onDoubleClick={() => startEdit()}>
+      <td key={f} className={`${cls}${low ? " low-margin" : ""}${missing ? " missing" : ""}`} title={hint} data-cell={`${ri}:${ci}`} onMouseDown={(e) => onCellDown(e, { r: ri, c: ci })} onContextMenu={(e) => onCellMenu(e, { r: ri, c: ci })} onMouseEnter={() => onCellEnter({ r: ri, c: ci })} onDoubleClick={() => startEdit()}>
         <div className="cell-text">{shown}</div>
         {choices && row.kind === "line" && (
           <button
@@ -834,6 +879,7 @@ export function BomGrid(p: Props) {
         {p.foot}
       </table>
       {choosing && <ContextMenu at={choosing.at} items={p.lineChoices?.(choosing.line) ?? []} label={`Products for ${choosing.line.name}`} onClose={closeChoices} />}
+      {cellMenu && active && <ContextMenu at={cellMenu} items={cellMenuItems()} label="Cell" onClose={closeCellMenu} />}
       {menuAt && p.columnMenu && <ContextMenu at={menuAt} items={p.columnMenu} label="Columns" onClose={closeMenu} />}
     </div>
   );

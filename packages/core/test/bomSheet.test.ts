@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  importedSections,
   BomItem,
   SAMPLE_PRODUCTS,
   applyRelink,
@@ -170,5 +171,40 @@ describe("linking a BOM typed from scratch", () => {
     const next = applyRelink(design(), twice, off, {}, newId);
     expect(next.objects).toHaveLength(design().objects.length);
     expect(next.bomFlags).toHaveLength(1);
+  });
+});
+
+describe("importing a spreadsheet", () => {
+  let n = 0;
+  const id = (x: string) => `${x}_imp${++n}`;
+
+  it("finds the header under a title, groups by section and leaves totals out", () => {
+    const got = importedSections(
+      [
+        ["Boardroom quote"],
+        [],
+        ["Item", "Brand", "Model", "Section", "Qty", "Unit", "Unit price", "Total", "Currency", "References", "Notes"],
+        ["Display", "Sony", "FW-75", "Displays", "2", "ea", "4390.5", "8781", "EUR", "DS-01", "Wall"],
+        ["Cat6A", "Belden", "10GX", "Cabling", "36", "m", "1.25", "45", "EUR", "", ""],
+        ["Subtotal", "", "", "", "", "", "", "8826", "EUR", "", ""],
+        ["City levy", "", "", "", "", "", "", "10", "EUR", "", ""],
+        ["Grand total", "", "", "", "", "", "", "8836", "EUR", "", ""],
+      ],
+      id,
+      "USD",
+    )!;
+    expect(got.map((s) => [s.name, s.items.length])).toEqual([["Displays", 1], ["Cabling", 1]]);
+    expect(got[0]!.items[0]).toMatchObject({ name: "Display", brand: "Sony", quantity: 2, unitPrice: { amount: 439050, currency: "EUR" }, notes: "DS-01 · Wall" });
+    expect(got[1]!.items[0]).toMatchObject({ quantity: 36, priceUnit: "meter" });
+  });
+
+  it("reads heading rows as sections, and a lump sum as a price", () => {
+    const got = importedSections([["Description", "Qty", "Rate", "Amount"], ["AUDIO"], ["Speaker", "4", "$95.00", "$380.00"], ["SERVICES"], ["Freight", "", "", "$650.00"], ["Total", "", "", "$1,030.00"]], id)!;
+    expect(got.map((s) => s.name)).toEqual(["AUDIO", "SERVICES"]);
+    expect(got[1]!.items[0]).toMatchObject({ name: "Freight", quantity: 1, unitPrice: { amount: 65000, currency: "USD" } });
+  });
+
+  it("says when there are no column names", () => {
+    expect(importedSections([["Display", "2"], ["Speaker", "4"]], id)).toBeNull();
   });
 });

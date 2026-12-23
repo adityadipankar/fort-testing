@@ -698,6 +698,69 @@ export function pastedRows(table: string[][], startCol: number, visible: readonl
     });
 }
 
+const SECTION_HEADER = /^(section|location|area|room|zone|category|group)$/i;
+const CURRENCY_HEADER = /^(currency|ccy)$/i;
+const SUM_ROW = /^((sub|grand|net|gross)?[\s-]*total\b|(sales |service )?tax\b|vat\b|gst\b|hst\b|pst\b|[cs]gst\b|igst\b)/i;
+
+/** Rows read from a file, by section. */
+export interface ImportedSection {
+  name: string;
+  items: BomItem[];
+}
+
+/**
+ * The rows of a spreadsheet or CSV file as BOM items. The first row with two or
+ * more column names we know is the header (titles above it are passed over).
+ * Sections come from a Section, Location, Area or Category column, or from rows
+ * holding nothing but a name. Totals and taxes are left out: the BOM works out
+ * its own. Null when no header is found.
+ */
+export function importedSections(table: string[][], newId: (prefix: string) => string, currency = "USD"): ImportedSection[] | null {
+  const at = table.slice(0, 50).findIndex((r) => pastedHeader(r) && r.some((c) => HEADER_WORDS.name.test(c.trim()) || HEADER_WORDS.model.test(c.trim())));
+  if (at < 0) return null;
+  const header = table[at]!.map((c) => c.trim());
+  const fields = pastedHeader(header)!;
+  const sectionCol = header.findIndex((c, i) => !fields[i] && SECTION_HEADER.test(c));
+  const currencyCol = header.findIndex((c) => CURRENCY_HEADER.test(c));
+  const out: ImportedSection[] = [];
+  let heading = "";
+  let summing = false;
+  for (const row of table.slice(at + 1)) {
+    const cells = new Map<BomField, string>();
+    fields.forEach((f, i) => {
+      const text = (row[i] ?? "").trim();
+      if (!f || !text) return;
+      // References and notes both land in Notes.
+      if (!cells.has(f)) cells.set(f, text);
+      else if (f === "notes") cells.set(f, `${cells.get(f)} · ${text}`);
+    });
+    if (!cells.size) continue;
+    const first = row.map((c) => c.trim()).find(Boolean) ?? "";
+    const counted = cells.has("quantity") || cells.has("unitPrice");
+    // From the first total down, rows with only an amount are taxes and totals, whatever they're called.
+    summing = !counted && (summing || SUM_ROW.test(first));
+    if (summing) continue;
+    if (row.filter((c) => c.trim()).length === 1 && cells.has("name")) {
+      heading = cells.get("name")!.slice(0, 200);
+      continue;
+    }
+    // A row with only a total (a lump sum) is one of that price.
+    const total = cells.get("total");
+    if (total && !counted) cells.set("unitPrice", total);
+    if (cells.has("unitPrice")) cells.delete("margin");
+    let it = blankItem(newId, currency);
+    const code = currencyCol >= 0 ? (row[currencyCol] ?? "").trim().toUpperCase() : "";
+    if (/^[A-Z]{3}$/.test(code)) it = { ...it, unitPrice: { ...it.unitPrice, currency: code } };
+    for (const [f, text] of cells) if (!BOM_COMPUTED.has(f) && f !== "margin") it = setItemCell(it, f, text);
+    if (cells.has("margin")) it = setItemCell(it, "margin", cells.get("margin")!);
+    const name = ((sectionCol >= 0 && row[sectionCol]?.trim()) || heading).slice(0, 200);
+    const into = out.find((s) => s.name === name);
+    if (into) into.items.push(it);
+    else out.push({ name, items: [it] });
+  }
+  return out;
+}
+
 /** A sheet's unit costs as they were stored, whatever a save says (see freezeCosts). */
 export function freezeSheetCosts(stored: BomSheetDoc, incoming: BomSheetDoc): BomSheetDoc {
   const old = new Map(stored.sections.flatMap((s) => s.items.map((i) => [i.id, i.unitCost] as const)));
