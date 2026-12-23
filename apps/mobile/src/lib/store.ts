@@ -1,5 +1,5 @@
 import { RoomDesign, emptyDesign, markMediaUploaded, pendingMedia, surveyMediaContentType, type MediaRef, type Product, type RoomType, type SurveyStatus } from "@signal/core";
-import { ApiError, createApi, type Api, type ApiOptions } from "./api";
+import { ApiError, createApi, isNetworkError, type Api, type ApiOptions } from "./api";
 import { mergeDesigns } from "./merge";
 import type { ItemKind, MyFile, MyFiles, Option, Project, ProjectSummary, ProjectTree, Room, RoomMeta, RoomSummary, Session, TrashItem } from "./types";
 
@@ -339,7 +339,7 @@ export function createStore(
         putRoom({ ...cur, survey: markMediaUploaded(cur.survey, objectId, media.id, form.key, contentType), dirty: true });
       } catch (e) {
         // No storage on this server, or the phone went offline: try again next sync.
-        if (e instanceof TypeError || (e instanceof ApiError && e.status === 503)) break;
+        if (isNetworkError(e) || (e instanceof ApiError && e.status === 503)) break;
         console.warn("media upload", e);
         mediaError = e instanceof Error ? e.message : String(e);
       }
@@ -407,7 +407,7 @@ export function createStore(
         const session = await client.me().catch(() => null);
         if (session && state.auth) await setAuth({ token: state.auth.token, session });
       } catch (e) {
-        const offline = e instanceof TypeError || (e instanceof Error && e.name === "AbortError");
+        const offline = isNetworkError(e);
         const relogin = e instanceof ApiError && e.status === 401;
         set({
           sync: {

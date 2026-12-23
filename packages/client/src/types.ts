@@ -258,6 +258,9 @@ export interface OptionSummary {
 }
 
 export interface Option extends Omit<OptionSummary, "objectCount" | "connectionCount" | "grandTotal"> {
+  /** When the design was last saved, and by whom. */
+  editedAt?: string | null;
+  editedBy?: string;
   /** Your access to its project, sent by the server. */
   access?: Access;
   /** Whether the project's team may export to CAD, Visio, HTML and XML. Missing from older servers (they don't limit it). */
@@ -994,4 +997,25 @@ export interface TeamInvoicing {
   nextPreview: string;
   plan: PlanId;
   enforced: boolean;
+}
+
+/** A kept version of a flowmap, as its version history lists it (no design). */
+export interface FlowmapVersionInfo {
+  id: string;
+  optionId: string;
+  version: number;
+  /** "" for one kept automatically and not named. */
+  name: string;
+  description: string;
+  /** Why it was kept: by itself, saved by someone, sent to the client, or just before a restore. */
+  reason: "auto" | "saved" | "sent" | "before_restore";
+  basedOnRev: number | null;
+  /** Who last changed the design before it was kept ("" when not known). */
+  editedBy: string;
+  /** When the design was like this. */
+  at: string;
+  createdAt: string;
+}
+export interface FlowmapVersion extends FlowmapVersionInfo {
+  design: RoomDesign;
 }

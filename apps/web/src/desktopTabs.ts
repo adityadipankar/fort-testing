@@ -19,8 +19,10 @@ interface TabsBridge {
 
 export const desktopTabs = (): TabsBridge | undefined => (globalThis as { riggDesktop?: { tabs?: TabsBridge } }).riggDesktop?.tabs;
 
-/** The file an address shows, or null for the dashboard, projects, team and the like. A flowmap's BOM and cable views count as the flowmap. */
+/** The file an address shows, or null for the dashboard, projects, team and the like. A flowmap's BOM and cable views count as the flowmap; an older version of it opens beside it. */
 export function fileOf(path: string): string | null {
+  const version = /^\/options\/[^/]+\/versions\/([^/?#]+)/.exec(path);
+  if (version) return `versions/${version[1]}`;
   const m = /^\/(options|boms|proposals|invoices)\/([^/?#]+)|^\/(rooms)\/([^/?#]+)\/survey/.exec(path);
   return m ? `${m[1] ?? m[3]}/${m[2] ?? m[4]}` : null;
 }

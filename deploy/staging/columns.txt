@@ -54,6 +54,13 @@ email_tokens.email                            deleted
 email_tokens.id                               deleted
 email_tokens.kind                             deleted
 email_tokens.user_id                          deleted
+flowmap_versions.description                  mask
+flowmap_versions.design                       mask
+flowmap_versions.edited_by                    mask
+flowmap_versions.id                           keep
+flowmap_versions.name                         mask
+flowmap_versions.option_id                    keep
+flowmap_versions.reason                       keep
 invites.accepted_by                           keep
 invites.code_hash                             mask
 invites.created_by                            keep
@@ -176,6 +183,7 @@ proposals.id                                  keep
 proposals.name                                mask
 proposals.project_id                          keep
 room_options.design                           mask
+room_options.edited_by                        mask
 room_options.id                               keep
 room_options.name                             keep
 room_options.room_id                          keep

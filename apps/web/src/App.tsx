@@ -7,6 +7,7 @@ import { DesktopAuthPage } from "./pages/DesktopAuthPage";
 import { GalleryPage } from "./pages/GalleryPage";
 import { DeleteAccountPage, DpaPage, PrivacyPage, RefundsPage, SubprocessorsPage, TermsPage } from "./pages/LegalPage";
 import { OptionPage } from "./pages/OptionPage";
+import { VersionPage } from "./pages/VersionPage";
 import { HomePage } from "./pages/HomePage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { SurveyPage } from "./pages/SurveyPage";
@@ -150,6 +151,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/options/:id", path))) return <OptionPage optionId={m.id!} view="map" />;
   if ((m = match("/options/:id/bom", path))) return <OptionPage optionId={m.id!} view="bom" />;
   if ((m = match("/options/:id/cables", path))) return <OptionPage optionId={m.id!} view="cables" />;
+  if ((m = match("/options/:id/versions/:version", path))) return <VersionPage key={m.version} optionId={m.id!} versionId={m.version!} />;
   // The old Sketch tab: now the Site panel beside the map.
   if ((m = match("/options/:id/sketch", path))) return <OptionPage optionId={m.id!} view="map" site />;
   if (path === "/projects") return <HomePage view="projects" />;

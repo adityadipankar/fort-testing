@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import { serve, type ServerType } from "@hono/node-server";
 import { DEMO_PROJECT_ID, openDb, seed, setProjectTeam, type DbHandle } from "@signal/db";
@@ -64,6 +64,21 @@ describe("store sync", () => {
     expect(s.rooms["rm_cr402"]!.survey.areas.length).toBe(4);
     expect(s.options["opt_cr402_a"]!.option.design.connections.length).toBeGreaterThan(0);
     expect(s.catalog.length).toBeGreaterThan(5);
+  });
+
+  it.each(["Could not connect to the server.", "The operation was aborted."])("reads Expo's own fetch error as offline, not a failed sync: %s", async (reason) => {
+    // What expo/fetch throws on a phone: a plain Error, not the TypeError browsers and Node throw.
+    class FetchError extends Error {}
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new FetchError(`fetch failed: ${reason}`));
+    try {
+      const store = createStore(signedInKv(), { apiUrl: url, userName: "Asha" });
+      await store.load();
+      await store.sync();
+      expect(store.getState().sync.state).toBe("offline");
+      expect(store.getState().sync.failures).toBe(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it("works offline, then pushes a new room and its survey", async () => {
