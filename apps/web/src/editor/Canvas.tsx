@@ -297,6 +297,8 @@ const SNAP = 24;
 const TOOLBAR_ROOM = 60 + sizes["dock-btn"];
 /** Zoom limits (1 = 100%). */
 const MIN_ZOOM = 0.25;
+/** Area names grow on the map as you zoom out; cables leave them room down to this zoom. */
+const NAME_ROOM_ZOOM = 0.5;
 const MAX_ZOOM = 2.5;
 /** Pointer this close (screen px) to the edge of the map pans it while drawing a cable. */
 const EDGE = 40;
@@ -390,15 +392,20 @@ export function Canvas(p: Props) {
       let box: RouteBox;
       if (el.dataset.routeFixed) {
         // Area names keep their size on screen, so on the map they grow as you
-        // zoom out. Route round their size at 100% instead, or every zoom step
-        // would move the cables beside them.
+        // zoom out. Route round fixed sizes instead, or every zoom step would
+        // move the cables beside them: always round the size at 100%, and
+        // wherever there's room, round the size they grow to zoomed out.
         const pr = (el.offsetParent as HTMLElement | null)?.getBoundingClientRect() ?? base;
         const px = (pr.left - base.left) / z;
         const py = (pr.top - base.top) / z;
         const room = (el.offsetParent as HTMLElement | null)?.offsetWidth ?? el.scrollWidth;
         const name = el.querySelector<HTMLElement>(".map-name");
-        const cut = !!name && name.scrollWidth > name.clientWidth; // truncated when zoomed far out
-        const w = Math.min(cut ? Infinity : el.offsetWidth, Math.max(0, room - 2 * el.offsetLeft));
+        const cut = name ? Math.max(0, name.scrollWidth - name.clientWidth) : 0; // truncated when zoomed far out
+        const most = Math.max(0, room - 2 * el.offsetLeft);
+        const w = Math.min(el.offsetWidth + cut, most);
+        const grown = { w: Math.min((el.offsetWidth + cut) / NAME_ROOM_ZOOM, most), h: el.offsetHeight / NAME_ROOM_ZOOM };
+        // The name grows up and to the right, from its bottom left corner.
+        bs.push({ id: `${el.dataset.routeBox!}:grown`, x: q(px + el.offsetLeft), y: q(py + el.offsetTop + el.offsetHeight - grown.h), w: q(grown.w), h: q(grown.h), name: true });
         box = { id: el.dataset.routeBox!, x: q(px + el.offsetLeft), y: q(py + el.offsetTop), w: q(w), h: q(el.offsetHeight) };
       } else {
         const r = el.getBoundingClientRect();
