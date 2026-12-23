@@ -14,7 +14,11 @@ import { RoomDesign } from "@signal/core";
 
 type WithId = { id: string };
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Keys in one order: the database gives an object's keys back in its own order. */
+const sortKeys = (_: string, v: unknown) =>
+  v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v;
+
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b) || JSON.stringify(a, sortKeys) === JSON.stringify(b, sortKeys);
 
 export function mergeById<T extends WithId>(base: T[], local: T[], remote: T[]): T[] {
   const b = new Map(base.map((x) => [x.id, x]));

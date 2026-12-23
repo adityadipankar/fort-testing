@@ -428,6 +428,10 @@ export function SketchCanvas(p: SketchCanvasProps) {
             const mid = edgeMid(a, b);
             const dist = distance(a, b);
             if (cur.mode !== "pinch") {
+              // A second finger ends a drag or a turn: nothing is being moved any more.
+              if (cur.mode === "rotate" || ((cur.mode === "drag-item" || cur.mode === "drag-vertex") && cur.moved)) latest.current.onBusy?.(false);
+              if (cur.mode === "drag-item" && cur.item && cur.moved) latest.current.onItemDrag?.(cur.item, null);
+              setRotating(null);
               setLive(null);
               if (cur.mode === "draw") setDraft(null);
               cur.mode = "pinch";

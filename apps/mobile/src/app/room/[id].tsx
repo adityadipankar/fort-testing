@@ -36,6 +36,7 @@ import { isPad } from "../../lib/device";
 import { useInsets, useLayout } from "../../lib/layout";
 import { lerpViewport, resizeViewport, revealViewport } from "../../lib/reveal";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
+import { addStep, redoStep, replay, startHistory, undoStep, withSynced, type SketchHistory } from "../../lib/sketchHistory";
 import { lengthExample, lengthHelp, lengthKeyboard, phoneUnit, readLength, unitOptions } from "../../lib/units";
 import {
   addAnnotation,
@@ -44,26 +45,21 @@ import {
   moveFixtureSnapped,
   addShape,
   areaForShape,
-  commit,
   deleteAnnotation,
   deleteFixture,
   deleteObject,
   deleteShape,
   defaultAreaName,
   duplicateObject,
-  historyOf,
   objectPosition,
   placeObject,
-  redo,
   rotateFixture,
   rotateShape,
   setObjectRotation,
   setEdgeLength,
-  undo,
   updateAnnotation,
   updateArea,
   updateObject,
-  type History,
 } from "../../lib/surveyOps";
 import { breakpoint, colors, mono, motion, radius, sans, shadow, size, space, themed, type } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
@@ -97,7 +93,7 @@ export default function RoomScreen() {
   useEffect(() => { store.opened("survey", id); }, [store, id]);
   const local = useStore((s) => s.rooms[id]);
 
-  const [history, setHistory] = useState<History | null>(null);
+  const [history, setHistory] = useState<SketchHistory | null>(null);
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [tool, setTool] = useState<Tool>("select");
   const [drawTool, setDrawTool] = useState<ShapeKind>("rectangle");
@@ -120,12 +116,15 @@ export default function RoomScreen() {
   const popOpen = sheet === "draw" || sheet === "add";
   const popAnchor = { bottom: floor + size["m-cta"] + space[3] * 2 + space[3], right: space[5] + insets.right };
 
-  // Start editing from the stored survey once it is available, and pick up a
-  // newer survey pulled by sync while nothing has been edited here yet.
+  /** Something is being turned, dragged or reshaped. */
+  const [busy, setBusy] = useState(false);
+
+  // Start editing from the stored survey once it is available, and show what sync
+  // brings in, except under a finger or an open sheet: a drag ends on the drawing it
+  // began on, and a form keeps what is half typed. `apply` then adds just that edit.
   // (State adjusted during render, as React recommends, rather than in an effect.)
-  if (local && (!history || (local.survey !== history.present && history.past.length === 0))) {
-    setHistory(historyOf(local.survey));
-  }
+  if (local && !history) setHistory(startHistory(local.survey));
+  else if (local && history && !busy && sheet === null && local.survey !== history.present) setHistory(withSynced(history, local.survey));
 
   const design = history?.present;
   // The whole of `b` in sight. An iPad has room to spare: the drawing fills what is inside the buttons round the edge.
@@ -192,11 +191,15 @@ export default function RoomScreen() {
   }, []);
 
   const apply = useCallback(
-    (next: RoomDesign) => {
-      setHistory((h) => (h ? commit(h, next) : h));
-      store.updateSurvey(id, next);
+    /** `from`: the drawing `next` was made from. If a sync has changed the stored one since, only the edit goes on top. */
+    (next: RoomDesign, from = design) => {
+      const stored = store.getState().rooms[id]?.survey;
+      if (!stored || !from) return;
+      const after = replay(from, next, stored);
+      setHistory((h) => (h ? addStep(h, stored, after) : h));
+      store.updateSurvey(id, after);
     },
-    [id, store],
+    [id, store, design],
   );
 
   const startScan = useCallback(() => {
@@ -211,7 +214,7 @@ export default function RoomScreen() {
         const current = designRef.current;
         if (!raw || !current) return; // cancelled
         const { design: next, summary, added } = addScannedRoom(current, raw, () => newId("scan"));
-        apply(next);
+        apply(next, current);
         setSelection(null);
         // Show the new drawings: the floor, ceiling and walls.
         const fresh = next.sketch.shapes.filter((s) => added.includes(s.id));
@@ -221,9 +224,10 @@ export default function RoomScreen() {
       })
       .catch((e: unknown) => Alert.alert("Couldn't use the scan", e instanceof Error ? e.message : String(e)));
   }, [apply, showToast, fit, width, height]);
-  const step = (fn: (h: History) => History) => {
-    if (!history) return;
-    const h = fn(history);
+  const step = (fn: (h: SketchHistory) => SketchHistory) => {
+    const stored = store.getState().rooms[id]?.survey;
+    if (!history || !stored) return;
+    const h = fn(withSynced(history, stored));
     setHistory(h);
     store.updateSurvey(id, h.present);
     setSelection(null);
@@ -237,7 +241,6 @@ export default function RoomScreen() {
   }, [local?.survey, local?.dirty, store]);
 
   // The object's menu steps aside while it is being turned, dragged or reshaped, and fades back after.
-  const [busy, setBusy] = useState(false);
   /** The object menu's measured width, to centre it on the selection. */
   const [menuW, setMenuW] = useState(0);
   const [menuH, setMenuH] = useState(0);
@@ -477,11 +480,11 @@ export default function RoomScreen() {
 
       {/* Undo / redo / fit */}
       <Animated.View style={[st.undo, { top: rim + size["control-xl"] + space[4], left: space[5] + insets.left, transform: [{ translateY: barShift }] }]}>
-        <Pressable disabled={!history?.past.length} onPress={() => step(undo)} style={st.undoBtn} accessibilityLabel="Undo">
+        <Pressable disabled={!history?.past.length} onPress={() => step(undoStep)} style={st.undoBtn} accessibilityLabel="Undo">
           <Icon name="undo" size={18} color={history?.past.length ? colors.text : colors.textFaint} />
         </Pressable>
         <View style={st.undoDivider} />
-        <Pressable disabled={!history?.future.length} onPress={() => step(redo)} style={st.undoBtn} accessibilityLabel="Redo">
+        <Pressable disabled={!history?.future.length} onPress={() => step(redoStep)} style={st.undoBtn} accessibilityLabel="Redo">
           <Icon name="redo" size={18} color={history?.future.length ? colors.text : colors.textFaint} />
         </Pressable>
         <View style={st.undoDivider} />
