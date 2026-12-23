@@ -184,8 +184,8 @@ export const DRAWING_GLYPH = {
   flowmap: "M160,112h48a16,16,0,0,0,16-16V48a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16V64H128a24,24,0,0,0-24,24v32H72v-8A16,16,0,0,0,56,96H24A16,16,0,0,0,8,112v32a16,16,0,0,0,16,16H56a16,16,0,0,0,16-16v-8h32v32a24,24,0,0,0,24,24h16v16a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V160a16,16,0,0,0-16-16H160a16,16,0,0,0-16,16v16H128a8,8,0,0,1-8-8V88a8,8,0,0,1,8-8h16V96A16,16,0,0,0,160,112ZM56,144H24V112H56v32Zm104,16h48v48H160Zm0-112h48V96H160Z",
 };
 
-/** Pages on a desk with gaps between them and a soft shadow under each, for showing a document on screen. Never part of what prints. */
-export const DESK_CSS = `html, body { background: ${colors("light")["bg-desk"]}; } body { padding: ${print.space[10]}mm 0; } .page { margin: 0 auto ${print.space[10]}mm; } @media screen { .page { box-shadow: ${print["page-shadow"]}; } }`;
+/** Pages on a desk with gaps between them and a soft shadow under each, for showing a document on screen. The desk's colour is the frame's own, so it follows the app's theme. Never part of what prints. */
+export const DESK_CSS = `html, body { background: transparent; } body { padding: ${print.space[10]}mm 0; } .page { margin: 0 auto ${print.space[10]}mm; } @media screen { .page { box-shadow: ${print["page-shadow"]}; } }`;
 
 /** Display type grows a little on big paper and shrinks on small paper; body type stays put. */
 const displayScale = (W: number, H: number) => Math.min(1.35, Math.max(0.8, Math.min(W, H) / 210));
@@ -198,7 +198,7 @@ function css(W: number, H: number, portrait: boolean, k: number, preview: boolea
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: ${palette.print.paper}; }
 body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${palette.print.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-${preview ? DESK_CSS : ""}
+${preview ? `${DESK_CSS} html { background: ${colors("light")["bg-desk"]}; }` : ""}
 .sheet { display: flex; width: ${mm(sheetW)}; height: ${mm(H)}; page-break-after: always; break-after: page; }
 .sheet:last-child { page-break-after: auto; break-after: auto; }
 .page { width: ${mm(W)}; height: ${mm(H)}; position: relative; overflow: hidden; background: ${palette.print.paper}; ${spreads ? "flex: none;" : "page-break-after: always; break-after: page;"} }

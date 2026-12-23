@@ -56,6 +56,8 @@ const semanticRefs = {
   // Hover and the selected row in lists, trees and menus: a quiet grey, so
   // colour stays for the one primary action and the content (code only).
   "bg-hover": ["neutral.100", "neutral.850"],
+  /** The item under the pointer in any dropdown or menu: clearly darker than the menu, in both themes (code only). */
+  "bg-menu-hover": ["neutral.200", "neutral.900"],
   /** Hover on the floating canvas toolbars (raised surface), a step darker than bg-hover so it reads. */
   "bg-toolbar-hover": ["neutral.200", "neutral.900"],
   /** A table's column headings: a step away from both its rows and its group rows, in either theme (code only). */
@@ -98,7 +100,7 @@ const semanticRefs = {
   "bg-stage-billing": ["primary.800", "primary.800"],
   "bg-stage-project": ["warning.600", "warning.600"],
   "bg-stage-proposal": ["info.900", "info.900"], // proposal file tile: the navy ink of the printed proposal
-  "bg-desk": ["print.desk", "print.desk"], // the desk around BOM, proposal and invoice pages on screen: a quiet teal in both themes (code only)
+  "bg-desk": ["print.desk", "neutral.950"], // the desk around BOM, proposal and invoice pages on screen: a quiet teal, dark in dark mode (code only)
   "bg-page": ["print.paper", "print.paper"], // the paper of proposals and invoices, where a logo is previewed as it prints: white in both themes (code only)
   // Text
   "text-primary": ["neutral.900", "neutral.50"],
@@ -106,8 +108,9 @@ const semanticRefs = {
   "text-tertiary": ["neutral.575", "neutral.400"], // the quietest text that still reads: 4.5:1 or more on the page and on surfaces, in both themes
   "text-disabled": ["neutral.300", "neutral.700"],
   "text-inverse": ["neutral.50", "neutral.900"],
-  "text-on-desk": ["neutral.900", "neutral.900"], // headings straight on the desk, which stays pale in both themes (code only)
-  "text-on-desk-muted": ["neutral.700", "neutral.700"], // hints there (code only)
+  "text-on-desk": ["neutral.900", "neutral.50"], // headings straight on the desk (code only)
+  "text-on-desk-muted": ["neutral.700", "neutral.300"], // hints there (code only)
+  "text-on-menu-hover": ["neutral.650", "neutral.300"], // quieter text on bg-menu-hover: 4.5:1 or more in both themes (code only)
   "text-link": ["primary.700", "primary.300"],
   "text-selected": ["primary.900", "primary.300"],
   "text-on-primary": ["neutral.50", "neutral.50"],
