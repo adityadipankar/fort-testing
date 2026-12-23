@@ -2157,7 +2157,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
 
   // Proposals: project-level documents (core ProposalDoc) drawn as a PDF in the
-  // browser. Images (cover, text pages) live in the media store under
+  // browser. Images (cover, in and behind text pages) live in the media store under
   // proposals/<project>/; the proposal carries their keys and gets signed links.
   const proposalPrefix = (projectId: string) => `proposals/${projectId}/`;
   /**
@@ -2173,7 +2173,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return {
       ...doc,
       cover: { ...doc.cover, imageKey: ok(doc.cover.imageKey) ? doc.cover.imageKey : null },
-      blocks: doc.blocks.map((b) => (b.kind === "text" ? { ...b, body: strip(b.body) ?? { type: "doc", content: [] } } : b)),
+      blocks: doc.blocks.map((b) => (b.kind === "text" ? { ...b, body: strip(b.body) ?? { type: "doc", content: [] }, background: b.background && "imageKey" in b.background && !ok(b.background.imageKey) ? undefined : b.background } : b)),
       // Terms are words only: no pictures.
       terms: doc.terms && { ...doc.terms, content: doc.terms.content?.filter((n) => n.type !== "image") },
     };

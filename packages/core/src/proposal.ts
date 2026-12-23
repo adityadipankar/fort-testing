@@ -51,6 +51,70 @@ const RichNodeSchema: z.ZodType<RichNode> = z.lazy(() =>
 
 const id = z.string().min(1).max(100);
 
+/**
+ * Built-in cover pictures, one per kind of room or system. Each comes as a
+ * photo, a hand sketch or both (COVER_PHOTOS, COVER_SKETCHES), or is an abstract
+ * painting (COVER_ABSTRACTS). Picking one fills the cover page.
+ */
+export const COVER_PRESETS = [
+  { id: "meeting-room", label: "Meeting room", covers: "Huddle, meeting, Teams and Zoom rooms" },
+  { id: "auditorium", label: "Auditorium", covers: "Auditoriums and houses of worship" },
+  { id: "town-hall", label: "Town hall", covers: "Town halls and all-hands spaces" },
+  { id: "classroom", label: "Classroom", covers: "Classrooms and lecture rooms" },
+  { id: "video-wall", label: "Video wall", covers: "Video walls and lobbies" },
+  { id: "retail-sports-bar", label: "Retail and sports bar", covers: "Retail, sports bars and lounges" },
+  { id: "residential", label: "Residential", covers: "Homes" },
+  { id: "access-control", label: "Access control", covers: "Receptions and access control" },
+  { id: "camera-system", label: "Camera system", covers: "DVR and NVR systems" },
+  { id: "fire-system", label: "Fire system", covers: "Fire alarm and life safety" },
+  { id: "paging-sound-masking", label: "Paging and sound masking", covers: "Paging and sound masking" },
+  { id: "network-room", label: "Network room", covers: "Network and server rooms" },
+  { id: "huddle-room", label: "Huddle room", covers: "Huddle and brainstorming rooms" },
+  { id: "large-conference-room", label: "Large conference room", covers: "Large conference rooms" },
+  { id: "boardroom", label: "Boardroom", covers: "Boardrooms" },
+  { id: "executive-office", label: "Executive office", covers: "Private and corner offices" },
+  { id: "open-plan-office", label: "Open-plan office", covers: "Open-plan offices" },
+  { id: "office-lounge", label: "Office lounge", covers: "Lounges and quiet areas" },
+  { id: "office-cafe", label: "Office café", covers: "Office cafés and break areas" },
+  { id: "waves-sage-terracotta", label: "Sage and terracotta", covers: "Watercolor waves in sage and terracotta" },
+  { id: "waves-sage-teal", label: "Sage and teal", covers: "Watercolor waves in sage and deep teal" },
+  { id: "waves-misty-teal", label: "Misty teal", covers: "Watercolor waves in pale teal and beige" },
+  { id: "waves-soft-ivory", label: "Soft ivory", covers: "Watercolor waves on ivory paper" },
+] as const;
+export type CoverPresetId = (typeof COVER_PRESETS)[number]["id"];
+/** The built-in pictures that come as a photo, served from /proposal-covers/<id>.webp. */
+export const COVER_PHOTOS: readonly CoverPresetId[] = [
+  "meeting-room", "auditorium", "town-hall", "classroom", "video-wall", "retail-sports-bar",
+  "residential", "access-control", "camera-system", "fire-system", "paging-sound-masking", "network-room",
+];
+/** The built-in pictures that come as a hand sketch, served from /proposal-covers/<id>-sketch.webp. */
+export const COVER_SKETCHES: readonly CoverPresetId[] = [
+  "meeting-room", "classroom", "residential", "access-control", "camera-system", "paging-sound-masking",
+  "huddle-room", "large-conference-room", "boardroom", "executive-office", "open-plan-office", "office-lounge", "office-cafe",
+];
+/**
+ * The abstract paintings, served from /proposal-covers/<id>.webp. Pale
+ * at the top left, where a cover's title goes.
+ */
+export const COVER_ABSTRACTS = ["waves-sage-terracotta", "waves-sage-teal", "waves-misty-teal", "waves-soft-ivory"] as const satisfies readonly CoverPresetId[];
+export type CoverAbstractId = (typeof COVER_ABSTRACTS)[number];
+/** The file name (no extension) of a built-in picture in the style asked for, or in the one style it has. */
+export function coverPicture(id: CoverPresetId, style: "photo" | "sketch" = "photo"): string {
+  const sketch = COVER_SKETCHES.includes(id) && (style === "sketch" || !COVER_PHOTOS.includes(id));
+  return sketch ? `${id}-sketch` : id;
+}
+const COVER_PRESET_IDS = COVER_PRESETS.map((p) => p.id) as [CoverPresetId, ...CoverPresetId[]];
+const PresetStyle = z.enum(["photo", "sketch"]);
+
+/** What sits, faded, behind a text page: a built-in picture or an uploaded image, the same choice the cover has. */
+export const PageBackground = z.union([
+  z.object({ preset: z.enum(COVER_PRESET_IDS), presetStyle: PresetStyle.default("photo") }),
+  z.object({ imageKey: z.string().min(1).max(300) }),
+]);
+export type PageBackground = z.infer<typeof PageBackground>;
+/** The key a page background goes by in a renderer's images map, like coverImageKey. */
+export const pageBackgroundKey = (b: PageBackground): string => ("preset" in b ? `preset:${coverPicture(b.preset, b.presetStyle)}` : b.imageKey);
+
 /** One part of a proposal, in reading order. */
 /**
  * Text items on a drawing page that can be left off: the page note, the legend
@@ -65,7 +129,14 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
   /** Project summary: client, site, counts and the indicative total. */
   z.object({ id, kind: z.literal("summary") }),
   /** A page (or several, when it runs long) of the team's own text. */
-  z.object({ id, kind: z.literal("text"), title: z.string().max(200), body: RichNodeSchema }),
+  z.object({
+    id,
+    kind: z.literal("text"),
+    title: z.string().max(200),
+    body: RichNodeSchema,
+    /** The picture behind the page; unset, plain paper. */
+    background: PageBackground.optional(),
+  }),
   /** A room's sketch. */
   z.object({
     id,
@@ -110,59 +181,6 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
 export type ProposalBlock = z.infer<typeof ProposalBlock>;
 export type ProposalBlockKind = ProposalBlock["kind"];
 
-/**
- * Built-in cover pictures, one per kind of room or system. Each comes as a
- * photo, a hand sketch or both (COVER_PHOTOS, COVER_SKETCHES), or is an abstract
- * painting (COVER_ABSTRACTS). Picking one fills the cover page.
- */
-export const COVER_PRESETS = [
-  { id: "meeting-room", label: "Meeting room", covers: "Huddle, meeting, Teams and Zoom rooms" },
-  { id: "auditorium", label: "Auditorium", covers: "Auditoriums and houses of worship" },
-  { id: "town-hall", label: "Town hall", covers: "Town halls and all-hands spaces" },
-  { id: "classroom", label: "Classroom", covers: "Classrooms and lecture rooms" },
-  { id: "video-wall", label: "Video wall", covers: "Video walls and lobbies" },
-  { id: "retail-sports-bar", label: "Retail and sports bar", covers: "Retail, sports bars and lounges" },
-  { id: "residential", label: "Residential", covers: "Homes" },
-  { id: "access-control", label: "Access control", covers: "Receptions and access control" },
-  { id: "camera-system", label: "Camera system", covers: "DVR and NVR systems" },
-  { id: "fire-system", label: "Fire system", covers: "Fire alarm and life safety" },
-  { id: "paging-sound-masking", label: "Paging and sound masking", covers: "Paging and sound masking" },
-  { id: "network-room", label: "Network room", covers: "Network and server rooms" },
-  { id: "huddle-room", label: "Huddle room", covers: "Huddle and brainstorming rooms" },
-  { id: "large-conference-room", label: "Large conference room", covers: "Large conference rooms" },
-  { id: "boardroom", label: "Boardroom", covers: "Boardrooms" },
-  { id: "executive-office", label: "Executive office", covers: "Private and corner offices" },
-  { id: "open-plan-office", label: "Open-plan office", covers: "Open-plan offices" },
-  { id: "office-lounge", label: "Office lounge", covers: "Lounges and quiet areas" },
-  { id: "office-cafe", label: "Office café", covers: "Office cafés and break areas" },
-  { id: "waves-sage-terracotta", label: "Sage and terracotta", covers: "Watercolor waves in sage and terracotta" },
-  { id: "waves-sage-teal", label: "Sage and teal", covers: "Watercolor waves in sage and deep teal" },
-  { id: "waves-misty-teal", label: "Misty teal", covers: "Watercolor waves in pale teal and beige" },
-  { id: "waves-soft-ivory", label: "Soft ivory", covers: "Watercolor waves on ivory paper" },
-] as const;
-export type CoverPresetId = (typeof COVER_PRESETS)[number]["id"];
-/** The built-in pictures that come as a photo, served from /proposal-covers/<id>.webp. */
-export const COVER_PHOTOS: readonly CoverPresetId[] = [
-  "meeting-room", "auditorium", "town-hall", "classroom", "video-wall", "retail-sports-bar",
-  "residential", "access-control", "camera-system", "fire-system", "paging-sound-masking", "network-room",
-];
-/** The built-in pictures that come as a hand sketch, served from /proposal-covers/<id>-sketch.webp. */
-export const COVER_SKETCHES: readonly CoverPresetId[] = [
-  "meeting-room", "classroom", "residential", "access-control", "camera-system", "paging-sound-masking",
-  "huddle-room", "large-conference-room", "boardroom", "executive-office", "open-plan-office", "office-lounge", "office-cafe",
-];
-/**
- * The abstract paintings, served from /proposal-covers/<id>.webp. Each fits a cover,
- * and can sit faded behind the inside pages (ProposalDoc.background).
- */
-export const COVER_ABSTRACTS = ["waves-sage-terracotta", "waves-sage-teal", "waves-misty-teal", "waves-soft-ivory"] as const satisfies readonly CoverPresetId[];
-export type CoverAbstractId = (typeof COVER_ABSTRACTS)[number];
-/** The file name (no extension) of a built-in picture in the style asked for, or in the one style it has. */
-export function coverPicture(id: CoverPresetId, style: "photo" | "sketch" = "photo"): string {
-  const sketch = COVER_SKETCHES.includes(id) && (style === "sketch" || !COVER_PHOTOS.includes(id));
-  return sketch ? `${id}-sketch` : id;
-}
-const COVER_PRESET_IDS = COVER_PRESETS.map((p) => p.id) as [CoverPresetId, ...CoverPresetId[]];
 
 export const ProposalCover = z.object({
   /** Defaults to the project's name. */
@@ -176,7 +194,7 @@ export const ProposalCover = z.object({
   /** A built-in cover picture (COVER_PRESETS), used when there is no uploaded image. */
   preset: z.enum(COVER_PRESET_IDS).nullable().default(null),
   /** Shows the built-in picture as a photo or a hand sketch; one that comes in a single style shows in that one. */
-  presetStyle: z.enum(["photo", "sketch"]).default("photo"),
+  presetStyle: PresetStyle.default("photo"),
   /**
    * "classic": the title across the page, the picture framed or full page (imageFit).
    * "split": the picture fills half the page edge to edge, the title and details the other half.
@@ -226,8 +244,6 @@ export const ProposalDoc = z.object({
   /** In a booklet, start every section on a right-hand (odd) page. */
   sectionsOnRight: z.boolean().default(false),
   cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, presetStyle: "photo", template: "classic" }),
-  /** An abstract painting (COVER_ABSTRACTS), faded, behind every inside page; unset, plain paper. */
-  background: z.enum(COVER_ABSTRACTS).optional(),
   blocks: z.array(ProposalBlock).max(500).default([]),
   /**
    * Which flowmaps count in the total, by room, for rooms that show more than one:
@@ -386,7 +402,7 @@ export function richText(node: RichNode | undefined): string {
   return block ? inner.join(node.type === "doc" ? "\n" : "") : inner.join("");
 }
 
-/** Media keys a proposal points at (the cover and images in text pages), to sign links for and to check on save. */
+/** Media keys a proposal points at (the cover, and images in and behind text pages), to sign links for and to check on save. */
 export function proposalImageKeys(doc: ProposalDoc): string[] {
   const keys = new Set<string>();
   if (doc.cover.imageKey) keys.add(doc.cover.imageKey);
@@ -394,7 +410,11 @@ export function proposalImageKeys(doc: ProposalDoc): string[] {
     if (n.type === "image" && typeof n.attrs?.key === "string") keys.add(n.attrs.key);
     n.content?.forEach(walk);
   };
-  for (const b of doc.blocks) if (b.kind === "text") walk(b.body);
+  for (const b of doc.blocks) {
+    if (b.kind !== "text") continue;
+    walk(b.body);
+    if (b.background && "imageKey" in b.background) keys.add(b.background.imageKey);
+  }
   return [...keys];
 }
 

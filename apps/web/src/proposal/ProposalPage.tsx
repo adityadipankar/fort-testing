@@ -11,8 +11,6 @@ import {
   COVER_PRESETS,
   COVER_SKETCHES,
   coverPicture,
-  isAbstractCover,
-  isSketchCover,
   DEFAULT_PAGE_FOOTER,
   DEFAULT_PAGE_HEADER,
   PAPER_SIZES,
@@ -24,6 +22,8 @@ import {
   emptyDesign,
   formatMoneyDelta,
   productLookup,
+  type CoverPresetId,
+  type PageBackground,
   type PaperSize,
   type Product,
   type ProposalBlock,
@@ -915,7 +915,6 @@ function DocSettings({
           {pages} {pages === 1 ? "page" : "pages"}
         </p>
       </div>
-      <BackgroundSettings value={doc.background} canEdit={canEdit} onChange={(background) => set({ background })} />
       {company && <CompanyPanel {...company} logo={logo} />}
       <div className="section">
         <h3>Header</h3>
@@ -1017,29 +1016,161 @@ const GALLERY: Record<GalleryStyle, { label: string; ids: readonly string[] }> =
   sketch: { label: "Sketch", ids: COVER_SKETCHES },
   abstract: { label: "Abstract", ids: COVER_ABSTRACTS },
 };
-const galleryStyleOf = (cover: ProposalDoc["cover"]): GalleryStyle => (isAbstractCover(cover) ? "abstract" : isSketchCover(cover) ? "sketch" : "photo");
+const galleryStyleOf = (p: { preset: CoverPresetId; presetStyle: "photo" | "sketch" }): GalleryStyle =>
+  GALLERY.abstract.ids.includes(p.preset) ? "abstract" : coverPicture(p.preset, p.presetStyle).endsWith("-sketch") ? "sketch" : "photo";
 
-/** The painting behind the inside pages: none, or one of the abstract gallery pictures. */
-function BackgroundSettings({ value, canEdit, onChange }: { value: ProposalDoc["background"]; canEdit: boolean; onChange: (v: ProposalDoc["background"]) => void }) {
+/** A picture picked for the cover or behind a text page: a built-in one or an uploaded image. */
+type Picture = PageBackground;
+
+/**
+ * The one picture picker of a proposal, for its cover and its text pages: upload
+ * an image, take one already uploaded to this proposal, or pick from the gallery.
+ */
+function PicturePicker({
+  id,
+  label,
+  value,
+  onPick,
+  canEdit,
+  proposalId,
+  images,
+  setImages,
+  uploadNote,
+  galleryNote,
+}: {
+  /** Tells the pickers of different pages apart in element ids. */
+  id: string;
+  /** What the picture is for, e.g. "Cover image". */
+  label: string;
+  value: Picture | null;
+  onPick: (p: Picture | null) => void;
+  canEdit: boolean;
+  proposalId: string;
+  images: Record<string, string>;
+  setImages: (f: (m: Record<string, string>) => Record<string, string>) => void;
+  /** Said on the Upload tab until an image is used, and above the gallery. */
+  uploadNote: string;
+  galleryNote: string;
+}) {
+  const file = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const preset = value && "preset" in value ? value : null;
+  const imageKey = value && "imageKey" in value ? value.imageKey : null;
+  const upload = async (f: File | undefined) => {
+    if (!f) return;
+    setUploading(true);
+    try {
+      onPick({ imageKey: await uploadProposalImage(proposalId, f, setImages) });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't upload the picture.");
+    } finally {
+      setUploading(false);
+    }
+  };
+  // Everything uploaded to this proposal, for any page.
+  const uploads = Object.keys(images).filter((k) => k.startsWith("proposals/") && images[k]);
+  // Opens on the tab, and the gallery style, the current picture came from.
+  const [tab, setTab] = useState<"upload" | "gallery">(preset ? "gallery" : "upload");
+  const [style, setStyle] = useState<GalleryStyle>(preset ? galleryStyleOf(preset) : "photo");
+  // Switching the style also switches the picture, when it has that version.
+  const pickStyle = (s: GalleryStyle) => {
+    setStyle(s);
+    if (s !== "abstract" && canEdit && preset && GALLERY[s].ids.includes(preset.preset)) onPick({ preset: preset.preset, presetStyle: s });
+  };
+  const presetStyle = style === "sketch" ? "sketch" : "photo";
+  const removeButton = canEdit && (
+    <button className="btn ghost" onClick={() => onPick(null)}>
+      Remove
+    </button>
+  );
+  return (
+    <>
+      <div className="seg pp-cover-tabs" role="tablist" aria-label={`${label} source`}>
+        {(["upload", "gallery"] as const).map((t) => (
+          <button key={t} type="button" role="tab" id={`${id}-tab-${t}`} aria-selected={tab === t} aria-controls={`${id}-panel-${t}`} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+            {t === "upload" ? "Upload" : "From gallery"}
+          </button>
+        ))}
+      </div>
+      {tab === "upload" ? (
+        <div className="pp-stack" role="tabpanel" id={`${id}-panel-upload`} aria-labelledby={`${id}-tab-upload`}>
+          {!imageKey && <p className="faint pp-note pp-cover-note">{preset ? "This page uses a gallery picture. Upload one of your own to replace it." : uploadNote}</p>}
+          {uploads.length > 0 && (
+            <div className="pp-presets" role="radiogroup" aria-label="Images uploaded to this proposal">
+              {uploads.map((k, i) => (
+                <button key={k} type="button" role="radio" aria-checked={imageKey === k} aria-label={`Uploaded image ${i + 1}`} className={imageKey === k ? "pp-preset on" : "pp-preset"} disabled={!canEdit} onClick={() => onPick({ imageKey: k })}>
+                  <img src={images[k]} alt="" />
+                </button>
+              ))}
+            </div>
+          )}
+          {canEdit && (
+            <div className="row">
+              <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
+                <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : "Upload image"}
+              </button>
+              {imageKey && removeButton}
+              <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void upload(e.target.files?.[0]), (e.target.value = ""))} />
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="pp-stack" role="tabpanel" id={`${id}-panel-gallery`} aria-labelledby={`${id}-tab-gallery`}>
+          <p className="faint pp-note">{galleryNote}</p>
+          <Field label="Style">
+            <div className="seg" role="radiogroup" aria-label="Gallery picture style">
+              {GALLERY_STYLES.map((s) => (
+                <button key={s} type="button" role="radio" aria-checked={style === s} className={style === s ? "on" : ""} onClick={() => pickStyle(s)}>
+                  {GALLERY[s].label}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <div className="pp-presets" role="radiogroup" aria-label="Gallery pictures">
+            {COVER_PRESETS.filter((p) => GALLERY[style].ids.includes(p.id)).map((p) => {
+              const on = preset?.preset === p.id && galleryStyleOf(preset) === style;
+              return (
+                <button key={p.id} type="button" role="radio" aria-checked={on} className={on ? "pp-preset on" : "pp-preset"} title={p.covers} disabled={!canEdit} onClick={() => onPick({ preset: p.id, presetStyle })}>
+                  <img src={PRESET_IMAGES[`preset:${coverPicture(p.id, presetStyle)}`]} alt="" loading="lazy" />
+                  <span>{p.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {preset && removeButton && <div className="row">{removeButton}</div>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A text page's background: blank, or a picture from the same picker as the cover. */
+function PageBackgroundSettings({ value, onChange, ...picker }: { value: PageBackground | undefined; onChange: (v: PageBackground | undefined) => void } & Pick<Parameters<typeof PicturePicker>[0], "canEdit" | "proposalId" | "images" | "setImages">) {
+  // "Image" opens the picker; the page stays blank until a picture is picked.
+  const [open, setOpen] = useState(!!value);
+  const image = open || !!value;
   return (
     <div className="section pp-stack">
       <h3>Background</h3>
-      <p className="faint pp-note">Shows softly behind every page except the cover and blank pages.</p>
-      <div className="pp-presets" role="radiogroup" aria-label="Page background">
-        <button type="button" role="radio" aria-checked={!value} className={value ? "pp-preset" : "pp-preset on"} disabled={!canEdit} onClick={() => onChange(undefined)}>
-          <i className="pp-preset-none" aria-hidden="true" />
-          <span>None</span>
+      <div className="seg pp-cover-tabs" role="radiogroup" aria-label="Page background">
+        <button type="button" role="radio" aria-checked={!image} className={image ? "" : "on"} disabled={!picker.canEdit} onClick={() => (setOpen(false), onChange(undefined))}>
+          Blank
         </button>
-        {COVER_ABSTRACTS.map((id) => {
-          const p = COVER_PRESETS.find((x) => x.id === id)!;
-          return (
-            <button key={id} type="button" role="radio" aria-checked={value === id} className={value === id ? "pp-preset on" : "pp-preset"} title={p.covers} disabled={!canEdit} onClick={() => onChange(id)}>
-              <img src={PRESET_IMAGES[`preset:${id}`]} alt="" loading="lazy" />
-              <span>{p.label}</span>
-            </button>
-          );
-        })}
+        <button type="button" role="radio" aria-checked={image} className={image ? "on" : ""} disabled={!picker.canEdit} onClick={() => setOpen(true)}>
+          Image
+        </button>
       </div>
+      {image && (
+        <PicturePicker
+          {...picker}
+          id="pp-page-bg"
+          label="Background image"
+          value={value ?? null}
+          onPick={(p) => onChange(p ?? undefined)}
+          uploadNote="Upload an image to show softly behind this page."
+          galleryNote="Pick one to show softly behind the text."
+        />
+      )}
     </div>
   );
 }
@@ -1060,34 +1191,14 @@ function CoverSettings({
   setImages: (f: (m: Record<string, string>) => Record<string, string>) => void;
 }) {
   const set = (patch: Partial<ProposalDoc["cover"]>) => update((d) => ({ ...d, cover: { ...d.cover, ...patch } }));
-  const file = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const pickImage = async (f: File | undefined) => {
-    if (!f) return;
-    setUploading(true);
-    try {
-      set({ imageKey: await uploadProposalImage(proposalId, f, setImages), preset: null });
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Couldn't upload the picture.");
-    } finally {
-      setUploading(false);
-    }
+  const { imageKey, preset, presetStyle } = doc.cover;
+  const picture: Picture | null = imageKey ? { imageKey } : preset ? { preset, presetStyle } : null;
+  const pick = (p: Picture | null) => {
+    if (!p) set({ imageKey: null, preset: null });
+    else if ("imageKey" in p) set({ imageKey: p.imageKey, preset: null });
+    // A newly picked gallery picture fills the page; switching its style keeps the layout.
+    else set({ ...p, imageKey: null, ...(p.preset === preset && !imageKey ? {} : { imageFit: "full" }) });
   };
-  const uploaded = doc.cover.imageKey ? images[doc.cover.imageKey] : undefined;
-  const hasImage = !!(doc.cover.imageKey || doc.cover.preset);
-  // Opens on the tab the current picture came from.
-  const [tab, setTab] = useState<"upload" | "gallery">(!doc.cover.imageKey && doc.cover.preset ? "gallery" : "upload");
-  // Opens on the kind of the current picture.
-  const [style, setStyle] = useState<GalleryStyle>(galleryStyleOf(doc.cover));
-  // Switching the style also switches the cover's picture, when it has that version.
-  const pickStyle = (s: GalleryStyle) => {
-    setStyle(s);
-    const { preset, imageKey } = doc.cover;
-    if (s !== "abstract" && canEdit && preset && !imageKey && (s === "photo" ? COVER_PHOTOS : COVER_SKETCHES).includes(preset)) set({ presetStyle: s });
-  };
-  const inStyle: readonly string[] = GALLERY[style].ids;
-  const gallery = COVER_PRESETS.filter((p) => inStyle.includes(p.id));
-  const presetStyle = style === "sketch" ? "sketch" : "photo";
   return (
     <>
       <div className="section">
@@ -1121,72 +1232,19 @@ function CoverSettings({
       </div>
       <div className="section pp-stack">
         <h3>Cover image</h3>
-        <div className="seg pp-cover-tabs" role="tablist" aria-label="Cover image source">
-          {(["upload", "gallery"] as const).map((t) => (
-            <button key={t} type="button" role="tab" id={`pp-cover-tab-${t}`} aria-selected={tab === t} aria-controls={`pp-cover-panel-${t}`} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
-              {t === "upload" ? "Upload" : "From gallery"}
-            </button>
-          ))}
-        </div>
-        {tab === "upload" ? (
-          <div className="pp-stack" role="tabpanel" id="pp-cover-panel-upload" aria-labelledby="pp-cover-tab-upload">
-            {uploaded ? <img className="pp-cover-img" src={uploaded} alt="Cover" /> : <p className="faint pp-note pp-cover-note">{doc.cover.preset ? "The cover uses a gallery picture. Upload one of your own to replace it." : "Without an image, the cover shows the first sketch in the proposal."}</p>}
-            {canEdit && (
-              <div className="row">
-                <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
-                  <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : doc.cover.imageKey ? "Change image" : "Upload image"}
-                </button>
-                {doc.cover.imageKey && (
-                  <button className="btn ghost" onClick={() => set({ imageKey: null, preset: null })}>
-                    Remove
-                  </button>
-                )}
-                <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void pickImage(e.target.files?.[0]), (e.target.value = ""))} />
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="pp-stack" role="tabpanel" id="pp-cover-panel-gallery" aria-labelledby="pp-cover-tab-gallery">
-            <p className="faint pp-note">Pick one to fill the cover. Your title sits on top.</p>
-            <Field label="Style">
-              <div className="seg" role="radiogroup" aria-label="Gallery picture style">
-                {GALLERY_STYLES.map((s) => (
-                  <button key={s} type="button" role="radio" aria-checked={style === s} className={style === s ? "on" : ""} onClick={() => pickStyle(s)}>
-                    {GALLERY[s].label}
-                  </button>
-                ))}
-              </div>
-            </Field>
-            <div className="pp-presets" role="radiogroup" aria-label="Gallery cover pictures">
-              {gallery.map((p) => {
-                const on = !doc.cover.imageKey && doc.cover.preset === p.id && galleryStyleOf(doc.cover) === style;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    className={on ? "pp-preset on" : "pp-preset"}
-                    title={p.covers}
-                    disabled={!canEdit}
-                    onClick={() => set({ preset: p.id, presetStyle, imageKey: null, imageFit: "full" })}
-                  >
-                    <img src={PRESET_IMAGES[`preset:${coverPicture(p.id, presetStyle)}`]} alt="" loading="lazy" />
-                    <span>{p.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {canEdit && !doc.cover.imageKey && doc.cover.preset && (
-              <div className="row">
-                <button className="btn ghost" onClick={() => set({ preset: null })}>
-                  Remove
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {hasImage && doc.cover.template === "classic" && (
+        <PicturePicker
+          id="pp-cover"
+          label="Cover image"
+          value={picture}
+          onPick={pick}
+          canEdit={canEdit}
+          proposalId={proposalId}
+          images={images}
+          setImages={setImages}
+          uploadNote="Without an image, the cover shows the first sketch in the proposal."
+          galleryNote="Pick one to fill the cover. Your title sits on top."
+        />
+        {picture && doc.cover.template === "classic" && (
           <Field label="Layout">
             <div className="seg" role="radiogroup" aria-label="Cover layout">
               {(["framed", "full"] as const).map((f) => (
@@ -1266,6 +1324,9 @@ function BlockSettings({
             imageUrl={(k) => images[k]}
           />
         </div>
+      )}
+      {block.kind === "text" && (
+        <PageBackgroundSettings key={block.id} value={block.background} canEdit={canEdit} onChange={(background) => patch({ background })} proposalId={proposalId} images={images} setImages={setImages} />
       )}
       {block.kind === "sketch" && (
         <div className="section">

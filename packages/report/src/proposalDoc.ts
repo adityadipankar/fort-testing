@@ -2,6 +2,7 @@ import {
   coverImageKey,
   isAbstractCover,
   isSketchCover,
+  pageBackgroundKey,
   DEFAULT_PAGE_FOOTER,
   DEFAULT_PAGE_HEADER,
   DEFAULT_PROPOSAL_TERMS,
@@ -243,7 +244,7 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .cover-full.cover-abstract .shade { display: none; }
 .cover-full.cover-abstract .fig img { object-position: right bottom; }
 .cover-full.cover-abstract .cover-title { top: ${portrait ? 40 : 34}mm; bottom: auto; }
-/* A painting behind an inside page, under everything on it. */
+/* A picture behind a text page, under everything on it. */
 .page.has-backdrop { isolation: isolate; }
 .backdrop { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: right bottom; opacity: ${print["backdrop-opacity"]}; }
 
@@ -1287,7 +1288,6 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
 
   // ── Assemble ───────────────────────────────────────────────────────────
   const total = pages.length;
-  const backdrop = doc.background ? images[`preset:${doc.background}`] : undefined;
   const out: ProposalPage[] = pages.map((p, i) => {
     const line = (part: PagePart, top: boolean) => partHtml(part, { section: p.section ?? "", page: i + 1, pages: total }, top);
     const header = p.section ? `<div class="hd"><span>${line(headerLine.left, true)}</span><span class="mid">${line(headerLine.middle, true)}</span>${headerEnd(line(headerLine.right, true))}</div>` : "";
@@ -1297,8 +1297,9 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         : "";
     // Free plan: the footer on every page that has content (not the cover, not blank pages).
     const made = input.madeWith && p.kind !== "cover" && p.kind !== "blank" ? `<a class="made" href="${MADE_WITH_URL}">Made with Rigg</a>` : "";
-    // Blank pages stay plain paper.
-    const behind = backdrop && p.kind !== "cover" && p.kind !== "blank" ? `<img class="backdrop" src="${esc(backdrop)}" alt="">` : "";
+    const block = p.kind === "text" ? blocks.find((b) => b.id === p.blockId) : undefined;
+    const backdrop = block?.kind === "text" && block.background ? images[pageBackgroundKey(block.background)] : undefined;
+    const behind = backdrop ? `<img class="backdrop" src="${esc(backdrop)}" alt="">` : "";
     const cls = p.kind === "cover" && coverClass ? ` ${coverClass}` : behind ? " has-backdrop" : "";
     return {
       blockId: p.blockId,

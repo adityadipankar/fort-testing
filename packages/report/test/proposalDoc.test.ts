@@ -93,13 +93,15 @@ describe("renderProposal", () => {
     expect(page).toContain("https://app.test/w.webp");
   });
 
-  it("shows the background behind every page but the cover and blank pages", () => {
-    const blocks = [...base.blocks, { id: "blank1", kind: "blank" as const }];
-    const images = { "preset:waves-sage-teal": "https://app.test/w.webp" };
-    const { pages } = renderProposal({ ...input({ blocks, background: "waves-sage-teal" }), images });
-    for (const p of pages) expect(p.html.includes('<img class="backdrop" src="https://app.test/w.webp"')).toBe(p.kind !== "cover" && p.kind !== "blank");
-    expect(renderProposal({ ...input({ blocks }), images }).html).not.toContain('class="backdrop"');
-    expect(() => ProposalDoc.parse({ ...base, background: "classroom" })).toThrow();
+  it("shows a text page's own background, built in or uploaded, and leaves the rest on plain paper", () => {
+    const text = (id: string, background?: unknown) => ({ id, kind: "text" as const, title: id, body: { type: "doc", content: [para("We start on site.")] }, background }) as ProposalDoc["blocks"][number];
+    const blocks = [...base.blocks, text("plain"), text("wave", { preset: "waves-sage-teal" }), text("sketch", { preset: "classroom", presetStyle: "sketch" }), text("own", { imageKey: "proposals/p1/bg.png" })];
+    const images = { "preset:waves-sage-teal": "https://app.test/w.webp", "preset:classroom-sketch": "https://app.test/c.webp", "proposals/p1/bg.png": "https://app.test/bg.png" };
+    const { pages } = renderProposal({ ...input({ blocks }), images });
+    const behind = pages.flatMap((p) => p.html.match(/<img class="backdrop" src="([^"]*)"/)?.[1] ?? []);
+    expect(behind).toEqual(["https://app.test/w.webp", "https://app.test/c.webp", "https://app.test/bg.png"]);
+    expect(pages.filter((p) => p.html.includes('class="backdrop"')).map((p) => p.blockId)).toEqual(["wave", "sketch", "own"]);
+    expect(() => ProposalDoc.parse({ ...base, blocks: [text("bad", { preset: "spaceship" })] })).toThrow();
   });
 
   it("keeps the cover title and the line above it in the case they were typed", () => {
