@@ -177,6 +177,60 @@ export function updateRack(design: RoomDesign, id: string, patch: Partial<Omit<R
   return { ...design, racks: design.racks.map((r) => (r.id === id ? { ...r, ...patch } : r)) };
 }
 
+/** What's in a rack from the top down: runs of units held by the same device (or devices that share units), as their lowest and highest unit. */
+function rackBlocks(design: RoomDesign, rackId: string, fallback: ProductLookup): { lo: number; hi: number; ids: string[] }[] {
+  const lookup = designLookup(design, fallback);
+  const spans = design.objects.flatMap((o) =>
+    o.placement.kind === "rack" && o.placement.rackId === rackId ? [{ lo: o.placement.startU, hi: o.placement.startU + ((o.productId && lookup(o.productId)?.rackUnits) || 1) - 1, ids: [o.id] }] : [],
+  );
+  const out: typeof spans = [];
+  for (const s of spans.sort((a, b) => b.hi - a.hi)) {
+    const last = out[out.length - 1];
+    if (last && s.hi >= last.lo) {
+      last.lo = Math.min(last.lo, s.lo);
+      last.ids.push(...s.ids);
+    } else out.push(s);
+  }
+  return out;
+}
+
+/** The smallest a rack can be with everything in it packed together (at least 1U). */
+export function rackMinSize(design: RoomDesign, rackId: string, lookup: ProductLookup): number {
+  return Math.max(1, rackBlocks(design, rackId, lookup).reduce((n, b) => n + b.hi - b.lo + 1, 0));
+}
+
+/**
+ * Change how many units a rack has. Units are numbered from the bottom, so they
+ * come and go at the top: growing moves nothing. Shrinking pushes a device that
+ * would stick out down to the new top, and it pushes the ones below it only as
+ * far as it must, so gaps fill first and the order stays. Never smaller than
+ * what's in the rack (`rackMinSize`).
+ */
+export function resizeRack(design: RoomDesign, rackId: string, sizeU: number, lookup: ProductLookup): RoomDesign {
+  const rack = design.racks.find((r) => r.id === rackId);
+  if (!rack) return design;
+  const size = Math.max(sizeU, rackMinSize(design, rackId, lookup));
+  const down = new Map<string, number>();
+  const splits = new Set(rack.splitUs ?? []);
+  const kept = new Set<number>();
+  let top = size;
+  for (const b of rackBlocks(design, rackId, lookup)) {
+    const by = Math.max(0, b.hi - top);
+    if (by) for (const id of b.ids) down.set(id, by);
+    // Units split into halves move with the devices in them.
+    for (let u = b.lo; u <= b.hi; u++) if (splits.delete(u)) kept.add(u - by);
+    top = b.lo - by - 1;
+    // An empty split unit that a device now covers is whole again.
+    if (by) for (let u = b.lo - by; u <= b.hi - by; u++) splits.delete(u);
+  }
+  const splitUs = [...splits, ...kept].filter((u) => u <= size).sort((a, b) => a - b);
+  return {
+    ...design,
+    racks: design.racks.map((r) => (r.id === rackId ? { ...r, sizeU: size, ...(r.splitUs ? { splitUs } : {}) } : r)),
+    objects: down.size ? design.objects.map((o) => (down.has(o.id) && o.placement.kind === "rack" ? { ...o, placement: { ...o.placement, startU: o.placement.startU - down.get(o.id)! } } : o)) : design.objects,
+  };
+}
+
 /** Remove a rack and every device mounted in it. */
 export function removeRack(design: RoomDesign, id: string): RoomDesign {
   let next: RoomDesign = { ...design, racks: design.racks.filter((r) => r.id !== id) };

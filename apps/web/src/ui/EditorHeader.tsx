@@ -10,7 +10,7 @@ export interface EditorPanes {
 }
 
 /** Space a page preview leaves at the top for header cards that float over it. */
-export const HEAD_ROOM = size.topbar + space[6];
+export const HEAD_ROOM = size["editor-head"] + space[6];
 
 /** Below this the right pane's header shows its secondary buttons as icons; their tooltips keep the words. */
 const TIGHT = size["pane-tight-w"];

@@ -584,6 +584,26 @@ export interface ApprovalReview {
   decision: { decision: ApprovalDecision; name: string; at: string; comment: string } | null;
 }
 
+/** An AI agent this person connected with Sign in with Rigg. */
+export interface ConnectedAgent {
+  id: string;
+  name: string;
+  team: { id: string; name: string };
+  connectedAt: string;
+  lastUsedAt: string | null;
+}
+
+/** Who is asking on the Sign in with Rigg page. */
+export interface AgentSignInRequest {
+  name: string;
+  /** Where the person goes back to. */
+  host: string;
+  /** An app on the person's own computer, whose name nobody has checked. */
+  local: boolean;
+  /** Set when the request can't go ahead: send the person here, and the app explains. */
+  redirect: string | null;
+}
+
 /** A team API key for the public read API. The key itself is shown once, when made. */
 export interface ApiKeyInfo {
   id: string;

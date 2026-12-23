@@ -10,10 +10,16 @@ import {
 import { api, ApiError } from "../api";
 import { desktopApp, MAC_UPDATE_URL } from "../desktopApp";
 import { navigate, useLocation } from "../router";
+import { AGENT_SIGN_IN_PATH } from "./agentReturn";
 import { setSession } from "../session";
 import { AuthBackdrop } from "../ui/AuthBackdrop";
 import { BrandMark } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
+
+/** Links to one file, or to the Sign in with Rigg page, still open after logging in. */
+const keepsPlace = (path: string) =>
+  /^\/(projects|options|rooms|proposals)\//.test(path) ||
+  path === AGENT_SIGN_IN_PATH;
 
 type Invite = { teamName: string; email: string; role: string };
 
@@ -164,9 +170,7 @@ export function AuthPage() {
         setSession(await api.acceptInvite(inviteCode).catch(() => out.session));
       } else setSession(out.session);
       // Logging in lands on Recent (Aditya, 2026-12-21), unless a link brought them to one file.
-      const fileLink = /^\/(projects|options|rooms|proposals)\//.test(
-        location.pathname,
-      );
+      const fileLink = keepsPlace(location.pathname);
       navigate(
         fileLink
           ? location.pathname + location.search.replace(/[?&]invite=[^&]*/, "")
@@ -200,9 +204,7 @@ export function AuthPage() {
         inviteCode: invite ? inviteCode : undefined,
       });
       setSession(out.session);
-      const fileLink = /^\/(projects|options|rooms|proposals)\//.test(
-        location.pathname,
-      );
+      const fileLink = keepsPlace(location.pathname);
       navigate(
         fileLink
           ? location.pathname + location.search.replace(/[?&]invite=[^&]*/, "")
