@@ -1,11 +1,12 @@
 import type { InboxItem } from "@signal/client";
-import { COMMENT_REASONS, isRequest, wantsDesktop, type NotificationPrefs } from "@signal/core";
+import { COMMENT_REASONS, isRequest, loudestSound, wantsDesktop, type NotificationPrefs } from "@signal/core";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
 import { navigate } from "../router";
 import { onAccountChange } from "../session";
 import { Avatar } from "./Avatar";
 import { Icon, type IconName } from "./Icon";
+import { claimSound, playSound } from "./sounds";
 import { openSettings } from "./SettingsDialog";
 import { useExitAnimation } from "./useExitAnimation";
 
@@ -25,7 +26,8 @@ export async function askDesktopPermission(): Promise<DesktopPermission> {
 /*
  * The inbox store: newest notifications and counts, shared by the bell and the
  * desktop poller. One poll a minute (and when the tab comes back into view)
- * picks up new ones; those the person's settings allow pop up on the desktop.
+ * picks up new ones; those the person's settings allow pop up on the desktop
+ * (when RiggStudio isn't in view) and play one of Rigg's sounds (in view or not).
  */
 let items: InboxItem[] | null = null;
 let prefs: NotificationPrefs | null = null;
@@ -47,18 +49,28 @@ async function refresh(alert: boolean) {
     const fresh = items === null ? [] : list.filter((n) => !seen.has(n.id) && !n.readAt);
     items = list;
     list.forEach((n) => seen.add(n.id));
-    if (alert && desktopPermission() === "granted" && document.visibilityState !== "visible")
-      for (const n of fresh.slice(0, 3)) if (wantsDesktop(p, n.reason)) popUp(n);
     emit();
+    const wanted = alert && desktopPermission() === "granted" ? fresh.filter((n) => wantsDesktop(p, n.reason)) : [];
+    if (wanted.length) await announce(wanted, p.desktopSound);
   } catch {
     // Offline or signed out: try again next time.
   }
 }
 
-function popUp(n: InboxItem) {
+/** One sound for however many arrived, then up to three pop-ups. */
+async function announce(wanted: InboxItem[], sound: boolean) {
+  // Every open tab polls; only the first to claim these plays the sound.
+  const mine = sound && (await claimSound(wanted.map((n) => n.id)));
+  const played = mine && (await playSound(loudestSound(wanted.map((n) => n.reason))!));
+  // The computer's own sound stays off, unless the browser wouldn't let ours play.
+  const silent = !mine || played;
+  if (document.visibilityState !== "visible") wanted.slice(0, 3).forEach((n) => popUp(n, silent));
+}
+
+function popUp(n: InboxItem, silent: boolean) {
   const d = describe(n);
   try {
-    const note = new Notification(`${n.actorName || n.actorEmail} ${d.verb.toLowerCase()}${n.title ? ` · ${n.title}` : ""}`, { body: n.body || undefined, tag: n.id });
+    const note = new Notification(`${n.actorName || n.actorEmail} ${d.verb.toLowerCase()}${n.title ? ` · ${n.title}` : ""}`, { body: n.body || undefined, tag: n.id, silent });
     note.onclick = () => {
       window.focus();
       void open(n);

@@ -66,17 +66,18 @@ describe("push notifications", () => {
     // Bo is mentioned; Cy only gets plain comments with "all", which is not the default.
     expect(pushed).toHaveLength(1);
     expect(pushed[0]!.device).toMatchObject({ token: TOKEN_BO, platform: "ios", userId: bo.session.user.id });
-    expect(pushed[0]!.message).toMatchObject({ title: "owner mentioned you in Lobby flowmap", body: "@bo check the rack", data: { reason: "mention", optionId: option.id, commentId: "cm_1" } });
+    expect(pushed[0]!.message).toMatchObject({ title: "owner mentioned you in Lobby flowmap", body: "@bo check the rack", data: { reason: "mention", optionId: option.id, commentId: "cm_1" }, sound: "message" });
     expect(pushed[0]!.message.data.notificationId).toMatch(/^ntf_/);
 
     // Cy asks for every comment; Bo turns push off.
-    await json("PUT", "/me/notification-prefs", cy.token, { pushComments: "all" });
+    await json("PUT", "/me/notification-prefs", cy.token, { pushComments: "all", pushSound: false });
     await json("PUT", "/me/notification-prefs", bo.token, { push: false });
     pushed.length = 0;
     const second = { ...comment, id: "cm_2", text: "Rack is in", mentions: [bo.session.user.id] };
     const saved2 = await json("PUT", `/options/${option.id}/design`, owner.token, { baseVersion: saved.version, design: { ...saved.design, comments: [comment, second] } });
     expect(pushed.map((p) => p.device.token)).toEqual([TOKEN_CY]);
     expect(pushed[0]!.message.title).toBe("owner commented on Lobby flowmap");
+    expect(pushed[0]!.message.sound).toBeNull();
 
     // A token Google says is dead is forgotten.
     dead.add(TOKEN_CY);
@@ -128,7 +129,7 @@ describe("push notifications", () => {
 });
 
 describe("wire formats", () => {
-  const msg: PushMessage = { title: "owner mentioned you in Lobby", body: "@bo hi", data: { notificationId: "ntf_1", optionId: "opt_1" } };
+  const msg: PushMessage = { title: "owner mentioned you in Lobby", body: "@bo hi", data: { notificationId: "ntf_1", optionId: "opt_1" }, sound: "message" };
 
   it("signs APNs provider tokens with ES256 and puts the tap data where expo-notifications reads it", () => {
     const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
@@ -137,7 +138,8 @@ describe("wire formats", () => {
     expect(JSON.parse(Buffer.from(head!, "base64url").toString())).toEqual({ alg: "ES256", kid: "KEY123" });
     expect(JSON.parse(Buffer.from(claims!, "base64url").toString())).toEqual({ iss: "TEAM45", iat: 1_700_000_000 });
     expect(verify("sha256", Buffer.from(`${head}.${claims}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(sig!, "base64url"))).toBe(true);
-    expect(apnsPayload(msg)).toEqual({ aps: { alert: { title: msg.title, body: msg.body }, sound: "default" }, body: msg.data });
+    expect(apnsPayload(msg)).toEqual({ aps: { alert: { title: msg.title, body: msg.body }, sound: "rigg_message.wav" }, body: msg.data });
+    expect(apnsPayload({ ...msg, sound: null }).aps).toEqual({ alert: { title: msg.title, body: msg.body } });
   });
 
   it("rebuilds a pasted key however the env var squashed it", () => {
@@ -150,7 +152,8 @@ describe("wire formats", () => {
   });
 
   it("sends FCM data messages that expo-notifications shows, and reports dead tokens", async () => {
-    expect(fcmMessage("tok", msg).message.data).toEqual({ title: msg.title, message: msg.body, body: JSON.stringify(msg.data), channelId: "default" });
+    expect(fcmMessage("tok", msg).message.data).toEqual({ title: msg.title, message: msg.body, body: JSON.stringify(msg.data), channelId: "message-1" });
+    expect(fcmMessage("tok", { ...msg, sound: null }).message.data.channelId).toBe("silent-1");
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const calls: string[] = [];
     const fake = (async (url: string) => {

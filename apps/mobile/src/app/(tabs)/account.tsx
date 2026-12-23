@@ -195,6 +195,19 @@ function PushSettings() {
       )}
       {on && (
         <>
+          <View style={[st.row, { marginTop: space[4] }]}>
+            <Icon name="phSpeaker" size={size["icon-md"]} color={colors.textMuted} />
+            <Text style={st.rowText}>Sound</Text>
+            <Switch
+              value={!!prefs?.pushSound}
+              onValueChange={(v) => void set({ pushSound: v })}
+              trackColor={{ true: colors.brand, false: colors.fieldFill }}
+              thumbColor={colors.onBrand}
+              ios_backgroundColor={colors.fieldFill}
+              accessibilityLabel="Notification sound"
+              style={{ alignSelf: "center" }}
+            />
+          </View>
           <Text style={st.subLabel}>File comments</Text>
           <View style={st.segments} accessibilityRole="radiogroup">
             {COMMENTS.map((o) => {

@@ -825,6 +825,7 @@ export const ARTICLES: Article[] = [
       { p: "The bell on the dashboard opens your inbox: mentions, replies, invites and seat requests." },
       { shot: "inbox" },
       { p: "Choose what reaches you on your desktop, on your phone and by email in **Settings** > **Notifications**. For file comments, pick all comments, only mentions and replies, or none." },
+      { p: "Comments, requests and client approvals each have their own sound. Turn sounds off with **Play a sound**, separately for your desktop and your phone." },
       { shot: "settings-notifications" },
     ],
   },
