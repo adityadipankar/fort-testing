@@ -7,6 +7,9 @@ import type { Platform } from "./icons";
  * flowmap (signal flow map), BOM (bill of materials).
  */
 
+/** Rigg's page in Claude's connector directory, live since 2026-12-23. */
+export const CLAUDE_LISTING = "https://claude.ai/directory/connectors/rigg";
+
 export const SITE_NAME = "RiggStudio";
 /** When the marketing pages last changed (YYYY-MM-DD): sitemap.xml's lastmod. Bump it when you change page copy. */
 export const SITE_UPDATED = "2026-12-23";

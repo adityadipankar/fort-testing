@@ -4,6 +4,7 @@
  * apps/api/src/webhooks.ts, apps/api/src/mcp.ts (the MCP tools) and
  * packages/db/src/integrations.ts.
  */
+import { CLAUDE_LISTING } from "./content";
 
 export const API_BASE = "https://api.rigg.design/v1";
 export const MCP_URL = "https://api.rigg.design/mcp";
@@ -144,7 +145,7 @@ export function DevelopersContent() {
         already there.
       </p>
       <p>
-        <strong>Sign in with Rigg.</strong> In ChatGPT on the web and in Claude, add the address above and choose OAuth. You log in to Rigg, pick a team and
+        <strong>Sign in with Rigg.</strong> In Claude, connect <a href={CLAUDE_LISTING}>Rigg from the connector directory</a>. In ChatGPT on the web, add the address above and choose OAuth. You log in to Rigg, pick a team and
         allow it. The assistant then reads what you can open in that team, adds flowmaps where you can edit, and stops when you disconnect it under <strong>Connect your agent</strong> in
         RiggStudio or leave the team. Any app on your own computer that supports MCP sign-in works the same way.
       </p>

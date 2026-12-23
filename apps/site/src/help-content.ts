@@ -1046,12 +1046,12 @@ export const ARTICLES: Article[] = [
       { p: "Connect Claude to Rigg, and it can look things up in your projects while you chat, and make new flowmaps. It reads what you can open yourself in one team, and adds flowmaps only in projects you can edit. It can't change, share or delete anything that's already there." },
       { h2: "Connect Claude" },
       { steps: [
-        "In Claude, open **Customize**, then **Connectors**.",
-        "Add a custom connector. Name it Rigg and paste the address `https://api.rigg.design/mcp`. If Claude asks how it identifies itself, choose **Register automatically**.",
-        "Click **Connect**. Claude sends you to Rigg.",
+        "Open [Rigg in Claude's connector directory](https://claude.ai/directory/connectors/rigg), and sign in to Claude if it asks.",
+        "Add Rigg and connect it. Claude sends you to Rigg.",
         "Log in, pick the team Claude can work in, and click **Allow**.",
       ] },
       { note: "On Claude's Team and Enterprise plans, an owner adds the connector first. Then each person connects their own Rigg account." },
+      { p: "If you can't open Rigg in the directory, add a custom connector under **Customize**, then **Connectors**, with the address `https://api.rigg.design/mcp`. If you already added Rigg that way, it keeps working." },
       { h2: "What to ask" },
       { p: "Turn Rigg on for the chat, then ask in your own words. Name the project and the room, so Claude finds the right file." },
       { bullets: [
