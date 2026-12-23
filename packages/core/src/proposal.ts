@@ -111,8 +111,9 @@ export type ProposalBlock = z.infer<typeof ProposalBlock>;
 export type ProposalBlockKind = ProposalBlock["kind"];
 
 /**
- * Built-in cover pictures, one per kind of room or system, served by the web
- * app from /proposal-covers/<id>.webp. Picking one fills the cover page.
+ * Built-in cover pictures, one per kind of room or system. Each comes as a
+ * photo, a hand sketch or both (COVER_PHOTOS, COVER_SKETCHES). Picking one
+ * fills the cover page.
  */
 export const COVER_PRESETS = [
   { id: "meeting-room", label: "Meeting room", covers: "Huddle, meeting, Teams and Zoom rooms" },
@@ -127,8 +128,30 @@ export const COVER_PRESETS = [
   { id: "fire-system", label: "Fire system", covers: "Fire alarm and life safety" },
   { id: "paging-sound-masking", label: "Paging and sound masking", covers: "Paging and sound masking" },
   { id: "network-room", label: "Network room", covers: "Network and server rooms" },
+  { id: "huddle-room", label: "Huddle room", covers: "Huddle and brainstorming rooms" },
+  { id: "large-conference-room", label: "Large conference room", covers: "Large conference rooms" },
+  { id: "boardroom", label: "Boardroom", covers: "Boardrooms" },
+  { id: "executive-office", label: "Executive office", covers: "Private and corner offices" },
+  { id: "open-plan-office", label: "Open-plan office", covers: "Open-plan offices" },
+  { id: "office-lounge", label: "Office lounge", covers: "Lounges and quiet areas" },
+  { id: "office-cafe", label: "Office café", covers: "Office cafés and break areas" },
 ] as const;
 export type CoverPresetId = (typeof COVER_PRESETS)[number]["id"];
+/** The built-in pictures that come as a photo, served from /proposal-covers/<id>.webp. */
+export const COVER_PHOTOS: readonly CoverPresetId[] = [
+  "meeting-room", "auditorium", "town-hall", "classroom", "video-wall", "retail-sports-bar",
+  "residential", "access-control", "camera-system", "fire-system", "paging-sound-masking", "network-room",
+];
+/** The built-in pictures that come as a hand sketch, served from /proposal-covers/<id>-sketch.webp. */
+export const COVER_SKETCHES: readonly CoverPresetId[] = [
+  "meeting-room", "classroom", "residential", "access-control", "camera-system", "paging-sound-masking",
+  "huddle-room", "large-conference-room", "boardroom", "executive-office", "open-plan-office", "office-lounge", "office-cafe",
+];
+/** The file name (no extension) of a built-in picture in the style asked for, or in the one style it has. */
+export function coverPicture(id: CoverPresetId, style: "photo" | "sketch" = "photo"): string {
+  const sketch = COVER_SKETCHES.includes(id) && (style === "sketch" || !COVER_PHOTOS.includes(id));
+  return sketch ? `${id}-sketch` : id;
+}
 const COVER_PRESET_IDS = COVER_PRESETS.map((p) => p.id) as [CoverPresetId, ...CoverPresetId[]];
 
 export const ProposalCover = z.object({
@@ -142,6 +165,8 @@ export const ProposalCover = z.object({
   imageFit: z.enum(["full", "framed"]).default("framed"),
   /** A built-in cover picture (COVER_PRESETS), used when there is no uploaded image. */
   preset: z.enum(COVER_PRESET_IDS).nullable().default(null),
+  /** Shows the built-in picture as a photo or a hand sketch; one that comes in a single style shows in that one. */
+  presetStyle: z.enum(["photo", "sketch"]).default("photo"),
   /**
    * "classic": the title across the page, the picture framed or full page (imageFit).
    * "split": the picture fills half the page edge to edge, the title and details the other half.
@@ -190,7 +215,7 @@ export const ProposalDoc = z.object({
   booklet: z.boolean().default(false),
   /** In a booklet, start every section on a right-hand (odd) page. */
   sectionsOnRight: z.boolean().default(false),
-  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, template: "classic" }),
+  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, presetStyle: "photo", template: "classic" }),
   blocks: z.array(ProposalBlock).max(500).default([]),
   /**
    * Which flowmaps count in the total, by room, for rooms that show more than one:
@@ -316,11 +341,22 @@ export function defaultProposalDoc(source: ProposalSource, newId: (prefix: strin
 
 /**
  * The key the cover picture goes by in a renderer's images map: the uploaded
- * image's storage key, else "preset:<id>" for a built-in picture.
+ * image's storage key, else "preset:<id>" for a built-in picture
+ * ("preset:<id>-sketch" for its hand-sketched version).
  */
 export function coverImageKey(cover: ProposalCover): string | null {
-  return cover.imageKey ?? (cover.preset ? `preset:${cover.preset}` : null);
+  return cover.imageKey ?? (cover.preset ? `preset:${coverPicture(cover.preset, cover.presetStyle)}` : null);
 }
+
+/** Whether the cover shows a hand-sketched built-in picture: dark lines on white paper, so type on it is dark too. */
+export function isSketchCover(cover: ProposalCover): boolean {
+  return !cover.imageKey && !!cover.preset && coverPicture(cover.preset, cover.presetStyle).endsWith("-sketch");
+}
+
+/** Every built-in cover picture, photos and sketches: the key a proposal refers to it by, and its file in /proposal-covers. */
+export const COVER_PICTURES: readonly { key: string; file: string }[] = [...COVER_PHOTOS.map((id) => coverPicture(id)), ...COVER_SKETCHES.map((id) => coverPicture(id, "sketch"))].map(
+  (name) => ({ key: `preset:${name}`, file: `${name}.webp` }),
+);
 
 /** Plain text of a rich text tree (for search, previews and empty checks). */
 export function richText(node: RichNode | undefined): string {

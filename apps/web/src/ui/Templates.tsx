@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { STARTER_GROUPS, STARTER_TEMPLATES, type StarterGroup, type StarterTemplate } from "@signal/core";
+import { coverPicture, STARTER_GROUPS, STARTER_TEMPLATES, type StarterGroup, type StarterTemplate } from "@signal/core";
 import type { RoomTemplate } from "@signal/client";
 import { api } from "../api";
 import { Icon } from "./Icon";
@@ -17,7 +17,7 @@ const PICTURED = STARTER_TEMPLATES.filter((t) => t.cover);
 
 /** A built-in template's cover picture, or a small drawing of its flowmap until it has one. */
 function StarterPicture({ t }: { t: StarterTemplate }) {
-  return t.cover ? <img src={`/proposal-covers/${t.cover}.webp`} alt="" loading="lazy" draggable={false} /> : <TemplatePicture outline={t.outline} />;
+  return t.cover ? <img src={`/proposal-covers/${coverPicture(t.cover)}.webp`} alt="" loading="lazy" draggable={false} /> : <TemplatePicture outline={t.outline} />;
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

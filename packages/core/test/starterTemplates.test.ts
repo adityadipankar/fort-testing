@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COVER_PRESETS, RoomDesign, STARTER_GROUPS, STARTER_TEMPLATES, rackUsage, starterTemplateContent, starterTemplateDesign, validateDesign } from "../src";
+import { COVER_PHOTOS, RoomDesign, STARTER_GROUPS, STARTER_TEMPLATES, rackUsage, starterTemplateContent, starterTemplateDesign, validateDesign } from "../src";
 
 let n = 0;
 const newId = (p: string) => `${p}_${++n}`;
@@ -7,7 +7,7 @@ const newId = (p: string) => `${p}_${++n}`;
 describe("starter templates", () => {
   it("has one per built-in cover picture, and more", () => {
     const covers = STARTER_TEMPLATES.map((t) => t.cover).filter(Boolean);
-    expect([...covers].sort()).toEqual(COVER_PRESETS.map((p) => p.id).sort());
+    for (const id of COVER_PHOTOS) expect(covers).toContain(id);
     expect(STARTER_TEMPLATES).toHaveLength(64);
     expect(new Set(STARTER_TEMPLATES.map((t) => t.id)).size).toBe(64);
     expect(new Set(STARTER_TEMPLATES.map((t) => t.name)).size).toBe(64);

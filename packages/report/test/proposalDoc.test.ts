@@ -76,6 +76,16 @@ describe("renderProposal", () => {
     expect(() => ProposalDoc.parse({ ...base, cover: { ...base.cover, preset: "spaceship" } })).toThrow();
   });
 
+  it("draws a hand-sketched cover with dark type, and an uploaded picture over it with white type", () => {
+    const images = { "preset:classroom-sketch": "https://app.test/c-sketch.webp", "proposals/p1/x.png": "https://app.test/x.png" };
+    const cover = { ...base.cover, preset: "classroom" as const, presetStyle: "sketch" as const, imageFit: "full" as const };
+    const page = renderProposal({ ...input({ cover }), images }).pages[0]!.html;
+    expect(page).toContain('class="page cover-full cover-sketch"');
+    expect(page).toContain("https://app.test/c-sketch.webp");
+    const own = renderProposal({ ...input({ cover: { ...cover, imageKey: "proposals/p1/x.png" } }), images }).pages[0]!.html;
+    expect(own).toContain('class="page cover-full"');
+  });
+
   it("keeps the cover title and the line above it in the case they were typed", () => {
     const r = renderProposal(input({ cover: { ...base.cover, title: "Boardroom Refit, Phase 2", subtitle: "Proposal for Demo client" } }));
     expect(r.pages[0]!.html).toContain("<h1>Boardroom Refit, Phase 2</h1>");
