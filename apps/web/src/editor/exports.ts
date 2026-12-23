@@ -155,9 +155,9 @@ export async function exportSketch(format: DrawingFormat, design: RoomDesign, ct
  * Download a flowmap's BOM. CSV follows the grouping on screen; the Excel
  * workbook has both, one sheet each.
  */
-export function exportBom(format: "csv" | "xlsx", design: RoomDesign, lookup: ProductLookup, ctx: DrawingContext & { optionId: string; grouping: "area" | "product"; pricing?: Pricing }) {
+export function exportBom(format: "csv" | "xlsx", design: RoomDesign, lookup: ProductLookup, ctx: DrawingContext & { optionId: string; grouping: "area" | "product"; pricing?: Pricing; tier?: string }) {
   const bom = generateBom(design, lookup, ctx.pricing);
-  const name = fileName([...base(ctx), "BOM"], format);
+  const name = fileName([...base(ctx), ...(ctx.tier ? [ctx.tier] : []), "BOM"], format);
   if (format === "csv") downloadCsv(name, { name: "BOM", ...bomTable(bom, ctx.grouping) });
   else
     downloadXlsx(

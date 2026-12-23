@@ -22,6 +22,9 @@ import {
   freezeCosts,
   freezeSheetCosts,
   keepProducts,
+  keepTiers,
+  withoutTiers,
+  TeamTiers,
   keepLockedIds,
   bomToCsv,
   generateBom,
@@ -481,6 +484,7 @@ const TeamSettingsInput = z.object({
   markupPercent: z.number().min(0).max(1000).nullable().optional(),
   minMarginPercent: z.number().min(0).max(99).nullable().optional(),
   priceStaleDays: PriceStaleDays.nullable().optional(),
+  tiers: TeamTiers.nullable().optional(),
   labourRates: z
     .array(LabourRate)
     .max(20)
@@ -1227,7 +1231,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       snapshot: {
         ...s,
         room: { ...s.room, survey: withoutCosts(s.room.survey) },
-        flowmap: { ...s.flowmap, design: withoutCosts(s.flowmap.design) },
+        flowmap: { ...s.flowmap, design: withoutCosts(withoutTiers(s.flowmap.design)) },
         ...(s.pricing ? { pricing: clientPricing(s.pricing) } : {}),
       },
     });
@@ -2912,6 +2916,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (design.bom === undefined && current.design.bom) design = { ...design, bom: current.design.bom };
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
     if (design.bomFlags === undefined && current.design.bomFlags) design = { ...design, bomFlags: current.design.bomFlags };
+    design = keepTiers(current.design, design);
     if (design.revisions === undefined && current.design.revisions) design = { ...design, revisions: current.design.revisions };
     // Locked cable and device IDs stay as issued; IDs of deleted things are retired (core idLock.ts).
     design = keepLockedIds(current.design, design);
