@@ -361,8 +361,9 @@ export const PRODUCTS: Product[] = [
     lede: "Build the proposal from the live design, then send the client one link.",
     parts: [
       { title: "Skip the copy and paste", text: "Drawings, rooms and prices come straight from the project." },
+      // Not before the app stops adding both options into one total (pull request 207).
+      { title: "Show the client two budgets", text: "Put Standard and Premium in one proposal, each with its own price." },
       { title: "Get sign-off from a phone", text: "The client opens a link and accepts. No account needed." },
-      // Held back (Aditya, 2026-12-23) until an overall total stops adding both options: "Let the client pick the budget".
     ],
     included: ["Cover templates", "Contents and summary", "Text pages", "Your logo and typeface", "Paper sizes", "Booklet printing", "Client link", "Client sign-off"],
     next: { label: "Start your first project free" },

@@ -1156,6 +1156,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .part-shot img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(var(--grid-7) * 2); }
 .part .scene-pic > .device { height: calc(var(--grid-7) * 2); }
 .part .device-screen { height: 100%; }
+/* One page of a proposal, landscape like the paper. */
+.part-page { display: block; width: 100%; max-width: calc(var(--grid-7) * 3); aspect-ratio: 3 / 2; border: 0; border-radius: var(--radius-lg); box-shadow: var(--elevation-soft); pointer-events: none; }
 .part-sheet { width: 100%; max-width: calc(var(--grid-7) * 2); height: calc(var(--grid-7) * 2); }
 @media (max-width: 960px) {
   .part { grid-template-columns: 100%; }
@@ -1166,6 +1168,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .part .scene-pic > .device :is(video, img) { width: 100%; height: auto; }
   .part .scene-pic > .bento-shot:has(> iframe) { width: 100%; max-width: var(--grid-7); }
   .part-sheet { height: calc(var(--grid-6) * 2); }
+  .part-page { aspect-ratio: auto; height: var(--grid-6); }
 }
 @media (max-width: 720px) {
   .part-copy, .part .scene-pic { padding-inline: var(--grid-half); }
