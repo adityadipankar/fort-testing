@@ -1,0 +1,50 @@
+{
+  "about": "The numbers every picture on this site shows, from the app's own bill of materials for the Northline AV sample job, without tax. sample-job.test.ts holds the pictures and their descriptions to it.",
+  "rooms": [
+    {
+      "room": "Conference Room 4.02",
+      "option": "Option A · Standard",
+      "total": "$21,690.25",
+      "lines": [
+        { "item": "AVer CAM-PTZ310", "area": "North Wall", "qty": 1, "total": "$1,890.00" },
+        { "item": "NEC P501", "area": "North Wall", "qty": 1, "total": "$2,490.00" },
+        { "item": "Netgear WAX630", "area": "North Wall", "qty": 1, "total": "$330.00" },
+        { "item": "Legrand LEGR-2211", "area": "Floor", "qty": 1, "total": "$310.00" },
+        { "item": "Bosch LB0606", "area": "Ceiling", "qty": 4, "total": "$380.00" },
+        { "item": "Epson EB-2247U", "area": "Ceiling", "qty": 1, "total": "$1,390.00" },
+        { "item": "Shure MXA910", "area": "Ceiling", "qty": 1, "total": "$3,490.00" },
+        { "item": "Legrand LEGR-441", "area": "Conference Table", "qty": 1, "total": "$420.00" },
+        { "item": "Biamp TesiraFORTÉ X 400", "area": "RK-01 Main Rack", "qty": 1, "total": "$2,790.00" },
+        { "item": "Extron DXP 84 HD 4K", "area": "RK-01 Main Rack", "qty": 1, "total": "$5,890.00" },
+        { "item": "Middle Atlantic PTRK-1426", "area": "RK-01 Main Rack", "qty": 1, "total": "$890.00" },
+        { "item": "Netgear M4250-10G2F-PoE+", "area": "RK-01 Main Rack", "qty": 1, "total": "$990.00" },
+        { "item": "Belden 10GXS12", "area": "Cabling", "qty": 100, "total": "$180.00" },
+        { "item": "Belden 5000UE", "area": "Cabling", "qty": 30, "total": "$78.00" },
+        { "item": "Belden 9536", "area": "Cabling", "qty": 18.5, "total": "$83.25" },
+        { "item": "Extron HDMI PRO/12", "area": "Cabling", "qty": 1, "total": "$89.00" }
+      ],
+      "swap": {
+        "out": "NEC P501",
+        "in": "Sony FW-65BZ40L",
+        "price": "$2,600.00",
+        "total": "$21,800.25"
+      },
+      "other": {
+        "option": "Option B · Premium",
+        "total": "$24,700.25"
+      }
+    },
+    {
+      "room": "Meeting Room 2.10",
+      "option": "Phone sketch",
+      "total": "$5,269.00",
+      "lines": [
+        { "item": "AVer CAM-PTZ310", "area": "North Wall", "qty": 1, "total": "$1,890.00" },
+        { "item": "NEC P501", "area": "North Wall", "qty": 1, "total": "$2,490.00" },
+        { "item": "Bosch LB0606", "area": "Ceiling", "qty": 4, "total": "$380.00" },
+        { "item": "Legrand LEGR-441", "area": "Floor", "qty": 1, "total": "$420.00" },
+        { "item": "Extron HDMI PRO/12", "area": "Cabling", "qty": 1, "total": "$89.00" }
+      ]
+    }
+  ]
+}

@@ -16,7 +16,7 @@ export const SHEETS: readonly Sheet[] = [
     // Every piece is the product's own output for one room: see the note in each file.
     hero: [
       { file: "sheet-sketch", is: "sketch", alt: "A survey sketch of a conference room: camera and display on the north wall, a floor box in the table, speakers in the ceiling." },
-      { file: "sheet-prices", is: "prices", alt: "The room's bill of materials on the phone, priced line by line, with a grand total of $5,269.00." },
+      { file: "sheet-prices", is: "prices", alt: "A small meeting room's bill of materials on the phone, priced line by line, with a grand total of $5,269.00." },
       { file: "sheet-proposal", is: "proposal", alt: "The cover of the proposal for Frankfurt HQ Refit, prepared by Northline AV." },
       { file: "sheet-link", is: "link", alt: "The proposal's client link, ready to copy: your client reads it and accepts it without an account." },
     ],
@@ -76,9 +76,9 @@ export const SHEETS: readonly Sheet[] = [
     // The swap in the first carries on through the other three.
     hero: [
       { file: "sheet-swap", is: "swap", alt: "A display on the flowmap, changed from an NEC P501 to a Sony FW-65BZ40L picked from the team library." },
-      { file: "sheet-follows", is: "follows", alt: "The bill of materials linked to the flowmap: the new display at $2,600.00, and a grand total of $21,800.25." },
+      { file: "sheet-follows", is: "follows", alt: "The bill of materials linked to the flowmap: the new display at $2,600.00, and the grand total going from $21,690.25 to $21,800.25." },
       { file: "sheet-line", is: "line", alt: "The proposal's bill of materials page, with the same new display on its third line." },
-      { file: "sheet-options", is: "options", alt: "The proposal's investment page: Option A, Standard, at $21,800.25 and Option B, Premium, at $24,700.25." },
+      { file: "sheet-options", is: "options", alt: "The proposal's investment page: Option A, Standard, going from $21,690.25 to $21,800.25 with the new display, and Option B, Premium, at $24,700.25." },
     ],
     points: [
       { piece: "swap", text: "Swap the display" },

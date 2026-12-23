@@ -93,7 +93,7 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
     () => picture({ size: "wide", title: "", shot: "survey", w: 1120, h: 780, alt: "The same room sketch open in RiggStudio, with its wall, floor and ceiling areas and the devices in each." }),
   ],
   "rigg-flowmap": [
-    () => picture({ size: "wide", title: "", shot: "map-survey", w: 960, h: 741, alt: "A new flowmap made from a survey: the North Wall, Floor and Ceiling, each with its devices and their ports, before any cables." }),
+    () => picture({ size: "wide", title: "", shot: "map-survey", w: 960, h: 672, alt: "A new flowmap made from a survey: a camera and an access point on the North Wall and a projector on the Ceiling, each with its ports, before any cables." }),
     () => picture({ size: "wide", title: "", shot: "map-bundle", w: 960, h: 672, alt: "A cable bundle opened on the flowmap: its three cables spread apart, each with its own ID and type, from the display to the rack." }),
     () => picture({ size: "narrow", title: "", shot: "checks", w: 300, h: 560, alt: "The Checks panel: devices with nothing connected, a cable with no type and a device with no product." }),
     () => picture({ size: "wide", title: "", shot: "cables", w: 1200, h: 760, alt: "A cable schedule: each cable's ID, both ends, signal, type and length, with the total length." }),
@@ -105,7 +105,7 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
   ],
   "rigg-proposals": [
     () => help("new-proposal", 540, 792, "A new proposal: the project's rooms, sketches, flowmaps and BOMs, ticked to go in."),
-    () => <iframe className="part-page" src={`${ASSETS}/proposal-options.html`} title="The proposal's Investment page: Option A, Standard, at $21,800.25 and Option B, Premium, at $24,700.25." loading="lazy" tabIndex={-1} inert />,
+    () => <iframe className="part-page" src={`${ASSETS}/proposal-options.html`} title="The proposal's Investment page: Option A, Standard, at $21,690.25 and Option B, Premium, at $24,700.25." loading="lazy" tabIndex={-1} inert />,
     () => picture({ size: "narrow", title: "", phone: "phone-accept", alt: "The client's page on a phone: the terms, the client's name and signature typed in, and the Accept and sign button." }),
   ],
 };
