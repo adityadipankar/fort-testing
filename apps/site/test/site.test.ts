@@ -22,6 +22,13 @@ describe("website", () => {
     }
   });
 
+  it("keeps the sheets' addresses free of the homepage's own places", () => {
+    const h = html("index");
+    const sheets = Array.from(h.matchAll(/data-sheet="([^"]+)"/g), (m) => m[1]);
+    expect(sheets.length).toBeGreaterThan(3);
+    for (const s of sheets) expect(h, `#${s}`).not.toContain(` id="${s}"`);
+  });
+
   it("only links to pages that exist, the app, or email", () => {
     for (const p of PAGES) {
       for (const [, href] of html(p.file).matchAll(/<a[^>]* href="([^"]+)"/g)) {

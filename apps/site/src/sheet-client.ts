@@ -2,7 +2,9 @@
  * Opens the drafting sheets (sheets.tsx) from the homepage cards that carry
  * data-opens-sheet: the card grows into the sheet, the border is ruled, and
  * the picture plays once. Arrow keys turn the sheets, Escape closes, and focus
- * goes back to the card. Without this script a card is a plain link.
+ * goes back to the card. The open sheet is in the address (/#speed): a refresh
+ * or a shared link opens it again, and Back closes it. Without this script a
+ * card is a plain link.
  */
 import { grid, motion as ramp } from "@signal/tokens";
 import { around, block as corner, layFour, layPair, READ, SHAPES, type Box } from "./sheet-layout";
@@ -239,8 +241,12 @@ if (sheet) {
     draw();
     sheet.setAttribute("aria-labelledby", body.getAttribute("aria-labelledby")!);
     if (focus || lost) body.querySelector("h2")?.focus({ preventScroll: true });
+    if (named() !== at) history.replaceState(history.state, "", `#${body.dataset.sheet}`);
     void play(body);
   };
+
+  /** The sheet the address names, or -1. */
+  const named = () => bodies.findIndex((b) => `#${b.dataset.sheet}` === location.hash);
 
   /** Only the sheet moves while it is open: the page's own loops wait for it to close. */
   let resume: (() => void)[] = [];
@@ -276,7 +282,7 @@ if (sheet) {
     return a.finished.then(() => a, () => a);
   };
 
-  const open = async (from: HTMLElement, slug: string) => {
+  const open = async (from: HTMLElement | null, slug: string, still = false) => {
     opener = from;
     closing = false;
     if (!phone.matches) settle();
@@ -286,8 +292,8 @@ if (sheet) {
     hush();
     sheet.showModal();
     turn(Math.max(0, bodies.findIndex((b) => b.dataset.sheet === slug)));
-    await grow(false);
-    sheet.classList.add("is-ruled");
+    if (!still) await grow(false);
+    if (sheet.open && !closing) sheet.classList.add("is-ruled");
   };
   const close = async () => {
     if (closing || !sheet.open) return;
@@ -309,9 +315,21 @@ if (sheet) {
     card.addEventListener("click", (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab still gets the page
       e.preventDefault();
+      if (sheet.open) return;
+      history.pushState({ sheet: true }, "", `#${card.dataset.opensSheet}`);
       void open(card, card.dataset.opensSheet ?? "");
     });
   }
+  /** Follows the address: on arrival, and on Back and Forward. */
+  const follow = (arriving: boolean) => {
+    const n = named();
+    if (n < 0) return void close();
+    if (sheet.open) return n === at ? undefined : turn(n, false);
+    const slug = bodies[n]!.dataset.sheet!;
+    const card = document.querySelector<HTMLElement>(`a[data-opens-sheet="${slug}"]`);
+    if (arriving) card?.scrollIntoView({ block: "center", behavior: "instant" });
+    void open(card, slug, arriving);
+  };
   back.addEventListener("click", () => turn(at - 1, false));
   next.addEventListener("click", () => turn(at + 1, false));
   sheet.querySelector(".sheet-close")!.addEventListener("click", () => void close());
@@ -330,6 +348,11 @@ if (sheet) {
     document.documentElement.classList.remove("has-sheet");
     if (!phone.matches) scrollTo({ top: was, behavior: "instant" });
     for (const go of resume.splice(0)) go();
+    // Closed here, not by Back: the address goes back too, or loses the name if the visit began on the sheet.
+    if (named() >= 0) {
+      if (history.state?.sheet) history.back();
+      else history.replaceState(null, "", location.pathname + location.search);
+    }
     opener?.focus({ preventScroll: true });
   });
   // On the document: a click on the drawing leaves the focus on nothing, and the arrows still turn the sheets.
@@ -347,9 +370,11 @@ if (sheet) {
     e.preventDefault();
     stops[(i + (e.shiftKey ? (i < 0 ? 0 : -1) : 1) + stops.length) % stops.length]!.focus();
   });
+  addEventListener("popstate", () => follow(false));
   addEventListener("resize", () => {
     if (!sheet.open) return;
     place();
     draw();
   });
+  follow(true);
 }
