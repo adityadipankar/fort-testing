@@ -1,5 +1,6 @@
 import {
   coverImageKey,
+  isSketchCover,
   DEFAULT_PAGE_FOOTER,
   DEFAULT_PAGE_HEADER,
   DEFAULT_PROPOSAL_TERMS,
@@ -232,6 +233,9 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .split-title h1 { font-size: ${t(print.type["cover-sm"])}; line-height: ${print.line["cover"]}; font-weight: ${fontWeight.regular}; margin: 0; letter-spacing: ${print.tracking.cover}; overflow-wrap: anywhere; }
 .cover-full { color: ${palette.print.white}; }
 .cover-full .shade { position: absolute; inset: 0; background: ${print["cover-shade"]}; z-index: 1; }
+/* A hand sketch is dark on white paper: dark type, and the paper fades in behind it. */
+.cover-full.cover-sketch { color: ${palette.print.ink}; }
+.cover-full.cover-sketch .shade { background: ${print["cover-fade"]}; }
 
 /* Contents */
 .toc div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[5]}mm; border-top: ${print.rule}pt solid ${palette.print.line}; }
@@ -600,7 +604,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     });
   }
   // Cover pages get a class of their own.
-  const coverClass = full ? "cover-full" : "";
+  const coverClass = full ? (isSketchCover(doc.cover) ? "cover-full cover-sketch" : "cover-full") : "";
 
   // Table pages: heading and intro on the first page, the table running on.
   // A row with one line of text is just under 10mm: the line, its padding and the rule.

@@ -26,7 +26,7 @@ import {
   generateBom,
   sheetBom,
   productLookup,
-  COVER_PRESETS,
+  COVER_PICTURES,
   emptyDesign,
   validateDesign,
   checkPassword,
@@ -2278,7 +2278,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         }
       }),
     );
-    const images: Record<string, string> = Object.fromEntries(COVER_PRESETS.map((x) => [`preset:${x.id}`, `${appUrl(c)}/proposal-covers/${x.id}.webp`]));
+    const images: Record<string, string> = Object.fromEntries(COVER_PICTURES.map((x) => [x.key, `${appUrl(c)}/proposal-covers/${x.file}`]));
     if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
     const owner = await teamOfProject(db, p.projectId);
     const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
