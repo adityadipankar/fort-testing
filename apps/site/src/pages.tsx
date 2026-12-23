@@ -686,14 +686,14 @@ function Home(c: SiteConfig) {
             <li key={x.title} className={`step is-${x.art}`}>
               <div className="product-shot">{BENTO_SHOTS[x.art]}</div>
               <h3>
-                <a href={href(c, x.path)} data-opens-sheet={x.art === "proposals" ? "speed" : undefined}>
+                <a href={href(c, x.path)} data-opens-sheet={x.sheet}>
                   {x.title}
                 </a>
               </h3>
             </li>
           ))}
         </ul>
-        <DraftingSheets assets={ASSETS} />
+        <DraftingSheets assets={ASSETS} pages={Object.fromEntries(HOME_POINTS.flatMap((x) => (x.sheet ? [[x.sheet, { href: href(c, x.path), title: x.title }]] : [])))} />
       </section>
 
       <section className="section wrap grid-band why-band" aria-labelledby="why">

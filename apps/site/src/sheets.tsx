@@ -43,9 +43,22 @@ export const SHEETS: readonly Sheet[] = [
       { piece: "bom", text: "Priced from your BOM" },
     ],
   },
-  { slug: "accuracy", name: "Accuracy", title: "Designed right, priced right" },
+  { slug: "accuracy", name: "Accuracy", title: "Designed right, priced right",
+    hero: [
+      { file: "sheet-measured", is: "measured", alt: "A survey sketch of a room with the length of every wall typed in, from 0.80 to 8.00 metres." },
+      { file: "sheet-check", is: "check", alt: "Two devices on the flowmap. A check marks a cable that joins HDMI to Ethernet; the cable is moved to the HDMI port and no problems are found." },
+      { file: "sheet-rack", is: "rack", alt: "An equipment rack with its totals: 3U of 4U used, 341 W, 1,163 BTU/h and 9.7 kg." },
+      { file: "sheet-cables", is: "cables", alt: "The cabling lines of a bill of materials linked to the flowmap: four cables with their lengths and totals, $430.25 in all." },
+    ],
+    points: [
+      { piece: "measured", text: "Measured on site" },
+      { piece: "check", text: "Mistakes caught on the drawing" },
+      { piece: "rack", text: "Power, heat and space, added up" },
+      { piece: "cables", text: "Every cable counted" },
+    ],
+  },
   { slug: "connection", name: "Connection", title: "Everyone and everything in one flow" },
-  { slug: "flexibility", name: "Flexibility", title: "Changes, handled in minutes" },
+  { slug: "flexibility", name: "Flexibility", title: "Changes, handled once" },
   { slug: "simplicity", name: "Simplicity", title: "If you can sketch it, you can design it" },
 ];
 
@@ -54,13 +67,15 @@ const BETWEEN = "/";
 
 const letter = (i: number) => "ABCD"[i];
 
-export function DraftingSheets({ assets }: { assets: string }) {
+/** `pages`: the page behind each sheet's card, linked from the title block. */
+export function DraftingSheets({ assets, pages }: { assets: string; pages: Record<string, { href: string; title: string }> }) {
+  const first = pages[SHEETS[0]!.slug];
   return (
     <dialog className="sheet" aria-labelledby={`sheet-${SHEETS[0]!.slug}`}>
       <svg className="sheet-frame" aria-hidden="true" />
       <div className="sheet-page">
         {SHEETS.map((s, n) => (
-          <section key={s.slug} className="sheet-body" data-sheet={s.slug} data-name={s.name} data-swept={s.swept ? "" : undefined} aria-labelledby={`sheet-${s.slug}`} hidden={n > 0}>
+          <section key={s.slug} className="sheet-body" data-sheet={s.slug} data-name={s.name} data-page={pages[s.slug]?.href} data-about={pages[s.slug]?.title} data-swept={s.swept ? "" : undefined} aria-labelledby={`sheet-${s.slug}`} hidden={n > 0}>
             <svg className="sheet-draft" aria-hidden="true" />
             <h2 id={`sheet-${s.slug}`} tabIndex={-1}>
               <span className="sheet-lead">
@@ -95,12 +110,17 @@ export function DraftingSheets({ assets }: { assets: string }) {
         <Icon name="close" />
       </button>
       <div className="sheet-block">
-        <p aria-live="polite">
-          <b>{SHEETS[0]!.name}</b>
-          <span>
-            Sheet <i>1</i> of {SHEETS.length}
-          </span>
-        </p>
+        <div className="sheet-title">
+          <p aria-live="polite">
+            <b>{SHEETS[0]!.name}</b>
+            <span>
+              Sheet <i>1</i> of {SHEETS.length}
+            </span>
+          </p>
+          <a href={first?.href} aria-label={`Read more: ${first?.title}`}>
+            Read more
+          </a>
+        </div>
         <button type="button" className="sheet-btn is-back" aria-label="Previous sheet">
           <Caret />
         </button>

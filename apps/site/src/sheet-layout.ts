@@ -40,23 +40,35 @@ export const READ = 0.92;
 const linkRows = (w: number) => (w < LINK ? 8 : Math.ceil((w * 250) / 361));
 
 /**
+ * How a sheet's four visuals differ from Speed's: the third one's width beside visuals 20, 17 or 14 steps high, the
+ * height of the second row where they stand two by two, and of the first three where they stack; and the least width of
+ * the fourth in a row, which keeps its line of text left of the title block.
+ */
+export type Shape = { fourth: number; third: readonly [number, number, number]; low: number; column: readonly [number, number, number] };
+/** Accuracy: the third is a rack over its totals, tall and narrow, and the bill of materials gets the width. */
+export const SHAPES: Record<string, Shape> = {
+  accuracy: { fourth: 11, third: [11, 10, 8], low: 14, column: [14, 14, 14] },
+};
+
+/**
  * Speed: the sketch, the prices, the proposal, the client link. The hatched margin is the outermost step (none on a
  * phone). The proposal is A4, which is 7 by 10, 10 by 14, 12 by 17 or 14 by 20 steps to within one percent; the
  * others are laid out to whatever box they get.
  */
-export function layFour({ cols, rows, phone, title }: Size): Layout {
+export function layFour({ cols, rows, phone, title }: Size, shape?: Shape): Layout {
   // All four in one row, whole, where the window has the room for readable text, a full step of air round the headline
   // and the full gap under the letters. The last words end left of the title block, so they may run level with it.
-  for (const [h, paper, sketch] of [[20, 14, 12], [17, 12, 10], [14, 10, 8]] as const) {
+  for (const [n, [h, a4, sketch]] of ([[20, 14, 12], [17, 12, 10], [14, 10, 8]] as const).entries()) {
     const side = 3;
     const air = rows >= h + 11 ? 1 : 0.5;
     if (rows < h + (h > 14 ? 11 : 10)) continue;
+    if (cols - side * 2 - a4 - sketch - 6 < 18) continue; // the same windows for every sheet, whatever its third visual
+    const paper = shape?.third[n] ?? a4;
     const free = cols - side * 2 - paper - sketch - 6; // three gaps of at least two steps
-    if (free < 18) continue;
     // What is left goes to the prices and the link, until they are wide enough; then to the gaps, a step each at a time.
     const wider = Math.max(0, Math.ceil((free - h * 1.5) / 3));
     const room = free - wider * 3;
-    const link = Math.max(10, Math.ceil(room / 2));
+    const link = Math.max(shape?.fourth ?? 10, Math.ceil(room / 2));
     let x = side;
     const boxes = ([[sketch, h], [room - link, h], [paper, h], [link, linkRows(link)]] as const).map(([w, tall]) => {
       const b = { x, y: 4 + air * 2 + h - tall, w, h: tall }; // the shorter link stands on the shared bottom line, over its words
@@ -72,7 +84,8 @@ export function layFour({ cols, rows, phone, title }: Size): Layout {
   if (!phone && n >= 7 + 2 + LINK) {
     // Two by two, in halves of the sheet, and it scrolls. Smaller on a laptop's height, where the first row shows whole.
     const big = rows >= 26 && n >= 22;
-    const [sketch, h, paper, low] = big ? [8, 14, 10, 14] : [7, 12, 7, 10];
+    const [sketch, h, paper, a4] = big ? [8, 14, 10, 14] : [7, 12, 7, 10];
+    const low = shape?.low ?? a4;
     const card = Math.min(10, n - 9);
     const x2 = side + Math.max(paper + 2, Math.floor(n / 2));
     const y = head + title(side) + 1 + pad;
@@ -86,7 +99,8 @@ export function layFour({ cols, rows, phone, title }: Size): Layout {
   let y = head + title(x) + 1 + pad;
   const boxes: Box[] = [];
   const words: Box[] = [];
-  for (const [bw, bh] of [[w, 14], [w, w < LINK ? 11 : 12], w >= 10 ? [10, 14] : [7, 10], [w, linkRows(w)]] as [number, number][]) {
+  const speed = [[w, 14], [w, w < LINK ? 11 : 12], w >= 10 ? [10, 14] : [7, 10]];
+  for (const [bw, bh] of [...(shape?.column.map((tall) => [w, tall]) ?? speed), [w, linkRows(w)]] as [number, number][]) {
     boxes.push({ x, y, w: bw, h: bh });
     words.push({ x, y: y + bh, w: Math.max(w, n), h: LINES });
     y += bh + TEXT + 2;

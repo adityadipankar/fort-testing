@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { around, block, layFour, layPair, MARKS, READ, type Box, type Layout, type Size } from "../src/sheet-layout";
+import { around, block, layFour, layPair, MARKS, READ, SHAPES, type Box, type Layout, type Size } from "../src/sheet-layout";
 
 const hit = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 /** Every sheet from a 320px phone to a 2520px screen, and from a phone on its side up. */
@@ -12,8 +12,10 @@ for (let cols = 8; cols <= 70; cols++)
       if (!phone && lines > 3) continue; // only a phone's headline runs to more
       sizes.push({ cols, rows, phone, title: () => lines, is: `${cols} by ${rows}, headline ${lines}` });
     }
+/** Every sheet's own layout, by name. */
+const sheets: [string, (s: Size) => Layout][] = [["speed", (s) => layFour(s)], ["credibility", layPair], ...Object.entries(SHAPES).map(([n, shape]): [string, (s: Size) => Layout] => [n, (s) => layFour(s, shape)])];
 const each = (check: (l: Layout, s: Size, is: string) => void) => {
-  for (const s of sizes) for (const [name, lay] of [["Speed", layFour], ["Credibility", layPair]] as const) check(lay(s), s, `${name} at ${s.is}`);
+  for (const s of sizes) for (const [name, lay] of sheets) check(lay(s), s, `${name} at ${s.is}`);
 };
 
 describe("drafting sheet layout", () => {
@@ -44,12 +46,12 @@ describe("drafting sheet layout", () => {
     });
   });
 
-  it("puts the headline and the first pictures at the same height on both sheets", () => {
-    for (const s of sizes) {
-      const [a, b] = [layFour(s), layPair(s)];
-      const top = (l: Layout) => Math.min(...l.boxes.map((o) => o.y));
-      expect([b.side, b.head, top(b)], s.is).toEqual([a.side, a.head, top(a)]);
-    }
+  it("puts the headline and the first pictures at the same height on every sheet", () => {
+    const top = (l: Layout) => Math.min(...l.boxes.map((o) => o.y));
+    each((l, s, is) => {
+      const a = layFour(s);
+      expect([l.side, l.head, top(l)], is).toEqual([a.side, a.head, top(a)]);
+    });
   });
 
   // Aditya, 2026-12-23. The headline's row starts at `head`; its text is `title` rows, or two where all four pictures are in a row.
@@ -68,7 +70,7 @@ describe("drafting sheet layout", () => {
       if (l.bar) return; // a sheet that scrolls always has the full gap
       const foot = Math.max(...l.boxes.map((b) => b.y + b.h));
       const last = l.words[l.words.length - 1]!;
-      const wide = l.boxes.length === 4 ? 5 : 6.7; // "Accepted by link", "Priced from your BOM"
+      const wide = is.startsWith("speed") ? 5 : is.startsWith("cred") ? 6.7 : 6.1; // "Accepted by link", "Priced from your BOM", "Every cable counted"
       const end = last.x + wide > block(s.cols, s.rows).x ? s.rows - 3 : s.rows - 1;
       const small = l.boxes.every((b) => b.h <= 10);
       expect(foot + (small ? 2 : 3) + 0.25 <= end, is).toBe(true);

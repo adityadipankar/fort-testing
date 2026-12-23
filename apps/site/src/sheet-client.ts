@@ -5,7 +5,7 @@
  * goes back to the card. Without this script a card is a plain link.
  */
 import { grid, motion as ramp } from "@signal/tokens";
-import { around, block as corner, layFour, layPair, MARKS, READ, type Box } from "./sheet-layout";
+import { around, block as corner, layFour, layPair, MARKS, READ, SHAPES, type Box } from "./sheet-layout";
 
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
 const PITCH = grid[1];
@@ -61,6 +61,7 @@ if (sheet) {
   const back = sheet.querySelector<HTMLButtonElement>(".is-back")!;
   const next = sheet.querySelector<HTMLButtonElement>(".is-next")!;
   const name = sheet.querySelector<HTMLElement>(".sheet-block b")!;
+  const about = sheet.querySelector<HTMLAnchorElement>(".sheet-block a")!;
   const number = sheet.querySelector<HTMLElement>(".sheet-block i")!;
   let opener: HTMLElement | null = null;
   let at = 0;
@@ -185,7 +186,8 @@ if (sheet) {
       body.style.setProperty("--head", String(l.head));
       return;
     }
-    const l = ("swept" in body.dataset ? layPair : layFour)({ cols, rows, phone: phone.matches, title });
+    const size = { cols, rows, phone: phone.matches, title };
+    const l = "swept" in body.dataset ? layPair(size) : layFour(size, SHAPES[body.dataset.sheet!]);
     title(l.side);
     across = l.across;
     sheet.classList.toggle("is-stacked", l.bar);
@@ -240,6 +242,9 @@ if (sheet) {
     bodies.forEach((b) => (b.hidden = b !== body));
     page.scrollTop = 0;
     name.textContent = body.dataset.name ?? "";
+    about.hidden = !body.dataset.page;
+    about.href = body.dataset.page ?? "";
+    about.setAttribute("aria-label", `Read more: ${body.dataset.about}`);
     number.textContent = String(at + 1);
     draw();
     sheet.setAttribute("aria-labelledby", body.getAttribute("aria-labelledby")!);
@@ -309,7 +314,7 @@ if (sheet) {
     new IntersectionObserver((seen, io) => {
       if (!seen.some((e) => e.isIntersecting)) return;
       io.disconnect();
-      for (const f of Array.from(sheet.querySelectorAll("iframe"))) f.loading = "eager";
+      for (const f of Array.from(sheet.querySelectorAll<HTMLIFrameElement>(`[data-sheet="${card.dataset.opensSheet}"] iframe`))) f.loading = "eager";
     }).observe(card);
     card.addEventListener("click", (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab still gets the page
@@ -346,8 +351,8 @@ if (sheet) {
       return turn(at + (e.key === "ArrowRight" ? 1 : -1), false);
     }
     if (e.key !== "Tab") return;
-    // Tab goes round the sheet's own buttons, never out to the browser's bars.
-    const stops = Array.from(sheet.querySelectorAll<HTMLElement>("button"));
+    // Tab goes round the sheet's own buttons and link, never out to the browser's bars.
+    const stops = Array.from(sheet.querySelectorAll<HTMLElement>("button, .sheet-block a"));
     const i = stops.indexOf(document.activeElement as HTMLElement);
     e.preventDefault();
     stops[(i + (e.shiftKey ? (i < 0 ? 0 : -1) : 1) + stops.length) % stops.length]!.focus();

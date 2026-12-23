@@ -1286,7 +1286,11 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-points h3 { margin: 0 0 0 var(--lead); text-indent: var(--first); }
 /* The title block: ruled into the corner, always in view. */
 .sheet-block { position: absolute; z-index: var(--layer-above); right: var(--band); bottom: var(--band); box-sizing: border-box; width: var(--grid-6); height: var(--block-h); display: grid; grid-template-columns: 1fr var(--grid-1) var(--grid-1); box-shadow: 0 0 0 1px var(--ink); background: var(--bg-surface); }
-.sheet-block p { display: grid; align-content: center; margin: 0; padding: 0 var(--grid-half); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.sheet-title { display: grid; align-content: center; justify-items: start; padding: 0 var(--grid-half); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+.sheet-block p { display: grid; margin: 0; font: inherit; }
+.sheet-block a { color: var(--text-link); text-decoration: underline; text-underline-offset: var(--space-1); }
+.sheet-block a[hidden] { display: none; }
+.sheet-block a:focus-visible { outline: 2px solid var(--border-selected); outline-offset: var(--space-1); }
 .sheet-block b { font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); font-weight: var(--weight-medium); }
 .sheet-block span { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .sheet-block i { font-style: normal; }
