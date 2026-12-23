@@ -66,7 +66,10 @@ export function ObjectSheet({
   const videos = draft.media.filter((m) => m.kind === "video");
 
   const capture = async (kind: "photo" | "video", from: "camera" | "library") => {
-    const res = await pickMedia(kind, from, roomId);
+    const res = await pickMedia(kind, from, roomId).catch((e: unknown) => {
+      Alert.alert(kind === "video" ? "Couldn't add the video" : "Couldn't add the photo", "Try again.");
+      throw e; // still reported
+    });
     if ("error" in res) Alert.alert("Permission needed", res.error);
     else addMedia(res);
   };
@@ -93,9 +96,14 @@ export function ObjectSheet({
     }
     const perm = await AudioModule.requestRecordingPermissionsAsync();
     if (!perm.granted) return Alert.alert("Permission needed", "Microphone access is needed to record voice notes.");
-    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-    await recorder.prepareToRecordAsync();
-    recorder.record();
+    try {
+      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+    } catch (e) {
+      Alert.alert("Couldn't start recording", "Another app may be using the microphone. Try again.");
+      throw e; // still reported
+    }
   };
 
   const save = () => {
@@ -194,8 +202,8 @@ export function ObjectSheet({
             <View style={st.fileIcon}>
               <Icon name="video" size={16} color={colors.brand} />
             </View>
-            <View>
-              <Text style={st.fileName}>{m.name}</Text>
+            <View style={st.fileText}>
+              <Text style={st.fileName} numberOfLines={1} ellipsizeMode="middle">{m.name}</Text>
               <Text style={st.fileMeta}>{formatDuration(m.durationS)}</Text>
             </View>
           </Pressable>
@@ -240,8 +248,8 @@ function AudioRow({ media, roomId, onRemove }: { media: MediaRef; roomId: string
       <Pressable onPress={toggle} style={st.fileIcon} accessibilityLabel={status.playing ? "Pause" : "Play"}>
         <Icon name={status.playing ? "stop" : "play"} size={14} color={colors.brand} />
       </Pressable>
-      <View>
-        <Text style={st.fileName}>{media.name}</Text>
+      <View style={st.fileText}>
+        <Text style={st.fileName} numberOfLines={1} ellipsizeMode="middle">{media.name}</Text>
         <Text style={st.fileMeta}>{formatDuration(media.durationS)}</Text>
       </View>
     </Pressable>
@@ -258,6 +266,7 @@ const st = themed(() => StyleSheet.create({
   add: { width: size["control-md"], height: size["control-md"], borderRadius: radius.full, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
   file: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surface, borderRadius: radius.md, padding: space[4], marginBottom: space[3] },
   fileIcon: { width: size["m-icon-btn"], height: size["m-icon-btn"], borderRadius: radius.sm, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
+  fileText: { flexShrink: 1 },
   fileName: { fontFamily: sans, fontSize: type.label, color: colors.text },
   fileMeta: { fontSize: type.caption, color: colors.textMuted, fontFamily: mono },
   hint: { color: colors.textFaint, fontFamily: sans, fontSize: type.footnote },
