@@ -406,13 +406,13 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .choice input:checked + .choice-body { background: var(--bg-selected); box-shadow: inset 0 0 0 1.5px var(--border-selected); }
 .choice input:checked + .choice-body b { color: var(--text-selected); }
 
-.calc-out { position: sticky; top: calc(var(--size-site-head) + var(--space-7)); display: grid; gap: var(--space-3); }
+.calc-out { position: sticky; top: calc(var(--size-site-head) + var(--space-7)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .calc-kicker { font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-tertiary); font-weight: var(--weight-medium); }
 .calc-big { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); font-size: var(--text-display-lg-size); line-height: var(--text-display-lg-line); letter-spacing: var(--tracking-tightest); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
 .calc-note { color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 .calc-verdict { display: inline-flex; letter-spacing: 0; }
 .stats { margin: var(--space-5) 0 0; display: grid; }
-.stat { display: flex; justify-content: space-between; gap: var(--space-5); padding: var(--space-4) 0; border-top: 1px solid var(--line-very-subtle); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
+.stat { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-5); padding: var(--space-4) 0; border-top: 1px solid var(--line-very-subtle); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 .stat dt { color: var(--text-secondary); }
 .stat dd { margin: 0; text-align: right; font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
 .calc-cta { margin-top: var(--space-6); padding-top: var(--space-7); border-top: 1px solid var(--line-very-subtle); display: grid; gap: var(--space-5); }
@@ -1140,38 +1140,40 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .help-group .section-title { font-size: var(--text-h3-size); line-height: var(--text-h3-line); margin-bottom: var(--space-4); }
 
 /*
- * Every card on every page, as the homepage's product cards (Aditya,
- * 2026-12-22): on the bare dot grid with square corners and no shadow, whole
- * grid steps wide and tall with every edge on a dot, guide lines down the
- * sides, and along the top and bottom of each row across the window. Text
+ * Every card on every page, in the homepage grid's format (Aditya, 2026-12-22
+ * and 23): on the bare dot grid with square corners and no shadow, no gaps,
+ * neighbours sharing one line. Every line stands on dots, so where a width
+ * doesn't divide, the cards at the ends differ from the others by a step. Text
  * starts one step in. Put .cards and .cards-2, -3 or -4 (how many across) on
  * the container; its children are the cards. CSS sets the columns;
  * grid-client.ts places each row on a row of dots, rounds its height up to
- * whole steps and marks each row's first card (.is-row), which draws the lines.
+ * whole steps and marks each row's first and last card (.is-row, .is-end).
+ * Each card draws the line on its left, the last one the line on its right,
+ * and the first the line across the window above its row.
  */
 .cards {
   /* The width to fill: the content width unless a column sets its own. */
   --w: var(--cards-w, var(--wrap-w));
-  --cols: 1; --gap: 0px;
-  display: grid; grid-template-columns: repeat(var(--cols), calc((var(--w) - var(--gap) * (var(--cols) - 1)) / var(--cols)));
-  gap: var(--grid-1) var(--gap); list-style: none;
+  --half: round(nearest, var(--w) / 2, var(--grid-1)); --third: round(nearest, var(--w) / 3, var(--grid-1)); --outer: round(up, var(--w) / 4, var(--grid-1));
+  display: grid; grid-template-columns: var(--w); gap: 0; list-style: none;
 }
 .cards:not(.section) { margin-top: var(--grid-1); padding: 0; }
-/* The gap, one to four steps, that leaves whole-step cards. (Half a step in and out of mod() keeps rounding errors off its edge.) */
-.cards-2 { --cols: 2; --gap: calc(var(--grid-2) + var(--grid-half) - mod(var(--w) + var(--grid-half), var(--grid-2))); }
-.cards-3 { --cols: 3; --gap: calc(var(--grid-3) + var(--grid-half) - mod(var(--w) + var(--grid-half), var(--grid-3))); }
-.cards-4 { --cols: 4; --gap: calc(var(--grid-2) * (1 + sign(mod(var(--w) - var(--grid-6), var(--grid-4))))); }
-.cards > *, .card-solo {
-  position: relative; min-width: 0; box-sizing: border-box; padding: var(--grid-1); border-radius: var(--radius-none); box-shadow: none;
-  border-left: 1px solid var(--site-guide); border-right: 1px solid var(--site-guide);
-}
-.cards > .is-row::before, .cards > .is-row::after {
+.cards-2 { grid-template-columns: var(--half) calc(var(--w) - var(--half)); }
+.cards-3 { grid-template-columns: var(--third) calc(var(--w) - 2 * var(--third)) var(--third); }
+.cards-4 { grid-template-columns: var(--outer) calc(var(--half) - var(--outer)) calc(var(--w) - var(--half) - var(--outer)) var(--outer); }
+.cards > *, .card-solo { position: relative; min-width: 0; box-sizing: border-box; padding: var(--grid-1); border-radius: var(--radius-none); box-shadow: none; }
+.cards > * { border-left: 1px solid var(--site-guide); }
+.cards > .is-row { border-left-color: transparent; } /* the page's own guide line runs there */
+.cards > .is-end { border-right: 1px solid var(--site-guide); }
+.cards > .is-short { margin-right: -1px; } /* a row that ends early: its last line keeps to the column of dots */
+.cards > .is-row::before, .cards > .is-row:not(:has(~ .is-row))::after {
   content: ""; position: absolute; left: calc(-1 * var(--bleed) - 1px); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none;
 }
 .cards > .is-row::before { top: 0; }
-.cards > .is-row::after { bottom: 0; transform: translateY(1px); }
+.cards > .is-row:not(:has(~ .is-row))::after { bottom: 0; transform: translateY(1px); }
 /* Beside the help centre's rail the lines keep to the text column. */
-.help-main .cards > .is-row::before, .help-main .cards > .is-row::after { left: -1px; width: var(--w); }
+.help-main .cards > .is-row::before, .help-main .cards > .is-row:not(:has(~ .is-row))::after { left: -1px; width: var(--w); }
+.help-main .cards > .is-row, .help-start .cards > .is-row { border-left-color: var(--site-guide); }
 /* A box on its own in running text: whole steps wide, lines on all four sides. */
 .card-solo { border: 1px solid var(--site-guide); }
 .prose > .card-solo { max-width: round(down, var(--size-measure), var(--grid-1)); }
@@ -1186,20 +1188,33 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .cards-linked > * { padding: 0; }
 .cards-linked > * > a { height: 100%; padding: var(--grid-1); }
 /* A calculator: its form, and its answer in the narrower card. */
-.calc.cards { --gap: var(--grid-2); grid-template-columns: minmax(0, 1fr) round(nearest, var(--wrap-w) * 5 / 12, var(--grid-1)); }
+.calc.cards { grid-template-columns: minmax(0, 1fr) round(nearest, var(--wrap-w) * 5 / 12, var(--grid-1)); }
 /* Help home: the tour video beside the first guides, two equal halves in whole steps; the guides' lines keep to their half. */
 .help-start { align-items: start; --half-w: calc((var(--wrap-w) - var(--grid-2)) / 2); display: grid; grid-template-columns: repeat(2, var(--half-w)); gap: var(--grid-2); margin-top: var(--grid-1); }
-.help-start .help-cards { --cards-w: var(--half-w); --cols: 1; --gap: 0px; margin-top: 0; }
-.help-start .help-cards > .is-row::before, .help-start .help-cards > .is-row::after { left: -1px; width: var(--w); }
+.help-start .help-cards { --cards-w: var(--half-w); grid-template-columns: var(--w); margin-top: 0; }
+.help-start .help-cards > .is-row::before, .help-start .help-cards > .is-row:not(:has(~ .is-row))::after { left: -1px; width: var(--w); }
 .help-start .help-video-slot, .help-start .help-video video { aspect-ratio: auto; height: round(nearest, var(--half-w) * 9 / 16, var(--grid-1)); }
 /* Below this, four across leaves too little room for a card's text: two by two. */
-@media (max-width: 1511px) { .cards-4 { --cols: 2; --gap: var(--grid-2); } }
+@media (max-width: 1511px) { .cards-4 { grid-template-columns: var(--half) calc(var(--w) - var(--half)); } }
 @media (max-width: 960px) {
-  .cards-3 { --cols: 2; --gap: var(--grid-2); }
+  .cards-3 { grid-template-columns: var(--half) calc(var(--w) - var(--half)); }
+  .cards-3 > :last-child:nth-child(odd) { grid-column: span 2; }
   .calc.cards { grid-template-columns: minmax(0, 1fr); }
   .help-start { align-items: start; --half-w: var(--wrap-w); grid-template-columns: var(--half-w); }
 }
-@media (max-width: 720px) { .cards { --cols: 1; } }
+@media not all and (max-width: 720px) {
+  .cards-2:not(:is(.help-results, .help-start) .cards) > :last-child:nth-child(odd) { grid-column: span 2; } /* no empty place at the end */
+  /* Plans side by side: names, prices, what each is for and its list start level. */
+  .pricing .plan { display: grid; grid-template-rows: subgrid; grid-row: span 6; }
+  .plan > .price-alt { grid-row: 3; } .plan > p:not([class]) { grid-row: 4; } .plan > .ticks { grid-row: 5; } .plan > .btn { grid-row: 6; }
+}
+@media (max-width: 720px) {
+  .cards:nth-child(n) { grid-template-columns: var(--w); }
+  .cards-3 > :last-child:nth-child(odd) { grid-column: auto; }
+  /* The narrowest phones: half a step at the sides, as the download cards. */
+  .cards:not(.cards-linked) > *, .cards-linked > * > a { padding-inline: clamp(var(--grid-half), (var(--w) - var(--grid-6)) * 99, var(--grid-1)); }
+  .cards .btn-block { padding-inline: var(--space-3); }
+}
 
 /*
  * Pictures of the product through the site, in the homepage's bento format (scenes.tsx): a wide one beside a narrow one,
@@ -1302,13 +1317,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 @media (max-width: 720px) { .prose h1 { font-size: var(--text-h1-size); line-height: var(--grid-1); } }
 
 /* Help home: topics as cards sharing lines, each with its part of the product, whole. */
-.help-start .help-cards { gap: 0; }
-.help-start .help-cards > li + li { border-top: 0; }
-.help-topics.cards { gap: 0; }
-.help-topics.cards-3 { --gap: 0px; }
-.help-topics.cards-4 { --gap: 0px; }
-.help-topics > li + li { border-left: 0; }
-.help-topics > .is-row { border-left: 1px solid var(--site-guide); }
 .help-topic-pic { display: flex; align-items: center; justify-content: center; height: var(--grid-6); margin-bottom: var(--grid-half); }
 .help-topic-pic > img { max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: var(--radius-md); box-shadow: var(--elevation-soft); }
 .help-topic-pic > .device { --corner: var(--radius-xl); box-sizing: border-box; height: 100%; width: fit-content; padding: var(--space-2); }
@@ -1317,7 +1325,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .help-title { font-size: var(--text-display-xl-size); line-height: var(--grid-2); font-weight: var(--weight-extralight); }
 @media (max-width: 720px) { .help-title { font-size: var(--text-h1-size); line-height: var(--grid-1); } }
 .help-title + .help-who { margin-top: var(--grid-half); }
-@media (max-width: 720px) { .help-topics > li { border-left: 1px solid var(--site-guide); } }
 
 /* Product pages lead with a tall picture: their hero grows to hold it, instead of the homepage's fixed twelve steps. */
 .product-hero .hero-grid { height: auto; row-gap: var(--grid-2); }

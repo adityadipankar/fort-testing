@@ -36,9 +36,9 @@ const SNAP_BOX = ".download-pointer, .hero .btn, .hero-nav .nav-login, .download
 
 /**
  * Cards (.cards in site.css) on the dots: the first row starts on a row of
- * dots, every card is rounded up to whole steps tall (the gaps are whole steps,
- * so later rows follow), and each row's first card is marked to draw the
- * row's guide lines. Boxes standing alone are placed the same way.
+ * dots, every card is rounded up to whole steps tall (so later rows
+ * follow), and each row's first and last cards are marked to draw the row's
+ * guide lines. Boxes standing alone are placed the same way.
  */
 const SNAP_ROWS = ".cards, .scenes, .parts, .card-solo, .download-pointer, .help-start, .products-band .products, .why-band .why";
 
@@ -69,6 +69,9 @@ function placeCards() {
     cards.forEach((c, i) => {
       c.style.minHeight = `${Math.ceil(boxes[i]!.height / PITCH - 0.01) * PITCH}px`;
       c.classList.toggle("is-row", i === 0 || boxes[i]!.top > boxes[i - 1]!.top + 1);
+      const end = i === cards.length - 1 || boxes[i + 1]!.top > boxes[i]!.top + 1;
+      c.classList.toggle("is-end", end);
+      c.classList.toggle("is-short", end && boxes[i]!.right < Math.max(...boxes.map((b) => b.right)) - PITCH);
     });
   }
   // The cable band repaints a column of dots from its second pixel, and starts on a row of them or halfway between two.
