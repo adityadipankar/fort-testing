@@ -14,9 +14,13 @@ export type RequestLevel = z.infer<typeof RequestLevel>;
 export const NotificationPrefs = z.object({
   desktop: z.boolean(),
   desktopComments: CommentLevel,
+  /** Desktop notifications make a sound. */
+  desktopSound: z.boolean(),
   /** Rigg Survey on the phone: push notifications, like desktop's. */
   push: z.boolean(),
   pushComments: CommentLevel,
+  /** Phone notifications make a sound. */
+  pushSound: z.boolean(),
   email: z.boolean(),
   emailComments: CommentLevel,
   emailRequests: RequestLevel,
@@ -28,8 +32,10 @@ export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   desktop: true,
   desktopComments: "all",
+  desktopSound: true,
   push: true,
   pushComments: "mentions",
+  pushSound: true,
   email: true,
   emailComments: "mentions",
   emailRequests: "all",
@@ -74,6 +80,28 @@ export function wantsPush(p: NotificationPrefs, reason: NotificationReason): boo
   if (!p.push) return false;
   return isRequest(reason) || levelAllows(p.pushComments, reason);
 }
+
+/**
+ * Rigg's notification sounds: someone wrote something, someone wants
+ * something from you, or a client said yes. The files are made by
+ * scripts/notification-sounds.mjs, one copy each for the web app and Rigg Survey.
+ */
+export type NotificationSound = "message" | "request" | "approved";
+export const NOTIFICATION_SOUNDS: NotificationSound[] = ["message", "request", "approved"];
+export function soundFor(reason: NotificationReason): NotificationSound {
+  if (reason === "client_approved" || reason === "proposal_accepted") return "approved";
+  return COMMENT_REASONS.includes(reason) ? "message" : "request";
+}
+/** Several arrive at once: one sound, for the one that matters most. */
+export function loudestSound(reasons: NotificationReason[]): NotificationSound | null {
+  const sounds = reasons.map(soundFor);
+  return (["approved", "request", "message"] as const).find((s) => sounds.includes(s)) ?? null;
+}
+export const soundFile = (s: NotificationSound) => `rigg_${s}.wav`;
+/** An Android channel keeps the sound it was first made with: bump this when the files change, so phones make new channels. */
+export const PUSH_SOUND_VERSION = 1;
+/** The Android channel a push goes to. Each sound has its own, and "silent" has none. */
+export const pushChannel = (s: NotificationSound | null) => `${s ?? "silent"}-${PUSH_SOUND_VERSION}`;
 
 /** A push notification's words: who did what, and to which file. */
 export function pushText(n: { reason: NotificationReason; actorName: string; title: string; body: string }): { title: string; body: string } {

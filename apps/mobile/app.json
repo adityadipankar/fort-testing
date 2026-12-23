@@ -115,7 +115,12 @@
         {
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#0a7f58",
-          "enableBackgroundRemoteNotifications": false
+          "enableBackgroundRemoteNotifications": false,
+          "sounds": [
+            "./assets/sounds/rigg_message.wav",
+            "./assets/sounds/rigg_request.wav",
+            "./assets/sounds/rigg_approved.wav"
+          ]
         }
       ]
     ],

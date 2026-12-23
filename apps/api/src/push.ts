@@ -1,6 +1,6 @@
 import { createSign, createPrivateKey, sign as signWith } from "node:crypto";
 import { connect, type ClientHttp2Session } from "node:http2";
-import { pushText, wantsPush } from "@signal/core";
+import { pushChannel, pushText, soundFile, soundFor, wantsPush, type NotificationSound } from "@signal/core";
 import { dropPushTokens, prefsOf, pushDevicesOf, type Db, type NotificationRow, type PushDevice } from "@signal/db";
 
 /**
@@ -20,6 +20,8 @@ export interface PushMessage {
   title: string;
   body: string;
   data: Record<string, string>;
+  /** Which of Rigg's sounds it makes; null for none. */
+  sound: NotificationSound | null;
 }
 
 /** Sends one message to one phone. "gone" means the token is dead and should be forgotten. */
@@ -34,13 +36,13 @@ export interface Pusher {
 }
 
 /** Where a tapped notification should open, and what it's about. */
-export function pushMessage(n: NotificationRow): PushMessage {
+export function pushMessage(n: NotificationRow, sound = true): PushMessage {
   const text = pushText(n);
   const data: Record<string, string> = { notificationId: n.id, reason: n.reason };
   if (n.projectId) data.projectId = n.projectId;
   if (n.optionId) data.optionId = n.optionId;
   if (n.commentId) data.commentId = n.commentId;
-  return { title: text.title.slice(0, 180), body: text.body.slice(0, 400), data };
+  return { title: text.title.slice(0, 180), body: text.body.slice(0, 400), data, sound: sound ? soundFor(n.reason) : null };
 }
 
 export function createPusher(db: Db, transport: PushTransport | null, report: (e: unknown) => void = console.error): Pusher {
@@ -58,7 +60,7 @@ export function createPusher(db: Db, transport: PushTransport | null, report: (e
             devices
               .filter((d) => d.userId === n.userId)
               .map(async (d) => {
-                const r = await transport.send(d, pushMessage(n)).catch((e) => (report(e), "failed" as const));
+                const r = await transport.send(d, pushMessage(n, prefs.get(n.userId)!.pushSound)).catch((e) => (report(e), "failed" as const));
                 if (r === "gone") gone.push(d.token);
               }),
           ),
@@ -91,9 +93,12 @@ export function apnsJwt(cfg: ApnsConfig, now = Date.now()): string {
   return `${head}.${claims}.${b64url(sig)}`;
 }
 
-/** expo-notifications on iOS reads the tapped notification's data from the "body" key. */
+/**
+ * expo-notifications on iOS reads the tapped notification's data from the "body" key.
+ * A build from before the sounds were added plays the phone's default sound instead.
+ */
 export function apnsPayload(m: PushMessage) {
-  return { aps: { alert: { title: m.title, body: m.body }, sound: "default" }, body: m.data };
+  return { aps: { alert: { title: m.title, body: m.body }, ...(m.sound ? { sound: soundFile(m.sound) } : {}) }, body: m.data };
 }
 
 function apnsTransport(cfg: ApnsConfig): PushTransport {
@@ -164,9 +169,11 @@ export interface FcmConfig {
 /**
  * expo-notifications on Android shows data-only messages itself: "title" and
  * "message" are the text, "body" (a JSON string) the data a tap hands the app.
+ * The sound belongs to the channel, which Rigg Survey makes (see lib/push.ts there);
+ * a build without that channel shows it on the fallback one, with the default sound.
  */
 export function fcmMessage(token: string, m: PushMessage) {
-  return { message: { token, data: { title: m.title, message: m.body, body: JSON.stringify(m.data), channelId: "default" }, android: { priority: "HIGH" } } };
+  return { message: { token, data: { title: m.title, message: m.body, body: JSON.stringify(m.data), channelId: pushChannel(m.sound) }, android: { priority: "HIGH" } } };
 }
 
 export function fcmTransport(cfg: FcmConfig, fetcher: typeof fetch = fetch): PushTransport {

@@ -11,6 +11,7 @@ import { setThemePreference, useThemePreference, type ThemePreference } from "..
 import { Avatar } from "./Avatar";
 import { confirmDialog, noticeDialog, promptDialog } from "./Dialog";
 import { Icon } from "./Icon";
+import { playSound } from "./sounds";
 import { registerTeamFonts } from "./teamFonts";
 import { toast } from "./Toast";
 import { useExitAnimation } from "./useExitAnimation";
@@ -691,6 +692,18 @@ function NotificationsTab() {
         )}
         {permission === "unsupported" && <p className="faint text-caption settings-indent">This browser can't show desktop notifications. They still appear in the inbox.</p>}
         <div className="settings-indent">
+          <label className="check-label settings-choice">
+            <input
+              type="checkbox"
+              checked={prefs.desktopSound}
+              disabled={!prefs.desktop}
+              onChange={(e) => {
+                void set({ desktopSound: e.target.checked });
+                if (e.target.checked) void playSound("message");
+              }}
+            />
+            <span>Play a sound</span>
+          </label>
           <Radios name="desktop-comments" label="File comments" options={COMMENT_OPTIONS} value={prefs.desktopComments} disabled={!prefs.desktop} onChange={(v) => void set({ desktopComments: v })} />
         </div>
       </Section>
@@ -701,6 +714,10 @@ function NotificationsTab() {
         </label>
         <p className="faint text-caption settings-indent">On phones signed in to Rigg Survey that allow its notifications.</p>
         <div className="settings-indent">
+          <label className="check-label settings-choice">
+            <input type="checkbox" checked={prefs.pushSound} disabled={!prefs.push} onChange={(e) => void set({ pushSound: e.target.checked })} />
+            <span>Play a sound</span>
+          </label>
           <Radios name="push-comments" label="File comments" options={COMMENT_OPTIONS} value={prefs.pushComments} disabled={!prefs.push} onChange={(v) => void set({ pushComments: v })} />
         </div>
       </Section>

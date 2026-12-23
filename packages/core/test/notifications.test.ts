@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commentAudience, keptMentions, newComments, wantsDesktop, wantsEmail, DEFAULT_NOTIFICATION_PREFS, type Comment } from "../src";
+import { loudestSound, soundFor, commentAudience, keptMentions, newComments, wantsDesktop, wantsEmail, DEFAULT_NOTIFICATION_PREFS, type Comment } from "../src";
 
 const c = (id: string, authorId: string, extra: Partial<Comment> = {}): Comment => ({
   id,
@@ -31,6 +31,15 @@ describe("comment notifications", () => {
     expect(wantsEmail({ ...p, email: false }, "mention")).toBe(false);
     expect(wantsDesktop({ ...p, desktopComments: "none" }, "mention")).toBe(false);
     expect(wantsDesktop({ ...p, desktopComments: "none" }, "seat_request")).toBe(true);
+  });
+});
+
+describe("notification sounds", () => {
+  it("has one for messages, one for requests and one for a client's yes, and plays only the most important", () => {
+    expect((["mention", "reply", "comment", "shared", "seat_request", "client_changes", "client_approved", "proposal_accepted"] as const).map(soundFor)).toEqual(["message", "message", "message", "request", "request", "request", "approved", "approved"]);
+    expect(loudestSound(["comment", "client_approved", "shared"])).toBe("approved");
+    expect(loudestSound(["comment", "shared"])).toBe("request");
+    expect(loudestSound([])).toBeNull();
   });
 });
 
