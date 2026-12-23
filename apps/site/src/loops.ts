@@ -10,14 +10,16 @@ const update = (v: HTMLVideoElement) => {
   if (still.matches && v.currentTime > 0) v.load();
 };
 
+// A recording is fetched once a quarter of it shows, so one peeking over the fold adds nothing to the first load.
+const part = 0.25;
 const seen = new IntersectionObserver((entries) => {
   for (const e of entries) {
     const v = e.target as HTMLVideoElement;
-    if (e.isIntersecting) onScreen.add(v);
+    if (e.intersectionRatio >= part) onScreen.add(v);
     else onScreen.delete(v);
     update(v);
   }
-});
+}, { threshold: part });
 for (const v of loops) seen.observe(v);
 
 // The drawings that move in pages of their own wait off screen too, and the cable band starts from its first cable.
