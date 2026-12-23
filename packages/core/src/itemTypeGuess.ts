@@ -80,6 +80,28 @@ const RULES: [ProductCategory, RegExp, string][] = [
   ["accessory", /\bups\b/i, "ups_1500"],
 ];
 
+/** What a product's own name calls it, tried in order: "display mount" is a mount and "HDMI cable" a cable, whatever else they mention. */
+const NOUNS: [ProductCategory, RegExp][] = [
+  ["mount", /\bmount(s|ing)?\b(?!ed)|\bbrackets?\b|\bfloor stand\b/i],
+  ["cable", /\bcables?\b|\bpatch (lead|cord)s?\b/i],
+  ["screen", /\bprojection screens?\b/i],
+  ["projector", /\bprojectors?\b/i],
+  ["microphone", /\bmic(rophone)?s?\b|\bspeakerphones?\b/i],
+  ["speaker", /\bspeakers?\b|\bsubwoofers?\b|\bsound ?bars?\b/i],
+  ["camera", /\bcameras?\b|\bptz\b|\bvideo ?bars?\b/i],
+  ["control", /\btouch ?(panel|screen)s?\b|\bcontrol processors?\b|\bkeypads?\b/i],
+  ["wireless_ap", /\baccess points?\b/i],
+  ["floor_box", /\b(floor|table|wall) ?box(es)?\b/i],
+  ["extender", /\bextenders?\b|\bhdbaset\b/i],
+  ["network", /\b(network|poe|ethernet) switch(es)?\b|\brouters?\b|\bfirewalls?\b/i],
+  ["switcher", /\bswitchers?\b/i],
+  ["dsp", /\bdsp\b|\bmixers?\b/i],
+  ["display", /\bdisplays?\b|\bmonitors?\b|\btvs?\b/i],
+];
+
+/** The category an item's name gives away, for new items nobody filed yet. */
+export const guessCategory = (name: string): ProductCategory | undefined => NOUNS.find(([, re]) => re.test(name))?.[0];
+
 export function guessItemType(p: Pick<Product, "id" | "name" | "category" | "itemType" | "description" | "screenInches">): string | undefined {
   if (itemTypeOf(p.itemType)?.category === p.category) return p.itemType;
   // Started from a built-in type and saved under its id.

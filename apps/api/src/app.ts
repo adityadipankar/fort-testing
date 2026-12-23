@@ -254,6 +254,7 @@ import {
   listProducts,
   listLibrary,
   importLibraryItems,
+  LIBRARY_SAVE_LIMIT,
   mergeLibrary,
   CATALOG_PAGE,
   catalogSharingInfo,
@@ -263,6 +264,7 @@ import {
   takeFromCatalog,
   IMPORT_LIMIT,
   saveLibraryItem,
+  saveLibraryItems,
   deleteLibraryItem,
   listRoomTemplates,
   templateFlowmapDesign,
@@ -381,6 +383,10 @@ const LibraryImportInput = z.object({
   source: z.string().trim().min(1).max(120),
   fileName: z.string().trim().max(200).optional(),
   items: z.array(Product).max(IMPORT_LIMIT),
+});
+const LibrarySaveInput = z.object({
+  items: z.array(Product).max(LIBRARY_SAVE_LIMIT).default([]),
+  remove: z.array(z.string().min(1).max(100)).max(LIBRARY_SAVE_LIMIT).default([]),
 });
 const MoveInput = z.object({ projectId: z.string().min(1).max(100) });
 /** A built-in starter template's name, by its id ("starter:<id>"). */
@@ -2211,6 +2217,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const item = await body(c, Product);
     if (item.id !== c.req.param("id")) throw new HTTPException(400, { message: "Item id does not match the address" });
     return c.json(await saveLibraryItem(db, c.var.session.team.id, item, c.var.session.user.id));
+  });
+  // The library's grid: cells typed or pasted, saved together as the person goes.
+  app.post("/library/save", async (c) => {
+    const input = await body(c, LibrarySaveInput);
+    if (new Set(input.items.map((i) => i.id)).size !== input.items.length) throw new HTTPException(400, { message: "The same item is in there twice" });
+    if (input.items.some((i) => input.remove.includes(i.id))) throw new HTTPException(400, { message: "An item can't be saved and removed at once" });
+    return c.json(await saveLibraryItems(db, c.var.session.team.id, input, c.var.session.user.id));
   });
   // A supplier price list, read and matched in the browser (core priceList.ts):
   // the new and changed items, saved together, with one line in the audit log.

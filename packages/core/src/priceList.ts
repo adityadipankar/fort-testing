@@ -2,6 +2,7 @@ import { Product, ProductCategory, type PriceUnit } from "./model";
 import { parseMoneyText, parsePriceUnitText } from "./bomSheet";
 import { CURRENCIES, PRICE_STALE_DAYS } from "./pricing";
 import { formatMoney } from "./bom";
+import { guessCategory } from "./itemTypeGuess";
 
 /**
  * Supplier price lists, read into a team's own library.
@@ -161,7 +162,7 @@ export interface PriceListSkip {
 export interface PriceListDefaults {
   /** For rows without a currency column (or an unknown code). */
   currency: string;
-  /** For new items whose category isn't given or isn't recognised. */
+  /** For new items whose category isn't given, and whose name doesn't say. */
   category: ProductCategory;
 }
 
@@ -372,6 +373,7 @@ export function planPriceListImport(library: Product[], entries: PriceListEntry[
     // No name column: a short supplier description reads better than repeating brand and model.
     const short = e.description && e.description.length <= 80 ? e.description : "";
     const name = e.name || short || [e.brand, e.model].filter(Boolean).join(" ") || e.sku;
+    const category = e.category ?? guessCategory(name) ?? opts.defaults.category;
     const fresh: Record<string, unknown> = {
       id: opts.newId("pd"),
       brand: e.brand,
@@ -379,9 +381,9 @@ export function planPriceListImport(library: Product[], entries: PriceListEntry[
       sku: e.sku,
       name,
       description: e.description || undefined,
-      category: e.category ?? opts.defaults.category,
+      category,
       unitPrice: { amount: e.price ?? fromCost(e.cost, opts.markupPercent), currency: e.currency },
-      priceUnit: e.priceUnit ?? (e.category === "cable" ? "meter" : "each"),
+      priceUnit: e.priceUnit ?? (category === "cable" ? "meter" : "each"),
       ...stamp,
     };
     if (e.cost !== null) fresh.unitCost = { amount: e.cost, currency: e.currency };

@@ -1,0 +1,253 @@
+import { CATEGORY_LABEL } from "./bom";
+import { parseHoursText, parseMoneyText, parsePriceUnitText } from "./bomSheet";
+import { guessCategory, guessItemType, itemTypeOf } from "./itemTypeGuess";
+import { CABLE_TYPES, ITEM_TYPES } from "./itemTypes";
+import { libraryGroup } from "./libraryTiers";
+import type { Product, ProductCategory } from "./model";
+import { guessField, parseCategoryText, type PriceListField } from "./priceList";
+import type { TeamTier } from "./pricing";
+
+/**
+ * The team library as a spreadsheet: what each cell shows, and what typing or
+ * pasting text into it does. Everything here is plain data in, data out; the
+ * grid itself is apps/web/src/library/LibraryGrid.tsx.
+ */
+
+export type LibraryField = "name" | "brand" | "model" | "sku" | "type" | "size" | "tier" | "cost" | "price" | "unit" | "hours" | "updated" | "source";
+
+export const LIBRARY_FIELDS: readonly LibraryField[] = ["name", "brand", "model", "type", "size", "tier", "price", "cost", "unit", "hours", "sku", "updated", "source"];
+
+export const LIBRARY_FIELD_LABEL: Record<LibraryField, string> = {
+  name: "Item",
+  brand: "Brand",
+  model: "Model",
+  sku: "SKU",
+  type: "Type",
+  size: "Size",
+  tier: "Tier",
+  cost: "Cost",
+  price: "Price",
+  unit: "Unit",
+  hours: "Labor hours",
+  updated: "Price updated",
+  source: "Source",
+};
+
+/** Filled in by Rigg when a price changes, so they can't be typed. */
+export const LIBRARY_COMPUTED = new Set<LibraryField>(["updated", "source"]);
+
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+const TYPES = [...ITEM_TYPES, ...CABLE_TYPES];
+const TYPE_BY_NAME = new Map(TYPES.map((t) => [norm(t.name), t]));
+const CATEGORY_BY_LABEL = new Map((Object.entries(CATEGORY_LABEL) as [ProductCategory, string][]).map(([c, l]) => [norm(l), c]));
+
+/** What an item is, as shown in its Type cell. `sure` is false when it was read from the name rather than chosen. */
+export function libraryType(p: Product): { text: string; sure: boolean } {
+  const type = itemTypeOf(guessItemType(p));
+  return type ? { text: type.name, sure: type.id === p.itemType } : { text: CATEGORY_LABEL[p.category], sure: false };
+}
+
+/** The choices for a Type cell: every built-in type, then the bare categories for anything without one. */
+export function libraryTypeChoices(): string[] {
+  return [...TYPES.map((t) => t.name), ...Object.values(CATEGORY_LABEL)];
+}
+
+const decimal = (amount: number) => (amount ? (amount / 100).toFixed(2) : "");
+
+/** A cell as plain text: what is copied, and what editing it starts from. */
+export function libraryCellText(p: Product, f: LibraryField, tiers: readonly TeamTier[]): string {
+  switch (f) {
+    case "type":
+      return libraryType(p).text;
+    case "size":
+      return p.screenInches ? String(p.screenInches) : "";
+    case "tier":
+      return tiers.find((t) => t.id === p.budgetTier)?.name ?? "";
+    case "cost":
+      return decimal(p.unitCost?.amount ?? 0);
+    case "price":
+      return decimal(p.unitPrice.amount);
+    case "unit":
+      return p.priceUnit === "meter" ? "m" : "ea";
+    case "hours":
+      return p.labourHours ? String(p.labourHours) : "";
+    case "updated":
+      return p.priceUpdatedAt?.slice(0, 10) ?? "";
+    case "source":
+      return p.priceSource ?? "";
+    default:
+      return p[f];
+  }
+}
+
+/** An item with one cell set from text, or why the text can't go there. */
+export function setLibraryCell(p: Product, f: LibraryField, text: string, tiers: readonly TeamTier[]): Product | { error: string } {
+  const t = text.trim();
+  switch (f) {
+    case "name":
+      return { ...p, name: t.slice(0, 300) };
+    case "brand":
+    case "model":
+    case "sku":
+      return { ...p, [f]: t.slice(0, 120) };
+    case "type":
+      return setType(p, t);
+    case "size": {
+      if (!t) return { ...p, screenInches: undefined };
+      const n = Number(t.replace(/(?:"|”|″|''|inch(?:es)?|in)\s*$/i, "").replace(",", ".").trim());
+      return n > 0 && n <= 2000 ? { ...p, screenInches: Math.round(n * 10) / 10 } : { error: `"${t}" isn't a size in inches` };
+    }
+    case "tier": {
+      if (!t) return { ...p, budgetTier: undefined };
+      const tier = tiers.find((x) => norm(x.name) === norm(t));
+      return tier ? { ...p, budgetTier: tier.id } : { error: `Your team has no tier called "${t}"` };
+    }
+    case "price": {
+      const amount = t ? parseMoneyText(t) : 0;
+      return amount === null ? { error: `"${t}" isn't a price` } : { ...p, unitPrice: { ...p.unitPrice, amount } };
+    }
+    case "cost": {
+      // A cleared cost stays as zero (not removed), so an older app's save can be told apart.
+      const amount = t ? parseMoneyText(t) : 0;
+      if (amount === null) return { error: `"${t}" isn't a cost` };
+      return !t && !p.unitCost ? p : { ...p, unitCost: { currency: p.unitCost?.currency ?? p.unitPrice.currency, amount } };
+    }
+    case "unit":
+      return { ...p, priceUnit: parsePriceUnitText(t) };
+    case "hours": {
+      const h = t ? parseHoursText(t) : 0;
+      return h === null ? { error: `"${t}" isn't a number of hours` } : { ...p, labourHours: h || undefined };
+    }
+    default:
+      return p;
+  }
+}
+
+function setType(p: Product, t: string): Product | { error: string } {
+  if (!t) return { ...p, itemType: undefined };
+  const bare = CATEGORY_BY_LABEL.get(norm(t));
+  let type = TYPE_BY_NAME.get(norm(t));
+  const category = type?.category ?? bare ?? parseCategoryText(t);
+  if (!category) return { error: `No type called "${t}". Pick one from the list.` };
+  // A supplier's own words ("65in touch display") may still say which kind it is.
+  if (!type && !bare) type = itemTypeOf(guessItemType({ id: "", name: t, category }));
+  const signal = category === "cable" ? (type?.cableSignal ?? p.cableSignal) : undefined;
+  return { ...p, category, itemType: type?.id, cableSignal: signal };
+}
+
+const brandModel = (p: Product) => [p.brand, p.model].filter(Boolean).join(" ");
+
+export interface LibraryCellEdit {
+  id: string;
+  field: LibraryField;
+  text: string;
+}
+
+export interface LibraryEditResult {
+  items: Product[];
+  /** Ids of the items that changed, including ones that lost their tier to another. */
+  changed: string[];
+  /** The first text that couldn't be used, said to the person. */
+  error?: string;
+  /** Items that gave up a tier because another took it. */
+  replaced: Product[];
+}
+
+/**
+ * Set cells across the library. Each kind of item has one pick per tier, so
+ * giving a tier to an item takes it from the one that had it; an item moved
+ * into another kind keeps its tier only if nobody holds it there.
+ */
+export function editLibrary(items: readonly Product[], edits: readonly LibraryCellEdit[], tiers: readonly TeamTier[]): LibraryEditResult {
+  const next = new Map(items.map((p) => [p.id, p]));
+  const claims: string[] = [];
+  let error: string | undefined;
+  for (const e of edits) {
+    const p = next.get(e.id);
+    if (!p || LIBRARY_COMPUTED.has(e.field) || libraryCellText(p, e.field, tiers) === e.text.trim()) continue;
+    const r = setLibraryCell(p, e.field, e.text, tiers);
+    if ("error" in r) {
+      error ??= r.error;
+      continue;
+    }
+    // An item without a name of its own goes by its brand and model, and keeps up with them.
+    const unnamed = !r.name || (e.field !== "name" && r.name === brandModel(p));
+    // A new row is filed by the first name it's given.
+    if (e.field === "name" && !p.name && !r.itemType && r.category === "accessory") r.category = guessCategory(r.name) ?? r.category;
+    next.set(e.id, unnamed ? { ...r, name: brandModel(r) || p.name } : r);
+    if (e.field === "tier" && r.budgetTier) claims.push(e.id);
+  }
+  const touched = items.filter((p) => next.get(p.id) !== p).map((p) => p.id);
+  const replaced: Product[] = [];
+  const changed = new Set(touched);
+  // Only worth checking when an item with a tier changed: who holds each tier in each kind now.
+  if (touched.some((id) => next.get(id)!.budgetTier)) {
+    const last = new Map(claims.map((id, i) => [id, i]));
+    const rank = (id: string) => (last.has(id) ? 2 + last.get(id)! : changed.has(id) ? 0 : 1);
+    const holder = new Map<string, string>();
+    for (const p of next.values()) {
+      if (!p.budgetTier) continue;
+      const key = `${libraryGroup(p).key}|${p.budgetTier}`;
+      const other = holder.get(key);
+      if (other === undefined) {
+        holder.set(key, p.id);
+        continue;
+      }
+      // Items nobody touched keep what they have.
+      if (rank(other) === 1 && rank(p.id) === 1) continue;
+      const [win, lose] = rank(p.id) > rank(other) ? [p.id, other] : [other, p.id];
+      holder.set(key, win);
+      const loser = next.get(lose)!;
+      next.set(lose, { ...loser, budgetTier: undefined });
+      changed.add(lose);
+      replaced.push(loser);
+    }
+  }
+  return { items: items.map((p) => next.get(p.id)!), changed: items.filter((p) => changed.has(p.id)).map((p) => p.id), error, replaced };
+}
+
+const FROM_PRICE_LIST: Partial<Record<PriceListField, LibraryField>> = {
+  brand: "brand",
+  model: "model",
+  sku: "sku",
+  name: "name",
+  description: "name",
+  price: "price",
+  cost: "cost",
+  labourHours: "hours",
+  priceUnit: "unit",
+  category: "type",
+};
+
+/** When a pasted row names two or more columns: which field each column fills. */
+export function libraryPasteHeader(row: readonly string[]): (LibraryField | null)[] | null {
+  const seen = new Set<LibraryField>();
+  const fields = row.map((cell) => {
+    const t = cell.trim();
+    // Prices and sizes are values, not column names.
+    const guess = /\d{2,}/.test(t) ? null : guessField(t);
+    const own = LIBRARY_FIELDS.find((x) => norm(LIBRARY_FIELD_LABEL[x]) === norm(t));
+    const f = own ?? (/\btier\b/i.test(t) ? "tier" : /^(screen )?(size|diagonal)\b/i.test(t) ? "size" : guess ? (FROM_PRICE_LIST[guess] ?? null) : null);
+    if (!f || seen.has(f)) return null;
+    seen.add(f);
+    return f;
+  });
+  return seen.size >= 2 ? fields : null;
+}
+
+/** Pasted cells by field: matched by column name when there is a header row, else across from the cursor's column. */
+export function libraryPastedRows(table: readonly string[][], startCol: number, visible: readonly LibraryField[]): Partial<Record<LibraryField, string>>[] {
+  if (!table.length) return [];
+  const header = libraryPasteHeader(table[0]!);
+  const fields = header ?? table[0]!.map((_, i) => visible[startCol + i] ?? null);
+  return (header ? table.slice(1) : table)
+    .filter((r) => r.some((c) => c.trim()))
+    .map((r) => {
+      const out: Partial<Record<LibraryField, string>> = {};
+      r.forEach((c, i) => {
+        const f = fields[i];
+        if (f && !LIBRARY_COMPUTED.has(f)) out[f] = c;
+      });
+      return out;
+    });
+}

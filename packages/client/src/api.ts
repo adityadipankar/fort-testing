@@ -274,6 +274,8 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** The team's private library of devices, racks and cables. */
     library: () => call<Product[]>("GET", "/library"),
     saveLibraryItem: (item: Product) => call<Product>("PUT", `/library/${encodeURIComponent(item.id)}`, item),
+    /** Save cells edited in the library's grid: at most 500 items a call. Returns them as saved, with prices dated. */
+    saveLibraryItems: (items: Product[], remove: string[] = []) => call<Product[]>("POST", "/library/save", { items, remove }),
     deleteLibraryItem: (id: string) => call<{ ok: true }>("DELETE", `/library/${encodeURIComponent(id)}`),
     /** Merge duplicates into `keepId`, which takes what it lacks from the others; they are removed. */
     mergeLibrary: (keepId: string, ids: string[]) => call<Product>("POST", "/library/merge", { keepId, ids }),

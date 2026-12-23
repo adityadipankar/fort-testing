@@ -179,6 +179,11 @@ export const Product = z.object({
    * pickers and the library mark it so nobody quotes it by mistake. Absent: current.
    */
   discontinued: z.boolean().optional(),
+  /**
+   * The team tier this is the library's pick for, among items of the same kind
+   * (libraryTiers.ts): what a device of that kind becomes in that tier.
+   */
+  budgetTier: z.string().max(40).optional(),
 });
 export type Product = z.infer<typeof Product>;
 export type ProductInput = z.input<typeof Product>;

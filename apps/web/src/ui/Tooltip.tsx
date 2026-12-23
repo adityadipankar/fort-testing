@@ -75,11 +75,13 @@ export function Tooltip() {
     document.addEventListener("pointerover", over);
     document.addEventListener("pointerout", out);
     document.addEventListener("pointerdown", hide, true);
+    document.addEventListener("keydown", hide, true);
     window.addEventListener("scroll", hide, true);
     window.addEventListener("blur", hide);
     return () => {
       document.removeEventListener("pointerover", over);
       document.removeEventListener("pointerout", out);
+      document.removeEventListener("keydown", hide, true);
       document.removeEventListener("pointerdown", hide, true);
       window.removeEventListener("scroll", hide, true);
       window.removeEventListener("blur", hide);

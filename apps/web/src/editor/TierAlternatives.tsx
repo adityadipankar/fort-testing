@@ -1,6 +1,7 @@
 import {
   BASE_TIER,
   BomItem,
+  applyTierFill,
   chooseWith,
   formatMoney,
   productUseCount,
@@ -8,6 +9,7 @@ import {
   setAlternativeExtras,
   teamTiers,
   tierDesign,
+  tierFill,
   tierGroups,
   updateProduct,
   type DeviceObject,
@@ -16,7 +18,7 @@ import {
   type RoomDesign,
   type TeamTier,
 } from "@signal/core";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import type { Anchor } from "../ui/Popover";
@@ -52,6 +54,9 @@ export function TierAlternatives(p: Props) {
   const mine = design.tiers?.[product.id];
   const [open, setOpen] = useState<string | null>(null);
   const has = tiers.some((t) => mine?.alternatives[t.id]);
+  // What the library's tier picks can fill in, for this device and for the whole flowmap.
+  const fills = useMemo(() => (readOnly ? [] : tierFill(design, p.library, p.lookup, p.pricing)), [readOnly, design, p.library, p.lookup, p.pricing]);
+  const here = fills.filter((f) => f.productId === product.id);
   if (tiers.length < 2 || (readOnly && !has)) return null;
 
   const base = tiers.find((t) => t.id === BASE_TIER)!;
@@ -83,6 +88,20 @@ export function TierAlternatives(p: Props) {
           ),
         )}
       </div>
+      {fills.length > 0 && (
+        <div className="tier-fill">
+          {here.length > 0 && (
+            <button className="btn" onClick={() => apply(applyTierFill(design, here))} title={here.map((f) => `${f.tier.name}: ${productTitle(f.product)}, ${productPrice(f.product)}`).join("\n")}>
+              <Icon name="library" size="xs" /> Fill from the library
+            </button>
+          )}
+          {fills.length > here.length && (
+            <button className="btn ghost" onClick={() => apply(applyTierFill(design, fills))} title="Give every device on this flowmap your library's pick in each tier it has none for. Alternatives you chose stay.">
+              Fill the whole flowmap ({fills.length})
+            </button>
+          )}
+        </div>
+      )}
       {has && (others.length > 0 || together) && (
         <Field label="Choose with">
           <Select
@@ -104,6 +123,29 @@ export function TierAlternatives(p: Props) {
           </Select>
         </Field>
       )}
+    </div>
+  );
+}
+
+/**
+ * With nothing selected: the tiers the library's picks can fill across the
+ * whole flowmap. Gone once they are filled in.
+ */
+export function TierFillSection({ design, library, lookup, pricing, readOnly, apply }: Pick<Props, "design" | "library" | "lookup" | "pricing" | "readOnly" | "apply">) {
+  const fills = useMemo(() => (readOnly ? [] : tierFill(design, library, lookup, pricing)), [readOnly, design, library, lookup, pricing]);
+  if (!fills.length) return null;
+  const devices = new Set(fills.map((f) => f.productId)).size;
+  return (
+    <div className="section">
+      <h3>Budget tiers</h3>
+      <p className="hint">
+        Your library has picks for {devices} product{devices === 1 ? "" : "s"} on this flowmap. The drawing stays as it is, and alternatives you chose are kept.
+      </p>
+      <div className="tier-fill">
+        <button className="btn" onClick={() => apply(applyTierFill(design, fills))}>
+          <Icon name="library" size="xs" /> Fill {fills.length} alternative{fills.length === 1 ? "" : "s"}
+        </button>
+      </div>
     </div>
   );
 }

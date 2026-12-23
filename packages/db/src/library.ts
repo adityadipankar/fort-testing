@@ -29,7 +29,8 @@ async function saveItem(db: Db, teamId: string, item: Product, userId?: string):
   let data = Product.parse(item);
   const [existing] = await db.select({ teamId: libraryItems.teamId, data: libraryItems.data }).from(libraryItems).where(eq(libraryItems.id, data.id));
   if (existing && existing.teamId !== teamId) throw new NotFoundError(`Library item ${data.id} not found`);
-  data = stampHandPrice(existing?.data, data);
+  // Tier picks are set in the library's own grid (saveLibraryItems): a flowmap's copy, or an older app, doesn't know the current ones.
+  data = { ...stampHandPrice(existing?.data, data), budgetTier: existing?.data.budgetTier };
   if (existing) {
     await db
       .update(libraryItems)
@@ -68,6 +69,9 @@ export function stampHandPrice(before: Product | undefined, after: Product, now 
   return { ...after, priceUpdatedAt: now.toISOString(), priceSource: "Edited by hand" };
 }
 
+/** Most items one save from the library's grid may hold; the app sends more in parts. */
+export const LIBRARY_SAVE_LIMIT = 500;
+
 /** Most items one price-list import may save. */
 export const IMPORT_LIMIT = 5000;
 
@@ -103,6 +107,34 @@ export async function importLibraryItems(db: Db, teamId: string, items: Product[
     }
     await syncContributions(tx, teamId, ids);
     return { added, updated };
+  });
+}
+
+/**
+ * Edits made in the library's grid, saved together: items added or replaced
+ * and items removed, all or nothing. Prices typed there are dated like any
+ * price typed by hand. Returns the saved items.
+ */
+export async function saveLibraryItems(db: Db, teamId: string, edits: { items: Product[]; remove?: string[] }, userId?: string): Promise<Product[]> {
+  const remove = [...new Set(edits.remove ?? [])];
+  const parsed = edits.items.map((i) => Product.parse(i));
+  if (parsed.some((p) => remove.includes(p.id))) throw new Error("An item can't be saved and removed at once");
+  return db.transaction(async (tx) => {
+    const before = parsed.length
+      ? await tx
+          .select({ id: libraryItems.id, data: libraryItems.data })
+          .from(libraryItems)
+          .where(and(eq(libraryItems.teamId, teamId), inArray(libraryItems.id, parsed.map((p) => p.id))))
+      : [];
+    const byId = new Map(before.map((r) => [r.id, r.data]));
+    const items = parsed.map((p) => stampHandPrice(byId.get(p.id), p));
+    if (items.length) await importLibraryItems(tx, teamId, items, userId);
+    if (remove.length) {
+      await withdrawItems(tx, teamId, remove);
+      // One a teammate already removed is simply gone.
+      await tx.delete(libraryItems).where(and(eq(libraryItems.teamId, teamId), inArray(libraryItems.id, remove)));
+    }
+    return items;
   });
 }
 
