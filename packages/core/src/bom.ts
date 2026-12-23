@@ -44,8 +44,10 @@ export interface BomLine {
   sourceIds: string[];
   /** A line typed in rather than counted from the map (a BomItem's id): editable in place. */
   itemId?: string;
-  /** Free text typed on an item line. */
+  /** Free text typed on the line (a counted line's own note comes from RoomDesign.bomNotes). */
   notes?: string;
+  /** Lines with different notes were merged into this one (bomByProduct), so its note can't be typed as one. */
+  mixedNotes?: boolean;
 }
 
 export interface BomGap {
@@ -206,8 +208,32 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup, pricing
     }
   }
 
+  if (design.bomNotes?.length) {
+    const noteOf = new Map(design.bomNotes.map((n) => [n.id, n.text]));
+    for (const l of lines.values()) l.notes = joinNotes(l.sourceIds.map((id) => noteOf.get(id)));
+  }
+
   const extras = (design.bomExtras ?? []).filter(itemHasContent).map((it) => itemLine(it, EXTRAS_LOCATION));
   return finishBom([...lines.values(), ...extras], gaps, locationOrder, pricing);
+}
+
+/** Each different note once, or undefined when there are none. */
+const joinNotes = (notes: (string | undefined)[]): string | undefined => [...new Set(notes.filter(Boolean))].join("; ") || undefined;
+
+/**
+ * The design with a note set on a counted BOM line ("" clears it). Notes of
+ * things no longer on the map are dropped on the way.
+ */
+export function setLineNotes(design: RoomDesign, changes: { line: Pick<BomLine, "sourceIds">; text: string }[]): RoomDesign {
+  const live = new Set([...design.objects, ...design.racks, ...design.connections].map((x) => x.id));
+  const notes = new Map((design.bomNotes ?? []).filter((n) => live.has(n.id)).map((n) => [n.id, n.text]));
+  for (const { line, text } of changes)
+    for (const id of line.sourceIds) {
+      const t = text.trim().slice(0, 1000);
+      if (t) notes.set(id, t);
+      else notes.delete(id);
+    }
+  return { ...design, bomNotes: [...notes].map(([id, text]) => ({ id, text })) };
 }
 
 /** Whether a typed line says anything (empty rows left in a sheet aren't BOM lines). */
@@ -385,9 +411,15 @@ export function lineMargin(l: BomLine): number | null {
   return l.totalCost && l.total.amount ? marginPercent(l.total.amount, l.totalCost.amount) : null;
 }
 
+// Making a formatter is slow next to using one, and long tables format thousands of prices.
+const formatters = new Map<string, Intl.NumberFormat>();
+
 /** Format minor units as a currency string, e.g. 2998000 USD → "$29,980.00". */
 export function formatMoney(m: Money, locale = "en-US"): string {
-  return new Intl.NumberFormat(locale, { style: "currency", currency: m.currency }).format(m.amount / 100);
+  const key = `${locale}|${m.currency}`;
+  let f = formatters.get(key);
+  if (!f) formatters.set(key, (f = new Intl.NumberFormat(locale, { style: "currency", currency: m.currency })));
+  return f.format(m.amount / 100);
 }
 
 /** BOM as CSV for export (one row per line plus a total row). */
@@ -424,19 +456,21 @@ export function bomToCsv(bom: Bom): string {
  * The BOM as a plain table for CSV / Excel export (amounts as numbers, in major units).
  * "area": one line per product per area, as the BOM tab shows it by area.
  * "product": one line per product wherever it's used, headed by kind of product, for ordering.
+ * `notes` adds the notes typed on the lines, which are the team's own: left out of drawings made to hand over.
  */
-export function bomTable(bom: Bom, grouping: "area" | "product" = "area"): { header: string[]; rows: (string | number | null)[][] } {
+export function bomTable(bom: Bom, grouping: "area" | "product" = "area", opts: { notes?: boolean } = {}): { header: string[]; rows: (string | number | null)[][] } {
   const money = (m: Money) => Math.round(m.amount) / 100;
   const unit = (l: BomLine) => unitShort(l.priceUnit);
   const byArea = grouping === "area";
-  const header = ["Item", "Brand", "Model", byArea ? "Location" : "Category", "Qty", "Unit", "Unit price", "Total", "Currency", "References"];
+  const header = ["Item", "Brand", "Model", byArea ? "Location" : "Category", "Qty", "Unit", "Unit price", "Total", "Currency", "References", ...(opts.notes ? ["Notes"] : [])];
+  const notes = (l?: BomLine) => (opts.notes ? [l?.notes ?? ""] : []);
   const rows: (string | number | null)[][] =
     grouping === "area"
-      ? bom.lines.map((l) => [l.name, l.brand, l.model, l.location, l.quantity, unit(l), money(l.unitPrice), money(l.total), l.total.currency, l.refs.join(" ")])
+      ? bom.lines.map((l) => [l.name, l.brand, l.model, l.location, l.quantity, unit(l), money(l.unitPrice), money(l.total), l.total.currency, l.refs.join(" "), ...notes(l)])
       : bomByProduct(bom.lines).flatMap((g) =>
-          g.lines.map((l) => [l.name, l.brand, l.model, g.label, l.quantity, unit(l), money(l.unitPrice), money(l.total), l.total.currency, l.refs.join(" ")]),
+          g.lines.map((l) => [l.name, l.brand, l.model, g.label, l.quantity, unit(l), money(l.unitPrice), money(l.total), l.total.currency, l.refs.join(" "), ...notes(l)]),
         );
-  const sum = (label: string, m: Money) => rows.push([label, "", "", "", null, "", null, money(m), m.currency, ""]);
+  const sum = (label: string, m: Money) => rows.push([label, "", "", "", null, "", null, money(m), m.currency, "", ...notes()]);
   if (bom.subtotal && bom.taxes.length) {
     sum("Subtotal", bom.subtotal);
     for (const t of bom.taxes) sum(taxLabel(t), t.amount);
@@ -488,6 +522,10 @@ export function bomByProduct(lines: BomLine[]): { category: ProductCategory; lab
       else if (l.totalCost || m.totalCost) m.totalCost = undefined; // part of it has no cost
       if (l.labourHours || m.labourHours) m.labourHours = roundHours((m.labourHours ?? 0) + (l.labourHours ?? 0));
       m.refs.push(...l.refs);
+      if (m.notes !== l.notes) {
+        m.notes = joinNotes([m.notes, l.notes]);
+        m.mixedNotes = true;
+      }
       m.sourceIds.push(...l.sourceIds);
     }
   }

@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
  * rigg.design. Keep them in step with what the product really does.
  */
 
-export const LEGAL_UPDATED = "21 December 2026";
+export const LEGAL_UPDATED = "23 December 2026";
 export const CONTACT = "hey@rigg.design";
 /** Who runs RiggStudio, as named in the terms and refund policy. */
 export const LEGAL_NAME = "Aditya Dipankar, trading as RiggStudio";
@@ -177,7 +177,21 @@ export function PrivacyContent() {
           scrambled form of the password are sent, never the password.
         </li>
       </ul>
-      <p>We share information beyond this only if the law requires it.</p>
+      <p>We share information beyond this only if the law requires it, or if you connect another tool yourself, as below.</p>
+
+      <h2 id="ai-assistants">AI assistants you connect</h2>
+      <p>
+        You can connect an AI assistant, such as Claude or ChatGPT, to RiggStudio. Nothing is sent to one unless you or your team connects it.
+        When you ask it something, it can read what you can open in the team you chose: projects, sketches, flowmaps with their comments, bills of
+        materials, cable schedules and the team library, including the names of project owners, surveyors and people who commented. If you allow it, it can also add new flowmaps, and rooms for them, to projects
+        you can edit. It can't change or delete anything that's already there.
+      </p>
+      <p>
+        The company behind the assistant handles what it reads under its own terms and privacy policy, not as our subprocessor. We don't receive
+        your conversation, only the requests the assistant makes to us. We keep the assistant's name, the team it reads, and when it was connected
+        and last used. Disconnect it at any time under "Connect your agent" in RiggStudio, and it can't read or add anything more. A team can also connect
+        a tool with an API key, which reads every project in the team until an owner or admin revokes it.
+      </p>
 
       <h2 id="transfers">Where it's stored</h2>
       <p>
@@ -196,6 +210,7 @@ export function PrivacyContent() {
           ["Sign-in sessions, with IP address and place", "Until you log out or the session expires after 30 days without use"],
           ["The team activity log", "As long as the team exists. When you delete your account, your name and email in it become \"Deleted user\""],
           ["Notifications", "As long as your account exists"],
+          ["Connections to AI assistants", "Until you disconnect them or leave the team; they stop working after 90 days without use"],
           ["Client approvals and signed proposals", "As long as the project they belong to"],
           ["Error reports", "Up to 90 days"],
           ["Google Analytics", "14 months"],
@@ -291,7 +306,7 @@ export function TermsContent() {
       </p>
       <p>
         You can cancel at any time under Plan and billing, Manage billing. Your plan stays active until the end of the period you've paid for,
-        and then your team moves to the Free plan. Nothing is deleted. Cancelling doesn't refund or prorate the rest of that period. You can get a
+        and then your team moves to the Free plan. Nothing is deleted. Canceling doesn't refund or prorate the rest of that period. You can get a
         full refund within 14 days of your first payment or of a yearly renewal: see the{" "}
         <a href="https://rigg.design/refunds">refund policy</a>.
       </p>
@@ -347,7 +362,7 @@ export function DeleteAccountContent() {
       <p>
         The app shows what will be deleted, then asks you to type DELETE to confirm. The account is deleted straight away. If you're the only owner
         of a team that has other members, make one of them an owner first. If you're the only member of a team with a paid plan, its subscription
-        is cancelled with it.
+        is canceled with it.
       </p>
 
       <h2>Or ask us</h2>
@@ -471,12 +486,12 @@ export function DpaContent() {
       <h2>2. Confidentiality and security</h2>
       <p>
         Everyone who can reach your data is bound to keep it confidential and reaches it only as needed to run, support or fix the service. We keep
-        the technical and organisational measures in Annex 2 and may improve them, but won't make them weaker.
+        the technical and organizational measures in Annex 2 and may improve them, but won't make them weaker.
       </p>
 
       <h2>3. Subprocessors</h2>
       <p>
-        You authorise the subprocessors listed on our <a href="https://rigg.design/subprocessors">subprocessors page</a>. We'll tell team owners by
+        You authorize the subprocessors listed on our <a href="https://rigg.design/subprocessors">subprocessors page</a>. We'll tell team owners by
         email at least 30 days before adding or replacing one. If you object on reasonable data protection grounds and we can't resolve it, you
         may end your subscription and get a refund of any prepaid period after the change. Each subprocessor is bound by data protection terms at
         least as protective as these, and we remain responsible for them.
@@ -513,7 +528,7 @@ export function DpaContent() {
         We work from India and store data in Singapore, and some subprocessors are in the United States. Where your data is transferred from the
         EEA to us, the Standard Contractual Clauses in Commission Decision (EU) 2021/914, Module Two (controller to processor), are incorporated
         into this agreement, with you as data exporter and us as data importer. For them: clause 7 (docking) applies; clause 9 option 2 (general
-        authorisation, with the notice period in section 3); the optional wording in clause 11 does not apply; clauses 17 and 18 choose the law and
+        authorization, with the notice period in section 3); the optional wording in clause 11 does not apply; clauses 17 and 18 choose the law and
         courts of Ireland; Annexes I to III are Annexes 1 and 2 below and the subprocessors page. For the UK, the UK International Data Transfer
         Addendum (version B1.0) applies alongside them; for Switzerland, the clauses apply with references to the Swiss Federal Act on Data
         Protection and its authority. Onward transfers to subprocessors use Module Three or another lawful safeguard.

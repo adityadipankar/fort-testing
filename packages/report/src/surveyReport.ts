@@ -21,7 +21,7 @@ import { palette, print } from "@signal/tokens";
 import { docFontCss, type DocFont } from "./docFont";
 import { flowSvg } from "./flow";
 import { DRAWING_GLYPH, paperCss } from "./proposalDoc";
-import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
+import { FONT_FACE, formatDate, paginate, iosPageCss, REPORT_PAGE, toPoints } from "./report";
 import { esc, sketchSvg } from "./svg";
 
 export interface SurveyReportInput {
@@ -46,12 +46,14 @@ export interface SurveyReportInput {
    * phone), keyed by media id. Photos missing here are left out of the report.
    */
   photos?: Record<string, string>;
+  /** A larger copy of a photo for the cover; else the first of `photos` is used there too. */
+  cover?: string;
   /** The team's own typeface, as on its proposals. */
   font?: DocFont | null;
   /**
    * How CSS lengths map to the PDF page. "css" (default): 1in = 96px, as in
-   * browsers and Android's WebView. "points": 1px = 1pt, as iOS's print renderer
-   * lays out HTML; mm and pt are rewritten to px so the page still fills A4.
+   * browsers and Android's WebView. "points": for iOS's print renderer, which
+   * shrinks what it lays out; mm and pt are rewritten to px so the page fills A4.
    */
   units?: "css" | "points";
   /** How cable lengths read; unset, the sketch's own unit, else metres. */
@@ -132,7 +134,7 @@ export function surveyReportHtml(input: SurveyReportInput): string {
   const pages: Page[] = [];
 
   // ── Cover (the proposal's cover: picture or sketch above, title and three facts below) ──
-  const hero = allPhotos[0];
+  const hero = input.cover ?? allPhotos[0];
   const ART_TOP = 26;
   const artBottom = 0.37 * H;
   const artW = W - 14;
@@ -448,5 +450,5 @@ export function surveyReportHtml(input: SurveyReportInput): string {
   const photoCss = [...photoClasses].map(([src, c]) => `.${c}{background-image:url("${src.replace(/["\\\n]/g, encodeURIComponent)}")}`).join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${FONT_FACE}${fix(
     paperCss({ paper: "A4", orientation: "landscape" }) + EXTRA_CSS,
-  )}${docFontCss(input.font)}${photoCss}</style></head><body>${fix(body)}</body></html>`;
+  )}${input.units === "points" ? iosPageCss(REPORT_PAGE.widthMm, REPORT_PAGE.heightMm) : ""}${docFontCss(input.font)}${photoCss}</style></head><body>${fix(body)}</body></html>`;
 }

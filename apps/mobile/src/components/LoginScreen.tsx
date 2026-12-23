@@ -1,7 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import Svg, { Path } from "react-native-svg";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { checkPassword, PASSWORD_MAX, PASSWORD_MIN, type PasswordCheck } from "@signal/core";
 import { pendingWebGoogleResult, startGoogleSignIn, type GoogleResult } from "../lib/googleSignIn";
 import * as AppleAuthentication from "expo-apple-authentication";
@@ -9,6 +8,7 @@ import { appleSignInAvailable, startAppleSignIn } from "../lib/appleSignIn";
 import { useStore, useStoreApi } from "../lib/StoreContext";
 import { colors, line, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../theme";
 import { BrandMark } from "./Brand";
+import { FormScroll } from "./FormScroll";
 import { Icon } from "./Icon";
 
 /** The logo tile beside the wordmark, and the wordmark sized to half the tile's height. */
@@ -20,6 +20,7 @@ const [, , WORD_VW, WORD_VH] = SURVEY_WORDMARK.viewBox.split(" ").map(Number) as
 const WORD_H = size["m-cta"] * 0.5;
 const WORD_W = (WORD_H * WORD_VW) / WORD_VH;
 import { useTheme } from "../lib/ThemeContext";
+import { useInsets } from "../lib/layout";
 import { SURVEY_WORDMARK, wordmarkCapOffset } from "./wordmark";
 
 type Mode = "login" | "signup" | "join";
@@ -33,13 +34,14 @@ const COPY: Record<Mode, { title: string; sub: string; cta: string }> = {
 /** Log in, create a team, or join one with an invite code. */
 export function LoginScreen() {
   const { scheme } = useTheme(); // re-render with the new colours when the scheme changes
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const store = useStoreApi();
   const apiUrl = useStore((s) => s.settings.apiUrl);
   const [mode, setMode] = useState<Mode>("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [teamName, setTeamName] = useState("");
   const [invite, setInvite] = useState("");
@@ -144,10 +146,9 @@ export function LoginScreen() {
   const copy = COPY[mode];
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: colors.surface }}>
-      <ScrollView
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.surface }}>
+      <FormScroll
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: space[7] }}
-        keyboardShouldPersistTaps="handled"
       >
         <View style={st.panel}>
           {/* Development builds only: hold the logo to point the app at another server. Release builds always use RiggStudio. */}
@@ -207,8 +208,12 @@ export function LoginScreen() {
             textContentType="emailAddress"
             autoComplete="email"
             placeholder="Enter your email address"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
           />
           <Field
+            ref={passwordRef}
             label="Password"
             value={password}
             onChangeText={setPassword}
@@ -270,7 +275,7 @@ export function LoginScreen() {
           {__DEV__ && showServer && <Field label="Server address" value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://…" />}
         </View>
         <Text style={st.legal}>© {new Date().getFullYear()} RiggStudio</Text>
-      </ScrollView>
+      </FormScroll>
     </KeyboardAvoidingView>
   );
 }
@@ -297,7 +302,7 @@ function Link({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function Field({ label, optional, accessory, ...props }: TextInputProps & { label: string; optional?: boolean; accessory?: ReactNode }) {
+function Field({ label, optional, accessory, ...props }: TextInputProps & { label: string; optional?: boolean; accessory?: ReactNode; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={{ marginTop: space[6] }}>

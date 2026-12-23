@@ -14,7 +14,7 @@
 
 export const palette = {
   primary: { 50: "#f4fbf9", 100: "#e7f9f3", 150: "#d8f6ec", 200: "#c9f3e5", 250: "#b3eeda", 300: "#9be9cf", 350: "#85e1c2", 400: "#6ed8b5", 450: "#53d7a9", 500: "#29d69c", 550: "#21ca91", 600: "#18bf87", 650: "#13af7b", 700: "#0da06f", 750: "#0c8f63", 800: "#0a7f58", 850: "#0a6e4c", 900: "#095d41", 950: "#063727" },
-  neutral: { 0: "#ffffff", 50: "#f9fbfa", 75: "#f4f7f6", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 875: "#28332f", 900: "#212c28", 925: "#1a2320", 950: "#111815" },
+  neutral: { 0: "#ffffff", 50: "#f9fbfa", 75: "#f4f7f6", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 575: "#5f726c", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 875: "#28332f", 900: "#212c28", 925: "#1a2320", 950: "#111815" },
   success: { 50: "#f4fbf6", 100: "#e7f9ed", 150: "#d8f6e2", 200: "#c9f3d8", 250: "#b3eec8", 300: "#9be9b7", 350: "#85e1a6", 400: "#6ed895", 450: "#53d77f", 500: "#29d668", 550: "#21ca5e", 600: "#18bf55", 650: "#13af4c", 700: "#0da043", 750: "#0c8f3c", 800: "#0a7f35", 850: "#0a6e2e", 900: "#095d28", 950: "#063718" },
   warning: { 50: "#fbf8f4", 100: "#f9f2e7", 150: "#f6ebd8", 200: "#f3e4c9", 250: "#eed8b2", 300: "#e9cc9b", 350: "#e1be85", 400: "#d8b16e", 450: "#d7a450", 500: "#d69729", 550: "#ca8c21", 600: "#bf8118", 650: "#af7513", 700: "#a06a0d", 750: "#8f5f0c", 800: "#7f540a", 850: "#6e490a", 900: "#5d3e09", 950: "#372506" },
   error: { 50: "#fbf4f4", 100: "#f9e7e7", 150: "#f6d8d8", 200: "#f3c9c9", 250: "#efb2b2", 300: "#e99b9b", 350: "#e18584", 400: "#d86e6e", 450: "#d8514e", 500: "#d62929", 550: "#ca2121", 600: "#bf1818", 650: "#af1313", 700: "#a00d0d", 750: "#8f0c0c", 800: "#7f0a0a", 850: "#6e0a0a", 900: "#5d0909", 950: "#370606" },
@@ -56,8 +56,14 @@ const semanticRefs = {
   // Hover and the selected row in lists, trees and menus: a quiet grey, so
   // colour stays for the one primary action and the content (code only).
   "bg-hover": ["neutral.100", "neutral.850"],
+  /** The item under the pointer in any dropdown or menu: clearly darker than the menu, in both themes (code only). */
+  "bg-menu-hover": ["neutral.200", "neutral.900"],
   /** Hover on the floating canvas toolbars (raised surface), a step darker than bg-hover so it reads. */
   "bg-toolbar-hover": ["neutral.200", "neutral.900"],
+  /** A table's column headings: a step away from both its rows and its group rows, in either theme (code only). */
+  "bg-table-head": ["neutral.200", "neutral.900"],
+  /** The rows that add a table up (subtotal, tax, total): a quiet teal (code only). */
+  "bg-table-total": ["primary.50", "neutral.750"],
   "bg-row-selected": ["neutral.150", "neutral.800"],
   "bg-pressed": ["neutral.200", "neutral.750"],
   "bg-rail": ["neutral.225", "neutral.825"],
@@ -68,6 +74,11 @@ const semanticRefs = {
   "device-bezel": ["neutral.900", "neutral.950"], // the phone frame around Rigg Survey screens on the website (code only)
   "site-guide": ["neutral.300", "neutral.800"], // the website's guide lines: the lines that have content on them (code only)
   "site-dot": ["neutral.200", "neutral.850"], // the website's dot grid, quieter than the editors' (code only)
+  // The website's four teals, and no others: what can be clicked, points of focus, lines, fills (code only).
+  "site-teal": ["primary.800", "primary.300"],
+  "site-teal-mid": ["primary.600", "primary.600"],
+  "site-teal-light": ["primary.300", "primary.850"],
+  "site-teal-faint": ["primary.100", "primary.950"],
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
   "bg-info": ["info.600", "info.400"],
@@ -91,14 +102,17 @@ const semanticRefs = {
   "bg-stage-billing": ["primary.800", "primary.800"],
   "bg-stage-project": ["warning.600", "warning.600"],
   "bg-stage-proposal": ["info.900", "info.900"], // proposal file tile: the navy ink of the printed proposal
-  "bg-desk": ["print.desk", "print.desk"], // the desk around proposal and invoice pages on screen: a quiet teal in both themes (code only)
+  "bg-desk": ["print.desk", "neutral.950"], // the desk around BOM, proposal and invoice pages on screen: a quiet teal, dark in dark mode (code only)
   "bg-page": ["print.paper", "print.paper"], // the paper of proposals and invoices, where a logo is previewed as it prints: white in both themes (code only)
   // Text
   "text-primary": ["neutral.900", "neutral.50"],
   "text-secondary": ["neutral.600", "neutral.300"],
-  "text-tertiary": ["neutral.450", "neutral.400"],
+  "text-tertiary": ["neutral.575", "neutral.400"], // the quietest text that still reads: 4.5:1 or more on the page and on surfaces, in both themes
   "text-disabled": ["neutral.300", "neutral.700"],
   "text-inverse": ["neutral.50", "neutral.900"],
+  "text-on-desk": ["neutral.900", "neutral.50"], // headings straight on the desk (code only)
+  "text-on-desk-muted": ["neutral.700", "neutral.300"], // hints there (code only)
+  "text-on-menu-hover": ["neutral.650", "neutral.300"], // quieter text on bg-menu-hover: 4.5:1 or more in both themes (code only)
   "text-link": ["primary.700", "primary.300"],
   "text-selected": ["primary.900", "primary.300"],
   "text-on-primary": ["neutral.50", "neutral.50"],
@@ -112,6 +126,10 @@ const semanticRefs = {
   // Borders and lines
   "border-default": ["neutral.150", "neutral.800"],
   "border-subtle": ["neutral.100", "neutral.800"],
+  /** Ends a group of rows in a table: seen on a raised surface in dark, quieter than border-strong (code only). */
+  "border-group": ["neutral.300", "neutral.600"],
+  /** Between rows of a table: the faintest line that still shows on a raised surface in dark (code only). */
+  "border-row": ["neutral.100", "neutral.750"],
   "border-strong": ["neutral.400", "neutral.500"],
   "border-focus": ["info.600", "info.400"],
   "border-selected": ["primary.700", "primary.500"],
@@ -231,8 +249,8 @@ export const inset = { xs: space[2], sm: space[3], md: space[4], lg: space[5], x
 export const gap = { xs: space[2], sm: space[3], md: space[4], lg: space[5], xl: space[7], "modal-row": space[5] } as const;
 export const indent = space[7];
 
-/** Figma radius/*, in px. */
-export const radius = { none: 0, xs: 2, sm: 4, md: 8, lg: 12, xl: 16, "2xl": 24, full: 9999 } as const;
+/** Figma radius/*, in px. 3xl is code only: the corner of the device outline on the website. */
+export const radius = { none: 0, xs: 2, sm: 4, md: 8, lg: 12, xl: 16, "2xl": 24, "3xl": 36, full: 9999 } as const;
 export type RadiusToken = keyof typeof radius;
 
 // ------------------------------------------------------------------- sizes
@@ -252,6 +270,8 @@ export const size = {
   "row-sm": 20,
   "row-md": 28,
   "row-lg": 32,
+  /** A table's row-number column: room for three digits. */
+  "col-number": 48,
   "tile-sm": 24,
   "tile-row": 28,
   "tile-md": 32,
@@ -273,6 +293,9 @@ export const size = {
   "pane-tight-w": 400,
   "pane-left-max-w": 450,
   "pane-right-max-w": 500,
+  /** What resizable panes leave free for a canvas, and for a page preview that scales to fit. */
+  "canvas-min-w": 720,
+  "preview-min-w": 540,
   "sidebar-w": 260,
   "page-w": 880,
   /** Wide data pages (the staff admin dashboard). */
@@ -285,11 +308,12 @@ export const size = {
   "popover-md": 300,
   "popover-w": 360,
   "popover-max-h": 560,
-  "modal-w": 720,
+  /** Every ordinary dialog: confirmations, forms, sharing, pricing (Aditya: one standard width, not too wide). */
+  "modal-w": 480,
+  /** Dialogs that hold a table or two columns: Settings, Revisions, price list import, shortcuts. */
+  "modal-wide-w": 720,
   /** A starter template card (picture, name, counts) in the dashboard's template strip. */
   "template-card-w": 180,
-  /** The Share dialog: a list of people, narrower than other modals. */
-  "share-modal-w": 540,
   /** The Settings dialog (Account, Notifications, Security tabs): fixed height so tabs don't jump. */
   "settings-modal-h": 640,
   /** Profile picture in Settings > Account. */
@@ -373,6 +397,8 @@ export const size = {
   /** The size a sketch's plan preview is drawn at, then scaled into a file card's 3:2 sheet. */
   "m-thumb-w": 360,
   "m-thumb-h": 240,
+  /** The narrowest a file or project card gets before a tablet's grid drops a column. */
+  "m-card-min": 300,
 } as const;
 export type SizeToken = keyof typeof size;
 
@@ -403,7 +429,7 @@ export type GridToken = keyof typeof grid;
  * CSS can't read custom properties in media queries, so stylesheets write the
  * number and the guard checks it is one of these.
  */
-export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960, desktop: 1511 } as const;
+export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960, landscape: 1200, desktop: 1511 } as const;
 
 /**
  * Pointer cursors (code only). `select` is the canvas arrow: an arrowhead
@@ -523,7 +549,42 @@ export const print = {
   "page-shadow": "0 0 0 0.5px rgb(6 28 41 / 0.12), 0 1px 3px rgb(6 28 41 / 0.18), 0 4px 12px rgb(6 28 41 / 0.16)",
   /** Darkens the top and bottom of the cover photo so the white type reads. */
   "cover-shade": "linear-gradient(180deg, rgba(6,28,41,.25) 0%, rgba(6,28,41,0) 30%, rgba(6,28,41,0) 55%, rgba(6,28,41,.45) 100%)",
+  /** Fades the top and bottom of a hand-sketched cover into the white paper so the dark type reads. */
+  "cover-fade": "linear-gradient(180deg, rgba(255,255,255,.92) 0%, rgba(255,255,255,.75) 14%, rgba(255,255,255,0) 30%, rgba(255,255,255,0) 48%, rgba(255,255,255,.9) 72%, rgba(255,255,255,1) 100%)",
+  /** How strongly the picture behind a text page shows, so the text reads on it. */
+  "backdrop-opacity": 0.22,
 } as const;
+
+/**
+ * A top-to-bottom fade like `cover-shade`, clear somewhere in the middle, as flat see-through layers
+ * for a renderer that can't print one. Each layer reaches from its edge to where the fade gets
+ * lighter, so there are no gaps between them to show as lines.
+ */
+export function fadeSteps(gradient: string, steps = 32): { edge: "top" | "bottom"; height: string; color: string }[] {
+  const stops = [...gradient.matchAll(/rgba\(([\d.]+),([\d.]+),([\d.]+),([\d.]+)\) ([\d.]+)%/g)].map((m) => ({ rgb: m.slice(1, 4).join(","), a: Number(m[4]), at: Number(m[5]) }));
+  const clear = stops.findIndex((s) => s.a === 0);
+  const clearEnd = stops.length - 1 - [...stops].reverse().findIndex((s) => s.a === 0);
+  if (clear < 0) return [];
+  const alpha = (y: number) => {
+    const i = Math.max(1, stops.findIndex((s) => s.at >= y));
+    const [p, q] = [stops[i - 1]!, stops[i]!];
+    return p.a + ((q.a - p.a) * (y - p.at)) / (q.at - p.at);
+  };
+  /** Layers from one edge towards the clear middle, the longest and lightest first. */
+  const side = (from: number, to: number, edge: "top" | "bottom") => {
+    const out: { edge: "top" | "bottom"; height: string; color: string }[] = [];
+    let under = 0;
+    for (let i = steps - 1; i >= 0 && from !== to; i--) {
+      // The colour halfway through the step.
+      const a = alpha(from + ((to - from) * (i + 0.5)) / steps);
+      const layer = under >= 1 ? 0 : 1 - (1 - a) / (1 - under);
+      under = Math.max(under, a);
+      if (layer > 0) out.push({ edge, height: ((Math.abs(to - from) * (i + 1)) / steps).toFixed(2), color: `rgba(${stops[0]!.rgb},${layer.toFixed(4)})` });
+    }
+    return out;
+  };
+  return [...side(0, stops[clear]!.at, "top"), ...side(100, stops[clearEnd]!.at, "bottom")];
+}
 
 /** Mobile letter spacing in pt (code only): tight titles, wide uppercase eyebrows. */
 export const mobileTracking = { tighter: -0.4, tight: -0.3, wide: 0.5, wider: 0.8 } as const;
@@ -547,6 +608,8 @@ export const elevation = {
   2: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12)",
   /** Marketing product shots: popover depth plus a long brand-green glow below. */
   hero: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12), 0 40px 80px -40px rgb(10 128 89 / 0.25)",
+  /** The same shots inside a card, where a softer lift is enough: lighter and wider than 2, with no glow. */
+  soft: "0 0 0 0.5px rgb(17 24 21 / 0.05), 0 2px 8px rgb(17 24 21 / 0.03), 0 12px 48px rgb(17 24 21 / 0.07)",
 } as const;
 
 /** Dark theme elevation (code only): soft shadows read as a dark halo plus a faint light edge. */
@@ -555,6 +618,7 @@ export const elevationDark: Record<keyof typeof elevation, string> = {
   1: "0 0 0 1px rgb(249 251 250 / 0.06), 0 2px 8px rgb(0 0 0 / 0.5)",
   2: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6)",
   hero: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6), 0 40px 80px -40px rgb(10 128 89 / 0.25)",
+  soft: "0 0 0 1px rgb(249 251 250 / 0.06), 0 12px 48px rgb(0 0 0 / 0.4)",
 } as const;
 
 /** Focus and hover rings drawn with box-shadow (code only): ring width, then the colour token. */

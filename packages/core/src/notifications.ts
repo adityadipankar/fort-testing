@@ -14,9 +14,13 @@ export type RequestLevel = z.infer<typeof RequestLevel>;
 export const NotificationPrefs = z.object({
   desktop: z.boolean(),
   desktopComments: CommentLevel,
+  /** Desktop notifications make a sound. */
+  desktopSound: z.boolean(),
   /** Rigg Survey on the phone: push notifications, like desktop's. */
   push: z.boolean(),
   pushComments: CommentLevel,
+  /** Phone notifications make a sound. */
+  pushSound: z.boolean(),
   email: z.boolean(),
   emailComments: CommentLevel,
   emailRequests: RequestLevel,
@@ -28,8 +32,10 @@ export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   desktop: true,
   desktopComments: "all",
+  desktopSound: true,
   push: true,
   pushComments: "mentions",
+  pushSound: true,
   email: true,
   emailComments: "mentions",
   emailRequests: "all",
@@ -45,13 +51,13 @@ export const notificationPrefs = (saved: Partial<NotificationPrefs> | null | und
  * Invites and requests: a project shared with you, or a seat request that
  * needs an admin's answer.
  */
-export type NotificationReason = "mention" | "reply" | "comment" | "shared" | "seat_request" | "client_approved" | "client_changes" | "proposal_accepted";
+export type NotificationReason = "mention" | "reply" | "comment" | "shared" | "seat_request" | "client_approved" | "client_changes" | "proposal_accepted" | "client_choice";
 export const COMMENT_REASONS: NotificationReason[] = ["mention", "reply", "comment"];
-/** A client answered a link this person sent: approved a flowmap, asked for changes, or accepted a proposal. */
-export const isClientAnswer = (r: NotificationReason) => r === "client_approved" || r === "client_changes" || r === "proposal_accepted";
+/** A client answered a link this person sent: approved a flowmap, asked for changes, accepted a proposal, or chose between its budget tiers. */
+export const isClientAnswer = (r: NotificationReason) => r === "client_approved" || r === "client_changes" || r === "proposal_accepted" || r === "client_choice";
 export const isRequest = (r: NotificationReason) => r === "shared" || r === "seat_request" || isClientAnswer(r);
 /** Whether it needs the person to do something (Figma's "need my response"). */
-export const needsResponse = (r: NotificationReason) => r === "seat_request";
+export const needsResponse = (r: NotificationReason) => r === "seat_request" || r === "client_choice";
 
 /** Whether a comment level lets this reason through. */
 export const levelAllows = (level: CommentLevel, reason: NotificationReason) => level === "all" || (level === "mentions" && reason !== "comment");
@@ -75,6 +81,28 @@ export function wantsPush(p: NotificationPrefs, reason: NotificationReason): boo
   return isRequest(reason) || levelAllows(p.pushComments, reason);
 }
 
+/**
+ * Rigg's notification sounds: someone wrote something, someone wants
+ * something from you, or a client said yes. The files are made by
+ * scripts/notification-sounds.mjs, one copy each for the web app and Rigg Survey.
+ */
+export type NotificationSound = "message" | "request" | "approved";
+export const NOTIFICATION_SOUNDS: NotificationSound[] = ["message", "request", "approved"];
+export function soundFor(reason: NotificationReason): NotificationSound {
+  if (reason === "client_approved" || reason === "proposal_accepted") return "approved";
+  return COMMENT_REASONS.includes(reason) ? "message" : "request";
+}
+/** Several arrive at once: one sound, for the one that matters most. */
+export function loudestSound(reasons: NotificationReason[]): NotificationSound | null {
+  const sounds = reasons.map(soundFor);
+  return (["approved", "request", "message"] as const).find((s) => sounds.includes(s)) ?? null;
+}
+export const soundFile = (s: NotificationSound) => `rigg_${s}.wav`;
+/** An Android channel keeps the sound it was first made with: bump this when the files change, so phones make new channels. */
+export const PUSH_SOUND_VERSION = 1;
+/** The Android channel a push goes to. Each sound has its own, and "silent" has none. */
+export const pushChannel = (s: NotificationSound | null) => `${s ?? "silent"}-${PUSH_SOUND_VERSION}`;
+
 /** A push notification's words: who did what, and to which file. */
 export function pushText(n: { reason: NotificationReason; actorName: string; title: string; body: string }): { title: string; body: string } {
   const who = n.actorName || "Someone";
@@ -95,6 +123,8 @@ export function pushText(n: { reason: NotificationReason; actorName: string; tit
       return { title: `${who} asked for changes to ${n.title}`, body: n.body };
     case "proposal_accepted":
       return { title: `${who} accepted ${n.title}`, body: n.body };
+    case "client_choice":
+      return { title: `${who} sent their choice for ${n.title}`, body: n.body };
   }
 }
 

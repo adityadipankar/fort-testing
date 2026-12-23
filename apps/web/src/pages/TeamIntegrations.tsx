@@ -1,6 +1,8 @@
 import type { ApiKeyInfo, WebhookDelivery, WebhookInfo } from "@signal/client";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
+import { PlanLock } from "../billing/PlanLock";
+import { usePlanIncludes } from "../billing/plan";
 import { linkProps } from "../router";
 import { MCP_URL } from "./agentSetup";
 import { timeAgo } from "../editor/Comments";
@@ -50,7 +52,7 @@ function SecretOnce({ label, value, onDone }: { label: string; value: string; on
   );
 }
 
-function ApiKeys() {
+function ApiKeys({ canAdd }: { canAdd: boolean }) {
   const [keys, setKeys] = useState<ApiKeyInfo[] | null>(null);
   const [name, setName] = useState("");
   const [fresh, setFresh] = useState<string | null>(null);
@@ -66,7 +68,7 @@ function ApiKeys() {
         A key lets your own tools read this team&apos;s projects, sketches, flowmaps and BOMs. Keys can only read. Anyone with a key can see every project in
         the team, so keep it secret, like a password.
       </p>
-      <form
+      {canAdd && <form
         className="row wrap"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -84,7 +86,7 @@ function ApiKeys() {
         <button className="btn primary" disabled={!name.trim()}>
           <Icon name="plus" /> Create key
         </button>
-      </form>
+      </form>}
       {fresh && <SecretOnce label="Copy this key now. You won't see it again." value={fresh} onDone={() => setFresh(null)} />}
       {keys && live.length > 0 && (
         <div className="invite-list">
@@ -205,7 +207,7 @@ function EventPicks({ events, value, onChange }: { events: string[]; value: stri
   );
 }
 
-function Webhooks() {
+function Webhooks({ canAdd }: { canAdd: boolean }) {
   const [data, setData] = useState<{ webhooks: WebhookInfo[]; events: string[] } | null>(null);
   const [url, setUrl] = useState("");
   const [events, setEvents] = useState<string[]>(["flowmap.approved", "sketch.version_created"]);
@@ -231,7 +233,7 @@ function Webhooks() {
         Rigg POSTs a signed JSON event to your URL when a new sketch version is kept or a flowmap is approved or changed. Failed sends are retried for about a
         day and a half.
       </p>
-      <form
+      {canAdd && <form
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
@@ -250,7 +252,7 @@ function Webhooks() {
           </button>
         </div>
         {data && <EventPicks events={data.events} value={events} onChange={setEvents} />}
-      </form>
+      </form>}
       {data?.webhooks.map((w) => (
         <div key={w.id} className="webhook">
           <div className="member-row">
@@ -297,8 +299,9 @@ function Webhooks() {
   );
 }
 
-/** Team page tab: API keys and webhooks. Owners and admins only. */
+/** Team page tab: API keys and webhooks. Owners and admins only; new ones need the Pro or Team plan. */
 export function TeamIntegrations() {
+  const canAdd = usePlanIncludes("apiAccess");
   return (
     <>
       <p className="muted text-caption integrations-intro">
@@ -313,8 +316,9 @@ export function TeamIntegrations() {
         </a>
         .
       </p>
-      <ApiKeys />
-      <Webhooks />
+      {!canAdd && <PlanLock feature="apiAccess" keeps="Keys and webhooks you already have keep working." />}
+      <ApiKeys canAdd={canAdd} />
+      <Webhooks canAdd={canAdd} />
     </>
   );
 }

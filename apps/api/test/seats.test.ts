@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, seed, setTrialEnd, type DbHandle } from "@signal/db";
+import { listAudit, openDb, seed, setTrialEnd, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
 import type { PaddleConfig } from "../src/paddle";
 
@@ -75,6 +75,7 @@ describe("seats", () => {
     expect((await req("POST", "/projects", viewer.token, { name: "Mine" })).status).toBe(403);
     expect((await req("POST", "/sample-project", viewer.token)).status).toBe(403);
     expect((await req("PUT", "/library/x1", viewer.token, { id: "x1", name: "Amp" })).status).toBe(403);
+    expect((await req("POST", "/library/save", viewer.token, { remove: ["x1"] })).status).toBe(403);
 
     // A viewer can't manage seats; an admin can't be put on a viewer seat.
     const viewerId = (await memberOf(owner, "viewer@seats.test")).id;
@@ -93,8 +94,8 @@ describe("seats", () => {
     // Declining keeps them a viewer, with no open request.
     expect((await req("DELETE", `/team/members/${viewerId}/seat-request`, owner)).status).toBe(200);
     expect((await memberOf(owner, "viewer@seats.test")).seatRequestedAt).toBeNull();
-    const log = await json("GET", "/team/audit?category=team", owner);
-    expect(log.events.map((e: { action: string }) => e.action)).toEqual(expect.arrayContaining(["team.seat_requested", "team.seat_request_declined"]));
+    const log = await listAudit(h.db, (await json("GET", "/auth/me", owner)).team.id, { category: "team" });
+    expect(log.events.map((e) => e.action)).toEqual(expect.arrayContaining(["team.seat_requested", "team.seat_request_declined"]));
   });
 
   it("gives and takes editor seats within the plan's limit, and bills only editors", async () => {
@@ -141,8 +142,8 @@ describe("seats", () => {
     expect((await req("POST", "/team/invites", owner, { role: "admin", seat: "viewer" })).status).toBe(402); // admins always take an editor seat
     expect((await join(owner, "pro-viewer2@seats.test", { role: "member", seat: "viewer" })).status).toBe(200);
 
-    const log = await json("GET", "/team/audit?category=team", owner);
-    expect(log.events.filter((e: { action: string }) => e.action === "team.seat_changed").map((e: { details: { to: string } }) => e.details.to)).toEqual(["viewer", "editor"]);
+    const log = await listAudit(h.db, (await json("GET", "/auth/me", owner)).team.id, { category: "team" });
+    expect(log.events.filter((e) => e.action === "team.seat_changed").map((e) => (e.details as { to: string }).to)).toEqual(["viewer", "editor"]);
   });
 });
 

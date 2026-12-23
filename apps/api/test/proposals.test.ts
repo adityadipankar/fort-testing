@@ -104,13 +104,17 @@ describe("proposals", () => {
       paper: "A3",
       booklet: true,
       cover: { ...prop.doc.cover, imageKey: "proposals/someone-else/x.jpg" },
-      blocks: [{ id: "t1", kind: "text", title: "Intro", body: { type: "doc", content: [{ type: "image", attrs: { key: "images/x.jpg" } }, { type: "paragraph", content: [{ type: "text", text: "Hi" }] }] } }, ...prop.doc.blocks],
+      blocks: [{ id: "t1", kind: "text", title: "Intro", background: { imageKey: "proposals/someone-else/bg.jpg" }, body: { type: "doc", content: [{ type: "image", attrs: { key: "images/x.jpg" } }, { type: "paragraph", content: [{ type: "text", text: "Hi" }] }] } }, ...prop.doc.blocks],
     };
     const saved = await json("PATCH", `/proposals/${prop.id}`, me, { name: "Client issue", doc });
     expect(saved.name).toBe("Client issue");
     expect(saved.doc.paper).toBe("A3");
     expect(saved.doc.cover.imageKey).toBeNull(); // not this project's
     expect(saved.doc.blocks[0].body.content).toHaveLength(1); // foreign image dropped
+    expect(saved.doc.blocks[0].background).toBeUndefined(); // so is a foreign background
+    const own = { imageKey: `proposals/${p.id}/bg.jpg` };
+    const withOwn = { ...saved.doc, blocks: saved.doc.blocks.map((b: { kind: string }) => (b.kind === "text" ? { ...b, background: own } : b)) };
+    expect((await json("PATCH", `/proposals/${prop.id}`, me, { doc: withOwn })).doc.blocks[0].background).toEqual(own);
 
     expect((await json("GET", `/projects/${p.id}/proposals`, me)).map((x: { name: string }) => x.name)).toEqual(["Client issue"]);
     expect((await req("GET", `/proposals/${prop.id}`, other)).status).toBe(404);

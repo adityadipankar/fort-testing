@@ -107,3 +107,34 @@ describe("password reset", () => {
     expect(res.status).toBe(503);
   });
 });
+
+describe("welcome email", () => {
+  const welcomes = (to: string) => outbox.filter((m) => m.to === to && /first design is ready|^Welcome to RiggStudio/.test(m.subject));
+
+  it("goes out once, when both the address is confirmed and the questions are answered, with three links", async () => {
+    const a = await signUp("welcome@acme.test");
+    const { next } = (await (await post("/me/onboarding", { explore: "flowmap", roomType: "meeting_room" }, a.token)).json()) as { next: string };
+    expect(welcomes("welcome@acme.test")).toHaveLength(0);
+    expect((await post("/auth/verify", { token: lastLink("welcome@acme.test", "/verify") })).status).toBe(200);
+    const [mail] = welcomes("welcome@acme.test");
+    expect(mail).toMatchObject({ subject: "Your first design is ready in RiggStudio" });
+    for (const body of [mail!.text, mail!.html]) for (const url of [`https://rigg.test${next}`, "https://rigg.design/download", "https://rigg.design/help"]) expect(body).toContain(url);
+    // Answering again, or confirming again, sends nothing more.
+    await post("/me/onboarding", { skipped: true }, a.token);
+    expect(welcomes("welcome@acme.test")).toHaveLength(1);
+  });
+
+  it("opens the dashboard for someone who skipped, and leaves out people who joined by invite", async () => {
+    const a = await signUp("welcome-skip@acme.test");
+    await post("/auth/verify", { token: lastLink("welcome-skip@acme.test", "/verify") });
+    expect(welcomes("welcome-skip@acme.test")).toHaveLength(0);
+    await post("/me/onboarding", { skipped: true }, a.token);
+    expect(welcomes("welcome-skip@acme.test")).toMatchObject([{ subject: "Welcome to RiggStudio" }]);
+
+    const { code } = (await (await post("/team/invites", { role: "member" }, a.token)).json()) as { code: string };
+    const joiner = await post("/auth/signup", { email: "welcome-joiner@acme.test", password: PW, name: "Jo", client: "app", inviteCode: code });
+    expect(joiner.status).toBe(200);
+    await post("/auth/verify", { token: lastLink("welcome-joiner@acme.test", "/verify") });
+    expect(welcomes("welcome-joiner@acme.test")).toHaveLength(0);
+  });
+});

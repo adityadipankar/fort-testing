@@ -26,7 +26,7 @@ export { STARTER_GROUPS, type StarterGroup } from "./starterBuilder";
  * Templates are built in code (not stored), with fresh ids every time one is
  * used. Ids are "starter:<template id>". A template whose id matches a
  * built-in cover picture (COVER_PRESETS) shows that picture, served by the
- * web app from /proposal-covers/<id>.webp; the others show a small drawing
+ * web app from /proposal-covers; the others show a small drawing
  * of their flowmap.
  */
 

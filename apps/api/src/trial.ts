@@ -1,9 +1,9 @@
-import { PLANS, TRIAL_PLAN } from "@signal/core";
+import { LAUNCH_OFFER, PLANS, TRIAL_PLAN, launchOfferOn } from "@signal/core";
 import { claimTrialReminders, unclaimTrialReminder, type Db } from "@signal/db";
 import { linkEmail, type Mail, type Mailer } from "./mail";
 import { reportError } from "./sentry";
 
-const fmtDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const fmtDate = (d: Date) => d.toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /** The "your trial ends soon" email to one owner or admin. */
 export function trialReminderEmail(p: { to: string; name: string; teamName: string; trialEndsAt: Date; appUrl: string }): Mail {
@@ -12,7 +12,7 @@ export function trialReminderEmail(p: { to: string; name: string; teamName: stri
     to: p.to,
     name: p.name,
     subject: `Your RiggStudio ${plan} trial ends on ${fmtDate(p.trialEndsAt)}`,
-    intro: `The free ${plan} trial for ${p.teamName} ends on ${fmtDate(p.trialEndsAt)}. After that the team moves to the Free plan: 1 editor and 3 active projects. Nothing is deleted, and you can still open, share and export everything. To keep ${plan}, choose a plan before then.`,
+    intro: `The free ${plan} trial for ${p.teamName} ends on ${fmtDate(p.trialEndsAt)}. After that the team moves to the Free plan: 1 editor and 3 active projects. Nothing is deleted, and you can still open, share and export everything. To keep ${plan}, choose a plan before then.${launchOfferOn() ? ` Choose yearly billing by ${LAUNCH_OFFER.lastDay} and your first year is ${LAUNCH_OFFER.percent}% off.` : ""}`,
     button: "Choose a plan",
     url: `${p.appUrl.replace(/\/+$/, "")}/billing`,
     outro: "No card was taken for the trial, and nothing is charged unless you upgrade.",

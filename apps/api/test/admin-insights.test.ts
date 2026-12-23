@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PLANS } from "@signal/core";
 import { applySubscription, openDb, recordBillingEvent, requestEmailVerification, verifyEmail, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
 
@@ -71,15 +72,15 @@ describe("admin dashboard", () => {
     expect(r.period.signupsPrev).toBe(0);
     expect(r.totals.payingTeams).toBe(1);
     expect(r.totals.paidSeats).toBe(3);
-    expect(r.totals.mrr).toBe(29 * 3);
+    expect(r.totals.mrr).toBe(PLANS.pro.price.year * 3);
     expect(r.period.newSubscriptions).toBe(1);
-    expect(r.plans).toEqual([{ plan: "pro", interval: "year", teams: 1, seats: 3, mrr: 87 }]);
+    expect(r.plans).toEqual([{ plan: "pro", interval: "year", teams: 1, seats: 3, mrr: PLANS.pro.price.year * 3 }]);
     expect(r.series).toHaveLength(30);
     expect(r.series.at(-1)).toMatchObject({ signups: 2, subscriptions: 1 });
     expect(r.signups.map((u) => u.email).sort()).toEqual(["ana@integrator.com", "ben@example.com"]);
     expect(r.signups.find((u) => u.email === "ana@integrator.com")?.team).toMatchObject({ name: "Ana AV", plan: "pro" });
     expect(r.subscriptions).toHaveLength(1);
-    expect(r.subscriptions[0]).toMatchObject({ teamName: "Ana AV", mrr: 87, owner: { email: "ana@integrator.com" }, members: 1 });
+    expect(r.subscriptions[0]).toMatchObject({ teamName: "Ana AV", mrr: PLANS.pro.price.year * 3, owner: { email: "ana@integrator.com" }, members: 1 });
     expect(r.totals.activeUsers7).toBe(2);
     expect(r.totals.answered).toBe(0);
   });

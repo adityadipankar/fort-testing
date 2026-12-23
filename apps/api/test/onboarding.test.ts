@@ -44,7 +44,10 @@ describe("onboarding", () => {
     const projects = (await (await req("GET", "/projects", s.token)).json()) as { id: string; name: string }[];
     expect(projects.map((p) => p.name)).toEqual(["My first classroom"]);
     const optionId = out.next.split("/")[2]!;
-    expect((await req("GET", `/options/${optionId}`, s.token)).status).toBe(200);
+    // It's the finished classroom from the templates, under the room's plain name: devices in place and cabled.
+    const option = await (await req("GET", `/options/${optionId}`, s.token)).json();
+    expect(option.design.objects.length).toBeGreaterThan(3);
+    expect(option.design.connections.length).toBeGreaterThan(2);
 
     const me = (await (await req("GET", "/auth/me", s.token)).json()) as { user: { onboarded: boolean } };
     expect(me.user.onboarded).toBe(true);

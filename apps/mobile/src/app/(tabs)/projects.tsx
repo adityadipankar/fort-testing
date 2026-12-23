@@ -4,6 +4,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { ProjectCard, st as cardSt } from "../../components/ProjectCard";
 import { usePullSync } from "../../components/SyncBadge";
 import { TabHeader } from "../../components/TabHeader";
+import { useCardGrid } from "../../lib/layout";
 import { useStore } from "../../lib/StoreContext";
 import { useTheme } from "../../lib/ThemeContext";
 import { colors, radius, sans, size, space, themed, type, weight } from "../../theme";
@@ -21,6 +22,7 @@ export default function ProjectsScreen() {
   const shared = useStore((s) => s.shared);
   const loaded = useStore((s) => s.loaded);
   const pull = usePullSync();
+  const { columns, width: cardW } = useCardGrid();
   const [filter, setFilter] = useState<Filter>("all");
   const sharedIds = new Set(shared.map((p) => p.id));
   const list = filter === "shared" ? shared : [...projects, ...shared.filter((p) => !projects.some((o) => o.id === p.id))];
@@ -42,6 +44,10 @@ export default function ProjectsScreen() {
         })}
       </View>
       <FlatList
+        // A FlatList can't change its number of columns: a turned iPad gets a new one.
+        key={columns}
+        numColumns={columns}
+        columnWrapperStyle={columns > 1 ? { gap: space[4] } : undefined}
         data={list}
         keyExtractor={(p) => p.id}
         refreshControl={pull.refreshControl}
@@ -54,14 +60,14 @@ export default function ProjectsScreen() {
             <Text style={[cardSt.empty, { marginTop: space[9] }]}>No projects yet. Start one with New sketch, or create one in RiggStudio on the web, then pull down here to sync it.</Text>
           )
         }
-        renderItem={({ item }) => <ProjectCard project={item} from="Projects" shared={sharedIds.has(item.id)} />}
+        renderItem={({ item }) => <ProjectCard project={item} from="Projects" shared={sharedIds.has(item.id)} width={cardW} />}
       />
     </View>
   );
 }
 
 const st = themed(() => StyleSheet.create({
-  segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1], marginHorizontal: space[5], marginBottom: space[4] },
+  segments: { maxWidth: size["form-w"], flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1], marginHorizontal: space[5], marginBottom: space[4] },
   segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.segmentOn },
   segmentText: { fontFamily: sans, fontSize: type.label, color: colors.textMuted },

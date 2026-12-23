@@ -19,6 +19,7 @@ import {
   type ProductLookup,
   type SurveyStatus,
   type RoomType,
+  bomView,
 } from "@signal/core";
 import type { Db } from "./client";
 import { bomSheets, products, projects, proposals, roomOptions, rooms, sketchRevisions, teams } from "./schema";
@@ -153,6 +154,8 @@ export type OptionSummary = Omit<RoomOptionRow, "design"> & {
   grandTotal: Money | null;
   /** Its linked BOM's name; null until one is created. */
   bomName: string | null;
+  /** Its other linked BOMs, each priced like grandTotal. */
+  moreBoms: { id: string; name: string; grandTotal: Money | null }[];
 };
 export interface ProjectTree extends ProjectRow {
   rooms: RoomSummary[];
@@ -204,6 +207,7 @@ export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup)
         connectionCount: design.connections.length,
         grandTotal: lookup ? generateBom(design, lookup, pricing).grandTotal : null,
         bomName: design.bom?.name ?? null,
+        moreBoms: (design.moreBoms ?? []).map((b) => ({ id: b.id, name: b.name, grandTotal: lookup ? generateBom(bomView(design, b.id), lookup, pricing).grandTotal : null })),
       })),
     });
   }

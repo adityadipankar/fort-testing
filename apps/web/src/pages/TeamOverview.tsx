@@ -2,6 +2,8 @@ import type { AuditEvent, BillingInfo, OverviewApproval, OverviewProject, TeamIn
 import { MAX_ALLOWED_DOMAINS, PLANS, PROJECT_STAGES, TRACK_STEPS, cleanDomain, domainAllowed, formatMoney, isDomain, stageRank, type ProjectStage } from "@signal/core";
 import type { SheetTable } from "@signal/report";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PlanLock } from "../billing/PlanLock";
+import { usePlanIncludes } from "../billing/plan";
 import { api, ApiError } from "../api";
 import { timeAgo } from "../editor/Comments";
 import { linkProps, navigate, useLocation } from "../router";
@@ -670,6 +672,7 @@ export function SecurityPanel({ info, run }: { info: TeamInfo; run: Run }) {
   const saved = info.settings.allowedDomains ?? [];
   const [draft, setDraft] = useState("");
   const linksOn = info.settings.linkSharing !== false;
+  const canLimit = usePlanIncludes("securityControls");
   const myDomain = session.user.email.split("@")[1]?.toLowerCase() ?? "";
   const outside = saved.length ? info.members.filter((m) => !domainAllowed(saved, m.email)) : [];
 
@@ -700,7 +703,8 @@ export function SecurityPanel({ info, run }: { info: TeamInfo; run: Run }) {
 
   return (
     <>
-      <section className="card-block">
+      {!canLimit && <PlanLock feature="securityControls" keeps={saved.length > 0 || !linksOn ? "Limits you already set stay on, and you can remove them." : undefined} />}
+      {(canLimit || saved.length > 0) && <section className="card-block">
         <h3>Who can join</h3>
         <p className="muted text-caption">
           Limit the team to email addresses at your company's domains. Invite links then only work for those addresses, including sign-ups with Google or Apple. People already in the team stay until you remove them.
@@ -719,7 +723,7 @@ export function SecurityPanel({ info, run }: { info: TeamInfo; run: Run }) {
         ) : (
           <p className="text-caption">Anyone you send an invite link to can join.</p>
         )}
-        <div className="row">
+        {canLimit && <div className="row">
           <input
             className="input"
             placeholder={myDomain ? `e.g. ${myDomain}` : "e.g. acme.com"}
@@ -731,7 +735,7 @@ export function SecurityPanel({ info, run }: { info: TeamInfo; run: Run }) {
           <button className="btn" disabled={!draft.trim() || saved.length >= MAX_ALLOWED_DOMAINS} onClick={add}>
             Add domain
           </button>
-        </div>
+        </div>}
         {!saved.length && myDomain && !["gmail.com", "outlook.com", "hotmail.com", "icloud.com", "yahoo.com"].includes(myDomain) && (
           <p className="text-caption mt-xs">
             <button className="link-btn" onClick={() => run(() => api.updateTeamSettings({ allowedDomains: [myDomain] }))}>
@@ -748,9 +752,9 @@ export function SecurityPanel({ info, run }: { info: TeamInfo; run: Run }) {
             if they should go.
           </p>
         )}
-      </section>
+      </section>}
 
-      <section className="card-block">
+      {(canLimit || !linksOn) && <section className="card-block">
         <div className="row">
           <div className="grow">
             <h3>Sharing by link</h3>
@@ -764,7 +768,7 @@ export function SecurityPanel({ info, run }: { info: TeamInfo; run: Run }) {
           </label>
         </div>
         {linksOn && data && data.linkShared > 0 && <p className="text-caption">{plural(data.linkShared, "project is", "projects are")} shared by link now.</p>}
-      </section>
+      </section>}
 
     </>
   );

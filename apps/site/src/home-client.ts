@@ -10,6 +10,9 @@ import { grid, motion as ramp, opacity } from "@signal/tokens";
 import { startLiving } from "./living";
 // Text and buttons on the dot grid, shared with every page.
 import "./grid-client";
+import "./loops";
+import "./sheet-client";
+import { startHeadline } from "./headline";
 
 const ms = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000);
 const m = Object.fromEntries(Object.entries(ramp).map(([k, v]) => [k, ms(v)])) as { [K in keyof typeof ramp]: number };
@@ -37,6 +40,7 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const easeInOut = (v: number) => (v < 0.5 ? 2 * v * v : 1 - (-2 * v + 2) ** 2 / 2);
 const during = (t: number, [a, b]: Beat, ease = (v: number) => v) => ease(clamp((t - a) / (b - a)));
 
+let beginHeadline: (() => void) | undefined;
 const hero = document.querySelector<HTMLElement>(".hero");
 const stage = document.querySelector<SVGSVGElement>(".hero-stage");
 const mark = document.querySelector<SVGSVGElement>(".hero-mark");
@@ -121,6 +125,7 @@ if (hero && stage && mark && trace && fill && word) {
       else {
         hero.classList.remove("is-playing");
         stage.replaceChildren();
+        beginHeadline?.();
       }
     };
     tick();
@@ -159,7 +164,7 @@ function snapHero() {
       const line = logo.getBoundingClientRect().bottom - pitch / 2;
       const end = hero.getBoundingClientRect().bottom;
       const top = a.getBoundingClientRect().top;
-      const want = line + Math.round((end - line - a.offsetHeight) / 2 / pitch) * pitch;
+      const want = line + Math.floor((end - line - a.offsetHeight) / 2 / pitch) * pitch;
       a.style.setProperty("--copy-top", `${Math.max(0, want - top)}px`);
       return;
     }
@@ -230,4 +235,6 @@ productStories();
 if (new URLSearchParams(location.search).get("hero") === "system") document.querySelector(".hero-blocks")?.remove();
 else document.querySelector(".hero-living canvas")?.remove();
 startLiving();
+// The headline's ending: set out now, drafted after the splash. With reduced motion it is drawn once, already connected.
+beginHeadline = startHeadline(matchMedia("(prefers-reduced-motion: reduce)").matches);
 

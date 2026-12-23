@@ -1,7 +1,8 @@
 import type { BillingInfo, TeamInfo, TeamProject, TeamRole, TeamSeat } from "@signal/client";
-import { DEFAULT_CABLE_ID_PATTERN, FILE_KINDS, FILE_RIGHT_LABEL, PLANS, SEAT_TYPES, SEAT_TYPE_LABEL, domainAllowed, formatCableId, isCableIdPattern, isPaidRights, seatTypeOf, type FileRight, type SeatKind, type SeatRights } from "@signal/core";
+import { DEFAULT_CABLE_ID_PATTERN, FILE_KINDS, FILE_RIGHT_LABEL, PLANS, featurePlans, SEAT_TYPES, SEAT_TYPE_LABEL, domainAllowed, formatCableId, isCableIdPattern, isPaidRights, isPlainSeat, seatTypeOf, type FileRight, type SeatKind, type SeatRights } from "@signal/core";
 import { Fragment, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { api, ApiError } from "../api";
+import { usePlanIncludes } from "../billing/plan";
 import { linkProps, navigate, useLocation } from "../router";
 import { setSession, useSession } from "../session";
 import { AccountMenu } from "../ui/AccountMenu";
@@ -16,6 +17,7 @@ import { SecurityPanel, TeamOverviewPanel, TeamReports, TeamTracker } from "./Te
 import { timeAgo } from "../editor/Comments";
 import { TeamLogoBlock } from "./TeamLogoBlock";
 import { PricingBlock } from "./TeamPricing";
+import { CatalogSharingBlock } from "./TeamCatalog";
 import { InvoicingBlock } from "../invoice/InvoicingBlock";
 import { ProposalHeaderFooterBlock } from "../proposal/PageLineFields";
 import { confirmDialog } from "../ui/Dialog";
@@ -211,6 +213,7 @@ export function TeamPage({ section = "overview" }: { section?: TeamSection }) {
               <TeamLogoBlock logoUrl={info.logoUrl} canEdit run={run} />
               <CableIdBlock current={info.settings?.cableIdPattern} canEdit run={run} />
               <PricingBlock settings={info.settings} canEdit run={run} />
+              <CatalogSharingBlock teamName={info.team.name} members={info.members} />
               <InvoicingBlock canEdit run={run} />
               <ProposalHeaderFooterBlock settings={info.settings} canEdit run={run} />
             </>
@@ -252,6 +255,9 @@ function TeamNameBlock({ info, canEdit, run }: { info: TeamInfo; canEdit: boolea
   );
 }
 
+/** The seat types this team can give: all of them on Team, Design and Viewer on other plans. */
+const seatTypesFor = (all: boolean) => (all ? SEAT_TYPES : SEAT_TYPES.filter((t) => isPlainSeat(t.rights)));
+
 /** Owners and admins: make an invite link with a role and a seat; the open invites. */
 function InviteBlock({ info, billing, run }: { info: TeamInfo; billing: BillingInfo | null; run: (f: () => Promise<unknown>) => Promise<void> }) {
   const session = useSession()!;
@@ -260,6 +266,7 @@ function InviteBlock({ info, billing, run }: { info: TeamInfo; billing: BillingI
   const [inviteRole, setInviteRole] = useState<TeamRole>("member");
   const [inviteType, setInviteType] = useState<Exclude<SeatKind, "custom">>("design");
   const [inviteEmail, setInviteEmail] = useState("");
+  const seatRights = usePlanIncludes("seatRights");
   const domains = info.settings.allowedDomains ?? [];
   return (
     <div className="card-block">
@@ -299,7 +306,7 @@ function InviteBlock({ info, billing, run }: { info: TeamInfo; billing: BillingI
           value={inviteRole === "member" ? inviteType : "design"}
           onChange={(e) => setInviteType(e.target.value as Exclude<SeatKind, "custom">)}
         >
-          {SEAT_TYPES.map((t) => (
+          {seatTypesFor(seatRights).map((t) => (
             <option key={t.type} value={t.type}>
               {t.label} seat{isPaidRights(t.rights) ? "" : " (free)"}
             </option>
@@ -427,6 +434,7 @@ function PeopleTable({ info, projects, onRemove, run }: { info: TeamInfo; projec
   const [q, setQ] = useState("");
   const [seat, setSeat] = useState<"" | TeamSeat>("");
   const [customFor, setCustomFor] = useState<string | null>(null);
+  const seatRights = usePlanIncludes("seatRights");
   const domains = info.settings.allowedDomains ?? [];
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -448,6 +456,12 @@ function PeopleTable({ info, projects, onRemove, run }: { info: TeamInfo; projec
       </div>
       <p className="text-caption">
         The seat type decides what someone can do with each kind of file: Design edits everything, Finance works on BOMs and proposals only, Survey edits sketches, Viewer opens and comments. Any right to edit is a paid seat. The role decides who manages the team; owners and admins can do everything.
+        {!seatRights && (
+          <>
+            {" "}
+            Finance, Survey and custom seats are on {featurePlans("seatRights")}. <a className="link-btn" {...linkProps("/billing")}>See plans</a>
+          </>
+        )}
       </p>
       <div className="admin-table-wrap">
         <table className="admin-table">
@@ -497,17 +511,17 @@ function PeopleTable({ info, projects, onRemove, run }: { info: TeamInfo; projec
                           title={rightsText(m)}
                           onChange={(e) => {
                             const t = e.target.value as SeatKind;
-                            if (t === "custom") return setCustomFor(m.id);
+                            if (t === "custom") return seatRights ? setCustomFor(m.id) : undefined;
                             setCustomFor(null);
                             run(() => api.setRights(m.id, SEAT_TYPES.find((x) => x.type === t)!.rights));
                           }}
                         >
-                          {SEAT_TYPES.map((t) => (
+                          {SEAT_TYPES.filter((t) => seatRights || isPlainSeat(t.rights) || t.type === m.seatType).map((t) => (
                             <option key={t.type} value={t.type}>
                               {t.label}
                             </option>
                           ))}
-                          <option value="custom">Custom…</option>
+                          {seatRights ? <option value="custom">Custom…</option> : m.seatType === "custom" && <option value="custom">Custom</option>}
                         </select>
                         <span className="faint text-caption">{seatOf(m) === "editor" ? "Paid" : "Free"}</span>
                       </div>

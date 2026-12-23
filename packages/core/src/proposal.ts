@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { INDICATIVE_NOTE } from "./indicative";
 import { Revision } from "./model";
+import { BASE_TIER } from "./pricing";
+import type { RoomType } from "./roomTypes";
 
 /**
  * Proposals: a project-level document that collects sketches, flowmaps and
@@ -51,6 +54,70 @@ const RichNodeSchema: z.ZodType<RichNode> = z.lazy(() =>
 
 const id = z.string().min(1).max(100);
 
+/**
+ * Built-in cover pictures, one per kind of room or system. Each comes as a
+ * photo, a hand sketch or both (COVER_PHOTOS, COVER_SKETCHES), or is an abstract
+ * painting (COVER_ABSTRACTS). Picking one fills the cover page.
+ */
+export const COVER_PRESETS = [
+  { id: "meeting-room", label: "Meeting room", covers: "Huddle, meeting, Teams and Zoom rooms" },
+  { id: "auditorium", label: "Auditorium", covers: "Auditoriums and houses of worship" },
+  { id: "town-hall", label: "Town hall", covers: "Town halls and all-hands spaces" },
+  { id: "classroom", label: "Classroom", covers: "Classrooms and lecture rooms" },
+  { id: "video-wall", label: "Video wall", covers: "Video walls and lobbies" },
+  { id: "retail-sports-bar", label: "Retail and sports bar", covers: "Retail, sports bars and lounges" },
+  { id: "residential", label: "Residential", covers: "Homes" },
+  { id: "access-control", label: "Access control", covers: "Receptions and access control" },
+  { id: "camera-system", label: "Camera system", covers: "DVR and NVR systems" },
+  { id: "fire-system", label: "Fire system", covers: "Fire alarm and life safety" },
+  { id: "paging-sound-masking", label: "Paging and sound masking", covers: "Paging and sound masking" },
+  { id: "network-room", label: "Network room", covers: "Network and server rooms" },
+  { id: "huddle-room", label: "Huddle room", covers: "Huddle and brainstorming rooms" },
+  { id: "large-conference-room", label: "Large conference room", covers: "Large conference rooms" },
+  { id: "boardroom", label: "Boardroom", covers: "Boardrooms" },
+  { id: "executive-office", label: "Executive office", covers: "Private and corner offices" },
+  { id: "open-plan-office", label: "Open-plan office", covers: "Open-plan offices" },
+  { id: "office-lounge", label: "Office lounge", covers: "Lounges and quiet areas" },
+  { id: "office-cafe", label: "Office café", covers: "Office cafés and break areas" },
+  { id: "waves-sage-terracotta", label: "Sage and terracotta", covers: "Watercolor waves in sage and terracotta" },
+  { id: "waves-sage-teal", label: "Sage and teal", covers: "Watercolor waves in sage and deep teal" },
+  { id: "waves-misty-teal", label: "Misty teal", covers: "Watercolor waves in pale teal and beige" },
+  { id: "waves-soft-ivory", label: "Soft ivory", covers: "Watercolor waves on ivory paper" },
+] as const;
+export type CoverPresetId = (typeof COVER_PRESETS)[number]["id"];
+/** The built-in pictures that come as a photo, served from /proposal-covers/<id>.webp. */
+export const COVER_PHOTOS: readonly CoverPresetId[] = [
+  "meeting-room", "auditorium", "town-hall", "classroom", "video-wall", "retail-sports-bar",
+  "residential", "access-control", "camera-system", "fire-system", "paging-sound-masking", "network-room",
+];
+/** The built-in pictures that come as a hand sketch, served from /proposal-covers/<id>-sketch.webp. */
+export const COVER_SKETCHES: readonly CoverPresetId[] = [
+  "meeting-room", "classroom", "residential", "access-control", "camera-system", "paging-sound-masking",
+  "huddle-room", "large-conference-room", "boardroom", "executive-office", "open-plan-office", "office-lounge", "office-cafe",
+];
+/**
+ * The abstract paintings, served from /proposal-covers/<id>.webp. Pale
+ * at the top left, where a cover's title goes.
+ */
+export const COVER_ABSTRACTS = ["waves-sage-terracotta", "waves-sage-teal", "waves-misty-teal", "waves-soft-ivory"] as const satisfies readonly CoverPresetId[];
+export type CoverAbstractId = (typeof COVER_ABSTRACTS)[number];
+/** The file name (no extension) of a built-in picture in the style asked for, or in the one style it has. */
+export function coverPicture(id: CoverPresetId, style: "photo" | "sketch" = "photo"): string {
+  const sketch = COVER_SKETCHES.includes(id) && (style === "sketch" || !COVER_PHOTOS.includes(id));
+  return sketch ? `${id}-sketch` : id;
+}
+const COVER_PRESET_IDS = COVER_PRESETS.map((p) => p.id) as [CoverPresetId, ...CoverPresetId[]];
+const PresetStyle = z.enum(["photo", "sketch"]);
+
+/** What sits, faded, behind a text page: a built-in picture or an uploaded image, the same choice the cover has. */
+export const PageBackground = z.union([
+  z.object({ preset: z.enum(COVER_PRESET_IDS), presetStyle: PresetStyle.default("photo") }),
+  z.object({ imageKey: z.string().min(1).max(300) }),
+]);
+export type PageBackground = z.infer<typeof PageBackground>;
+/** The key a page background goes by in a renderer's images map, like coverImageKey. */
+export const pageBackgroundKey = (b: PageBackground): string => ("preset" in b ? `preset:${coverPicture(b.preset, b.presetStyle)}` : b.imageKey);
+
 /** One part of a proposal, in reading order. */
 /**
  * Text items on a drawing page that can be left off: the page note, the legend
@@ -65,7 +132,14 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
   /** Project summary: client, site, counts and the indicative total. */
   z.object({ id, kind: z.literal("summary") }),
   /** A page (or several, when it runs long) of the team's own text. */
-  z.object({ id, kind: z.literal("text"), title: z.string().max(200), body: RichNodeSchema }),
+  z.object({
+    id,
+    kind: z.literal("text"),
+    title: z.string().max(200),
+    body: RichNodeSchema,
+    /** The picture behind the page; unset, plain paper. */
+    background: PageBackground.optional(),
+  }),
   /** A room's sketch. */
   z.object({
     id,
@@ -87,7 +161,8 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
     hide: z.array(ProposalPageText).max(8).optional(),
   }),
   /** A flowmap's bill of materials (its linked BOM; a note page when the flowmap has none). */
-  z.object({ id, kind: z.literal("bom"), optionId: id }),
+  /** With `bomId`, one of the flowmap's other linked BOMs. The total takes the flowmap's first BOM page. */
+  z.object({ id, kind: z.literal("bom"), optionId: id, bomId: id.optional() }),
   /** A project's independent BOM sheet, drawn like a flowmap's BOM. */
   z.object({ id, kind: z.literal("bomSheet"), sheetId: id }),
   /** A flowmap's cable schedule: one row per cable run. */
@@ -110,26 +185,6 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
 export type ProposalBlock = z.infer<typeof ProposalBlock>;
 export type ProposalBlockKind = ProposalBlock["kind"];
 
-/**
- * Built-in cover pictures, one per kind of room or system, served by the web
- * app from /proposal-covers/<id>.webp. Picking one fills the cover page.
- */
-export const COVER_PRESETS = [
-  { id: "meeting-room", label: "Meeting room", covers: "Huddle, meeting, Teams and Zoom rooms" },
-  { id: "auditorium", label: "Auditorium", covers: "Auditoriums and houses of worship" },
-  { id: "town-hall", label: "Town hall", covers: "Town halls and all-hands spaces" },
-  { id: "classroom", label: "Classroom", covers: "Classrooms and lecture rooms" },
-  { id: "video-wall", label: "Video wall", covers: "Video walls and lobbies" },
-  { id: "retail-sports-bar", label: "Retail and sports bar", covers: "Retail, sports bars and lounges" },
-  { id: "residential", label: "Residential", covers: "Homes" },
-  { id: "access-control", label: "Access control", covers: "Receptions and access control" },
-  { id: "camera-system", label: "Camera system", covers: "DVR and NVR systems" },
-  { id: "fire-system", label: "Fire system", covers: "Fire alarm and life safety" },
-  { id: "paging-sound-masking", label: "Paging and sound masking", covers: "Paging and sound masking" },
-  { id: "network-room", label: "Network room", covers: "Network and server rooms" },
-] as const;
-export type CoverPresetId = (typeof COVER_PRESETS)[number]["id"];
-const COVER_PRESET_IDS = COVER_PRESETS.map((p) => p.id) as [CoverPresetId, ...CoverPresetId[]];
 
 export const ProposalCover = z.object({
   /** Defaults to the project's name. */
@@ -142,6 +197,8 @@ export const ProposalCover = z.object({
   imageFit: z.enum(["full", "framed"]).default("framed"),
   /** A built-in cover picture (COVER_PRESETS), used when there is no uploaded image. */
   preset: z.enum(COVER_PRESET_IDS).nullable().default(null),
+  /** Shows the built-in picture as a photo or a hand sketch; one that comes in a single style shows in that one. */
+  presetStyle: PresetStyle.default("photo"),
   /**
    * "classic": the title across the page, the picture framed or full page (imageFit).
    * "split": the picture fills half the page edge to edge, the title and details the other half.
@@ -179,6 +236,14 @@ export const DEFAULT_PAGE_HEADER: PageHeader = {
 };
 export const DEFAULT_PAGE_FOOTER: PageFooter = { website: false, other: { show: false, kind: "page", text: "" } };
 
+/** One discount on the whole proposal, taken off before tax. */
+export const ProposalDiscount = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("percent"), value: z.number().min(0).max(100) }),
+  /** Minor units, in the currency it was typed in. */
+  z.object({ kind: z.literal("amount"), value: z.number().int().min(0).max(1e13), currency: z.string().length(3) }),
+]);
+export type ProposalDiscount = z.infer<typeof ProposalDiscount>;
+
 export const ProposalDoc = z.object({
   paper: z.enum(PAPER_SIZE_IDS).default("A4"),
   orientation: z.enum(["portrait", "landscape"]).default("landscape"),
@@ -190,13 +255,16 @@ export const ProposalDoc = z.object({
   booklet: z.boolean().default(false),
   /** In a booklet, start every section on a right-hand (odd) page. */
   sectionsOnRight: z.boolean().default(false),
-  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, template: "classic" }),
+  cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, presetStyle: "photo", template: "classic" }),
   blocks: z.array(ProposalBlock).max(500).default([]),
   /**
    * Which flowmaps count in the total, by room, for rooms that show more than one:
    * the rest are alternatives with a price of their own. Unset: see countedFlowmapIds.
    */
   inTotal: z.record(id, z.array(id).max(100)).optional(),
+  discount: ProposalDiscount.optional(),
+  /** Print the budget tiers side by side after the Investment page. `recommended`: the tier the team marks (a TeamTier id). `shown`: only these, unset all; without Standard, the first is what the pages and totals show. */
+  budgetTiers: z.object({ show: z.boolean(), recommended: z.string().max(40).optional(), shown: z.array(z.string().max(40)).max(10).optional() }).optional(),
   /** The last day the client can accept it (YYYY-MM-DD); unset, it doesn't expire. */
   validUntil: z
     .string()
@@ -253,9 +321,54 @@ export function richPlainText(n: RichNode | undefined): string {
   return block && n.type === "listItem" ? `• ${out.trim()}` : out;
 }
 
+/** The budget tier the proposal's pages and totals are in: Standard, unless the client isn't shown it. */
+export function leadTier(doc: Pick<ProposalDoc, "budgetTiers">): string {
+  const shown = doc.budgetTiers?.shown;
+  return !shown?.length || shown.includes(BASE_TIER) ? BASE_TIER : shown[0]!;
+}
+
+/** The cover picture for a kind of room. */
+const ROOM_COVER: Record<RoomType, CoverPresetId> = {
+  room: "waves-misty-teal",
+  meeting: "meeting-room",
+  classroom: "classroom",
+  auditorium: "auditorium",
+  venue: "town-hall",
+  stage: "auditorium",
+  studio: "video-wall",
+  outdoor: "waves-sage-teal",
+  equipment: "network-room",
+  other: "waves-misty-teal",
+};
+
+/**
+ * The budget proposal Rigg Survey makes from a sketch: a cover for the kind
+ * of room, the sketch, the indicative flowmap (when it is good enough to
+ * draw), the BOM and the total. No acceptance page: it isn't the final design.
+ */
+export function indicativeProposalDoc(
+  input: { roomId: string; roomName: string; roomType: RoomType; projectName: string; optionId: string; drawn: boolean; tiers: readonly string[]; paper?: PaperSize; hasSketch?: boolean },
+  newId: (prefix: string) => string,
+): ProposalDoc {
+  const { roomId, optionId } = input;
+  const id = () => newId("pb");
+  return ProposalDoc.parse({
+    paper: input.paper ?? "A4",
+    cover: { title: input.roomName.slice(0, 200), subtitle: input.projectName.slice(0, 200), preset: ROOM_COVER[input.roomType], imageFit: "full" },
+    blocks: [
+      { id: id(), kind: "contents" },
+      ...(input.hasSketch === false ? [] : [{ id: id(), kind: "sketch", roomId }]),
+      ...(input.drawn ? [{ id: id(), kind: "flowmap", optionId, note: INDICATIVE_NOTE }] : []),
+      { id: id(), kind: "bom", optionId },
+      { id: id(), kind: "investment" },
+    ],
+    ...(input.tiers.length ? { budgetTiers: { show: input.tiers.length > 1, shown: [...input.tiers] } } : {}),
+  });
+}
+
 /** The rooms and flowmaps a new proposal can start from. */
 export interface ProposalSource {
-  rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string; /** It has a linked BOM; absent counts as yes. */ hasBom?: boolean }[] }[];
+  rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string; /** It has a linked BOM; absent counts as yes. */ hasBom?: boolean; /** Its other linked BOMs. */ moreBoms?: string[] }[] }[];
   /** The project's independent BOM sheets, which `include.sheets` can pick. */
   sheets?: { id: string }[];
 }
@@ -267,7 +380,7 @@ export function defaultFlowmapOf<F extends { id: string; approved: boolean; upda
   return [...pool].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 }
 
-/** What someone picked for a new proposal: room ids for sketches, flowmap ids for flowmaps and BOMs. */
+/** What someone picked for a new proposal: room ids for sketches, flowmap ids for flowmaps and BOMs ("flowmap/bom" for one of its other linked BOMs). */
 export const ProposalInclude = z.object({
   sketches: z.array(z.string().max(100)).max(1000).default([]),
   flowmaps: z.array(z.string().max(100)).max(1000).default([]),
@@ -299,12 +412,14 @@ export function defaultProposalDoc(source: ProposalSource, newId: (prefix: strin
       const pick = defaultFlowmapOf(r.flowmaps);
       if (pick) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: pick.id });
       if (pick && pick.hasBom !== false) blocks.push({ id: newId("pb"), kind: "bom", optionId: pick.id });
+      else if (pick?.moreBoms?.length) blocks.push({ id: newId("pb"), kind: "bom", optionId: pick.id, bomId: pick.moreBoms[0] });
       continue;
     }
     for (const f of r.flowmaps) {
       if (flowmaps.has(f.id)) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: f.id });
       // A BOM page only for a flowmap that has a BOM.
       if (boms.has(f.id) && f.hasBom !== false) blocks.push({ id: newId("pb"), kind: "bom", optionId: f.id });
+      for (const bomId of f.moreBoms ?? []) if (boms.has(`${f.id}/${bomId}`)) blocks.push({ id: newId("pb"), kind: "bom", optionId: f.id, bomId });
     }
   }
   const sheets = new Set(include?.sheets);
@@ -316,11 +431,29 @@ export function defaultProposalDoc(source: ProposalSource, newId: (prefix: strin
 
 /**
  * The key the cover picture goes by in a renderer's images map: the uploaded
- * image's storage key, else "preset:<id>" for a built-in picture.
+ * image's storage key, else "preset:<id>" for a built-in picture
+ * ("preset:<id>-sketch" for its hand-sketched version).
  */
 export function coverImageKey(cover: ProposalCover): string | null {
-  return cover.imageKey ?? (cover.preset ? `preset:${cover.preset}` : null);
+  return cover.imageKey ?? (cover.preset ? `preset:${coverPicture(cover.preset, cover.presetStyle)}` : null);
 }
+
+/** Whether the cover shows a hand-sketched built-in picture: dark lines on white paper, so type on it is dark too. */
+export function isSketchCover(cover: ProposalCover): boolean {
+  return !cover.imageKey && !!cover.preset && coverPicture(cover.preset, cover.presetStyle).endsWith("-sketch");
+}
+
+/** Whether the cover shows an abstract painting: pale paper at the top left, where the title goes, in dark type. */
+export function isAbstractCover(cover: ProposalCover): boolean {
+  return !cover.imageKey && !!cover.preset && (COVER_ABSTRACTS as readonly string[]).includes(cover.preset);
+}
+
+/** Every built-in cover picture, of any style: the key a proposal refers to it by, and its file in /proposal-covers. */
+export const COVER_PICTURES: readonly { key: string; file: string }[] = [
+  ...COVER_PHOTOS.map((id) => coverPicture(id)),
+  ...COVER_SKETCHES.map((id) => coverPicture(id, "sketch")),
+  ...COVER_ABSTRACTS,
+].map((name) => ({ key: `preset:${name}`, file: `${name}.webp` }));
 
 /** Plain text of a rich text tree (for search, previews and empty checks). */
 export function richText(node: RichNode | undefined): string {
@@ -331,7 +464,7 @@ export function richText(node: RichNode | undefined): string {
   return block ? inner.join(node.type === "doc" ? "\n" : "") : inner.join("");
 }
 
-/** Media keys a proposal points at (the cover and images in text pages), to sign links for and to check on save. */
+/** Media keys a proposal points at (the cover, and images in and behind text pages), to sign links for and to check on save. */
 export function proposalImageKeys(doc: ProposalDoc): string[] {
   const keys = new Set<string>();
   if (doc.cover.imageKey) keys.add(doc.cover.imageKey);
@@ -339,7 +472,11 @@ export function proposalImageKeys(doc: ProposalDoc): string[] {
     if (n.type === "image" && typeof n.attrs?.key === "string") keys.add(n.attrs.key);
     n.content?.forEach(walk);
   };
-  for (const b of doc.blocks) if (b.kind === "text") walk(b.body);
+  for (const b of doc.blocks) {
+    if (b.kind !== "text") continue;
+    walk(b.body);
+    if (b.background && "imageKey" in b.background) keys.add(b.background.imageKey);
+  }
   return [...keys];
 }
 
@@ -402,4 +539,10 @@ export function countedFlowmapIds(
 /** Blocks that show one of a flowmap's views (drawing, BOM, cables, racks): their flowmap. */
 export function blockOptionId(b: ProposalBlock): string | null {
   return b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks" ? b.optionId : null;
+}
+
+/** Which of a flowmap's linked BOMs a proposal prices it with: its first BOM page's. Undefined: the flowmap's first BOM. */
+export function pricedBomId(doc: Pick<ProposalDoc, "blocks">, optionId: string): string | undefined {
+  for (const b of doc.blocks) if (b.kind === "bom" && b.optionId === optionId) return b.bomId;
+  return undefined;
 }

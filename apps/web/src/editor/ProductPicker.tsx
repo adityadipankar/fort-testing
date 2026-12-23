@@ -1,5 +1,7 @@
-import { ITEM_TYPES, getObjectType, priceAge, priceAgeText, productsFor, type DeviceObject, type Product, type RoomDesign } from "@signal/core";
-import { useMemo, useState } from "react";
+import { ITEM_TYPES, catalogKey, getObjectType, priceAge, priceAgeText, productsFor, type CatalogProduct, type DeviceObject, type Product, type RoomDesign, type TeamTier } from "@signal/core";
+import { useEffect, useMemo, useState } from "react";
+import { api } from "../api";
+import { CatalogStatusChip, factsText, factsType, useRiggCatalog } from "../ui/catalogFacts";
 import { FilterChip } from "../ui/FilterChip";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
@@ -13,16 +15,20 @@ const humanize = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace
  * 8472:19616). Rigg has no product catalog, so the list is what the team
  * owns: devices already in this flowmap, the team's private library, then
  * the built-in item types (brand-neutral, with typical ports). Types that
- * suit the object's type come first. "New device" starts a blank one.
+ * suit the object's type come first. "New device" starts a blank one. A search
+ * also looks in the Rigg catalog (facts other teams shared, no prices);
+ * picking one adds it to the team's library first.
  */
 export function ProductPicker({
   object,
   design,
   library,
   priceStaleDays,
+  tier,
   anchor,
   onPick,
   onRemoveFromLibrary,
+  onTake,
   onClose,
 }: {
   object: DeviceObject;
@@ -30,15 +36,22 @@ export function ProductPicker({
   library: Product[];
   /** The team's age for flagging old prices; missing = the default. */
   priceStaleDays?: number;
+  /** Picking what the device becomes in this budget tier, rather than what's on the drawing. */
+  tier?: TeamTier;
   anchor: Anchor;
   onPick: (p: Product) => void;
   onRemoveFromLibrary: (id: string) => void;
+  /** Add a Rigg catalog product to the library and use it. */
+  onTake: (catalogId: string) => Promise<void>;
   onClose: () => void;
 }) {
   const [q, setQ] = useState("");
-  const [category, setCategory] = useState("");
+  // An alternative is usually the same kind of device; clearing the filter shows the rest.
+  const [category, setCategory] = useState<string>((tier && design.products?.[object.productId ?? ""]?.category) || "");
   const inDesign = useMemo(() => Object.values(design.products ?? {}), [design.products]);
-  const devices = (ps: Product[]) => ps.filter((p) => p.category !== "cable" && p.category !== "rack");
+  const current = tier ? design.tiers?.[object.productId ?? ""]?.alternatives[tier.id]?.productId : object.productId;
+  // A tier needs something other than what's on the drawing.
+  const devices = (ps: Product[]) => ps.filter((p) => p.category !== "cable" && p.category !== "rack" && !(tier && p.id === object.productId));
   const ownIds = useMemo(() => new Set([...inDesign, ...library].map((p) => p.id)), [inDesign, library]);
   const types = useMemo(() => productsFor(ITEM_TYPES.filter((t) => !ownIds.has(t.id)), object.objectType), [ownIds, object.objectType]);
   const pool = useMemo(() => devices([...inDesign, ...library, ...ITEM_TYPES]), [inDesign, library]);
@@ -53,7 +66,24 @@ export function ProductPicker({
     [types.others.length ? `Item types · ${getObjectType(object.objectType)?.label ?? object.name}` : "Item types", types.matches.filter(f), "type"],
     ["Other item types", types.others.filter(f), "type"],
   ];
-  const total = groups.reduce((n, [, ps]) => n + ps.length, 0);
+  const riggCatalog = useRiggCatalog();
+  const [shared, setShared] = useState<CatalogProduct[]>([]);
+  const [taking, setTaking] = useState(false);
+  const words = q.trim();
+  useEffect(() => {
+    if (!riggCatalog || words.length < 2) return setShared([]);
+    let current = true;
+    const t = setTimeout(() => api.searchCatalog(words, { category, limit: 20 }).then((r) => current && setShared(r.items), () => current && setShared([])), 200);
+    return () => ((current = false), clearTimeout(t));
+  }, [riggCatalog, words, category]);
+  const held = useMemo(() => new Set([...inDesign, ...library].filter((p) => p.model).map((p) => catalogKey(p.brand, p.model))), [inDesign, library]);
+  const offered = shared.filter((c) => c.facts.category !== "cable" && c.facts.category !== "rack" && !held.has(catalogKey(c.facts.brand, c.facts.model)));
+  const take = (c: CatalogProduct) => {
+    if (taking) return;
+    setTaking(true);
+    void onTake(c.id).finally(() => setTaking(false));
+  };
+  const total = groups.reduce((n, [, ps]) => n + ps.length, 0) + offered.length;
   const blank: Product = {
     id: "",
     sku: "",
@@ -70,7 +100,7 @@ export function ProductPicker({
     return age?.stale ? priceAgeText(age.days) : null;
   };
   const row = (p: Product, kind: "lib" | "own" | "type") => (
-    <div key={p.id} className={`popover-item product-row ${p.id === object.productId ? "active" : ""}`} role="button" tabIndex={0} onClick={() => onPick(p)} onKeyDown={(e) => e.key === "Enter" && onPick(p)}>
+    <div key={p.id} className={`popover-item product-row ${p.id === current ? "active" : ""}`} role="button" tabIndex={0} onClick={() => onPick(p)} onKeyDown={(e) => e.key === "Enter" && onPick(p)}>
       <Logo brand={p.brand} name={p.name} size="row" />
       <span className="grow">
         <div className="model ellipsis">{kind === "type" ? p.name : productTitle(p)}</div>
@@ -95,7 +125,7 @@ export function ProductPicker({
   return (
     <Popover anchor={anchor} onClose={onClose}>
       <div className="popover-head">
-        <div className="eyebrow">{object.productId ? "Change device" : "Choose a device"}</div>
+        <div className="eyebrow">{tier ? `${tier.name} alternative` : object.productId ? "Change device" : "Choose a device"}</div>
         <div className="title">
           {object.ref} · <span className="name">{object.name}</span>
         </div>
@@ -130,6 +160,26 @@ export function ProductPicker({
                 {ps.map((p) => row(p, kind))}
               </div>
             ),
+        )}
+        {offered.length > 0 && (
+          <div>
+            <div className="popover-group" title="Product facts shared by teams on Rigg, without prices">
+              <span>Rigg catalog</span>
+              <span className="count">{offered.length}</span>
+            </div>
+            {offered.map((c) => (
+              <div key={c.id} className="popover-item product-row" role="button" tabIndex={0} aria-disabled={taking} title="Adds it to your team library without a price" onClick={() => take(c)} onKeyDown={(e) => e.key === "Enter" && take(c)}>
+                <Logo brand={c.facts.brand} name={c.facts.model} size="row" />
+                <span className="grow">
+                  <div className="model ellipsis">
+                    {c.facts.brand} {c.facts.model}
+                  </div>
+                  <div className="sub ellipsis">{[factsType(c.facts), factsText(c.facts)].filter(Boolean).join(" · ")}</div>
+                </span>
+                <CatalogStatusChip product={c} />
+              </div>
+            ))}
+          </div>
         )}
         {total === 0 && <div className="empty">Nothing matches. Start a new device instead.</div>}
       </div>

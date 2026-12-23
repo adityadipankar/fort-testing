@@ -122,6 +122,27 @@ export function connect(
   return { design: { ...withProduct(design, cable), connections: [...design.connections, connection] }, connection };
 }
 
+/**
+ * Unplug one end of a cable and plug it into another port. The cable keeps
+ * everything set on it (ID, product, length, label, note) except a pinned
+ * path, which was drawn for the old port.
+ */
+export function moveConnectionEnd(design: RoomDesign, id: string, end: PortRef, to: PortRef): { design: RoomDesign } | { error: string } {
+  const c = design.connections.find((x) => x.id === id);
+  if (!c) return { error: "Cable not found" };
+  if (end.objectId === to.objectId && end.portId === to.portId) return { design };
+  const fixed = otherEnd(c, end);
+  const pf = findPort(design, fixed);
+  const pt = findPort(design, to);
+  if (!pf || !pt) return { error: "Port not found" };
+  if (fixed.objectId === to.objectId) return { error: "A device can't be connected to itself" };
+  if (connectionsAt(design, to).length) return { error: "That port is already connected" };
+  // Signal runs OUT to IN; two-way ports keep the direction the cable had.
+  const known = pf.port.direction !== "bidirectional" ? pf.port.direction : pt.port.direction === "in" ? "out" : pt.port.direction === "out" ? "in" : null;
+  const fixedIsFrom = known ? known === "out" : c.from === fixed;
+  return { design: updateConnection(design, id, { from: fixedIsFrom ? fixed : to, to: fixedIsFrom ? to : fixed, via: undefined }) };
+}
+
 export function updateConnection(design: RoomDesign, id: string, patch: Partial<Omit<Connection, "id">>): RoomDesign {
   return { ...design, connections: design.connections.map((c) => (c.id === id ? { ...c, ...patch } : c)) };
 }

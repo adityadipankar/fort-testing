@@ -1,11 +1,17 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
-import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
+import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalChoice, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
+import { linkedBomsOf } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
 import { docFont } from "../ui/docFont";
 import { ClientLinkDialog } from "./ClientLinkDialog";
 import {
   latestRevision,
+  COVER_ABSTRACTS,
+  COVER_PHOTOS,
+  COVER_PICTURES,
   COVER_PRESETS,
+  COVER_SKETCHES,
+  coverPicture,
   DEFAULT_PAGE_FOOTER,
   DEFAULT_PAGE_HEADER,
   PAPER_SIZES,
@@ -15,16 +21,21 @@ import {
   countedFlowmapIds,
   diffPricedSnapshots,
   emptyDesign,
+  formatMoney,
   formatMoneyDelta,
   productLookup,
+  type CoverPresetId,
+  type PageBackground,
   type PaperSize,
+  type Pricing,
   type Product,
   type ProposalBlock,
-  type CoverPresetId,
   type ProposalDoc,
   type RichNode,
+  bomView,
+  linkedBoms,
 } from "@signal/core";
-import { DESK_CSS, proposalPricedSnapshot, renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
+import { DESK_CSS, proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, type ProposalSums, type ProposalTier, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
 import { palette, print, size } from "@signal/tokens";
 import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
@@ -49,6 +60,9 @@ import { toast } from "../ui/Toast";
 import { CompanyPanel } from "../ui/CompanyPanel";
 import { useTeamChanged } from "../ui/SettingsDialog";
 import { PageFooterFields, PageHeaderFields } from "./PageLineFields";
+import { BudgetTierSettings } from "./BudgetTierSettings";
+import { ChoiceDialog, waitingChoice } from "./ChoiceDialog";
+import { DiscountSettings } from "./DiscountSettings";
 import { RichTextEditor } from "./RichTextEditor";
 import { revisionsDialog } from "../ui/RevisionsDialog";
 
@@ -59,8 +73,8 @@ const thumbWidth = (paneW: number) => THUMB_W + paneW - size["sidebar-w"];
 let seq = 0;
 const newBlockId = () => `pb_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 /** Where a built-in cover picture is served (apps/web/public/proposal-covers). Absolute, so printing frames load it too. */
-const presetUrl = (id: CoverPresetId) => new URL(`/proposal-covers/${id}.webp`, window.location.origin).href;
-const PRESET_IMAGES: Record<string, string> = Object.fromEntries(COVER_PRESETS.map((p) => [`preset:${p.id}`, presetUrl(p.id)]));
+const coverUrl = (file: string) => new URL(`/proposal-covers/${file}`, window.location.origin).href;
+const PRESET_IMAGES: Record<string, string> = Object.fromEntries(COVER_PICTURES.map((p) => [p.key, coverUrl(p.file)]));
 /** Where the brand logo library is served (apps/web/public/brand-logos), absolute for the same reason. */
 const BRAND_LOGOS = new URL("/brand-logos/", window.location.origin).href;
 const EMPTY_TEXT: RichNode = { type: "doc", content: [{ type: "paragraph" }] };
@@ -84,6 +98,14 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   useEffect(() => {
     api.proposalClientLink(proposalId).then(setClientStatus, () => undefined);
   }, [proposalId]);
+  // The client's choice between budget tiers: its link, and what came back.
+  const [choice, setChoice] = useState<ProposalChoice | null>(null);
+  const [choiceOpen, setChoiceOpen] = useState(false);
+  useEffect(() => {
+    api.proposalChoice(proposalId).then(setChoice, () => undefined);
+  }, [proposalId]);
+  const waiting = waitingChoice(choice);
+  const choiceUrl = choice?.link && !choice.link.expired && choice.answers[0]?.state !== "approved" ? choice.link.url || undefined : undefined;
   const [doc, setDoc] = useState<ProposalDoc | null>(null);
   const [name, setName] = useState("");
   const [tree, setTree] = useState<ProjectTree | null>(null);
@@ -244,9 +266,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       font: docFont(proposal?.font),
       accepted: clientStatus?.accepted ?? undefined,
       acceptances: [...(clientStatus?.acceptances ?? [])].reverse().map((a) => ({ id: a.id, name: a.name, at: a.at, snapshot: a.snapshot })),
+      choiceUrl,
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, sheets, arrived, lookup, images, name, proposal?.createdByName, proposal?.madeWith, proposal?.logoUrl, proposal?.company, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances]);
+  }, [shownDoc, tree, rooms, options, sheets, arrived, lookup, images, name, proposal?.createdByName, proposal?.madeWith, proposal?.logoUrl, proposal?.company, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances, choiceUrl]);
   // Changed since the client accepted: the priced lines now against the accepted ones.
   const baseline = clientStatus?.acceptances?.[0];
   const sinceAccepted = useMemo(() => {
@@ -257,6 +280,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     return diff.changed ? diff : null;
   }, [baseline, drawn, shownDoc, arrived]);
   const render = drawn?.render;
+  // The totals and tiers, with the team's margins, for the Investment page's settings.
+  const onInvestment = sel?.kind === "block" && doc?.blocks.find((b) => b.id === sel.id)?.kind === "investment";
+  const sums = useMemo(() => (drawn && onInvestment ? proposalSums(drawn.input) : null), [drawn, onInvestment]);
+  const tiers = useMemo(() => (drawn && onInvestment ? (proposalTiers(drawn.input)?.tiers ?? null) : null), [drawn, onInvestment]);
 
   // ── Downloads ───────────────────────────────────────────────────────────
   const [busy, setBusy] = useState(false);
@@ -345,8 +372,12 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const flowmapItems = (kind: "flowmap" | "bom" | "cables" | "racks"): MenuItem[] =>
     (tree?.rooms ?? []).flatMap((r) =>
       r.options
-        .filter((o) => kind === "flowmap" || o.bomName)
-        .map((o) => ({ label: `${r.name} · ${kind === "bom" && o.bomName ? o.bomName : o.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id }) })),
+        .filter((o) => kind === "flowmap" || linkedBomsOf(o).length)
+        .flatMap((o): MenuItem[] =>
+          kind === "bom"
+            ? linkedBomsOf(o).map((b) => ({ label: `${r.name} · ${b.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id, ...(b.id ? { bomId: b.id } : {}) }) }))
+            : [{ label: `${r.name} · ${o.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id }) }],
+        ),
     );
   const sheetItems: MenuItem[] = sheetList.map((sh) => ({ label: sh.name, onSelect: () => insert({ id: newBlockId(), kind: "bomSheet", sheetId: sh.id }) }));
   const has = (kind: ProposalBlock["kind"]) => !!doc?.blocks.some((b) => b.kind === kind);
@@ -438,7 +469,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
           : false;
   }).length;
   // BOM pages whose flowmap has no BOM: a warning on the page in the list.
-  const noBom = new Set(doc.blocks.flatMap((b) => (b.kind === "bom" && options[b.optionId] && !options[b.optionId]!.design.bom ? [b.id] : [])));
+  const noBom = new Set(doc.blocks.flatMap((b) => (b.kind === "bom" && options[b.optionId] && !bomView(options[b.optionId]!.design, b.bomId).bom ? [b.id] : [])));
   // Add a flowmap's other page after a part (or pick it, when the proposal has it already).
   const addAfter = (after: string, kind: "flowmap" | "cables" | "racks", optionId: string) => {
     const had = doc.blocks.find((b) => b.kind === kind && b.optionId === optionId);
@@ -454,7 +485,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
 
   return (
     <div className="shell folded" style={{ "--left-w": `${panelW.width("pages")}px`, "--right-w": `${panelW.width("doc")}px` } as CSSProperties}>
-      <Topbar name={name} rightW={canEdit ? panelW.width("doc") : null} file={<FileName name={name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" />}>
+      <Topbar name={name} rightW={canEdit ? panelW.width("doc") : null} file={<FileName name={name} project={tree.name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" kind="proposal" />}>
         {canEdit ? (
           <SaveStatus state={saveState} />
         ) : (
@@ -496,11 +527,23 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             items={[
               { label: "Team access…", onSelect: () => shareProject({ projectId: proposal.projectId, item: "This proposal", path: `/proposals/${proposal.id}` }) },
               { label: clientStatus?.accepted ? `Client link (accepted by ${clientStatus.accepted.name})…` : clientStatus?.link ? "Client link (sent)…" : "Client link…", onSelect: () => setClientLinkOpen(true) },
+              ...(choice?.available || choice?.link || choice?.answers.length ? [{ label: waiting ? `Client choice (${waiting.name} sent one)…` : choice.link ? "Client choice (sent)…" : "Client choice…", onSelect: () => setChoiceOpen(true) }] : []),
               ...(clientStatus?.accepted ? [{ label: "Billing and invoices…", onSelect: () => setBillingOpen(true) }] : []),
             ]}
           />
         )}
         {clientLinkOpen && <ClientLinkDialog proposalId={proposal.id} canEdit={canEdit} onClose={() => setClientLinkOpen(false)} onChange={setClientStatus} />}
+        {choiceOpen && (
+          <ChoiceDialog
+            proposalId={proposal.id}
+            choice={choice}
+            pricing={tree.resolvedPricing}
+            canEdit={canEdit}
+            onClose={() => setChoiceOpen(false)}
+            onChange={setChoice}
+            onApproved={() => Object.keys(options).forEach((id) => void api.option(id).then((o) => setOptions((m) => ({ ...m, [o.id]: o })), () => undefined))}
+          />
+        )}
         {billingOpen && <BillingDialog proposalId={proposal.id} projectId={proposal.projectId} canEdit={canEdit} onClose={() => setBillingOpen(false)} />}
       </Topbar>
 
@@ -533,7 +576,18 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         </aside>
 
         <main className="stage pp-stage" data-tour="proposal-stage">
-          {sinceAccepted && baseline && (
+          {waiting && (
+            <div className="pp-banner" role="status">
+              <Icon name="info" size="sm" />
+              <span className="grow">
+                {waiting.name} sent their choice of options: {formatMoney(waiting.total)}.
+              </span>
+              <button className="btn" onClick={() => setChoiceOpen(true)}>
+                Review
+              </button>
+            </div>
+          )}
+          {!waiting && sinceAccepted && baseline && (
             <div className="pp-banner" role="status">
               <Icon name="info" size="sm" />
               <span className="grow">
@@ -578,6 +632,15 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
               inTotal={doc.inTotal}
               accepted={baseline?.snapshot.groups.map((g) => g.optionId)}
               setInTotal={(roomId, ids) => update((d) => ({ ...d, inTotal: { ...d.inTotal, [roomId]: ids } }))}
+              discount={doc.discount}
+              sums={sums}
+              tiers={tiers}
+              budgetTiers={doc.budgetTiers}
+              choice={choice}
+              openChoice={() => setChoiceOpen(true)}
+              setBudgetTiers={(budgetTiers) => update((d) => ({ ...d, budgetTiers }))}
+              pricing={tree.resolvedPricing}
+              setDiscount={(discount) => update((d) => ({ ...d, discount }))}
               canEdit={canEdit}
               patch={(p) => patchBlock(selectedBlock.id, p)}
               remove={() => removeBlock(selectedBlock.id)}
@@ -630,7 +693,7 @@ function blockTitle(b: ProposalBlock, tree: ProjectTree, options: Record<string,
   if (b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks") {
     const room = tree.rooms.find((r) => r.options.some((o) => o.id === b.optionId));
     const o = room?.options.find((x) => x.id === b.optionId) ?? options[b.optionId];
-    return `${PROPOSAL_BLOCK_LABEL[b.kind]} · ${room ? `${room.name} · ` : ""}${o?.name ?? "missing flowmap"}`;
+    return `${PROPOSAL_BLOCK_LABEL[b.kind]} · ${room ? `${room.name} · ` : ""}${(b.kind === "bom" && b.bomId && options[b.optionId]?.design.moreBoms?.find((x) => x.id === b.bomId)?.name) || (o?.name ?? "missing flowmap")}`;
   }
   return PROPOSAL_BLOCK_LABEL[b.kind];
 }
@@ -1002,6 +1065,173 @@ async function uploadProposalImage(proposalId: string, file: File, setImages: (f
   return form.key;
 }
 
+type GalleryStyle = "photo" | "sketch" | "abstract";
+const GALLERY_STYLES: readonly GalleryStyle[] = ["photo", "sketch", "abstract"];
+/** The gallery's kinds of picture, and which built-in pictures come in each. */
+const GALLERY: Record<GalleryStyle, { label: string; ids: readonly string[] }> = {
+  photo: { label: "Photo", ids: COVER_PHOTOS },
+  sketch: { label: "Sketch", ids: COVER_SKETCHES },
+  abstract: { label: "Abstract", ids: COVER_ABSTRACTS },
+};
+const galleryStyleOf = (p: { preset: CoverPresetId; presetStyle: "photo" | "sketch" }): GalleryStyle =>
+  GALLERY.abstract.ids.includes(p.preset) ? "abstract" : coverPicture(p.preset, p.presetStyle).endsWith("-sketch") ? "sketch" : "photo";
+
+/** A picture picked for the cover or behind a text page: a built-in one or an uploaded image. */
+type Picture = PageBackground;
+
+/**
+ * The one picture picker of a proposal, for its cover and its text pages: upload
+ * an image, take one already uploaded to this proposal, or pick from the gallery.
+ */
+function PicturePicker({
+  id,
+  label,
+  value,
+  onPick,
+  canEdit,
+  proposalId,
+  images,
+  setImages,
+  uploadNote,
+  galleryNote,
+}: {
+  /** Tells the pickers of different pages apart in element ids. */
+  id: string;
+  /** What the picture is for, e.g. "Cover image". */
+  label: string;
+  value: Picture | null;
+  onPick: (p: Picture | null) => void;
+  canEdit: boolean;
+  proposalId: string;
+  images: Record<string, string>;
+  setImages: (f: (m: Record<string, string>) => Record<string, string>) => void;
+  /** Said on the Upload tab until an image is used, and above the gallery. */
+  uploadNote: string;
+  galleryNote: string;
+}) {
+  const file = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const preset = value && "preset" in value ? value : null;
+  const imageKey = value && "imageKey" in value ? value.imageKey : null;
+  const upload = async (f: File | undefined) => {
+    if (!f) return;
+    setUploading(true);
+    try {
+      onPick({ imageKey: await uploadProposalImage(proposalId, f, setImages) });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't upload the picture.");
+    } finally {
+      setUploading(false);
+    }
+  };
+  // Everything uploaded to this proposal, for any page.
+  const uploads = Object.keys(images).filter((k) => k.startsWith("proposals/") && images[k]);
+  // Opens on the tab, and the gallery style, the current picture came from.
+  const [tab, setTab] = useState<"upload" | "gallery">(preset ? "gallery" : "upload");
+  const [style, setStyle] = useState<GalleryStyle>(preset ? galleryStyleOf(preset) : "photo");
+  // Switching the style also switches the picture, when it has that version.
+  const pickStyle = (s: GalleryStyle) => {
+    setStyle(s);
+    if (s !== "abstract" && canEdit && preset && GALLERY[s].ids.includes(preset.preset)) onPick({ preset: preset.preset, presetStyle: s });
+  };
+  const presetStyle = style === "sketch" ? "sketch" : "photo";
+  const removeButton = canEdit && (
+    <button className="btn ghost" onClick={() => onPick(null)}>
+      Remove
+    </button>
+  );
+  return (
+    <>
+      <div className="seg pp-cover-tabs" role="tablist" aria-label={`${label} source`}>
+        {(["upload", "gallery"] as const).map((t) => (
+          <button key={t} type="button" role="tab" id={`${id}-tab-${t}`} aria-selected={tab === t} aria-controls={`${id}-panel-${t}`} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+            {t === "upload" ? "Upload" : "From gallery"}
+          </button>
+        ))}
+      </div>
+      {tab === "upload" ? (
+        <div className="pp-stack" role="tabpanel" id={`${id}-panel-upload`} aria-labelledby={`${id}-tab-upload`}>
+          {!imageKey && <p className="faint pp-note pp-cover-note">{preset ? "This page uses a gallery picture. Upload one of your own to replace it." : uploadNote}</p>}
+          {uploads.length > 0 && (
+            <div className="pp-presets" role="radiogroup" aria-label="Images uploaded to this proposal">
+              {uploads.map((k, i) => (
+                <button key={k} type="button" role="radio" aria-checked={imageKey === k} aria-label={`Uploaded image ${i + 1}`} className={imageKey === k ? "pp-preset on" : "pp-preset"} disabled={!canEdit} onClick={() => onPick({ imageKey: k })}>
+                  <img src={images[k]} alt="" />
+                </button>
+              ))}
+            </div>
+          )}
+          {canEdit && (
+            <div className="row">
+              <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
+                <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : "Upload image"}
+              </button>
+              {imageKey && removeButton}
+              <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void upload(e.target.files?.[0]), (e.target.value = ""))} />
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="pp-stack" role="tabpanel" id={`${id}-panel-gallery`} aria-labelledby={`${id}-tab-gallery`}>
+          <p className="faint pp-note">{galleryNote}</p>
+          <Field label="Style">
+            <div className="seg" role="radiogroup" aria-label="Gallery picture style">
+              {GALLERY_STYLES.map((s) => (
+                <button key={s} type="button" role="radio" aria-checked={style === s} className={style === s ? "on" : ""} onClick={() => pickStyle(s)}>
+                  {GALLERY[s].label}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <div className="pp-presets" role="radiogroup" aria-label="Gallery pictures">
+            {COVER_PRESETS.filter((p) => GALLERY[style].ids.includes(p.id)).map((p) => {
+              const on = preset?.preset === p.id && galleryStyleOf(preset) === style;
+              return (
+                <button key={p.id} type="button" role="radio" aria-checked={on} className={on ? "pp-preset on" : "pp-preset"} title={p.covers} disabled={!canEdit} onClick={() => onPick({ preset: p.id, presetStyle })}>
+                  <img src={PRESET_IMAGES[`preset:${coverPicture(p.id, presetStyle)}`]} alt="" loading="lazy" />
+                  <span>{p.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {preset && removeButton && <div className="row">{removeButton}</div>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A text page's background: blank, or a picture from the same picker as the cover. */
+function PageBackgroundSettings({ value, onChange, ...picker }: { value: PageBackground | undefined; onChange: (v: PageBackground | undefined) => void } & Pick<Parameters<typeof PicturePicker>[0], "canEdit" | "proposalId" | "images" | "setImages">) {
+  // "Image" opens the picker; the page stays blank until a picture is picked.
+  const [open, setOpen] = useState(!!value);
+  const image = open || !!value;
+  return (
+    <div className="section pp-stack">
+      <h3>Background</h3>
+      <div className="seg pp-cover-tabs" role="radiogroup" aria-label="Page background">
+        <button type="button" role="radio" aria-checked={!image} className={image ? "" : "on"} disabled={!picker.canEdit} onClick={() => (setOpen(false), onChange(undefined))}>
+          Blank
+        </button>
+        <button type="button" role="radio" aria-checked={image} className={image ? "on" : ""} disabled={!picker.canEdit} onClick={() => setOpen(true)}>
+          Image
+        </button>
+      </div>
+      {image && (
+        <PicturePicker
+          {...picker}
+          id="pp-page-bg"
+          label="Background image"
+          value={value ?? null}
+          onPick={(p) => onChange(p ?? undefined)}
+          uploadNote="Upload an image to show softly behind this page."
+          galleryNote="Pick one to show softly behind the text."
+        />
+      )}
+    </div>
+  );
+}
+
 function CoverSettings({
   doc,
   update,
@@ -1018,23 +1248,14 @@ function CoverSettings({
   setImages: (f: (m: Record<string, string>) => Record<string, string>) => void;
 }) {
   const set = (patch: Partial<ProposalDoc["cover"]>) => update((d) => ({ ...d, cover: { ...d.cover, ...patch } }));
-  const file = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const pickImage = async (f: File | undefined) => {
-    if (!f) return;
-    setUploading(true);
-    try {
-      set({ imageKey: await uploadProposalImage(proposalId, f, setImages), preset: null });
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Couldn't upload the picture.");
-    } finally {
-      setUploading(false);
-    }
+  const { imageKey, preset, presetStyle } = doc.cover;
+  const picture: Picture | null = imageKey ? { imageKey } : preset ? { preset, presetStyle } : null;
+  const pick = (p: Picture | null) => {
+    if (!p) set({ imageKey: null, preset: null });
+    else if ("imageKey" in p) set({ imageKey: p.imageKey, preset: null });
+    // A newly picked gallery picture fills the page; switching its style keeps the layout.
+    else set({ ...p, imageKey: null, ...(p.preset === preset && !imageKey ? {} : { imageFit: "full" }) });
   };
-  const uploaded = doc.cover.imageKey ? images[doc.cover.imageKey] : undefined;
-  const hasImage = !!(doc.cover.imageKey || doc.cover.preset);
-  // Opens on the tab the current picture came from.
-  const [tab, setTab] = useState<"upload" | "gallery">(!doc.cover.imageKey && doc.cover.preset ? "gallery" : "upload");
   return (
     <>
       <div className="section">
@@ -1068,63 +1289,19 @@ function CoverSettings({
       </div>
       <div className="section pp-stack">
         <h3>Cover image</h3>
-        <div className="seg pp-cover-tabs" role="tablist" aria-label="Cover image source">
-          {(["upload", "gallery"] as const).map((t) => (
-            <button key={t} type="button" role="tab" id={`pp-cover-tab-${t}`} aria-selected={tab === t} aria-controls={`pp-cover-panel-${t}`} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
-              {t === "upload" ? "Upload" : "From gallery"}
-            </button>
-          ))}
-        </div>
-        {tab === "upload" ? (
-          <div className="pp-stack" role="tabpanel" id="pp-cover-panel-upload" aria-labelledby="pp-cover-tab-upload">
-            {uploaded ? <img className="pp-cover-img" src={uploaded} alt="Cover" /> : <p className="faint pp-note pp-cover-note">{doc.cover.preset ? "The cover uses a gallery picture. Upload one of your own to replace it." : "Without an image, the cover shows the first sketch in the proposal."}</p>}
-            {canEdit && (
-              <div className="row">
-                <button className="btn" disabled={uploading} onClick={() => file.current?.click()}>
-                  <Icon name="plan" size="sm" /> {uploading ? "Uploading…" : doc.cover.imageKey ? "Change image" : "Upload image"}
-                </button>
-                {doc.cover.imageKey && (
-                  <button className="btn ghost" onClick={() => set({ imageKey: null, preset: null })}>
-                    Remove
-                  </button>
-                )}
-                <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (void pickImage(e.target.files?.[0]), (e.target.value = ""))} />
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="pp-stack" role="tabpanel" id="pp-cover-panel-gallery" aria-labelledby="pp-cover-tab-gallery">
-            <p className="faint pp-note">Pick one to fill the cover. Your title sits on top.</p>
-            <div className="pp-presets" role="radiogroup" aria-label="Gallery cover pictures">
-              {COVER_PRESETS.map((p) => {
-                const on = !doc.cover.imageKey && doc.cover.preset === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    className={on ? "pp-preset on" : "pp-preset"}
-                    title={p.covers}
-                    disabled={!canEdit}
-                    onClick={() => set({ preset: p.id, imageKey: null, imageFit: "full" })}
-                  >
-                    <img src={presetUrl(p.id)} alt="" loading="lazy" />
-                    <span>{p.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {canEdit && !doc.cover.imageKey && doc.cover.preset && (
-              <div className="row">
-                <button className="btn ghost" onClick={() => set({ preset: null })}>
-                  Remove
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {hasImage && doc.cover.template === "classic" && (
+        <PicturePicker
+          id="pp-cover"
+          label="Cover image"
+          value={picture}
+          onPick={pick}
+          canEdit={canEdit}
+          proposalId={proposalId}
+          images={images}
+          setImages={setImages}
+          uploadNote="Without an image, the cover shows the first sketch in the proposal."
+          galleryNote="Pick one to fill the cover. Your title sits on top."
+        />
+        {picture && doc.cover.template === "classic" && (
           <Field label="Layout">
             <div className="seg" role="radiogroup" aria-label="Cover layout">
               {(["framed", "full"] as const).map((f) => (
@@ -1150,6 +1327,15 @@ function BlockSettings({
   inTotal,
   accepted,
   setInTotal,
+  discount,
+  sums,
+  pricing,
+  setDiscount,
+  tiers,
+  budgetTiers,
+  choice,
+  openChoice,
+  setBudgetTiers,
   canEdit,
   patch,
   remove,
@@ -1169,6 +1355,17 @@ function BlockSettings({
   inTotal: ProposalDoc["inTotal"];
   accepted?: string[];
   setInTotal: (roomId: string, optionIds: string[]) => void;
+  /** The proposal's discount, and its totals with the team's margin (Investment page). */
+  discount: ProposalDoc["discount"];
+  sums: ProposalSums | null;
+  pricing?: Pricing;
+  setDiscount: (d: ProposalDoc["discount"]) => void;
+  /** The budget tiers of what's in the total; null without alternatives. */
+  tiers: ProposalTier[] | null;
+  budgetTiers: ProposalDoc["budgetTiers"];
+  choice: ProposalChoice | null;
+  openChoice: () => void;
+  setBudgetTiers: (v: ProposalDoc["budgetTiers"]) => void;
   canEdit: boolean;
   patch: (p: Partial<ProposalBlock>) => void;
   remove: () => void;
@@ -1188,6 +1385,8 @@ function BlockSettings({
     changeOrder: "What changed in price since the client accepted: lines added, removed or changed, and the new total against the accepted one. Your client accepts it by the client link like the proposal.",
     blank: "An empty page with no header and no line in the contents, for notes by hand or to start the next part on a fresh page.",
   };
+  const shownFlowmap = block.kind === "bom" ? options[block.optionId] : undefined;
+  const boms = shownFlowmap ? linkedBoms(shownFlowmap.design) : [];
   return (
     <>
       {block.kind === "text" && (
@@ -1204,6 +1403,9 @@ function BlockSettings({
             imageUrl={(k) => images[k]}
           />
         </div>
+      )}
+      {block.kind === "text" && (
+        <PageBackgroundSettings key={block.id} value={block.background} canEdit={canEdit} onChange={(background) => patch({ background })} proposalId={proposalId} images={images} setImages={setImages} />
       )}
       {block.kind === "sketch" && (
         <div className="section">
@@ -1240,7 +1442,7 @@ function BlockSettings({
       {(block.kind === "flowmap" || block.kind === "bom" || block.kind === "cables" || block.kind === "racks") && (
         <div className="section">
           <Field label="Flowmap">
-            <Select value={block.optionId} disabled={!canEdit} onChange={(e) => patch({ optionId: e.target.value })}>
+            <Select value={block.optionId} disabled={!canEdit} onChange={(e) => patch({ optionId: e.target.value, ...(block.kind === "bom" ? { bomId: undefined } : {}) })}>
               {!tree.rooms.some((r) => r.options.some((o) => o.id === block.optionId)) && <option value={block.optionId}>Missing flowmap</option>}
               {tree.rooms.map((r) => (
                 <optgroup key={r.id} label={r.name}>
@@ -1253,14 +1455,31 @@ function BlockSettings({
               ))}
             </Select>
           </Field>
+          {block.kind === "bom" && boms.length > 1 && (
+            <Field label="BOM">
+              <Select value={block.bomId ?? ""} disabled={!canEdit} onChange={(e) => patch({ bomId: e.target.value || undefined })}>
+                {!boms.some((b) => b.id === block.bomId) && <option value={block.bomId ?? ""}>Missing BOM</option>}
+                {boms.map((b) => (
+                  <option key={b.id ?? ""} value={b.id ?? ""}>
+                    {b.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           {block.kind === "flowmap" && <p className="faint pp-note">Shows the signal flow drawing as the flowmap is now.</p>}
           {block.kind === "bom" &&
-            (options[block.optionId] && !options[block.optionId]!.design.bom ? (
+            (options[block.optionId] && !bomView(options[block.optionId]!.design, block.bomId).bom ? (
               <div className="pp-warn" role="status">
                 <Icon name="alert" size="sm" />
                 <span>
-                  This flowmap has no BOM yet. The table is worked out from the flowmap.{" "}
-                  <a {...linkProps(`/options/${block.optionId}/bom`)}>Create a BOM</a> to edit it.
+                  {boms.length ? (
+                    "That BOM was deleted. The table is worked out from the flowmap. Choose another BOM above."
+                  ) : (
+                    <>
+                      This flowmap has no BOM yet. The table is worked out from the flowmap. <a {...linkProps(`/options/${block.optionId}/bom`)}>Create a BOM</a> to edit it.
+                    </>
+                  )}
                 </span>
               </div>
             ) : (
@@ -1268,7 +1487,7 @@ function BlockSettings({
             ))}
         </div>
       )}
-      {block.kind === "bom" && options[block.optionId]?.design.bom && (
+      {block.kind === "bom" && boms.length > 0 && (
         <div className="section pp-stack">
           <h3>From this flowmap</h3>
           <p className="faint pp-note">Its BOM is linked to the flowmap, so its other pages can go in too.</p>
@@ -1334,6 +1553,8 @@ function BlockSettings({
         </div>
       )}
       {block.kind === "investment" && <TotalPicks tree={tree} blocks={blocks} inTotal={inTotal} accepted={accepted} canEdit={canEdit} setInTotal={setInTotal} />}
+      {block.kind === "investment" && <DiscountSettings discount={discount} sums={sums} pricing={pricing} canEdit={canEdit} onChange={setDiscount} />}
+      {block.kind === "investment" && <BudgetTierSettings value={budgetTiers} tiers={tiers} pricing={pricing} canEdit={canEdit} choice={choice} onChoice={openChoice} onChange={setBudgetTiers} />}
       {about[block.kind] && (
         <div className="section">
           <p className="faint pp-note">{about[block.kind]}</p>

@@ -12,6 +12,7 @@ import {
   pasteClip,
   productLookup,
   productUseCount,
+  rekeyProduct,
   updateProduct,
   validateDesign,
   type Product,
@@ -91,6 +92,35 @@ describe("products kept in the design (no catalog)", () => {
     const r = pasteClip(into, clip, { newId: (p) => `${p}_${++n}`, lookup: none, offset: 20 });
     if ("error" in r) throw new Error(r.error);
     expect(generateBom(r.design, none).lines[0]).toMatchObject({ brand: "Acme", quantity: 1 });
+  });
+});
+
+describe("rekeyProduct", () => {
+  it("moves a product and everything using it to a new id", () => {
+    let d = room();
+    for (const id of ["o1", "o2"]) d = assignProduct(d, id, speaker("type_ceiling_speaker_6"), () => `pt_${id}`).design;
+    const next = rekeyProduct(d, "type_ceiling_speaker_6", "lib_1");
+    expect(Object.keys(next.products)).toEqual(["lib_1"]);
+    expect(next.products.lib_1).toMatchObject({ id: "lib_1", brand: "Acme" });
+    expect(next.objects.map((o) => o.productId)).toEqual(["lib_1", "lib_1"]);
+    expect(generateBom(next, none).lines[0]!.quantity).toBe(2);
+    expect(productUseCount(next, "type_ceiling_speaker_6")).toBe(0);
+    // The design handed in is left as it was, and an unknown id changes nothing.
+    expect(Object.keys(d.products)).toEqual(["type_ceiling_speaker_6"]);
+    expect(rekeyProduct(d, "nope", "lib_2")).toBe(d);
+  });
+
+  it("keeps budget tiers pointing at the product, as the drawn one and as an alternative", () => {
+    const d = {
+      ...assignProduct(room(), "o1", speaker("type_a"), () => "pt").design,
+      tiers: { type_a: { alternatives: { premium: { productId: "type_b" } } }, pd_x: { alternatives: { essential: { productId: "type_a" } } } },
+    };
+    d.products = { ...d.products, type_b: speaker("type_b"), pd_x: speaker("pd_x") };
+    expect(rekeyProduct(d, "type_a", "lib_1").tiers).toEqual({
+      lib_1: { alternatives: { premium: { productId: "type_b" } } },
+      pd_x: { alternatives: { essential: { productId: "lib_1" } } },
+    });
+    expect(rekeyProduct(d, "type_b", "lib_2").tiers!.type_a!.alternatives.premium!.productId).toBe("lib_2");
   });
 });
 

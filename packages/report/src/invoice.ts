@@ -14,7 +14,7 @@ import {
 import { fontWeight, opacity, palette, print } from "@signal/tokens";
 import { paperCss, MADE_WITH_URL } from "./proposalDoc";
 import { docFontCss, type DocFont } from "./docFont";
-import { FONT_FACE, formatDate, toPoints } from "./report";
+import { FONT_FACE, formatDate, iosPageCss, toPoints } from "./report";
 import { esc } from "./svg";
 
 /**
@@ -175,7 +175,7 @@ export function renderInvoice(input: InvoiceDocInput): InvoiceRender {
   const docTitle = `${input.number ?? "Draft invoice"}${input.project ? ` - ${input.project.name}` : ""}`;
   const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(docTitle)}</title><style>${FONT_FACE}${fix(
     paperCss({ paper, orientation }, { preview: input.preview }) + invoiceCss(),
-  )}${docFontCss(input.font)}</style>`;
+  )}${input.units === "points" ? iosPageCss(W, H) : ""}${docFontCss(input.font)}</style>`;
   const out = pages.map(fix);
   return { html: `<!DOCTYPE html><html><head>${head}</head><body>${out.join("\n")}</body></html>`, head, pages: out, widthMm: W, heightMm: H };
 }

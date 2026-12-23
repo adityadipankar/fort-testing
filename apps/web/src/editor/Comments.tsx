@@ -186,7 +186,7 @@ function Composer({ placeholder, initial = "", initialMentions, submitLabel, aut
       <textarea
         ref={ref}
         className="textarea"
-        rows={1}
+        rows={2}
         placeholder={people.length ? `${placeholder}. Type @ to mention someone` : placeholder}
         value={text}
         onChange={(e) => {
@@ -312,10 +312,11 @@ export function ThreadView({ thread, actions, onClose, compact, autoFocus }: { t
 
 /** The box for a new pin's first comment. */
 export function NewThread({ onPost, onCancel, me }: { onPost: (text: string, mentions: string[]) => void; onCancel: () => void; me: Commenter }) {
+  const mine = useContext(MentionPeople).find((p) => p.id === me.id);
   return (
     <div className="comment-thread">
       <div className="comment-msg">
-        <span className="avatar small">{initials(me.name)}</span>
+        <Avatar id={me.id} name={me.name} avatar={mine?.avatar} size="small" />
         <div className="comment-msg-main">
           <Composer placeholder="Add a comment" submitLabel="Post" autoFocus onSubmit={onPost} onCancel={onCancel} />
         </div>

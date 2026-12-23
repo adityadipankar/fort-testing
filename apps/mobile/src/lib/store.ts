@@ -1,6 +1,8 @@
 import { RoomDesign, emptyDesign, markMediaUploaded, pendingMedia, surveyMediaContentType, type MediaRef, type Product, type RoomType, type SurveyStatus } from "@signal/core";
 import { ApiError, createApi, isNetworkError, type Api, type ApiOptions } from "./api";
 import { mergeDesigns } from "./merge";
+import { replay } from "./sketchHistory";
+import type { Draft } from "./quickProposal";
 import type { ItemKind, MyFile, MyFiles, Option, Project, ProjectSummary, ProjectTree, Room, RoomMeta, RoomSummary, Session, TrashItem } from "./types";
 
 /**
@@ -78,6 +80,8 @@ export interface State {
   trees: Record<string, ProjectTree>;
   rooms: Record<string, LocalRoom>;
   options: Record<string, LocalOption>;
+  /** The latest budget proposal made from each sketch on this phone, by room, to go on with. */
+  drafts: Record<string, Draft>;
   catalog: Product[];
   /** null: signed out (show the login screen). */
   auth: Auth | null;
@@ -91,6 +95,8 @@ const K = {
   projects: "projects",
   shared: "shared",
   files: "files",
+  opens: "opens",
+  drafts: "drafts",
   catalog: "catalog",
   tree: (id: string) => `tree:${id}`,
   room: (id: string) => `room:${id}`,
@@ -120,10 +126,13 @@ export function createStore(
     trees: {},
     rooms: {},
     options: {},
+    drafts: {},
     catalog: [],
     auth: null,
     sync: { state: "idle", message: "", lastSyncedAt: null },
   };
+  /** Files opened here that the server hasn't noted yet (offline, or a room it doesn't have yet), oldest first; sync sends them. */
+  let unsentOpens: { kind: "survey" | "option"; id: string }[] = [];
   const listeners = new Set<() => void>();
   const set = (patch: Partial<State>) => {
     state = { ...state, ...patch };
@@ -152,8 +161,10 @@ export function createStore(
       if (key.startsWith("room:")) rooms[key.slice(5)] = (await read<LocalRoom>(key))!;
       if (key.startsWith("option:")) options[key.slice(7)] = (await read<LocalOption>(key))!;
     }
-    const token = await secrets.getItem("token");
+    // An unreadable keychain counts as signed out: the app would otherwise stay on the splash. Local edits stay.
+    const token = await secrets.getItem("token").catch(() => null);
     const session = await read<Session>(K.session);
+    unsentOpens = (await read<typeof unsentOpens>(K.opens)) ?? [];
     set({
       loaded: true,
       auth: token && session ? { token, session } : null,
@@ -165,6 +176,7 @@ export function createStore(
       trees,
       rooms,
       options,
+      drafts: (await read<State["drafts"]>(K.drafts)) ?? {},
     });
   }
 
@@ -259,6 +271,24 @@ export function createStore(
     putOption({ ...o, option: { ...o.option, design }, dirty: true });
   }
 
+  /** Keep a flowmap the server just made or changed. */
+  const keepOption = (option: LocalOption["option"]) => storeServerOption(option);
+
+  /** Send one flowmap's edits now, without a whole sync. Throws when they can't be saved. */
+  async function saveOption(optionId: string): Promise<void> {
+    await running; // it may be sending the same edits
+    // Edited again while a save was out: that save's reply leaves it to be sent once more.
+    for (let i = 0; i < 5 && state.options[optionId]?.dirty; i++) await pushOption(api(), state.options[optionId]!);
+  }
+
+  /** Remember (or forget) the budget proposal made from a room's sketch. */
+  function setDraft(roomId: string, draft: Draft | null) {
+    const { [roomId]: _old, ...rest } = state.drafts;
+    const drafts = draft ? { ...rest, [roomId]: draft } : rest;
+    set({ drafts });
+    void save(K.drafts, drafts);
+  }
+
   async function updateSettings(patch: Partial<Settings>) {
     const settings = { ...state.settings, ...patch };
     set({ settings });
@@ -267,16 +297,23 @@ export function createStore(
 
   // ------------------------------------------------------------------ sync
 
-  function storeServerRoom(room: Room, local?: LocalRoom) {
+  /**
+   * Keep the server's copy of a room. `asked` is the room as it was when the
+   * request went out: anything edited here since is put on top and stays to be
+   * saved, instead of being overwritten by the reply.
+   */
+  function storeServerRoom(room: Room, asked?: LocalRoom) {
     const { survey, ...meta } = room;
     const parsed = RoomDesign.parse(survey);
+    const local = state.rooms[meta.id];
+    const edited = !!asked && !!local && local.survey !== asked.survey;
     const pendingName = local?.pendingName;
     putRoom({
       meta: pendingName !== undefined ? { ...meta, name: pendingName } : meta,
       pendingName,
-      survey: parsed,
+      survey: edited ? replay(asked.survey, local.survey, parsed) : parsed,
       base: parsed,
-      dirty: false,
+      dirty: edited,
       pendingCreate: false,
       pendingStatus: local?.pendingStatus && local.pendingStatus !== meta.surveyStatus ? local.pendingStatus : null,
     });
@@ -286,10 +323,11 @@ export function createStore(
     if (r.pendingCreate) {
       try {
         const created = await client.createRoom(r.meta.projectId, { id: r.meta.id, name: r.meta.name, code: r.meta.code, type: r.meta.type, surveyedBy: r.meta.surveyedBy });
+        r = state.rooms[r.meta.id] ?? r; // with anything edited while the request was out
         r = { ...r, meta: { ...r.meta, surveyVersion: created.surveyVersion }, base: RoomDesign.parse(created.survey), pendingCreate: false, dirty: true };
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 409)) throw e; // already created by an earlier attempt
-        r = { ...r, pendingCreate: false };
+        r = { ...(state.rooms[r.meta.id] ?? r), pendingCreate: false };
       }
       putRoom(r);
     }
@@ -316,7 +354,7 @@ export function createStore(
       r = state.rooms[r.meta.id]!;
     }
     if (r.pendingStatus && r.pendingStatus !== r.meta.surveyStatus) {
-      storeServerRoom(await client.setSurveyStatus(r.meta.id, r.pendingStatus));
+      storeServerRoom(await client.setSurveyStatus(r.meta.id, r.pendingStatus), r);
     } else if (r.pendingStatus) {
       putRoom({ ...r, pendingStatus: null });
     }
@@ -347,16 +385,28 @@ export function createStore(
     return state.rooms[id]!;
   }
 
+  /** Keep the server's copy of a flowmap, with anything edited here since the request went out (see storeServerRoom). */
+  function storeServerOption(option: LocalOption["option"], asked?: LocalOption) {
+    const design = RoomDesign.parse(option.design);
+    const local = state.options[option.id];
+    // The reply to a save leaves the currency and taxes out.
+    if (!option.pricing && local?.option.pricing) option = { ...option, pricing: local.option.pricing };
+    const edited = !!asked && !!local && local.option.design !== asked.option.design;
+    putOption({
+      option: edited ? { ...option, design: replay(asked.option.design, local.option.design, design) } : option,
+      base: design,
+      dirty: edited,
+    });
+  }
+
   async function pushOption(client: Api, o: LocalOption) {
     try {
-      const saved = await client.saveDesign(o.option.id, o.option.version, o.option.design);
-      putOption({ option: saved, base: RoomDesign.parse(saved.design), dirty: false });
+      storeServerOption(await client.saveDesign(o.option.id, o.option.version, o.option.design), o);
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 409)) throw e;
       const remote = await client.option(o.option.id);
       const merged = mergeDesigns(o.base, o.option.design, RoomDesign.parse(remote.design));
-      const saved = await client.saveDesign(o.option.id, remote.version, merged);
-      putOption({ option: saved, base: RoomDesign.parse(saved.design), dirty: false });
+      storeServerOption(await client.saveDesign(o.option.id, remote.version, merged), o);
     }
   }
 
@@ -376,7 +426,10 @@ export function createStore(
         for (const r of Object.values(state.rooms)) if (r.dirty || r.pendingCreate || r.pendingStatus || r.pendingName !== undefined || toUpload(r).length > 0) await pushRoom(client, r);
         for (const o of Object.values(state.options)) if (o.dirty) await pushOption(client, o);
 
-        const [projects, shared, catalog, files] = await Promise.all([client.projects(), client.sharedProjects(), client.products(), client.myFiles()]);
+        await sendOpens(client);
+        const asked = new Date().toISOString();
+        const [projects, shared, catalog, serverFiles] = await Promise.all([client.projects(), client.sharedProjects(), client.products(), client.myFiles()]);
+        const files = withOpensSince(asked, serverFiles);
         set({ projects, shared, catalog, files });
         await save(K.projects, projects);
         await save(K.shared, shared);
@@ -397,8 +450,7 @@ export function createStore(
             for (const os of room.options) {
               const local = state.options[os.id];
               if (local?.dirty || local?.option.version === os.version) continue;
-              const opt = await client.option(os.id);
-              putOption({ option: opt, base: RoomDesign.parse(opt.design), dirty: false });
+              storeServerOption(await client.option(os.id), local);
             }
         }
         const message = mediaError ? `A photo or voice note didn't upload (${mediaError}). It will try again on the next sync.` : "";
@@ -467,7 +519,40 @@ export function createStore(
       const now = { ...file, openedAt: new Date().toISOString() };
       putFiles({ ...state.files, recent: [now, ...state.files.recent.filter((f) => !(f.kind === kind && f.id === id))] });
     }
-    if (state.auth) void api().opened(kind, id).catch(() => {}); // offline: the next sync brings the server's list back
+    setUnsentOpens([...unsentOpens.filter((o) => !(o.kind === kind && o.id === id)), { kind, id }]);
+    // A room made on this device has to reach the server first; the sync that sends it sends this too.
+    if (state.auth && !(kind === "survey" && state.rooms[id]?.pendingCreate)) void sendOpen(api(), kind, id).catch(() => {});
+  }
+
+  function setUnsentOpens(opens: typeof unsentOpens) {
+    unsentOpens = opens;
+    void save(K.opens, opens);
+  }
+
+  /** Tell the server one file was opened. Unsent if there's no connection; dropped if the server won't have it (deleted, no access). */
+  async function sendOpen(client: Api, kind: "survey" | "option", id: string) {
+    try {
+      await client.opened(kind, id);
+    } catch (e) {
+      if (!(e instanceof ApiError && (e.status === 403 || e.status === 404))) throw e;
+    }
+    setUnsentOpens(unsentOpens.filter((o) => !(o.kind === kind && o.id === id)));
+  }
+
+  /** Opens the server hasn't noted yet, sent before its list is fetched so that list has them. Rooms are pushed by then. */
+  async function sendOpens(client: Api) {
+    for (const o of [...unsentOpens]) {
+      if (o.kind === "survey" && state.rooms[o.id]?.pendingCreate) continue;
+      await sendOpen(client, o.kind, o.id);
+    }
+  }
+
+  /** The server's files, keeping on top what was opened here after they were asked for or still isn't sent. */
+  function withOpensSince(asked: string, files: MyFiles): MyFiles {
+    const unsent = new Set(unsentOpens.map((o) => `${o.kind}:${o.id}`));
+    const newer = state.files.recent.filter((f) => unsent.has(`${f.kind}:${f.id}`) || (f.openedAt ?? "") >= asked);
+    const kept = new Set(newer.map((f) => `${f.kind}:${f.id}`));
+    return { ...files, recent: [...newer, ...files.recent.filter((f) => !kept.has(`${f.kind}:${f.id}`))] };
   }
 
   /** Star or unstar a project, survey or flowmap. Shown at once; undone if the server says no. */
@@ -541,8 +626,8 @@ export function createStore(
 
   /** Forget the team's cached projects (on sign out, or signing in to another team). */
   async function clearData() {
-    for (const key of await kv.getAllKeys()) if (/^(tree|room|option):/.test(key) || key === K.projects || key === K.shared || key === K.files) await kv.removeItem(key);
-    set({ projects: [], shared: [], files: NO_FILES, trees: {}, rooms: {}, options: {} });
+    for (const key of await kv.getAllKeys()) if (/^(tree|room|option):/.test(key) || key === K.projects || key === K.shared || key === K.files || key === K.drafts) await kv.removeItem(key);
+    set({ projects: [], shared: [], files: NO_FILES, trees: {}, rooms: {}, options: {}, drafts: {} });
   }
 
   async function signedIn(out: { session: Session; token?: string }) {
@@ -616,6 +701,9 @@ export function createStore(
     submitSurvey,
     renameRoom,
     updateOptionDesign,
+    keepOption,
+    saveOption,
+    setDraft,
     updateSettings,
     sync,
     opened,

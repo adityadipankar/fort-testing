@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
-import { mcpApp } from "./mcp";
+import { flowmapBom, mcpApp } from "./mcp";
 import { oauthRoutes } from "./oauth";
 import { reportError } from "./sentry";
 import { HTTPException } from "hono/http-exception";
@@ -22,12 +22,18 @@ import {
   freezeCosts,
   freezeSheetCosts,
   keepProducts,
+  keepTiers,
+  withoutTiers,
+  TeamTiers,
   keepLockedIds,
   bomToCsv,
   generateBom,
   sheetBom,
   productLookup,
-  COVER_PRESETS,
+  COVER_PICTURES,
+  defaultAvatarOf,
+  defaultAvatarPath,
+  isDefaultAvatarKey,
   emptyDesign,
   validateDesign,
   checkPassword,
@@ -36,7 +42,14 @@ import {
   TourId,
   isCableIdPattern,
   capRight,
+  formatMoney,
+  choiceChanges,
+  choiceTotals,
+  completePicks,
+  sameOffer,
+  FILE_KINDS,
   isPaidRights,
+  isPlainSeat,
   seatTypeOf,
   type FileKind,
   type FileRight,
@@ -73,6 +86,8 @@ import {
   BomSheetDoc,
   applyRelink,
   emptyBomSheet,
+  linkDiff,
+  setLineNotes,
   relinkDiff,
   NotificationPrefs,
   wantsEmail,
@@ -85,9 +100,21 @@ import {
   type Comment,
   ADVANCED_EXPORT_FORMATS,
   type PaidFeature,
+  CATALOG_TERMS_VERSION,
+  BASE_TIER,
+  indicativeDesign,
+  indicativeProposalDoc,
+  nextName,
+  tierBlockers,
+  tierResults,
+  addLinkedBom,
+  bomView,
+  linkedBoms,
+  putBomView,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
+import { welcomeEmail } from "./welcome";
 import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, safeMediaKey, type DiskMediaStore, type FontFormat, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
@@ -170,6 +197,8 @@ import {
   type AuditTargetKind,
   saveOnboarding,
   markTourSeen,
+  claimWelcome,
+  unclaimWelcome,
   createFirstDesign,
   firstDesignPath,
   setMemberRole,
@@ -213,6 +242,16 @@ import {
   revokeProposalLink,
   proposalLinkByToken,
   acceptProposalLink,
+  activeChoiceLink,
+  approveChoice,
+  choiceAnswersOf,
+  choiceLinkByToken,
+  ChoiceMovedOnError,
+  latestChoiceAnswer,
+  recordChoice,
+  revokeChoiceLink,
+  sendBackChoice,
+  sendChoiceOffer,
   ProposalAlreadyAcceptedError,
   teamNameOfProject,
   teamBrandOfProject,
@@ -230,9 +269,17 @@ import {
   listProducts,
   listLibrary,
   importLibraryItems,
+  LIBRARY_SAVE_LIMIT,
   mergeLibrary,
+  CATALOG_PAGE,
+  catalogSharingInfo,
+  searchCatalog,
+  setCatalogSharing,
+  setItemPrivate,
+  takeFromCatalog,
   IMPORT_LIMIT,
   saveLibraryItem,
+  saveLibraryItems,
   deleteLibraryItem,
   listRoomTemplates,
   templateFlowmapDesign,
@@ -320,10 +367,11 @@ import {
   teamOverview,
   endLinkSharing,
   setMemberRights,
+  snapshotSketch,
 } from "@signal/db";
 import { webhookUrlProblem } from "./webhooks";
 import { createPusher, pushFromEnv, type PushTransport } from "./push";
-import { proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "@signal/report";
+import { isBudgetProposal, applyChoice, proposalChoiceOffer, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "@signal/report";
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
@@ -351,6 +399,10 @@ const LibraryImportInput = z.object({
   source: z.string().trim().min(1).max(120),
   fileName: z.string().trim().max(200).optional(),
   items: z.array(Product).max(IMPORT_LIMIT),
+});
+const LibrarySaveInput = z.object({
+  items: z.array(Product).max(LIBRARY_SAVE_LIMIT).default([]),
+  remove: z.array(z.string().min(1).max(100)).max(LIBRARY_SAVE_LIMIT).default([]),
 });
 const MoveInput = z.object({ projectId: z.string().min(1).max(100) });
 /** A built-in starter template's name, by its id ("starter:<id>"). */
@@ -476,6 +528,7 @@ const TeamSettingsInput = z.object({
   markupPercent: z.number().min(0).max(1000).nullable().optional(),
   minMarginPercent: z.number().min(0).max(99).nullable().optional(),
   priceStaleDays: PriceStaleDays.nullable().optional(),
+  tiers: TeamTiers.nullable().optional(),
   labourRates: z
     .array(LabourRate)
     .max(20)
@@ -508,7 +561,7 @@ type Env = { Variables: { session: SessionInfo; token: string; access: ProjectAc
  */
 function fileKindOf(method: string, path: string): FileKind | "flowmap_or_bom" | null {
   if (/^\/bom-sheets\//.test(path) || /^\/projects\/[^/]+\/bom-sheets$/.test(path) || /^\/options\/[^/]+\/bom$/.test(path)) return "bom";
-  if (/^\/proposals\//.test(path) || /^\/projects\/[^/]+\/proposals$/.test(path)) return "proposal";
+  if (/^\/proposals\//.test(path) || /^\/projects\/[^/]+\/proposals$/.test(path) || /^\/rooms\/[^/]+\/quick-proposal(\/preview)?$/.test(path)) return "proposal";
   if (/^\/options\/[^/]+\/(design|live|people)$/.test(path) || (method === "GET" && /^\/options\/[^/]+$/.test(path))) return "flowmap_or_bom";
   if (/^\/options\//.test(path) || /^\/rooms\/[^/]+\/options$/.test(path)) return "flowmap";
   if (/^\/rooms\//.test(path) || /^\/projects\/[^/]+\/rooms(\/from-template)?$/.test(path)) return "sketch";
@@ -579,6 +632,12 @@ export interface AppOptions {
    * Been Pwned range API; off under tests or with PASSWORD_BREACH_CHECK=off.
    */
   breachCheck?: BreachCheck | false;
+  /**
+   * The Rigg catalog: product facts teams opt in to share (core
+   * sharedCatalog.ts). Off unless SHARED_CATALOG=on: the consent wording and
+   * terms need Aditya's and a lawyer's yes before anyone sees them.
+   */
+  sharedCatalog?: boolean;
   /** Sign in with Google. Defaults to GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET; off when unset. */
   google?: GoogleConfig | false;
   /** Sign in with Apple (default: from APPLE_BUNDLE_IDS / APPLE_SIGN_IN). */
@@ -796,7 +855,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const limit = async (teamId: string, what: "editors" | "projects") => {
     if (paddle && paddle.enforceLimits) await assertCanAdd(db, teamId, what);
   };
-  /** A paid-only feature (cost and margin, price lists, client sign-off, invoicing, advanced export) is used for something new. */
+  /** A paid-only feature (see PAID_FEATURES in core) is used for something new. */
   const limitFeature = async (teamId: string, feature: PaidFeature) => {
     if (paddle && paddle.enforceLimits) await assertFeature(db, teamId, feature);
   };
@@ -882,7 +941,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     invoiceSources: async (projectId) => {
       const [tree, sheets, pricing] = await Promise.all([getProjectTree(db, projectId, productLookup(await listProducts(db))), listBomSheets(db, projectId), projectPricing(db, projectId)]);
       return {
-        flowmaps: tree.rooms.flatMap((r) => r.options.map((o) => ({ id: o.id, name: o.name, room: r.name, bomName: o.bomName, total: o.grandTotal }))),
+        flowmaps: tree.rooms.flatMap((r) => r.options.map((o) => ({ id: o.id, name: o.name, room: r.name, bomName: o.bomName, moreBoms: o.moreBoms, total: o.grandTotal }))),
         sheets: await Promise.all(
           sheets.map(async (s) => {
             const full = await getBomSheet(db, s.id);
@@ -891,7 +950,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         ),
       };
     },
-    sourceBom: async (projectId, kind, id) => {
+    sourceBom: async (projectId, kind, id, bomId) => {
       const pricing = await projectPricing(db, projectId);
       if (kind === "sheet") {
         const sheet = await getBomSheet(db, id).catch(() => null);
@@ -901,8 +960,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       const option = await getOption(db, id).catch(() => null);
       if (!option || option.deletedAt) return null;
       const room = (await getProjectTree(db, projectId)).rooms.find((r) => r.id === option.roomId)?.name;
-      const name = kind === "bom" && option.design.bom?.name ? option.design.bom.name : option.name;
-      return { title: room ? `${room} · ${name}` : name, bom: generateBom(option.design, productLookup(await listProducts(db)), pricing) };
+      const other = kind === "bom" ? bomId : undefined;
+      if (other && !option.design.moreBoms?.some((b) => b.id === other)) return null;
+      const design = bomView(option.design, other);
+      const name = kind === "bom" && design.bom?.name ? design.bom.name : option.name;
+      return { title: room ? `${room} · ${name}` : name, bom: generateBom(design, productLookup(await listProducts(db)), pricing) };
     },
   });
 
@@ -959,6 +1021,20 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         outro: `The link works for ${VERIFY_DAYS} days. If you didn't create a RiggStudio account, ignore this email.`,
       }),
     );
+  };
+
+  /** The welcome email, once someone has both confirmed their address and been through the questions. Never fails the request. */
+  const sendWelcome = async (c: Context, userId: string) => {
+    if (!mailer) return;
+    const w = await claimWelcome(db, userId);
+    if (!w) return;
+    try {
+      await mailer(welcomeEmail({ to: w.email, name: w.name, designPath: w.designPath, appUrl: appUrl(c) }));
+    } catch (e) {
+      console.error("welcome email", e);
+      reportError(e, { job: "welcome email" });
+      await unclaimWelcome(db, userId);
+    }
   };
 
   app.post("/auth/signup", async (c) => {
@@ -1071,7 +1147,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Email verification links work in any browser, signed in or not.
   app.post("/auth/verify", async (c) => {
     const { token } = await body(c, VerifyInput);
-    return c.json({ user: await verifyEmail(db, token) });
+    const user = await verifyEmail(db, token);
+    await sendWelcome(c, user.id);
+    return c.json({ user });
   });
 
   app.get("/auth/google", (c) => {
@@ -1206,7 +1284,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       snapshot: {
         ...s,
         room: { ...s.room, survey: withoutCosts(s.room.survey) },
-        flowmap: { ...s.flowmap, design: withoutCosts(s.flowmap.design) },
+        flowmap: { ...s.flowmap, design: withoutCosts(withoutTiers(s.flowmap.design)) },
         ...(s.pricing ? { pricing: clientPricing(s.pricing) } : {}),
       },
     });
@@ -1294,7 +1372,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     // Online sign-off is a paid feature. On Free the client still reads the proposal by its
     // link and accepts it with the team directly; acceptances already made stay.
     const signer = await teamOfProject(db, seen.p.projectId);
-    if (signer && !(await featureOpen(signer, "signedAcceptance")))
+    if (!seen.takesAcceptance || (signer && !(await featureOpen(signer, "signedAcceptance"))))
       throw new HTTPException(403, { message: "This proposal can't be accepted online. Reply to the team that sent it to accept it." });
     let done;
     try {
@@ -1333,6 +1411,60 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json((await proposalForClient(c, done.proposalId)).out);
   });
 
+  // ------------------------------------------------- client choice page
+  const CHOICE_GONE = "This link is invalid or has been withdrawn. Ask the team for a new one.";
+  const clientChoice = async (c: Context, link: NonNullable<Awaited<ReturnType<typeof choiceLinkByToken>>>) => {
+    const p = await getProposal(db, link.proposalId);
+    const [tree, owner, brand, last] = await Promise.all([getProjectTree(db, p.projectId, () => undefined), teamOfProject(db, p.projectId), teamBrandOfProject(db, p.projectId), latestChoiceAnswer(db, link.id)]);
+    return {
+      name: p.name,
+      project: { name: tree.name, client: tree.client },
+      company: brand.name,
+      madeWith: PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark,
+      offer: link.offer,
+      revision: link.revision,
+      sentAt: link.sentAt.toISOString(),
+      validUntil: p.doc.validUntil ?? null,
+      expired: proposalExpired(p.doc.validUntil),
+      /** The newest choice sent. New prices since then mean it no longer stands. */
+      last: last && { name: last.name, at: last.createdAt.toISOString(), picks: last.picks, total: last.total, state: last.state, reply: last.reply, current: last.revision === link.revision },
+    };
+  };
+  app.get("/c/:token", async (c) => {
+    const link = await choiceLinkByToken(db, c.req.param("token"));
+    if (!link) return c.json({ error: CHOICE_GONE }, 404);
+    return c.json(await clientChoice(c, link));
+  });
+  const ChoiceInput = z.object({
+    revision: z.number().int(),
+    picks: z.record(z.string().max(200), z.string().max(64)),
+    name: z.string().trim().min(1).max(200),
+    email: z.union([z.string().trim().email().max(320), z.literal("")]).optional(),
+    note: z.string().trim().max(2000).optional(),
+  });
+  app.post("/c/:token", async (c) => {
+    const ip = clientIp(c);
+    if (!allowDecision(`choice:${ip}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    const input = await body(c, ChoiceInput);
+    const link = await choiceLinkByToken(db, c.req.param("token"));
+    if (!link) return c.json({ error: CHOICE_GONE }, 404);
+    const p = await getProposal(db, link.proposalId);
+    if (proposalExpired(p.doc.validUntil)) throw new HTTPException(410, { message: `This proposal expired on ${p.doc.validUntil}. Ask the team for an updated one.` });
+    if (input.revision !== link.revision) throw new HTTPException(409, { message: "The prices on this page have been updated. Look through them and send your choice again." });
+    const picks = completePicks(link.offer, input.picks);
+    if (!picks) throw new HTTPException(400, { message: "One of the options isn't on offer any more. Reload the page and choose again." });
+    const { total } = choiceTotals(link.offer, picks);
+    const changes = choiceChanges(link.offer, picks);
+    const answer = await recordChoice(db, link, { picks, changes, total, name: input.name, email: input.email ?? "", note: input.note ?? "", ip, userAgent: c.req.header("user-agent") ?? "" }).catch((e: unknown) => {
+      if (e instanceof ChoiceMovedOnError) throw new HTTPException(409, { message: e.message });
+      throw e;
+    });
+    await audit.item({ id: "", name: input.name, email: input.email ?? "" }, "project", p.projectId, "project.choice_received", { proposalId: p.id, proposal: p.name, ip, total, answerId: answer.id });
+    if (link.createdBy)
+      await notify([{ userId: link.createdBy, reason: "client_choice", actorName: input.name, projectId: p.projectId, title: p.name, body: `${formatMoney(total)}. Review it before it goes on the flowmap.` }]);
+    return c.json(await clientChoice(c, link));
+  });
+
   invoicing.publicRoutes();
 
   // ------------------------------------------------------------ public API
@@ -1360,8 +1492,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   v1.get("/rooms/:id", async (c) => c.json(await apiGetRoom(db, c.var.teamId, c.req.param("id"))));
   v1.get("/flowmaps/:id", async (c) => c.json(await apiGetFlowmap(db, c.var.teamId, c.req.param("id"))));
   v1.get("/flowmaps/:id/bom", async (c) => {
-    const [flowmap, catalog] = await Promise.all([apiGetFlowmap(db, c.var.teamId, c.req.param("id")), listProducts(db)]);
-    const bom = generateBom(flowmap.design, productLookup(catalog));
+    const flowmap = await apiGetFlowmap(db, c.var.teamId, c.req.param("id"));
+    const bom = await flowmapBom(db, flowmap.id, flowmap.design);
     if (c.req.query("format") === "csv") {
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", `attachment; filename="bom-${flowmap.id}.csv"`);
@@ -1372,10 +1504,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   v1.notFound((c) => c.json({ error: "No such endpoint" }, 404));
   app.route("/v1", v1);
   // Sign in with Rigg: how ChatGPT and other agents reach /mcp as a person (oauth.ts).
-  const agentSignIn = oauthRoutes({ db, allow: limiter(120, 60 * 1000), clientIp, appUrl, auditTeam: audit.team });
+  const agentSignIn = oauthRoutes({ db, allow: limiter(120, 60 * 1000), clientIp, appUrl, auditTeam: audit.team, limitAccess: (teamId) => limitFeature(teamId, "apiAccess") });
   agentSignIn.publicRoutes(app);
-  // The same read API as MCP tools for AI assistants (mcp.ts), on the same keys and rate limit.
-  app.route("/mcp", mcpApp(db, allowApi));
+  // The same read API as MCP tools for AI assistants (mcp.ts), on the same keys and rate limit, plus create_flowmap for people who signed in.
+  app.route("/mcp", mcpApp(db, { allow: allowApi, appUrl, auditItem: audit.item, keepsCosts: (teamId) => featureOpen(teamId, "costMargin") }));
 
   // Everything below needs a session.
   app.use("*", async (c, next) => {
@@ -1440,7 +1572,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/bom-sheets/:id", ownBomSheet);
   // A viewer seat opens and comments; making projects or changing the team's
   // library and templates needs an editor seat (project writes are capped in sharing.ts).
-  const VIEWER_SEAT_BLOCKED = /^\/(projects|sample-project|library\/[^/]+|templates\/[^/]+)$/;
+  const VIEWER_SEAT_BLOCKED = /^\/(projects|sample-project|library\/[^/]+|shared-catalog\/[^/]+\/take|templates\/[^/]+)$/;
   app.use("*", async (c, next) => {
     if (c.var.session.seat === "viewer" && c.req.method !== "GET" && VIEWER_SEAT_BLOCKED.test(c.req.path))
       throw new ForbiddenError("You have a viewer seat in this team. Ask a team admin for an editor seat to make or change designs.");
@@ -1514,6 +1646,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       next = firstDesignPath(first, answers.explore);
     }
     await saveOnboarding(db, user.id, skipped ? {} : answers);
+    await sendWelcome(c, user.id);
     return c.json({ session: await getSession(db, c.var.token), next });
   });
   // A guided tour was shown to them, so it doesn't open by itself again.
@@ -1569,12 +1702,15 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
     }
     const { previous } = await setAvatar(db, userId, key);
-    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    if (previous && previous !== key && !isDefaultAvatarKey(previous) && media) await media.remove(previous).catch((e) => console.error("media", e));
     return c.json(await getSession(db, c.var.token));
   });
   // Anyone's picture, for people who share a team with them: a short-lived link.
   app.get("/users/:id/avatar", async (c) => {
-    const key = media ? await avatarKeyFor(db, c.var.session.user.id, c.req.param("id")) : null;
+    const key = await avatarKeyFor(db, c.var.session.user.id, c.req.param("id"));
+    // The apps show built-in pictures themselves; this is for open tabs from before they could.
+    const preset = defaultAvatarOf(key);
+    if (preset) return c.redirect(`${appUrl(c)}${defaultAvatarPath(preset)}`, 302);
     if (!key || !media) throw new NotFoundError("No picture");
     c.header("Cache-Control", "private, max-age=3000");
     return c.redirect(await media.readUrl(key), 302);
@@ -1753,7 +1889,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
     }
     const previous = await setTeamLogo(db, teamId, key);
-    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    if (previous && previous !== key && !isDefaultAvatarKey(previous) && media) await media.remove(previous).catch((e) => console.error("media", e));
     await audit.team(teamId, c.var.session.user, "team.logo_changed", { kind: "team", id: teamId, name: c.var.session.team.name }, { removed: key === null });
     return c.json({ logoUrl: await logoUrlOf(teamId) });
   });
@@ -1773,6 +1909,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (changed) await limitFeature(teamId, "costMargin");
     }
     const before = await getTeamSettings(db, teamId);
+    // Limiting who can join and ending link sharing are Team plan controls. Loosening them, or saving them unchanged, is always fine.
+    const newDomain = (input.allowedDomains ?? []).some((d) => !before.allowedDomains?.includes(d));
+    if (newDomain || (input.linkSharing === false && before.linkSharing !== false)) await limitFeature(teamId, "securityControls");
     // Defaults are stored as "missing": every domain allowed, link sharing on.
     const patch = { ...input, ...(input.allowedDomains?.length === 0 ? { allowedDomains: null } : {}), ...(input.linkSharing === true ? { linkSharing: null } : {}) };
     const after = await updateTeamSettings(db, teamId, patch);
@@ -1810,6 +1949,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!domainAllowed(allowedDomains, input.email))
         throw new HTTPException(400, { message: `Only ${allowedDomains!.map((d) => `@${d}`).join(" or ")} addresses can join this team. Change it in Team > Security.` });
     }
+    if (input.role === "member" && input.rights && !isPlainSeat(input.rights)) await limitFeature(c.var.session.team.id, "seatRights");
     if (seat === "editor") await limit(c.var.session.team.id, "editors");
     const made = await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, seat, rights: input.role === "member" ? input.rights : undefined, email: input.email || undefined });
     await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_created", { kind: "invite", id: made.invite.id, name: made.invite.email }, {
@@ -1871,6 +2011,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!target) throw new NotFoundError("Member not found");
     const seatBefore = target.role !== "member" ? "editor" : target.seat;
     const seatAfter = isPaidRights(rights) ? "editor" : "viewer";
+    if (!isPlainSeat(rights) && FILE_KINDS.some((k) => rights[k.kind] !== target.rights[k.kind])) await limitFeature(teamId, "seatRights");
     if (seatAfter === "editor" && seatBefore !== "editor") await limit(teamId, "editors");
     await setMemberRights(db, teamId, target.id, rights);
     const from = seatTypeOf(target.rights);
@@ -1968,6 +2109,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!parsed.success) throw new HTTPException(400, { message: "Invalid filter" });
     const { format, ...q } = parsed.data;
     const teamId = c.var.session.team.id;
+    await limitFeature(teamId, "auditLog");
     if (format === "csv") {
       // The whole log (or what the filters leave), oldest last, up to 50,000 lines.
       const all = [];
@@ -1999,6 +2141,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     requireAdmin(c);
     const { name } = await body(c, ApiKeyInput);
     const { user, team } = c.var.session;
+    // Keys and webhooks a team already has keep working on any plan.
+    await limitFeature(team.id, "apiAccess");
     const made = await createApiKey(db, team.id, name, { id: user.id, name: user.name || user.email });
     await audit.team(team.id, user, "team.api_key_created", { kind: "api_key", id: made.apiKey.id, name }, { prefix: made.apiKey.prefix });
     return c.json(made, 201);
@@ -2020,6 +2164,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const input = await body(c, WebhookInput);
     checkUrl(input.url);
     const { user, team } = c.var.session;
+    await limitFeature(team.id, "apiAccess");
     const made = await createWebhook(db, team.id, input, user.id);
     await audit.team(team.id, user, "team.webhook_created", { kind: "webhook", id: made.webhook.id, name: made.webhook.url }, { events: made.webhook.events });
     return c.json(made, 201);
@@ -2095,6 +2240,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (item.id !== c.req.param("id")) throw new HTTPException(400, { message: "Item id does not match the address" });
     return c.json(await saveLibraryItem(db, c.var.session.team.id, item, c.var.session.user.id));
   });
+  // The library's grid: cells typed or pasted, saved together as the person goes.
+  app.post("/library/save", async (c) => {
+    const input = await body(c, LibrarySaveInput);
+    if (new Set(input.items.map((i) => i.id)).size !== input.items.length) throw new HTTPException(400, { message: "The same item is in there twice" });
+    if (input.items.some((i) => input.remove.includes(i.id))) throw new HTTPException(400, { message: "An item can't be saved and removed at once" });
+    return c.json(await saveLibraryItems(db, c.var.session.team.id, input, c.var.session.user.id));
+  });
   // A supplier price list, read and matched in the browser (core priceList.ts):
   // the new and changed items, saved together, with one line in the audit log.
   app.post("/library/import", async (c) => {
@@ -2125,8 +2277,54 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ok: true });
   });
 
+  // The Rigg catalog: product facts, no prices, from teams that chose to share them.
+  const sharedCatalog = opts.sharedCatalog ?? process.env.SHARED_CATALOG === "on";
+  const requireCatalog = () => {
+    if (!sharedCatalog) throw new NotFoundError("Not found");
+  };
+  app.get("/shared-catalog/status", (c) => c.json({ available: sharedCatalog }));
+  app.get("/shared-catalog", async (c) => {
+    requireCatalog();
+    const query = z
+      .object({ q: z.string().max(200).optional(), category: ProductCategory.optional(), offset: z.coerce.number().int().min(0).max(1_000_000).optional(), limit: z.coerce.number().int().min(1).max(CATALOG_PAGE).optional() })
+      .safeParse({ q: c.req.query("q"), category: c.req.query("category") || undefined, offset: c.req.query("offset"), limit: c.req.query("limit") });
+    if (!query.success) throw new HTTPException(400, { message: "That search can't be read" });
+    return c.json(await searchCatalog(db, query.data));
+  });
+  // Into the team's library: a new item without a price, or the blanks of the one they have.
+  app.post("/shared-catalog/:id/take", async (c) => {
+    requireCatalog();
+    return c.json(await takeFromCatalog(db, c.var.session.team.id, c.req.param("id"), c.var.session.user.id));
+  });
+  // Whether the team shares its own facts: owners and admins only, off until they turn it on.
+  // Turning it off works even where the catalog itself is switched off.
+  app.get("/team/catalog-sharing", async (c) => {
+    requireAdmin(c);
+    return c.json({ available: sharedCatalog, ...(await catalogSharingInfo(db, c.var.session.team.id)) });
+  });
+  app.put("/team/catalog-sharing", async (c) => {
+    requireAdmin(c);
+    // `terms` is the wording the admin had on screen: agreeing to an older one doesn't count.
+    const input = await body(c, z.discriminatedUnion("on", [z.object({ on: z.literal(true), terms: z.string().max(60) }), z.object({ on: z.literal(false) })]));
+    const { team, user } = c.var.session;
+    if (input.on) {
+      requireCatalog();
+      if (input.terms !== CATALOG_TERMS_VERSION) throw new HTTPException(409, { message: "The sharing terms have changed. Refresh the page and read them again." });
+    }
+    const { changed, items } = await setCatalogSharing(db, team.id, input.on, user.id);
+    if (changed) await audit.team(team.id, user, "team.catalog_sharing_changed", { kind: "team", id: team.id, name: team.name }, { on: input.on, items, ...(input.on ? { terms: input.terms } : {}) });
+    return c.json({ available: sharedCatalog, ...(await catalogSharingInfo(db, team.id)) });
+  });
+  app.put("/library/:id/keep-private", async (c) => {
+    requireAdmin(c);
+    const { keepPrivate } = await body(c, z.object({ keepPrivate: z.boolean() }));
+    const item = await setItemPrivate(db, c.var.session.team.id, c.req.param("id"), keepPrivate);
+    await audit.team(c.var.session.team.id, c.var.session.user, "team.catalog_item_changed", { kind: "team", name: [item.brand, item.model].filter(Boolean).join(" ") || item.name }, { keepPrivate });
+    return c.json({ ok: true });
+  });
+
   // Proposals: project-level documents (core ProposalDoc) drawn as a PDF in the
-  // browser. Images (cover, text pages) live in the media store under
+  // browser. Images (cover, in and behind text pages) live in the media store under
   // proposals/<project>/; the proposal carries their keys and gets signed links.
   const proposalPrefix = (projectId: string) => `proposals/${projectId}/`;
   /**
@@ -2142,7 +2340,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return {
       ...doc,
       cover: { ...doc.cover, imageKey: ok(doc.cover.imageKey) ? doc.cover.imageKey : null },
-      blocks: doc.blocks.map((b) => (b.kind === "text" ? { ...b, body: strip(b.body) ?? { type: "doc", content: [] } } : b)),
+      blocks: doc.blocks.map((b) => (b.kind === "text" ? { ...b, body: strip(b.body) ?? { type: "doc", content: [] }, background: b.background && "imageKey" in b.background && !ok(b.background.imageKey) ? undefined : b.background } : b)),
       // Terms are words only: no pictures.
       terms: doc.terms && { ...doc.terms, content: doc.terms.content?.filter((n) => n.type !== "image") },
     };
@@ -2179,7 +2377,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
           rooms: tree.rooms.map((r) => ({
             id: r.id,
             hasSketch: r.areaCount > 0 || r.objectCount > 0,
-            flowmaps: r.options.map((o) => ({ id: o.id, approved: o.status === "approved", updatedAt: new Date(o.updatedAt).toISOString(), hasBom: !!o.bomName })),
+            flowmaps: r.options.map((o) => ({ id: o.id, approved: o.status === "approved", updatedAt: new Date(o.updatedAt).toISOString(), hasBom: !!o.bomName, moreBoms: o.moreBoms.map((b) => b.id) })),
           })),
           sheets: sheets.map((sh) => ({ id: sh.id })),
         },
@@ -2199,6 +2397,89 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       createProposal(db, { id: newId("pr"), projectId, name, doc: cleanProposalDoc(projectId, doc), userId: c.var.session.user.id }),
     );
     return c.json(await proposalOut(c, p), 201);
+  });
+  /** The proposal as it prints, for a phone to make the PDF from. `units=points`: iOS prints CSS millimetres too small. */
+  app.get("/proposals/:id/print", async (c) => {
+    const { p, input } = await proposalInput(c, c.req.param("id"));
+    const render = renderProposal({ ...input, units: c.req.query("units") === "points" ? "points" : "css" });
+    return c.json({ name: p.name, html: render.html, widthMm: render.widthMm, heightMm: render.heightMm, pageCount: render.pages.length });
+  });
+
+  // Rigg Survey's "Create proposal": a budget proposal straight from a room's sketch. The server works
+  // out an indicative flowmap and BOM (core indicative.ts) and makes the proposal around them.
+  const QuickInput = z.object({ roomType: RoomType });
+  const QuickProposalInput = QuickInput.extend({
+    /** The budget tiers the client sees, by id; none, just Standard. */
+    tiers: z.array(z.string().max(40)).max(10).default([]),
+    paper: z.enum(PAPER_SIZE_IDS).optional(),
+    /** Made before from this sketch and not sent yet: worked out again in place, and not counted again. */
+    replace: z.object({ optionId: z.string().max(100), proposalId: z.string().max(100) }).optional(),
+  });
+  const quickDesign = async (c: Context<Env>, roomType: RoomType) => {
+    const { rights } = c.var.access;
+    if (rights && capRight(c.var.baseRole ?? c.var.access.role, rights.flowmap) !== "edit") throw new ForbiddenError("Making a proposal from a sketch adds a flowmap, and you can't edit flowmaps in this project.");
+    const room = await getRoom(db, c.req.param("id")!);
+    if (room.deletedAt) throw new NotFoundError("This sketch is in Recently Deleted. Restore it from there to open it.");
+    const [library, pricing] = await Promise.all([listLibrary(db, c.var.session.team.id), projectPricing(db, room.projectId)]);
+    const { design, drawn } = indicativeDesign({ survey: room.survey, roomType, library, pricing, newId });
+    if (!design.objects.length) throw new HTTPException(422, { message: "Add equipment to the sketch first, then create the proposal." });
+    const priced = (await featureOpen(c.var.access.teamId, "costMargin")) ? design : freezeCosts(emptyDesign(), design);
+    const tiers = tierResults(priced, () => undefined, pricing)
+      .filter((t) => t.tier.id === BASE_TIER || (!t.problems.length && !tierBlockers(priced, t.tier.id, pricing).unpriced.length))
+      .map((t) => ({ id: t.tier.id, name: t.tier.name, total: t.bom.grandTotal }));
+    return { room, design: priced, drawn, tiers, pricing };
+  };
+  /** What it would come to, by tier. Nothing is saved or counted. */
+  app.post("/rooms/:id/quick-proposal/preview", async (c) => {
+    const { roomType } = await body(c, QuickInput);
+    const { drawn, tiers } = await quickDesign(c, roomType);
+    return c.json({ drawn, tiers });
+  });
+  app.post("/rooms/:id/quick-proposal", async (c) => {
+    const input = await body(c, QuickProposalInput);
+    const made = await quickDesign(c, input.roomType);
+    const { projectId, id: roomId } = made.room;
+    const { user } = c.var.session;
+    const project = await getProjectTree(db, projectId, productLookup([]));
+    const offered = made.tiers.map((t) => t.id);
+    const tiers = offered.length > 1 ? offered.filter((t) => input.tiers.includes(t)) : [];
+    const owner = await teamOfProject(db, projectId);
+    const team = owner ? await getTeamSettings(db, owner) : undefined;
+    const docFor = (optionId: string): ProposalDoc => ({
+      ...indicativeProposalDoc({ roomId, roomName: made.room.name, roomType: input.roomType, projectName: project.name, optionId, drawn: made.drawn, tiers, paper: input.paper }, newId),
+      header: team?.proposalHeader,
+      footer: team?.proposalFooter,
+    });
+
+    if (input.replace) {
+      const { optionId, proposalId } = input.replace;
+      const [option, proposal] = await Promise.all([getOption(db, optionId), getProposal(db, proposalId)]);
+      if (option.roomId !== roomId || option.deletedAt || proposal.projectId !== projectId) throw new NotFoundError("That proposal isn't from this sketch.");
+      if (option.status === "approved" || (await activeProposalLink(db, proposalId)) || (await proposalAcceptance(db, proposalId)))
+        throw new ConflictError("This proposal has been sent or approved. Create a new one instead.", option.version);
+      await snapshotSketch(db, roomId, user.name);
+      const saved = await saveDesign(db, optionId, option.version, made.design, user.name || user.email);
+      const reviewed = await markOptionReviewed(db, optionId, undefined, user.name);
+      opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, null);
+      const p = await updateProposal(db, proposalId, { doc: docFor(optionId) });
+      if (made.room.type !== input.roomType) await renameRoom(db, roomId, { type: input.roomType });
+      return c.json({ option: { ...reviewed, pricing: made.pricing }, proposalId: p.id, drawn: made.drawn, tiers: made.tiers });
+    }
+
+    const names = project.rooms.find((r) => r.id === roomId)?.options.map((o) => o.name) ?? [];
+    const name = names.includes("Indicative") ? nextName("Indicative", [...names, "Indicative 1"]) : "Indicative";
+    const existing = await listProposals(db, projectId);
+    const { option, proposal } = await withProposalAllowance(projectId, async () => {
+      const { versionCreated, ...option } = await createOption(db, { id: newId("opt"), roomId, name, design: made.design }, user.name);
+      if (versionCreated) await audit.item(user, "sketch", roomId, "sketch.version_created", { version: option.basedOnRev });
+      const taken = new Set(existing.map((x) => x.name));
+      const base = `${made.room.name} budget`.slice(0, 190);
+      const proposal = await createProposal(db, { id: newId("pr"), projectId, name: taken.has(base) ? nextName(base, [...taken, `${base} 1`]) : base, doc: docFor(option.id), userId: user.id });
+      return { option, proposal };
+    });
+    if (made.room.type !== input.roomType) await renameRoom(db, roomId, { type: input.roomType });
+    await audit.item(user, "flowmap", option.id, "flowmap.created", { sketch: made.room.sketchName || "Sketch", version: option.basedOnRev });
+    return c.json({ option: { ...option, pricing: made.pricing }, proposalId: proposal.id, drawn: made.drawn, tiers: made.tiers }, 201);
   });
   app.get("/proposals/:id", async (c) => c.json(await proposalOut(c, await getProposal(db, c.req.param("id")))));
   app.patch("/proposals/:id", async (c) => {
@@ -2239,7 +2520,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       const o = await getOption(db, id).catch(() => null);
       if (!o || o.deletedAt || (await projectOfOption(db, o.id)) !== p.projectId) continue;
       const count = o.design.bomFlags?.length ?? 0;
-      if (count) out.push({ optionId: o.id, name: o.name, bomName: o.design.bom?.name || `${o.name} BOM`, count });
+      if (count) out.push({ optionId: o.id, name: o.name, bomName: linkedBoms(o.design)[0]?.name || `${o.name} BOM`, count });
     }
     return out;
   };
@@ -2262,7 +2543,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
    * gone are left out, as in the editor.
    */
   const STATUS_WORD: Record<string, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
-  const proposalForClient = async (c: Context, proposalId: string) => {
+  const proposalInput = async (c: Context, proposalId: string) => {
     const p = await getProposal(db, proposalId);
     const accepted = await proposalAcceptance(db, proposalId);
     const history = await proposalAcceptanceHistory(db, proposalId);
@@ -2294,7 +2575,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         }
       }),
     );
-    const images: Record<string, string> = Object.fromEntries(COVER_PRESETS.map((x) => [`preset:${x.id}`, `${appUrl(c)}/proposal-covers/${x.id}.webp`]));
+    const images: Record<string, string> = Object.fromEntries(COVER_PICTURES.map((x) => [x.key, `${appUrl(c)}/proposal-covers/${x.file}`]));
     if (media) await Promise.all(proposalImageKeys(p.doc).map(async (k) => (images[k] = await media.readUrl(k).catch(() => ""))));
     const owner = await teamOfProject(db, p.projectId);
     const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
@@ -2322,7 +2603,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       font: toDocFont(await docFontOf(owner, true)),
       accepted: accepted ?? undefined,
       acceptances: [...history].reverse().map((a) => ({ id: a.id, name: a.name, at: a.at, snapshot: a.snapshot })),
+      choiceUrl: await choiceUrlOf(c, p),
     };
+    return { p, input, tree, accepted, history, owner, companyName, madeWith };
+  };
+  /** A budget proposal made from a sketch isn't the final design, so it can't be accepted online unless the team adds an acceptance page. */
+  const takesAcceptance = (input: ProposalDocInput) => !isBudgetProposal(input) || input.doc.blocks.some((b) => b.kind === "acceptance");
+  const proposalForClient = async (c: Context, proposalId: string) => {
+    const { p, input, tree, accepted, history, owner, companyName } = await proposalInput(c, proposalId);
     const render = renderProposal(input);
     const snapshot = proposalPricedSnapshot(input);
     // Accepted already, but changed since (a change order, a new price): the client can accept again.
@@ -2334,6 +2622,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       p,
       snapshot,
       termsText,
+      takesAcceptance: takesAcceptance(input),
       out: {
         name: p.name,
         project: { name: tree.name, client: tree.client },
@@ -2349,10 +2638,142 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         /** The terms as safe HTML (only known rich text is drawn). */
         termsHtml: terms ? richHtml(terms) : `<p>${DEFAULT_PROPOSAL_TERMS}</p>`,
         /** False when the team's plan has no online sign-off: the client reads it and accepts with the team. */
-        canAccept: !owner || (await featureOpen(owner, "signedAcceptance")),
+        canAccept: takesAcceptance(input) && (!owner || (await featureOpen(owner, "signedAcceptance"))),
       },
     };
   };
+
+  // ------------------------------------------------- the client's choice
+  // The team sends a page where the client mixes the proposal's budget tiers
+  // (/c/<token>, no account). What they send waits for the team: approving it
+  // puts the chosen products on the flowmaps; nothing changes until then.
+  /** Where the client chooses, to print in the proposal: while the link is live and nothing has been approved. */
+  const choiceUrlOf = async (c: Context, p: { id: string; doc: ProposalDoc }) => {
+    const link = await activeChoiceLink(db, p.id);
+    if (!link || proposalExpired(p.doc.validUntil) || (await latestChoiceAnswer(db, link.id))?.state === "approved") return undefined;
+    return `${appUrl(c)}/c/${link.token}`;
+  };
+  /** The proposal's choice link and what came back, for the team. Only people who can edit see the link, margins and where answers came from. */
+  const choiceOut = async (c: Context<Env>) => {
+    const proposalId = c.req.param("id")!;
+    const editable = c.var.access.role === "edit";
+    const [link, answers, { p, input }] = await Promise.all([activeChoiceLink(db, proposalId), choiceAnswersOf(db, proposalId), proposalInput(c, proposalId)]);
+    const offer = proposalChoiceOffer(input);
+    const waiting = answers.find((a) => a.state === "pending" && a.linkId === link?.id);
+    let review = null;
+    if (waiting && link) {
+      const outcome = applyChoice(input, waiting.picks);
+      const titles = new Map(link.offer.rooms.flatMap((r) => r.items.map((i) => [i.id, `${i.title}, ${r.name}`])));
+      const locked = await lockedFlowmaps(Object.keys(outcome.flowmaps));
+      const s = outcome.sums;
+      review = {
+        answerId: waiting.id,
+        total: s?.total ?? null,
+        ...(editable && s ? { margin: s.margin, marginPercent: s.marginPercent, uncosted: s.uncosted } : {}),
+        missing: outcome.missing.map((x) => titles.get(x) ?? "A device"),
+        issues: outcome.issues,
+        locked,
+      };
+    }
+    return {
+      /** Something in the proposal has a priced alternative. */
+      available: !!offer,
+      link: link && {
+        id: link.id,
+        url: editable ? `${appUrl(c)}/c/${link.token}` : "",
+        createdByName: link.createdByName,
+        sentAt: link.sentAt.toISOString(),
+        /** The proposal's prices or alternatives have changed since the client was sent them. */
+        outdated: !offer || !sameOffer(offer, link.offer),
+        expired: proposalExpired(p.doc.validUntil),
+      },
+      answers: answers.map((a) => ({
+        id: a.id,
+        name: a.name,
+        email: a.email,
+        note: a.note,
+        changes: a.changes,
+        total: a.total,
+        state: a.state,
+        reply: a.reply,
+        answeredByName: a.answeredByName,
+        answeredAt: a.answeredAt?.toISOString() ?? null,
+        at: a.createdAt.toISOString(),
+        ip: editable ? a.ip : "",
+      })),
+      review,
+    };
+  };
+  /** Flowmaps that can't change until someone reopens them. */
+  const lockedFlowmaps = async (ids: string[]) => (await Promise.all(ids.map((id) => getOption(db, id)))).filter((o) => o.status === "approved").map((o) => ({ optionId: o.id, name: o.name }));
+  const choiceMoved = (e: unknown): never => {
+    if (e instanceof ChoiceMovedOnError) throw new HTTPException(409, { message: e.message });
+    throw e;
+  };
+  app.get("/proposals/:id/choice", async (c) => c.json(await choiceOut(c)));
+  // Make the link, or put today's prices on the one there is.
+  app.post("/proposals/:id/choice", async (c) => {
+    const { user } = c.var.session;
+    const { p, input } = await proposalInput(c, c.req.param("id"));
+    if (proposalExpired(p.doc.validUntil)) throw new HTTPException(409, { message: "This proposal has expired. Set a new valid-until date first." });
+    const offer = proposalChoiceOffer(input);
+    if (!offer) throw new HTTPException(409, { message: "There's nothing for the client to choose yet. Add an alternative with a price to a device on a flowmap in this proposal." });
+    const { link, created } = await sendChoiceOffer(db, { proposalId: p.id, offer, createdBy: { id: user.id, name: user.name || user.email } });
+    await audit.item(user, "project", p.projectId, created ? "project.choice_link_created" : "project.choice_link_updated", { proposalId: p.id, proposal: p.name, linkId: link.id });
+    return c.json(await choiceOut(c), created ? 201 : 200);
+  });
+  app.delete("/proposals/:id/choice", async (c) => {
+    const link = await revokeChoiceLink(db, c.req.param("id"));
+    if (!link) throw new NotFoundError("This proposal has no choice link to withdraw.");
+    const p = await getProposal(db, c.req.param("id"));
+    await audit.item(c.var.session.user, "project", p.projectId, "project.choice_link_revoked", { proposalId: p.id, proposal: p.name, linkId: link.id });
+    return c.json(await choiceOut(c));
+  });
+  /** The choice waiting on this proposal, when it's the one asked about. */
+  const waitingChoice = async (proposalId: string, answerId: string) => {
+    const link = await activeChoiceLink(db, proposalId);
+    const last = link && (await latestChoiceAnswer(db, link.id));
+    if (!last || last.id !== answerId || last.state !== "pending") throw new HTTPException(409, { message: "This choice was answered or replaced while you were looking at it. Reload to see where it stands." });
+    return last;
+  };
+  app.post("/proposals/:id/choice/:answer/approve", async (c) => {
+    const { user } = c.var.session;
+    // It changes flowmaps, so a seat that can't edit them can't approve it.
+    const { rights } = c.var.access;
+    if (rights && capRight(c.var.baseRole ?? c.var.access.role, rights.flowmap) !== "edit") throw new ForbiddenError("Approving a choice changes the flowmap. Ask someone who can edit flowmaps to approve it.");
+    const waiting = await waitingChoice(c.req.param("id"), c.req.param("answer"));
+    const { p, input } = await proposalInput(c, c.req.param("id"));
+    const outcome = applyChoice(input, waiting.picks);
+    if (outcome.missing.length) throw new HTTPException(409, { message: "Something the client chose is no longer on the flowmap. Send the choice back, or send new prices." });
+    const locked = await lockedFlowmaps(Object.keys(outcome.flowmaps));
+    if (locked.length) throw new HTTPException(409, { message: `${locked.map((o) => o.name).join(", ")} is approved and can't change. Reopen it first.` });
+    const by = user.name || user.email;
+    // Comments aren't part of the proposal's copy, so they come from the flowmap itself.
+    const designs = await Promise.all(
+      Object.entries(outcome.flowmaps).map(async ([optionId, design]) => {
+        const o = await getOption(db, optionId);
+        if (o.version !== input.flowmaps[optionId]!.version) throw new ConflictError(`${o.name} was just edited. Try again.`, o.version);
+        return { optionId, version: o.version, design: { ...design, comments: o.design.comments } };
+      }),
+    );
+    const { saved } = await approveChoice(db, waiting.id, { designs, by, client: waiting.name }).catch(choiceMoved);
+    for (const o of saved) {
+      opts.live?.broadcast(o.id, { version: o.version, design: o.design, status: o.status }, null);
+      await emit("flowmap", o.id, "flowmap.changed", user);
+    }
+    await audit.item(user, "project", p.projectId, "project.choice_approved", { proposalId: p.id, proposal: p.name, client: waiting.name, total: outcome.sums?.total, answerId: waiting.id });
+    return c.json(await choiceOut(c));
+  });
+  app.post("/proposals/:id/choice/:answer/send-back", async (c) => {
+    const { user } = c.var.session;
+    const { note } = await body(c, z.object({ note: z.string().trim().min(1).max(2000) }));
+    const waiting = await waitingChoice(c.req.param("id"), c.req.param("answer"));
+    await sendBackChoice(db, waiting.id, { reply: note, by: user.name || user.email }).catch(choiceMoved);
+    const p = await getProposal(db, c.req.param("id"));
+    await audit.item(user, "project", p.projectId, "project.choice_sent_back", { proposalId: p.id, proposal: p.name, client: waiting.name, note, answerId: waiting.id });
+    return c.json(await choiceOut(c));
+  });
+
   app.delete("/proposals/:id", async (c) => {
     // Images stay in storage: a copy of the proposal may still use them.
     await deleteProposal(db, c.var.access.projectId, c.req.param("id"));
@@ -2628,7 +3049,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!(await media.exists(key))) throw new HTTPException(400, { message: "The upload didn't finish. Try again." });
     }
     const previous = await setProjectCover(db, id, key);
-    if (previous && previous !== key && media) await media.remove(previous).catch((e) => console.error("media", e));
+    if (previous && previous !== key && !isDefaultAvatarKey(previous) && media) await media.remove(previous).catch((e) => console.error("media", e));
     return c.json(await card(c, id));
   });
   // Open tabs poll this to offer "New updates · Sync" when the project changed elsewhere.
@@ -2881,6 +3302,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (design.bom === undefined && current.design.bom) design = { ...design, bom: current.design.bom };
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
     if (design.bomFlags === undefined && current.design.bomFlags) design = { ...design, bomFlags: current.design.bomFlags };
+    if (design.bomNotes === undefined && current.design.bomNotes) design = { ...design, bomNotes: current.design.bomNotes };
+    if (design.moreBoms === undefined && current.design.moreBoms) design = { ...design, moreBoms: current.design.moreBoms };
+    design = keepTiers(current.design, design);
     if (design.revisions === undefined && current.design.revisions) design = { ...design, revisions: current.design.revisions };
     // Locked cable and device IDs stay as issued; IDs of deleted things are retired (core idLock.ts).
     design = keepLockedIds(current.design, design);
@@ -2891,7 +3315,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const flowmapRole = rights ? capRight(base, rights.flowmap) : c.var.access.role;
     const bomRole = rights ? capRight(base, rights.bom) : c.var.access.role;
     if (flowmapRole !== "edit") {
-      const bomOnly = bomRole === "edit" ? { bom: undefined, bomExtras: undefined, bomFlags: undefined } : {};
+      const bomOnly = bomRole === "edit" ? { bom: undefined, bomExtras: undefined, bomFlags: undefined, bomNotes: undefined, moreBoms: undefined } : {};
       const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined, ...bomOnly });
       if (!sameJson(strip(current.design), strip(design)))
         throw new ForbiddenError("You can view and comment on this flowmap but not edit it. Ask someone who can edit to give you edit access.");
@@ -3100,26 +3524,31 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ok: true });
   });
   /**
-   * Link a sheet back to the flowmap it was unlinked from: each difference is
+   * Link a sheet to a flowmap: back to the one it was unlinked from, or for a
+   * sheet with none, to `optionId` in the same project (core linkDiff). Each difference is
    * made on the map, kept as an extra line, flagged on the map, or dropped
    * (per `choices`, by RelinkRow id; core defaults for the rest). The sheet
    * is then deleted, and proposals that showed it show the flowmap's BOM.
    */
-  const RelinkInput = z.object({ choices: z.record(z.string(), z.enum(["map", "extra", "flag", "drop"])).default({}) });
+  const RelinkInput = z.object({ optionId: z.string().max(64).optional(), choices: z.record(z.string(), z.enum(["map", "extra", "flag", "drop"])).default({}) });
   app.post("/bom-sheets/:id/relink", async (c) => {
-    const { choices } = await body(c, RelinkInput);
+    const { choices, optionId } = await body(c, RelinkInput);
     const sheet = await getBomSheet(db, c.req.param("id"));
     const projectId = c.var.access.projectId;
-    if (!sheet.sourceOptionId || (await projectOfOption(db, sheet.sourceOptionId)) !== projectId)
-      throw new HTTPException(409, { message: "This BOM wasn't made from a flowmap in this project, so there's nothing to link it back to." });
-    const [option, catalog, pricing] = await Promise.all([getOption(db, sheet.sourceOptionId), listProducts(db), projectPricing(db, projectId)]);
-    if (option.deletedAt) throw new HTTPException(409, { message: "Its flowmap is in Recently Deleted. Restore it first." });
-    if (option.status === "approved") throw new HTTPException(409, { message: "Its flowmap is approved. Reopen it before linking the BOM back." });
-    const mapBom = generateBom(option.design, productLookup(catalog), pricing);
-    const rows = relinkDiff(sheet.doc, mapBom);
-    const relinked = applyRelink(option.design, mapBom, rows, choices, newId);
-    // The flowmap has a linked BOM again (keeping its name if it already had one).
-    const next = { ...relinked, bom: option.design.bom ?? { name: sheet.name, createdAt: new Date().toISOString() } };
+    const targetId = optionId ?? sheet.sourceOptionId;
+    if (!targetId) throw new HTTPException(409, { message: "Choose a flowmap to link this BOM to." });
+    if ((await projectOfOption(db, targetId)) !== projectId) throw new NotFoundError("Flowmap not found");
+    const [option, catalog, pricing] = await Promise.all([getOption(db, targetId), listProducts(db), projectPricing(db, projectId)]);
+    if (option.deletedAt) throw new HTTPException(409, { message: "The flowmap is in Recently Deleted. Restore it first." });
+    if (option.status === "approved") throw new HTTPException(409, { message: "The flowmap is approved. Reopen it before linking the BOM." });
+    // It comes back as a BOM of its own, beside any the flowmap already has.
+    const added = addLinkedBom(option.design, sheet.name, newId("bom"));
+    const design = bomView(added.design, added.id);
+    const mapBom = generateBom(design, productLookup(catalog), pricing);
+    const back = targetId === sheet.sourceOptionId;
+    const { rows, notes } = back ? { rows: relinkDiff(sheet.doc, mapBom), notes: [] } : linkDiff(sheet.doc, mapBom);
+    const relinked = applyRelink(notes.length ? setLineNotes(design, notes) : design, mapBom, rows, choices, newId);
+    const next = putBomView(added.design, added.id, relinked);
     const saved = await saveDesign(db, option.id, option.version, next, c.var.session.user.name || c.var.session.user.email);
     await autoKeepFlowmapVersion(db, option).catch((e) => (console.error("versions", e), reportError(e, { job: "versions" })));
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, null);
@@ -3128,19 +3557,21 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       const full = await getProposal(db, p.id);
       const raw = full.doc as unknown as { blocks: { id: string; kind: string; sheetId?: string }[] };
       if (!raw.blocks.some((b) => b.kind === "bomSheet" && b.sheetId === sheet.id)) continue;
-      const blocks = raw.blocks.map((b) => (b.kind === "bomSheet" && b.sheetId === sheet.id ? { id: b.id, kind: "bom", optionId: option.id } : b));
+      const blocks = raw.blocks.map((b) => (b.kind === "bomSheet" && b.sheetId === sheet.id ? { id: b.id, kind: "bom", optionId: option.id, ...(added.id ? { bomId: added.id } : {}) } : b));
       await updateProposal(db, p.id, { doc: ProposalDoc.parse({ ...full.doc, blocks }) });
     }
     await deleteBomSheet(db, projectId, sheet.id);
     await audit.item(c.var.session.user, "flowmap", option.id, "flowmap.bom_relinked", { bomSheetId: sheet.id, name: sheet.name, differences: rows.length });
     await emit("flowmap", saved.id, "flowmap.changed", c.var.session.user);
-    return c.json({ optionId: option.id, option: saved, differences: rows.length });
+    return c.json({ optionId: option.id, bomId: added.id, option: saved, differences: rows.length });
   });
 
   // Derived views
   app.get("/options/:id/bom", async (c) => {
     const [option, catalog] = await Promise.all([getOption(db, c.req.param("id")), listProducts(db)]);
-    const bom = generateBom(option.design, productLookup(catalog), await projectPricing(db, c.var.access.projectId));
+    const bomId = c.req.query("bom");
+    if (bomId && !option.design.moreBoms?.some((b) => b.id === bomId)) throw new NotFoundError("BOM not found");
+    const bom = generateBom(bomView(option.design, bomId), productLookup(catalog), await projectPricing(db, c.var.access.projectId));
     if (c.req.query("format") === "csv") {
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", `attachment; filename="bom-${option.id}.csv"`);

@@ -7,9 +7,9 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "com.signalmapping.sitesurvey",
-      "buildNumber": "18",
+      "buildNumber": "21",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -54,16 +54,16 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow $(PRODUCT_NAME) to record voice notes for survey objects.",
+          "microphonePermission": "Allow Rigg Survey to record voice notes and sound with survey videos.",
           "enableBackgroundPlayback": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow $(PRODUCT_NAME) to attach photos to survey objects.",
-          "cameraPermission": "Allow $(PRODUCT_NAME) to take photos and videos of survey objects.",
-          "microphonePermission": "Allow $(PRODUCT_NAME) to record sound with survey videos."
+          "photosPermission": "Allow Rigg Survey to attach photos to survey objects.",
+          "cameraPermission": "Allow Rigg Survey to take photos and videos of survey objects, and to scan rooms.",
+          "microphonePermission": "Allow Rigg Survey to record voice notes and sound with survey videos."
         }
       ],
       "expo-sharing",
@@ -115,7 +115,12 @@
         {
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#0a7f58",
-          "enableBackgroundRemoteNotifications": false
+          "enableBackgroundRemoteNotifications": false,
+          "sounds": [
+            "./assets/sounds/rigg_message.wav",
+            "./assets/sounds/rigg_request.wav",
+            "./assets/sounds/rigg_approved.wav"
+          ]
         }
       ]
     ],

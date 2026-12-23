@@ -35,8 +35,9 @@ import {
 } from "@signal/core";
 import { formatLength, mapLockOf, rackMinSize, resizeRack, setMapLocked } from "@signal/core";
 import { useLengthUnit } from "../survey/unit";
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import { ThreadView, initials, timeAgo, useThreads, type CommentActions } from "./Comments";
+import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { Avatar } from "../ui/Avatar";
+import { MentionPeople, ThreadView, timeAgo, useThreads, type CommentActions } from "./Comments";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
@@ -46,6 +47,7 @@ import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
 import { LoadRows } from "./Loads";
+import { TierAlternatives } from "./TierAlternatives";
 import type { Anchor } from "../ui/Popover";
 import { bundleCables, type MapItem, type Selection } from "./Canvas";
 import type { ArrangeOp, Pricing } from "@signal/core";
@@ -73,7 +75,8 @@ interface Props {
   /** `key`: changes with the same key in a row are one undo step. */
   apply: (d: RoomDesign, key?: string) => void;
   select: (s: Selection) => void;
-  openProductPicker: (objectId: string, at: Anchor) => void;
+  /** `tier`: pick what the device becomes in that budget tier, not what's on the drawing. */
+  openProductPicker: (objectId: string, at: Anchor, tier?: string) => void;
   openPortPicker: (objectId: string, portId: string, at: Anchor) => void;
   summary: ReactNode;
   comments: CommentActions;
@@ -332,7 +335,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
               onClick={(e) => !readOnly && p.openPortPicker(o.id, port.id, { x: e.clientX - 380, y: e.clientY })}
               title={readOnly ? undefined : "Connect this port"}
             >
-              <span>{port.name}</span>
+              <span className="ellipsis" title={port.name}>{port.name}</span>
               <span className="faint row gap-xs">{readOnly ? "open" : <><Icon name="plus" size="xs" /> connect</>}</span>
               <span className="dot" />
             </div>
@@ -343,11 +346,11 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           const cable = c.cable.productId ? lookup(c.cable.productId) : undefined;
           return (
             <div key={c.id} className="conn-row" onClick={() => p.select({ kind: "connection", id: c.id })}>
-              <span>{port.name}</span>
-              <span className={`cable ellipsis ${cable ? "" : "missing"}`}>
+              <span className="ellipsis" title={port.name}>{port.name}</span>
+              <span className={`cable ellipsis ${cable ? "" : "missing"}`} title={cable ? productTitle(cable) : undefined}>
                 {cable ? productTitle(cable).toUpperCase() : "NO CABLE"}
               </span>
-              <span className="muted ellipsis peer">
+              <span className="muted ellipsis peer" title={op ? `${op.object.ref} · ${op.port.name}` : undefined}>
                 {op ? `${op.object.ref} · ${op.port.name}` : "?"}
               </span>
             </div>
@@ -497,6 +500,22 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           </Field>
         )}
       </div>
+      {product && (
+        <TierAlternatives
+          object={o}
+          product={product}
+          design={design}
+          readOnly={readOnly}
+          currency={p.currency}
+          pricing={p.pricing}
+          library={p.library}
+          lookup={lookup}
+          newId={p.newId}
+          apply={apply}
+          pick={(tier, at) => p.openProductPicker(o.id, at, tier)}
+          saveToLibrary={p.saveToLibrary}
+        />
+      )}
       <div className="section">
         <h3>Connections</h3>
         {o.ports.length === 0 ? (
@@ -504,10 +523,10 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             Choose a device type to get its typical ports, or add ports with + on the card.
           </div>
         ) : (
-          <>
+          <div className="port-conns">
             {portList("IN", ins)}
             {portList("OUT", outs)}
-          </>
+          </div>
         )}
       </div>
       {objIssues.length > 0 && <IssuesList issues={objIssues} design={design} select={p.select} title="Issues" />}
@@ -881,6 +900,7 @@ export function IssuesList({ issues, design, select, title = "Checks" }: { issue
 function Comments(p: Props) {
   const { design, comments: actions } = p;
   const [open, setOpen] = useState<string | null>(null);
+  const people = useContext(MentionPeople);
   const threads = useThreads(design.comments);
   const shown = threads.filter((t) => !t.root.resolved || p.showResolved || open === t.root.id);
   const resolvedCount = threads.filter((t) => t.root.resolved).length;
@@ -914,7 +934,7 @@ function Comments(p: Props) {
             <ThreadView key={t.root.id} thread={t} actions={actions} compact />
           ) : (
             <button key={t.root.id} className={`comment-item${t.root.resolved ? " resolved" : ""}`} onClick={() => show(t.root)}>
-              <span className="avatar small">{initials(t.root.author)}</span>
+              <Avatar id={t.root.authorId} name={t.root.author} avatar={people.find((p) => p.id === t.root.authorId)?.avatar} size="small" />
               <span className="comment-item-main">
                 <span className="comment-msg-head">
                   <span className="comment-author ellipsis">{t.root.author}</span>

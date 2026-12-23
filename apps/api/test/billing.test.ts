@@ -1,16 +1,18 @@
 import { createHmac } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { openDb, seed, setTrialEnd, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
 import { sendTrialReminders } from "../src/trial";
 import type { Mail } from "../src/mail";
-import { paddleFromEnv, verifySignature, type PaddleConfig } from "../src/paddle";
+import { LIVE_CATALOG, paddleFromEnv, planOfPrice, verifySignature, type PaddleConfig } from "../src/paddle";
 
 const SECRET = "pdl_ntfset_test_secret";
 const prices = {
   pro: { month: "pri_pro_m", year: "pri_pro_y" },
   team: { month: "pri_team_m", year: "pri_team_y" },
 };
+/** The price Paddle says a subscription is on. */
+let paddlePrice = "pri_pro_y";
 const calls: { method: string; path: string; body?: unknown }[] = [];
 const paddle: PaddleConfig = {
   environment: "sandbox",
@@ -18,8 +20,11 @@ const paddle: PaddleConfig = {
   webhookSecret: SECRET,
   clientToken: "test_client",
   prices,
+  legacyPrices: [{ pro: { month: "pri_old_pro_m", year: "pri_old_pro_y" }, team: { month: "pri_old_team_m", year: "pri_old_team_y" } }],
+  launchDiscountId: "dsc_launch",
   enforceLimits: true,
   request: async (method, path, body) => {
+    if (method === "GET") return { id: path.split("/").pop(), status: "active", items: [{ quantity: 1, price: { id: paddlePrice } }] };
     calls.push({ method, path, body });
     if (path.endsWith("/portal-sessions")) return { urls: { general: { overview: "https://customer-portal.paddle.com/x" }, subscriptions: (body as { subscription_ids: string[] }).subscription_ids.map((id) => ({ id, update_subscription_payment_method: `https://customer-portal.paddle.com/card/${id}` })) } };
     if (path.endsWith("/resume") || (body && "scheduled_change" in (body as object)))
@@ -88,6 +93,80 @@ describe("webhook signatures", () => {
 });
 
 describe("billing", () => {
+  it("takes the launch offer off a first yearly plan only, while it's on", async () => {
+    const owner = (await signUp("offer@billing.test", { teamName: "Offer Co" })).token;
+    const b = await json("GET", "/billing", owner);
+    expect(b.offer).toEqual({ percent: 20, ends: "2027-04-01T12:00:00.000Z" });
+    const checkout = async (interval: string) => {
+      await req("POST", "/billing/checkout", owner, { plan: "team", interval });
+      return calls.at(-1)!.body as { discount_id?: string };
+    };
+    expect(await checkout("year")).toMatchObject({ items: [{ price_id: "pri_team_y" }], discount_id: "dsc_launch" });
+    expect(await checkout("month")).not.toHaveProperty("discount_id");
+
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-04-01T12:00:00Z") });
+    try {
+      expect((await json("GET", "/billing", (await signUp("late@billing.test")).token)).offer).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Once a team has had a plan, it's gone, even after canceling.
+    await webhook("subscription.created", subscription(b.checkout.customData, { id: "sub_offer" }));
+    await webhook("subscription.canceled", subscription(b.checkout.customData, { id: "sub_offer", status: "canceled" }), new Date(Date.now() + 1000));
+    expect((await json("GET", "/billing", owner)).offer).toBeNull();
+    expect(await checkout("year")).not.toHaveProperty("discount_id");
+  });
+
+  it("keeps a subscription on its old price when its seats change", async () => {
+    const owner = (await signUp("old-price@billing.test", { teamName: "Old Price Co" })).token;
+    const custom = (await json("GET", "/billing", owner)).checkout.customData;
+    await webhook("subscription.created", subscription(custom, { id: "sub_old", items: [{ quantity: 1, price: { id: "pri_old_pro_y" } }] }));
+    expect(await json("GET", "/billing", owner)).toMatchObject({ plan: "pro", interval: "year" });
+    paddlePrice = "pri_old_pro_y";
+    const { code } = await json("POST", "/team/invites", owner, { role: "member" });
+    await signUp("old-price-member@billing.test", { inviteCode: code });
+    expect(calls.at(-1)).toMatchObject({ path: "/subscriptions/sub_old", body: { items: [{ price_id: "pri_old_pro_y", quantity: 2 }] } });
+    paddlePrice = "pri_pro_y";
+  });
+
+  it("keeps seat rights, domain and link controls and the activity log for Team, and the API off Free", async () => {
+    const owner = (await signUp("gates@billing.test", { teamName: "Gates Co" })).token;
+    const custom = (await json("GET", "/billing", owner)).checkout.customData;
+    const finance = { sketch: "none", flowmap: "none", bom: "edit", proposal: "edit" };
+    const design = { sketch: "edit", flowmap: "edit", bom: "edit", proposal: "edit" };
+    const { code } = await json("POST", "/team/invites", owner, { role: "member" });
+    const member = (await json("GET", "/auth/me", (await signUp("gates-member@billing.test", { inviteCode: code })).token)).user.id;
+    const teamOnly = async () => [
+      (await req("POST", "/team/invites", owner, { role: "member", rights: finance })).status,
+      (await req("PUT", `/team/members/${member}/rights`, owner, { rights: finance })).status,
+      (await req("PATCH", "/team/settings", owner, { allowedDomains: ["billing.test"] })).status,
+      (await req("PATCH", "/team/settings", owner, { linkSharing: false })).status,
+      (await req("GET", "/team/audit", owner)).status,
+    ];
+    const newKey = async () => (await req("POST", "/team/api-keys", owner, { name: "ERP" })).status;
+
+    // The trial is Pro: the API is in, the Team controls aren't. Design and Viewer seats are on every plan.
+    expect(await teamOnly()).toEqual([402, 402, 402, 402, 402]);
+    expect((await (await req("GET", "/team/audit", owner)).json()).error).toContain("on the Team plan, not Pro");
+    expect((await req("PUT", `/team/members/${member}/rights`, owner, { rights: design })).status).toBe(200);
+    expect(await newKey()).toBe(201);
+
+    await webhook("subscription.created", subscription(custom, { id: "sub_gates", items: [{ quantity: 2, price: { id: "pri_team_y" } }] }));
+    expect(await teamOnly()).toEqual([201, 200, 200, 200, 200]);
+
+    // Back on Free: what's set stays and can be loosened, nothing new can be added.
+    await webhook("subscription.canceled", subscription(custom, { id: "sub_gates", status: "canceled", items: [{ quantity: 2, price: { id: "pri_team_y" } }] }), new Date(Date.now() + 1000));
+    await endTrial(custom.team_id);
+    expect(await newKey()).toBe(402);
+    expect((await req("POST", "/team/webhooks", owner, { url: "https://example.com/hook", events: ["*"] })).status).toBe(402);
+    expect((await json("GET", "/team/api-keys", owner)).length).toBe(1);
+    expect((await req("PUT", `/team/members/${member}/rights`, owner, { rights: finance })).status).toBe(200);
+    expect((await req("PATCH", "/team/settings", owner, { allowedDomains: ["billing.test"], linkSharing: false })).status).toBe(200);
+    expect((await req("PATCH", "/team/settings", owner, { allowedDomains: ["billing.test", "else.test"] })).status).toBe(402);
+    expect((await req("PATCH", "/team/settings", owner, { allowedDomains: [], linkSharing: true })).status).toBe(200);
+  });
+
   it("gives a new team 14 days of Pro with no card, then Free", async () => {
     const owner = (await signUp("trial@billing.test", { teamName: "Trial Co" })).token;
     let b = await json("GET", "/billing", owner);
@@ -131,6 +210,7 @@ describe("billing", () => {
     expect(sent[0]).toMatchObject({ to: "remind@billing.test", subject: expect.stringContaining("Pro trial ends on") });
     expect(sent[0]!.text).toContain("https://app.rigg.design/billing");
     expect(sent[0]!.text).toContain("Remind Co");
+    expect(sent[0]!.text).toContain("your first year is 20% off");
     expect(await sendTrialReminders(h.db, mailer, "https://app.rigg.design")).toBe(0);
 
     // A failed send is retried on the next pass.
@@ -207,6 +287,8 @@ describe("billing", () => {
     // Switch to Team monthly.
     expect((await req("POST", "/billing/change", owner, { plan: "team", interval: "month" })).status).toBe(200);
     expect(await json("GET", "/billing", owner)).toMatchObject({ plan: "team", interval: "month", seats: 2 });
+
+    paddlePrice = "pri_team_m";
 
     // They leave: back to 1 seat.
     const meId = (await json("GET", "/auth/me", member)).user.id;
@@ -424,6 +506,10 @@ describe("billing", () => {
     expect(on({ PADDLE_ENV: "production" })).toBe(true);
     expect(on({ PADDLE_ENV: "sandbox", BILLING_LIMITS: "on" })).toBe(true);
     expect(on({ PADDLE_ENV: "production", BILLING_LIMITS: "off" })).toBe(false);
+    // Live ids come with the code, so old ones left in the server's settings can't bring old prices back.
+    const live = paddleFromEnv({ ...env, PADDLE_ENV: "production" }) as PaddleConfig;
+    expect(live).toMatchObject(LIVE_CATALOG);
+    expect(planOfPrice(live, LIVE_CATALOG.legacyPrices[0]!.team.year)).toEqual({ plan: "team", interval: "year" });
   });
 
   it("lets a sandbox server sell plans without limiting anyone", async () => {

@@ -29,8 +29,8 @@ const LABEL: Record<PanelSide, string> = {
 const onLeft = (side: PanelSide) => side === "left" || side === "pages";
 
 /** What stays free for the middle: a canvas needs room for its toolbar; a page preview scales to fit, so it needs less. */
-const canvasMin = size["modal-w"];
-const pageMin = size["share-modal-w"];
+const canvasMin = size["canvas-min-w"];
+const pageMin = size["preview-min-w"];
 
 /** A width kept within the pane's limits, and, when `room` (the workspace less the other pane) is known, leaving the middle its share. */
 export function clampPanel(side: PanelSide, w: number, room = Infinity): number {

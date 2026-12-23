@@ -1,13 +1,13 @@
 import { DEFAULT_ROOM_TYPE, nextRoomCode, roomTypeLabel } from "@signal/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { sketchSvg } from "@signal/report";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
 import { SyncBar, usePullSync } from "../../components/SyncBadge";
 import { Field, Input, PromptSheet } from "../../components/ui";
 import { ago, FileCard, SKETCH_THUMB } from "../../components/FileCard";
+import { useCardGrid, useInsets } from "../../lib/layout";
 import { STATUS_LABEL } from "../../lib/labels";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { nextName } from "../../lib/surveyOps";
@@ -19,7 +19,7 @@ import { useTheme } from "../../lib/ThemeContext";
 export default function ProjectScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const store = useStoreApi();
   const project = useStore((s) => s.trees[id] ?? s.projects.find((p) => p.id === id));
   const trees = useStore((s) => s.trees);
@@ -39,9 +39,8 @@ export default function ProjectScreen() {
   const roomList = useMemo(() => store.roomsOf(id), [store, id, trees, rooms]);
   const starred = useStore((s) => s.files.favorites);
   const options = useStore((s) => s.options);
-  const { width } = useWindowDimensions();
-  // Two cards a row, as the web gallery's grid on a phone.
-  const cardW = width - space[5] * 2;
+  // A room's files side by side where there is room, as the web gallery's grid; one a row on a phone.
+  const { width: cardW } = useCardGrid();
   // Each room is a section: its name, then its files as cards (the sketch, then its flowmaps), as on the web.
   const roomRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -188,7 +187,7 @@ const st = themed(() => StyleSheet.create({
   add: { width: size["control-xl"], height: size["control-xl"], alignItems: "center", justifyContent: "center" },
   title: { fontFamily: sans, fontSize: type.xl, fontWeight: weight.bold, color: colors.text },
   client: { fontFamily: sans, fontSize: type.footnote, color: colors.textMuted, marginTop: space[2] },
-  search: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, paddingHorizontal: space[4], height: space[9], marginTop: space[5], marginBottom: space[4] },
+  search: { maxWidth: size["form-w"], flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, paddingHorizontal: space[4], height: space[9], marginTop: space[5], marginBottom: space[4] },
   searchInput: { flex: 1, fontFamily: sans, fontSize: type.callout, color: colors.text },
   room: { paddingBottom: space[7] },
   roomSep: { paddingTop: space[7], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

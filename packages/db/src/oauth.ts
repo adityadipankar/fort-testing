@@ -7,7 +7,8 @@ import { oauthClients, oauthGrants, oauthTokens, teamMembers, teams, users } fro
 
 /**
  * "Sign in with Rigg": what the OAuth endpoints (apps/api/src/oauth.ts) store.
- * A grant is one person letting one app read one team as them. It has a
+ * A grant is one person letting one app into one team as them, to read or
+ * (scope "write") also to add flowmaps. It has a
  * one-time code, then short-lived access tokens and single-use refresh tokens.
  */
 
@@ -147,11 +148,21 @@ export async function refreshOAuthTokens(db: Db, q: { refreshToken: string; clie
   });
 }
 
-/** Who an access token reads as, and in which team. Null when it doesn't work, or they left the team. */
-export async function agentOfToken(db: Db, token: string): Promise<{ grantId: string; teamId: string; viewer: Viewer } | null> {
+export interface AgentSession {
+  grantId: string;
+  teamId: string;
+  viewer: Viewer & { name: string };
+  /** The app's name, checked for the hosted ones ("Claude"). */
+  appName: string;
+  /** The person let it add flowmaps, not only read. */
+  canWrite: boolean;
+}
+
+/** Who an access token works as, and in which team. Null when it doesn't work, or they left the team. */
+export async function agentOfToken(db: Db, token: string): Promise<AgentSession | null> {
   if (!token.startsWith(PREFIX.access) || token.length > 200) return null;
   const [row] = await db
-    .select({ g: oauthGrants, email: users.email, verified: users.emailVerifiedAt })
+    .select({ g: oauthGrants, name: users.name, email: users.email, verified: users.emailVerifiedAt })
     .from(oauthTokens)
     .innerJoin(oauthGrants, eq(oauthGrants.id, oauthTokens.grantId))
     .innerJoin(users, eq(users.id, oauthGrants.userId))
@@ -160,7 +171,7 @@ export async function agentOfToken(db: Db, token: string): Promise<{ grantId: st
   if (!row) return null;
   if (!row.g.lastUsedAt || Date.now() - row.g.lastUsedAt.getTime() > MINUTE)
     await db.update(oauthGrants).set({ lastUsedAt: new Date() }).where(eq(oauthGrants.id, row.g.id));
-  return { grantId: row.g.id, teamId: row.g.teamId, viewer: { id: row.g.userId, email: row.email, emailVerified: !!row.verified } };
+  return { grantId: row.g.id, teamId: row.g.teamId, viewer: { id: row.g.userId, name: row.name, email: row.email, emailVerified: !!row.verified }, appName: row.g.appName, canWrite: row.g.scope.split(" ").includes("write") };
 }
 
 /** The app gives up a token (RFC 7009): that ends the connection. */

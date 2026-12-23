@@ -135,7 +135,15 @@ function tick(strong: boolean | "medium") {
 
 /** Areas, the same as the web sketch and flowmap (web ui/areaStyle.ts): dash, hatch and outline width in screen px. */
 const AREA_DASH = [space[2], space[1] * 1.25];
-const AREA_HATCH = { spacing: space[3], stroke: space[1] * 1.5, angleDeg: 45 } as const;
+const AREA_HATCH = { spacing: space[3], stroke: space[1] * 1.5 } as const;
+/**
+ * One square of the 45° hatch, repeated straight across and down. The web turns a tile of upright
+ * lines with patternTransform, but iOS turns only what is inside each tile, which leaves triangles,
+ * so the slant is drawn here. Whole points, so tiles meet without a seam. The web's tile clips half
+ * of its line, hence half the stroke.
+ */
+const HATCH_TILE = Math.round(AREA_HATCH.spacing * Math.SQRT2);
+const HATCH_PATH = [-HATCH_TILE, 0, HATCH_TILE].map((x) => `M${x},${HATCH_TILE * 1.5}L${x + HATCH_TILE * 2},${-HATCH_TILE / 2}`).join("");
 const AREA_STROKE = 1;
 /** The area icon beside an area's name. */
 const AREA_TAG_ICON = space[5];
@@ -428,6 +436,10 @@ export function SketchCanvas(p: SketchCanvasProps) {
             const mid = edgeMid(a, b);
             const dist = distance(a, b);
             if (cur.mode !== "pinch") {
+              // A second finger ends a drag or a turn: nothing is being moved any more.
+              if (cur.mode === "rotate" || ((cur.mode === "drag-item" || cur.mode === "drag-vertex") && cur.moved)) latest.current.onBusy?.(false);
+              if (cur.mode === "drag-item" && cur.item && cur.moved) latest.current.onItemDrag?.(cur.item, null);
+              setRotating(null);
               setLive(null);
               if (cur.mode === "draw") setDraft(null);
               cur.mode = "pinch";
@@ -658,9 +670,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
       <Svg width={box?.w ?? "100%"} height={box?.h ?? "100%"}>
         <Defs>
           {/* An area's faint fill and 45° hatch, the same as the web sketch and flowmap (web ui/areaStyle.ts). */}
-          <Pattern id="hatch" width={AREA_HATCH.spacing} height={AREA_HATCH.spacing} patternUnits="userSpaceOnUse" patternTransform={`rotate(${AREA_HATCH.angleDeg})`}>
-            <Rect width={AREA_HATCH.spacing} height={AREA_HATCH.spacing} fill={colors.borderStrong} fillOpacity={opacity.faint} />
-            <Line x1={0} y1={0} x2={0} y2={AREA_HATCH.spacing} stroke={colors.borderStrong} strokeOpacity={opacity.faint} strokeWidth={AREA_HATCH.stroke} />
+          <Pattern id="hatch" width={HATCH_TILE} height={HATCH_TILE} patternUnits="userSpaceOnUse">
+            <Rect width={HATCH_TILE} height={HATCH_TILE} fill={colors.borderStrong} fillOpacity={opacity.faint} />
+            <Path d={HATCH_PATH} fill="none" stroke={colors.borderStrong} strokeOpacity={opacity.faint} strokeWidth={AREA_HATCH.stroke / 2} />
           </Pattern>
           {/* Walls break under doors and windows, as on an architect's plan. */}
           {doorGapLines.length > 0 && (

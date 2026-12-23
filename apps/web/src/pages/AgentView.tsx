@@ -1,6 +1,8 @@
 import type { ConnectedAgent } from "@signal/client";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError } from "../api";
+import { PlanLock } from "../billing/PlanLock";
+import { usePlanIncludes } from "../billing/plan";
 import { timeAgo } from "../editor/Comments";
 import { linkProps } from "../router";
 import { useSession } from "../session";
@@ -90,8 +92,8 @@ function Connected() {
 }
 
 /**
- * Dashboard > Connect your agent. ChatGPT and Claude sign in with Rigg and
- * read what the person can open; anyone can connect them. The others take a
+ * Dashboard > Connect your agent. ChatGPT and Claude sign in with Rigg,
+ * read what the person can open and add flowmaps where they can edit; anyone can connect them. The others take a
  * team API key, so only owners and admins see those.
  */
 export function AgentView() {
@@ -101,6 +103,7 @@ export function AgentView() {
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const agent = agents.find((a) => a.id === agentId) ?? agents[0]!;
+  const canConnect = usePlanIncludes("apiAccess");
 
   const create = async () => {
     setBusy(true);
@@ -113,12 +116,24 @@ export function AgentView() {
     }
   };
 
-  return (
-    <div className="agent-page">
+  const intro = (
+    <>
       <p className="muted agent-intro">
-        Ask your AI agent about your projects, sketches, flowmaps, BOMs, cable schedules and library. It can read them but never change them.
+        Ask your AI agent about your projects, sketches, flowmaps, BOMs, cable schedules and library. ChatGPT and Claude can also make you a new flowmap. No agent can change or delete what&apos;s already there.
       </p>
       <Connected />
+    </>
+  );
+  if (!canConnect)
+    return (
+      <div className="agent-page">
+        {intro}
+        <PlanLock feature="apiAccess" keeps="Agents you already connected keep working." />
+      </div>
+    );
+  return (
+    <div className="agent-page">
+      {intro}
       <Step title="1. Pick your agent">
         <div className="seg" role="group" aria-label="Agent">
           {agents.map((a) => (
@@ -151,6 +166,13 @@ export function AgentView() {
       )}
       <Step title={`${agent.signIn ? 2 : 3}. Add Rigg to ${agent.label}`}>
         <p className="muted text-caption">{agent.how}</p>
+        {agent.listing && (
+          <p>
+            <a className="btn primary" href={agent.listing.url} target="_blank" rel="noreferrer">
+              {agent.listing.label}
+            </a>
+          </p>
+        )}
         {agent.setup(key ?? KEY_PLACEHOLDER).map((text) => (
           <CopyBlock key={text} text={text} disabled={!key && text !== MCP_URL} />
         ))}
@@ -158,14 +180,14 @@ export function AgentView() {
       {agent.signIn && (
         <Step title="3. Sign in with Rigg">
           <p className="muted text-caption">
-            {agent.label} sends you to Rigg. Log in, pick the team it can read, and press Allow. It sees only what you can open yourself.
+            {agent.label} sends you to Rigg. Log in, pick the team it can work in, and press Allow. It sees only what you can open yourself, and adds flowmaps only where you can edit.
           </p>
         </Step>
       )}
       <Step title="4. Ask it something">
-        <p className="muted text-caption">Try &ldquo;List my Rigg projects&rdquo; or &ldquo;Which cables in this flowmap are longer than 50 feet?&rdquo;</p>
+        <p className="muted text-caption">Try &ldquo;List my Rigg projects&rdquo; or &ldquo;Which cables in this flowmap are longer than 50 feet?&rdquo;{agent.signIn && <> To get a first design, try &ldquo;Make a flowmap for the boardroom: two displays, a video bar and a touch panel.&rdquo;</>}</p>
         <a className="link-btn text-caption" href={DEVELOPER_DOCS_URL} target="_blank" rel="noreferrer">
-          See everything an agent can read
+          See everything an agent can do
         </a>
       </Step>
     </div>

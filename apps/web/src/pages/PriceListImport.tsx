@@ -285,7 +285,7 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
               </label>
             </div>
             <p className="faint text-caption">
-              The currency and category are used when a row doesn't give its own.
+              The currency is used when a row doesn't give its own, and the category when neither the row nor the item's name says what it is.
               {mapping.price === undefined && mapping.cost !== undefined && markup !== undefined && ` With no sell price column, new items are priced at cost plus your team's ${markup}% markup.`}
             </p>
             <div className="pl-columns admin-table-wrap">

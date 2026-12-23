@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Prices</title>
+<!-- The devices of the sketch beside it, each with its symbol there, its maker, its model and its price; amounts from core generateBom for Meeting Room 2.10. The total grows with each price as it lands. The drafting sheet on the homepage adds "play" to the root to run it once; without it, everything shows finished. -->
+<style>@font-face { font-family: "Geist Variable"; src: url(geist-latin-wght-normal.woff2) format("woff2-variations"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(jetbrains-mono.woff2) format("woff2-variations"); font-weight: 100 800; font-display: block; }
+html, body { margin: 0; background: none; overflow: hidden; }
+.fit { position: absolute; inset: 0; display: grid; place-content: center; -webkit-font-smoothing: antialiased; }
+/* As wide as the frame lets it be with a step of air each side, and as tall as five rows of a step and a half to two. */
+.list { --row: clamp(48px, (100vh - 72px) / 5.4, 92px); --t: clamp(14px, 3.6vw, 17px); width: min(100vw - 48px, 396px); font: 500 var(--t)/1.25 "Geist Variable", system-ui, sans-serif; color: #212c28; }
+.row { display: grid; grid-template-columns: 40px 60px 1fr auto; column-gap: 14px; align-items: center; height: var(--row); border-bottom: 1px solid #d7e0dd; }
+.row:nth-child(4) { border-bottom: 0; }
+.sym { width: 40px; height: 40px; overflow: visible; }
+.sym :is(circle, rect) { fill: #e7f9f3; stroke: #0a7f58; stroke-width: .75; }
+.sym text { font: 500 7px 'JetBrains Mono Variable', ui-monospace, Menlo, monospace; text-anchor: middle; fill: #0a7f58; }
+.logo { display: flex; align-items: center; height: 24px; } .logo img { display: block; max-height: 24px; max-width: 100%; }
+.row small { font-size: inherit; font-weight: 400; color: #5d6f69; margin-left: 4px; white-space: nowrap; }
+b, strong { font-weight: 500; white-space: nowrap; } strong { font-variant-numeric: tabular-nums; text-align: right; }
+.tot { display: grid; grid-template-columns: 1fr auto; align-items: center; height: calc(var(--row) * 1.2); border-top: 1.5px solid #0a7f58; }
+.tot strong { display: grid; font-size: 1.65em; letter-spacing: -.01em; } .tot strong > * { grid-area: 1 / 1; }
+.tot i { visibility: hidden; font-style: normal; } .tot i::after { content: attr(data-v); }
+/* Narrow: the maker over the model. */
+@media (max-width: 339px) {
+  .list { width: min(100vw - 24px, 300px); }
+  .row { grid-template-columns: 34px 1fr auto; column-gap: 10px; align-content: center; } .sym { width: 34px; height: 34px; grid-row: 1 / 3; }
+  .logo { grid-column: 2; height: 16px; } .logo img { max-height: 16px; max-width: 48px; object-fit: contain; object-position: left; } .name { grid-column: 2; grid-row: 2; } .row strong { grid-column: 3; grid-row: 1 / 3; }
+}
+@keyframes lit { from { fill: #f0f4f3; stroke: #53645e; } }
+@keyframes ink { from { fill: #53645e; } }
+@keyframes pop { 40% { transform: scale(1.14); } }
+@keyframes show { from { opacity: 0; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-22px); } }
+@keyframes step { from, to { visibility: visible; } }
+.play .row, .play .tot { --d: calc(var(--at, 1.3s) + var(--i) * .42s); }
+.play .sym { transform-origin: center; animation: pop .5s ease-out var(--d); }
+.play .sym :is(circle, rect) { animation: lit .35s ease-out var(--d) backwards; } .play .sym text { animation: ink .35s ease-out var(--d) backwards; }
+.play :is(.logo, .name) { animation: show .35s ease-out calc(var(--d) + .1s) backwards; }
+.play .row strong { animation: drop .45s cubic-bezier(.33, 0, 0, 1) calc(var(--d) + .22s) backwards; }
+.play .tot { animation: show .35s ease-out calc(var(--at, 1.3s) + .3s) backwards; }
+.play .tot i { animation: step .42s step-end calc(var(--at, 1.3s) + var(--i) * .42s + .5s); }
+.play .tot b.sum { animation: show .01s step-end calc(var(--at, 1.3s) + 1.76s) backwards; }
+.wait .fit { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .play * { animation: none !important; } }
+</style></head><body><div class="fit"><div class="list"><div class="row" style="--i:0"><svg class="sym" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9"/><text x="10" y="12.6">CA</text></svg><span class="logo"><img src="brand-logos/sony.svg" alt="Sony" style="width:46px"></span><span class="name"><b>SRG-X120</b>  </span><strong>$2,800.00</strong></div><div class="row" style="--i:1"><svg class="sym" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9"/><text x="10" y="12.6">FP</text></svg><span class="logo"><img src="brand-logos/nec.svg" alt="NEC" style="width:44px"></span><span class="name"><b>P501</b>  </span><strong>$2,490.00</strong></div><div class="row" style="--i:2"><svg class="sym" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="17"/><text x="10" y="12.6">FB</text></svg><span class="logo"><img src="brand-logos/legrand.svg" alt="Legrand" style="width:52px"></span><span class="name"><b>LEGR-441</b>  </span><strong>$420.00</strong></div><div class="row" style="--i:3"><svg class="sym" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9"/><text x="10" y="12.6">SP</text></svg><span class="logo"><img src="brand-logos/bosch.svg" alt="Bosch" style="width:24px"></span><span class="name"><b>LB0606</b> <small>× 4</small> </span><strong>$380.00</strong></div><div class="tot"><b>Total</b><strong><i style="--i:0" data-v="$2,800.00" aria-hidden="true"></i><i style="--i:1" data-v="$5,290.00" aria-hidden="true"></i><i style="--i:2" data-v="$5,710.00" aria-hidden="true"></i><b class="sum">$6,090.00</b></strong></div></div></div></body></html>

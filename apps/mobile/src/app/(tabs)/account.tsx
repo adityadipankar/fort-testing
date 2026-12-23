@@ -2,13 +2,15 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import type { CommentLevel, NotificationPrefs } from "@signal/core";
+import { Avatar } from "../../components/Avatar";
 import { Icon, type IconName } from "../../components/Icon";
 import { TabHeader } from "../../components/TabHeader";
 import { Button, Field, Input } from "../../components/ui";
 import { createApi } from "../../lib/api";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
-import { colors, opacity, radius, sans, size, space, themed, type, weight } from "../../theme";
+import { colors, column, opacity, radius, sans, size, space, themed, type, weight } from "../../theme";
 import { useTheme, type Preference } from "../../lib/ThemeContext";
+import { deviceName } from "../../lib/device";
 import { showTour } from "../../lib/tour";
 import { disablePush, enablePush, openPhoneSettings, pushPermission, supported as pushSupported, type PushPermission } from "../../lib/push";
 
@@ -51,11 +53,12 @@ export default function AccountScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
     <TabHeader title="Account" syncInTitle />
-    <ScrollView contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[9] }} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingBottom: space[9] }} keyboardShouldPersistTaps="handled">
       {/* The cards sit one card-gap apart, as the cards on the other tabs. */}
       <View style={st.cards}>
       {auth && (
         <Pressable style={[st.account, st.syncRow, st.profile]} onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel={`${auth.session.user.name}. Profile`}>
+          <Avatar />
           <View style={{ flex: 1 }}>
             <Text style={st.accountName}>{auth.session.user.name}</Text>
             <View style={[st.meta, { marginTop: space[6] }]}>
@@ -178,6 +181,7 @@ function PushSettings() {
           thumbColor={colors.onBrand}
           ios_backgroundColor={colors.fieldFill}
           accessibilityLabel="Push notifications"
+          style={{ alignSelf: "center" }}
         />
       </View>
       {error ? (
@@ -185,7 +189,7 @@ function PushSettings() {
       ) : on && perm === "denied" ? (
         <Pressable onPress={openPhoneSettings} accessibilityRole="button">
           <Text style={st.caption}>
-            Your phone is blocking notifications from Rigg Survey. <Text style={st.link}>Open Settings</Text> to allow them.
+            Your {deviceName} is blocking notifications from Rigg Survey. <Text style={st.link}>Open Settings</Text> to allow them.
           </Text>
         </Pressable>
       ) : (
@@ -193,6 +197,19 @@ function PushSettings() {
       )}
       {on && (
         <>
+          <View style={[st.row, { marginTop: space[4] }]}>
+            <Icon name="phSpeaker" size={size["icon-md"]} color={colors.textMuted} />
+            <Text style={st.rowText}>Sound</Text>
+            <Switch
+              value={!!prefs?.pushSound}
+              onValueChange={(v) => void set({ pushSound: v })}
+              trackColor={{ true: colors.brand, false: colors.fieldFill }}
+              thumbColor={colors.onBrand}
+              ios_backgroundColor={colors.fieldFill}
+              accessibilityLabel="Notification sound"
+              style={{ alignSelf: "center" }}
+            />
+          </View>
           <Text style={st.subLabel}>File comments</Text>
           <View style={st.segments} accessibilityRole="radiogroup">
             {COMMENTS.map((o) => {
@@ -234,7 +251,8 @@ const st = themed(() => StyleSheet.create({
   // Email and team: the name's size, in regular weight.
   metaText: { flex: 1, fontFamily: sans, fontSize: type.body, fontWeight: weight.regular, color: colors.textMuted },
   segments: { flexDirection: "row", backgroundColor: colors.surfaceSubtle, borderRadius: radius.md, padding: space[1], gap: space[1] },
-  segment: { flex: 1, height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
+  // Wider for a longer label, so none is cut off in a narrow window.
+  segment: { flexGrow: 1, flexShrink: 1, flexBasis: "auto", paddingHorizontal: space[3], height: size["dock-btn"], borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: colors.segmentOn },
   segmentText: { fontFamily: sans, fontSize: type.label, color: colors.textMuted },
   segmentTextOn: { color: colors.text, fontWeight: weight.semibold },

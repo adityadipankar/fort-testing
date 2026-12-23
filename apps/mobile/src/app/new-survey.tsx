@@ -1,15 +1,15 @@
 import { DEFAULT_ROOM_TYPE, ROOM_TYPES, nextRoomCode, nextSketchName, type RoomType } from "@signal/core";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input, Select } from "../components/ui";
 import { newId, useStore, useStoreApi } from "../lib/StoreContext";
 import { nextName } from "../lib/surveyOps";
 import { useTheme } from "../lib/ThemeContext";
-import { colors, radius, sans, size, space, themed, type, weight } from "../theme";
+import { useInsets } from "../lib/layout";
+import { colors, column, radius, sans, size, space, themed, type, weight } from "../theme";
 
 /**
  * New sketch on one screen: the project (the most recent one is already picked),
@@ -20,7 +20,7 @@ import { colors, radius, sans, size, space, themed, type, weight } from "../them
  */
 export default function NewSurveyScreen() {
   useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const store = useStoreApi();
   const projects = useStore((s) => s.projects);
   const shared = useStore((s) => s.shared);
@@ -84,7 +84,8 @@ export default function NewSurveyScreen() {
   };
 
   return (
-    <View style={[st.root, { paddingTop: space[5], paddingBottom: insets.bottom + space[5] }]}>
+    // On iPhone this is a card below the status bar; on Android it fills the screen.
+    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === "android"} style={[st.root, { paddingTop: (Platform.OS === "android" ? insets.top : 0) + space[5], paddingBottom: insets.bottom + space[5] }]}>
       <View style={st.head}>
         <Pressable onPress={() => (choosing && projectId ? setChoosing(false) : router.back())} style={st.headBtn} accessibilityRole="button">
           <Text style={st.headBtnText}>{choosing && projectId ? "Back" : "Cancel"}</Text>
@@ -98,8 +99,9 @@ export default function NewSurveyScreen() {
         <FlatList
           data={editable}
           keyExtractor={(p) => p.id}
-          contentContainerStyle={{ paddingHorizontal: space[5], paddingTop: space[5] }}
+          contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingTop: space[5] }}
           keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
           ListHeaderComponent={
             <View style={st.card}>
               <Field label="New project">
@@ -127,7 +129,7 @@ export default function NewSurveyScreen() {
           }}
         />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: space[5], paddingTop: space[5] }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingTop: space[5] }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           <Field label="Project">
             <Pressable style={st.picker} onPress={() => setChoosing(true)} accessibilityRole="button" accessibilityLabel={`Project, ${projectName}. Change`}>
               <Icon name="folder" size={size["icon-md"]} color={colors.textMuted} />
@@ -167,7 +169,7 @@ export default function NewSurveyScreen() {
           <Button label={existing ? "Open sketch" : "Create sketch"} icon="sketch" disabled={!trimmed} onPress={create} style={{ marginTop: space[6] }} />
         </ScrollView>
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

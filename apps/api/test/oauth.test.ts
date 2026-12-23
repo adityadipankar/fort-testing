@@ -6,6 +6,7 @@ import { appPlace, redirectAllowed } from "../src/oauth";
 
 const API = "https://api.rigg.test";
 const CHATGPT = "https://chatgpt.com/connector_platform_oauth_redirect";
+const CLAUDE = "https://claude.ai/api/mcp/auth_callback";
 
 let h: DbHandle;
 let app: ReturnType<typeof createApp>;
@@ -61,12 +62,13 @@ function request(clientId: string, over: Record<string, string> = {}) {
 }
 
 /** Log in, allow it, swap the code: what ChatGPT ends up with. */
-async function connect(who: { token: string; teamId: string }, clientId?: string) {
-  const client = clientId ?? (await register());
-  const { verifier, params } = request(client);
+async function connect(who: { token: string; teamId: string }, clientId?: string, over: { scope?: string; redirect_uri?: string } = {}) {
+  const redirect_uri = over.redirect_uri ?? CHATGPT;
+  const client = clientId ?? (await register([redirect_uri]));
+  const { verifier, params } = request(client, over);
   const { redirect } = await json("POST", "/oauth/approve", who.token, { request: params, teamId: who.teamId, allow: true });
   const code = new URL(redirect).searchParams.get("code")!;
-  const fields = { grant_type: "authorization_code", code, client_id: client, redirect_uri: CHATGPT, code_verifier: verifier };
+  const fields = { grant_type: "authorization_code", code, client_id: client, redirect_uri, code_verifier: verifier };
   const res = await form("/oauth/token", fields);
   expect(res.status).toBe(200);
   const tokens = (await res.json()) as { access_token: string; refresh_token: string; token_type: string; expires_in: number; scope: string };
@@ -101,8 +103,24 @@ describe("finding the sign-in", () => {
     const who = await signUp("tools@oauth.test", { teamName: "Tools" });
     const { tokens } = await connect(who);
     const { result } = await json("POST", "/mcp", tokens.access_token, { jsonrpc: "2.0", id: 1, method: "tools/list" });
-    expect(result.tools.length).toBe(7);
-    for (const t of result.tools) expect(t.securitySchemes).toEqual([{ type: "oauth2", scopes: ["read"] }]);
+    expect(result.tools.length).toBe(9);
+    for (const t of result.tools) {
+      const writes = t.name === "create_flowmap";
+      expect(t.securitySchemes, t.name).toEqual([{ type: "oauth2", scopes: writes ? ["read", "write"] : ["read"] }]);
+      expect(t.annotations, t.name).toMatchObject({ title: t.title, readOnlyHint: !writes, destructiveHint: false });
+    }
+  });
+});
+
+describe("proving the address to OpenAI", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+  it("gives the token as plain text, and nothing when there is none", async () => {
+    expect((await req("GET", "/.well-known/openai-apps-challenge", null)).status).toBe(404);
+    vi.stubEnv("OPENAI_APPS_CHALLENGE", " tok_123\n");
+    const res = await req("GET", "/.well-known/openai-apps-challenge", null);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toMatch(/^text\/plain/);
+    expect(await res.text()).toBe("tok_123");
   });
 });
 
@@ -111,12 +129,14 @@ describe("registering", () => {
     expect(appPlace(CHATGPT)?.name).toBe("ChatGPT");
     expect(appPlace("https://chatgpt.com/connector/oauth/abc_12-3")?.name).toBe("ChatGPT");
     expect(appPlace("https://claude.ai/api/mcp/auth_callback")?.name).toBe("Claude");
+    expect(appPlace("https://platform.openai.com/apps-manage/oauth")?.name).toBe("OpenAI");
     expect(appPlace("http://localhost:3118/callback")).toEqual({ name: null, host: "localhost" });
     for (const bad of [
       "https://evil.test/callback",
       "https://chatgpt.com.evil.test/connector_platform_oauth_redirect",
       "https://chatgpt.com@evil.test/connector_platform_oauth_redirect",
       "https://chatgpt.com/share/abc",
+      "https://platform.openai.com/apps-manage/oauth/other",
       "https://chatgpt.com/connector/oauth/../../share/abc",
       "http://chatgpt.com/connector_platform_oauth_redirect",
       "https://chatgpt.com:8443/connector_platform_oauth_redirect",
@@ -151,7 +171,8 @@ describe("the approval page", () => {
   it("names the app by where it goes back to, not by what it calls itself", async () => {
     const who = await signUp("names@oauth.test", { teamName: "Names" });
     const hosted = request(await register([CHATGPT], "Totally Rigg"));
-    expect(await json("POST", "/oauth/request", who.token, hosted.params)).toEqual({ name: "ChatGPT", host: "chatgpt.com", local: false, redirect: null });
+    expect(await json("POST", "/oauth/request", who.token, hosted.params)).toEqual({ name: "ChatGPT", host: "chatgpt.com", local: false, write: false, redirect: null });
+    expect((await json("POST", "/oauth/request", who.token, request(await register(), { scope: "read write offline_access" }).params)).write).toBe(true);
     const local = request(await register(["http://localhost/callback"], "ChatGPT"), { redirect_uri: "http://localhost:5000/callback" });
     expect(await json("POST", "/oauth/request", who.token, local.params)).toMatchObject({ local: true, host: "localhost" });
   });
@@ -309,5 +330,120 @@ describe("what a person's agent can read", () => {
 
     expect((await req("DELETE", `/team/members/${member.userId}`, owner.token)).status).toBeLessThan(300);
     expect(await works(theirs)).toBe(false);
+  });
+});
+
+describe("creating a flowmap", () => {
+  const WRITE = { scope: "read write offline_access", redirect_uri: CLAUDE };
+  const PLAN = {
+    name: "Option by Claude",
+    areas: [{ name: "Front wall", kind: "wall" }],
+    racks: [{ name: "Main rack" }],
+    devices: [
+      { key: "tv", type: "display_65", area: "Front wall" },
+      { key: "pc", type: "room_pc", rack: "Main rack" },
+    ],
+    cables: [{ from_device: "pc", from_port: "HDMI OUT", to_device: "tv", to_port: "HDMI IN", length_m: 12 }],
+  };
+  const setUp = async (name: string) => {
+    const who = await signUp(`${name}@oauth.test`, { teamName: name });
+    const p = await json("POST", "/projects", who.token, { name: "Hotel" });
+    const room = await json("POST", `/projects/${p.id}/rooms`, who.token, { name: "Ballroom" });
+    return { who, projectId: p.id as string, roomId: room.id as string };
+  };
+  const flowmaps = async (token: string, projectId: string) => (await call(token, "get_project", { project_id: projectId })).structuredContent.rooms.flatMap((r: { flowmaps: { name: string }[] }) => r.flowmaps.map((f) => f.name));
+
+  it("adds a flowmap to a room, or to a new one, that opens in RiggStudio and is logged", async () => {
+    const { who, projectId, roomId } = await setUp("creates");
+    const { tokens } = await connect(who, undefined, WRITE);
+    expect(tokens.scope).toBe("read write offline_access");
+    const t = tokens.access_token;
+
+    const checked = await call(t, "create_flowmap", { ...PLAN, room_id: roomId, check_only: true });
+    expect(checked.structuredContent).toMatchObject({ saved: false, cables: expect.any(Number) });
+    expect(await flowmaps(t, projectId)).toEqual([]);
+
+    const out = (await call(t, "create_flowmap", { ...PLAN, room_id: roomId })).structuredContent;
+    expect(out).toMatchObject({ saved: true, name: "Option by Claude", room: "Ballroom", project: "Hotel", url: `https://app.rigg.test/options/${out.flowmapId}` });
+    expect(out).toMatchObject({ devices: expect.any(Array), cables: expect.any(Number), checks: { total: expect.any(Number) } });
+    expect(out.devices).toMatchObject([{ key: "tv", ref: "FP-01", location: "Front wall" }, { key: "pc" }]);
+    const opened = await json("GET", `/options/${out.flowmapId}`, who.token);
+    expect(opened).toMatchObject({ version: 1, status: "mapping" });
+    expect(opened.design.bom ?? null).toBeNull();
+    expect((await call(t, "get_cable_schedule", { flowmap_id: out.flowmapId })).structuredContent.cables.length).toBe(out.cables);
+
+    const second = (await call(t, "create_flowmap", { ...PLAN, project_id: projectId, new_room_name: "Boardroom" })).structuredContent;
+    expect(second).toMatchObject({ saved: true, room: "Boardroom" });
+    expect(second.roomId).not.toBe(roomId);
+    expect(await flowmaps(t, projectId)).toEqual(["Option by Claude", "Option by Claude"]);
+
+    const events = (await json("GET", "/team/audit", who.token)).events.filter((e: { action: string }) => e.action === "flowmap.created");
+    expect(events[0]).toMatchObject({ actor: { email: "creates@oauth.test" }, details: { agent: "Claude" } });
+  });
+
+  it("saves nothing when the plan is wrong, and says what to fix", async () => {
+    const { who, projectId, roomId } = await setUp("wrong");
+    const t = (await connect(who, undefined, WRITE)).tokens.access_token;
+    const textOf = async (args: object) => {
+      const r = await call(t, "create_flowmap", args as Record<string, unknown>);
+      expect(r.isError).toBe(true);
+      return r.content[0].text as string;
+    };
+    expect(await textOf({ ...PLAN, project_id: projectId, new_room_name: "Nope", devices: [{ key: "tv", type: "hologram" }] })).toMatch(/Nothing was saved.*hologram/s);
+    expect(await textOf({ ...PLAN })).toContain("Give room_id");
+    expect(await textOf({ ...PLAN, room_id: roomId, project_id: projectId })).toContain("Give room_id");
+    expect(await textOf({ ...PLAN, room_id: roomId, devices: [{ key: "tv", kind: "display_65" }] })).toContain("devices.0");
+    const project = (await call(t, "get_project", { project_id: projectId })).structuredContent;
+    expect(project.rooms.map((r: { name: string }) => r.name)).toEqual(["Ballroom"]);
+    expect(project.rooms[0].flowmaps).toEqual([]);
+  });
+
+  it("needs the write permission: Claude is asked for it with a 403, ChatGPT in the answer, and a team key never has it", async () => {
+    const { who, projectId, roomId } = await setUp("scopes");
+    const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "create_flowmap", arguments: { ...PLAN, room_id: roomId } } };
+    const claude = await connect(who, undefined, { redirect_uri: CLAUDE });
+    const refused = await req("POST", "/mcp", claude.tokens.access_token, body);
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get("WWW-Authenticate")).toMatch(/error="insufficient_scope".*scope="read write"/);
+    expect((await call(claude.tokens.access_token, "list_projects")).isError).toBe(false);
+
+    const chatgpt = await call((await connect(who)).tokens.access_token, "create_flowmap", { ...PLAN, room_id: roomId });
+    expect(chatgpt).toMatchObject({ isError: true, _meta: { "mcp/www_authenticate": [expect.stringContaining("insufficient_scope")] } });
+
+    const { key } = await json("POST", "/team/api-keys", who.token, { name: "Script" });
+    expect((await call(key, "create_flowmap", { ...PLAN, room_id: roomId })).content[0].text).toContain("can only read");
+    expect(await flowmaps(key, projectId)).toEqual([]);
+
+    // Allowing it, from the same app, replaces the connection that could only read.
+    const again = await connect(who, claude.client, WRITE);
+    expect((await call(again.tokens.access_token, "create_flowmap", { ...PLAN, room_id: roomId })).isError).toBe(false);
+  });
+
+  it("only where the person can edit", async () => {
+    const { who, projectId, roomId } = await setUp("edits");
+    const invite = await json("POST", "/team/invites", who.token, { role: "member" });
+    const member = await signUp("reader@oauth.test", { inviteCode: invite.code });
+    const t = (await connect(member, undefined, WRITE)).tokens.access_token;
+    const attempt = (args: object) => call(t, "create_flowmap", { ...PLAN, ...args });
+    const rights = (r: object) => req("PUT", `/team/members/${member.userId}/rights`, who.token, { rights: { sketch: "view", flowmap: "edit", bom: "view", proposal: "view", ...r } });
+
+    expect((await rights({ flowmap: "view" })).status).toBe(200);
+    expect((await attempt({ room_id: roomId })).content[0].text).toContain("can't edit its flowmaps");
+    await rights({ flowmap: "none" });
+    expect((await attempt({ room_id: roomId })).content[0].text).toBe("Room not found");
+    await rights({});
+    expect((await attempt({ room_id: roomId })).isError).toBe(false);
+    // A new room is a new sketch, which this seat can only view.
+    expect((await attempt({ project_id: projectId, new_room_name: "Extra" })).content[0].text).toContain("can't edit its rooms");
+
+    // View-only sharing, another team's room, and a project in the Trash.
+    const mine = await signUp("solo@oauth.test", { teamName: "Solo" });
+    const theirs = (await connect(mine, undefined, WRITE)).tokens.access_token;
+    expect((await call(theirs, "create_flowmap", { ...PLAN, room_id: roomId })).content[0].text).toBe("Room not found");
+    await req("PUT", `/projects/${projectId}/share`, who.token, { generalAccess: "team", generalRole: "view" });
+    expect((await attempt({ room_id: roomId })).content[0].text).toContain("can't edit its flowmaps");
+    await req("PUT", `/projects/${projectId}/share`, who.token, { generalAccess: "team", generalRole: "edit" });
+    expect((await req("POST", `/projects/${projectId}/trash`, who.token)).status).toBe(200);
+    expect((await attempt({ room_id: roomId })).isError).toBe(true);
   });
 });
