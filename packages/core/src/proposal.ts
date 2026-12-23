@@ -112,8 +112,8 @@ export type ProposalBlockKind = ProposalBlock["kind"];
 
 /**
  * Built-in cover pictures, one per kind of room or system. Each comes as a
- * photo, a hand sketch or both (COVER_PHOTOS, COVER_SKETCHES). Picking one
- * fills the cover page.
+ * photo, a hand sketch or both (COVER_PHOTOS, COVER_SKETCHES), or is an abstract
+ * painting (COVER_ABSTRACTS). Picking one fills the cover page.
  */
 export const COVER_PRESETS = [
   { id: "meeting-room", label: "Meeting room", covers: "Huddle, meeting, Teams and Zoom rooms" },
@@ -135,6 +135,10 @@ export const COVER_PRESETS = [
   { id: "open-plan-office", label: "Open-plan office", covers: "Open-plan offices" },
   { id: "office-lounge", label: "Office lounge", covers: "Lounges and quiet areas" },
   { id: "office-cafe", label: "Office café", covers: "Office cafés and break areas" },
+  { id: "waves-sage-terracotta", label: "Sage and terracotta", covers: "Watercolor waves in sage and terracotta" },
+  { id: "waves-sage-teal", label: "Sage and teal", covers: "Watercolor waves in sage and deep teal" },
+  { id: "waves-misty-teal", label: "Misty teal", covers: "Watercolor waves in pale teal and beige" },
+  { id: "waves-soft-ivory", label: "Soft ivory", covers: "Watercolor waves on ivory paper" },
 ] as const;
 export type CoverPresetId = (typeof COVER_PRESETS)[number]["id"];
 /** The built-in pictures that come as a photo, served from /proposal-covers/<id>.webp. */
@@ -147,6 +151,12 @@ export const COVER_SKETCHES: readonly CoverPresetId[] = [
   "meeting-room", "classroom", "residential", "access-control", "camera-system", "paging-sound-masking",
   "huddle-room", "large-conference-room", "boardroom", "executive-office", "open-plan-office", "office-lounge", "office-cafe",
 ];
+/**
+ * The abstract paintings, served from /proposal-covers/<id>.webp. Each fits a cover,
+ * and can sit faded behind the inside pages (ProposalDoc.background).
+ */
+export const COVER_ABSTRACTS = ["waves-sage-terracotta", "waves-sage-teal", "waves-misty-teal", "waves-soft-ivory"] as const satisfies readonly CoverPresetId[];
+export type CoverAbstractId = (typeof COVER_ABSTRACTS)[number];
 /** The file name (no extension) of a built-in picture in the style asked for, or in the one style it has. */
 export function coverPicture(id: CoverPresetId, style: "photo" | "sketch" = "photo"): string {
   const sketch = COVER_SKETCHES.includes(id) && (style === "sketch" || !COVER_PHOTOS.includes(id));
@@ -216,6 +226,8 @@ export const ProposalDoc = z.object({
   /** In a booklet, start every section on a right-hand (odd) page. */
   sectionsOnRight: z.boolean().default(false),
   cover: ProposalCover.default({ title: "", subtitle: "", imageKey: null, imageFit: "framed", preset: null, presetStyle: "photo", template: "classic" }),
+  /** An abstract painting (COVER_ABSTRACTS), faded, behind every inside page; unset, plain paper. */
+  background: z.enum(COVER_ABSTRACTS).optional(),
   blocks: z.array(ProposalBlock).max(500).default([]),
   /**
    * Which flowmaps count in the total, by room, for rooms that show more than one:
@@ -353,10 +365,17 @@ export function isSketchCover(cover: ProposalCover): boolean {
   return !cover.imageKey && !!cover.preset && coverPicture(cover.preset, cover.presetStyle).endsWith("-sketch");
 }
 
-/** Every built-in cover picture, photos and sketches: the key a proposal refers to it by, and its file in /proposal-covers. */
-export const COVER_PICTURES: readonly { key: string; file: string }[] = [...COVER_PHOTOS.map((id) => coverPicture(id)), ...COVER_SKETCHES.map((id) => coverPicture(id, "sketch"))].map(
-  (name) => ({ key: `preset:${name}`, file: `${name}.webp` }),
-);
+/** Whether the cover shows an abstract painting: pale paper at the top left, where the title goes, in dark type. */
+export function isAbstractCover(cover: ProposalCover): boolean {
+  return !cover.imageKey && !!cover.preset && (COVER_ABSTRACTS as readonly string[]).includes(cover.preset);
+}
+
+/** Every built-in cover picture, of any style: the key a proposal refers to it by, and its file in /proposal-covers. */
+export const COVER_PICTURES: readonly { key: string; file: string }[] = [
+  ...COVER_PHOTOS.map((id) => coverPicture(id)),
+  ...COVER_SKETCHES.map((id) => coverPicture(id, "sketch")),
+  ...COVER_ABSTRACTS,
+].map((name) => ({ key: `preset:${name}`, file: `${name}.webp` }));
 
 /** Plain text of a rich text tree (for search, previews and empty checks). */
 export function richText(node: RichNode | undefined): string {

@@ -710,7 +710,7 @@ export const ARTICLES: Article[] = [
         "Pick a **Cover template** and a cover picture: upload your own or choose one **From gallery**.",
         "Add text pages with **Add a page**. Click any paragraph on a page to edit it.",
         "Drag page thumbnails on the left to reorder them.",
-        "Change the paper size and orientation in the document settings.",
+        "Change the paper size and orientation in the document settings, or pick a soft watercolor **Background** for the pages.",
       ] },
       { shot: "proposal-cover" },
       { p: "Proposals use your team's logo and, if you've uploaded one, your own typeface." },

@@ -532,6 +532,8 @@ export const print = {
   "cover-shade": "linear-gradient(180deg, rgba(6,28,41,.25) 0%, rgba(6,28,41,0) 30%, rgba(6,28,41,0) 55%, rgba(6,28,41,.45) 100%)",
   /** Fades the top and bottom of a hand-sketched cover into the white paper so the dark type reads. */
   "cover-fade": "linear-gradient(180deg, rgba(255,255,255,.92) 0%, rgba(255,255,255,.75) 14%, rgba(255,255,255,0) 30%, rgba(255,255,255,0) 48%, rgba(255,255,255,.9) 72%, rgba(255,255,255,1) 100%)",
+  /** How strongly a painting behind the inside pages shows, so text, tables and drawings read on it. */
+  "backdrop-opacity": 0.22,
 } as const;
 
 /** Mobile letter spacing in pt (code only): tight titles, wide uppercase eyebrows. */

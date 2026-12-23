@@ -5,11 +5,13 @@ import { docFont } from "../ui/docFont";
 import { ClientLinkDialog } from "./ClientLinkDialog";
 import {
   latestRevision,
+  COVER_ABSTRACTS,
   COVER_PHOTOS,
   COVER_PICTURES,
   COVER_PRESETS,
   COVER_SKETCHES,
   coverPicture,
+  isAbstractCover,
   isSketchCover,
   DEFAULT_PAGE_FOOTER,
   DEFAULT_PAGE_HEADER,
@@ -913,6 +915,7 @@ function DocSettings({
           {pages} {pages === 1 ? "page" : "pages"}
         </p>
       </div>
+      <BackgroundSettings value={doc.background} canEdit={canEdit} onChange={(background) => set({ background })} />
       {company && <CompanyPanel {...company} logo={logo} />}
       <div className="section">
         <h3>Header</h3>
@@ -1006,6 +1009,41 @@ async function uploadProposalImage(proposalId: string, file: File, setImages: (f
   return form.key;
 }
 
+type GalleryStyle = "photo" | "sketch" | "abstract";
+const GALLERY_STYLES: readonly GalleryStyle[] = ["photo", "sketch", "abstract"];
+/** The gallery's kinds of picture, and which built-in pictures come in each. */
+const GALLERY: Record<GalleryStyle, { label: string; ids: readonly string[] }> = {
+  photo: { label: "Photo", ids: COVER_PHOTOS },
+  sketch: { label: "Sketch", ids: COVER_SKETCHES },
+  abstract: { label: "Abstract", ids: COVER_ABSTRACTS },
+};
+const galleryStyleOf = (cover: ProposalDoc["cover"]): GalleryStyle => (isAbstractCover(cover) ? "abstract" : isSketchCover(cover) ? "sketch" : "photo");
+
+/** The painting behind the inside pages: none, or one of the abstract gallery pictures. */
+function BackgroundSettings({ value, canEdit, onChange }: { value: ProposalDoc["background"]; canEdit: boolean; onChange: (v: ProposalDoc["background"]) => void }) {
+  return (
+    <div className="section pp-stack">
+      <h3>Background</h3>
+      <p className="faint pp-note">Shows softly behind every page except the cover and blank pages.</p>
+      <div className="pp-presets" role="radiogroup" aria-label="Page background">
+        <button type="button" role="radio" aria-checked={!value} className={value ? "pp-preset" : "pp-preset on"} disabled={!canEdit} onClick={() => onChange(undefined)}>
+          <i className="pp-preset-none" aria-hidden="true" />
+          <span>None</span>
+        </button>
+        {COVER_ABSTRACTS.map((id) => {
+          const p = COVER_PRESETS.find((x) => x.id === id)!;
+          return (
+            <button key={id} type="button" role="radio" aria-checked={value === id} className={value === id ? "pp-preset on" : "pp-preset"} title={p.covers} disabled={!canEdit} onClick={() => onChange(id)}>
+              <img src={PRESET_IMAGES[`preset:${id}`]} alt="" loading="lazy" />
+              <span>{p.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function CoverSettings({
   doc,
   update,
@@ -1040,14 +1078,16 @@ function CoverSettings({
   // Opens on the tab the current picture came from.
   const [tab, setTab] = useState<"upload" | "gallery">(!doc.cover.imageKey && doc.cover.preset ? "gallery" : "upload");
   // Opens on the kind of the current picture.
-  const [style, setStyle] = useState<ProposalDoc["cover"]["presetStyle"]>(isSketchCover(doc.cover) ? "sketch" : "photo");
+  const [style, setStyle] = useState<GalleryStyle>(galleryStyleOf(doc.cover));
   // Switching the style also switches the cover's picture, when it has that version.
-  const pickStyle = (s: ProposalDoc["cover"]["presetStyle"]) => {
+  const pickStyle = (s: GalleryStyle) => {
     setStyle(s);
     const { preset, imageKey } = doc.cover;
-    if (canEdit && preset && !imageKey && (s === "photo" ? COVER_PHOTOS : COVER_SKETCHES).includes(preset)) set({ presetStyle: s });
+    if (s !== "abstract" && canEdit && preset && !imageKey && (s === "photo" ? COVER_PHOTOS : COVER_SKETCHES).includes(preset)) set({ presetStyle: s });
   };
-  const gallery = COVER_PRESETS.filter((p) => (style === "sketch" ? COVER_SKETCHES : COVER_PHOTOS).includes(p.id));
+  const inStyle: readonly string[] = GALLERY[style].ids;
+  const gallery = COVER_PRESETS.filter((p) => inStyle.includes(p.id));
+  const presetStyle = style === "sketch" ? "sketch" : "photo";
   return (
     <>
       <div className="section">
@@ -1110,16 +1150,16 @@ function CoverSettings({
             <p className="faint pp-note">Pick one to fill the cover. Your title sits on top.</p>
             <Field label="Style">
               <div className="seg" role="radiogroup" aria-label="Gallery picture style">
-                {(["photo", "sketch"] as const).map((s) => (
+                {GALLERY_STYLES.map((s) => (
                   <button key={s} type="button" role="radio" aria-checked={style === s} className={style === s ? "on" : ""} onClick={() => pickStyle(s)}>
-                    {s === "photo" ? "Photo" : "Sketch"}
+                    {GALLERY[s].label}
                   </button>
                 ))}
               </div>
             </Field>
             <div className="pp-presets" role="radiogroup" aria-label="Gallery cover pictures">
               {gallery.map((p) => {
-                const on = !doc.cover.imageKey && doc.cover.preset === p.id && isSketchCover(doc.cover) === (style === "sketch");
+                const on = !doc.cover.imageKey && doc.cover.preset === p.id && galleryStyleOf(doc.cover) === style;
                 return (
                   <button
                     key={p.id}
@@ -1129,9 +1169,9 @@ function CoverSettings({
                     className={on ? "pp-preset on" : "pp-preset"}
                     title={p.covers}
                     disabled={!canEdit}
-                    onClick={() => set({ preset: p.id, presetStyle: style, imageKey: null, imageFit: "full" })}
+                    onClick={() => set({ preset: p.id, presetStyle, imageKey: null, imageFit: "full" })}
                   >
-                    <img src={PRESET_IMAGES[`preset:${coverPicture(p.id, style)}`]} alt="" loading="lazy" />
+                    <img src={PRESET_IMAGES[`preset:${coverPicture(p.id, presetStyle)}`]} alt="" loading="lazy" />
                     <span>{p.label}</span>
                   </button>
                 );

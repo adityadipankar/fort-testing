@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { COVER_PHOTOS, COVER_PICTURES, COVER_PRESETS, COVER_SKETCHES, coverPicture } from "../src";
+import { COVER_ABSTRACTS, COVER_PHOTOS, COVER_PICTURES, COVER_PRESETS, COVER_SKETCHES, coverPicture } from "../src";
 
 describe("built-in cover pictures", () => {
   it("each have their file in the web app", () => {
@@ -18,6 +18,6 @@ describe("coverPicture", () => {
   });
 
   it("leaves no picture without a style", () => {
-    expect(COVER_PRESETS.filter((p) => !COVER_PHOTOS.includes(p.id) && !COVER_SKETCHES.includes(p.id))).toEqual([]);
+    expect(COVER_PRESETS.filter((p) => ![...COVER_PHOTOS, ...COVER_SKETCHES, ...COVER_ABSTRACTS].includes(p.id))).toEqual([]);
   });
 });

@@ -86,6 +86,22 @@ describe("renderProposal", () => {
     expect(own).toContain('class="page cover-full"');
   });
 
+  it("puts an abstract cover's title in dark type without a shade", () => {
+    const cover = { ...base.cover, preset: "waves-misty-teal" as const, imageFit: "full" as const };
+    const page = renderProposal({ ...input({ cover }), images: { "preset:waves-misty-teal": "https://app.test/w.webp" } }).pages[0]!.html;
+    expect(page).toContain('class="page cover-full cover-abstract"');
+    expect(page).toContain("https://app.test/w.webp");
+  });
+
+  it("shows the background behind every page but the cover and blank pages", () => {
+    const blocks = [...base.blocks, { id: "blank1", kind: "blank" as const }];
+    const images = { "preset:waves-sage-teal": "https://app.test/w.webp" };
+    const { pages } = renderProposal({ ...input({ blocks, background: "waves-sage-teal" }), images });
+    for (const p of pages) expect(p.html.includes('<img class="backdrop" src="https://app.test/w.webp"')).toBe(p.kind !== "cover" && p.kind !== "blank");
+    expect(renderProposal({ ...input({ blocks }), images }).html).not.toContain('class="backdrop"');
+    expect(() => ProposalDoc.parse({ ...base, background: "classroom" })).toThrow();
+  });
+
   it("keeps the cover title and the line above it in the case they were typed", () => {
     const r = renderProposal(input({ cover: { ...base.cover, title: "Boardroom Refit, Phase 2", subtitle: "Proposal for Demo client" } }));
     expect(r.pages[0]!.html).toContain("<h1>Boardroom Refit, Phase 2</h1>");
