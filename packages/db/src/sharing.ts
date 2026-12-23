@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { rightsOf, type SeatRights } from "@signal/core";
 import type { Db } from "./client";
-import { ForbiddenError } from "./accounts";
+import { ForbiddenError, avatarVersion } from "./accounts";
 import { NotFoundError } from "./repo";
 import {
   projectLinkVisits,
@@ -197,9 +197,9 @@ export interface ProjectSharing {
   generalRole: ProjectRole;
   members: ShareMember[];
   /** The team's owners and admins, who can always edit. */
-  admins: { email: string; name: string }[];
+  admins: { id: string; email: string; name: string; avatar: string | null }[];
   /** Who owns the project (null for an old project nobody owns). */
-  owner: { id: string; email: string; name: string } | null;
+  owner: { id: string; email: string; name: string; avatar: string | null } | null;
 }
 
 export async function getSharing(db: Db, projectId: string): Promise<ProjectSharing> {
@@ -216,12 +216,12 @@ export async function getSharing(db: Db, projectId: string): Promise<ProjectShar
     .orderBy(projectMembers.createdAt);
   const accounts = rows.length
     ? await db
-        .select({ id: users.id, email: users.email, name: users.name, verified: users.emailVerifiedAt })
+        .select({ id: users.id, email: users.email, name: users.name, avatarKey: users.avatarKey, verified: users.emailVerifiedAt })
         .from(users)
         .where(inArray(users.email, rows.map((r) => r.email)))
     : [];
   const team = await db
-    .select({ userId: teamMembers.userId, role: teamMembers.role, email: users.email, name: users.name })
+    .select({ userId: teamMembers.userId, role: teamMembers.role, email: users.email, name: users.name, avatarKey: users.avatarKey })
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
     .where(eq(teamMembers.teamId, p.teamId!));
@@ -235,12 +235,12 @@ export async function getSharing(db: Db, projectId: string): Promise<ProjectShar
     generalRole: p.generalRole as ProjectRole,
     members: rows.map((r) => {
       const a = accounts.find((x) => x.email === r.email);
-      return { email: r.email, name: a?.name ?? "", joined: !!a?.verified, role: r.role as ProjectRole, inTeam: teamEmails.has(r.email) };
+      return { id: a?.verified ? a.id : null, avatar: a?.verified ? avatarVersion(a.avatarKey) : null, email: r.email, name: a?.name ?? "", joined: !!a?.verified, role: r.role as ProjectRole, inTeam: teamEmails.has(r.email) };
     }),
-    admins: team.filter((t) => t.role !== "member").map((t) => ({ email: t.email, name: t.name })),
+    admins: team.filter((t) => t.role !== "member").map((t) => ({ id: t.userId, email: t.email, name: t.name, avatar: avatarVersion(t.avatarKey) })),
     owner: (() => {
       const o = team.find((t) => t.userId === p.ownerId);
-      return o ? { id: o.userId, email: o.email, name: o.name } : null;
+      return o ? { id: o.userId, email: o.email, name: o.name, avatar: avatarVersion(o.avatarKey) } : null;
     })(),
   };
 }

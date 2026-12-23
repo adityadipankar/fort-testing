@@ -36,6 +36,7 @@ export * from "./bundles";
 export * from "./images";
 export * from "./surveyMedia";
 export * from "./proposal";
+export * from "./defaultAvatars";
 export * from "./roomScan";
 export * from "./starterTemplates";
 export * from "./templateMerge";

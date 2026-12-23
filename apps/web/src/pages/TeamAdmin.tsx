@@ -6,6 +6,7 @@ import { PlanLock } from "../billing/PlanLock";
 import { usePlanIncludes } from "../billing/plan";
 import { timeAgo } from "../editor/Comments";
 import { linkProps, navigate, useLocation } from "../router";
+import { Avatar } from "../ui/Avatar";
 import { FilterChip } from "../ui/FilterChip";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
@@ -450,7 +451,7 @@ function ActivityLog({ members, projects }: { members: Member[]; projects: TeamP
             const showProject = e.project && e.target.kind !== "project";
             return (
               <li key={e.id} className="audit-row">
-                <span className="avatar small">{initialsOf(e.actor.name || e.actor.email || "?")}</span>
+                <Avatar id={e.actor.id} name={e.actor.name || e.actor.email || "?"} avatar={e.actor.avatar} size="small" />
                 <div className="grow">
                   <div className="audit-text">
                     <strong>{e.actor.name || e.actor.email || "RiggStudio"}</strong> {verb} {target && <strong>{target}</strong>}
@@ -476,9 +477,4 @@ function ActivityLog({ members, projects }: { members: Member[]; projects: TeamP
       )}
     </div>
   );
-}
-
-function initialsOf(s: string) {
-  const parts = s.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
