@@ -47,7 +47,7 @@ export function BudgetTierSettings({
       </label>
       {show && (
         <Field label="Recommend">
-          <Select aria-label="Recommended tier" disabled={!canEdit} value={ready.some((t) => t.tier.id === value?.recommended) ? value!.recommended : ""} onChange={(e) => onChange({ show, ...(e.target.value ? { recommended: e.target.value } : {}) })}>
+          <Select aria-label="Recommended tier" disabled={!canEdit} value={ready.some((t) => t.tier.id === value?.recommended) ? value!.recommended : ""} onChange={(e) => onChange({ show, ...(value?.shown ? { shown: value.shown } : {}), ...(e.target.value ? { recommended: e.target.value } : {}) })}>
             <option value="">None</option>
             {ready.map((t) => (
               <option key={t.tier.id} value={t.tier.id}>

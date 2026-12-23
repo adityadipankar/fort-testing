@@ -37,7 +37,7 @@ const settled = (design: RoomDesign, picks: TierPicks) => {
  * offered. Null when that leaves nothing to choose.
  */
 export function proposalChoiceOffer(input: PricedInput): ChoiceOffer | null {
-  const boms = countedBoms(input);
+  const boms = countedBoms(input, BASE_TIER);
   const currency = boms.find((b) => b.bom.lines.length)?.bom.subtotal?.currency;
   if (!currency || boms.some((b) => b.bom.lines.length && b.bom.subtotal?.currency !== currency)) return null;
   const flowmaps = new Map(countedFlowmaps(input).map((f) => [f.id, f]));
@@ -63,7 +63,7 @@ export function proposalChoiceOffer(input: PricedInput): ChoiceOffer | null {
         });
         const swapped = tierDesign(f.design, groupPicks(g, t.id));
         if (unpriced || swapped.problems.length) return [];
-        const next = countedBoms({ ...input, flowmaps: { ...input.flowmaps, [f.id]: { ...f, design: swapped.design } } }).find((x) => x.optionId === f.id)?.bom.subtotal;
+        const next = countedBoms({ ...input, flowmaps: { ...input.flowmaps, [f.id]: { ...f, design: swapped.design } } }, BASE_TIER).find((x) => x.optionId === f.id)?.bom.subtotal;
         return next?.currency === currency ? [{ tier: t.id, products, delta: next.amount - subtotal }] : [];
       });
       if (options.length < 2) return [];

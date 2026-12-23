@@ -3,7 +3,7 @@ import { guessItemType, guessScreenInches, itemTypeOf } from "./itemTypeGuess";
 import type { Product, RoomDesign } from "./model";
 import type { ProductLookup } from "./ops";
 import { priceAge, libraryKey } from "./priceList";
-import { PRICE_STALE_DAYS, type Pricing, type TeamTier } from "./pricing";
+import { PRICE_STALE_DAYS, convertMoney, type Pricing, type TeamTier } from "./pricing";
 import { alternativeTiers, setAlternative, teamTiers } from "./tiers";
 
 /**
@@ -73,6 +73,20 @@ export function libraryGroups(items: readonly Product[], tiers: readonly TeamTie
     if (g.known && current.length > 1 && current.some((p) => !picked.has(p.id))) g.missing = tiers.filter((t) => !g.picks[t.id]);
   }
   return [...groups.values()].sort((a, b) => Number(b.known) - Number(a.known) || a.label.localeCompare(b.label, undefined, { numeric: true }));
+}
+
+const byNumber = (a: number, b: number) => (a === b ? 0 : a < b ? -1 : 1);
+
+/**
+ * The items a kind of device can take in a tier, in the order autofill tries
+ * them (Aditya, 2026-12-23): the team's own order first, then cheapest first
+ * for items it hasn't put in order. Discontinued and unpriced items are left out.
+ */
+export function rankedPicks(items: readonly Product[], tier: string, pricing?: Pricing): Product[] {
+  const price = (p: Product) => (pricing ? (convertMoney(p.unitPrice, pricing)?.amount ?? Infinity) : p.unitPrice.amount);
+  return items
+    .filter((p) => p.budgetTier === tier && !p.discontinued && p.unitPrice.amount > 0)
+    .sort((a, b) => byNumber(a.tierRank ?? Infinity, b.tierRank ?? Infinity) || byNumber(price(a), price(b)));
 }
 
 /** What still needs doing before the library can fill tiers by itself. */
@@ -159,7 +173,7 @@ export function tierFill(design: RoomDesign, library: readonly Product[], lookup
 export function applyTierFill(design: RoomDesign, fills: readonly TierFill[]): RoomDesign {
   return fills.reduce((d, f) => {
     // Which tier the library files it under says nothing about its place in this design.
-    const { budgetTier: _tier, ...product } = f.product;
+    const { budgetTier: _tier, tierRank: _rank, ...product } = f.product;
     return setAlternative(d, f.productId, f.tier.id, product);
   }, design);
 }

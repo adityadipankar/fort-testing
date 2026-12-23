@@ -37,7 +37,7 @@ function itemType(key: string): Product {
 }
 
 /** Cables for a link inside one rack or one area, by signal. */
-const LOCAL_CABLE: Record<SignalType, string> = {
+export const LOCAL_CABLE: Record<SignalType, string> = {
   hdmi: "hdmi",
   hdbaset: "cat6a_patch",
   displayport: "displayport",
@@ -57,7 +57,7 @@ const LOCAL_CABLE: Record<SignalType, string> = {
   other: "fiber_om3_lc",
 };
 /** Cables for a run between areas, or from the room back to the rack. */
-const RUN_CABLE: Record<SignalType, string> = {
+export const RUN_CABLE: Record<SignalType, string> = {
   hdmi: "hdmi_aoc",
   hdbaset: "bulk_cat6a",
   displayport: "displayport",
@@ -78,7 +78,7 @@ const RUN_CABLE: Record<SignalType, string> = {
 };
 
 /** Reference prefixes for devices whose object type is a generic marker. */
-const CATEGORY_PREFIX: Record<ProductCategory, string> = {
+export const CATEGORY_PREFIX: Record<ProductCategory, string> = {
   display: "FP",
   projector: "PR",
   screen: "SC",
@@ -100,7 +100,7 @@ const CATEGORY_PREFIX: Record<ProductCategory, string> = {
 };
 
 /** The survey object type a device of this category starts as, where it sits. */
-function objectTypeFor(category: ProductCategory, where: AreaKind | "rack"): string {
+export function objectTypeFor(category: ProductCategory, where: AreaKind | "rack"): string {
   const generic = where === "wall" ? "wall_object" : where === "ceiling" ? "ceiling_object" : "floor_object";
   switch (category) {
     case "display":
