@@ -96,7 +96,7 @@ export function TierAlternatives(p: Props) {
             </button>
           )}
           {fills.length > here.length && (
-            <button className="btn ghost" onClick={() => apply(applyTierFill(design, fills))} title="Give every device on this flowmap your library's pick in each tier it has none for. Alternatives you chose stay.">
+            <button className="btn ghost" onClick={() => apply(applyTierFill(design, fills))} title="Give every device on this flowmap your library's first choice in each tier it has none for. Alternatives you chose stay.">
               Fill the whole flowmap ({fills.length})
             </button>
           )}
@@ -139,7 +139,7 @@ export function TierFillSection({ design, library, lookup, pricing, readOnly, ap
     <div className="section">
       <h3>Budget tiers</h3>
       <p className="hint">
-        Your library has picks for {devices} product{devices === 1 ? "" : "s"} on this flowmap. The drawing stays as it is, and alternatives you chose are kept.
+        Your library has products for {devices} product{devices === 1 ? "" : "s"} on this flowmap. The drawing stays as it is, and alternatives you chose are kept.
       </p>
       <div className="tier-fill">
         <button className="btn" onClick={() => apply(applyTierFill(design, fills))}>

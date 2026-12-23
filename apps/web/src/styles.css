@@ -825,7 +825,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .bom-foot.total-first { justify-content: flex-start; border-top-color: var(--border-group); padding-left: calc(var(--inset-xl) + var(--size-col-number) + var(--inset-md)); }
 .bom-foot.total-first .bom-total { display: flex; align-items: baseline; gap: var(--gap-md); }
 .bom-total small { display: block; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
-.bom-total strong { font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.bom-total strong { font-size: var(--text-h2-size); line-height: var(--text-h2-line); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
 .gaps { margin-top: var(--gap-xl); background: var(--bg-warning-subtle); box-shadow: 0 0 0 1px var(--border-warning) inset; border-radius: var(--radius-lg); padding: var(--inset-md) var(--inset-lg); color: var(--text-warning); }
 .gaps ul { margin-top: var(--gap-xs); padding-left: var(--inset-lg); }
 /* Keyboard cheat sheet */
@@ -843,7 +843,7 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .toast-action { border: 0; background: none; padding: 0; color: inherit; font: inherit; font-weight: var(--weight-semibold); text-decoration: underline; text-underline-offset: var(--space-1); cursor: pointer; }
 
 /* Right-click menu on cards. */
-.ctx-menu { position: fixed; z-index: var(--layer-float); min-width: var(--size-popover-sm); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-2); padding: var(--inset-xs); animation: enter-down var(--motion-fast) var(--ease-standard); }
+.ctx-menu { position: fixed; z-index: var(--layer-float); max-height: 100vh; overflow-y: auto; min-width: var(--size-popover-sm); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-2); padding: var(--inset-xs); animation: enter-down var(--motion-fast) var(--ease-standard); }
 .ctx-item { display: flex; align-items: center; width: 100%; height: var(--size-row-md); padding: 0 var(--inset-sm); border: 0; background: none; border-radius: var(--radius-md); text-align: left; color: var(--text-primary); font: inherit; font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-regular); outline: none; }
 .ctx-item:hover:not(:disabled), .ctx-item:focus-visible { background: var(--bg-hover); }
 .ctx-hint { margin-left: var(--gap-lg); color: var(--text-tertiary); font-size: var(--text-caption-size); }
@@ -2190,6 +2190,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* Text makes room for the pencil rather than running under it. */
 .bom-grid td.cell.editable:not(.num):is(:hover, .active) .cell-text { padding-right: calc(var(--size-icon-sm) + 2 * var(--inset-sm)); }
 .bom-grid .cell-pencil:hover { color: var(--text-primary); }
+/* A counted line with other products to choose from: the arrow is always there, the text keeps clear of it. */
+.bom-grid td.cell.choosable .cell-text { padding-right: calc(var(--size-icon-sm) + 2 * var(--inset-sm)); }
+.bom-grid .cell-choose { position: absolute; inset-block: 0; right: 0; display: grid; place-items: center; padding: 0 var(--inset-sm); border: 0; background: none; color: var(--icon-default); cursor: pointer; }
+.bom-grid .cell-choose:hover { color: var(--text-primary); }
 /* One height for every product, logo or not: the logo fits inside it. */
 .bom-grid .cell-text { padding: 0 var(--inset-md); height: var(--size-row-lg); line-height: var(--size-row-lg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bom-grid .cell-text .row { gap: var(--gap-sm); }
@@ -2377,6 +2381,15 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .lib-name .icon { flex: none; }
 .lib-guess { color: var(--text-tertiary); }
 .lib-tier { display: inline-flex; padding: 0 var(--inset-xs); border-radius: var(--radius-sm); background: var(--bg-selected); color: var(--text-selected); font-weight: var(--weight-medium); }
+.lib-place { margin-left: var(--gap-xs); font-variant-numeric: tabular-nums; }
+/* The row number turns into a handle on rows that can be put in order. */
+.lib-grip { display: none; place-items: center; width: 100%; height: 100%; color: var(--icon-default); cursor: grab; touch-action: none; }
+.lib-grip:active { cursor: grabbing; }
+.lib-grid tr:is(.lib-movable:hover, .lib-moving) .lib-grip { display: grid; }
+.lib-grid tr:is(.lib-movable:hover, .lib-moving) .lib-no { display: none; }
+.lib-grid tr.lib-moving td { opacity: var(--opacity-disabled); }
+.lib-grid tr.drop-before td { box-shadow: inset 0 2px 0 var(--border-selected); }
+.lib-grid tr.drop-after td { box-shadow: inset 0 -2px 0 var(--border-selected); }
 .lib-open { position: absolute; right: var(--inset-xs); top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: var(--size-row-sm); height: var(--size-row-sm); padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--bg-surface-raised); color: var(--icon-default); }
 .lib-head td { background: var(--bg-surface-subtle); }
 .lib-head-row { position: sticky; left: 0; display: inline-flex; align-items: center; gap: var(--gap-md); max-width: 90vw; padding: 0 var(--inset-md); }

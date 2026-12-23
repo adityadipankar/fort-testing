@@ -81,6 +81,8 @@ interface Props {
   onEdit: (edit: GridEdit) => void;
   /** Notes typed on counted lines (left out: those can't be typed). */
   onLineNotes?: (changes: { line: BomLine; text: string }[]) => void;
+  /** Other products a counted line can be, opened from its name. Works on a view that's otherwise read-only. */
+  lineChoices?: (line: BomLine) => MenuItem[] | undefined;
   onRenameGroup?: (groupId: string, name: string) => void;
   onRemoveGroup?: (groupId: string) => void;
   onMessage: (text: string) => void;
@@ -152,6 +154,14 @@ export function BomGrid(p: Props) {
   /** Where the header's column menu is open. */
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenuAt(null), []);
+  /** The line whose products are being chosen from, and where the list is open. */
+  const [choosing, setChoosing] = useState<{ line: BomLine; at: { x: number; y: number } } | null>(null);
+  const closeChoices = useCallback(() => (setChoosing(null), wrap.current?.focus({ preventScroll: true })), []);
+  const choicesOf = (r: CellRow | undefined, f: BomField) => (r?.kind === "line" && f === "name" ? p.lineChoices?.(r.line) : undefined);
+  const openChoices = (line: BomLine, pos: Pos) => {
+    const box = wrap.current?.querySelector(`[data-cell="${pos.r}:${pos.c}"]`)?.getBoundingClientRect();
+    if (box) setChoosing({ line, at: { x: box.left, y: box.bottom } });
+  };
 
   const [active, setActive] = useState<Pos | null>(null);
   const [anchor, setAnchor] = useState<Pos | null>(null);
@@ -323,6 +333,7 @@ export function BomGrid(p: Props) {
   };
   const editCell = (active: Pos, activeRow: CellRow, initial?: string) => {
     const f = F[active.c]!;
+    if (initial === undefined && activeRow.kind === "line" && choicesOf(activeRow, f)) return openChoices(activeRow.line, active);
     if (readOnly) return p.onMessage(p.readOnlyHint ?? "View only");
     if (f === "total") return p.onMessage("Quantity × unit price");
     if (costLocked(f)) return p.onMessage(featureLockedText("costMargin"));
@@ -446,7 +457,7 @@ export function BomGrid(p: Props) {
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (e.shiftKey) go({ r: active.r - 1, c: active.c });
-      else if (editable(activeRow, F[active.c]!)) startEdit();
+      else if (editable(activeRow, F[active.c]!) || choicesOf(activeRow, F[active.c]!)) startEdit();
       else {
         if (activeRow?.kind === "line" && !readOnly) p.onMessage(p.lockedHint);
         down(active);
@@ -577,7 +588,7 @@ export function BomGrid(p: Props) {
   const renderCell = (row: CellRow, ri: number, ci: number) => {
     const f = F[ci]!;
     const isActive = active?.r === ri && active.c === ci;
-    const cls = `cell ${cellClass(f)} ${isBlock && inRange(ri, ci) ? "in-range" : ""} ${isActive ? "active" : ""} ${editable(row, f) ? "editable" : "locked"}`;
+    const cls = `cell ${cellClass(f)} ${isBlock && inRange(ri, ci) ? "in-range" : ""} ${isActive ? "active" : ""} ${choicesOf(row, f) ? "choosable" : ""} ${editable(row, f) ? "editable" : "locked"}`;
     let shown: ReactNode;
     if (isActive && editing && (row.kind === "item" || noteCell(row, f))) {
       return (
@@ -676,7 +687,8 @@ export function BomGrid(p: Props) {
     // An essential that's missing, once the row says anything (not while it's being typed).
     const typing = editing && active?.r === ri;
     const missing = row.kind === "item" && !typing ? missingFields(row.item).find((m) => m === f) : undefined;
-    const hint = missing ? MISSING_TEXT[missing] : low ? `Below the team's ${percentText(p.minMargin!)} minimum margin` : p.readOnlyHint;
+    const choices = choicesOf(row, f);
+    const hint = choices ? undefined : missing ? MISSING_TEXT[missing] : low ? `Below the team's ${percentText(p.minMargin!)} minimum margin` : p.readOnlyHint;
     if (missing)
       shown = (
         <span className="missing-mark">
@@ -687,6 +699,27 @@ export function BomGrid(p: Props) {
     return (
       <td key={f} className={`${cls}${low ? " low-margin" : ""}${missing ? " missing" : ""}`} title={hint} data-cell={`${ri}:${ci}`} onMouseDown={(e) => onCellDown(e, { r: ri, c: ci })} onMouseEnter={() => onCellEnter({ r: ri, c: ci })} onDoubleClick={() => startEdit()}>
         <div className="cell-text">{shown}</div>
+        {choices && row.kind === "line" && (
+          <button
+            type="button"
+            className="cell-choose"
+            tabIndex={-1}
+            title="Choose another product"
+            aria-label={`Choose another product for ${row.line.name}`}
+            aria-haspopup="menu"
+            onMouseDown={(e) => {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              e.stopPropagation();
+              if (editing) commit();
+              setAnchor(null);
+              setActive({ r: ri, c: ci });
+            }}
+            onClick={() => openChoices(row.line, { r: ri, c: ci })}
+          >
+            <Icon name="chevron" size="xs" />
+          </button>
+        )}
         {editable(row, f) && (
           <span className="cell-pencil" title={`Edit ${BOM_FIELD_LABEL[f].toLowerCase()}`} aria-hidden onMouseDown={(e) => onPencil(e, row, { r: ri, c: ci })}>
             <Icon name="pencil" size="sm" />
@@ -800,6 +833,7 @@ export function BomGrid(p: Props) {
         </tbody>
         {p.foot}
       </table>
+      {choosing && <ContextMenu at={choosing.at} items={p.lineChoices?.(choosing.line) ?? []} label={`Products for ${choosing.line.name}`} onClose={closeChoices} />}
       {menuAt && p.columnMenu && <ContextMenu at={menuAt} items={p.columnMenu} label="Columns" onClose={closeMenu} />}
     </div>
   );

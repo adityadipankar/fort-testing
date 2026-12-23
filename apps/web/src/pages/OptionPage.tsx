@@ -77,6 +77,11 @@ import {
   setAlternative,
   teamTiers,
   tierResults,
+  tierFill,
+  applyTierFill,
+  linePicks,
+  pickForLine,
+  pickGroups,
   ITEM_TYPES,
 } from "@signal/core";
 import { TierFillSection } from "../editor/TierAlternatives";
@@ -1622,7 +1627,7 @@ function TopBar({
   const linked = ed.design?.bom ?? null;
   const createLinked = () => {
     if (!ed.design) return;
-    ed.apply({ ...ed.design, bom: { name: `${option.name} BOM`, createdAt: new Date().toISOString() } });
+    ed.apply(withBom(ed, ed.design));
     navigate(`/options/${option.id}/bom`);
   };
   const bomItems = (): MenuItem[] => [
@@ -2169,10 +2174,19 @@ function RackDevicePicker({
 /** The BOM grouping last picked on the BOM tab (exports follow it). */
 const bomGrouping = (): "area" | "product" => (localStorage.getItem(BOM_GROUP_KEY) === "product" ? "product" : "area");
 
+/**
+ * A flowmap with its BOM made: every budget tier is filled from the team's
+ * library at once (Aditya, 2026-12-23), keeping what was chosen by hand.
+ */
+function withBom(ed: Editor, design: RoomDesign): RoomDesign {
+  const filled = applyTierFill(design, tierFill(design, ed.library, ed.lookup, ed.pricing));
+  return { ...filled, bom: { name: `${ed.option!.name} BOM`, createdAt: new Date().toISOString() } };
+}
+
 /** A flowmap with no BOM yet: BOMs are only made when someone asks for one. */
 function NoBom({ editor: ed }: { editor: Editor }) {
   const option = ed.option!;
-  const create = () => ed.design && ed.apply({ ...ed.design, bom: { name: `${option.name} BOM`, createdAt: new Date().toISOString() } });
+  const create = () => ed.design && ed.apply(withBom(ed, ed.design));
   return (
     <div className="bom on-desk">
       <div className="home-empty">
@@ -2229,6 +2243,38 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
   const flags = design.bomFlags ?? [];
   const setFlags = (next: typeof flags) => ed.apply({ ...design, bomFlags: next });
   const baseName = teamTiers(ed.pricing).find((t) => t.id === BASE_TIER)!.name;
+  // What each counted line can be in the tier shown: the library's items of that kind, in the team's order.
+  const kinds = useMemo(() => pickGroups(ed.library, ed.pricing), [ed.library, ed.pricing]);
+  const lineMenus = useMemo(() => {
+    const out = new Map<string, MenuItem[]>();
+    if (ed.readOnly) return out;
+    for (const line of groups.flatMap((g) => (g.kind === "lines" ? g.lines : []))) {
+      const picks = linePicks(design, shown.tier.id, line.sourceIds, kinds, ed.lookup);
+      if (!picks.length) continue;
+      const choose = (product: Product | undefined) => {
+        const r = pickForLine(design, shown.tier.id, line.sourceIds, product);
+        ed.apply(r.design);
+        const n = r.devices.length;
+        toast(`${n} device${n === 1 ? "" : "s"} changed ${onDrawing ? "on the flowmap" : `in ${shown.tier.name}`}`, { label: "Undo", run: () => void ed.undo() });
+      };
+      out.set(
+        line.key,
+        picks.map(({ product, current, missingPorts }): MenuItem => {
+          const lacks = missingPorts.length > 0 && !current;
+          return {
+            label: product ? productTitle(product) : `Same as ${baseName}`,
+            under: lacks ? `No port for ${missingPorts.join(", ")}` : product?.name,
+            hint: product && (product.unitPrice.amount ? formatMoney(product.unitPrice) : "No price"),
+            checked: current,
+            // On the drawing's own tier it would leave a cable with nowhere to go.
+            disabled: lacks && onDrawing,
+            onSelect: () => !current && choose(product),
+          };
+        }),
+      );
+    }
+    return out;
+  }, [design, groups, kinds, shown.tier, onDrawing, baseName, ed.lookup, ed.readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   const lockedHint = !onDrawing
     ? `Edit in ${baseName}`
     : ed.readOnly
@@ -2342,6 +2388,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         readOnly={ed.readOnly || !onDrawing}
         currency={ed.pricing.currency}
         lockedHint={lockedHint}
+        lineChoices={(line) => lineMenus.get(line.key)}
         readOnlyHint={ed.readOnly || !onDrawing ? lockedHint : undefined}
         fallbackGroupId={EXTRAS_GROUP}
         newItemId={() => newId("bi")}

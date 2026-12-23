@@ -53,6 +53,10 @@ interface Props {
   tiers: readonly TeamTier[];
   staleDays: number;
   readOnly: boolean;
+  /** Where items that share a tier with others of their kind stand in its order (from 0). */
+  places: ReadonlyMap<string, { at: number; ids: string[]; tier: string }>;
+  /** Drag an item to another place in its tier's order. Left out while the rows aren't in that order. */
+  onPlace?: (id: string, to: number) => void;
   sort: GridSort | null;
   onSort: (f: LibraryField) => void;
   /** Cells typed, pasted, filled or cleared. */
@@ -389,6 +393,32 @@ export function LibraryGrid(p: Props) {
     p.onMenu([cells[r]!.id], at);
   };
 
+  // ── Dragging a row to another place in its tier ─────────────────────────
+  const [moving, setMoving] = useState<{ id: string; over: string | null } | null>(null);
+  /** The place the dragged row would take when let go on this one. */
+  const placeOn = (id: string) => (moving && moving.id !== id && p.places.get(moving.id)?.ids.includes(id) ? p.places.get(id)!.at : null);
+
+  /** The row under the pointer, when the dragged one can go there. */
+  const under = (x: number, y: number) => {
+    const id = document.elementFromPoint(x, y)?.closest<HTMLElement>("tr[data-item]")?.dataset.item;
+    return id && placeOn(id) !== null ? id : null;
+  };
+  const drag = (x: number, y: number) => {
+    const el = wrap.current!;
+    // Held against the top or bottom edge, the list scrolls on.
+    const box = el.getBoundingClientRect();
+    if (y < box.top + 2 * ROW) el.scrollTop -= ROW / 2;
+    else if (y > box.bottom - ROW) el.scrollTop += ROW / 2;
+    const over = under(x, y);
+    setMoving((m) => m && (m.over === over ? m : { ...m, over }));
+  };
+  useEffect(() => {
+    if (!moving) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setMoving(null);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [moving]);
+
   const now = useMemo(() => new Date(), [p.sections]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = (x: Product, f: LibraryField): ReactNode => {
     switch (f) {
@@ -410,7 +440,8 @@ export function LibraryGrid(p: Props) {
       }
       case "tier": {
         const name = libraryCellText(x, f, tiers);
-        return name && <span className="lib-tier">{name}</span>;
+        const place = p.places.get(x.id);
+        return name && <span className="lib-tier">{name}{place && <span className="lib-place">{place.at + 1}</span>}</span>;
       }
       case "price":
         return x.unitPrice.amount ? formatMoney(x.unitPrice) : "";
@@ -426,6 +457,7 @@ export function LibraryGrid(p: Props) {
   };
   const tip = (x: Product, f: LibraryField): string | undefined => {
     if (f === "name") return x.discontinued ? `${x.name} (discontinued)` : x.name;
+    if (f === "tier" && p.places.has(x.id)) return `Choice ${p.places.get(x.id)!.at + 1} of ${p.places.get(x.id)!.ids.length} in ${p.places.get(x.id)!.tier}`;
     if (f === "updated") return x.priceUpdatedAt && new Date(x.priceUpdatedAt).toLocaleString();
     if (f === "type" && !libraryType(x).sure) return x.itemType || readOnly ? undefined : "Worked out from the name and category. Pick a type to set it.";
     return libraryCellText(x, f, tiers) || undefined;
@@ -516,10 +548,13 @@ export function LibraryGrid(p: Props) {
                 </tr>
               );
             const { item, r } = row;
+            const canMove = !readOnly && !!p.onPlace && p.places.has(item.id);
+            const dropAt = moving?.over === item.id ? placeOn(item.id) : null;
             return (
               <Fragment key={item.id}>
                 <tr
-                  className={`${range && wholeRows && r >= range.r0 && r <= range.r1 ? "row-on" : ""} ${item.discontinued ? "lib-discontinued" : ""}`}
+                  className={`${range && wholeRows && r >= range.r0 && r <= range.r1 ? "row-on" : ""} ${item.discontinued ? "lib-discontinued" : ""}${canMove ? " lib-movable" : ""}${moving?.id === item.id ? " lib-moving" : ""}${dropAt === null ? "" : dropAt < p.places.get(moving!.id)!.at ? " drop-before" : " drop-after"}`}
+                  data-item={item.id}
                   aria-rowindex={r + 1}
                   onContextMenu={(e) => {
                     if (readOnly || editing) return;
@@ -528,7 +563,30 @@ export function LibraryGrid(p: Props) {
                   }}
                 >
                   <td className="n" onMouseDown={(e) => pickRow(r, e)} title="Pick the row. Shift-click picks more.">
-                    {r + 1}
+                    <span className="lib-no">{r + 1}</span>
+                    {canMove && (
+                      <span
+                        className="lib-grip"
+                        title={moving ? undefined : `Drag to change the order in ${p.places.get(item.id)!.tier}`}
+                        onMouseDown={(e) => (e.preventDefault(), e.stopPropagation())}
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) return;
+                          if (editing) commit();
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          setMoving({ id: item.id, over: null });
+                        }}
+                        onPointerMove={(e) => moving && drag(e.clientX, e.clientY)}
+                        onPointerUp={(e) => {
+                          const over = under(e.clientX, e.clientY);
+                          const to = over ? placeOn(over) : null;
+                          if (moving && to !== null) p.onPlace?.(moving.id, to);
+                          setMoving(null);
+                        }}
+                        onPointerCancel={() => setMoving(null)}
+                      >
+                        <Icon name="grip" size="sm" />
+                      </span>
+                    )}
                   </td>
                   {F.map((_, c) => renderCell(item, r, c))}
                   {!readOnly && (

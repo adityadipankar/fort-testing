@@ -180,8 +180,8 @@ export const Product = z.object({
    */
   discontinued: z.boolean().optional(),
   /**
-   * The team tier this is the library's pick for, among items of the same kind
-   * (libraryTiers.ts): what a device of that kind becomes in that tier.
+   * The team tier the library files this under, among items of the same kind
+   * (libraryTiers.ts): what a device of that kind can become in that tier.
    */
   budgetTier: z.string().max(40).optional(),
   /** Its place among the items of the same kind in that tier, first choice first (0, 1, 2…). Missing: the team hasn't put them in order. */

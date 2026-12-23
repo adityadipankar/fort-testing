@@ -145,22 +145,19 @@ export interface LibraryCellEdit {
 
 export interface LibraryEditResult {
   items: Product[];
-  /** Ids of the items that changed, including ones that lost their tier to another. */
+  /** Ids of the items that changed. */
   changed: string[];
   /** The first text that couldn't be used, said to the person. */
   error?: string;
-  /** Items that gave up a tier because another took it. */
-  replaced: Product[];
 }
 
 /**
- * Set cells across the library. Each kind of item has one pick per tier, so
- * giving a tier to an item takes it from the one that had it; an item moved
- * into another kind keeps its tier only if nobody holds it there.
+ * Set cells across the library. Any number of items of a kind can share a
+ * tier; one that joins a tier, or moves into another kind, goes after the ones
+ * already put in order there.
  */
 export function editLibrary(items: readonly Product[], edits: readonly LibraryCellEdit[], tiers: readonly TeamTier[]): LibraryEditResult {
   const next = new Map(items.map((p) => [p.id, p]));
-  const claims: string[] = [];
   let error: string | undefined;
   for (const e of edits) {
     const p = next.get(e.id);
@@ -174,36 +171,11 @@ export function editLibrary(items: readonly Product[], edits: readonly LibraryCe
     const unnamed = !r.name || (e.field !== "name" && r.name === brandModel(p));
     // A new row is filed by the first name it's given.
     if (e.field === "name" && !p.name && !r.itemType && r.category === "accessory") r.category = guessCategory(r.name) ?? r.category;
-    next.set(e.id, unnamed ? { ...r, name: brandModel(r) || p.name } : r);
-    if (e.field === "tier" && r.budgetTier) claims.push(e.id);
+    const done = unnamed ? { ...r, name: brandModel(r) || p.name } : r;
+    const moved = done.budgetTier !== p.budgetTier || libraryGroup(done).key !== libraryGroup(p).key;
+    next.set(e.id, moved && done.tierRank !== undefined ? { ...done, tierRank: undefined } : done);
   }
-  const touched = items.filter((p) => next.get(p.id) !== p).map((p) => p.id);
-  const replaced: Product[] = [];
-  const changed = new Set(touched);
-  // Only worth checking when an item with a tier changed: who holds each tier in each kind now.
-  if (touched.some((id) => next.get(id)!.budgetTier)) {
-    const last = new Map(claims.map((id, i) => [id, i]));
-    const rank = (id: string) => (last.has(id) ? 2 + last.get(id)! : changed.has(id) ? 0 : 1);
-    const holder = new Map<string, string>();
-    for (const p of next.values()) {
-      if (!p.budgetTier) continue;
-      const key = `${libraryGroup(p).key}|${p.budgetTier}`;
-      const other = holder.get(key);
-      if (other === undefined) {
-        holder.set(key, p.id);
-        continue;
-      }
-      // Items nobody touched keep what they have.
-      if (rank(other) === 1 && rank(p.id) === 1) continue;
-      const [win, lose] = rank(p.id) > rank(other) ? [p.id, other] : [other, p.id];
-      holder.set(key, win);
-      const loser = next.get(lose)!;
-      next.set(lose, { ...loser, budgetTier: undefined });
-      changed.add(lose);
-      replaced.push(loser);
-    }
-  }
-  return { items: items.map((p) => next.get(p.id)!), changed: items.filter((p) => changed.has(p.id)).map((p) => p.id), error, replaced };
+  return { items: items.map((p) => next.get(p.id)!), changed: items.filter((p) => next.get(p.id) !== p).map((p) => p.id), error };
 }
 
 const FROM_PRICE_LIST: Partial<Record<PriceListField, LibraryField>> = {
