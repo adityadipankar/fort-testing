@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import { serve, type ServerType } from "@hono/node-server";
 import { DEMO_PROJECT_ID, openDb, seed, setProjectTeam, type DbHandle } from "@signal/db";
@@ -64,6 +64,21 @@ describe("store sync", () => {
     expect(s.rooms["rm_cr402"]!.survey.areas.length).toBe(4);
     expect(s.options["opt_cr402_a"]!.option.design.connections.length).toBeGreaterThan(0);
     expect(s.catalog.length).toBeGreaterThan(5);
+  });
+
+  it.each(["Could not connect to the server.", "The operation was aborted."])("reads Expo's own fetch error as offline, not a failed sync: %s", async (reason) => {
+    // What expo/fetch throws on a phone: a plain Error, not the TypeError browsers and Node throw.
+    class FetchError extends Error {}
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new FetchError(`fetch failed: ${reason}`));
+    try {
+      const store = createStore(signedInKv(), { apiUrl: url, userName: "Asha" });
+      await store.load();
+      await store.sync();
+      expect(store.getState().sync.state).toBe("offline");
+      expect(store.getState().sync.failures).toBe(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it("works offline, then pushes a new room and its survey", async () => {
@@ -136,6 +151,41 @@ describe("store sync", () => {
     expect(store.getState().sync.state).toBe("idle");
     const merged = await remoteApi.room("rm_training_a");
     expect(merged.survey.areas.map((a) => a.id).sort()).toEqual(["local_a", "remote_a"]);
+  });
+
+  it("keeps an edit made while a save is on its way", async () => {
+    const id = "rm_training_a";
+    const note = (nid: string) => ({ id: nid, name: nid, kind: "wall" as const, notes: "" });
+    let during = () => {};
+    const store = createStore(signedInKv(), { apiUrl: url, userName: "Asha" }, (u, o) => {
+      const client = createApi(u, o);
+      return {
+        ...client,
+        saveSurvey: async (...args: Parameters<typeof client.saveSurvey>) => {
+          const saved = await client.saveSurvey(...args);
+          during();
+          during = () => {};
+          return saved;
+        },
+      };
+    });
+    await store.load();
+    await store.sync();
+    const survey = () => store.getState().rooms[id]!.survey;
+    // A teammate's area makes the save a merge too.
+    const remote = await remoteApi.room(id);
+    await remoteApi.saveSurvey(id, remote.surveyVersion, { ...remote.survey, areas: [...remote.survey.areas, note("theirs_2")] });
+    store.updateSurvey(id, { ...survey(), areas: [...survey().areas, note("sent"), note("sent_then_deleted")] });
+    during = () => store.updateSurvey(id, { ...survey(), areas: [...survey().areas.filter((a) => a.id !== "sent_then_deleted"), note("late")] });
+    await store.sync();
+
+    const ids = () => survey().areas.map((a) => a.id);
+    expect(ids()).toEqual(expect.arrayContaining(["theirs_2", "sent", "late"]));
+    expect(ids()).not.toContain("sent_then_deleted");
+    expect(store.getState().rooms[id]!.dirty).toBe(true);
+    await store.sync();
+    expect(store.getState().rooms[id]!.dirty).toBe(false);
+    expect((await remoteApi.room(id)).survey.areas.map((a) => a.id).sort()).toEqual(ids().sort());
   });
 });
 

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
  * Enter or clicking away saves; Escape (or an empty name) keeps the old one.
  * Changing `editKey` (e.g. from a menu's Rename) opens the text box too.
  */
-export function EditableName({ value, readOnly, className, onRename, editKey }: { value: string; readOnly: boolean; className?: string; onRename: (name: string) => void; editKey?: number }) {
+export function EditableName({ value, readOnly, className, title, onRename, editKey }: { value: string; readOnly: boolean; className?: string; /** Tooltip on hover, for a name that may be cut short. */ title?: string; onRename: (name: string) => void; editKey?: number }) {
   const [draft, setDraft] = useState<string | null>(null);
   const done = useRef(false);
   useEffect(() => {
@@ -19,6 +19,7 @@ export function EditableName({ value, readOnly, className, onRename, editKey }: 
     return (
       <span
         className={`map-name ${className ?? ""}`}
+        title={title}
         onDoubleClick={
           readOnly
             ? undefined

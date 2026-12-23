@@ -190,6 +190,42 @@ export function arrangeBoxes(boxes: Record<string, SnapBox>, op: ArrangeOp): Rec
   return out;
 }
 
+/**
+ * Tidy the cards of a flowmap area: neat columns, evenly spaced, from the area's
+ * padding. Cards keep the column they're roughly in (within half a card of its
+ * leftmost one) and their order down it. `fixed` cards (locked ones) stay where
+ * they are, and the others step past them. Positions are from the area's top-left
+ * corner; returns the new place of each card that moves.
+ */
+export function tidyCards(
+  cards: Record<string, { x: number; y: number; h: number }>,
+  o: { cardW: number; left: number; top: number; gap: number; colGap: number; fixed?: (id: string) => boolean },
+): Record<string, { x: number; y: number }> {
+  const out: Record<string, { x: number; y: number }> = {};
+  const columns: { x: number; ids: string[] }[] = [];
+  for (const id of Object.keys(cards).sort((a, b) => cards[a]!.x - cards[b]!.x)) {
+    const col = columns.at(-1);
+    if (col && cards[id]!.x - col.x < o.cardW / 2) col.ids.push(id);
+    else columns.push({ x: cards[id]!.x, ids: [id] });
+  }
+  const held = Object.keys(cards)
+    .filter((id) => o.fixed?.(id))
+    .map((id) => cards[id]!)
+    .sort((a, b) => a.y - b.y);
+  columns.forEach((col, i) => {
+    const x = o.left + i * (o.cardW + o.colGap);
+    let y = o.top;
+    for (const id of col.ids.filter((c) => !o.fixed?.(c)).sort((a, b) => cards[a]!.y - cards[b]!.y || cards[a]!.x - cards[b]!.x)) {
+      const c = cards[id]!;
+      for (const f of held) if (Math.abs(f.x - x) < o.cardW && y < f.y + f.h + o.gap && f.y < y + c.h + o.gap) y = f.y + f.h + o.gap;
+      const at = { x: Math.round(x), y: Math.round(y) };
+      if (at.x !== Math.round(c.x) || at.y !== Math.round(c.y)) out[id] = at;
+      y += c.h + o.gap;
+    }
+  });
+  return out;
+}
+
 /** The box around several boxes. */
 export function unionBox(boxes: SnapBox[]): SnapBox | null {
   if (!boxes.length) return null;

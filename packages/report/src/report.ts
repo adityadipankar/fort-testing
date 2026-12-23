@@ -3,16 +3,26 @@ import { REPORT_FONT_WOFF2 } from "./font";
 
 // Shared print helpers for the survey report, proposals and invoices.
 
-/** Rewrite mm and pt lengths to px for renderers where 1px is one PDF point. */
+/**
+ * WebKit prints on iOS by laying the page out 1.25 times as wide as the paper
+ * and shrinking it to fit, so 1px comes out as 0.8pt.
+ */
+const IOS_PRINT_SHRINK = 1.25;
+
+/** Rewrites mm and pt to the px that come out at that size from iOS's print renderer. */
 export function toPoints(css: string): string {
   return css.replace(/(-?\d*\.?\d+)(mm|pt)\b/g, (_, n: string, u: string) => {
-    const px = u === "mm" ? (Number(n) * 72) / 25.4 : Number(n);
+    const pt = u === "mm" ? (Number(n) * 72) / 25.4 : Number(n);
+    const px = pt * IOS_PRINT_SHRINK;
     return `${Number(px.toFixed(2))}px`;
   });
 }
 
 /** Page size: A4 landscape, in millimetres and in PDF points (for expo-print). */
 export const REPORT_PAGE = { widthMm: 297, heightMm: 210, widthPt: 842, heightPt: 595 } as const;
+
+/** Each page in whole px, just inside the paper: a fraction over would spill onto an extra, blank page. */
+export const IOS_PAGE_CSS = `.page { width: ${Math.floor(REPORT_PAGE.widthPt * IOS_PRINT_SHRINK)}px; height: ${Math.floor(REPORT_PAGE.heightPt * IOS_PRINT_SHRINK)}px; }`;
 
 // Editorial look (Aditya's reference deck, 2026-12-18; white since 2026-12-22): white paper,
 // deep navy ink, grey body copy, hairline rules, large uppercase headings.

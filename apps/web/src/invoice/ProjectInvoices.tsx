@@ -2,8 +2,9 @@ import type { InvoiceList } from "@signal/client";
 import { convertMoney } from "@signal/core";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "../api";
-import { linkProps, navigate } from "../router";
+import { fileLinkProps, navigate, openFile } from "../router";
 import { Icon } from "../ui/Icon";
+import { useReloadOnReturn } from "../ui/RemoteUpdates";
 import { toast } from "../ui/Toast";
 import { StatusChip, money } from "./shared";
 
@@ -17,6 +18,7 @@ export function ProjectInvoices({ projectId, canEdit }: { projectId: string; can
   useEffect(() => {
     api.invoices({ projectId }).then(setData, () => setData(null));
   }, [projectId]);
+  useReloadOnReturn(() => api.invoices({ projectId }).then(setData, () => {}));
 
   const figures = useMemo(() => {
     if (!data) return null;
@@ -71,9 +73,9 @@ export function ProjectInvoices({ projectId, canEdit }: { projectId: string; can
           </thead>
           <tbody>
             {data.invoices.map((i) => (
-              <tr key={i.id} className="inv-row" onClick={() => navigate(`/invoices/${i.id}`)}>
+              <tr key={i.id} className="inv-row" onClick={(e) => e.detail < 2 && openFile(`/invoices/${i.id}`)}>
                 <td className="mono">
-                  <a {...linkProps(`/invoices/${i.id}`)} onClick={(e) => e.stopPropagation()}>
+                  <a {...fileLinkProps(`/invoices/${i.id}`)}>
                     {i.number ?? "Draft"}
                   </a>
                 </td>

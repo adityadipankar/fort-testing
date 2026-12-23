@@ -34,6 +34,9 @@ services:
       DATABASE_URL: _env(DATABASE_URL)
       # Browsers reach the API through Vercel at app.rigg.design/api.
       PUBLIC_API_URL: https://app.rigg.design/api
+      # Where AI agents reach /mcp and Sign in with Rigg (apps/api/src/oauth.ts). Unset, the
+      # API uses the host of each request, which is the same address.
+      MCP_ORIGIN: https://api.rigg.design
       # Password reset and verification emails (Postmark). Links open the web app.
       POSTMARK_SERVER_TOKEN: _env(POSTMARK_SERVER_TOKEN)
       APP_URL: https://app.rigg.design
@@ -47,6 +50,7 @@ services:
       PADDLE_API_KEY: _env(PADDLE_API_KEY)
       PADDLE_WEBHOOK_SECRET: _env(PADDLE_WEBHOOK_SECRET)
       PADDLE_CLIENT_TOKEN: _env(PADDLE_CLIENT_TOKEN)
+      # Used in the Paddle sandbox only: live price ids are in apps/api/src/paddle.ts.
       PADDLE_PRICE_PRO_MONTH: _env(PADDLE_PRICE_PRO_MONTH)
       PADDLE_PRICE_PRO_YEAR: _env(PADDLE_PRICE_PRO_YEAR)
       PADDLE_PRICE_TEAM_MONTH: _env(PADDLE_PRICE_TEAM_MONTH)

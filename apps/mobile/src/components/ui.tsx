@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -9,12 +10,15 @@ import {
   Text,
   TextInput,
   View,
+  type ModalProps,
   type StyleProp,
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, mono, opacity, radius, sans, shadow, size, space, themed, tracking, type, weight } from "../theme";
+import { isPad } from "../lib/device";
+import { useInsets, useLayout } from "../lib/layout";
+import { FormScroll } from "./FormScroll";
 import { Icon, type IconName } from "./Icon";
 
 export function CircleButton({ icon, onPress, label }: { icon: IconName; onPress: () => void; label: string }) {
@@ -36,17 +40,33 @@ export function ContextPill({ icon, label, onPress }: { icon: IconName; label: s
   );
 }
 
-/** Sheets open over the sketch canvas, which can be turned to landscape; elsewhere the app stays portrait. */
-const LANDSCAPE_ONLY = ["landscape-left", "landscape-right"] as const;
-const PORTRAIT_ONLY = ["portrait"] as const;
+/** A sheet is its own window on iOS, so it has to be told which ways it may turn: with the iPad, never on a phone. */
+const ORIENTATIONS: ModalProps["supportedOrientations"] = isPad ? ["portrait", "portrait-upside-down", "landscape-left", "landscape-right"] : ["portrait"];
+
+/** A sheet with less height than this above the keyboard (an iPad mini in landscape) scrolls its buttons with the form, to leave room to type. */
+const SHORT = 420;
+
+function useKeyboardOpen(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const subs = [
+      Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () => setOpen(true)),
+      Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setOpen(false)),
+    ];
+    return () => subs.forEach((x) => x.remove());
+  }, []);
+  return open;
+}
+
+/** The part of the screen a sheet leaves clear: above `top` (a bottom sheet) or left of `left` (a side card). */
+export type Clear = { top: number } | { left: number };
 
 /**
- * True under the sketch canvas, the one screen locked to landscape. A sheet is its own window on
- * iOS, so it has to be told: there it stays landscape, elsewhere portrait like the screen under it.
+ * A sheet built on Modal, with a title and close button. On a phone it rises from the bottom, with
+ * a grab bar. In a wide window (an iPad) it is a dialog in the middle, or with `beside` a card down
+ * the right side, so the drawing it is about stays in view on the left.
  */
-export const LandscapeAllowed = createContext(false);
-
-/** Bottom sheet built on Modal, with a grab bar, title and close button. */
 export function Sheet({
   visible,
   title,
@@ -55,7 +75,8 @@ export function Sheet({
   footer,
   header,
   maxHeight = "88%",
-  onTop,
+  beside = false,
+  onClear,
   onDismiss,
 }: {
   visible: boolean;
@@ -65,38 +86,44 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
   maxHeight?: `${number}%` | number;
-  /** Where the sheet's top edge sits on screen once laid out (again when the keyboard moves it), so a screen can keep its content clear of it. */
-  onTop?: (y: number) => void;
+  beside?: boolean;
+  /** What the sheet leaves clear once laid out (again when the keyboard moves it), so a screen can keep its content there. */
+  onClear?: (c: Clear) => void;
   /** After the sheet has finished closing (iOS): the moment another screen, such as the photo picker, can be shown. */
   onDismiss?: () => void;
 }) {
-  const landscape = useContext(LandscapeAllowed);
-  const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
+  const insets = useInsets();
+  const typing = useKeyboardOpen();
+  const [area, setArea] = useState(Infinity);
+  const short = typing && area < SHORT;
+  // The keyboard covers the home indicator, so there is nothing to keep clear of while it is up.
+  const bottom = typing ? 0 : insets.bottom;
+  const margin = typing ? space[3] : space[5];
+  const foot = footer && <View style={[s.footer, { paddingBottom: wide ? space[4] : bottom + space[4] }]}>{footer}</View>;
+  const card = wide && [s.sheetCard, beside ? s.sheetBeside : s.sheetDialog];
   return (
-    // On the landscape sketch the sheet is a panel on the right half, full height, so the drawing
-    // stays in view on the left (Aditya, 2026-12-21); elsewhere it rises from the bottom.
-    <Modal visible={visible} transparent animationType={landscape ? "fade" : "slide"} onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={landscape ? LANDSCAPE_ONLY : PORTRAIT_ONLY}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[s.modalRoot, landscape && s.modalRootSide]}>
-        <Pressable style={[s.scrim, landscape && s.scrimSide]} onPress={onClose} accessibilityLabel="Close" />
-        <View
-          style={
-            landscape
-              ? [s.sheet, s.sheetSide, { paddingTop: insets.top, paddingBottom: footer ? 0 : insets.bottom + 12 }]
-              : [s.sheet, { maxHeight, paddingBottom: footer ? 0 : insets.bottom + 12 }]
-          }
-          onLayout={!landscape && onTop ? (e) => onTop(e.nativeEvent.layout.y) : undefined}
-        >
-          {!landscape && <View style={s.grab} />}
-          <View style={s.sheetHeader}>
-            {header ?? <Text style={s.sheetTitle}>{title}</Text>}
-            <Pressable onPress={onClose} style={s.close} accessibilityLabel="Close">
-              <Icon name="close" size={14} color={colors.textMuted} />
-            </Pressable>
+    <Modal visible={visible} transparent animationType={wide ? "fade" : "slide"} onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={ORIENTATIONS}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
+        <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
+        <View style={wide ? [s.cardArea, !beside && s.cardAreaDialog, { paddingTop: insets.top + margin, paddingBottom: bottom + margin }] : s.sheetArea} pointerEvents="box-none" onLayout={(e) => setArea(e.nativeEvent.layout.height)}>
+          <View
+            style={[s.sheet, card || { maxHeight }, { paddingBottom: footer ? 0 : wide ? space[4] : bottom + space[4] }]}
+            onLayout={onClear && (!wide || beside) ? (e) => onClear(wide ? { left: e.nativeEvent.layout.x } : { top: e.nativeEvent.layout.y }) : undefined}
+          >
+            {!wide && <View style={s.grab} />}
+            <View style={s.sheetHeader}>
+              {header ?? <Text style={s.sheetTitle}>{title}</Text>}
+              <Pressable onPress={onClose} style={s.close} accessibilityLabel="Close">
+                <Icon name="close" size={14} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            <FormScroll contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: short && footer ? 0 : space[5] }}>
+              {children}
+              {short && foot ? <View style={{ marginTop: space[5], marginHorizontal: -space[5] }}>{foot}</View> : null}
+            </FormScroll>
+            {!short && foot}
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[5] }}>
-            {children}
-          </ScrollView>
-          {footer && <View style={[s.footer, { paddingBottom: insets.bottom + 12 }]}>{footer}</View>}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -130,7 +157,7 @@ export function Popover({
   children: ReactNode;
 }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={PORTRAIT_ONLY}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={ORIENTATIONS}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
       <View style={[s.popover, { bottom, top, right, width, maxHeight: size["popover-max-h"] }]}>
         {title ? <Text style={s.popoverTitle}>{title}</Text> : null}
@@ -305,7 +332,8 @@ export function PromptSheet({
   onSubmit,
   onChange,
   onClose,
-  onTop,
+  beside,
+  onClear,
   extra,
   submitLabel = "Save",
 }: {
@@ -319,7 +347,9 @@ export function PromptSheet({
   /** Called as the main field is typed in, so other fields can follow it. */
   onChange?: (value: string) => void;
   onClose: () => void;
-  onTop?: (y: number) => void;
+  /** On an iPad, a card at the right side rather than a dialog. */
+  beside?: boolean;
+  onClear?: (c: Clear) => void;
   /** More fields, shown under the main one. */
   extra?: ReactNode;
   submitLabel?: string;
@@ -337,7 +367,8 @@ export function PromptSheet({
       visible={visible}
       title={title}
       onClose={onClose}
-      onTop={onTop}
+      beside={beside}
+      onClear={onClear}
       footer={
         <>
           <Button label="Cancel" kind="secondary" onPress={onClose} style={{ flex: 1 }} />
@@ -368,14 +399,18 @@ export const s = themed(() => StyleSheet.create({
   pressed: { opacity: opacity.soft },
   pill: { flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: colors.surface, borderRadius: radius.full, paddingHorizontal: space[4], height: size["m-pill"], maxWidth: size["m-pill-max"], ...shadow },
   pillText: { fontFamily: sans, fontSize: type.footnote, color: colors.text, fontWeight: weight.medium },
-  modalRoot: { flex: 1, justifyContent: "flex-end" },
+  modalRoot: { flex: 1 },
   popover: { position: "absolute", backgroundColor: colors.surface, borderRadius: radius.xl, padding: space[4], ...shadow },
   popoverTitle: { fontFamily: sans, fontSize: type.label, fontWeight: weight.semibold, color: colors.text, marginBottom: space[1] },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
-  /** Landscape: the panel sits on the right half; the drawing on the left stays clear (no dimming). */
-  modalRootSide: { flexDirection: "row", justifyContent: "flex-end", alignItems: "stretch" },
-  scrimSide: { backgroundColor: undefined },
-  sheetSide: { width: "50%", borderTopRightRadius: radius.none, borderTopLeftRadius: radius.xl, borderBottomLeftRadius: radius.xl, ...shadow },
+  /** The whole window, the sheet at its bottom. */
+  sheetArea: { flex: 1, justifyContent: "flex-end" },
+  /** Wide windows: a card hugging its content, down the right side or in the middle. */
+  cardArea: { flex: 1, paddingHorizontal: space[5] },
+  cardAreaDialog: { justifyContent: "center" },
+  sheetCard: { maxHeight: "100%", borderRadius: radius.xl },
+  sheetBeside: { width: size["m-panel-w"], alignSelf: "flex-end" },
+  sheetDialog: { width: "100%", maxWidth: size["form-w"], alignSelf: "center" },
   sheet: { backgroundColor: colors.sheet, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, overflow: "hidden" },
   grab: { alignSelf: "center", width: size["dock-btn"], height: space[2], borderRadius: radius.xs, backgroundColor: colors.grab, marginTop: space[3] },
   sheetHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: space[6], paddingTop: space[4], paddingBottom: space[3] },

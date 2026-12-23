@@ -33,14 +33,15 @@ import {
   designLoads,
   tidyCables,
 } from "@signal/core";
-import { formatLength, mapLockOf, setMapLocked } from "@signal/core";
+import { formatLength, mapLockOf, rackMinSize, resizeRack, setMapLocked } from "@signal/core";
 import { useLengthUnit } from "../survey/unit";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ThreadView, initials, timeAgo, useThreads, type CommentActions } from "./Comments";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
 import { ConnectionGlyph } from "../ui/Glyph";
+import { SeverityIcon } from "./ChecksPanel";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
@@ -69,7 +70,8 @@ interface Props {
   issues: Issue[];
   /** Open the Checks panel, which lists every issue and marks them on the map. */
   openChecks?: () => void;
-  apply: (d: RoomDesign) => void;
+  /** `key`: changes with the same key in a row are one undo step. */
+  apply: (d: RoomDesign, key?: string) => void;
   select: (s: Selection) => void;
   openProductPicker: (objectId: string, at: Anchor) => void;
   openPortPicker: (objectId: string, portId: string, at: Anchor) => void;
@@ -108,6 +110,78 @@ export function TextField({ value, onCommit, mono, disabled, type = "text", plac
         if (e.key === "Escape") setDraft(null);
       }}
     />
+  );
+}
+
+const RACK_MAX_U = 60;
+
+/**
+ * A rack's size in units, redrawn as it's typed or stepped. Every number is worked
+ * out from the rack as it was when the edit began, so passing through a small one
+ * leaves nothing out of place, and the whole edit is one undo step. Esc puts it back.
+ */
+function RackSizeField({ rack, design, lookup, disabled, apply }: { rack: Rack; design: RoomDesign; lookup: (id: string) => Product | undefined; disabled: boolean; apply: Props["apply"] }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const edit = useRef<{ key: string; from: RoomDesign; now: string } | null>(null);
+  const min = rackMinSize(design, rack.id, lookup);
+  const inRack = (d: RoomDesign) => d.objects.filter((o) => o.placement.kind === "rack" && o.placement.rackId === rack.id);
+  const state = (d: RoomDesign) => JSON.stringify([d.racks.find((r) => r.id === rack.id), inRack(d).map((o) => [o.id, o.productId, o.placement])]);
+  const resize = (n: number) => {
+    // A new edit, or the rack was changed some other way meanwhile: start from how it is now.
+    if (edit.current?.now !== state(design)) edit.current = { key: crypto.randomUUID(), from: design, now: "" };
+    const e = edit.current!;
+    const was = new Map(inRack(e.from).map((o) => [o.id, o.placement]));
+    const start: RoomDesign = {
+      ...design,
+      racks: design.racks.map((r) => (r.id === rack.id ? e.from.racks.find((x) => x.id === rack.id)! : r)),
+      objects: design.objects.map((o) => (was.has(o.id) ? { ...o, placement: was.get(o.id)! } : o)),
+    };
+    const next = n === e.from.racks.find((r) => r.id === rack.id)!.sizeU ? start : resizeRack(start, rack.id, n, lookup);
+    e.now = state(next);
+    if (e.now !== state(design)) apply(next, e.key);
+  };
+  const typed = draft === null || draft === "" ? null : Number(draft);
+  const small = typed !== null && typed < min;
+  // Why it can't go any smaller, shown while it's at (or typed below) its smallest.
+  const holds = inRack(design).length > 0;
+  const inUse = min === 1 ? "1 slot is in use" : `${min} slots are in use`;
+  const capacity = rack.productId ? lookup(rack.productId)?.capacityU : undefined;
+  return (
+    <>
+      <Field label="Size">
+        <input
+          className="input mono"
+          type="number"
+          min={min}
+          max={RACK_MAX_U}
+          value={draft ?? String(rack.sizeU)}
+          disabled={disabled}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            const n = Number(e.target.value);
+            // Too small may be the first digit of a longer number, so the rack waits.
+            if (Number.isInteger(n) && n >= min && n <= RACK_MAX_U) resize(n);
+          }}
+          onBlur={() => {
+            if (small) resize(min);
+            setDraft(null);
+            edit.current = null;
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === "Escape") {
+              if (edit.current) resize(edit.current.from.racks.find((r) => r.id === rack.id)!.sizeU);
+              setDraft(null);
+            }
+          }}
+        />
+      </Field>
+      {capacity !== undefined && capacity < min ? (
+        <div className="hint">This rack type has {capacity}U, but {inUse}.</div>
+      ) : (
+        !disabled && holds && (small || rack.sizeU <= min) && <div className="hint" role="status">Minimum {min}U: {inUse}.</div>
+      )}
+    </>
   );
 }
 
@@ -374,7 +448,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
               <Logo brand={product.brand} name={product.name} size="md" />
               <span className="grow">
                 <div className="sku ellipsis">{productTitle(product)}</div>
-                <div className="sub ellipsis">{product.brand || product.model ? product.name : "Brand and model not set"}</div>
+                <div className={`sub ellipsis ${product.brand || product.model ? "" : "unset"}`}>{product.brand || product.model ? product.name : "Brand and model not set"}</div>
               </span>
               {!readOnly && <Icon name="chevron" />}
             </>
@@ -469,7 +543,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
         </span>
         <span className="grow" />
         <span className="sku ellipsis">{info.object.productId ? lookup(info.object.productId)?.model || "" : ""}</span>
-        <TypeSymbol object={info.object} px={tokenSize["icon-sm"]} />
+        <TypeSymbol object={info.object} px={tokenSize["icon-lg"]} />
       </button>
     );
   return (
@@ -655,7 +729,7 @@ function RackProps(p: Props & { rack: Rack }) {
             onChange={(e) => {
               const prod = racks.find((r) => r.id === e.target.value);
               const next = prod && !design.products[prod.id] ? putProduct(design, prod) : design;
-              apply(updateRack(next, rack.id, { productId: prod?.id, sizeU: prod?.capacityU ?? rack.sizeU }));
+              apply(resizeRack(updateRack(next, rack.id, { productId: prod?.id }), rack.id, prod?.capacityU ?? rack.sizeU, lookup));
             }}
           >
             <option value="">Not on the BOM</option>
@@ -681,18 +755,7 @@ function RackProps(p: Props & { rack: Rack }) {
             onSaveToLibrary={() => p.saveToLibrary(product)}
           />
         )}
-        <Field label="Size">
-          <TextField
-            value={String(rack.sizeU)}
-            type="number"
-            mono
-            disabled={readOnly}
-            onCommit={(v) => {
-              const n = Math.round(Number(v));
-              if (n >= 1 && n <= 60) set({ sizeU: n });
-            }}
-          />
-        </Field>
+        <RackSizeField key={rack.id} rack={rack} design={design} lookup={lookup} disabled={readOnly} apply={apply} />
         <Field label="Location">
           <TextField value={rack.location} disabled={readOnly} placeholder="e.g. AV closet" onCommit={(v) => set({ location: v })} />
         </Field>
@@ -736,7 +799,7 @@ function AreaProps(p: Props & { area: Area }) {
         </Field>
         {!readOnly && !area.mapLocked && (
           <div className="hint">
-            Drag the area by any empty spot to move it, and by any edge or corner to resize it (double-click a corner to fit it to its objects). Drag an object out of it to take it out of the area.
+            Drag the area by any empty spot to move it, and by any edge or corner to resize it (double-click an edge to tidy what's in it). Drag an object out of it to take it out of the area.
             {box?.w || box?.h ? (
               <>
                 {" "}
@@ -801,7 +864,8 @@ export function IssuesList({ issues, design, select, title = "Checks" }: { issue
               else if (design.racks.some((r) => r.id === id)) select({ kind: "rack", id });
             }}
           >
-            {i.message}
+            <SeverityIcon severity={i.severity} />
+            <span className="grow">{i.message}</span>
           </li>
         ))}
       </ul>

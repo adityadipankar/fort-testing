@@ -117,7 +117,7 @@ export function DevelopersContent() {
       <h2>API keys</h2>
       <p>
         Team owners and admins make keys in RiggStudio under <strong>Team, API and webhooks</strong>. A key belongs to the team, not to a person, and sees
-        every project in the team that isn&apos;t in the Trash. Keys can only read. The key is shown once when you make it; revoke it there any time.
+        every project in the team that isn&apos;t in the Trash. Keys can only read. The API, webhooks and AI agents are on the Pro and Team plans. The key is shown once when you make it; revoke it there any time.
         Making and revoking keys is recorded in the team&apos;s activity log.
       </p>
       <p>Send the key as a bearer token:</p>
@@ -138,10 +138,19 @@ export function DevelopersContent() {
       <h2>MCP server</h2>
       <p>
         Let an AI assistant such as Claude, ChatGPT or Cursor read your projects through the Model Context Protocol. The MCP server is at{" "}
-        <code>{MCP_URL}</code> (Streamable HTTP) and takes the same API key and rate limit as the API. Every tool only reads.
+        <code>{MCP_URL}</code> (Streamable HTTP). Every tool only reads.
+      </p>
+      <p>
+        <strong>Sign in with Rigg.</strong> In ChatGPT on the web and in Claude, add the address above and choose OAuth. You log in to Rigg, pick a team and
+        allow it. The assistant then reads what you can open in that team, and stops when you disconnect it under <strong>Connect your agent</strong> in
+        RiggStudio or leave the team. Any app on your own computer that supports MCP sign-in works the same way.
+      </p>
+      <p>
+        <strong>API key.</strong> Other clients can send a team API key instead, which reads every project in the team. The API&apos;s rate limit applies to
+        both.
       </p>
       <Table head={["Tool", "Returns"]} rows={MCP_TOOLS} />
-      <p>For clients configured with a JSON file:</p>
+      <p>For clients configured with a JSON file and an API key:</p>
       <pre className="docs-code">
         <code>{MCP_CONFIG}</code>
       </pre>

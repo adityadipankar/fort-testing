@@ -3,12 +3,12 @@ import type { MyFile, MyFiles, Project, ProjectSummary, TrashItem } from "@signa
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { api, ApiError } from "../api";
-import { linkProps, navigate, useLocation } from "../router";
+import { linkProps, navigate, openFile, useLocation } from "../router";
 import { useSession } from "../session";
 import { HelpMenu } from "../ui/HelpMenu";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { AccountMenu } from "../ui/AccountMenu";
-import { NewUpdates, useRemoteUpdates } from "../ui/RemoteUpdates";
+import { NewUpdates, useReloadOnReturn, useRemoteUpdates } from "../ui/RemoteUpdates";
 import { InboxButton } from "../ui/Inbox";
 import { BrandMark, OrgName } from "../ui/Brand";
 import { SelectCard, useCardSelection } from "../ui/SelectCard";
@@ -23,6 +23,7 @@ import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { DashboardSearch, SearchResultsView } from "./Search";
 import { LibraryView } from "./LibraryView";
 import { TemplatesView } from "./TemplatesView";
+import { AgentView } from "./AgentView";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -38,7 +39,7 @@ export function ago(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-export type HomeView = "recent" | "projects" | "templates" | "shared" | "library" | "invoices" | "favorites" | "search" | "trash";
+export type HomeView = "recent" | "projects" | "templates" | "shared" | "library" | "invoices" | "agent" | "favorites" | "search" | "trash";
 
 const VIEWS: { view: HomeView; path: string; label: string; icon: IconName }[] = [
   { view: "recent", path: "/", label: "Recent", icon: "clock" },
@@ -47,9 +48,10 @@ const VIEWS: { view: HomeView; path: string; label: string; icon: IconName }[] =
   { view: "shared", path: "/shared", label: "Shared with me", icon: "users" },
   { view: "library", path: "/library", label: "Library", icon: "library" },
   { view: "invoices", path: "/invoices", label: "Invoices", icon: "invoice" },
+  { view: "agent", path: "/connect-agent", label: "Connect your agent", icon: "plugs" },
   { view: "trash", path: "/trash", label: "Recently Deleted", icon: "trash" },
 ];
-const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", templates: "Templates", shared: "Shared with me", library: "Library", invoices: "Invoices", favorites: "Favorites", search: "Search", trash: "Recently Deleted" };
+const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", templates: "Templates", shared: "Shared with me", library: "Library", invoices: "Invoices", agent: "Connect your agent", favorites: "Favorites", search: "Search", trash: "Recently Deleted" };
 
 /** Where a starred file opens. */
 const filePath = (f: MyFile) => (f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`);
@@ -87,6 +89,7 @@ export function HomePage({ view }: { view: HomeView }) {
     reload();
     api.providers().then((p) => setUploads(!!p.uploads));
   }, [reload]);
+  useReloadOnReturn(() => (setError(false), reload()));
   useEffect(() => setCreating(false), [view]);
   // Who may change what: a project's access decides for its sketches and flowmaps too.
   const canEdit = (projectId: string) => [...(projects ?? []), ...(shared ?? [])].find((p) => p.id === projectId)?.access?.role !== "view";
@@ -160,7 +163,8 @@ export function HomePage({ view }: { view: HomeView }) {
   const title = view === "search" && q.trim() ? `Results for “${q.trim()}”` : TITLES[view];
   const starredList = (files?.starredProjects ?? []).map((id) => projects?.find((p) => p.id === id)).filter((p): p is ProjectSummary => !!p);
   // A viewer seat opens and comments; making projects needs an editor seat.
-  const viewerSeat = useSession()?.seat === "viewer";
+  const session = useSession();
+  const viewerSeat = session?.seat === "viewer";
   const showNew = view === "projects" && projects && !noProjects && !viewerSeat;
 
   const projectGrid = (list: ProjectSummary[]) => (
@@ -240,7 +244,7 @@ export function HomePage({ view }: { view: HomeView }) {
         </div>
         {error && <div className="gaps">Couldn't reach the server. Refresh to try again.</div>}
         {view === "search" && <SearchResultsView q={q} ago={ago} />}
-        {view !== "search" && view !== "library" && view !== "invoices" && view !== "templates" && loading && <div className="empty">Loading…</div>}
+        {view !== "search" && view !== "library" && view !== "invoices" && view !== "templates" && view !== "agent" && loading && <div className="empty">Loading…</div>}
         {view === "shared" &&
           shared &&
           (shared.length ? (
@@ -254,10 +258,10 @@ export function HomePage({ view }: { view: HomeView }) {
               <p className="muted">Projects from other teams show up here when someone invites you by email or sends you a link to one.</p>
             </div>
           ))}
-        {view !== "search" && view !== "shared" && view !== "library" && view !== "invoices" && view !== "templates" && projects && files && noProjects && !viewerSeat && (
+        {view !== "search" && view !== "shared" && view !== "library" && view !== "invoices" && view !== "templates" && view !== "agent" && projects && files && noProjects && !viewerSeat && (
           <NewProject first onSample={(p) => navigate(`/projects/${p.id}`)} />
         )}
-        {view !== "search" && view !== "shared" && view !== "library" && view !== "invoices" && view !== "templates" && projects && files && noProjects && viewerSeat && (
+        {view !== "search" && view !== "shared" && view !== "library" && view !== "invoices" && view !== "templates" && view !== "agent" && projects && files && noProjects && viewerSeat && (
           <div className="home-empty">
             <span className="tile lg sketch">
               <Icon name="users" />
@@ -295,6 +299,7 @@ export function HomePage({ view }: { view: HomeView }) {
         {view === "library" && <LibraryView />}
         {view === "templates" && <TemplatesView />}
         {view === "invoices" && <InvoicesView />}
+        {view === "agent" && <AgentView />}
         {menu.element}
       </main>
       {!loading && <HelpMenu fixed tour="dashboard" canEdit={!viewerSeat} guide={{ slug: "rigg-at-a-glance", label: "How Rigg fits together" }} />}
@@ -469,7 +474,7 @@ function FileGrid({ files, onStar, card }: { files: MyFile[]; onStar: (f: MyFile
             <SelectCard
               selected={sel === `${f.kind}:${f.id}`}
               onSelect={() => setSel(`${f.kind}:${f.id}`)}
-              onOpen={() => navigate(filePath(f))}
+              onOpen={() => openFile(filePath(f))}
               onMenu={(e) => card.onMenu(e, f)}
             >
               <div className="sheet">

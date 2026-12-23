@@ -641,6 +641,12 @@ export function tidyCables(design: RoomDesign, id?: string): RoomDesign {
   };
 }
 
+/** Let every cable of these objects route itself again: its bends were made for where they used to be. */
+export function tidyCablesOf(design: RoomDesign, objectIds: Iterable<string>): RoomDesign {
+  const ids = new Set(objectIds);
+  return design.connections.filter((c) => c.via && (ids.has(c.from.objectId) || ids.has(c.to.objectId))).reduce((d, c) => tidyCables(d, c.id), design);
+}
+
 /**
  * The bends to store when a cable is pinned: every point between its two ports.
  * A cable straightened out has no bends, so it keeps one point halfway along.

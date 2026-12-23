@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BRANDS, brandLogoCoverage, findBrand, productBrand, suggestBrands } from "../src";
+import { BRANDS, brandLogoCoverage, findBrand, nameTile, productBrand, suggestBrands } from "../src";
 
 const LOGOS = join(__dirname, "../../../apps/web/public/brand-logos");
 const p = (brand: string, name = "") => ({ brand, name });
@@ -41,6 +41,7 @@ describe("matching a product to its brand", () => {
   });
 
   it("knows the other names a company sells under", () => {
+    expect(findBrand("Middle Atlantic Products")?.id).toBe("middle-atlantic");
     expect(findBrand("UniFi")?.id).toBe("ubiquiti");
     expect(findBrand("Dell Technologies")?.id).toBe("dell");
   });
@@ -66,6 +67,12 @@ describe("matching a product to its brand", () => {
 
   it("counts the brands of an imported list", () => {
     expect(brandLogoCoverage([p("Shure"), p("SHURE Inc"), p("Samsung"), p("Acme"), p("ACME"), p("", "Cable")])).toEqual({ matched: 2, missing: ["Acme"] });
+  });
+});
+
+describe("name tiles", () => {
+  it("shows two letters of a brand we have no logo for", () => {
+    expect(nameTile(" acme AV")).toBe("AC");
   });
 });
 

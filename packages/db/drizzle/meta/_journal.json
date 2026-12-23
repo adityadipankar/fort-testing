@@ -253,6 +253,27 @@
       "when": 1797964429486,
       "tag": "0037_tours_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798006913282,
+      "tag": "0038_oauth",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798009225732,
+      "tag": "0039_flowmap_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798017210302,
+      "tag": "0040_welcome_email",
+      "breakpoints": true
     }
   ]
 }

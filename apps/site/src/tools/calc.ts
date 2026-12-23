@@ -109,7 +109,7 @@ export function displaySize({ farthest, task, aspect }: DisplayInput): DisplayRe
 export const LAYOUTS = {
   edge: { label: "Edge to edge", hint: "Fewest speakers, gaps between them. Background music." },
   minimum: { label: "Minimum overlap", hint: "No gaps at ear height. Paging and music." },
-  centre: { label: "Edge to centre", hint: "Most even. Speech and conferencing." },
+  centre: { label: "Edge to center", hint: "Most even. Speech and conferencing." },
 } as const;
 export type Layout = keyof typeof LAYOUTS;
 

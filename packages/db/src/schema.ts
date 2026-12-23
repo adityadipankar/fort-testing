@@ -83,6 +83,8 @@ export const users = pgTable(
     onboarding: jsonb("onboarding").$type<OnboardingAnswers>(),
     /** When they finished or skipped those questions. Null = ask on next visit to RiggStudio. */
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+    /** When the welcome email went out (once, after sign-up). Null = not yet. */
+    welcomeSentAt: timestamp("welcome_sent_at", { withTimezone: true }),
     /** The guided tours RiggStudio has shown them (each shows by itself once; the ? menu replays it). */
     toursSeen: jsonb("tours_seen").$type<TourId[]>().notNull().default([]),
     /** Profile picture in the media store (avatars/<userId>/…). Null = initials. */
@@ -427,11 +429,50 @@ export const roomOptions = pgTable(
     design: jsonb("design").$type<RoomDesign>().notNull(),
     /** The sketch version this flowmap started from (null: from a sketch that was never submitted). */
     basedOnRev: integer("based_on_rev"),
+    /** When the design itself was last saved, and by whom (`updatedAt` also moves on a rename or a status change). */
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    editedBy: text("edited_by").notNull().default(""),
     /** When it went to the Trash (null when it isn't there). Purged for good 30 days later. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("room_options_room_idx").on(t.roomId)],
+);
+
+/**
+ * Why a flowmap version was kept: by itself while people work ("auto"),
+ * because someone saved it ("saved"), as it was sent to the client ("sent"),
+ * or as it was just before an older one was restored ("before_restore").
+ */
+export type FlowmapVersionReason = "auto" | "saved" | "sent" | "before_restore";
+
+/**
+ * A flowmap's version history: the whole design at moments worth going back
+ * to (versions.ts says when), without its comments, which belong to the
+ * flowmap and not to a version. A name makes it a named version.
+ */
+export const flowmapVersions = pgTable(
+  "flowmap_versions",
+  {
+    id: text("id").primaryKey(),
+    optionId: text("option_id")
+      .notNull()
+      .references(() => roomOptions.id, { onDelete: "cascade" }),
+    /** The flowmap's save number (room_options.version) this is a copy of. */
+    version: integer("version").notNull(),
+    name: text("name").notNull().default(""),
+    description: text("description").notNull().default(""),
+    reason: text("reason").$type<FlowmapVersionReason>().notNull().default("auto"),
+    design: jsonb("design").$type<RoomDesign>().notNull(),
+    /** The sketch version the flowmap was based on then. */
+    basedOnRev: integer("based_on_rev"),
+    /** Who last changed the design before it was kept. */
+    editedBy: text("edited_by").notNull().default(""),
+    /** When the design was as kept here: its last save, not when the copy was made. */
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("flowmap_versions_option_idx").on(t.optionId, t.at)],
 );
 
 /**
@@ -1065,4 +1106,68 @@ export const accountingSyncs = pgTable(
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.invoiceId, t.provider] })],
+);
+
+// -------------------------------------------- Sign in with Rigg (AI agents)
+
+/**
+ * An app that asked to use "Sign in with Rigg" (ChatGPT, Claude, an agent on
+ * someone's computer). Apps register themselves (RFC 7591) and hold no secret;
+ * where they may send people back to is limited in apps/api/src/oauth.ts.
+ */
+export const oauthClients = pgTable("oauth_clients", {
+  id: text("id").primaryKey(),
+  /** What the app calls itself. Not proof of who it is: the redirect address is. */
+  name: text("name").notNull().default(""),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  /** The address it registered at (https://api.rigg.design), named as the issuer in every answer to it. */
+  issuer: text("issuer").notNull(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One person letting one app read one team's work as them. Deleted when they disconnect it. */
+export const oauthGrants = pgTable(
+  "oauth_grants",
+  {
+    id: text("id").primaryKey(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** The app's name as shown when it was allowed. */
+    appName: text("app_name").notNull(),
+    scope: text("scope").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    /** PKCE S256 challenge the code must be exchanged against. */
+    codeChallenge: text("code_challenge").notNull(),
+    /** When the app exchanged its code. Null: allowed, but the app never finished connecting. */
+    connectedAt: timestamp("connected_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("oauth_grants_user_idx").on(t.userId), index("oauth_grants_client_idx").on(t.clientId)],
+);
+
+/** Codes and tokens of a grant; only hashes are kept. */
+export const oauthTokens = pgTable(
+  "oauth_tokens",
+  {
+    /** sha256 of the token, hex. */
+    hash: text("hash").primaryKey(),
+    grantId: text("grant_id")
+      .notNull()
+      .references(() => oauthGrants.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"code" | "access" | "refresh">().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** When a code or refresh token was exchanged: each works once. */
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("oauth_tokens_grant_idx").on(t.grantId)],
 );

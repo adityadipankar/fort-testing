@@ -74,9 +74,14 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { label: "Align left / right", keys: [["Alt", "A"], ["Alt", "D"]] },
       { label: "Align top / bottom", keys: [["Alt", "W"], ["Alt", "S"]] },
       { label: "Align horizontal / vertical centers", keys: [["Alt", "H"], ["Alt", "V"]] },
+      { label: "Tidy an area (even columns, standard spacing)", keys: [["Double-click edge"]] },
       { label: "Tidy cables (re-route every cable, pinned ones too)", keys: [["Shift", "T"]] },
       { label: "Deselect", keys: [["Esc"]] },
     ],
+  },
+  {
+    group: "File",
+    items: [{ label: "Save to version history, with a name", keys: [["Mod", "Alt", "S"]] }],
   },
   {
     group: "Panels",

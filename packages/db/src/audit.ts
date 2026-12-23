@@ -36,6 +36,8 @@ export type AuditAction =
   | "flowmap.approved"
   | "flowmap.unapproved"
   | "flowmap.exported"
+  | "flowmap.version_named"
+  | "flowmap.version_restored"
   | "flowmap.approval_link_created"
   | "flowmap.approval_link_revoked"
   | "flowmap.client_approved"
@@ -72,6 +74,8 @@ export type AuditAction =
   | "team.member_left"
   | "team.api_key_created"
   | "team.api_key_revoked"
+  | "team.agent_connected"
+  | "team.agent_disconnected"
   | "team.webhook_created"
   | "team.webhook_updated"
   | "team.webhook_deleted"
@@ -101,19 +105,19 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "project.created", "project.renamed", "project.trashed", "project.restored", "project.owner_changed", "project.access_changed",
       "project.shared", "project.share_role_changed", "project.unshared", "project.exported", "sketch.created", "sketch.trashed",
       "sketch.restored", "sketch.submitted", "sketch.version_created", "sketch.reopened", "sketch.moved", "sketch.exported", "flowmap.created", "flowmap.renamed",
-      "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported",
+      "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported", "flowmap.version_named", "flowmap.version_restored",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
       "project.proposal_link_created", "project.proposal_link_revoked", "project.proposal_accepted",
       "project.invoice_created", "project.invoice_filled", "project.invoice_sent", "project.invoice_voided", "project.invoice_deleted", "project.invoice_payment_recorded", "project.invoice_payment_removed", "project.billing_schedule_changed", "team.invoices_exported", "team.invoicing_changed",
       "team.accounting_connected", "team.accounting_disconnected", "team.accounting_changed", "project.invoice_pushed",
       "flowmap.bom_unlinked", "flowmap.bom_relinked", "team.renamed", "team.logo_changed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.seat_changed",
       "team.seat_requested", "team.seat_request_declined", "team.member_removed",
-      "team.member_left", "team.api_key_created", "team.api_key_revoked", "team.webhook_created", "team.webhook_updated",
+      "team.member_left", "team.api_key_created", "team.api_key_revoked", "team.agent_connected", "team.agent_disconnected", "team.webhook_created", "team.webhook_updated",
       "team.webhook_deleted", "team.template_saved", "team.template_deleted", "team.font_added", "team.font_removed", "team.security_changed",
     ] as AuditAction[]
   ).filter((a) => auditCategory(a) === c);
 
-export type AuditTargetKind = "project" | "sketch" | "flowmap" | "member" | "invite" | "team" | "api_key" | "webhook" | "template" | "font";
+export type AuditTargetKind = "project" | "sketch" | "flowmap" | "member" | "invite" | "team" | "api_key" | "agent" | "webhook" | "template" | "font";
 
 export interface AuditActor {
   id: string;

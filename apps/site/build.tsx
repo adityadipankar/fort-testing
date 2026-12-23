@@ -105,7 +105,7 @@ function llmsTxt(c: SiteConfig): string {
     "## How it works",
     ...STEPS.map((s) => `${Number(s.n)}. ${s.title}: ${s.text}`),
     "",
-    ...FEATURE_GROUPS.flatMap((g) => [`## ${g.eyebrow}: ${g.title}`, g.intro, ...g.features.map((f) => `- ${f.title}: ${f.text}`), ""]),
+    ...FEATURE_GROUPS.flatMap((g) => [`## ${g.title}`, ...g.features.map((f) => (f.guide ? `- [${f.name}](${c.origin}/help/${f.guide})` : `- ${f.name}`)), ""]),
     "## FAQ",
     ...FAQ.flatMap((f) => [`### ${f.q}`, f.a, ""]),
     "## Quick answers",

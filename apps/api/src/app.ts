@@ -5,6 +5,7 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { mcpApp } from "./mcp";
+import { oauthRoutes } from "./oauth";
 import { reportError } from "./sentry";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -35,7 +36,9 @@ import {
   TourId,
   isCableIdPattern,
   capRight,
+  FILE_KINDS,
   isPaidRights,
+  isPlainSeat,
   seatTypeOf,
   type FileKind,
   type FileRight,
@@ -87,6 +90,7 @@ import {
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
+import { welcomeEmail } from "./welcome";
 import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, safeMediaKey, type DiskMediaStore, type FontFormat, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
@@ -169,6 +173,8 @@ import {
   type AuditTargetKind,
   saveOnboarding,
   markTourSeen,
+  claimWelcome,
+  unclaimWelcome,
   createFirstDesign,
   firstDesignPath,
   setMemberRole,
@@ -192,6 +198,13 @@ import {
   type SessionInfo,
   type SignedIn,
   ConflictError,
+  autoKeepFlowmapVersion,
+  copyFlowmapVersion,
+  getFlowmapVersion,
+  keepFlowmapVersion,
+  labelFlowmapVersion,
+  listFlowmapVersions,
+  restoreFlowmapVersion,
   InvalidTransitionError,
   NotFoundError,
   createOption,
@@ -361,6 +374,10 @@ const SurveyStatusInput = z.object({ status: SurveyStatus });
 /** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the sketch. */
 const OptionInput = z.object({ id: ClientId, name: z.string().min(1), templateId: z.string().min(1).max(100).optional() });
 /** liveId: the saver's live connection, so its own save isn't echoed back to it. */
+const VersionLabelInput = z.object({ name: z.string().trim().max(120), description: z.string().trim().max(2000).default("") });
+const SaveVersionInput = VersionLabelInput.extend({ name: z.string().trim().min(1).max(120) });
+const RestoreVersionInput = z.object({ liveId: z.string().max(40).optional() });
+const CopyVersionInput = z.object({ name: z.string().trim().max(200).optional() });
 const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional() });
 const OptionStatusInput = z.object({ status: OptionStatus });
 const ReviewedInput = z.object({ rev: z.number().int().positive().optional() });
@@ -784,7 +801,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const limit = async (teamId: string, what: "editors" | "projects") => {
     if (paddle && paddle.enforceLimits) await assertCanAdd(db, teamId, what);
   };
-  /** A paid-only feature (cost and margin, price lists, client sign-off, invoicing, advanced export) is used for something new. */
+  /** A paid-only feature (see PAID_FEATURES in core) is used for something new. */
   const limitFeature = async (teamId: string, feature: PaidFeature) => {
     if (paddle && paddle.enforceLimits) await assertFeature(db, teamId, feature);
   };
@@ -949,6 +966,20 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     );
   };
 
+  /** The welcome email, once someone has both confirmed their address and been through the questions. Never fails the request. */
+  const sendWelcome = async (c: Context, userId: string) => {
+    if (!mailer) return;
+    const w = await claimWelcome(db, userId);
+    if (!w) return;
+    try {
+      await mailer(welcomeEmail({ to: w.email, name: w.name, designPath: w.designPath, appUrl: appUrl(c) }));
+    } catch (e) {
+      console.error("welcome email", e);
+      reportError(e, { job: "welcome email" });
+      await unclaimWelcome(db, userId);
+    }
+  };
+
   app.post("/auth/signup", async (c) => {
     const input = await body(c, SignUpInput);
     if (!allowAttempt(clientKey(c, input.email))) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
@@ -1059,7 +1090,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Email verification links work in any browser, signed in or not.
   app.post("/auth/verify", async (c) => {
     const { token } = await body(c, VerifyInput);
-    return c.json({ user: await verifyEmail(db, token) });
+    const user = await verifyEmail(db, token);
+    await sendWelcome(c, user.id);
+    return c.json({ user });
   });
 
   app.get("/auth/google", (c) => {
@@ -1359,6 +1392,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   v1.notFound((c) => c.json({ error: "No such endpoint" }, 404));
   app.route("/v1", v1);
+  // Sign in with Rigg: how ChatGPT and other agents reach /mcp as a person (oauth.ts).
+  const agentSignIn = oauthRoutes({ db, allow: limiter(120, 60 * 1000), clientIp, appUrl, auditTeam: audit.team, limitAccess: (teamId) => limitFeature(teamId, "apiAccess") });
+  agentSignIn.publicRoutes(app);
   // The same read API as MCP tools for AI assistants (mcp.ts), on the same keys and rate limit.
   app.route("/mcp", mcpApp(db, allowApi));
 
@@ -1440,6 +1476,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   billing.routes((c) => c.var.session.role !== "member");
   invoicing.routes();
   books.routes(app);
+  agentSignIn.routes(app);
 
   // RiggStudio staff: the admin dashboard of sign-ups and paid accounts.
   const emailList = (v: string | undefined) => (v ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
@@ -1498,6 +1535,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       next = firstDesignPath(first, answers.explore);
     }
     await saveOnboarding(db, user.id, skipped ? {} : answers);
+    await sendWelcome(c, user.id);
     return c.json({ session: await getSession(db, c.var.token), next });
   });
   // A guided tour was shown to them, so it doesn't open by itself again.
@@ -1757,6 +1795,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (changed) await limitFeature(teamId, "costMargin");
     }
     const before = await getTeamSettings(db, teamId);
+    // Limiting who can join and ending link sharing are Team plan controls. Loosening them, or saving them unchanged, is always fine.
+    const newDomain = (input.allowedDomains ?? []).some((d) => !before.allowedDomains?.includes(d));
+    if (newDomain || (input.linkSharing === false && before.linkSharing !== false)) await limitFeature(teamId, "securityControls");
     // Defaults are stored as "missing": every domain allowed, link sharing on.
     const patch = { ...input, ...(input.allowedDomains?.length === 0 ? { allowedDomains: null } : {}), ...(input.linkSharing === true ? { linkSharing: null } : {}) };
     const after = await updateTeamSettings(db, teamId, patch);
@@ -1794,6 +1835,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!domainAllowed(allowedDomains, input.email))
         throw new HTTPException(400, { message: `Only ${allowedDomains!.map((d) => `@${d}`).join(" or ")} addresses can join this team. Change it in Team > Security.` });
     }
+    if (input.role === "member" && input.rights && !isPlainSeat(input.rights)) await limitFeature(c.var.session.team.id, "seatRights");
     if (seat === "editor") await limit(c.var.session.team.id, "editors");
     const made = await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, seat, rights: input.role === "member" ? input.rights : undefined, email: input.email || undefined });
     await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_created", { kind: "invite", id: made.invite.id, name: made.invite.email }, {
@@ -1855,6 +1897,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!target) throw new NotFoundError("Member not found");
     const seatBefore = target.role !== "member" ? "editor" : target.seat;
     const seatAfter = isPaidRights(rights) ? "editor" : "viewer";
+    if (!isPlainSeat(rights) && FILE_KINDS.some((k) => rights[k.kind] !== target.rights[k.kind])) await limitFeature(teamId, "seatRights");
     if (seatAfter === "editor" && seatBefore !== "editor") await limit(teamId, "editors");
     await setMemberRights(db, teamId, target.id, rights);
     const from = seatTypeOf(target.rights);
@@ -1952,6 +1995,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!parsed.success) throw new HTTPException(400, { message: "Invalid filter" });
     const { format, ...q } = parsed.data;
     const teamId = c.var.session.team.id;
+    await limitFeature(teamId, "auditLog");
     if (format === "csv") {
       // The whole log (or what the filters leave), oldest last, up to 50,000 lines.
       const all = [];
@@ -1983,6 +2027,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     requireAdmin(c);
     const { name } = await body(c, ApiKeyInput);
     const { user, team } = c.var.session;
+    // Keys and webhooks a team already has keep working on any plan.
+    await limitFeature(team.id, "apiAccess");
     const made = await createApiKey(db, team.id, name, { id: user.id, name: user.name || user.email });
     await audit.team(team.id, user, "team.api_key_created", { kind: "api_key", id: made.apiKey.id, name }, { prefix: made.apiKey.prefix });
     return c.json(made, 201);
@@ -2004,6 +2050,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const input = await body(c, WebhookInput);
     checkUrl(input.url);
     const { user, team } = c.var.session;
+    await limitFeature(team.id, "apiAccess");
     const made = await createWebhook(db, team.id, input, user.id);
     await audit.team(team.id, user, "team.webhook_created", { kind: "webhook", id: made.webhook.id, name: made.webhook.url }, { events: made.webhook.events });
     return c.json(made, 201);
@@ -2756,6 +2803,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/options/:id/images/upload", imageUpload);
   app.get("/rooms/:id/image", async (c) => imageLink(c, (await getRoom(db, c.req.param("id"))).survey));
   app.get("/options/:id/image", async (c) => imageLink(c, (await getOption(db, c.req.param("id"))).design));
+  // An older version can show pictures the flowmap no longer has.
+  app.get("/options/:id/versions/:versionId/image", async (c) => imageLink(c, (await getFlowmapVersion(db, c.req.param("id"), c.req.param("versionId"))).design));
   // Photos, videos and voice notes from Rigg Survey: the phone asks for a signed
   // form per file and uploads it straight to storage under survey-media/<project>/,
   // then saves the key in the survey. Anyone who can open the project can read
@@ -2878,7 +2927,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!sameJson(strip(current.design), strip(design)))
         throw new ForbiddenError("You can view and comment on this flowmap but not edit it. Ask someone who can edit to give you edit access.");
     }
-    const saved = await saveDesign(db, c.req.param("id"), baseVersion, design);
+    const saved = await saveDesign(db, c.req.param("id"), baseVersion, design, c.var.session.user.name || c.var.session.user.email);
+    // The save stands whether or not the version history could be kept up.
+    await autoKeepFlowmapVersion(db, current).catch((e) => (console.error("versions", e), reportError(e, { job: "versions" })));
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, liveId ?? null);
     await emit("flowmap", saved.id, "flowmap.changed", c.var.session.user);
     await commentNotifications(c, saved.id, current.name, current.design.comments, saved.design.comments);
@@ -2945,6 +2996,42 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { events } = await listAudit(db, t.teamId, { targetIds: [o.id, o.roomId], limit: 200 });
     // A flowmap's history shows its own sketch's versions, not other flowmaps made from it.
     return c.json({ events: events.filter((e) => e.target.id === o.id || e.action.startsWith("sketch.")) });
+  });
+  // Its version history (packages/db/src/versions.ts): anyone who can open the flowmap can look
+  // through it; saving, naming, restoring and copying need edit access (the guard above).
+  app.get("/options/:id/versions", async (c) => {
+    const o = await getOption(db, c.req.param("id"));
+    return c.json({ current: { at: o.editedAt ?? o.updatedAt, editedBy: o.editedBy }, versions: await listFlowmapVersions(db, o.id) });
+  });
+  app.get("/options/:id/versions/:versionId", async (c) => c.json(await getFlowmapVersion(db, c.req.param("id"), c.req.param("versionId"))));
+  /** Save the flowmap as it is now to the version history, with a name. */
+  app.post("/options/:id/versions", async (c) => {
+    const label = await body(c, SaveVersionInput);
+    const row = await keepFlowmapVersion(db, await getOption(db, c.req.param("id")), "saved", label);
+    await audit.item(c.var.session.user, "flowmap", c.req.param("id"), "flowmap.version_named", { name: label.name });
+    return c.json(row, 201);
+  });
+  app.patch("/options/:id/versions/:versionId", async (c) => {
+    const label = await body(c, VersionLabelInput);
+    const row = await labelFlowmapVersion(db, c.req.param("id"), c.req.param("versionId"), label);
+    if (label.name) await audit.item(c.var.session.user, "flowmap", c.req.param("id"), "flowmap.version_named", { name: label.name });
+    return c.json(row);
+  });
+  app.post("/options/:id/versions/:versionId/restore", async (c) => {
+    const { liveId } = await body(c, RestoreVersionInput);
+    const { user } = c.var.session;
+    const { option: saved, version } = await restoreFlowmapVersion(db, c.req.param("id"), c.req.param("versionId"), user.name || user.email);
+    opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, liveId ?? null);
+    await audit.item(user, "flowmap", saved.id, "flowmap.version_restored", { name: version.name, versionAt: version.at.toISOString() });
+    await emit("flowmap", saved.id, "flowmap.changed", user);
+    return c.json(saved);
+  });
+  app.post("/options/:id/versions/:versionId/copy", async (c) => {
+    const { name } = await body(c, CopyVersionInput);
+    const { user } = c.var.session;
+    const copy = await copyFlowmapVersion(db, c.req.param("id"), c.req.param("versionId"), newId("opt"), name, user.name || user.email);
+    await audit.item(user, "flowmap", copy.id, "flowmap.created", { copyOf: c.req.param("id"), versionId: c.req.param("versionId") });
+    return c.json(copy, 201);
   });
   app.get("/rooms/:id/history", async (c) => {
     const r = await getRoom(db, c.req.param("id"));
@@ -3064,7 +3151,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const relinked = applyRelink(option.design, mapBom, rows, choices, newId);
     // The flowmap has a linked BOM again (keeping its name if it already had one).
     const next = { ...relinked, bom: option.design.bom ?? { name: sheet.name, createdAt: new Date().toISOString() } };
-    const saved = await saveDesign(db, option.id, option.version, next);
+    const saved = await saveDesign(db, option.id, option.version, next, c.var.session.user.name || c.var.session.user.email);
+    await autoKeepFlowmapVersion(db, option).catch((e) => (console.error("versions", e), reportError(e, { job: "versions" })));
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, null);
     // Proposals that showed this sheet show the flowmap's BOM from now on.
     for (const p of await listProposals(db, projectId)) {

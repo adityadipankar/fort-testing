@@ -24,6 +24,7 @@ import {
   type RackSlot,
   type RoomDesign,
   arrangeBoxes,
+  tidyCards,
   boxInside,
   boxesTouch,
   liveGroups,
@@ -46,6 +47,7 @@ import {
   trunkText,
   type Connection,
   type RouteBox,
+  productBrand,
 } from "@signal/core";
 import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
 import { useMapView } from "./mapView";
@@ -124,6 +126,8 @@ interface Props extends CanvasActions {
   tool: Tool;
   /** Save new map positions and sizes (`resized`: the area resized, as it was before); `moveTo` re-homes an object into another area, or out of every area (`null`). */
   onLayout: (layout: Record<string, LayoutBox>, moveTo?: { objectId: string; areaId: string | null }, resized?: Record<string, LayoutBox>) => void;
+  /** An area's edge or corner was double-clicked: tidy it. */
+  onTidyAreas?: (ids: string[]) => void;
   /** Copies dropped with ⌥/Alt: where each goes, how far it was dragged (null: into a rack), and `pins` for what's auto-placed now. */
   onDuplicate?: (spots: CopySpot[], pins: Record<string, LayoutBox>, by: Point | null) => void;
   /** A still picture of the whole map (gallery thumbnails): always fitted to the frame, no interaction. */
@@ -240,6 +244,8 @@ export interface CanvasControls {
   revealPin: (id: string) => Anchor | null;
   /** Line up or evenly space several areas, racks and cards. */
   arrange: (items: MapItem[], op: ArrangeOp) => void;
+  /** What tidying these areas changes: their cards in even columns and each area fitted around them, with the cards that move. Null when they're tidy already. */
+  tidyAreas: (ids: string[]) => { layout: Record<string, LayoutBox>; moved: string[]; areas: string[] } | null;
   /** Move several things by (dx, dy) map px. */
   nudgeMany: (items: MapItem[], dx: number, dy: number) => void;
   /**
@@ -499,6 +505,31 @@ export function Canvas(p: Props) {
     return () => ro.disconnect();
   }, [snapshot, fitAll]);
 
+  // Hiding, showing or resizing a side panel moves the canvas's own corner on
+  // screen. Move the view the other way so the drawing stays where it was.
+  // Only when its size changed too: scrolling the page around it also moves the corner.
+  const frame = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const holdStill = useCallback(() => {
+    const v = viewport.current;
+    if (!v || snapshot) return;
+    const r = v.getBoundingClientRect();
+    const prev = frame.current;
+    frame.current = { x: r.left, y: r.top, w: r.width, h: r.height };
+    if (!prev || !fitted.current || (prev.w === r.width && prev.h === r.height)) return;
+    const dx = r.left - prev.x;
+    const dy = r.top - prev.y;
+    if (dx || dy) setView((cur) => ({ ...cur, x: cur.x - dx, y: cur.y - dy }));
+  }, [snapshot]);
+  // Before paint when the editor itself changes; the observer catches changes around it.
+  useLayoutEffect(holdStill);
+  useEffect(() => {
+    const v = viewport.current;
+    if (!v) return;
+    const ro = new ResizeObserver(holdStill);
+    ro.observe(v);
+    return () => ro.disconnect();
+  }, [holdStill]);
+
   const zoomAt = useCallback((f: number | ((z: number) => number), cx?: number, cy?: number) => {
     setView((v) => {
       const el = viewport.current;
@@ -539,7 +570,7 @@ export function Canvas(p: Props) {
   }, []);
 
   useEffect(() => {
-    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), zoomTo: (z) => zoomAt(() => z), fit, zoomToItem, reveal, nudge, revealPin, arrange, nudgeMany, spotBelow };
+    p.zoomRef.current = { zoomBy: (f) => zoomAt(f), zoomTo: (z) => zoomAt(() => z), fit, zoomToItem, reveal, nudge, revealPin, arrange, tidyAreas, nudgeMany, spotBelow };
   });
 
   // Wheel: pan, or zoom with ctrl/⌘ (also trackpad pinch). Non-passive so we can preventDefault.
@@ -728,6 +759,24 @@ export function Canvas(p: Props) {
       if (e) patch[e[0]] = e[1];
     }
     if (Object.keys(patch).length) p.onLayout({ ...autoPins(), ...patch });
+  }
+  function tidyAreas(ids: string[]): ReturnType<CanvasControls["tidyAreas"]> {
+    const patch: Record<string, LayoutBox> = {};
+    const moved: string[] = [];
+    const done: string[] = [];
+    for (const a of areas) {
+      const f = layout.frames.find((x) => x.id === a.id);
+      if (!ids.includes(a.id) || !f || !a.objects.length || isMapLocked(design, a.id)) continue;
+      const cards = Object.fromEntries(a.objects.map((o) => [o.id, { ...layout.cards[o.id]!, h: heights[o.id] ?? 120 }]));
+      const spots = tidyCards(cards, { cardW: CARD_W, left: PAD_X, top: HEAD, gap: GAP, colGap: COL_GAP, fixed: (id) => isMapLocked(design, id) });
+      const box = design.layout?.[a.id];
+      if (!Object.keys(spots).length && !box?.w && !box?.h) continue;
+      // No stored size: the area fits its cards, with the standard padding.
+      Object.assign(patch, spots, { [a.id]: store(f) });
+      moved.push(...Object.keys(spots));
+      done.push(a.id);
+    }
+    return done.length ? { layout: { ...autoPins(), ...patch }, moved, areas: done } : null;
   }
   /** What a drag box picks: areas wholly inside it; cards and racks it touches (not cards of a picked area). */
   function marqueeHits(r: SnapBox): MapItem[] {
@@ -1603,13 +1652,10 @@ export function Canvas(p: Props) {
                 key={`${r.hx}${r.hy}`}
                 className={`resize-handle ${r.hx && r.hy ? "corner" : "edge"} ${r.hy < 0 ? "n" : r.hy > 0 ? "s" : ""}${r.hx < 0 ? "w" : r.hx > 0 ? "e" : ""}`}
                 data-drag={`resize|${a.id}|${r.hx}|${r.hy}`}
-                title={r.hx && r.hy ? `Drag to resize this area (${keyLabel("Alt")} from its center) · double-click to fit it to its objects` : undefined}
+                title={`Drag to resize this area (${keyLabel("Alt")} from its center)${a.objects.length ? " · double-click to tidy it" : ""}`}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
-                  // Snap to the objects inside (as "Fit to contents" does): drop the stored size, keep the place.
-                  const box = design.layout?.[a.id];
-                  if (!a.objects.length || !(box?.w || box?.h)) return;
-                  p.onLayout({ ...autoPins(), [a.id]: store(f) });
+                  if (p.tool === "select") p.onTidyAreas?.([a.id]);
                 }}
               />
             ));
@@ -1926,16 +1972,19 @@ function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; 
 /** Product band of an object card: brand tile, model and description (Figma Object Card, Stage=Product), or the "+ Product" chip (Stage=Spec). */
 function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
   const product = object.productId ? c.lookup(object.productId) : undefined;
-  if (product)
+  if (product) {
+    const model = product.model || product.sku || product.name;
+    const desc = product.brand ? `${product.brand} · ${product.name}` : product.model || product.sku ? product.name : null;
     return (
       <div className="card-product">
         <Logo brand={product.brand} name={product.name} size="card" />
         <div className="grow">
-          <div className="model ellipsis">{product.model || product.sku || product.name}</div>
-          <div className="desc ellipsis">{product.brand ? `${product.brand} · ${product.name}` : product.model || product.sku ? product.name : "Brand and model not set"}</div>
+          <div className="model ellipsis" title={model}>{model}</div>
+          {desc ? <div className="desc ellipsis" title={desc}>{desc}</div> : <div className="desc unset ellipsis">Brand and model not set</div>}
         </div>
       </div>
     );
+  }
   return (
     <div className="card-product spec">
       {c.readOnly ? (
@@ -1969,7 +2018,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
     >
       <div className="card-head">
         <TypeSymbol object={object} zoom={c.zoom} />
-        <EditableName value={object.name} readOnly={c.readOnly} className="name ellipsis" onRename={(name) => c.actions.rename("object", object.id, name)} />
+        <EditableName value={object.name} readOnly={c.readOnly} className="name ellipsis" title={object.name} onRename={(name) => c.actions.rename("object", object.id, name)} />
         {object.mapLocked && <span className="lock-mark" title="Locked"><Icon name="lock" size="xs" /></span>}
         <span className="ref">{object.ref}</span>
       </div>
@@ -2088,6 +2137,11 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
   const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
   const open = !!c.openDevices?.ids.includes(obj.id);
   const lifted = c.rackDrag?.id === obj.id;
+  // The second line: brand and model, or what the device is until those are set.
+  const model = prod && [prod.brand, prod.model].filter(Boolean).join(" ");
+  const what = prod && (prod.model ? model : [prod.brand, prod.name === obj.name ? "" : prod.name].filter(Boolean).join(" · "));
+  // No brand, no tile: the card's two lines keep the room.
+  const logo = !!prod && !!(prod.brand || productBrand(prod));
   return (
     <div
       className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${(c.hoverId === obj.id || c.boxed.has(obj.id)) && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""} ${issueClass(c.checks, obj.id)}`}
@@ -2101,37 +2155,44 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
         c.actions.select({ kind: "object", id: obj.id });
       }}
     >
-      <div className="name">
-        <span className="ellipsis">{obj.name}</span>
-        {!half && <span className="ref">{obj.ref}</span>}
-        {/* A half slot has no room for the button until it is open. */}
-        {(!half || open) && (
-          <button
-            className="toggle"
-            data-hit
-            title={open ? "Collapse" : "Show all ports"}
-            aria-expanded={open}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => (e.stopPropagation(), open ? c.openDevices?.setOpen(obj.id, false) : c.actions.select({ kind: "object", id: obj.id }))}
-          >
-            <Icon name={open ? "collapse" : "expand"} size="xs" />
-          </button>
-        )}
+      <div className="rack-dev-head">
+        {logo && <Logo brand={prod!.brand} name={prod!.name} size={half ? "sm" : "md"} />}
+        <div className="grow">
+          <div className="name">
+            <span className="ellipsis" title={obj.name}>{obj.name}</span>
+            {!half && <span className="ref">{obj.ref}</span>}
+            {/* A half slot has no room for the button until it is open. */}
+            {(!half || open) && (
+              <button
+                className="toggle"
+                data-hit
+                title={open ? "Collapse" : "Show all ports"}
+                aria-expanded={open}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => (e.stopPropagation(), open ? c.openDevices?.setOpen(obj.id, false) : c.actions.select({ kind: "object", id: obj.id }))}
+              >
+                <Icon name={open ? "collapse" : "expand"} size="xs" />
+              </button>
+            )}
+          </div>
+          {prod ? (
+            what ? (
+              <div className="model ellipsis" title={what}>{what}</div>
+            ) : (
+              <div className="model unset ellipsis">Brand and model not set</div>
+            )
+          ) : c.readOnly ? (
+            <div className="model faint ellipsis">No device details yet</div>
+          ) : (
+            <div className="product">
+              <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
+                <Icon name="plus" size="xs" />
+                Device
+              </button>
+            </div>
+          )}
+        </div>
       </div>
-      {prod ? (
-        <div className="model ellipsis">
-          {[prod.brand, prod.model].filter(Boolean).join(" ") || prod.name}
-        </div>
-      ) : c.readOnly ? (
-        <div className="model faint ellipsis">No device details yet</div>
-      ) : (
-        <div className="product">
-          <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
-            <Icon name="plus" size="xs" />
-            Device
-          </button>
-        </div>
-      )}
       {open ? (
         <>
           <div className="rack-divider" />
@@ -2270,39 +2331,30 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
               <i key={i} className="u-line" style={{ top: U * (i + 1) }} />
             ))}
             {!c.readOnly &&
-              Array.from({ length: size }, (_, i) => [
-                <button
-                  key={`add${i}`}
-                  className="u-add"
-                  data-u-add={top - i}
-                  data-hit
-                  aria-label={`Add a device at U${top - i}`}
-                  style={{ top: U * i, height: U }}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top - i, at(e)))}
-                >
-                  <span className="hint">
-                    <Icon name="plus" size="3xs" />U{top - i}
-                  </span>
-                </button>,
-                c.actions.splitRackUnit && (
-                  <button
-                    key={`split${i}`}
-                    className="u-split"
-                    data-u-split={top - i}
-                    data-hit
-                    aria-label={`Split U${top - i} into two halves`}
-                    style={{ top: U * i, height: U }}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onClick={(e) => (e.stopPropagation(), c.actions.splitRackUnit!(rack.id, top - i))}
-                  >
-                    <span className="pill">
-                      <Icon name="split" size="3xs" />
-                      Split
-                    </span>
-                  </button>
-                ),
-              ])}
+              Array.from({ length: size }, (_, i) => {
+                const add = (e: RMouseEvent) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top - i, at(e)));
+                return (
+                  // Clicking anywhere in the unit adds a device, as the Add button does.
+                  <div key={`free${i}`} className="u-free" data-u-free={top - i} data-hit style={{ top: U * i, height: U }} onMouseDown={(e) => e.stopPropagation()} onClick={add}>
+                    {c.actions.splitRackUnit && (
+                      <button
+                        className="u-act"
+                        data-u-split={top - i}
+                        data-hit
+                        aria-label={`Split U${top - i} into two halves`}
+                        onClick={(e) => (e.stopPropagation(), c.actions.splitRackUnit!(rack.id, top - i))}
+                      >
+                        <Icon name="split" size="3xs" />
+                        Split
+                      </button>
+                    )}
+                    <button className="u-act" data-u-add={top - i} data-hit aria-label={`Add a device at U${top - i}`} onClick={add}>
+                      <Icon name="plus" size="3xs" />
+                      Add
+                    </button>
+                  </div>
+                );
+              })}
           </div>
         </div>,
       );

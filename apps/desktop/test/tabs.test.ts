@@ -12,6 +12,7 @@ describe("placeOf", () => {
     expect(placeOf("/options/o1?comment=2")).toMatchObject({ kind: "flowmap", key: "flowmap:o1", file: true });
     expect(placeOf("/options/o1/cables").key).toBe("flowmap:o1");
     expect(placeOf("/options/o1/bom")).toMatchObject({ kind: "bom", key: "bom:o1" });
+    expect(placeOf("/options/o1/versions/v1")).toMatchObject({ kind: "flowmap", key: "version:v1", file: true });
     expect(placeOf("/boms/o1").key).toBe("sheet:o1");
     expect(placeOf("/rooms/x/survey").kind).toBe("survey");
     expect(placeOf("/invoices/i1").kind).toBe("invoice");

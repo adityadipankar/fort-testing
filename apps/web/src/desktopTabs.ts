@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { nameFileTab } from "./analytics";
 import type { ThemePreference } from "./theme";
 
 /**
@@ -18,8 +19,10 @@ interface TabsBridge {
 
 export const desktopTabs = (): TabsBridge | undefined => (globalThis as { riggDesktop?: { tabs?: TabsBridge } }).riggDesktop?.tabs;
 
-/** The file an address shows, or null for the dashboard, projects, team and the like. A flowmap's BOM and cable views count as the flowmap. */
+/** The file an address shows, or null for the dashboard, projects, team and the like. A flowmap's BOM and cable views count as the flowmap; an older version of it opens beside it. */
 export function fileOf(path: string): string | null {
+  const version = /^\/options\/[^/]+\/versions\/([^/?#]+)/.exec(path);
+  if (version) return `versions/${version[1]}`;
   const m = /^\/(options|boms|proposals|invoices)\/([^/?#]+)|^\/(rooms)\/([^/?#]+)\/survey/.exec(path);
   return m ? `${m[1] ?? m[3]}/${m[2] ?? m[4]}` : null;
 }
@@ -33,9 +36,11 @@ export function leavesFile(from: string, to: string): boolean {
   return fileOf(from) !== fileOf(to);
 }
 
-/** Names the desktop tab this page is in, once the name is known. */
+/** Names the browser or Mac app tab this page is in, once the name is known. */
 export function useTabTitle(name: string | null | undefined, view = "") {
   useEffect(() => {
-    if (name) desktopTabs()?.title(location.pathname, name);
+    if (!name) return;
+    desktopTabs()?.title(location.pathname, name);
+    nameFileTab(name);
   }, [name, view]);
 }

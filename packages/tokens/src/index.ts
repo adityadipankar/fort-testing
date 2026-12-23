@@ -68,6 +68,11 @@ const semanticRefs = {
   "device-bezel": ["neutral.900", "neutral.950"], // the phone frame around Rigg Survey screens on the website (code only)
   "site-guide": ["neutral.300", "neutral.800"], // the website's guide lines: the lines that have content on them (code only)
   "site-dot": ["neutral.200", "neutral.850"], // the website's dot grid, quieter than the editors' (code only)
+  // The website's four teals, and no others: what can be clicked, points of focus, lines, fills (code only).
+  "site-teal": ["primary.800", "primary.300"],
+  "site-teal-mid": ["primary.600", "primary.600"],
+  "site-teal-light": ["primary.300", "primary.850"],
+  "site-teal-faint": ["primary.100", "primary.950"],
   "bg-selected": ["primary.100", "primary.950"],
   "bg-marker": ["neutral.650", "neutral.650"],
   "bg-info": ["info.600", "info.400"],
@@ -231,8 +236,8 @@ export const inset = { xs: space[2], sm: space[3], md: space[4], lg: space[5], x
 export const gap = { xs: space[2], sm: space[3], md: space[4], lg: space[5], xl: space[7], "modal-row": space[5] } as const;
 export const indent = space[7];
 
-/** Figma radius/*, in px. */
-export const radius = { none: 0, xs: 2, sm: 4, md: 8, lg: 12, xl: 16, "2xl": 24, full: 9999 } as const;
+/** Figma radius/*, in px. 3xl is code only: the corner of the device outline on the website. */
+export const radius = { none: 0, xs: 2, sm: 4, md: 8, lg: 12, xl: 16, "2xl": 24, "3xl": 36, full: 9999 } as const;
 export type RadiusToken = keyof typeof radius;
 
 // ------------------------------------------------------------------- sizes
@@ -257,6 +262,10 @@ export const size = {
   "tile-md": 32,
   "tile-lg": 40,
   topbar: 48,
+  /** An editor's header: the file's name over its project's, with inset.md above and below. */
+  "editor-head": 60,
+  /** The same header floating over the canvas as a card: inset.sm above and below. */
+  "editor-head-float": 52,
   "panel-head": 40,
   "panel-w": 300,
   /** The flowmap editor's Site panel: wide enough to read the sketch. */
@@ -369,6 +378,8 @@ export const size = {
   /** The size a sketch's plan preview is drawn at, then scaled into a file card's 3:2 sheet. */
   "m-thumb-w": 360,
   "m-thumb-h": 240,
+  /** The narrowest a file or project card gets before a tablet's grid drops a column. */
+  "m-card-min": 300,
 } as const;
 export type SizeToken = keyof typeof size;
 
@@ -399,7 +410,7 @@ export type GridToken = keyof typeof grid;
  * CSS can't read custom properties in media queries, so stylesheets write the
  * number and the guard checks it is one of these.
  */
-export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960, desktop: 1511 } as const;
+export const breakpoint = { phone: 599, narrow: 640, tablet: 720, laptop: 960, landscape: 1200, desktop: 1511 } as const;
 
 /**
  * Pointer cursors (code only). `select` is the canvas arrow: an arrowhead
@@ -545,6 +556,8 @@ export const elevation = {
   2: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12)",
   /** Marketing product shots: popover depth plus a long brand-green glow below. */
   hero: "0 0 0 0.5px rgb(17 24 21 / 0.06), 0 2px 6px rgb(17 24 21 / 0.06), 0 10px 28px rgb(17 24 21 / 0.12), 0 40px 80px -40px rgb(10 128 89 / 0.25)",
+  /** The same shots inside a card, where a softer lift is enough: lighter and wider than 2, with no glow. */
+  soft: "0 0 0 0.5px rgb(17 24 21 / 0.05), 0 2px 8px rgb(17 24 21 / 0.03), 0 12px 48px rgb(17 24 21 / 0.07)",
 } as const;
 
 /** Dark theme elevation (code only): soft shadows read as a dark halo plus a faint light edge. */
@@ -553,6 +566,7 @@ export const elevationDark: Record<keyof typeof elevation, string> = {
   1: "0 0 0 1px rgb(249 251 250 / 0.06), 0 2px 8px rgb(0 0 0 / 0.5)",
   2: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6)",
   hero: "0 0 0 1px rgb(249 251 250 / 0.08), 0 4px 16px rgb(0 0 0 / 0.6), 0 40px 80px -40px rgb(10 128 89 / 0.25)",
+  soft: "0 0 0 1px rgb(249 251 250 / 0.06), 0 12px 48px rgb(0 0 0 / 0.4)",
 } as const;
 
 /** Focus and hover rings drawn with box-shadow (code only): ring width, then the colour token. */

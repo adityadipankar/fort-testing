@@ -29,6 +29,19 @@ export type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error";
 interface Step {
   before: RoomDesign;
   after: RoomDesign;
+  /** One edit made in several goes (a number being typed): changes with the same key stay one step. */
+  key?: string;
+}
+
+/** Add a change to the undo history, or to the last step when it goes on with the same edit. */
+export function pushStep(past: Step[], present: RoomDesign, next: RoomDesign, key?: string): Step[] {
+  const last = past[past.length - 1];
+  // Only straight after it: with a teammate's edit in between, undoing one long step would take theirs back too.
+  if (key && last?.key === key && last.after === present) {
+    const rest = past.slice(0, -1);
+    return same(last.before, next) ? rest : [...rest, { ...last, after: next }];
+  }
+  return [...past, { before: present, after: next, ...(key ? { key } : {}) }].slice(-100);
 }
 
 interface History {
@@ -161,6 +174,22 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     }
   }, [optionId, flash]);
 
+  /** Save what is still unsaved now, and wait for it. False when it can't be saved (offline). */
+  const flush = useCallback(async () => {
+    const saved = () => !saving.current && latest.current === server.current?.design;
+    for (let goes = 0, waits = 0; !saved(); ) {
+      if (saving.current) {
+        if (++waits > 100) return false;
+        await new Promise((r) => setTimeout(r, 100));
+      } else {
+        if (++goes > 3) return false;
+        if (pending.current) clearTimeout(pending.current);
+        await save();
+      }
+    }
+    return true;
+  }, [save]);
+
   const schedule = useCallback(() => {
     setSaveState("unsaved");
     if (pending.current) clearTimeout(pending.current);
@@ -193,6 +222,23 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     if (next !== remote) schedule();
     else if (!pending.current) setSaveState("saved");
   };
+
+  /**
+   * Put the map back to a version from its history. The server saves it on top
+   * of the flowmap as it is now (which it keeps as a version); here it is one
+   * step that undo takes back.
+   */
+  const restoreVersion = useCallback(
+    async (versionId: string) => {
+      if (!(await flush())) throw new Error("Your last changes aren't saved yet. Check the connection and try again.");
+      const before = latest.current;
+      const saved = await api.restoreFlowmapVersion(optionId, versionId, live.current?.id ?? undefined);
+      receive.current({ type: "saved", version: saved.version, design: saved.design, status: saved.status, by: null });
+      setOption((o) => (o ? { ...o, basedOnRev: saved.basedOnRev } : o));
+      setHistory((h) => (h && before ? { past: pushStep(h.past, before, h.present), present: h.present, future: [] } : h));
+    },
+    [optionId, flush],
+  );
 
   // The map's live room, once it has loaded.
   const loaded = option?.id === optionId;
@@ -240,12 +286,12 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
   const readOnly = option?.status === "approved" || viewOnly;
 
   const apply = useCallback(
-    (change: RoomDesign) => {
+    (change: RoomDesign, key?: string) => {
       if (readOnly) return;
       // Locked cable and device IDs stay as issued (the server holds to it too).
       const next = latest.current ? keepLockedIds(latest.current, change) : change;
       latest.current = next;
-      setHistory((h) => (h ? { past: [...h.past, { before: h.present, after: next }].slice(-100), present: next, future: [] } : h));
+      setHistory((h) => (h ? { past: pushStep(h.past, h.present, next, key), present: next, future: [] } : h));
       schedule();
     },
     [schedule, readOnly],
@@ -438,6 +484,8 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     undo,
     redo,
     setStatus,
+    flush,
+    restoreVersion,
     rename,
     reload: load,
     /** Fetch the room (its sketch, media) and project again, leaving the map alone. */

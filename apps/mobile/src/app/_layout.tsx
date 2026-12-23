@@ -14,6 +14,7 @@ import { Toast } from "../components/Toast";
 import { StoreProvider, useStore, useStoreApi } from "../lib/StoreContext";
 import { enablePush, routeFor, supported as pushSupported, watchTokenChanges, type PushData } from "../lib/push";
 import { ThemeProvider, useTheme } from "../lib/ThemeContext";
+import { isPad } from "../lib/device";
 import { startTour, useTourOpen } from "../lib/tour";
 import { colors } from "../theme";
 
@@ -39,6 +40,9 @@ function RootLayout() {
   );
 }
 
+/** An iPad turns every way up; on a phone every screen, the sketch included, is locked to portrait. */
+const ORIENTATION = isPad ? "all" : "portrait_up";
+
 function Bars() {
   return <StatusBar style={useTheme().scheme === "dark" ? "light" : "dark"} />;
 }
@@ -50,19 +54,19 @@ function Gate() {
   const signedIn = useStore((s) => s.auth !== null);
   const userId = useStore((s) => s.auth?.session.user.id ?? null);
   useEffect(() => setErrorUser(userId), [userId]);
-  // Signed out, the login screen sits in a one-screen native stack so it is locked to portrait too.
+  // Signed out, the login screen sits in a one-screen native stack so it is locked to portrait too (on a phone).
   if (loaded && !signedIn)
     return (
       <ScreenStack style={{ flex: 1 }}>
-        <ScreenStackItem screenId="login" screenOrientation="portrait_up" statusBarStyle={scheme === "dark" ? "light" : "dark"} headerConfig={{ hidden: true }} style={{ flex: 1 }}>
+        <ScreenStackItem screenId="login" screenOrientation={ORIENTATION} statusBarStyle={scheme === "dark" ? "light" : "dark"} headerConfig={{ hidden: true }} style={{ flex: 1 }}>
           <LoginScreen />
         </ScreenStackItem>
       </ScreenStack>
     );
   return (
-    // Every screen, the sketch included, is locked to portrait (Aditya tried a landscape sketch
+    // On a phone every screen, the sketch included, is locked to portrait (Aditya tried a landscape sketch
     // on 2026-12-21 and went back to portrait).
-    <Stack screenOptions={{ headerShown: false, orientation: "portrait_up", statusBarStyle: scheme === "dark" ? "light" : "dark", contentStyle: { backgroundColor: colors.canvas } }}>
+    <Stack screenOptions={{ headerShown: false, orientation: ORIENTATION, statusBarStyle: scheme === "dark" ? "light" : "dark", contentStyle: { backgroundColor: colors.canvas } }}>
       {/* On the sketch canvas a drag to the right moves an object or the plan. iOS would
           read it as "swipe back" (from the edge, and from anywhere on iOS 26), so the
           back gesture is off there; the Back button stays. */}

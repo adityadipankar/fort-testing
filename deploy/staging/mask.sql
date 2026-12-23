@@ -132,6 +132,7 @@ delete from sessions;
 delete from login_codes;
 delete from email_tokens;
 delete from api_keys;
+delete from oauth_clients; -- takes their grants and tokens with them (cascade)
 delete from webhook_deliveries;
 delete from webhooks;
 delete from billing_events;
@@ -176,7 +177,9 @@ update rooms set
   survey = staging_mask.scrub(survey);
 
 update sketch_revisions set survey = staging_mask.scrub(survey), submitted_by = staging_mask.person(submitted_by);
-update room_options set design = staging_mask.scrub(design);
+update room_options set design = staging_mask.scrub(design), edited_by = staging_mask.person(edited_by);
+update flowmap_versions set design = staging_mask.scrub(design), name = case when name = '' then '' else 'Version ' || staging_mask.tag(id) end,
+  description = staging_mask.lorem(description), edited_by = staging_mask.person(edited_by);
 update room_templates set data = staging_mask.scrub(data);
 update library_items set data = staging_mask.scrub(data);
 update bom_sheets set doc = staging_mask.scrub(doc);

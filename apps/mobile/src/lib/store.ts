@@ -1,6 +1,7 @@
 import { RoomDesign, emptyDesign, markMediaUploaded, pendingMedia, surveyMediaContentType, type MediaRef, type Product, type RoomType, type SurveyStatus } from "@signal/core";
-import { ApiError, createApi, type Api, type ApiOptions } from "./api";
+import { ApiError, createApi, isNetworkError, type Api, type ApiOptions } from "./api";
 import { mergeDesigns } from "./merge";
+import { replay } from "./sketchHistory";
 import type { ItemKind, MyFile, MyFiles, Option, Project, ProjectSummary, ProjectTree, Room, RoomMeta, RoomSummary, Session, TrashItem } from "./types";
 
 /**
@@ -267,16 +268,23 @@ export function createStore(
 
   // ------------------------------------------------------------------ sync
 
-  function storeServerRoom(room: Room, local?: LocalRoom) {
+  /**
+   * Keep the server's copy of a room. `asked` is the room as it was when the
+   * request went out: anything edited here since is put on top and stays to be
+   * saved, instead of being overwritten by the reply.
+   */
+  function storeServerRoom(room: Room, asked?: LocalRoom) {
     const { survey, ...meta } = room;
     const parsed = RoomDesign.parse(survey);
+    const local = state.rooms[meta.id];
+    const edited = !!asked && !!local && local.survey !== asked.survey;
     const pendingName = local?.pendingName;
     putRoom({
       meta: pendingName !== undefined ? { ...meta, name: pendingName } : meta,
       pendingName,
-      survey: parsed,
+      survey: edited ? replay(asked.survey, local.survey, parsed) : parsed,
       base: parsed,
-      dirty: false,
+      dirty: edited,
       pendingCreate: false,
       pendingStatus: local?.pendingStatus && local.pendingStatus !== meta.surveyStatus ? local.pendingStatus : null,
     });
@@ -286,10 +294,11 @@ export function createStore(
     if (r.pendingCreate) {
       try {
         const created = await client.createRoom(r.meta.projectId, { id: r.meta.id, name: r.meta.name, code: r.meta.code, type: r.meta.type, surveyedBy: r.meta.surveyedBy });
+        r = state.rooms[r.meta.id] ?? r; // with anything edited while the request was out
         r = { ...r, meta: { ...r.meta, surveyVersion: created.surveyVersion }, base: RoomDesign.parse(created.survey), pendingCreate: false, dirty: true };
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 409)) throw e; // already created by an earlier attempt
-        r = { ...r, pendingCreate: false };
+        r = { ...(state.rooms[r.meta.id] ?? r), pendingCreate: false };
       }
       putRoom(r);
     }
@@ -316,7 +325,7 @@ export function createStore(
       r = state.rooms[r.meta.id]!;
     }
     if (r.pendingStatus && r.pendingStatus !== r.meta.surveyStatus) {
-      storeServerRoom(await client.setSurveyStatus(r.meta.id, r.pendingStatus));
+      storeServerRoom(await client.setSurveyStatus(r.meta.id, r.pendingStatus), r);
     } else if (r.pendingStatus) {
       putRoom({ ...r, pendingStatus: null });
     }
@@ -339,7 +348,7 @@ export function createStore(
         putRoom({ ...cur, survey: markMediaUploaded(cur.survey, objectId, media.id, form.key, contentType), dirty: true });
       } catch (e) {
         // No storage on this server, or the phone went offline: try again next sync.
-        if (e instanceof TypeError || (e instanceof ApiError && e.status === 503)) break;
+        if (isNetworkError(e) || (e instanceof ApiError && e.status === 503)) break;
         console.warn("media upload", e);
         mediaError = e instanceof Error ? e.message : String(e);
       }
@@ -347,16 +356,26 @@ export function createStore(
     return state.rooms[id]!;
   }
 
+  /** Keep the server's copy of a flowmap, with anything edited here since the request went out (see storeServerRoom). */
+  function storeServerOption(option: LocalOption["option"], asked?: LocalOption) {
+    const design = RoomDesign.parse(option.design);
+    const local = state.options[option.id];
+    const edited = !!asked && !!local && local.option.design !== asked.option.design;
+    putOption({
+      option: edited ? { ...option, design: replay(asked.option.design, local.option.design, design) } : option,
+      base: design,
+      dirty: edited,
+    });
+  }
+
   async function pushOption(client: Api, o: LocalOption) {
     try {
-      const saved = await client.saveDesign(o.option.id, o.option.version, o.option.design);
-      putOption({ option: saved, base: RoomDesign.parse(saved.design), dirty: false });
+      storeServerOption(await client.saveDesign(o.option.id, o.option.version, o.option.design), o);
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 409)) throw e;
       const remote = await client.option(o.option.id);
       const merged = mergeDesigns(o.base, o.option.design, RoomDesign.parse(remote.design));
-      const saved = await client.saveDesign(o.option.id, remote.version, merged);
-      putOption({ option: saved, base: RoomDesign.parse(saved.design), dirty: false });
+      storeServerOption(await client.saveDesign(o.option.id, remote.version, merged), o);
     }
   }
 
@@ -397,8 +416,7 @@ export function createStore(
             for (const os of room.options) {
               const local = state.options[os.id];
               if (local?.dirty || local?.option.version === os.version) continue;
-              const opt = await client.option(os.id);
-              putOption({ option: opt, base: RoomDesign.parse(opt.design), dirty: false });
+              storeServerOption(await client.option(os.id), local);
             }
         }
         const message = mediaError ? `A photo or voice note didn't upload (${mediaError}). It will try again on the next sync.` : "";
@@ -407,7 +425,7 @@ export function createStore(
         const session = await client.me().catch(() => null);
         if (session && state.auth) await setAuth({ token: state.auth.token, session });
       } catch (e) {
-        const offline = e instanceof TypeError || (e instanceof Error && e.name === "AbortError");
+        const offline = isNetworkError(e);
         const relogin = e instanceof ApiError && e.status === 401;
         set({
           sync: {

@@ -30,10 +30,10 @@ export const EXPLORE_FIRST = [
 
 /** "Let's create your first design": the kind of room it is for. */
 export const FIRST_DESIGN_ROOMS = [
-  { value: "meeting_room", label: "Meeting room", roomName: "Meeting room" },
-  { value: "auditorium", label: "Auditorium", roomName: "Auditorium" },
-  { value: "classroom", label: "Classroom", roomName: "Classroom" },
-  { value: "residential_room", label: "Residential room", roomName: "Residential room" },
+  { value: "meeting_room", label: "Meeting room", roomName: "Meeting room", template: "starter:meeting-room" },
+  { value: "auditorium", label: "Auditorium", roomName: "Auditorium", template: "starter:auditorium" },
+  { value: "classroom", label: "Classroom", roomName: "Classroom", template: "starter:classroom" },
+  { value: "residential_room", label: "Residential room", roomName: "Residential room", template: "starter:residential" },
 ] as const;
 
 const values = <T extends readonly { value: string }[]>(xs: T) => xs.map((x) => x.value) as [T[number]["value"], ...T[number]["value"][]];

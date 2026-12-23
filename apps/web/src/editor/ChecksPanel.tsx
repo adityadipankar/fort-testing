@@ -26,6 +26,16 @@ export function canvasChecks(issues: Issue[], panelOpen: boolean, focus: Issue |
   return { level, ports: panelOpen ? ports : null, focus: focusIds };
 }
 
+/** An issue's severity at the start of its row: a circle for an error, a triangle for a warning. */
+export function SeverityIcon({ severity }: { severity: IssueSeverity }) {
+  const error = severity === "error";
+  return (
+    <span className={`check-mark ${severity}`} role="img" aria-label={error ? "Error" : "Warning"}>
+      <Icon name={error ? "error" : "alert"} weight="fill" />
+    </span>
+  );
+}
+
 /** A stable key for an issue, so the picked one survives edits that don't fix it. */
 export const issueKey = (i: Issue) => `${i.code}|${i.refs.join(",")}|${(i.ports ?? []).join(",")}`;
 
@@ -110,7 +120,7 @@ export function ChecksPanel({
                           onClick={() => onPick(i)}
                           title={i.refs.length ? "Show on the map" : undefined}
                         >
-                          <span className={`check-mark ${i.severity}`} aria-label={i.severity === "error" ? "Error" : "Warning"} />
+                          <SeverityIcon severity={i.severity} />
                           <span className="check-text">{i.message}</span>
                         </button>
                       </li>

@@ -60,6 +60,7 @@ import {
   type ArrangeOp,
   pinCable,
   tidyCables,
+  tidyCablesOf,
   canvasImages,
   dropBox,
   setCanvasImages,
@@ -69,6 +70,7 @@ import {
   unitShort,
   type BomField,
   addTemplateToDesign,
+  designLookup,
 } from "@signal/core";
 import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
 import { EditorLoading } from "../ui/EditorLoading";
@@ -92,13 +94,13 @@ import { productTitle } from "../editor/ProductFields";
 import { LoadRows, missingText, poeText } from "../editor/Loads";
 import { PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
-import { HistoryPanel } from "../editor/HistoryPanel";
+import { VersionBar, VersionCanvas, VersionDialog, VersionHistory, useVersionActions } from "../editor/VersionHistory";
 import { FileName, fileActions, useStar } from "../ui/FileMenu";
 import { ChecksPanel, canvasChecks, issueKey } from "../editor/ChecksPanel";
 import { CablesView } from "./CablesView";
 import { shareProject } from "../ui/ShareDialog";
 import { clientApproval } from "../ui/ApprovalDialog";
-import type { BomSheetSummary, OptionSite, Person } from "@signal/client";
+import type { BomSheetSummary, FlowmapVersion, FlowmapVersionInfo, OptionSite, Person } from "@signal/client";
 import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { HelpMenu } from "../ui/HelpMenu";
@@ -225,7 +227,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const checksOpen = rightTab === "checks";
   const [checkHover, setCheckHover] = useState<Issue | null>(null);
   const [checkPicked, setCheckPicked] = useState<string | null>(null);
-  const showTab = (t: "main" | "checks" | "sketch" | "history") => (setRightTab(t), setCheckHover(null), setCheckPicked(null));
+  const showTab = (t: "main" | "checks" | "sketch" | "history") => (setRightTab(t), setCheckHover(null), setCheckPicked(null), t !== "history" && setVersion(null));
   const openChecks = () => showTab("checks");
   const closeChecks = () => showTab("main");
   const openHistory = () => {
@@ -233,6 +235,42 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     if (!panels.props) setPanels({ ...panels, props: true });
     showTab("history");
   };
+  // Version history: the older version shown on the canvas in place of the map (which stays as it was
+  // underneath), and the dialog that names the current version or an older one.
+  const [version, setVersion] = useState<FlowmapVersion | null>(null);
+  const [versionSel, setVersionSel] = useState<Selection>(null);
+  const versionControls = useRef<CanvasControls | null>(null);
+  const [naming, setNaming] = useState<FlowmapVersionInfo | "current" | null>(null);
+  const [versionsKey, setVersionsKey] = useState(0);
+  const versionActions = useVersionActions({
+    optionId,
+    canEdit: !ed.viewOnly,
+    approved: ed.option?.status === "approved",
+    restore: async (id) => {
+      await ed.restoreVersion(id);
+      setVersion(null);
+      void api.optionSite(optionId).then(setSiteInfo, () => {});
+      setSiteKey((k) => k + 1);
+    },
+    undo: ed.undo,
+    name: setNaming,
+    changed: () => setVersionsKey((k) => k + 1),
+  });
+  const nameVersion = async (label: { name: string; description: string }) => {
+    if (naming === "current") {
+      if (!(await ed.flush())) throw new Error("Your last changes aren't saved yet. Check the connection and try again.");
+      await api.saveFlowmapVersion(optionId, label);
+      toast(`Saved "${label.name}" to version history`);
+    } else if (naming) {
+      const info = await api.labelFlowmapVersion(optionId, naming.id, label);
+      setVersion((v) => (v?.id === info.id ? { ...v, ...info } : v));
+    }
+    setNaming(null);
+    setVersionsKey((k) => k + 1);
+  };
+  const versionId = version?.id;
+  useEffect(() => setVersionSel(null), [versionId]);
+  useEffect(() => void (view !== "map" && setVersion(null)), [view]);
   // Feeds Recent on the dashboard.
   useEffect(() => void api.opened("option", optionId).catch(() => {}), [optionId]);
   const [selection, setSelection] = useState<Selection>(null);
@@ -507,7 +545,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const mapKeys = useRef<((e: KeyboardEvent) => void) | null>(null);
   const ready = !!design && !!ed.option;
   useEffect(() => {
-    mapKeys.current = ready ? onMapKey : null;
+    // While an older version is on screen, keys must not change the map underneath.
+    mapKeys.current = ready && !version && !naming ? onMapKey : null;
   });
   useEffect(() => {
     if (view !== "map") return;
@@ -793,6 +832,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         { label: "Add rack", hint: "R", disabled: !edit, onSelect: addRackNow },
         addObjectItem(null, at, edit),
         "separator",
+        ...tidyItem(design.areas.map((a) => a.id), edit),
         { label: "Comment", hint: "C", onSelect: () => setTool("comment") },
         { label: "Zoom to fit", hint: k("Shift", "1"), onSelect: () => controls.current?.fit() },
         { label: "Keyboard shortcuts", hint: "?", onSelect: () => setHelpOpen(true) },
@@ -819,6 +859,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         { label: "Align bottom", hint: k("Alt", "S"), disabled: !edit, onSelect: () => arr("bottom") },
         { label: "Space evenly across", disabled: !edit || many.length < 3, onSelect: () => arr("hspace") },
         { label: "Space evenly down", disabled: !edit || many.length < 3, onSelect: () => arr("vspace") },
+        ...tidyItem(many.filter((i) => i.kind === "area").map((i) => i.id), edit),
         "separator",
         group && (!inMulti || selectedGroup)
           ? { label: "Ungroup", hint: k("Mod", "Shift", "G"), disabled: !edit, onSelect: ungroupSelected }
@@ -832,7 +873,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     }
     const obj = target.kind === "object" ? design.objects.find((o) => o.id === target.id) : undefined;
     if (obj) items.push({ label: obj.productId ? "Change product…" : "Find a product…", hint: k("Mod", "K"), disabled: !edit, onSelect: () => setPopup({ kind: "product", objectId: obj.id, at }) });
-    if (target.kind === "area") items.push(addObjectItem(target.id, at, edit));
+    if (target.kind === "area") items.push(addObjectItem(target.id, at, edit), ...tidyItem([target.id], edit));
     if (obj?.placement.kind === "area") items.push(addObjectItem(obj.placement.areaId, at, edit));
     if (items.length) items.push("separator");
     items.push(
@@ -862,6 +903,20 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     flash("Cables tidied");
   };
 
+  /** Lay out what's in these areas in even columns, fit each area around it, and let the cables of what moved route themselves again. One undo step. */
+  const tidyAreasNow = (ids: string[]) => {
+    if (!design || !canEditNow()) return;
+    const r = controls.current?.tidyAreas(ids);
+    if (!r) return flash(ids.length === 1 ? "This area is already tidy" : "Areas are already tidy");
+    apply(tidyCablesOf({ ...design, layout: { ...design.layout, ...r.layout } }, r.moved));
+    flash(`Tidied ${r.areas.length === 1 ? (design.areas.find((a) => a.id === r.areas[0])?.name ?? "area") : `${r.areas.length} areas`}`);
+  };
+  /** The Tidy menu item for these areas; nothing when there's nothing in them to lay out, or they're locked. */
+  function tidyItem(ids: string[], edit: boolean): MenuItem[] {
+    const can = ids.filter((id) => !isMapLocked(design!, id) && design!.objects.some((o) => o.placement.kind === "area" && o.placement.areaId === id));
+    return edit && can.length ? [{ label: ids.length === 1 ? "Tidy area" : "Tidy areas", onSelect: () => tidyAreasNow(can) }] : [];
+  }
+
   function onMapKey(e: KeyboardEvent) {
     if (!design || e.defaultPrevented || isTyping(e.target)) return;
     if (popup || helpOpen) return;
@@ -884,6 +939,10 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     } else if (e.code === "Space" && !mod) {
       stop();
       if (!e.repeat) setSpacePan(true);
+    } else if (mod && e.altKey && e.code === "KeyS") {
+      stop();
+      if (ed.viewOnly) flash("You can view and comment on this flowmap, not edit it.");
+      else setNaming("current");
     } else if (mod && !e.altKey) {
       if (key === "z") {
         stop();
@@ -1039,6 +1098,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   };
 
   const summary = <MapSummary editor={ed} design={design} />;
+  // An older version carries its own products.
+  const versionLookup = version ? designLookup(version.design, lookup) : lookup;
 
   return (
     <MentionPeople.Provider value={people}>
@@ -1053,6 +1114,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         followId={followed?.id ?? null}
         onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
         onHistory={openHistory}
+        onSaveVersion={() => setNaming("current")}
+        onTidyAreas={view === "map" && !readOnly && tidyItem(design.areas.map((a) => a.id), true).length ? () => tidyAreasNow(design.areas.map((a) => a.id)) : undefined}
         onAddTemplate={view === "map" && !readOnly ? () => setAddingTemplate(true) : undefined}
         newUpdates={sketchWatch.updates}
         onSync={syncSketch}
@@ -1063,19 +1126,26 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
           {panels.props && <PanelHandle side={rightSide} width={panelW.width(rightSide)} other={panels.layers ? panelW.width("left") : 0} onResize={(w) => panelW.set(rightSide, w)} />}
           {panels.layers && (
             <LayersPanel
-              design={design}
-              lookup={lookup}
-              selection={liveSelection}
-              onSelect={select}
-              readOnly={readOnly}
+              design={version?.design ?? design}
+              lookup={version ? versionLookup : lookup}
+              selection={version ? versionSel : liveSelection}
+              onSelect={
+                version
+                  ? (s) => {
+                      setVersionSel(s);
+                      if (s && s.kind !== "connection" && s.kind !== "bundle") versionControls.current?.reveal(s.id);
+                    }
+                  : select
+              }
+              readOnly={readOnly || !!version}
               onAddRack={addRackNow}
               onAddObject={openAddObject}
-              onAddConnection={(ref, at) => !readOnly && setPopup({ kind: "port", from: ref, at })}
-              onFreeSlot={(rackId, topU, at) => !readOnly && setPopup({ kind: "rackSlot", rackId, topU, at })}
+              onAddConnection={(ref, at) => !readOnly && !version && setPopup({ kind: "port", from: ref, at })}
+              onFreeSlot={(rackId, topU, at) => !readOnly && !version && setPopup({ kind: "rackSlot", rackId, topU, at })}
               onHover={setHoverId}
-              onRename={(kind, id, name) => !readOnly && apply(kind === "area" ? updateArea(design, id, { name }) : kind === "rack" ? updateRack(design, id, { name }) : updateObject(design, id, { name }))}
-              onMenu={openMapMenu}
-              onLock={(id, locked) => lockNow([id], locked)}
+              onRename={(kind, id, name) => !readOnly && !version && apply(kind === "area" ? updateArea(design, id, { name }) : kind === "rack" ? updateRack(design, id, { name }) : updateObject(design, id, { name }))}
+              onMenu={version ? undefined : openMapMenu}
+              onLock={version ? undefined : (id, locked) => lockNow([id], locked)}
             />
           )}
           <div className="stage" data-tour="flowmap-canvas" onMouseDownCapture={followed ? stopFollowing : undefined} onWheelCapture={followed ? stopFollowing : undefined}>
@@ -1150,6 +1220,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 move: (id, target) => ed.updateComments((cs) => moveCommentPin(cs, id, target.position, target.areaId)),
                 settle: ed.settleComments,
               }}
+              onTidyAreas={tidyAreasNow}
               onDuplicate={(spots, pins, by) => duplicateAt(spots, pins, by)}
               onLayout={(patch, moveTo, resized) => {
                 let next: RoomDesign = { ...design, layout: { ...design.layout, ...patch } };
@@ -1159,6 +1230,13 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 apply(next);
               }}
             />
+            {version ? (
+              <>
+                <VersionCanvas key={version.id} version={version} lookup={versionLookup} selection={versionSel} hoverId={hoverId} zoomRef={versionControls} />
+                <VersionBar version={version} actions={versionActions} onClose={() => setVersion(null)} />
+              </>
+            ) : (
+            <>
             {readOnly && (
               <div className="chip floating">
                 <Icon name="eye" size="xs" /> {ed.viewOnly ? "View only: you can look and comment" : "View only: this option is approved"}
@@ -1178,9 +1256,20 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               onTidy={tidyNow}
               onReopen={ed.viewOnly ? undefined : () => void ed.setStatus("bom_review")}
             />
+            </>
+            )}
           </div>
           {panels.props && rightTab === "history" ? (
-            <HistoryPanel kind="option" id={optionId} onClose={() => showTab("main")} />
+            <VersionHistory
+              optionId={optionId}
+              saveCount={ed.option.version}
+              refresh={versionsKey}
+              shownId={version?.id ?? null}
+              onShow={setVersion}
+              actions={versionActions}
+              onSaveCurrent={ed.viewOnly ? undefined : () => setNaming("current")}
+              onClose={() => showTab("main")}
+            />
           ) : panels.props && (
             <div className="right-stack">
               <div className="panel-tabs" role="tablist" aria-label="Right panel">
@@ -1260,6 +1349,15 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         design.bom ? <BomView editor={ed} design={design} /> : <NoBom editor={ed} />
       )}
 
+      {naming && (
+        <VersionDialog
+          title={naming === "current" ? "Save to version history" : naming.name ? "Edit version info" : "Name this version"}
+          name={naming === "current" ? "" : naming.name}
+          description={naming === "current" ? "" : naming.description}
+          onSave={nameVersion}
+          onClose={() => setNaming(null)}
+        />
+      )}
       {popup?.kind === "product" &&
         (() => {
           const o = design.objects.find((x) => x.id === popup.objectId);
@@ -1422,6 +1520,8 @@ function TopBar({
   followId,
   onFollow,
   onHistory,
+  onSaveVersion,
+  onTidyAreas,
   onAddTemplate,
   newUpdates = false,
   onSync,
@@ -1434,6 +1534,10 @@ function TopBar({
   followId: string | null;
   onFollow: (peerId: string) => void;
   onHistory: () => void;
+  /** Save the flowmap as it is now to its version history, with a name. */
+  onSaveVersion: () => void;
+  /** Tidy every area on the map (map view, editors only). */
+  onTidyAreas?: () => void;
   /** Open the template picker to add a template into this flowmap (map view, editors only). */
   onAddTemplate?: () => void;
   /** The sketch changed elsewhere: show "New updates · Sync". */
@@ -1510,8 +1614,11 @@ function TopBar({
         { label: "Bundle cables", hint: "⇧B", checked: mapView.cables === "show" && mapView.bundle, disabled: mapView.cables !== "show", onSelect: () => setMapView({ bundle: !mapView.bundle }) },
       ],
     },
+    ...(ed.viewOnly ? [] : [{ label: "Save to Version History…", hint: view === "map" ? hint("Mod", "Alt", "S").slice(1, -1) : undefined, onSelect: onSaveVersion } as MenuItem]),
     { label: "Show Version History", onSelect: onHistory },
-    ...(onAddTemplate ? ["separator" as const, { label: "Add from Template…", onSelect: onAddTemplate } as MenuItem] : []),
+    ...(onAddTemplate || onTidyAreas ? ["separator" as const] : []),
+    ...(onTidyAreas ? [{ label: "Tidy Areas", onSelect: onTidyAreas } as MenuItem] : []),
+    ...(onAddTemplate ? [{ label: "Add from Template…", onSelect: onAddTemplate } as MenuItem] : []),
     "separator",
     ...bomItems(),
     "separator",
@@ -1577,9 +1684,10 @@ function TopBar({
             onRename={(n) => ed.design && linked && ed.apply({ ...ed.design, bom: { ...linked, name: n.trim() || linked.name } })}
             menu={bomMenu}
             label="BOM"
+            project={ed.tree?.name}
           />
         ) : (
-          <FileName name={option.name} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Flowmap" />
+          <FileName name={option.name} project={ed.tree?.name} readOnly={ed.viewOnly} onRename={(n) => void ed.rename(n)} menu={menu} label="Flowmap" />
         )
       }
       notice={onSync && <NewUpdates show={newUpdates} onSync={onSync} what="this flowmap's sketch" />}

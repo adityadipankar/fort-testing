@@ -13,8 +13,9 @@ import { toast } from "./Toast";
  * The file's name in an editor's top bar, with a menu beside it for this file
  * (as in Figma): rename, view, version history, export, favorites, duplicate,
  * move and delete. `menu` gets a function that opens the name for renaming.
+ * `project` is the project the file is in, shown under its name.
  */
-export function FileName({ name, readOnly, onRename, menu, label }: { name: string; readOnly: boolean; onRename: (name: string) => void; menu: (startRename: () => void) => MenuItem[]; label: string }) {
+export function FileName({ name, project, readOnly, onRename, menu, label }: { name: string; project?: string; readOnly: boolean; onRename: (name: string) => void; menu: (startRename: () => void) => MenuItem[]; label: string }) {
   const [editKey, setEditKey] = useState(0);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const close = useCallback(() => setAt(null), []);
@@ -22,23 +23,26 @@ export function FileName({ name, readOnly, onRename, menu, label }: { name: stri
   const wasOpen = useRef(false);
   return (
     <div className="file-name" data-tour="file-menu">
-      <EditableName value={name} readOnly={readOnly} onRename={onRename} editKey={editKey} />
-      <button
-        type="button"
-        className={`icon-btn file-caret${at ? " on" : ""}`}
-        aria-haspopup="menu"
-        aria-expanded={!!at}
-        title={`${label} options`}
-        aria-label={`${label} options`}
-        onMouseDown={() => (wasOpen.current = !!at)}
-        onClick={(e) => {
-          if (wasOpen.current) return void (wasOpen.current = false);
-          const r = e.currentTarget.getBoundingClientRect();
-          setAt({ x: r.left, y: r.bottom + gap.xs });
-        }}
-      >
-        <Icon name="chevron" size="sm" />
-      </button>
+      <div className="file-title">
+        <EditableName value={name} readOnly={readOnly} onRename={onRename} editKey={editKey} />
+        <button
+          type="button"
+          className={`icon-btn file-caret${at ? " on" : ""}`}
+          aria-haspopup="menu"
+          aria-expanded={!!at}
+          title={`${label} options`}
+          aria-label={`${label} options`}
+          onMouseDown={() => (wasOpen.current = !!at)}
+          onClick={(e) => {
+            if (wasOpen.current) return void (wasOpen.current = false);
+            const r = e.currentTarget.getBoundingClientRect();
+            setAt({ x: r.left, y: r.bottom + gap.xs });
+          }}
+        >
+          <Icon name="chevron" size="sm" />
+        </button>
+      </div>
+      {project && <span className="file-project" title={`Project: ${project}`}>{project}</span>}
       {at && <ContextMenu at={at} items={menu(() => setEditKey((k) => k + 1))} label={`${label} options`} onClose={close} />}
     </div>
   );

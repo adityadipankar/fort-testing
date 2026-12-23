@@ -8,16 +8,16 @@ import { showToast } from "../lib/toast";
 import { Icon } from "./Icon";
 
 /**
- * A project in the list (full width), as the web dashboard's project card: the project tile on
+ * A project in the list, `width` wide, as the web dashboard's project card: the project tile on
  * the first row, then the name and "client · Edited 2 h ago", with the star at the
  * top right. `from` names the tab for its Back button.
  */
-export function ProjectCard({ project, from, shared = false }: { project: Project & { editedAt?: string }; from: string; shared?: boolean }) {
+export function ProjectCard({ project, from, width, shared = false }: { project: Project & { editedAt?: string }; from: string; width: number; shared?: boolean }) {
   const store = useStoreApi();
   const starred = useStore((s) => s.files.starredProjects.includes(project.id));
   const edited = project.editedAt ?? project.updatedAt;
   return (
-    <Pressable style={st.card} onPress={() => router.push({ pathname: "/project/[id]", params: { id: project.id, from } })} accessibilityRole="button" accessibilityLabel={project.name}>
+    <Pressable style={[st.card, { width }]} onPress={() => router.push({ pathname: "/project/[id]", params: { id: project.id, from } })} accessibilityRole="button" accessibilityLabel={project.name}>
       <View style={st.top}>
         <View style={st.tile}>
           <Icon name="folder" size={size["icon-md"]} color={colors.onStageTile} />

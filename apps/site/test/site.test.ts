@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderPages } from "../build";
+import { PRODUCTS } from "../src/content";
 import { MAC_DOWNLOAD_PATH, MAC_DOWNLOAD_START, PAGES } from "../src/pages";
 
 const dir = mkdtempSync(join(tmpdir(), "rigg-site-"));
@@ -15,10 +16,17 @@ describe("website", () => {
     for (const p of PAGES) {
       const h = html(p.file);
       expect(h.startsWith("<!doctype html>")).toBe(true);
-      expect(h).toContain(`<title>${p.title.replace(/&/g, "&amp;")}</title>`);
+      expect(h).toContain(`<title>${p.title.replace(/&/g, "&amp;").replace(/'/g, "&#x27;")}</title>`);
       expect(h).toContain('name="description"');
       expect(h.match(/<h1[ >]/g)?.length, p.path).toBe(1);
     }
+  });
+
+  it("keeps the sheets' addresses free of the homepage's own places", () => {
+    const h = html("index");
+    const sheets = Array.from(h.matchAll(/class="sheet-body" data-sheet="([^"]+)"/g), (m) => m[1]);
+    expect(sheets.length).toBeGreaterThan(3);
+    for (const s of sheets) expect(h, `#${s}`).not.toContain(` id="${s}"`);
   });
 
   it("only links to pages that exist, the app, or email", () => {
@@ -36,6 +44,63 @@ describe("website", () => {
         const path = href!.replace(/^https:\/\/rigg\.design(?=\/)/, "").replace(/[?#].*$/, "") || p.path;
         expect(paths.has(path), `${p.path} links to ${href}`).toBe(true);
       }
+    }
+  });
+
+  it("has every picture, video and visual its pages show", () => {
+    const missing = new Set<string>();
+    for (const p of PAGES)
+      for (const [, file] of html(p.file).matchAll(/\/site-assets\/([\w./-]+\.(?:webp|png|jpg|svg|mp4|html))/g))
+        if (!existsSync(join(__dirname, "../public", file!))) missing.add(`${p.path}: ${file}`);
+    expect([...missing]).toEqual([]);
+  });
+
+  it("has the big button in the homepage's hero and nowhere else (Aditya, 2026-12-23)", () => {
+    const row = html("index").match(/<section class="[^"]*\bhome-hero\b[^"]*">.*?<div class="ctas">(.*?)<\/div>/s)?.[1];
+    expect(row?.match(/class="btn /g)?.length).toBe(1);
+    for (const p of PAGES) expect(html(p.file).match(/class="[^"]*\bhome-hero\b/g)?.length ?? 0, p.path).toBe(p.path === "/" ? 1 : 0);
+    // Any rule that makes a button two steps tall, or as large in type, has to say it is the homepage's.
+    const css = readFileSync(join(__dirname, "../src/site.css"), "utf8").replace(/\/\*.*?\*\//gs, "");
+    const big = Array.from(css.matchAll(/([^{}]*\.btn\b[^{}]*)\{([^{}]*)\}/g)).filter(([, , body]) => /(?:^|[;\s])(?:min-)?height:\s*var\(--grid-[2-9]\)|--text-h\d-size/.test(body!));
+    expect(big.length).toBeGreaterThan(0);
+    for (const [, selectors] of big) for (const s of selectors!.split(",").filter((x) => x.includes(".btn"))) expect(s.trim()).toMatch(/^\.home-hero /);
+  });
+
+  it("titles each homepage card with the headline of the sheet it opens, without its keyword (Aditya, 2026-12-23)", () => {
+    const h = html("index");
+    const text = (x: string) => x.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+    const cards = Array.from(h.matchAll(/<a href="[^"]*" data-opens-sheet="([^"]+)"[^>]*>([^<]+)</g), (m) => [m[1]!, text(m[2]!)]);
+    expect(cards.length).toBe(6);
+    expect(Array.from(h.matchAll(/class="sheet-body" data-sheet="([^"]+)"/g), (m) => m[1]), "the sheets turn in the cards' order").toEqual(cards.map((c) => c[0]));
+    for (const [slug, title] of cards) {
+      const head = text(h.match(new RegExp(`<h2 id="sheet-${slug}"[^>]*>(.*?)</h2>`, "s"))![1]!);
+      const [keyword, headline] = head.split(" / ");
+      expect(title, slug).toBe(headline);
+      expect(title!.toLowerCase(), slug).not.toContain(keyword!.replace(/ ?:$/, "").toLowerCase());
+    }
+  });
+
+  it("draws every highlighted row's outline the same way, above the rows beside it (Aditya, 2026-12-23)", () => {
+    const dir = join(__dirname, "../public");
+    const rows = readdirSync(dir).filter((f) => f.endsWith(".html")).map((f) => [f, readFileSync(join(dir, f), "utf8")] as const).filter(([, h]) => /class="r"[^]*?class="lit"/.test(h));
+    expect(rows.map(([f]) => f)).toEqual(["bento-swap.html", "sheet-follows.html", "sheet-line.html", "sheet-options.html", "sheet-priced.html"]);
+    const styles = new Set(rows.map(([, h]) => h.match(/^\.lit \{[^}]*\}/m)?.[0]));
+    expect(styles.size).toBe(1);
+    // On both of the row's dividers, and in front: the next row would cover its foot.
+    expect([...styles][0]).toMatch(/z-index: 1; inset: -1px -6px; border: /);
+    // A row with a z-index of its own would keep its outline from rising above the next one.
+    for (const [f, h] of rows) expect(h.match(/^\.r \{[^}]*\}/m)?.[0], f).not.toMatch(/z-index|overflow|opacity|transform|isolation/);
+  });
+
+  it("names products without an icon (Aditya, 2026-12-23)", () => {
+    const names = PRODUCTS.map((p) => p.name).join("|");
+    // A mark drawn just before the name: a product icon. Ticks in lists, arrows after it, platform logos and app pictures are fine.
+    const marked = new RegExp(`(?:</svg>|<img[^>]*\\.svg[^>]*>)(?:\\s|</?(?:span|b|strong|small|i|em|h[1-6]|p|div)\\b[^>]*>)*(?:${names})\\s*<`);
+    expect(`<span><svg></svg></span><span><b>${PRODUCTS[0]!.name}</b></span>`).toMatch(marked);
+    for (const p of PAGES) {
+      const h = html(p.file).replace(/<span class="platforms".*?<\/span>/gs, "");
+      expect(h.match(marked)?.[0], p.path).toBeUndefined();
+      for (const [, menu] of h.matchAll(/<div class="nav-panel">(.*?)<\/div>/gs)) expect(menu, p.path).not.toMatch(/<svg|<img/);
     }
   });
 

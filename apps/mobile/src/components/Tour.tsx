@@ -18,11 +18,12 @@ import {
   type ImageSourcePropType,
   type NativeSyntheticEvent,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, Path, Pattern, Rect } from "react-native-svg";
+import { deviceName, isPad } from "../lib/device";
 import { useTheme } from "../lib/ThemeContext";
 import { FRAME_HELD, closeTour, frameFade } from "../lib/tour";
-import { colors, currentScheme, line, motion, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../theme";
+import { colors, column, currentScheme, line, motion, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../theme";
+import { useInsets } from "../lib/layout";
 import { Button } from "./ui";
 
 /**
@@ -72,7 +73,7 @@ const SKIP_W = space[4] * 2 + space[8];
 type Card = { title: string; body: string; phone: Shot[]; studio?: Shot[] };
 
 const CARDS: Card[] = [
-  { title: "Survey any site from your phone", body: "Your projects and their rooms are in your pocket, ready when you walk in.", phone: ["projects", "project"] },
+  { title: `Survey any site from your ${deviceName}`, body: `Your projects and their rooms are ${isPad ? "with you" : "in your pocket"}, ready when you walk in.`, phone: ["projects", "project"] },
   { title: "Sketch the room", body: "Draw the room's areas with your finger, then drop in the devices it needs.", phone: ["areas", "objects", "room"] },
   { title: "Capture the details", body: "Add photos and voice notes to any object, right where it goes.", phone: ["room", "object"] },
   { title: "Works offline, syncs to RiggStudio", body: "No signal on site is fine. Your team picks it up on the web as soon as you're back online.", phone: ["room"], studio: ["studioAreas", "studioRoom"] },
@@ -89,7 +90,7 @@ const framesOf = (c: Card) => c.studio ?? c.phone;
 export function Tour() {
   useTheme();
   const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const [page, setPage] = useState(0);
   const [x] = useState(() => new Animated.Value(0));
@@ -120,6 +121,11 @@ export function Tour() {
       loop?.stop();
     };
   }, [page, t]);
+
+  // Turning an iPad changes how wide a card is: land on the same card again.
+  const pageRef = useRef(page);
+  useEffect(() => void (pageRef.current = page), [page]);
+  useEffect(() => scroller.current?.scrollTo({ x: pageRef.current * width, animated: false }), [width]);
 
   const close = () => {
     if (closing) return;
@@ -172,7 +178,7 @@ export function Tour() {
               </Svg>
               <Picture card={c} t={i === page ? t : STILL} width={width} top={top} bottom={panelH - space[5]} />
             </View>
-            <View style={st.copy}>
+            <View style={[st.copy, column]}>
               <Text style={st.title}>{c.title}</Text>
               <Text style={st.body}>{c.body}</Text>
             </View>
@@ -317,6 +323,7 @@ const st = themed(() =>
     foot: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space[7], gap: space[7] },
     dots: { flexDirection: "row", gap: space[3], alignSelf: "center" },
     dot: { height: DOT, borderRadius: radius.full, backgroundColor: colors.text },
-    next: { alignSelf: "stretch" },
+    /** As wide as the words above it. */
+    next: { width: "100%", maxWidth: column.maxWidth - space[7] * 2, alignSelf: "center" },
   }),
 );

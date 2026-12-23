@@ -258,6 +258,9 @@ export interface OptionSummary {
 }
 
 export interface Option extends Omit<OptionSummary, "objectCount" | "connectionCount" | "grandTotal"> {
+  /** When the design was last saved, and by whom. */
+  editedAt?: string | null;
+  editedBy?: string;
   /** Your access to its project, sent by the server. */
   access?: Access;
   /** Whether the project's team may export to CAD, Visio, HTML and XML. Missing from older servers (they don't limit it). */
@@ -523,6 +526,8 @@ export interface BillingInfo {
   includes?: Record<PaidFeature, boolean>;
   /** Editor seats in use and the plan's limit (null = unlimited), shown even where limits aren't enforced. Older servers leave it out. */
   editorSeats?: { used: number; limit: number | null; viewers: number };
+  /** The launch offer, when this team can have it: `percent` off its first year on a yearly plan. Older servers leave it out. */
+  offer?: { percent: number; ends: string } | null;
   canManage: boolean;
   checkout: {
     environment: "sandbox" | "production";
@@ -582,6 +587,26 @@ export interface ApprovalReview {
   version: number;
   snapshot: ApprovalSnapshot;
   decision: { decision: ApprovalDecision; name: string; at: string; comment: string } | null;
+}
+
+/** An AI agent this person connected with Sign in with Rigg. */
+export interface ConnectedAgent {
+  id: string;
+  name: string;
+  team: { id: string; name: string };
+  connectedAt: string;
+  lastUsedAt: string | null;
+}
+
+/** Who is asking on the Sign in with Rigg page. */
+export interface AgentSignInRequest {
+  name: string;
+  /** Where the person goes back to. */
+  host: string;
+  /** An app on the person's own computer, whose name nobody has checked. */
+  local: boolean;
+  /** Set when the request can't go ahead: send the person here, and the app explains. */
+  redirect: string | null;
 }
 
 /** A team API key for the public read API. The key itself is shown once, when made. */
@@ -974,4 +999,25 @@ export interface TeamInvoicing {
   nextPreview: string;
   plan: PlanId;
   enforced: boolean;
+}
+
+/** A kept version of a flowmap, as its version history lists it (no design). */
+export interface FlowmapVersionInfo {
+  id: string;
+  optionId: string;
+  version: number;
+  /** "" for one kept automatically and not named. */
+  name: string;
+  description: string;
+  /** Why it was kept: by itself, saved by someone, sent to the client, or just before a restore. */
+  reason: "auto" | "saved" | "sent" | "before_restore";
+  basedOnRev: number | null;
+  /** Who last changed the design before it was kept ("" when not known). */
+  editedBy: string;
+  /** When the design was like this. */
+  at: string;
+  createdAt: string;
+}
+export interface FlowmapVersion extends FlowmapVersionInfo {
+  design: RoomDesign;
 }

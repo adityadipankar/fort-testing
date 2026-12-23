@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { hasOpenedFiles } from "../router";
 import { Icon } from "./Icon";
 
 /** How often an open page asks the server whether anything changed elsewhere. */
@@ -76,6 +77,25 @@ export function useRemoteUpdates<T>({ poll, enabled = true, isNew }: { poll: () 
   }, [check]);
 
   return { updates, rebase };
+}
+
+/**
+ * Files open in tabs of their own, so a dashboard or project page is still
+ * there, out of date, when its person comes back from one. Loads it again
+ * then, and counts what changed as their own rather than "New updates".
+ */
+export function useReloadOnReturn(reload: () => unknown) {
+  const fn = useRef(reload);
+  fn.current = reload;
+  useEffect(() => {
+    const onShow = () => {
+      if (document.hidden || !hasOpenedFiles()) return;
+      noteWrite();
+      void fn.current();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, []);
 }
 
 /**

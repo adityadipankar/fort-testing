@@ -1,36 +1,17 @@
 import {
   AppleLogoIcon,
   GooglePlayLogoIcon,
+  PauseIcon,
+  PlayIcon,
   CaretDownIcon,
   GlobeIcon,
   ArrowRightIcon,
   ArrowUpRightIcon,
-  CameraIcon,
-  ChatCircleIcon,
   CheckIcon,
-  ClockCounterClockwiseIcon,
-  CursorIcon,
-  DeviceMobileIcon,
-  ExportIcon,
   EyeIcon,
-  FilePdfIcon,
-  FlowArrowIcon,
-  HardDrivesIcon,
-  ListBulletsIcon,
-  ListChecksIcon,
-  LockKeyIcon,
-  MagnifyingGlassIcon,
-  MoonIcon,
-  PencilSimpleLineIcon,
   PlugIcon,
-  ShareNetworkIcon,
-  StackIcon,
-  TagIcon,
-  UsersIcon,
-  WifiSlashIcon,
   ArrowsHorizontalIcon,
   ArrowsVerticalIcon,
-  ArrowLineUpIcon,
   EarIcon,
   AngleIcon,
   SpeakerHighIcon,
@@ -40,71 +21,8 @@ import {
   MonitorIcon,
   ArrowsOutLineVerticalIcon,
   XIcon,
-  ReceiptIcon,
-  CurrencyDollarIcon,
-  ScanIcon,
-  CodeIcon,
-  CopyIcon,
-  ImageIcon,
-  TextAaIcon,
-  BellIcon,
-  IdentificationCardIcon,
-  SignatureIcon,
-  TableIcon,
-  UploadSimpleIcon,
-  DesktopIcon,
-  PathIcon,
-  WebhooksLogoIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import type { IconName } from "./content";
-
-const ICONS = {
-  phone: DeviceMobileIcon,
-  wifiSlash: WifiSlashIcon,
-  pencil: PencilSimpleLineIcon,
-  camera: CameraIcon,
-  filePdf: FilePdfIcon,
-  flow: FlowArrowIcon,
-  plug: PlugIcon,
-  rack: HardDrivesIcon,
-  tag: TagIcon,
-  list: ListBulletsIcon,
-  checks: ListChecksIcon,
-  export: ExportIcon,
-  users: UsersIcon,
-  chat: ChatCircleIcon,
-  share: ShareNetworkIcon,
-  stack: StackIcon,
-  clock: ClockCounterClockwiseIcon,
-  search: MagnifyingGlassIcon,
-  moon: MoonIcon,
-  lock: LockKeyIcon,
-  eye: EyeIcon,
-  cursor: CursorIcon,
-  close: XIcon,
-  receipt: ReceiptIcon,
-  currency: CurrencyDollarIcon,
-  scan: ScanIcon,
-  code: CodeIcon,
-  copy: CopyIcon,
-  image: ImageIcon,
-  type: TextAaIcon,
-  bell: BellIcon,
-  seat: IdentificationCardIcon,
-  signature: SignatureIcon,
-  table: TableIcon,
-  upload: UploadSimpleIcon,
-  desktop: DesktopIcon,
-  ruler: RulerIcon,
-  route: PathIcon,
-  webhook: WebhooksLogoIcon,
-} as const;
-
-export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
-  const C = ICONS[name];
-  return <C size={size} aria-hidden="true" />;
-}
-
+/** Interface marks and platform logos only. Products go by name, with no icon of their own (Aditya, 2026-12-23). */
 export const Arrow = () => <ArrowRightIcon size={16} weight="bold" aria-hidden="true" />;
 export const ArrowUpRight = () => <ArrowUpRightIcon size={16} weight="bold" aria-hidden="true" />;
 export const Apple = () => <AppleLogoIcon size={16} weight="fill" aria-hidden="true" />;
@@ -121,6 +39,9 @@ export function PlatformIcons({ platforms }: { platforms: readonly Platform[] })
   );
 }
 export const Caret = () => <CaretDownIcon size={14} weight="bold" aria-hidden="true" className="nav-caret" />;
+export const PauseMark = () => <PauseIcon size={16} aria-hidden="true" className="mark-pause" />;
+export const PlayMark = () => <PlayIcon size={16} aria-hidden="true" className="mark-play" />;
+export const Close = () => <XIcon size={20} aria-hidden="true" />;
 export const Tick = () => <CheckIcon size={16} weight="bold" aria-hidden="true" />;
 
 /** Icons for calculator inputs, by what the input measures. */

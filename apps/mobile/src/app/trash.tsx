@@ -1,7 +1,6 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
@@ -9,7 +8,8 @@ import { Button } from "../components/ui";
 import { useStoreApi } from "../lib/StoreContext";
 import { useTheme } from "../lib/ThemeContext";
 import type { TrashItem } from "../lib/types";
-import { colors, radius, sans, size, space, themed, type, weight } from "../theme";
+import { useInsets } from "../lib/layout";
+import { colors, column, radius, sans, size, space, themed, type, weight } from "../theme";
 
 const KIND: Record<TrashItem["kind"], string> = { project: "Project", survey: "Sketch", option: "Flowmap" };
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -17,7 +17,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 
 /** The team's Recently Deleted (the Trash), as on the dashboard. It needs the server: nothing here is kept on the device. */
 export default function TrashScreen() {
   useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const store = useStoreApi();
   const [items, setItems] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState("");
@@ -51,21 +51,21 @@ export default function TrashScreen() {
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
       <SyncBar />
-      <View style={st.nav}>
+      <View style={[st.nav, column]}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back to Account">
           <Icon name="back" size={18} color={colors.brand} />
           <Text style={st.backText}>Account</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
       </View>
-      <Text style={st.title}>Recently Deleted</Text>
-      <Text style={st.lede}>Deleted projects, sketches and flowmaps stay here for 30 days, then they’re gone for good.</Text>
-      {error ? <Text style={st.error}>{error}</Text> : null}
+      <Text style={[st.title, column]}>Recently Deleted</Text>
+      <Text style={[st.lede, column]}>Deleted projects, sketches and flowmaps stay here for 30 days, then they’re gone for good.</Text>
+      {error ? <Text style={[st.error, column]}>{error}</Text> : null}
       <FlatList
         data={items ?? []}
         keyExtractor={(i) => `${i.kind}:${i.id}`}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-        contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: insets.bottom + space[7], flexGrow: 1 }}
+        contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingBottom: insets.bottom + space[7], flexGrow: 1 }}
         ListEmptyComponent={items ? <EmptyState icon="phTrash" title="Nothing recently deleted" text="Things you delete in RiggStudio stay here for 30 days." /> : undefined}
         renderItem={({ item }) => (
           <View style={st.row}>
