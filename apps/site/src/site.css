@@ -357,7 +357,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .prose .ticks li { color: var(--text-secondary); }
 .legal-updated { color: var(--text-tertiary) !important; font-size: var(--text-body-sm-size) !important; margin-bottom: var(--space-9); }
 .legal-doc { padding-top: var(--space-11); }
-.prose code { font-family: var(--font-mono); color: var(--text-primary); }
+.prose code { font-family: var(--font-mono); color: var(--text-primary); overflow-wrap: break-word; }
 .prose .docs-code { margin: var(--space-5) 0; padding: var(--space-5); border-radius: var(--radius-md); background: var(--bg-surface-subtle); overflow-x: auto; }
 .prose .docs-code code { font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); white-space: pre; }
 .prose .table-scroll { margin: var(--space-5) 0; }
