@@ -86,6 +86,24 @@ describe("renderProposal", () => {
     expect(own).toContain('class="page cover-full"');
   });
 
+  it("puts an abstract cover's title in dark type without a shade", () => {
+    const cover = { ...base.cover, preset: "waves-misty-teal" as const, imageFit: "full" as const };
+    const page = renderProposal({ ...input({ cover }), images: { "preset:waves-misty-teal": "https://app.test/w.webp" } }).pages[0]!.html;
+    expect(page).toContain('class="page cover-full cover-abstract"');
+    expect(page).toContain("https://app.test/w.webp");
+  });
+
+  it("shows a text page's own background, built in or uploaded, and leaves the rest on plain paper", () => {
+    const text = (id: string, background?: unknown) => ({ id, kind: "text" as const, title: id, body: { type: "doc", content: [para("We start on site.")] }, background }) as ProposalDoc["blocks"][number];
+    const blocks = [...base.blocks, text("plain"), text("wave", { preset: "waves-sage-teal" }), text("sketch", { preset: "classroom", presetStyle: "sketch" }), text("own", { imageKey: "proposals/p1/bg.png" })];
+    const images = { "preset:waves-sage-teal": "https://app.test/w.webp", "preset:classroom-sketch": "https://app.test/c.webp", "proposals/p1/bg.png": "https://app.test/bg.png" };
+    const { pages } = renderProposal({ ...input({ blocks }), images });
+    const behind = pages.flatMap((p) => p.html.match(/<img class="backdrop" src="([^"]*)"/)?.[1] ?? []);
+    expect(behind).toEqual(["https://app.test/w.webp", "https://app.test/c.webp", "https://app.test/bg.png"]);
+    expect(pages.filter((p) => p.html.includes('class="backdrop"')).map((p) => p.blockId)).toEqual(["wave", "sketch", "own"]);
+    expect(() => ProposalDoc.parse({ ...base, blocks: [text("bad", { preset: "spaceship" })] })).toThrow();
+  });
+
   it("keeps the cover title and the line above it in the case they were typed", () => {
     const r = renderProposal(input({ cover: { ...base.cover, title: "Boardroom Refit, Phase 2", subtitle: "Proposal for Demo client" } }));
     expect(r.pages[0]!.html).toContain("<h1>Boardroom Refit, Phase 2</h1>");

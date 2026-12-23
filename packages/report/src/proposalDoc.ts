@@ -1,6 +1,8 @@
 import {
   coverImageKey,
+  isAbstractCover,
   isSketchCover,
+  pageBackgroundKey,
   DEFAULT_PAGE_FOOTER,
   DEFAULT_PAGE_HEADER,
   DEFAULT_PROPOSAL_TERMS,
@@ -237,6 +239,14 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 /* A hand sketch is dark on white paper: dark type, and the paper fades in behind it. */
 .cover-full.cover-sketch { color: ${palette.print.ink}; }
 .cover-full.cover-sketch .shade { background: ${print["cover-fade"]}; }
+/* An abstract painting leaves pale paper at the top left: dark type goes there, above the shapes. */
+.cover-full.cover-abstract { color: ${palette.print.ink}; }
+.cover-full.cover-abstract .shade { display: none; }
+.cover-full.cover-abstract .fig img { object-position: right bottom; }
+.cover-full.cover-abstract .cover-title { top: ${portrait ? 40 : 34}mm; bottom: auto; }
+/* A picture behind a text page, under everything on it. */
+.page.has-backdrop { isolation: isolate; }
+.backdrop { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: right bottom; opacity: ${print["backdrop-opacity"]}; }
 
 /* Contents */
 .toc div { display: flex; justify-content: space-between; gap: ${print.space[6]}mm; font-size: ${print.type["caption"]}pt; padding: ${print.space[2]}mm 0 ${print.space[5]}mm; border-top: ${print.rule}pt solid ${palette.print.line}; }
@@ -609,7 +619,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     });
   }
   // Cover pages get a class of their own.
-  const coverClass = full ? (isSketchCover(doc.cover) ? "cover-full cover-sketch" : "cover-full") : "";
+  const coverClass = full ? (isSketchCover(doc.cover) ? "cover-full cover-sketch" : isAbstractCover(doc.cover) ? "cover-full cover-abstract" : "cover-full") : "";
 
   // Table pages: heading and intro on the first page, the table running on.
   // A row with one line of text is just under 10mm: the line, its padding and the rule.
@@ -1287,12 +1297,15 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         : "";
     // Free plan: the footer on every page that has content (not the cover, not blank pages).
     const made = input.madeWith && p.kind !== "cover" && p.kind !== "blank" ? `<a class="made" href="${MADE_WITH_URL}">Made with Rigg</a>` : "";
-    const cls = p.kind === "cover" && coverClass ? ` ${coverClass}` : "";
+    const block = p.kind === "text" ? blocks.find((b) => b.id === p.blockId) : undefined;
+    const backdrop = block?.kind === "text" && block.background ? images[pageBackgroundKey(block.background)] : undefined;
+    const behind = backdrop ? `<img class="backdrop" src="${esc(backdrop)}" alt="">` : "";
+    const cls = p.kind === "cover" && coverClass ? ` ${coverClass}` : behind ? " has-backdrop" : "";
     return {
       blockId: p.blockId,
       kind: p.kind,
       label: p.label,
-      html: `<section class="page${cls}" data-page="${i + 1}" data-pages="${total}"${p.blockId ? ` data-block="${esc(p.blockId)}"` : ""}>${header}${p.html}${made}${footer}</section>`,
+      html: `<section class="page${cls}" data-page="${i + 1}" data-pages="${total}"${p.blockId ? ` data-block="${esc(p.blockId)}"` : ""}>${behind}${header}${p.html}${made}${footer}</section>`,
     };
   });
   const fix = input.units === "points" ? toPoints : (s: string) => s;
