@@ -9,6 +9,8 @@ export interface Agent {
   id: AgentId;
   label: string;
   how: string;
+  /** Where the agent lists Rigg, so people can connect it without pasting the address. */
+  listing?: { label: string; url: string };
   note?: string;
   /** What to paste, given the key. Agents that sign in with Rigg need only the address, and no key. */
   setup: (key: string) => string[];
@@ -30,7 +32,8 @@ export const AGENTS: Agent[] = [
     id: "claude",
     label: "Claude",
     signIn: true,
-    how: "In Claude's connector settings, add a custom connector with this address, then press Connect.",
+    listing: { label: "Open Rigg in Claude's directory", url: "https://claude.ai/directory/connectors/rigg" },
+    how: "Open Rigg in Claude's connector directory and press Connect. Or add a custom connector in Claude with this address.",
     setup: () => [MCP_URL],
   },
   {

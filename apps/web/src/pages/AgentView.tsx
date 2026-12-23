@@ -166,6 +166,13 @@ export function AgentView() {
       )}
       <Step title={`${agent.signIn ? 2 : 3}. Add Rigg to ${agent.label}`}>
         <p className="muted text-caption">{agent.how}</p>
+        {agent.listing && (
+          <p>
+            <a className="btn primary" href={agent.listing.url} target="_blank" rel="noreferrer">
+              {agent.listing.label}
+            </a>
+          </p>
+        )}
         {agent.setup(key ?? KEY_PLACEHOLDER).map((text) => (
           <CopyBlock key={text} text={text} disabled={!key && text !== MCP_URL} />
         ))}

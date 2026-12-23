@@ -4,6 +4,7 @@
  * by hand. No Claude logo and no word of a partnership: Anthropic's directory terms allow neither.
  * What Claude can do is worded to hold for reading and for adding new flowmaps: it never touches what is there already.
  */
+import { CLAUDE_LISTING } from "./content";
 import { Arrow } from "./icons";
 import { app, breadcrumbs, CtaBand, href, type Page, PageHero, type SiteConfig } from "./pages";
 
@@ -112,7 +113,7 @@ function ClaudePage(c: SiteConfig) {
           <li>
             <h3>Add Rigg to Claude</h3>
             <p>
-              In Claude, add a custom connector with the address <code>https://api.rigg.design/mcp</code>.
+              Open <a href={CLAUDE_LISTING}>Rigg in Claude's connector directory</a> and connect it.
             </p>
           </li>
           <li>
