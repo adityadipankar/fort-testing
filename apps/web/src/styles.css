@@ -565,8 +565,12 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 .card .dot.on { background: var(--map-port-made); }
 .card .port-cols .dir-label { color: var(--text-tertiary); }
 /* Drawing a cable: an open port's dot is a handle; ports it can land on light up, the rest fade. */
-.dot.grab { position: relative; cursor: crosshair; }
-.dot.grab::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2)); border-radius: var(--radius-full); }
+.dot.grab, .dot.unplug { position: relative; cursor: crosshair; }
+.dot.unplug { cursor: grab; }
+.cables .cable-end { fill: transparent; pointer-events: all; cursor: grab; }
+.cables .cable-end:hover { stroke: var(--border-focus); stroke-width: calc(1.5 * var(--size-map-stroke)); }
+.dot.unplug:hover { box-shadow: 0 0 0 calc(3 * var(--size-map-stroke)) var(--bg-selected); }
+.dot.grab::after, .dot.unplug::after { content: ""; position: absolute; inset: calc(-1 * var(--space-2)); border-radius: var(--radius-full); }
 .dot.grab:hover { background: var(--map-cable); box-shadow: 0 0 0 calc(3 * var(--size-map-stroke)) var(--bg-selected); }
 .canvas.wiring, .canvas.wiring * { cursor: crosshair; }
 .canvas.wiring.wire-over, .canvas.wiring.wire-over * { cursor: copy; }
@@ -893,6 +897,11 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .conn-row .cable { justify-self: start; max-width: 100%; font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); background: var(--bg-surface-subtle); border-radius: var(--radius-sm); padding: 0 var(--inset-xs); color: var(--text-secondary); }
 .conn-row .cable.missing { color: var(--text-warning); }
 .conn-row .peer { max-width: var(--space-12); }
+/* A device's ports share one set of columns, so the name column is as wide as the longest port name needs. */
+.port-conns { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr) auto; column-gap: var(--gap-sm); }
+.port-conns > * { grid-column: 1 / -1; }
+.port-conns > .conn-row { grid-template-columns: subgrid; }
+.port-conns .dot { justify-self: end; }
 /* Connection inspector flow (Figma "Section: Connection", 8628:13926). */
 .flow { display: flex; gap: var(--gap-sm); }
 .flow-rail { flex: none; display: flex; flex-direction: column; align-items: center; width: var(--size-icon-xs); padding: var(--inset-md) 0; }

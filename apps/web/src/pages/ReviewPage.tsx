@@ -114,6 +114,7 @@ function ReviewMap({ review }: { review: ApprovalReview }) {
         select={noop}
         portClick={noop}
         connectPorts={noop}
+        moveCableEnd={noop}
         addProduct={noop}
         addPort={noop}
         freeSlot={noop}

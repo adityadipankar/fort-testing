@@ -186,7 +186,7 @@ function Composer({ placeholder, initial = "", initialMentions, submitLabel, aut
       <textarea
         ref={ref}
         className="textarea"
-        rows={1}
+        rows={2}
         placeholder={people.length ? `${placeholder}. Type @ to mention someone` : placeholder}
         value={text}
         onChange={(e) => {

@@ -13,6 +13,7 @@ import {
   candidatePorts,
   connect,
   disconnect,
+  moveConnectionEnd,
   freeRuns,
   moveRackDevice,
   mergeRackUnit,
@@ -59,6 +60,28 @@ describe("signal flow mapping ops", () => {
     const d = sampleDesign();
     const r = connect(d, { objectId: "ob_fb01", portId: "ob_fb01:OUT 2" }, { objectId: "ob_fp01", portId: "ob_fp01:HDMI 2" }, "x", SAMPLE_PRODUCTS);
     expect("error" in r).toBe(true);
+  });
+
+  it("moves one end of a cable to another port, keeping the cable", () => {
+    const d = sampleDesign();
+    const c = d.connections.find((x) => x.id === "cn_1")!;
+    const pinned = { ...d, connections: d.connections.map((x) => (x.id === c.id ? { ...x, note: "keep", via: [{ x: 1, y: 1 }], cable: { ...x.cable, lengthM: 7 } } : x)) };
+    const to = { objectId: "ob_fp01", portId: "ob_fp01:HDMI 2" };
+    const r = moveConnectionEnd(pinned, c.id, c.to, to);
+    if ("error" in r) throw new Error(r.error);
+    const after = r.design.connections.find((x) => x.id === c.id)!;
+    expect(after).toMatchObject({ from: c.from, to, note: "keep", cable: { ...c.cable, lengthM: 7 } });
+    expect(after.via).toBeUndefined();
+    expect(r.design.connections).toHaveLength(d.connections.length);
+    // Dropped back where it was: nothing changes, not even a pinned path.
+    expect(moveConnectionEnd(pinned, c.id, c.to, c.to)).toEqual({ design: pinned });
+  });
+
+  it("won't move a cable end to a used port or to the device at its other end", () => {
+    const d = sampleDesign();
+    const [a, b] = d.connections;
+    expect("error" in moveConnectionEnd(d, a!.id, a!.to, b!.to)).toBe(true);
+    expect("error" in moveConnectionEnd(d, a!.id, a!.to, a!.from)).toBe(true);
   });
 
   it("finds free rack runs and mounts a device in one", () => {

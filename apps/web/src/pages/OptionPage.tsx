@@ -17,6 +17,7 @@ import {
   assignProduct,
   putProduct,
   connect,
+  moveConnectionEnd,
   disconnect,
   formatMoney,
   getObjectType,
@@ -90,7 +91,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import { EditorHeader, type EditorPanes } from "../ui/EditorHeader";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { api, newId } from "../api";
-import { Canvas, bundleCables, bundleId, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
+import { Canvas, pinAnchor, bundleCables, bundleId, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
 import { MentionPeople, NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { useOpenDevices } from "../editor/openDevices";
 import { LayersPanel } from "../editor/LayersPanel";
@@ -698,7 +699,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const openThread = (id: string, at?: Anchor) => {
     const el = document.querySelector<HTMLElement>(`.canvas [data-pin="${CSS.escape(id)}"]`);
     const r = el?.getBoundingClientRect();
-    setPopup({ kind: "thread", id, at: at ?? (r ? { x: r.right + 8, y: r.top } : { x: window.innerWidth / 2, y: window.innerHeight / 3 }) });
+    setPopup({ kind: "thread", id, at: at ?? (r ? pinAnchor({ x: r.left, y: r.bottom }) : { x: window.innerWidth / 2, y: window.innerHeight / 3 }) });
   };
   /** From the comments list: bring the pin into view and open it. */
   const showThread = (id: string) => {
@@ -1217,6 +1218,13 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 if ("error" in r) return flash(r.error);
                 apply(r.design);
                 setSelection({ kind: "connection", id: r.connection.id });
+              }}
+              moveCableEnd={(id, end, to) => {
+                if (readOnly) return;
+                const r = moveConnectionEnd(design, id, end, to);
+                if ("error" in r) return flash(r.error);
+                if (r.design !== design) apply(r.design);
+                setSelection({ kind: "connection", id });
               }}
               addProduct={(objectId, at) => !readOnly && setPopup({ kind: "product", objectId, at })}
               addPort={(objectId, direction, at) => !readOnly && setPopup({ kind: "addPort", objectId, direction, at })}
