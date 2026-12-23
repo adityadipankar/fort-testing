@@ -7,8 +7,9 @@ import { TabHeader } from "../../components/TabHeader";
 import { Button, Field, Input } from "../../components/ui";
 import { createApi } from "../../lib/api";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
-import { colors, opacity, radius, sans, size, space, themed, type, weight } from "../../theme";
+import { colors, column, opacity, radius, sans, size, space, themed, type, weight } from "../../theme";
 import { useTheme, type Preference } from "../../lib/ThemeContext";
+import { deviceName } from "../../lib/device";
 import { showTour } from "../../lib/tour";
 import { disablePush, enablePush, openPhoneSettings, pushPermission, supported as pushSupported, type PushPermission } from "../../lib/push";
 
@@ -51,7 +52,7 @@ export default function AccountScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
     <TabHeader title="Account" syncInTitle />
-    <ScrollView contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[9] }} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingBottom: space[9] }} keyboardShouldPersistTaps="handled">
       {/* The cards sit one card-gap apart, as the cards on the other tabs. */}
       <View style={st.cards}>
       {auth && (
@@ -185,7 +186,7 @@ function PushSettings() {
       ) : on && perm === "denied" ? (
         <Pressable onPress={openPhoneSettings} accessibilityRole="button">
           <Text style={st.caption}>
-            Your phone is blocking notifications from Rigg Survey. <Text style={st.link}>Open Settings</Text> to allow them.
+            Your {deviceName} is blocking notifications from Rigg Survey. <Text style={st.link}>Open Settings</Text> to allow them.
           </Text>
         </Pressable>
       ) : (

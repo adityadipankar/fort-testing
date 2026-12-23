@@ -369,6 +369,8 @@ export const size = {
   /** The size a sketch's plan preview is drawn at, then scaled into a file card's 3:2 sheet. */
   "m-thumb-w": 360,
   "m-thumb-h": 240,
+  /** The narrowest a file or project card gets before a tablet's grid drops a column. */
+  "m-card-min": 300,
 } as const;
 export type SizeToken = keyof typeof size;
 

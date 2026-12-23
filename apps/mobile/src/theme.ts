@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 
 import {
   type Ref,
+  breakpoint as breakpointRamp,
   fontWeight,
   mobileTextStyle,
   motion as motionRamp,
@@ -139,6 +140,10 @@ export const radius = radiusRamp;
 export const space = spaceRamp;
 /** Fixed sizes from the token ramp (touch targets, thumbs, icon buttons). */
 export const size = sizeRamp;
+/** Window widths where the layout changes (see lib/layout.ts). */
+export const breakpoint = breakpointRamp;
+/** Settings, forms and reading screens: full width on a phone, a centred column on an iPad. */
+export const column = { width: "100%", maxWidth: sizeRamp["measure-sm"], alignSelf: "center" } as const;
 /** Font sizes of the mobile type ramp: `fontSize: type.body`. */
 export const type = Object.fromEntries(Object.entries(mobileTextStyle).map(([k, v]) => [k, v.size])) as { [K in keyof typeof mobileTextStyle]: (typeof mobileTextStyle)[K]["size"] };
 /** Line heights of the mobile type ramp: `lineHeight: line.body`. */

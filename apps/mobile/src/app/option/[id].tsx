@@ -27,6 +27,7 @@ import { SvgXml } from "react-native-svg";
 import { Icon } from "../../components/Icon";
 import { SyncBar } from "../../components/SyncBadge";
 import { shareSurveyPdf } from "../../lib/pdf";
+import { useLayout } from "../../lib/layout";
 import { phoneUnit } from "../../lib/units";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { colors, mono, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../../theme";
@@ -50,6 +51,7 @@ export default function OptionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { split } = useLayout();
   const store = useStoreApi();
   // Recent, as on the dashboard: this flowmap moves to the top.
   useEffect(() => { store.opened("option", id); }, [store, id]);
@@ -104,6 +106,9 @@ export default function OptionScreen() {
   const where = (t: Comment["target"]) =>
     t.kind === "object" ? ` · on ${objRef(t.objectId)}` : t.kind === "canvas" && t.pinned ? " · pinned on the map" : t.kind === "connection" ? " · on a cable" : "";
 
+  // An iPad in landscape keeps the plan in view on the left while the devices and cables scroll on the right.
+  const beside = split && tab === "map" && !!plan;
+
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
       <SyncBar />
@@ -147,10 +152,18 @@ export default function OptionScreen() {
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: space[5], paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled">
+      <View style={st.panes}>
+      {beside && (
+        <View style={st.planPane}>
+          <View style={[st.card, st.planBeside]}>
+            <SvgXml xml={plan} width="100%" height="100%" />
+          </View>
+        </View>
+      )}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space[5], paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled">
         {tab === "map" && (
           <>
-            {plan ? (
+            {plan && !beside ? (
               <View style={st.card}>
                 <SvgXml xml={plan} width="100%" height={Math.min(width - 32, 640) * (420 / 640)} />
               </View>
@@ -341,6 +354,7 @@ export default function OptionScreen() {
           </>
         )}
       </ScrollView>
+      </View>
 
       <View style={[st.composer, { paddingBottom: insets.bottom + 10 }]}>
         <TextInput
@@ -407,7 +421,10 @@ const st = themed(() => StyleSheet.create({
   title: { fontFamily: sans, fontSize: type.large, fontWeight: weight.bold, color: colors.text },
   sub: { color: colors.textMuted, marginTop: space[1] },
   readOnly: { color: colors.textFaint, fontFamily: sans, fontSize: type.caption, marginTop: space[2] },
-  tabs: { flexDirection: "row", marginHorizontal: space[5], backgroundColor: colors.surfaceSubtle, borderRadius: radius.lg, padding: 3 },
+  panes: { flex: 1, flexDirection: "row" },
+  planPane: { flex: 1, paddingLeft: space[5], paddingVertical: space[5] },
+  planBeside: { aspectRatio: PLAN_VIEWPORT.width / PLAN_VIEWPORT.height },
+  tabs: { maxWidth: size["form-w"], flexDirection: "row", marginHorizontal: space[5], backgroundColor: colors.surfaceSubtle, borderRadius: radius.lg, padding: 3 },
   tab: { flex: 1, paddingVertical: space[3], alignItems: "center", borderRadius: radius.md },
   tabOn: { backgroundColor: colors.segmentOn },
   tabText: { color: colors.textMuted, fontWeight: weight.semibold, fontFamily: sans, fontSize: type.footnote },

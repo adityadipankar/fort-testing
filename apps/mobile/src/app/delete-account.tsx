@@ -6,8 +6,9 @@ import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input } from "../components/ui";
 import { useStore, useStoreApi } from "../lib/StoreContext";
+import { deviceName } from "../lib/device";
 import { useTheme } from "../lib/ThemeContext";
-import { colors, radius, sans, size, space, themed, type, weight } from "../theme";
+import { colors, column, radius, sans, size, space, themed, type, weight } from "../theme";
 
 type Plan = Awaited<ReturnType<ReturnType<ReturnType<typeof useStoreApi>["api"]>["deletionPlan"]>>;
 
@@ -58,14 +59,14 @@ export default function DeleteAccountScreen() {
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
       <SyncBar />
-      <View style={st.nav}>
+      <View style={[st.nav, column]}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back to Profile">
           <Icon name="back" size={18} color={colors.brand} />
           <Text style={st.backText}>Profile</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[9] + insets.bottom }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingBottom: space[9] + insets.bottom }} keyboardShouldPersistTaps="handled">
         <Text style={st.title}>Delete account</Text>
         <Text style={st.body}>This deletes {email || "your account"} for good. You can&apos;t undo it.</Text>
 
@@ -97,7 +98,7 @@ export default function DeleteAccountScreen() {
 
         {pending > 0 && (
           <Text style={[st.warn, { marginTop: space[5] }]}>
-            {plural(pending, "change")} on this phone {pending === 1 ? "hasn't" : "haven't"} synced and will be lost.
+            {plural(pending, "change")} on this {deviceName} {pending === 1 ? "hasn't" : "haven't"} synced and will be lost.
           </Text>
         )}
 

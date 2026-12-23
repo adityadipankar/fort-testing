@@ -6,8 +6,9 @@ import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input } from "../components/ui";
 import { useStore, useStoreApi } from "../lib/StoreContext";
+import { deviceName } from "../lib/device";
 import { useTheme } from "../lib/ThemeContext";
-import { colors, radius, sans, size, space, themed, type, weight } from "../theme";
+import { colors, column, radius, sans, size, space, themed, type, weight } from "../theme";
 
 /** The name on their sketches, Log out and Delete account. Opened from the card at the top of Account, which already shows the email and team. */
 export default function ProfileScreen() {
@@ -35,14 +36,14 @@ export default function ProfileScreen() {
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
       <SyncBar />
-      <View style={st.nav}>
+      <View style={[st.nav, column]}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back to Account">
           <Icon name="back" size={18} color={colors.brand} />
           <Text style={st.backText}>Account</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: space[5], paddingBottom: space[9] + insets.bottom }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingBottom: space[9] + insets.bottom }} keyboardShouldPersistTaps="handled">
         <Text style={st.title}>Profile</Text>
         <Field label="Your name (shown as Surveyed by)">
           <Input value={userName} onChangeText={(v) => (setUserName(v), setSaved(false))} placeholder="e.g. Stefan Brandt" autoCapitalize="words" />
@@ -51,7 +52,7 @@ export default function ProfileScreen() {
         <View style={{ marginTop: space[9], gap: space[4] }}>
           {confirmLogOut && (
             <Text style={{ color: colors.danger }}>
-              {pending} change{pending === 1 ? " is" : "s are"} only on this phone and will be lost. Sync first from Account, or log out anyway.
+              {pending} change{pending === 1 ? " is" : "s are"} only on this {deviceName} and will be lost. Sync first from Account, or log out anyway.
             </Text>
           )}
           <Pressable style={st.row} onPress={() => void logOut()} accessibilityRole="button" accessibilityLabel={confirmLogOut ? "Log out anyway" : "Log out"}>

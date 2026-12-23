@@ -9,7 +9,7 @@ import { Button, Field, Input, Select } from "../components/ui";
 import { newId, useStore, useStoreApi } from "../lib/StoreContext";
 import { nextName } from "../lib/surveyOps";
 import { useTheme } from "../lib/ThemeContext";
-import { colors, radius, sans, size, space, themed, type, weight } from "../theme";
+import { colors, column, radius, sans, size, space, themed, type, weight } from "../theme";
 
 /**
  * New sketch on one screen: the project (the most recent one is already picked),
@@ -98,7 +98,7 @@ export default function NewSurveyScreen() {
         <FlatList
           data={editable}
           keyExtractor={(p) => p.id}
-          contentContainerStyle={{ paddingHorizontal: space[5], paddingTop: space[5] }}
+          contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingTop: space[5] }}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <View style={st.card}>
@@ -127,7 +127,7 @@ export default function NewSurveyScreen() {
           }}
         />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: space[5], paddingTop: space[5] }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ ...column, paddingHorizontal: space[5], paddingTop: space[5] }} keyboardShouldPersistTaps="handled">
           <Field label="Project">
             <Pressable style={st.picker} onPress={() => setChoosing(true)} accessibilityRole="button" accessibilityLabel={`Project, ${projectName}. Change`}>
               <Icon name="folder" size={size["icon-md"]} color={colors.textMuted} />
