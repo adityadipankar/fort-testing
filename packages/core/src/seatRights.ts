@@ -57,6 +57,12 @@ export function isPaidRights(rights: SeatRights): boolean {
   return FILE_KINDS.some((k) => rights[k.kind] === "edit");
 }
 
+/** Design and Viewer, the two seats every plan has. Finance, Survey and Custom need the "seatRights" feature. */
+export function isPlainSeat(rights: SeatRights): boolean {
+  const type = seatTypeOf(rights);
+  return type === "design" || type === "viewer";
+}
+
 /** The lower of a project role and a seat right ("none" hides the file). */
 export function capRight(role: "edit" | "view", right: FileRight): FileRight {
   return right === "none" ? "none" : role === "view" || right === "view" ? "view" : "edit";

@@ -1,6 +1,6 @@
 import { colors } from "@signal/tokens";
 import { Fragment, type ReactNode } from "react";
-import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
+import { LAUNCH_OFFER, PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN, firstYearPrice, launchOfferOn, usd, type PaidPlanId } from "@signal/core";
 import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_LEAD, HERO_LINES, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, Close, GooglePlay, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
 import { Phone } from "./phone";
@@ -843,6 +843,9 @@ function Features(c: SiteConfig) {
   );
 }
 
+/** The launch offer's words: left out of pages built after it ends, and taken off older ones by grid-client.ts. */
+const offerUntil = launchOfferOn() ? { "data-until": LAUNCH_OFFER.ends } : null;
+
 function Pricing(c: SiteConfig) {
   const paid = PAID_PLANS.map((id) => PLANS[id]);
   return (
@@ -876,7 +879,14 @@ function Pricing(c: SiteConfig) {
             <p className="price">
               <b>${p.price.year}</b> <span>per editor / month, billed yearly</span>
             </p>
-            <p className="price-alt">or ${p.price.month} billed monthly</p>
+            <p className="price-alt">
+              or ${p.price.month} billed monthly
+              {offerUntil && (
+                <span className="price-offer" {...offerUntil}>
+                  {usd(firstYearPrice(p.id as PaidPlanId))} for your first year, then {usd(p.price.year)}
+                </span>
+              )}
+            </p>
             <p>{p.blurb}.</p>
             <ul className="ticks">
               {p.features.map((x) => (
@@ -920,6 +930,12 @@ function Pricing(c: SiteConfig) {
           </a>
         </div>
       </section>
+      {offerUntil && (
+        <p className="wrap pricing-note" {...offerUntil}>
+          Launch offer: {LAUNCH_OFFER.percent}% off your first year when you pay yearly and haven't had a paid plan before, until {LAUNCH_OFFER.lastDay}, 2027. It
+          comes off at checkout, and the plan renews at the full price.
+        </p>
+      )}
       <p className="wrap pricing-note">Prices in US dollars. Sales tax or VAT is added at checkout where it applies. Payments are handled by Paddle, our reseller. 14-day refunds: see the{" "}
         <a href={href(c, "/refunds")}>refund policy</a>.
       </p>
@@ -1185,7 +1201,7 @@ export const PAGES: Page[] = [
     file: "pricing",
     title: "Pricing: free plan, Pro and Team per editor | RiggStudio",
     crumb: "Pricing",
-    description: "RiggStudio pricing: Free for 1 editor, Pro from $29 and Team from $49 per editor a month. Viewers and clients are always free, and new teams get a 14-day Pro trial with no card needed.",
+    description: `RiggStudio pricing: Free for 1 editor, Pro from $${PLANS.pro.price.year} and Team from $${PLANS.team.price.year} per editor a month. Viewers and clients are always free, and new teams get a 14-day Pro trial with no card needed.`,
     render: Pricing,
   },
   {

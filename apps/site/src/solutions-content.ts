@@ -255,7 +255,7 @@ export const SOLUTIONS: Solution[] = [
       },
       {
         q: "Can I connect the BOM to our ERP or quoting tool?",
-        a: "Yes. Export CSV or Excel, or read projects and BOMs with the RiggStudio API and get signed webhooks when a flowmap is approved.",
+        a: "Yes. Export CSV or Excel on any plan. On Pro and Team you can also read projects and BOMs with the RiggStudio API, and get signed webhooks when a flowmap is approved.",
       },
     ],
   },

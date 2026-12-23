@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { ALL_PAID, PLANS, proposalMonthEnd, type PaidPlanId } from "@signal/core";
+import { ALL_PAID, LAUNCH_OFFER, PLANS, launchOfferOn, proposalMonthEnd, type PaidPlanId } from "@signal/core";
 import {
   ForbiddenError,
   applySubscription,
@@ -56,7 +56,7 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
 
   const toUpdate = (sub: PaddleSubscription, occurredAt: Date) => {
     const item = sub.items?.[0];
-    const price = item?.price?.id ? planOfPrice(paddle!.prices, item.price.id) : null;
+    const price = item?.price?.id ? planOfPrice(paddle!, item.price.id) : null;
     if (!price) return null;
     const cancel = sub.scheduled_change?.action === "cancel" ? sub.scheduled_change.effective_at : undefined;
     return {
@@ -71,6 +71,9 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
       occurredAt,
     };
   };
+
+  /** The launch offer's Paddle discount, for a team that has never subscribed while the offer is on; otherwise undefined. */
+  const offerFor = (b: { subscriptionId: string | null }) => (paddle?.launchDiscountId && launchOfferOn() && !b.subscriptionId ? paddle.launchDiscountId : undefined);
 
   // Paddle.js settings for the public /pay page (Paddle's default payment link
   // opens it for emailed invoices and payment-method updates). Public by design.
@@ -112,7 +115,13 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
       const { editors } = await teamUsage(db, teamId);
       const want = Math.max(1, editors);
       if (want === b.seats) return;
-      await api.updateSubscription(b.subscriptionId, paddle.prices[b.effective as PaidPlanId][b.interval], want);
+      let price = paddle.prices[b.effective as PaidPlanId][b.interval];
+      // A subscription on a price we no longer sell keeps it when its seats change.
+      if (paddle.legacyPrices?.length) {
+        const current = (await api.subscription(b.subscriptionId)).items?.[0]?.price?.id;
+        if (current && planOfPrice(paddle, current)) price = current;
+      }
+      await api.updateSubscription(b.subscriptionId, price, want);
       await setSeats(db, teamId, want);
     } catch (e) {
       // The join itself must not fail; the next change (or the webhook) catches up.
@@ -154,6 +163,8 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
         proposalsResetAt: proposalMonthEnd(),
         /** Paid-only features the team can use now (all of them while limits are off). */
         includes: paddle?.enforceLimits ? plan.includes : ALL_PAID,
+        /** The launch offer, if this team can have it: a percentage off its first year on a yearly plan. */
+        offer: offerFor(b) ? { percent: LAUNCH_OFFER.percent, ends: LAUNCH_OFFER.ends } : null,
         canManage,
         checkout:
           paddle && canManage
@@ -218,6 +229,7 @@ export function billingRoutes(app: AnyApp, db: Db, paddle: PaddleConfig | null):
         quantity: Math.max(1, editors),
         customData: { team_id: teamId, team_sig: teamSig(teamId) },
         customerId: b.customerId,
+        discountId: parsed.data.interval === "year" ? offerFor(b) : undefined,
         url: paddle.checkoutUrl ?? "https://rigg.design/checkout",
       });
       return c.json({ url });

@@ -2,6 +2,8 @@ import type { AuditCategory, AuditEvent, AuditFilter, TeamInfo, TeamProject } fr
 import { SEAT_TYPE_LABEL, type SeatKind } from "@signal/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
+import { PlanLock } from "../billing/PlanLock";
+import { usePlanIncludes } from "../billing/plan";
 import { timeAgo } from "../editor/Comments";
 import { linkProps, navigate, useLocation } from "../router";
 import { FilterChip } from "../ui/FilterChip";
@@ -340,8 +342,14 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
   return { verb: e.action, target: t, rest: "" };
 }
 
-/** The team's audit log, with filters, paging and a CSV download. Owners and admins only. */
-export function TeamActivity({ members, projects }: { members: Member[]; projects: TeamProject[] | null }) {
+/** The team's audit log. Owners and admins only, on the Team plan. */
+export function TeamActivity(p: { members: Member[]; projects: TeamProject[] | null }) {
+  const open = usePlanIncludes("auditLog");
+  return open ? <ActivityLog {...p} /> : <PlanLock feature="auditLog" keeps="Rigg keeps recording in the meantime, so the log is complete when you do." />;
+}
+
+/** The log, with filters, paging and a CSV download. */
+function ActivityLog({ members, projects }: { members: Member[]; projects: TeamProject[] | null }) {
   const { query } = useLocation();
   const filter: AuditFilter = {
     category: (query.get("kind") as AuditCategory) || undefined,

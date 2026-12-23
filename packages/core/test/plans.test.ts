@@ -1,14 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { PAID_PLANS, PLANS, billingNotice, emptyDesign, freezeCosts, planIncludes, proposalMonth, proposalMonthEnd, type Product } from "../src";
+import { ALL_PAID, LAUNCH_OFFER, PAID_PLANS, PLANS, billingNotice, featureLimitText, firstYearPrice, launchOfferOn, usd, yearlySaving, emptyDesign, freezeCosts, planIncludes, proposalMonth, proposalMonthEnd, type Product } from "../src";
 
 describe("plans", () => {
   it("keeps the money features, advanced export and unlimited proposals for paid plans", () => {
     expect(PLANS.free).toMatchObject({ maxEditors: 1, maxProjects: 3, maxProposalsPerMonth: 3, madeWithMark: true });
-    for (const f of ["costMargin", "priceListImport", "signedAcceptance", "invoicing", "advancedExport"] as const) {
+    for (const f of ["costMargin", "priceListImport", "signedAcceptance", "invoicing", "advancedExport", "apiAccess"] as const) {
       expect(planIncludes("free", f)).toBe(false);
       for (const p of PAID_PLANS) expect(planIncludes(p, f)).toBe(true);
     }
     for (const p of PAID_PLANS) expect(PLANS[p]).toMatchObject({ maxProposalsPerMonth: null, madeWithMark: false });
+  });
+
+  it("keeps seat rights, domain and link controls and the activity log for Team", () => {
+    for (const f of ["seatRights", "securityControls", "auditLog"] as const) {
+      expect(planIncludes("free", f)).toBe(false);
+      expect(planIncludes("pro", f)).toBe(false);
+      expect(planIncludes("team", f)).toBe(true);
+    }
+    expect(PLANS.team.includes).toEqual(ALL_PAID);
+    expect(featureLimitText("auditLog", "Pro")).toContain("is on the Team plan, not Pro.");
+    expect(featureLimitText("invoicing")).toContain("is on the Pro and Team plans, not Free.");
+  });
+
+  it("takes 20% off the first year of a yearly plan until March 31, 2027 is over everywhere", () => {
+    expect(PLANS.pro.price).toEqual({ month: 49, year: 39 });
+    expect(PLANS.team.price).toEqual({ month: 79, year: 69 });
+    expect(PAID_PLANS.map(yearlySaving)).toEqual([20, 13]);
+    expect(PAID_PLANS.map((p) => usd(firstYearPrice(p)))).toEqual(["$31.20", "$55.20"]);
+    // The year's bill, as Paddle takes 20% off it.
+    expect(PAID_PLANS.map((p) => usd(Math.round(firstYearPrice(p) * 1200) / 100))).toEqual(["$374.40", "$662.40"]);
+    expect(launchOfferOn(new Date("2027-03-31T23:59:59-11:00"))).toBe(true);
+    expect(launchOfferOn(new Date(LAUNCH_OFFER.ends))).toBe(false);
+    expect([usd(49), usd(4680)]).toEqual(["$49", "$4,680"]);
   });
 
   it("counts proposals by calendar month in UTC", () => {

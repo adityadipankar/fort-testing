@@ -7,6 +7,9 @@ import "./zoom-client";
 
 const PITCH = grid[1];
 
+// Words with an end date (the launch offer) are hidden once it has passed, before anything is measured.
+for (const el of Array.from(document.querySelectorAll<HTMLElement>("[data-until]"))) if (Date.now() >= Date.parse(el.dataset.until!)) el.style.display = "none";
+
 /**
  * Everything on the dot grid (Aditya, 2026-12-21): text is set in whole grid
  * steps of line height, so once one baseline sits on a row of dots, every line

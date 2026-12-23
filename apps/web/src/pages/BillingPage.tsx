@@ -1,5 +1,5 @@
 import type { BillingInfo, BillingInterval } from "@signal/client";
-import { PAID_PLANS, PLANS, yearlySaving, type PlanId } from "@signal/core";
+import { LAUNCH_OFFER, PAID_PLANS, PLANS, firstYearPrice, usd, yearlySaving, type PlanId } from "@signal/core";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { openBillingPortal, resumePlan, shareBilling } from "../billing/plan";
@@ -195,11 +195,16 @@ export function BillingPage() {
             <div className="seg" role="radiogroup" aria-label="Billing period">
               {(["month", "year"] as const).map((i) => (
                 <button key={i} role="radio" aria-checked={interval === i} className={interval === i ? "on" : ""} onClick={() => setInterval_(i)}>
-                  {i === "month" ? "Monthly" : `Yearly, save ${yearlySaving("pro")}%`}
+                  {i === "month" ? "Monthly" : `Yearly, save up to ${Math.max(...PAID_PLANS.map(yearlySaving))}%`}
                 </button>
               ))}
             </div>
           </div>
+          {info.offer && (
+            <p className="billing-note billing-offer">
+              Launch offer: {info.offer.percent}% off your first year when you pay yearly, until {LAUNCH_OFFER.lastDay}. It comes off at checkout, and the plan renews at the full price.
+            </p>
+          )}
 
           <div className="plan-grid">
             {(["free", ...PAID_PLANS] as const).map((id) => {
@@ -216,6 +221,11 @@ export function BillingPage() {
                     <span className="text-h2">${p.price[interval]}</span>
                     <span className="faint text-caption">{id === "free" ? "forever" : `per editor / month${interval === "year" ? ", billed yearly" : ""}`}</span>
                   </div>
+                  {info.offer && id !== "free" && interval === "year" && (
+                    <p className="text-body-sm">
+                      {usd(firstYearPrice(id))} for your first year, then {usd(p.price.year)}
+                    </p>
+                  )}
                   <p className="muted text-caption">{p.blurb}</p>
                   <ul className="plan-features">
                     {p.features.map((f) => (

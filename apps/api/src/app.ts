@@ -36,7 +36,9 @@ import {
   TourId,
   isCableIdPattern,
   capRight,
+  FILE_KINDS,
   isPaidRights,
+  isPlainSeat,
   seatTypeOf,
   type FileKind,
   type FileRight,
@@ -88,6 +90,7 @@ import {
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
+import { welcomeEmail } from "./welcome";
 import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, safeMediaKey, type DiskMediaStore, type FontFormat, type ImageType, type MediaStore } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
@@ -170,6 +173,8 @@ import {
   type AuditTargetKind,
   saveOnboarding,
   markTourSeen,
+  claimWelcome,
+  unclaimWelcome,
   createFirstDesign,
   firstDesignPath,
   setMemberRole,
@@ -796,7 +801,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const limit = async (teamId: string, what: "editors" | "projects") => {
     if (paddle && paddle.enforceLimits) await assertCanAdd(db, teamId, what);
   };
-  /** A paid-only feature (cost and margin, price lists, client sign-off, invoicing, advanced export) is used for something new. */
+  /** A paid-only feature (see PAID_FEATURES in core) is used for something new. */
   const limitFeature = async (teamId: string, feature: PaidFeature) => {
     if (paddle && paddle.enforceLimits) await assertFeature(db, teamId, feature);
   };
@@ -961,6 +966,20 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     );
   };
 
+  /** The welcome email, once someone has both confirmed their address and been through the questions. Never fails the request. */
+  const sendWelcome = async (c: Context, userId: string) => {
+    if (!mailer) return;
+    const w = await claimWelcome(db, userId);
+    if (!w) return;
+    try {
+      await mailer(welcomeEmail({ to: w.email, name: w.name, designPath: w.designPath, appUrl: appUrl(c) }));
+    } catch (e) {
+      console.error("welcome email", e);
+      reportError(e, { job: "welcome email" });
+      await unclaimWelcome(db, userId);
+    }
+  };
+
   app.post("/auth/signup", async (c) => {
     const input = await body(c, SignUpInput);
     if (!allowAttempt(clientKey(c, input.email))) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
@@ -1071,7 +1090,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Email verification links work in any browser, signed in or not.
   app.post("/auth/verify", async (c) => {
     const { token } = await body(c, VerifyInput);
-    return c.json({ user: await verifyEmail(db, token) });
+    const user = await verifyEmail(db, token);
+    await sendWelcome(c, user.id);
+    return c.json({ user });
   });
 
   app.get("/auth/google", (c) => {
@@ -1372,7 +1393,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   v1.notFound((c) => c.json({ error: "No such endpoint" }, 404));
   app.route("/v1", v1);
   // Sign in with Rigg: how ChatGPT and other agents reach /mcp as a person (oauth.ts).
-  const agentSignIn = oauthRoutes({ db, allow: limiter(120, 60 * 1000), clientIp, appUrl, auditTeam: audit.team });
+  const agentSignIn = oauthRoutes({ db, allow: limiter(120, 60 * 1000), clientIp, appUrl, auditTeam: audit.team, limitAccess: (teamId) => limitFeature(teamId, "apiAccess") });
   agentSignIn.publicRoutes(app);
   // The same read API as MCP tools for AI assistants (mcp.ts), on the same keys and rate limit.
   app.route("/mcp", mcpApp(db, allowApi));
@@ -1514,6 +1535,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       next = firstDesignPath(first, answers.explore);
     }
     await saveOnboarding(db, user.id, skipped ? {} : answers);
+    await sendWelcome(c, user.id);
     return c.json({ session: await getSession(db, c.var.token), next });
   });
   // A guided tour was shown to them, so it doesn't open by itself again.
@@ -1773,6 +1795,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (changed) await limitFeature(teamId, "costMargin");
     }
     const before = await getTeamSettings(db, teamId);
+    // Limiting who can join and ending link sharing are Team plan controls. Loosening them, or saving them unchanged, is always fine.
+    const newDomain = (input.allowedDomains ?? []).some((d) => !before.allowedDomains?.includes(d));
+    if (newDomain || (input.linkSharing === false && before.linkSharing !== false)) await limitFeature(teamId, "securityControls");
     // Defaults are stored as "missing": every domain allowed, link sharing on.
     const patch = { ...input, ...(input.allowedDomains?.length === 0 ? { allowedDomains: null } : {}), ...(input.linkSharing === true ? { linkSharing: null } : {}) };
     const after = await updateTeamSettings(db, teamId, patch);
@@ -1810,6 +1835,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       if (!domainAllowed(allowedDomains, input.email))
         throw new HTTPException(400, { message: `Only ${allowedDomains!.map((d) => `@${d}`).join(" or ")} addresses can join this team. Change it in Team > Security.` });
     }
+    if (input.role === "member" && input.rights && !isPlainSeat(input.rights)) await limitFeature(c.var.session.team.id, "seatRights");
     if (seat === "editor") await limit(c.var.session.team.id, "editors");
     const made = await createInvite(db, c.var.session.team.id, c.var.session.user.id, { role: input.role, seat, rights: input.role === "member" ? input.rights : undefined, email: input.email || undefined });
     await audit.team(c.var.session.team.id, c.var.session.user, "team.invite_created", { kind: "invite", id: made.invite.id, name: made.invite.email }, {
@@ -1871,6 +1897,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!target) throw new NotFoundError("Member not found");
     const seatBefore = target.role !== "member" ? "editor" : target.seat;
     const seatAfter = isPaidRights(rights) ? "editor" : "viewer";
+    if (!isPlainSeat(rights) && FILE_KINDS.some((k) => rights[k.kind] !== target.rights[k.kind])) await limitFeature(teamId, "seatRights");
     if (seatAfter === "editor" && seatBefore !== "editor") await limit(teamId, "editors");
     await setMemberRights(db, teamId, target.id, rights);
     const from = seatTypeOf(target.rights);
@@ -1968,6 +1995,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!parsed.success) throw new HTTPException(400, { message: "Invalid filter" });
     const { format, ...q } = parsed.data;
     const teamId = c.var.session.team.id;
+    await limitFeature(teamId, "auditLog");
     if (format === "csv") {
       // The whole log (or what the filters leave), oldest last, up to 50,000 lines.
       const all = [];
@@ -1999,6 +2027,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     requireAdmin(c);
     const { name } = await body(c, ApiKeyInput);
     const { user, team } = c.var.session;
+    // Keys and webhooks a team already has keep working on any plan.
+    await limitFeature(team.id, "apiAccess");
     const made = await createApiKey(db, team.id, name, { id: user.id, name: user.name || user.email });
     await audit.team(team.id, user, "team.api_key_created", { kind: "api_key", id: made.apiKey.id, name }, { prefix: made.apiKey.prefix });
     return c.json(made, 201);
@@ -2020,6 +2050,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const input = await body(c, WebhookInput);
     checkUrl(input.url);
     const { user, team } = c.var.session;
+    await limitFeature(team.id, "apiAccess");
     const made = await createWebhook(db, team.id, input, user.id);
     await audit.team(team.id, user, "team.webhook_created", { kind: "webhook", id: made.webhook.id, name: made.webhook.url }, { events: made.webhook.events });
     return c.json(made, 201);
