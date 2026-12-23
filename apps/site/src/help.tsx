@@ -7,10 +7,11 @@
 import { Fragment, type ReactNode } from "react";
 import { EnvelopeSimpleIcon, InfoIcon, LightbulbIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { ARTICLES, type Article, type Block, SECTIONS, type SectionId } from "./help-content";
-import { SHOTS, type ShotId } from "./help-shots";
+import { type Shot, SHOTS, type ShotId } from "./help-shots";
 import { CONTACT } from "./legal";
 import { Arrow } from "./icons";
-import { ASSETS, breadcrumbs, href, type Page, type SiteConfig } from "./pages";
+import { Phone } from "./phone";
+import { ASSETS, BentoWindow, breadcrumbs, href, type Page, type SiteConfig } from "./pages";
 
 export const HELP_PATH = "/help";
 const sectionPath = (id: SectionId) => `${HELP_PATH}/topics/${id}`;
@@ -45,12 +46,12 @@ export const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, "$1").repl
 
 /** A real piece of the UI, no taller or wider than it is in the app. Click it for full size. */
 export function ShotFigure({ id }: { id: ShotId }) {
-  const s = SHOTS[id];
+  const s: Shot = SHOTS[id];
   const src = `${ASSETS}/help-shots/${id}.webp`;
   return (
-    <figure className="help-shot">
+    <figure className={s.phone ? "help-shot is-phone" : "help-shot"}>
       <a href={src} target="_blank" rel="noopener" aria-label={`Open full size: ${s.alt}`}>
-        <img src={src} alt={s.alt} width={s.width} height={s.height} loading="lazy" decoding="async" />
+        {s.phone ? <Phone src={src} alt={s.alt} mark={s.mark} /> : <img src={src} alt={s.alt} width={s.width} height={s.height} loading="lazy" decoding="async" />}
       </a>
     </figure>
   );
@@ -99,7 +100,7 @@ function Blocks({ body, c }: { body: Block[]; c: SiteConfig }) {
 function Crumbs({ c, trail }: { c: SiteConfig; trail: { name: string; path?: string; current?: boolean }[] }) {
   return (
     <nav className="help-crumbs" aria-label="Breadcrumb">
-      <a href={href(c, HELP_PATH)}>Help centre</a>
+      <a href={href(c, HELP_PATH)}>Help center</a>
       {trail.map((t) => (
         <Fragment key={t.name}>
           <span aria-hidden="true">/</span>
@@ -170,18 +171,30 @@ function ArticleCards({ c, list }: { c: SiteConfig; list: Article[] }) {
 
 // ------------------------------------------------------------------ pages
 
+/** What each topic is about, from the product. Decorative: the card's title says it. */
+const pic = (name: string, w: number, h: number) => <img src={`${ASSETS}/${name}.webp`} alt="" width={w} height={h} loading="lazy" decoding="async" />;
+const topicPics = (): Partial<Record<SectionId, ReactNode>> => ({
+  survey: <Phone src={`${ASSETS}/shot-phone-sketch.webp`} alt="" />,
+  sketches: pic("shot-coverage-light", 1200, 760),
+  flowmaps: pic("shot-flowmapzoom-light", 1200, 800),
+  boms: pic("shot-bom-light", 1280, 890),
+  proposals: pic("shot-accept-light", 1280, 860),
+  together: pic("bento-live", 1920, 1120),
+});
+
 function HelpHome(c: SiteConfig) {
-  const groups = ["Product documentation", "For everyone", "Administration", "Help"] as const;
+  const pics = topicPics();
+  const groups = ["Guides to every step", "Account, team and billing"] as const;
   return (
     <>
       <section className="page-hero wrap help-hero">
         <h1>How can we help?</h1>
-        <p className="lede">Short, illustrated guides to RiggStudio and Rigg Survey, from your first room to a signed proposal.</p>
+        <p className="lede">From your first room to a signed proposal, one short guide at a time.</p>
         <label className="fld-input help-search">
           <span className="fld-icon">
             <MagnifyingGlassIcon size={20} aria-hidden="true" />
           </span>
-          <input type="search" placeholder="Search the help centre" aria-label="Search the help centre" data-help-search="" autoComplete="off" />
+          <input type="search" placeholder="Search the help center" aria-label="Search the help center" data-help-search="" autoComplete="off" />
         </label>
       </section>
       <section className="section wrap help-results" data-help-results="" hidden aria-live="polite">
@@ -206,17 +219,20 @@ function HelpHome(c: SiteConfig) {
             Get started
           </h2>
           <div className="help-start">
-            <ShotFigure id="flowmap" />
+            <BentoWindow>
+              <img src={`${ASSETS}/shot-flowmap-light.webp`} alt="A flowmap in RiggStudio: layers on the left, the map in the middle and the room's totals on the right." width={1440} height={900} decoding="async" />
+            </BentoWindow>
             <ArticleCards c={c} list={articlesIn("get-started")} />
           </div>
         </section>
-        {groups.map((g) => (
+        {groups.map((g, n) => (
           <section key={g} className="section wrap help-group" aria-label={g}>
             <h2 className="section-title">{g}</h2>
-            <ul className="help-topics cards cards-3 cards-linked">
+            <ul className={`help-topics cards ${n === 0 ? "cards-3" : "cards-4"} cards-linked`}>
               {SECTIONS.filter((s) => s.group === g).map((s) => (
                 <li key={s.id}>
                   <a className="help-topic" href={href(c, sectionPath(s.id))}>
+                    {pics[s.id] && <span className="help-topic-pic">{pics[s.id]}</span>}
                     <span className="help-card-title">{s.title}</span>
                     <span className="help-card-text">{s.blurb}</span>
                     <span className="text-link">
@@ -313,7 +329,7 @@ function articleJsonLd(a: Article) {
         about: { "@type": "SoftwareApplication", name: "RiggStudio", url: `${c.origin}/` },
       },
       breadcrumbs(c, [
-        { name: "Help centre", path: HELP_PATH },
+        { name: "Help center", path: HELP_PATH },
         { name: s.title, path: sectionPath(s.id) },
         { name: a.title, path: articlePath(a) },
       ]),
@@ -325,8 +341,8 @@ export const HELP_PAGES: Page[] = [
   {
     path: HELP_PATH,
     file: "help",
-    title: "Help centre | RiggStudio",
-    crumb: "Help centre",
+    title: "Help center | RiggStudio",
+    crumb: "Help center",
     description: "Illustrated guides to RiggStudio and Rigg Survey: surveys, sketches, flowmaps, BOMs, proposals, sharing, seats and billing.",
     render: HelpHome,
     script: "help",
@@ -338,7 +354,7 @@ export const HELP_PAGES: Page[] = [
       title: `${s.title} | RiggStudio Help`,
       description: `${s.blurb} Guides for ${s.title} in RiggStudio.`,
       render: SectionPage(s.id),
-      jsonLd: (c) => [breadcrumbs(c, [{ name: "Help centre", path: HELP_PATH }, { name: s.title, path: sectionPath(s.id) }])],
+      jsonLd: (c) => [breadcrumbs(c, [{ name: "Help center", path: HELP_PATH }, { name: s.title, path: sectionPath(s.id) }])],
     }),
   ),
   ...ARTICLES.map(

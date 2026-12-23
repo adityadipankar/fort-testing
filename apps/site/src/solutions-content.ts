@@ -16,15 +16,14 @@ export type Solution = {
   name: string;
   title: string;
   description: string;
-  eyebrow: string;
   h1: string;
   lede: string;
   /** The 40 to 80 word answer at the top of the page. */
   quick: string;
   shot: { name: string; alt: string; w: number; h: number };
   sections: { h2: string; text: string; bullets?: string[] }[];
-  /** A feature group from content.ts to show as a grid. */
-  group?: string;
+  /** One product's pictures (scenes.tsx) under a heading, with a link to its page. */
+  product?: { scenes: string; heading: string; name: string; path: string };
   faq: Faq[];
 };
 
@@ -36,21 +35,20 @@ export const SOLUTIONS: Solution[] = [
     title: "AV design software for integrators | RiggStudio",
     description:
       "RiggStudio is AV design software for integrators and consultants: survey the site on a phone, draw the signal flow with real ports and cables, and get a priced BOM and proposal from the same drawing.",
-    eyebrow: "AV design software",
-    h1: "AV design software that keeps the survey, the drawing and the BOM in one place",
-    lede: "One shared workspace where surveyors, engineers, project managers and clients work on the same project.",
+    h1: "AV design software, from survey to BOM in one place",
+    lede: "Surveyors, engineers, project managers and clients, all on the same project.",
     quick:
       "RiggStudio is AV design software for audio-visual integrators and consultants. A surveyor sketches the room in the Rigg Survey phone app, an engineer turns it into a signal flowmap with real devices, ports, cables and racks, and the bill of materials, cable schedule and proposal PDF build themselves from that drawing. The whole team edits it together, live, in the browser.",
     shot: {
       name: "flowmap",
-      alt: "The RiggStudio flowmap editor: device cards with ports, cables between them, and a rack, with layers on the left and checks on the right",
+      alt: "The RiggStudio flowmap editor: device cards with ports, cables between them, and a rack, with layers on the left and totals on the right",
       w: 1440,
       h: 900,
     },
     sections: [
       {
         h2: "What should AV design software do?",
-        text: "Most AV projects still pass through four tools: a survey form, a drawing app, a spreadsheet for the BOM and a word processor for the proposal. Every hand-off is a chance to retype something wrong. AV design software should hold all of it in one model:",
+        text: "Hold the whole project in one model, so nobody retypes it between a survey form, a drawing app, a spreadsheet and a proposal:",
         bullets: [
           "The site survey: rooms, walls, floors and ceilings, and what goes on each",
           "The signal flow: every device, port and cable, back to the equipment rack",
@@ -60,7 +58,7 @@ export const SOLUTIONS: Solution[] = [
       },
       {
         h2: "How is RiggStudio different from a drawing tool?",
-        text: "A drawing tool draws lines. RiggStudio knows what the lines are. A cable joins two real ports, so it has a type, an ID and a length that lands on the BOM. A device has a product with brand, model, ports, power and price, so the rack totals and the quote stay right as the design changes.",
+        text: "A drawing tool draws lines. RiggStudio knows what the lines are, so rack totals and the quote stay right as the design changes.",
         bullets: [
           "Checks flag missing products, open ports, mismatched signals and cable types",
           "Rack space, power, heat, weight and PoE totals per rack and per room",
@@ -70,7 +68,7 @@ export const SOLUTIONS: Solution[] = [
       },
       {
         h2: "Who uses it?",
-        text: "AV integrators, AV consultants and in-house AV teams. Surveyors use the phone app on site, engineers design in the browser, project managers price and send, and clients review and approve by link without making an account.",
+        text: "AV integrators, AV consultants and in-house AV teams. Clients review and approve by link, without an account.",
       },
     ],
     faq: [
@@ -99,9 +97,8 @@ export const SOLUTIONS: Solution[] = [
     title: "AV site survey app that works offline | Rigg Survey",
     description:
       "Rigg Survey is a site survey app for AV integrators: sketch the room with measurements, place wall, floor and ceiling devices, add photos and voice notes, and work offline.",
-    eyebrow: "AV site survey app",
-    h1: "The AV site survey app for the person walking the room",
-    lede: "Rigg Survey runs on iPhone and Android. Sketch the space, mark what it needs, and send it straight to the engineers designing it.",
+    h1: "The AV site survey app that works with no signal",
+    lede: "Sketch the room, mark what it needs, and it's with the engineers designing it.",
     quick:
       "Rigg Survey is a site survey app for audio-visual teams. On site, you sketch the room with measurements, place devices on the walls, floor and ceiling, and attach photos, voice notes and video to each one. It works with no signal and syncs later. It syncs to RiggStudio as you go, where engineers turn it into a signal flowmap and a bill of materials without retyping anything.",
     shot: {
@@ -124,7 +121,7 @@ export const SOLUTIONS: Solution[] = [
       },
       {
         h2: "Why survey in an app instead of on paper?",
-        text: "Paper surveys get retyped, and retyping loses things. In Rigg Survey each object you place becomes a device on the engineer's flowmap and a line on the BOM, so nothing is copied by hand. You can also turn any survey into a clean PDF report for the client.",
+        text: "Paper surveys get retyped, and retyping loses things. In Rigg Survey each object you place becomes a device on the flowmap and a line on the BOM.",
         bullets: [
           "Works offline in basements and new builds, syncs when you're back online",
           "Each flowmap keeps the sketch version it was made from, so later changes never overwrite what you saw",
@@ -133,7 +130,7 @@ export const SOLUTIONS: Solution[] = [
         ],
       },
     ],
-    group: "survey",
+    product: { scenes: "survey", heading: "Get it right on the site walk", name: "Rigg Survey", path: "/products/rigg-survey" },
     faq: [
       {
         q: "Does Rigg Survey work without signal?",
@@ -160,16 +157,15 @@ export const SOLUTIONS: Solution[] = [
     title: "AV signal flow diagram software | RiggStudio",
     description:
       "Draw AV signal flow diagrams with real devices, ports and cable types. RiggStudio checks every connection, numbers your cables, totals rack power and builds the BOM from the drawing.",
-    eyebrow: "Signal flow diagrams",
     h1: "AV signal flow diagrams where every line is a real cable",
-    lede: "Drag from one port to another to connect them. RiggStudio keeps the cable's type, ID and label, and counts it on the bill of materials.",
+    lede: "Drag from port to port. Each cable keeps its type, ID and label, and lands on the BOM.",
     quick:
       "RiggStudio's flowmap is a signal flow diagram tool for AV systems. Each device is a card with its real input and output ports. You connect ports by dragging, pick the cable type, and lay out equipment racks unit by unit. RiggStudio checks signals and ports as you draw, numbers every cable for the cable schedule and labels, and keeps the BOM and rack power totals in step with the diagram.",
     shot: {
       name: "flowmapzoom",
-      alt: "A close-up of a RiggStudio flowmap: device cards with labelled ports, connected by cables with their type shown on the line",
-      w: 811,
-      h: 750,
+      alt: "A whole RiggStudio flowmap: device cards with labeled ports, connected by cables with their type shown on the line",
+      w: 1200,
+      h: 800,
     },
     sections: [
       {
@@ -198,7 +194,7 @@ export const SOLUTIONS: Solution[] = [
         ],
       },
     ],
-    group: "flowmap",
+    product: { scenes: "flowmap", heading: "Every port, every cable, on one map", name: "Rigg Flowmap", path: "/products/rigg-flowmap" },
     faq: [
       {
         q: "Can I start a flowmap from a site survey?",
@@ -221,7 +217,6 @@ export const SOLUTIONS: Solution[] = [
     title: "AV bill of materials (BOM) software | RiggStudio",
     description:
       "Get an AV bill of materials straight from the design: products, cables and rack hardware with quantities and prices, in your currency with taxes, exported to CSV or Excel and sent as a proposal for approval.",
-    eyebrow: "AV bill of materials",
     h1: "An AV bill of materials that builds itself from the design",
     lede: "No separate spreadsheet to keep in step. The BOM is the flowmap, counted and priced.",
     quick:
@@ -229,13 +224,13 @@ export const SOLUTIONS: Solution[] = [
     shot: {
       name: "bom",
       alt: "A RiggStudio bill of materials grouped by area, with quantities, unit prices and totals",
-      w: 1120,
-      h: 780,
+      w: 1280,
+      h: 890,
     },
     sections: [
       {
         h2: "Why build the BOM from the design?",
-        text: "When the BOM lives in a separate spreadsheet, every design change has to be made twice, and sooner or later the two disagree. A BOM built from the flowmap can't drift: if a speaker is added to the ceiling, its cable, its amplifier channel and its price are already on the list.",
+        text: "With a separate spreadsheet, every design change is made twice, and sooner or later the two disagree. A BOM linked to the flowmap follows it.",
         bullets: [
           "Anything that can't be priced yet is listed at the top, so it can't slip into a quote",
           "Group by wall, floor, ceiling and rack, or by product",
@@ -248,7 +243,7 @@ export const SOLUTIONS: Solution[] = [
         text: "Send a client approval link. The client sees a frozen copy of the flowmap, the room sketch, the BOM and the proposal PDF, and approves or asks for changes, with no account needed. RiggStudio records who approved what and when.",
       },
     ],
-    group: "bom",
+    product: { scenes: "bom", heading: "Change the design, and the BOM follows", name: "Rigg BOM", path: "/products/rigg-bom" },
     faq: [
       {
         q: "Can I export the BOM to Excel?",

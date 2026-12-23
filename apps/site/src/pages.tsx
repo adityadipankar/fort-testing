@@ -1,8 +1,9 @@
 import { colors } from "@signal/tokens";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
-import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type FeatureGroup, HERO_TITLE, HERO_NOTES, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
-import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
+import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_LEAD, HERO_LINES, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { Apple, Arrow, ArrowUpRight, Caret, Close, GooglePlay, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
+import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
@@ -10,6 +11,9 @@ import { SOLUTION_PAGES } from "./solutions";
 import { HELP_PAGES } from "./help";
 import { SOLUTIONS } from "./solutions-content";
 import { STUDIO_WORDMARK } from "./wordmark";
+import { DraftingSheets, sheetTitle } from "./sheets";
+import { Zoom } from "./zoom";
+import { Parts, Scenes } from "./scenes";
 
 /** How one build of the site links: where it lives and where the app is. */
 export type SiteConfig = {
@@ -81,13 +85,8 @@ function MainNav({ c, current, className = "", label = "Main", login = false }: 
             <div className="nav-panel">
               {PRODUCTS.map((p) => (
                 <a key={p.slug} href={href(c, `/products/${p.slug}`)} aria-current={current === `/products/${p.slug}` ? "page" : undefined}>
-                  <span className="feature-icon">
-                    <Icon name={p.icon} />
-                  </span>
-                  <span>
-                    <b>{p.name}</b>
-                    <small>{p.line}</small>
-                  </span>
+                  <b>{p.name}</b>
+                  <small>{p.line}</small>
                 </a>
               ))}
             </div>
@@ -191,7 +190,7 @@ function Footer({ c }: { c: SiteConfig }) {
         <div>
           <h2>Company</h2>
           <a href={href(c, "/about")}>About</a>
-          <a href={href(c, "/help")}>Help centre</a>
+          <a href={href(c, "/help")}>Help center</a>
           <a href={href(c, "/contact")}>Contact</a>
           <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
         </div>
@@ -243,7 +242,7 @@ export function CtaBand({ c }: { c: SiteConfig }) {
   return (
     <section className="cta-band">
       <div className="wrap cta-band-inner card-solo">
-        <h2>Bring your next AV project into RiggStudio</h2>
+        <h2>Start your next job with the site walk</h2>
         <p>Try Pro free for 14 days, no card needed.</p>
         <div className="ctas">
           <a className="btn btn-primary" href={app(c, "/?signup")}>
@@ -258,28 +257,24 @@ export function CtaBand({ c }: { c: SiteConfig }) {
   );
 }
 
-export function FeatureGrid({ group }: { group: FeatureGroup }) {
+/** Features by name, several across, each linked to its help guide where one covers it. */
+export function Names({ c, items }: { c: SiteConfig; items: readonly Feature[] }) {
   return (
-    <ul className="feature-grid cards cards-3">
-      {group.features.map((f) => (
-        <li key={f.title} className="feature">
-          <span className="feature-icon">
-            <Icon name={f.icon} />
-          </span>
-          <h3>{f.title}</h3>
-          <p>{f.text}</p>
-        </li>
+    <ul className="names">
+      {items.map((f) => (
+        <li key={f.name}>{f.guide ? <a href={href(c, `/help/${f.guide}`)}>{f.name}</a> : f.name}</li>
       ))}
     </ul>
   );
 }
 
-export function PageHero({ title, intro }: { eyebrow?: string; title: string; intro: ReactNode }) {
+export function PageHero({ title, intro, children }: { title: string; intro: ReactNode; children?: ReactNode }) {
   return (
     <section className="page-hero wrap">
       {/* No eyebrow above the title, as on the homepage (Aditya, 2026-12-21). */}
       <h1>{title}</h1>
       <p className="lede">{intro}</p>
+      {children}
     </section>
   );
 }
@@ -342,42 +337,87 @@ export function StoreBadges({ only }: { only?: "App Store" | "Google Play" } = {
 }
 
 /**
- * An iPhone 17 Pro Max, from the device frame in the iPhone 17 community
- * file Aditya picked in Figma (public/iphone-17-frame.webp, Cosmic Orange).
- * The frame is 1470 × 3000 with a transparent 1320 × 2868 screen at 75, 66;
- * the screenshot sits under it, so the frame's own bezel rounds its corners
- * and the frame's Dynamic Island covers the screenshot's.
+ * A short silent recording, looped by loops.ts while it is on screen. The
+ * poster shows until then, and stays for visitors who ask for reduced motion.
  */
-const FRAME = { w: 1470, h: 3000, x: 75, y: 66, sw: 1320, sh: 2868, r: 160 } as const;
-function IPhone({ name, alt, demo }: { name: string; alt: string; demo?: readonly string[] }) {
-  const id = `scr-${name}${demo ? "-demo" : ""}`;
-  const screens = demo ?? [name];
+function Loop({ name, w, h, alt }: { name: string; w: number; h: number; alt: string }) {
+  return <video data-loop src={`${ASSETS}/${name}.mp4`} poster={`${ASSETS}/${name}.webp`} width={w} height={h} muted loop playsInline preload="none" aria-label={alt} />;
+}
+
+/** A recording in a plain device outline: a phone, but no make of phone. */
+function DeviceLoop({ name, w, h, alt }: { name: string; w: number; h: number; alt: string }) {
   return (
-    // ramp-exempt: device geometry in the frame's own pixels (an SVG viewport)
-    <svg className={demo ? "iphone is-demo" : "iphone"} viewBox={`0 0 ${FRAME.w} ${FRAME.h}`} role="img" aria-label={alt} style={demo ? { ["--demo-n" as string]: demo.length } : undefined}>
-      <defs>
-        <clipPath id={id}>
-          <rect x={FRAME.x} y={FRAME.y} width={FRAME.sw} height={FRAME.sh} rx={FRAME.r} />
-        </clipPath>
-      </defs>
-      {screens.map((s, i) => (
-        <image
-          key={s}
-          href={`${ASSETS}/shot-${s}.webp`}
-          x={FRAME.x}
-          y={FRAME.y}
-          width={FRAME.sw}
-          height={FRAME.sh}
-          preserveAspectRatio="xMidYMin slice"
-          clipPath={`url(#${id})`}
-          className={demo ? "demo-screen" : undefined}
-          style={demo ? { ["--demo-i" as string]: i } : undefined}
-        />
-      ))}
-      <image href={`${ASSETS}/iphone-17-frame.webp`} width={FRAME.w} height={FRAME.h} />
-    </svg>
+    <div className="device">
+      <Loop name={name} w={w} h={h} alt={alt} />
+    </div>
   );
 }
+
+/** A browser window, as wide as its picture. */
+export function BentoWindow({ children }: { children: ReactNode }) {
+  return (
+    <div className="bento-window">
+      <div className="bento-window-bar" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <span>app.rigg.design</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The product itself on each bento card (Aditya, 2026-12-22), by the point's
+ * `art`. Captured from the apps with the sample project. The line drawings
+ * these replaced are still in living.ts, and the approval form is still in
+ * public/bento-approval.webp, and the Share window in bento-share.webp.
+ */
+const LIVE_ALT = "Three people working on one flowmap, each with a named cursor, one of them typing a message.";
+export const bentoShot = (art: string) => BENTO_SHOTS[art];
+const BENTO_SHOTS: Record<string, ReactNode> = {
+  install: (
+    <div className="bento-shot">
+      <iframe src={`${ASSETS}/bento-rack.html`} title="An equipment rack on the flowmap: a DSP, a video endpoint, a network switch and a power strip in their slots, with the rack's power, heat and weight, and each cable running from its port into a labeled bundle." loading="lazy" tabIndex={-1} inert />
+    </div>
+  ),
+  flowmap: (
+    <div className="bento-shot">
+      <iframe src={`${ASSETS}/bento-drawing.html`} title="A survey sketch of a room, with a display on the north wall and a floor box in the table, then the same two devices on the flowmap in the same two areas, joined by an HDMI cable." loading="lazy" tabIndex={-1} inert />
+    </div>
+  ),
+  survey: <DeviceLoop name="bento-survey" w={880} h={1802} alt="Rigg Survey on a phone: a room is drawn, then a wall device is placed and turned." />,
+  change: (
+    <div className="bento-shot">
+      <iframe src={`${ASSETS}/bento-swap.html`} title="A display swapped on the flowmap, from an NEC P501 to a Sony FW-65BZ40L, and the bill of materials following: the new line at $2,600.00, and the grand total going from $21,690.25 to $21,800.25." loading="lazy" tabIndex={-1} inert />
+    </div>
+  ),
+  // Phones get a closer view of the same screen, so both read at their size.
+  calm: (
+    <>
+      <BentoWindow>
+        <img src={`${ASSETS}/bento-templates.webp`} width={2919} height={1540} loading="lazy" alt="The templates screen in RiggStudio, with rooms to start from: meeting room, auditorium, video wall." />
+      </BentoWindow>
+      <img className="bento-shot is-small" src={`${ASSETS}/bento-templates-small.webp`} width={1410} height={1236} loading="lazy" alt="Templates in RiggStudio: meeting room, auditorium, classroom and video wall." />
+    </>
+  ),
+  proposals: (
+    <div className="bento-pages">
+      <iframe src={`${ASSETS}/bento-proposal.html`} title="A proposal scrolling from its cover to the summary, drawings and bill of materials." loading="lazy" tabIndex={-1} inert />
+    </div>
+  ),
+  team: (
+    <>
+      <BentoWindow>
+        <Loop name="bento-live" w={1920} h={1120} alt={LIVE_ALT} />
+      </BentoWindow>
+      <div className="bento-shot is-small">
+        <Loop name="bento-live-small" w={1000} h={1000} alt={LIVE_ALT} />
+      </div>
+    </>
+  ),
+};
 
 /** Desktop pictures on the canvas as a frame; with several, they play through on a loop. */
 function ScreenDemo({ shots, alt }: { shots: readonly string[]; alt: string }) {
@@ -402,12 +442,11 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
       <div className="story-inner">
       <div className="story-bar">
         <span className="story-name">
-          <Icon name={p.icon} />
           {p.name}
           <PlatformIcons platforms={p.platforms} />
         </span>
         <button type="button" className="story-close" aria-label={`Close ${p.name}`}>
-          <Icon name="close" />
+          <Close />
         </button>
       </div>
       <div className="story-body">
@@ -422,7 +461,7 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
           </div>
           <div className={`story-demo is-${st.device}`}>
             {st.device === "phone" ? (
-              <IPhone name={st.demo[0]!} alt={`${p.name} in use`} demo={st.demo} />
+              <Phone src={`${ASSETS}/shot-${st.demo[0]}.webp`} alt={`${p.name} in use`} />
             ) : (
               <ScreenDemo shots={st.demo} alt={`${p.name} in use`} />
             )}
@@ -437,7 +476,7 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
                 </div>
               ) : (
                 <div className="chapter-shot" style={st.device === "screen" ? { backgroundImage: `url(${ASSETS}/${ch.shot})`, backgroundPosition: ch.at ?? "0% 0%" } : undefined}>
-                  {st.device === "phone" ? <IPhone name={ch.shot} alt="" /> : null}
+                  {st.device === "phone" ? <Phone src={`${ASSETS}/shot-${ch.shot}.webp`} alt="" /> : null}
                 </div>
               )}
               <h3>{ch.title}</h3>
@@ -457,11 +496,11 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
 }
 
 /** A screenshot without window chrome: it sits on the canvas as a frame. */
-function Screen({ name, alt, w, h, eager = false, phone = false }: { name: string; alt: string; w: number; h: number; eager?: boolean; phone?: boolean }) {
+function Screen({ name, alt, w, h, eager = false }: { name: string; alt: string; w: number; h: number; eager?: boolean }) {
   return (
-    <picture className={phone ? "screen screen-phone" : "screen"}>
+    <picture className="screen">
       <img
-        src={`${ASSETS}/shot-${name}${phone ? "" : "-light"}.webp`}
+        src={`${ASSETS}/shot-${name}-light.webp`}
         alt={alt}
         width={w}
         height={h}
@@ -478,28 +517,16 @@ function ProductScene({ p }: { p: Product }) {
   if (p.slug === "rigg-survey")
     return (
       <div className="phones">
-        <IPhone name="phone-object" alt="Rigg Survey: the details of one AV object placed in a room sketch" />
-        <IPhone name="phone-sketch" alt="Rigg Survey: a room sketched on the phone with AV objects in it" />
-        <IPhone name="phone-objects" alt="Rigg Survey: the objects palette for placing AV devices in a room" />
+        <Phone src={`${ASSETS}/shot-phone-sketch.webp`} eager alt="Rigg Survey on a phone: Conference Room 4.02 sketched to scale, with a display, a camera and an access point on the north wall, boxes in the floor, and a projector, speakers and microphones on the ceiling." />
       </div>
     );
   if (p.slug === "rigg-proposals")
     return (
-      <div className="sheets">
-        {(
-          [
-            ["cover", "The proposal cover: the project name, client and the room sketches"],
-            ["summary", "The proposal's contents and summary: rooms, flowmaps, devices, cable runs and a list of its pages"],
-            ["bom", "The bill of materials page of a proposal, with line items, quantities and prices"],
-          ] as const
-        ).map(([n, alt], i) => (
-          <Frame key={n} name={`Proposal / page ${[1, 3, 6][i]}`} className={`sheet sheet-${i + 1}`}>
-            <img src={`${ASSETS}/sheet-proposal-${n}.webp`} alt={alt} width={1120} height={792} loading="eager" decoding="async" />
-          </Frame>
-        ))}
-      </div>
+      <Frame name="Proposal / page 1" className="product-frame is-page">
+        <img src={`${ASSETS}/sheet-proposal-cover-large.webp`} alt="A proposal's cover: the project's name, who it is for, and the system drawn with its displays, cameras, floor box, rack and cables labeled." width={1400} height={990} loading="eager" decoding="async" fetchPriority="high" />
+      </Frame>
     );
-  const shot = p.slug === "rigg-flowmap" ? { name: "flowmapzoom", w: 811, h: 750, frame: "Flowmap / Rack and table box" } : { name: "bom", w: 1120, h: 780, frame: "BOM / Boardroom, Option A" };
+  const shot = p.slug === "rigg-flowmap" ? { name: "map-hero", w: 1200, h: 690, frame: "Flowmap / Conference Room 4.02" } : { name: "bom-full", w: 1280, h: 1168, frame: "BOM / Conference Room 4.02" };
   return (
     <Frame name={shot.frame} className="product-frame">
       <Screen name={shot.name} w={shot.w} h={shot.h} eager alt={`${p.name}: ${p.title}`} />
@@ -509,16 +536,13 @@ function ProductScene({ p }: { p: Product }) {
 
 function ProductPage(p: Product) {
   return (c: SiteConfig) => {
-    const group = p.group ? FEATURE_GROUPS.find((g) => g.id === p.group) : undefined;
-    const features = p.features ?? group?.features ?? [];
-    const i = PRODUCTS.indexOf(p);
     return (
       <>
-        <section className="hero product-hero">
+        <section className={`hero product-hero${p.slug === "rigg-survey" ? " is-phone" : ""}`}>
           <div className="wrap hero-grid">
             <div className="hero-copy">
-              <h1>{p.title}</h1>
-              <p className="lede">{p.intro}</p>
+              <h1>{p.h1}</h1>
+              <p className="lede">{p.lede}</p>
               {p.slug === "rigg-survey" ? (
                 <StoreBadges />
               ) : (
@@ -540,43 +564,17 @@ function ProductPage(p: Product) {
             </div>
           </div>
         </section>
-        <section className="section wrap" aria-labelledby="what">
-          <h2 id="what" className="section-title">
-            {group?.intro ?? "Everything you need to win and hand over the job"}
-          </h2>
-          <ul className="feature-grid cards cards-3">
-            {features.map((f) => (
-              <li key={f.title} className="feature">
-                <span className="feature-icon">
-                  <Icon name={f.icon} />
-                </span>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
-              </li>
-            ))}
-          </ul>
+        <section className="section wrap grid-band" aria-label={p.name}>
+          <Parts slug={p.slug} parts={p.parts} />
         </section>
-        <section className="section wrap" aria-labelledby="flow">
-          <h2 id="flow" className="section-title">
-            {i === 0 ? "Where the project starts" : i === PRODUCTS.length - 1 ? "Where the project lands" : "Picks up where the last step stopped"}
+        <section className="section wrap grid-band" aria-labelledby="included">
+          <h2 id="included" className="section-title">
+            What's included
           </h2>
-          <ol className="steps products cards cards-4">
-            {PRODUCTS.map((q, n) => (
-              <li key={q.slug} className={`step${q === p ? " is-current" : ""}`}>
-                <span className="step-n">{String(n + 1).padStart(2, "0")}</span>
-                <span className="product-kind">
-                  <PlatformIcons platforms={q.platforms} />
-                  {q.kind}
-                </span>
-                <h3>
-                  <a href={href(c, `/products/${q.slug}`)} aria-current={q === p ? "page" : undefined}>
-                    {q.name}
-                  </a>
-                </h3>
-                <p>{q.line}</p>
-              </li>
-            ))}
-          </ol>
+          <Names c={c} items={p.included.map((name) => ({ name }))} />
+          <a className="next-link" href={p.next.path ? href(c, p.next.path) : app(c, "/?signup")}>
+            {p.next.label} <Arrow />
+          </a>
         </section>
         <CtaBand c={c} />
       </>
@@ -598,15 +596,21 @@ function HeroNotes({ on }: { on: "flowmap" | "phone" }) {
   );
 }
 
+/** A headline ending as its two halves: "from X" and "to Y.". */
+const heroLine = (line: string) => {
+  const at = line.indexOf(" to ");
+  return [line.slice(0, at), line.slice(at + 1)] as const;
+};
+
 function Home(c: SiteConfig) {
   return (
     <>
-      <section className="hero">
+      <section className="hero home-hero">
         <script dangerouslySetInnerHTML={{ __html: `matchMedia("(prefers-reduced-motion: reduce)").matches||document.currentScript.parentNode.classList.add("is-playing")` }} />
         {/* The splash, played once on the page's own dot grid: dots, guides, the R traced and filled, then the name. */}
         <svg className="hero-stage" aria-hidden="true" />
         {/* The abstract hero: blocks drawn on the dot grid behind everything, kept clear of the copy and logo (src/blocks.ts). */}
-        <canvas className="hero-blocks" data-blocks="" data-avoid=".hero-logo > svg, .hero-nav, .hero-copy > :not(h1)" data-over=".hero-title" aria-hidden="true" />
+        <canvas className="hero-blocks" data-blocks="" data-avoid=".hero-logo > svg, .hero-nav, .hero-copy > :not(h1), .hero-pause" data-over=".hero-title" data-clear=".hero-title-rest" aria-hidden="true" />
         <div className="wrap">
           <div className="hero-logo">
             <svg className="hero-mark" viewBox="0 0 24 24" aria-hidden="true">
@@ -624,8 +628,26 @@ function Home(c: SiteConfig) {
         <div className="wrap hero-grid">
           <div className="hero-copy">
             <h1 className="hero-title">
-              {/* The part after the comma a step lighter (Aditya, 2026-12-21). */}
-              {HERO_TITLE.split(", ")[0]},<span className="hero-title-rest"> {HERO_TITLE.split(", ").slice(1).join(", ")}</span>
+              <span className="hero-title-lead">{HERO_LEAD}</span>{" "}
+              {/* The first ending; headline.ts drafts and wires it, then the others in turn. Empty copies of those hold the space of the longest at every width. */}
+              <span className="hero-title-rest">
+                <span className="hero-line">
+                  {heroLine(HERO_LINES[0]).map((half, i) => {
+                    const [word, ...end] = half.split(" ");
+                    return (
+                      <Fragment key={half}>
+                        {i ? " " : ""}
+                        <span>
+                          {word} <span className="hero-end">{end.join(" ")}</span>
+                        </span>
+                      </Fragment>
+                    );
+                  })}
+                </span>
+                {HERO_LINES.slice(1).map((line) => (
+                  <span key={line} className="hero-line-space" aria-hidden="true" data-from={heroLine(line)[0]} data-to={heroLine(line)[1]} />
+                ))}
+              </span>
             </h1>
             <div className="ctas">
               <a className="btn btn-primary" href={app(c, "/?signup")}>
@@ -641,35 +663,30 @@ function Home(c: SiteConfig) {
             <canvas data-living="hero" aria-hidden="true" />
           </div>
         </div>
+        {/* Shown by headline.ts once the headline starts to change. */}
+        <button type="button" className="hero-pause" aria-label="Pause the changing headline">
+          <PauseMark />
+          <PlayMark />
+        </button>
       </section>
 
       <section className="section wrap grid-band products-band" aria-labelledby="products">
         <h2 id="products" className="section-title">
-          Survey sites, draw systems, build BOMs, win proposals, invoice jobs.
+          Win the job, and get it right the first time
         </h2>
-        <ol className="steps products">
-          {PRODUCTS.map((p) => (
-            <li key={p.slug} className={p.story ? "step can-open" : "step"}>
-              <div className="product-shot">
-                <canvas data-living={p.slug.replace("rigg-", "")} aria-hidden="true" />
-              </div>
+        <ul className="steps products">
+          {HOME_POINTS.map((x) => (
+            <li key={x.sheet} className={`step is-${x.art}`}>
+              <div className="product-shot">{BENTO_SHOTS[x.art]}</div>
               <h3>
-                {p.story ? (
-                  <button type="button" className="step-open" aria-expanded="false" aria-controls={`story-${p.slug}`}>
-                    {p.name}
-                  </button>
-                ) : (
-                  <a href={href(c, `/products/${p.slug}`)}>{p.name}</a>
-                )}
+                <a href={href(c, x.path)} data-opens-sheet={x.sheet}>
+                  {sheetTitle(x.sheet)}
+                </a>
               </h3>
-              <p>{p.tag}</p>
-              <PlatformIcons platforms={p.platforms} />
             </li>
           ))}
-        </ol>
-        {PRODUCTS.filter((p) => p.story).map((p) => (
-          <ProductStoryPanel key={p.slug} p={p} c={c} />
-        ))}
+        </ul>
+        <DraftingSheets assets={ASSETS} pages={Object.fromEntries(HOME_POINTS.map((x) => [x.sheet, { href: href(c, x.path), more: x.more }]))} />
       </section>
 
       <section className="section wrap grid-band why-band" aria-labelledby="why">
@@ -696,7 +713,6 @@ function Home(c: SiteConfig) {
           <li>
             <PlatformIcons platforms={["web"]} />
             <h3>RiggStudio on the web</h3>
-            <p>Nothing to install, just a browser.</p>
             <a className="btn btn-primary" href={app(c, "/?signup")}>
               Get started free <Arrow />
             </a>
@@ -704,7 +720,6 @@ function Home(c: SiteConfig) {
           <li>
             <PlatformIcons platforms={["mac"]} />
             <h3>RiggStudio for Mac</h3>
-            <p>The whole studio as a desktop app.</p>
             <a className="btn btn-quiet" href={href(c, MAC_DOWNLOAD_START)}>
               <Apple /> Download for Mac
             </a>
@@ -712,13 +727,11 @@ function Home(c: SiteConfig) {
           <li>
             <PlatformIcons platforms={["iphone"]} />
             <h3>Rigg Survey for iPhone</h3>
-            <p>Survey the site, even with no signal.</p>
             <StoreBadges only="App Store" />
           </li>
           <li>
             <PlatformIcons platforms={["android"]} />
             <h3>Rigg Survey for Android</h3>
-            <p>Survey the site, even with no signal.</p>
             <StoreBadges only="Google Play" />
           </li>
         </ul>
@@ -743,37 +756,25 @@ function Home(c: SiteConfig) {
   );
 }
 
+/** Column names, repeated on each value where the table stacks on a phone. */
+const COMPARED = ["Rigg", "XTEN-AV", "D-Tools Cloud"] as const;
+
 function Features(c: SiteConfig) {
   return (
     <>
       <PageHero
-        eyebrow="Features"
-        title="Everything an AV project needs, from the first site walk to the final invoice"
-        intro="Rigg Survey on the phone and RiggStudio in the browser share one project, so every survey object becomes a device on the flowmap and a line on the BOM."
+        title="Everything in Rigg"
+        intro="One project, from site walk to invoice."
       />
-      {/* Every feature at a glance, moved here from the homepage (Aditya, 2026-12-21); each group jumps to its section below. */}
-      <section className="section wrap grid-band" aria-labelledby="all">
-        <h2 id="all" className="section-title">
-          All the features, at a glance
-        </h2>
-        <div className="all-features">
-          {FEATURE_GROUPS.map((g) => (
-            <div key={g.id} className="all-group">
-              <h3>
-                <a href={`#${g.id}`}>{g.eyebrow}</a>
-              </h3>
-              <ul>
-                {g.features.map((f) => (
-                  <li key={f.title}>
-                    <Icon name={f.icon} size={16} />
-                    {f.title}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </section>
+      {FEATURE_GROUPS.map((g) => (
+        <section key={g.id} id={g.id} className="section wrap grid-band" aria-labelledby={`h-${g.id}`}>
+          <h2 id={`h-${g.id}`} className="section-title">
+            {g.title}
+          </h2>
+          <Names c={c} items={g.features} />
+          <Scenes id={g.id} plain />
+        </section>
+      ))}
       {/* Rigg next to XTEN-AV and D-Tools Cloud (Aditya, 2026-12-21): facts from their public pages, dated. */}
       <section className="section wrap grid-band compare-band" aria-labelledby="compare">
         <h2 id="compare" className="section-title">
@@ -806,7 +807,7 @@ function Features(c: SiteConfig) {
                 <tr key={r.area}>
                   <th scope="row">{r.area}</th>
                   {([r.rigg, r.xten, r.dtools] as const).map((cell, i) => (
-                    <td key={i} className={i === 0 ? "is-rigg" : undefined}>
+                    <td key={i} data-who={COMPARED[i]} className={i === 0 ? "is-rigg" : undefined}>
                       <span className={`verdict is-${cell.v}`}>{VERDICT[cell.v]}</span>
                       {cell.note && <span className="verdict-note">{cell.note}</span>}
                     </td>
@@ -816,7 +817,7 @@ function Features(c: SiteConfig) {
               <tr className="compare-cost">
                 <th scope="row">Cost per year, team of 10</th>
                 {([COMPARE_TEAM.rigg, COMPARE_TEAM.xten, COMPARE_TEAM.dtools] as const).map((c, i) => (
-                  <td key={i} className={i === 0 ? "is-rigg" : undefined}>
+                  <td key={i} data-who={COMPARED[i]} className={i === 0 ? "is-rigg" : undefined}>
                     <strong className="cost">{c.total}</strong>
                     <span className="verdict-note">{c.how}</span>
                   </td>
@@ -824,9 +825,9 @@ function Features(c: SiteConfig) {
               </tr>
               <tr>
                 <th scope="row">List price</th>
-                <td className="is-rigg">{COMPARE_PRICE.rigg}</td>
-                <td>{COMPARE_PRICE.xten}</td>
-                <td>{COMPARE_PRICE.dtools}</td>
+                <td data-who={COMPARED[0]} className="is-rigg">{COMPARE_PRICE.rigg}</td>
+                <td data-who={COMPARED[1]}>{COMPARE_PRICE.xten}</td>
+                <td data-who={COMPARED[2]}>{COMPARE_PRICE.dtools}</td>
               </tr>
             </tbody>
           </table>
@@ -837,16 +838,6 @@ function Features(c: SiteConfig) {
           found no public mention. XTEN-AV and D-Tools are trademarks of their owners. See <a href={href(c, "/pricing")}>Rigg's plans</a>.
         </p>
       </section>
-      {FEATURE_GROUPS.map((g) => (
-        <section key={g.id} id={g.id} className="section wrap feature-section" aria-labelledby={`h-${g.id}`}>
-          <h2 id={`h-${g.id}`} className="section-title">
-            {g.title}
-          </h2>
-          <p className="body-lg measure">{g.intro}</p>
-          {g.id === "workspace" && <Shot name="dashboard" alt="The RiggStudio dashboard with recent sketches and flowmaps" w={1440} h={520} />}
-          <FeatureGrid group={g} />
-        </section>
-      ))}
       <CtaBand c={c} />
     </>
   );
@@ -857,9 +848,8 @@ function Pricing(c: SiteConfig) {
   return (
     <>
       <PageHero
-        eyebrow="Pricing"
         title="Pay for the people who design. Everyone else is free."
-        intro="Try Pro free for 14 days, no card needed. After that, only editors need a paid seat. Viewers and clients you share projects with never do; anyone who edits, surveyors included, takes an editor seat."
+        intro="Try Pro free for 14 days, no card needed."
       />
       <section className="section wrap pricing cards cards-4">
         <div className="plan">
@@ -958,18 +948,15 @@ function Pricing(c: SiteConfig) {
         <dl className="faq">
           <div>
             <dt>How does the free trial work?</dt>
-            <dd>
-              Every new team gets Pro free for {TRIAL_DAYS} days, with no card needed. Upgrade any time from Plan and billing; if you don't, your team moves
-              to the Free plan when the trial ends. Nothing is deleted or locked.
-            </dd>
+            <dd>Pro is free for {TRIAL_DAYS} days. After that you move to Free unless you upgrade.</dd>
           </div>
           <div>
             <dt>What happens if I stop paying?</dt>
-            <dd>Your team moves to the Free plan. Nothing is deleted or locked: you can still open, share and export every project. You just can't add more than the Free plan allows.</dd>
+            <dd>You move to Free. Nothing is deleted or locked, and every project still opens.</dd>
           </div>
           <div>
             <dt>Who counts as an editor?</dt>
-            <dd>Everyone in your team. People you share a single project with, such as clients and consultants with view access, are free. Add or remove a teammate and the bill follows, prorated.</dd>
+            <dd>Anyone who edits, surveyors included. Viewers and clients are free.</dd>
           </div>
           <div>
             <dt>Where is my data stored?</dt>
@@ -988,52 +975,20 @@ function About(c: SiteConfig) {
   return (
     <>
       <PageHero
-        eyebrow="About"
-        title="We're building the design tool AV projects never had"
-        intro="Designers have Figma. Architects have BIM. AV teams still pass a project between a surveyor, an engineer and an estimator through photos, sketches, Visio files and spreadsheets."
-      />
+        title="AV projects deserve one drawing, not four files"
+        intro="Survey photos, a Visio file, a spreadsheet and a Word proposal. Every hand-off gets retyped, and every copy drifts."
+      >
+        <p className="lede">In Rigg, the object placed on site is the device the engineer wires and the line the client approves.</p>
+      </PageHero>
+      <section className="section wrap grid-band" aria-labelledby="believe">
+        <h2 id="believe" className="section-title">
+          What we believe
+        </h2>
+        <Scenes id="about" />
+      </section>
       <section className="section wrap prose">
-        <h2>Why Rigg</h2>
-        <p>
-          Every AV installation starts with someone standing in an empty room, working out what goes on each wall, in the floor and in the ceiling.
-          That knowledge then gets redrawn as a signal flow diagram, recounted into a bill of materials, and rechecked every time the client
-          changes their mind. Each handover loses detail, and each copy drifts from the others.
-        </p>
-        <p>
-          Rigg keeps it as one model. The object a surveyor places on site is the same device the engineer wires up and the same line the client
-          approves on the BOM. Change it once and everything downstream follows.
-        </p>
-        <h2>What we believe</h2>
-        <ul className="ticks">
-          <li>
-            <Tick />
-            <span>
-              <b>Start where the work starts.</b> On site, on a phone, often with no signal.
-            </span>
-          </li>
-          <li>
-            <Tick />
-            <span>
-              <b>One source of truth.</b> Survey, flowmap and BOM are views of the same project, not three files.
-            </span>
-          </li>
-          <li>
-            <Tick />
-            <span>
-              <b>Built for the whole team.</b> Surveyors, engineers, project managers and clients, working together live.
-            </span>
-          </li>
-          <li>
-            <Tick />
-            <span>
-              <b>Calm, precise tools.</b> Software that feels as considered as a well-dressed rack.
-            </span>
-          </li>
-        </ul>
-        <h2>Talk to us</h2>
-        <p>
-          RiggStudio is in early access and shaped by the teams using it. If you design or install AV systems, we'd love to hear how you work:{" "}
-          <a href={`mailto:${CONTACT}`}>{CONTACT}</a>, or see the <a href={href(c, "/contact")}>contact page</a>.
+        <p className="lede">
+          Tell us how you work: <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
         </p>
       </section>
       <CtaBand c={c} />
@@ -1043,14 +998,13 @@ function About(c: SiteConfig) {
 
 function Contact(c: SiteConfig) {
   const cards = [
-    { title: "Book a demo", text: "See RiggStudio on one of your own projects, with someone from the team.", subject: "Demo request" },
-    { title: "Get help", text: "Stuck on something, or found a bug? Tell us what happened and we'll sort it out.", subject: "Help with RiggStudio" },
-    { title: "Partners and press", text: "Manufacturers, distributors, trade press and integrator networks.", subject: "Partnership" },
+    { title: "See how it works", text: "Step-by-step guides to every part of Rigg.", to: href(c, "/help"), link: "Open the help center" },
+    { title: "Get help", text: "Stuck, or found a bug? Tell us what happened.", to: `mailto:${CONTACT}?subject=${encodeURIComponent("Help with RiggStudio")}`, link: "Email us" },
+    { title: "Partners and press", text: "Manufacturers, distributors, trade press and integrator networks.", to: `mailto:${CONTACT}?subject=${encodeURIComponent("Partnership")}`, link: "Email us" },
   ];
   return (
     <>
       <PageHero
-        eyebrow="Contact"
         title="Talk to the team building Rigg"
         intro={
           <>
@@ -1060,11 +1014,11 @@ function Contact(c: SiteConfig) {
       />
       <section className="section wrap contact-grid cards cards-3">
         {cards.map((k) => (
-          <a key={k.title} className="contact-card" href={`mailto:${CONTACT}?subject=${encodeURIComponent(k.subject)}`}>
+          <a key={k.title} className="contact-card" href={k.to}>
             <h2>{k.title}</h2>
             <p>{k.text}</p>
             <span className="text-link">
-              Email us <Arrow />
+              {k.link} <Arrow />
             </span>
           </a>
         ))}
@@ -1097,8 +1051,7 @@ function Download(c: SiteConfig) {
       <section className="page-hero wrap download-start">
         <h1>RiggStudio for Mac</h1>
         <p className="lede">
-          All of RiggStudio in its own window, with a Dock icon, a proper menu bar and the shortcuts you expect. It runs the same RiggStudio as your
-          browser, so it is always up to date.
+          All of RiggStudio in its own window, with the shortcuts you expect. It is the same RiggStudio as in your browser, so it is always up to date.
         </p>
         <div className="ctas">
           <a className="btn btn-primary" href={file} data-mac-download>
@@ -1146,14 +1099,33 @@ function Download(c: SiteConfig) {
           </a>
         </p>
       </section>
-      <section className="section wrap prose download-more">
-        <h2>Install</h2>
-        <ol>
-          <li>Open the downloaded RiggStudio file.</li>
-          <li>Drag RiggStudio into your Applications folder.</li>
-          <li>Open RiggStudio from Applications or Launchpad and log in to your team.</li>
-          <li>In Finder, eject RiggStudio from the sidebar, then move RiggStudio-mac.dmg from Downloads to the Trash.</li>
+      <section className="wrap download-more download-scene" aria-label="RiggStudio">
+        <Shot name="flowmap" alt="RiggStudio in its own window, with a flowmap open" />
+      </section>
+      <section className="section wrap grid-band download-more" aria-labelledby="install">
+        <h2 id="install" className="section-title">
+          Up and running on your Mac
+        </h2>
+        <ol className="steps install-steps cards cards-4">
+          <li className="step">
+            <h3>Open the download</h3>
+            <p>Click the RiggStudio file in your Downloads.</p>
+          </li>
+          <li className="step">
+            <h3>Drag it into Applications</h3>
+            <p>Drop the RiggStudio icon onto the Applications folder.</p>
+          </li>
+          <li className="step">
+            <h3>Open RiggStudio</h3>
+            <p>Find it in Applications or Launchpad, and log in to your team.</p>
+          </li>
+          <li className="step">
+            <h3>Then tidy up</h3>
+            <p>In Finder, eject RiggStudio from the sidebar, then move RiggStudio-mac.dmg from Downloads to the Trash.</p>
+          </li>
         </ol>
+      </section>
+      <section className="section wrap prose download-more">
         {!MAC_APP_NOTARIZED && (
           <>
             <h2>If macOS says it can't check the app</h2>
@@ -1165,8 +1137,7 @@ function Download(c: SiteConfig) {
         )}
         <h2>Survey on site</h2>
         <p>
-          The Rigg Survey app runs on your phone or tablet. Sketch the room there, then design the flowmap and BOM in RiggStudio. See{" "}
-          <a href={href(c, "/features#survey")}>Rigg Survey</a>.
+          Sketch the room on your phone, then design the flowmap and BOM in RiggStudio. See <a href={href(c, "/products/rigg-survey")}>Rigg Survey</a>.
         </p>
       </section>
     </>
@@ -1227,9 +1198,9 @@ export const PAGES: Page[] = [
   {
     path: "/contact",
     file: "contact",
-    title: "Contact RiggStudio: demos, help and partnerships",
+    title: "Contact RiggStudio: help and partnerships",
     crumb: "Contact",
-    description: `Book a demo, get help or talk partnerships. Email ${CONTACT}.`,
+    description: `Get help or talk partnerships. Email ${CONTACT}.`,
     render: Contact,
   },
   {
@@ -1351,7 +1322,7 @@ function homeJsonLd(c: SiteConfig) {
       url: `${c.origin}/`,
       image: `${c.origin}${ASSETS}/og.png`,
       screenshot: ["flowmap", "survey", "bom"].map((n) => `${c.origin}${ASSETS}/shot-${n}-light.webp`),
-      featureList: FEATURE_GROUPS.flatMap((g) => g.features.map((f) => f.title)),
+      featureList: FEATURE_GROUPS.flatMap((g) => g.features.map((f) => f.name)),
       publisher: { "@id": `${c.origin}/#org` },
       offers: [
         { "@type": "Offer", name: PLANS.free.name, price: "0", priceCurrency: "USD", url: `${c.origin}/pricing` },
@@ -1415,7 +1386,7 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
         <meta property="og:image" content={`${c.origin}${ASSETS}/og.png`} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content="RiggStudio: site survey, signal flow and bill of materials for AV teams" />
+        <meta property="og:image:alt" content="RiggStudio: Project infrastructure for AV teams, from site walk to sign-off, beside a flowmap with its rack and cables" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={page.title} />
         <meta name="twitter:description" content={page.description} />
@@ -1430,6 +1401,7 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
         </a>
         <Header c={c} current={page.path} />
         <main id="main">{page.render(c)}</main>
+        <Zoom />
         <Footer c={c} />
         {script && <script dangerouslySetInnerHTML={{ __html: script }} />}
         {/* Every other page puts its text and buttons on the dot grid too (the homepage's script includes this). */}

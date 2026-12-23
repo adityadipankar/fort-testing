@@ -2,6 +2,8 @@
  * Runs on every page of the site: text and buttons on the dot grid.
  */
 import { grid } from "@signal/tokens";
+import "./loops";
+import "./zoom-client";
 
 const PITCH = grid[1];
 
@@ -15,14 +17,10 @@ const PITCH = grid[1];
 const SNAP_TEXT = [
   ".hero-title",
   ".page-hero h1",
-  ".section-title",
-  ".all-group h3",
+  ".section-title:not(.part-copy *, .cable-band *)", // a part starts on a row itself, and the cable band centres its words
   ".grid-band .body-lg",
-  ".products-band .step h3",
-  ".products-band .step p",
   ".why-band .why h3",
   ".download-band li h3",
-  ".download-band li p",
   ".nav-panel b",
 ].join(", ");
 /** Blocks whose baselines stand on a row; the rest are centred between rows. */
@@ -38,11 +36,11 @@ const SNAP_BOX = ".download-pointer, .hero .btn, .hero-nav .nav-login, .download
 
 /**
  * Cards (.cards in site.css) on the dots: the first row starts on a row of
- * dots, every card is rounded up to whole steps tall (the gaps are whole steps,
- * so later rows follow), and each row's first card is marked to draw the
- * row's guide lines. Boxes standing alone are placed the same way.
+ * dots, every card is rounded up to whole steps tall (so later rows
+ * follow), and each row's first and last cards are marked to draw the row's
+ * guide lines. Boxes standing alone are placed the same way.
  */
-const SNAP_ROWS = ".cards, .card-solo, .download-pointer, .help-start";
+const SNAP_ROWS = ".cards, .scenes, .parts, .card-solo, .download-pointer, .help-start, .products-band .products, .why-band .why";
 
 function placeCards() {
   const lists = Array.from(document.querySelectorAll<HTMLElement>(SNAP_ROWS));
@@ -66,13 +64,18 @@ function placeCards() {
       const short = want - top();
       if (short > 0.25) el.style.marginTop = `${margin + want - y + short}px`;
     }
-    if (el.classList.contains("help-start")) continue; // a frame around cards of its own
+    if (el.matches(".help-start, .products:not(.cards), .why")) continue; // a frame around cards of its own
     const boxes = cards.map((c) => c.getBoundingClientRect());
     cards.forEach((c, i) => {
       c.style.minHeight = `${Math.ceil(boxes[i]!.height / PITCH - 0.01) * PITCH}px`;
       c.classList.toggle("is-row", i === 0 || boxes[i]!.top > boxes[i - 1]!.top + 1);
+      const end = i === cards.length - 1 || boxes[i + 1]!.top > boxes[i]!.top + 1;
+      c.classList.toggle("is-end", end);
+      c.classList.toggle("is-short", end && boxes[i]!.right < Math.max(...boxes.map((b) => b.right)) - PITCH);
     });
   }
+  // The cable band repaints a column of dots from its second pixel, and starts on a row of them or halfway between two.
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>(".cable-band"))) el.style.setProperty("--dots", `${-((el.getBoundingClientRect().top + scrollY + 1) % PITCH)}px`);
 }
 
 function snapToGrid() {
