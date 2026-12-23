@@ -8,6 +8,8 @@ import type { ReactNode } from "react";
  */
 
 export const LEGAL_UPDATED = "21 December 2026";
+/** The privacy policy changed later than the other legal pages. */
+export const PRIVACY_UPDATED = "23 December 2026";
 export const CONTACT = "hey@rigg.design";
 /** Who runs RiggStudio, as named in the terms and refund policy. */
 export const LEGAL_NAME = "Aditya Dipankar, trading as RiggStudio";
@@ -88,6 +90,38 @@ export function PrivacyContent() {
         that team. For that, the team's company is the controller and we are its <strong>processor</strong>: we handle it only to run RiggStudio
         for them, under our <a href="https://rigg.design/dpa">data processing agreement</a>.
       </p>
+
+      {/* The GDPR mark in the website's footer links here. A summary of what we do, never a claim of certification or an audit. */}
+      <h2 id="gdpr">GDPR: how we handle EU data</h2>
+      <p>
+        The GDPR is the European Union's data protection law, and the UK has its own version. This is what we do for people and teams in both. It's our
+        own summary, not a certification or the result of an outside audit.
+      </p>
+      <ul>
+        <li>
+          <strong>Say what we collect and why:</strong> this policy lists the data, our <a href="#why">legal basis</a> for each use and{" "}
+          <a href="#retention">how long we keep it</a>.
+        </li>
+        <li>
+          <strong>Ask first:</strong> in the EEA, the UK and Switzerland, <a href="#cookies">analytics</a> load only after you accept, and you can
+          change your mind at any time.
+        </li>
+        <li>
+          <strong>Give every team a data processing agreement:</strong> <a href="https://rigg.design/dpa">ours</a> is part of the terms, with the EU
+          Standard Contractual Clauses and the UK addendum built in.
+        </li>
+        <li>
+          <strong>Name our vendors:</strong> the <a href="https://rigg.design/subprocessors">subprocessors page</a> lists each one, and we email team
+          owners at least 30 days before adding another.
+        </li>
+        <li>
+          <strong>Delete for good:</strong> you can <a href="https://rigg.design/delete-account">delete your account</a> yourself, and deleted
+          data leaves our backups within 30 days.
+        </li>
+        <li>
+          <strong>Answer you:</strong> ask for a copy, a correction or a deletion, and we'll reply within one month. See <a href="#rights">your rights</a>.
+        </li>
+      </ul>
 
       <h2>What we collect</h2>
       <ul>

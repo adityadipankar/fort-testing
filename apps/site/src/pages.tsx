@@ -5,7 +5,7 @@ import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, 
 import { Apple, Arrow, ArrowUpRight, Caret, Close, GooglePlay, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
 import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
-import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
+import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PRIVACY_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
 import { SOLUTION_PAGES } from "./solutions";
 import { HELP_PAGES } from "./help";
@@ -146,6 +146,26 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
   );
 }
 
+/**
+ * GDPR in a ring of twelve of the page's dots, a nod to the EU's stars without using its emblem.
+ * It opens our own summary of what we do. Never word it as a certification: we don't hold one.
+ */
+function GdprMark({ c }: { c: SiteConfig }) {
+  return (
+    <a className="gdpr-mark" href={href(c, "/privacy#gdpr")}>
+      <span className="gdpr-seal">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => (
+            <circle key={i} cx={(36 + 27 * Math.sin((i * Math.PI) / 6)).toFixed(2)} cy={(36 - 27 * Math.cos((i * Math.PI) / 6)).toFixed(2)} r="2" />
+          ))}
+        </svg>
+        <strong>GDPR</strong>
+      </span>
+      <span>How we handle EU data</span>
+    </a>
+  );
+}
+
 function Footer({ c }: { c: SiteConfig }) {
   return (
     <footer className="site-foot">
@@ -161,6 +181,7 @@ function Footer({ c }: { c: SiteConfig }) {
           </a>
           <p>Site survey, signal flow and BOM for AV teams.</p>
           <StoreBadges />
+          <GdprMark c={c} />
         </div>
         <div>
           <h2>Product</h2>
@@ -197,7 +218,6 @@ function Footer({ c }: { c: SiteConfig }) {
         <div>
           <h2>Legal</h2>
           <a href={href(c, "/privacy")}>Privacy</a>
-          <a href={href(c, "/privacy#rights")}>GDPR</a>
           <a href={href(c, "/terms")}>Terms</a>
           <a href={href(c, "/refunds")}>Refunds</a>
           <a href={href(c, "/delete-account")}>Delete account</a>
@@ -1162,11 +1182,11 @@ function Download(c: SiteConfig) {
   );
 }
 
-function Legal(title: string, body: ReactNode) {
+function Legal(title: string, body: ReactNode, updated = LEGAL_UPDATED) {
   return (
     <section className="section wrap prose legal-doc">
       <h1>{title}</h1>
-      <p className="legal-updated">Last updated {LEGAL_UPDATED}</p>
+      <p className="legal-updated">Last updated {updated}</p>
       {body}
     </section>
   );
@@ -1175,7 +1195,8 @@ function Legal(title: string, body: ReactNode) {
 // ------------------------------------------------------------------ registry
 
 /** "19 December 2026" -> "2026-12-19". */
-const LEGAL_UPDATED_ISO = new Date(`${LEGAL_UPDATED} UTC`).toISOString().slice(0, 10);
+const isoDay = (day: string) => new Date(`${day} UTC`).toISOString().slice(0, 10);
+const LEGAL_UPDATED_ISO = isoDay(LEGAL_UPDATED);
 
 const PRODUCT_PAGES: Page[] = PRODUCTS.map((p) => ({
   path: `/products/${p.slug}`,
@@ -1250,10 +1271,10 @@ export const PAGES: Page[] = [
   {
     path: "/privacy",
     file: "privacy",
-    updated: LEGAL_UPDATED_ISO,
+    updated: isoDay(PRIVACY_UPDATED),
     title: "Privacy policy | RiggStudio",
     description: "What RiggStudio and Rigg Survey collect, why, and what you can ask us to do with it.",
-    render: () => Legal(LEGAL_TITLES.privacy, <PrivacyContent />),
+    render: () => Legal(LEGAL_TITLES.privacy, <PrivacyContent />, PRIVACY_UPDATED),
   },
   {
     path: "/terms",

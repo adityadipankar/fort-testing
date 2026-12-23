@@ -154,10 +154,10 @@ describe("website", () => {
     expect(readFileSync(join(dir, "llms.txt"), "utf8")).toContain("## Quick answers");
   });
 
-  it("points the footer's GDPR link at the privacy rights, and never claims to be compliant", () => {
-    expect(html("privacy")).toContain('id="rights"');
+  it("points the footer's GDPR mark at our summary, and never claims to be compliant", () => {
+    expect(html("privacy")).toContain('id="gdpr"');
     for (const p of PAGES) {
-      expect(html(p.file), p.path).toContain('<a href="/privacy#rights">GDPR</a>');
+      expect(html(p.file), p.path).toContain('<a class="gdpr-mark" href="/privacy#gdpr">');
       expect(html(p.file), p.path).not.toMatch(/GDPR[- ](?:compliant|certified)/i);
     }
   });
