@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
-import { mcpApp } from "./mcp";
+import { flowmapBom, mcpApp } from "./mcp";
 import { oauthRoutes } from "./oauth";
 import { reportError } from "./sentry";
 import { HTTPException } from "hono/http-exception";
@@ -1482,8 +1482,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   v1.get("/rooms/:id", async (c) => c.json(await apiGetRoom(db, c.var.teamId, c.req.param("id"))));
   v1.get("/flowmaps/:id", async (c) => c.json(await apiGetFlowmap(db, c.var.teamId, c.req.param("id"))));
   v1.get("/flowmaps/:id/bom", async (c) => {
-    const [flowmap, catalog] = await Promise.all([apiGetFlowmap(db, c.var.teamId, c.req.param("id")), listProducts(db)]);
-    const bom = generateBom(flowmap.design, productLookup(catalog));
+    const flowmap = await apiGetFlowmap(db, c.var.teamId, c.req.param("id"));
+    const bom = await flowmapBom(db, flowmap.id, flowmap.design);
     if (c.req.query("format") === "csv") {
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", `attachment; filename="bom-${flowmap.id}.csv"`);

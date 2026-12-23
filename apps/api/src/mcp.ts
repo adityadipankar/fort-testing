@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { capRight, DEFAULT_CABLE_ID_PATTERN, cableEndText, cableSchedule, designLookup, generateBom, placementText, productLookup, type FileKind, type Product, type RoomDesign } from "@signal/core";
+import { capRight, DEFAULT_CABLE_ID_PATTERN, cableEndText, cableSchedule, designLookup, generateBom, placementText, productLookup, type Bom, type FileKind, type Product, type RoomDesign } from "@signal/core";
 import {
   NotFoundError,
   accessibleProjects,
@@ -15,6 +15,7 @@ import {
   projectAccess,
   projectOfOption,
   projectOfRoom,
+  projectPricing,
   teamOfApiKey,
   type Db,
   type Viewer,
@@ -31,6 +32,19 @@ import { reportError } from "./sentry";
  * message (or a batch) POSTed to /mcp, answered as JSON. No tool writes
  * anything. Documented at rigg.design/developers.
  */
+
+/**
+ * A flowmap's BOM as the public API and the assistant tools give it: in the
+ * project's currency, with its taxes and labour, like the BOM in RiggStudio.
+ * With no cost entered on any line there is no cost or margin to report
+ * (the arithmetic alone would call it 100%).
+ */
+export async function flowmapBom(db: Db, flowmapId: string, design: RoomDesign): Promise<Bom> {
+  const [catalog, projectId] = await Promise.all([listProducts(db), projectOfOption(db, flowmapId)]);
+  if (!projectId) throw new NotFoundError("Flowmap not found");
+  const bom = generateBom(design, productLookup(catalog), await projectPricing(db, projectId));
+  return bom.lines.some((l) => l.totalCost) ? bom : { ...bom, cost: null, margin: null, marginPercent: null };
+}
 
 /** Protocol versions this server speaks, newest first. */
 export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
@@ -162,8 +176,8 @@ function tools(db: Db): Tool[] {
       description: "Gets the bill of materials counted from a flowmap. Use it for questions about quantities, prices and totals. Returns one line per product with quantity, unit price and total, by area, with taxes and totals.",
       inputSchema: obj({ flowmap_id: str("The flowmap's id, from get_project.") }, ["flowmap_id"]),
       run: async (who, args) => {
-        const [f, catalog] = await Promise.all([flowmap(who, args, "bom"), listProducts(db)]);
-        return { flowmapId: f.id, version: f.version, status: f.status, ...generateBom(f.design, productLookup(catalog)) };
+        const f = await flowmap(who, args, "bom");
+        return { flowmapId: f.id, version: f.version, status: f.status, ...(await flowmapBom(db, f.id, f.design)) };
       },
     },
     {

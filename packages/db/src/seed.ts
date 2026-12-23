@@ -33,9 +33,9 @@ export async function seedSampleProject(db: Db, opts: { teamId: string | null; s
   const roomsToCreate = [
     { id: "rm_cr402", name: "Conference Room 4.02", code: "CR-402",
       description: "Primary presentation and video-conferencing room. Dual displays, ceiling mic array, and a networked DSP core routed to the main rack." },
-    { id: "rm_boardroom", name: "Boardroom - Level 3", code: "BR-301", description: "" },
+    { id: "rm_boardroom", name: "Boardroom", code: "BR-301", description: "" },
     { id: "rm_training_a", name: "Training Room A", code: "TR-A", description: "" },
-    { id: "rm_huddle_21", name: "Huddle Space 2.1", code: "HS-201", description: "" },
+    { id: "rm_huddle_21", name: "Huddle Space", code: "HS-201", description: "" },
   ];
   for (const r of roomsToCreate) {
     const survey = r.id === "rm_cr402" ? surveyOnly(sampleDesign()) : undefined;
