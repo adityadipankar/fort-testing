@@ -125,7 +125,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     title: "Quote the real design",
     features: [
       { name: "Linked and independent BOMs", guide: "explore-boms" },
-      { name: "Cost, margin and labour", guide: "costs-margins-and-labour" },
+      { name: "Cost, margin and labor", guide: "costs-margins-and-labour" },
       { name: "Supplier price lists", guide: "import-a-price-list" },
       { name: "Currency and tax", guide: "currency-and-tax" },
       { name: "CSV and Excel export", guide: "create-a-bom-from-a-flowmap" },
@@ -265,7 +265,7 @@ export const PRODUCTS: Product[] = [
     lede: "Sketch, measure and photograph every room on your phone.",
     parts: [
       { title: "Draw it while you're standing in it", text: "Walls, doors and measurements by hand, or scan the room with a LiDAR iPhone." },
-      { title: "Survey the basement, sync in the car park", text: "Everything saves on the phone until you're back online." },
+      { title: "Survey the basement, sync in the parking lot", text: "Everything saves on the phone until you're back online." },
       { title: "Show engineering what you saw", text: "Photos, voice notes and video stay attached to each object." },
     ],
     included: ["Room sketch", "iPhone room scan", "Wall, floor and ceiling objects", "Photos, voice and video", "Offline surveys", "Sketch versions", "PDF survey report"],
@@ -329,10 +329,10 @@ export const PRODUCTS: Product[] = [
     lede: "Link a BOM to its flowmap and the design is counted and priced for you.",
     parts: [
       { title: "Swap a display and the BOM follows", text: "Change a product on the flowmap and its linked BOM updates." },
-      { title: "Know your margin before you send it", text: "Your team sees cost, labour and markup. The client sees the price." },
+      { title: "Know your margin before you send it", text: "Your team sees cost, labor and markup. The client sees the price." },
       { title: "Price from your own suppliers", text: "Import their price lists, and see which prices have gone stale." },
     ],
-    included: ["Linked and independent BOMs", "Labour and shipping lines", "Cost and margin", "Supplier price lists", "Currency and tax", "CSV and Excel export"],
+    included: ["Linked and independent BOMs", "Labor and shipping lines", "Cost and margin", "Supplier price lists", "Currency and tax", "CSV and Excel export"],
     next: { label: "Send it with Rigg Proposals", path: "/products/rigg-proposals" },
     icon: "list",
     story: {

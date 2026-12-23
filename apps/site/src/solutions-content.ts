@@ -163,7 +163,7 @@ export const SOLUTIONS: Solution[] = [
       "RiggStudio's flowmap is a signal flow diagram tool for AV systems. Each device is a card with its real input and output ports. You connect ports by dragging, pick the cable type, and lay out equipment racks unit by unit. RiggStudio checks signals and ports as you draw, numbers every cable for the cable schedule and labels, and keeps the BOM and rack power totals in step with the diagram.",
     shot: {
       name: "flowmapzoom",
-      alt: "A whole RiggStudio flowmap: device cards with labelled ports, connected by cables with their type shown on the line",
+      alt: "A whole RiggStudio flowmap: device cards with labeled ports, connected by cables with their type shown on the line",
       w: 1200,
       h: 800,
     },

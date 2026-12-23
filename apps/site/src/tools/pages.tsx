@@ -52,7 +52,7 @@ function Units() {
       <legend className="fld-label">Units</legend>
       <label>
         <input type="radio" name="units" value="metric" defaultChecked />
-        <span>Metres</span>
+        <span>Meters</span>
       </label>
       <label>
         <input type="radio" name="units" value="imperial" />
@@ -177,7 +177,7 @@ const DISPLAY_META: ToolMeta = {
   name: "Display size and viewing distance",
   title: "Display size and viewing distance calculator | RiggStudio",
   description:
-    "Free calculator: how big a screen a meeting room or classroom needs for its farthest viewer. Uses the 200x element-height (DISCAS) method and the 4-6-8 rule, in metres or feet.",
+    "Free calculator: how big a screen a meeting room or classroom needs for its farthest viewer. Uses the 200x element-height (DISCAS) method and the 4-6-8 rule, in meters or feet.",
   blurb: "How big does the screen need to be for the person at the back to read it? Enter the farthest seat and what people will look at.",
   faq: [
     {
@@ -292,16 +292,16 @@ const SPEAKER_META: ToolMeta = {
   name: "Ceiling speaker spacing",
   title: "Ceiling speaker spacing and coverage calculator | RiggStudio",
   description:
-    "Free calculator: how many ceiling speakers a room needs and how far apart to space them, from ceiling height, ear height and coverage angle. Edge-to-edge, minimum overlap and edge-to-centre layouts, with SPL and amplifier power.",
+    "Free calculator: how many ceiling speakers a room needs and how far apart to space them, from ceiling height, ear height and coverage angle. Edge-to-edge, minimum overlap and edge-to-center layouts, with SPL and amplifier power.",
   blurb: "How many ceiling speakers does a room need, and how far apart? Enter the room, the ceiling height and the speaker's coverage angle.",
   faq: [
     {
       q: "How far apart should ceiling speakers be?",
-      a: "It depends on the ceiling height, the listeners' ear height and the speaker's coverage angle. Each speaker covers a circle at ear height of radius (ceiling height − ear height) × tan(coverage angle ÷ 2). Space them at twice that radius for edge-to-edge coverage, 1.4 times it for minimum overlap, or once it for edge-to-centre coverage.",
+      a: "It depends on the ceiling height, the listeners' ear height and the speaker's coverage angle. Each speaker covers a circle at ear height of radius (ceiling height − ear height) × tan(coverage angle ÷ 2). Space them at twice that radius for edge-to-edge coverage, 1.4 times it for minimum overlap, or once it for edge-to-center coverage.",
     },
     {
       q: "Which coverage pattern should I use?",
-      a: "Edge to edge uses the fewest speakers but leaves quieter spots between them, which is fine for background music. Minimum overlap leaves no gaps and suits paging and foreground music. Edge to centre is the most even and is the usual choice for speech, conferencing and voice lift.",
+      a: "Edge to edge uses the fewest speakers but leaves quieter spots between them, which is fine for background music. Minimum overlap leaves no gaps and suits paging and foreground music. Edge to center is the most even and is the usual choice for speech, conferencing and voice lift.",
     },
     {
       q: "What ear height should I use?",
@@ -309,7 +309,7 @@ const SPEAKER_META: ToolMeta = {
     },
     {
       q: "How loud will it be?",
-      a: "The calculator estimates the level directly under one speaker: sensitivity + 10 × log10(tap power) − 20 × log10(distance to the ear). Room reflections and neighbouring speakers usually add a few dB on top.",
+      a: "The calculator estimates the level directly under one speaker: sensitivity + 10 × log10(tap power) − 20 × log10(distance to the ear). Room reflections and neighboring speakers usually add a few dB on top.",
     },
   ],
 };
@@ -370,10 +370,10 @@ function SpeakerPage(c: SiteConfig) {
         <ul>
           <li>Edge to edge: spacing = 2 × radius. Circles just touch, with gaps at the corners of each square.</li>
           <li>Minimum overlap: spacing = √2 × radius. Circles meet at the corners, so there are no gaps.</li>
-          <li>Edge to centre: spacing = radius. Each speaker's edge reaches its neighbours' centres, for the most even sound.</li>
+          <li>Edge to center: spacing = radius. Each speaker's edge reaches its neighbors' centers, for the most even sound.</li>
         </ul>
         <p>
-          The room is divided into equal cells no larger than that spacing, with a speaker at the centre of each, so the first row sits half a
+          The room is divided into equal cells no larger than that spacing, with a speaker at the center of each, so the first row sits half a
           spacing from the walls. For a 10 × 8 m room with a 3 m ceiling, seated listeners and 90° speakers, the radius is 1.8 m and minimum
           overlap needs a 4 × 4 grid of 16 speakers.
         </p>
@@ -488,7 +488,7 @@ function DropPage(c: SiteConfig) {
         <h2>How the voltage drop is calculated</h2>
         <p>
           A two-conductor copper cable has a round-trip resistance of <b>R = 2 × length × 0.0172 ÷ cross-section</b> (in ohms, with the length in
-          metres and the cross-section in mm²). AWG sizes are converted to mm² first: 14 AWG is 2.08 mm², 16 AWG is 1.31 mm² and 18 AWG is 0.82 mm².
+          meters and the cross-section in mm²). AWG sizes are converted to mm² first: 14 AWG is 2.08 mm², 16 AWG is 1.31 mm² and 18 AWG is 0.82 mm².
         </p>
         <ul>
           <li>DC power: the load is treated as a resistance of V² ÷ P. Current = V ÷ (load + R), and the drop is current × R.</li>
@@ -531,7 +531,7 @@ function ToolsIndex(c: SiteConfig) {
     <>
       <PageHero
         title="Free calculators for AV designers"
-        intro="Screen size, speaker spacing and voltage drop, in metres or feet. No sign-up."
+        intro="Screen size, speaker spacing and voltage drop, in meters or feet. No sign-up."
       />
       <section className="section wrap">
         <ToolCards c={c} />

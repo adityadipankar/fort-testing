@@ -100,7 +100,7 @@ function Blocks({ body, c }: { body: Block[]; c: SiteConfig }) {
 function Crumbs({ c, trail }: { c: SiteConfig; trail: { name: string; path?: string; current?: boolean }[] }) {
   return (
     <nav className="help-crumbs" aria-label="Breadcrumb">
-      <a href={href(c, HELP_PATH)}>Help centre</a>
+      <a href={href(c, HELP_PATH)}>Help center</a>
       {trail.map((t) => (
         <Fragment key={t.name}>
           <span aria-hidden="true">/</span>
@@ -194,7 +194,7 @@ function HelpHome(c: SiteConfig) {
           <span className="fld-icon">
             <MagnifyingGlassIcon size={20} aria-hidden="true" />
           </span>
-          <input type="search" placeholder="Search the help centre" aria-label="Search the help centre" data-help-search="" autoComplete="off" />
+          <input type="search" placeholder="Search the help center" aria-label="Search the help center" data-help-search="" autoComplete="off" />
         </label>
       </section>
       <section className="section wrap help-results" data-help-results="" hidden aria-live="polite">
@@ -329,7 +329,7 @@ function articleJsonLd(a: Article) {
         about: { "@type": "SoftwareApplication", name: "RiggStudio", url: `${c.origin}/` },
       },
       breadcrumbs(c, [
-        { name: "Help centre", path: HELP_PATH },
+        { name: "Help center", path: HELP_PATH },
         { name: s.title, path: sectionPath(s.id) },
         { name: a.title, path: articlePath(a) },
       ]),
@@ -341,8 +341,8 @@ export const HELP_PAGES: Page[] = [
   {
     path: HELP_PATH,
     file: "help",
-    title: "Help centre | RiggStudio",
-    crumb: "Help centre",
+    title: "Help center | RiggStudio",
+    crumb: "Help center",
     description: "Illustrated guides to RiggStudio and Rigg Survey: surveys, sketches, flowmaps, BOMs, proposals, sharing, seats and billing.",
     render: HelpHome,
     script: "help",
@@ -354,7 +354,7 @@ export const HELP_PAGES: Page[] = [
       title: `${s.title} | RiggStudio Help`,
       description: `${s.blurb} Guides for ${s.title} in RiggStudio.`,
       render: SectionPage(s.id),
-      jsonLd: (c) => [breadcrumbs(c, [{ name: "Help centre", path: HELP_PATH }, { name: s.title, path: sectionPath(s.id) }])],
+      jsonLd: (c) => [breadcrumbs(c, [{ name: "Help center", path: HELP_PATH }, { name: s.title, path: sectionPath(s.id) }])],
     }),
   ),
   ...ARTICLES.map(

@@ -91,7 +91,7 @@ export const SPEAKERS: ToolView = {
       count: num(r.count),
       grid: `${r.cols} × ${r.rows} grid`,
       spacing: len(r.spacing, u),
-      actual: r.cols === 1 && r.rows === 1 ? "One speaker, centred" : `${len(r.spacingL, u)} along, ${len(r.spacingW, u)} across`,
+      actual: r.cols === 1 && r.rows === 1 ? "One speaker, centered" : `${len(r.spacingL, u)} along, ${len(r.spacingW, u)} across`,
       fromWall: `${len(r.spacingL / 2, u)} and ${len(r.spacingW / 2, u)}`,
       radius: len(r.radius, u),
       spl: `${num(r.spl)} dB SPL`,

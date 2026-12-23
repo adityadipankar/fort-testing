@@ -45,7 +45,7 @@ export const SHEETS: readonly Sheet[] = [
   },
   { slug: "accuracy", name: "Accuracy", title: "Designed right, priced right",
     hero: [
-      { file: "sheet-measured", is: "measured", alt: "A survey sketch of a room with the length of every wall typed in, from 0.80 to 8.00 metres." },
+      { file: "sheet-measured", is: "measured", alt: "A survey sketch of a room with the length of every wall typed in, from 0.80 to 8.00 meters." },
       { file: "sheet-check", is: "check", alt: "Two devices on the flowmap. A check marks a cable that joins HDMI to Ethernet; the cable is moved to the HDMI port and no problems are found." },
       { file: "sheet-rack", is: "rack", alt: "An equipment rack with its totals: 3U of 4U used, 341 W, 1,163 BTU/h and 9.7 kg." },
       { file: "sheet-cables", is: "cables", alt: "The cabling lines of a bill of materials linked to the flowmap: four cables with their lengths and totals, $430.25 in all." },
@@ -90,7 +90,7 @@ export const SHEETS: readonly Sheet[] = [
   { slug: "simplicity", name: "Simplicity", title: "If you can sketch it, you can design it",
     // One small room: sketched, turned into cards, and the first cable drawn.
     hero: [
-      { file: "sheet-finger", is: "finger", alt: "Rigg Survey on a phone: a finger drags out a rectangle, 2.14 by 1.15 metres, under a wall with a display and a camera." },
+      { file: "sheet-finger", is: "finger", alt: "Rigg Survey on a phone: a finger drags out a rectangle, 2.14 by 1.15 meters, under a wall with a display and a camera." },
       { file: "sheet-becomes", is: "becomes", alt: "The same wall on the flowmap: the display and the camera are now cards with their ports, brand and model not set yet." },
       { file: "sheet-drag", is: "drag", alt: "A cable dragged from a floor box's HDMI port to the display's HDMI IN 1; the ports that fit are lit." },
       { file: "sheet-templates", is: "templates", alt: "Two templates: Residential, with 24 devices and 36 cables, and Network room, with 17 devices and 28 cables." },

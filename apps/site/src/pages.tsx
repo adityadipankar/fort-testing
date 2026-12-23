@@ -195,7 +195,7 @@ function Footer({ c }: { c: SiteConfig }) {
         <div>
           <h2>Company</h2>
           <a href={href(c, "/about")}>About</a>
-          <a href={href(c, "/help")}>Help centre</a>
+          <a href={href(c, "/help")}>Help center</a>
           <a href={href(c, "/contact")}>Contact</a>
           <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
         </div>
@@ -384,7 +384,7 @@ export const bentoShot = (art: string) => BENTO_SHOTS[art];
 const BENTO_SHOTS: Record<string, ReactNode> = {
   install: (
     <div className="bento-shot">
-      <iframe src={`${ASSETS}/bento-rack.html`} title="An equipment rack on the flowmap: a DSP, a video endpoint, a network switch and a power strip in their slots, with the rack's power, heat and weight, and each cable running from its port into a labelled bundle." loading="lazy" tabIndex={-1} inert />
+      <iframe src={`${ASSETS}/bento-rack.html`} title="An equipment rack on the flowmap: a DSP, a video endpoint, a network switch and a power strip in their slots, with the rack's power, heat and weight, and each cable running from its port into a labeled bundle." loading="lazy" tabIndex={-1} inert />
     </div>
   ),
   flowmap: (
