@@ -73,7 +73,7 @@ pull request) checks every surface:
   z-index or line height, and media queries use a breakpoint value. Every
   `var(--x)` must be a token.
 - **Components** (web, site, mobile): no raw colours. Manufacturers' logos
-  (`apps/web/src/ui/Logo.tsx`, name tiles in `packages/core/src/brands.ts`) are the one exception.
+  (`apps/web/src/ui/Logo.tsx`) are the one exception.
 - **Mobile styles**: no numeric `fontSize`, `lineHeight`, weight, tracking,
   opacity, padding, margin, gap, position, radius or width/height literals in
   components (0 and 1-3pt hairlines aside); name a token from `theme.ts`.

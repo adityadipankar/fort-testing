@@ -11,8 +11,8 @@ const WIDEST_LETTER = 0.75;
 
 /**
  * A product's brand tile: the brand's own logo (core brands.ts finds
- * it, also from the item's name when no brand is set), a coloured name tile
- * for a brand whose logo we don't have, or two letters for any other.
+ * it, also from the item's name when no brand is set), or two letters for a
+ * brand whose logo we don't have.
  */
 export function Logo({ brand, name = "", size: s = "sm" }: { brand: string; name?: string; size?: LogoSize }) {
   const size = PX[s];
@@ -28,15 +28,11 @@ export function Logo({ brand, name = "", size: s = "sm" }: { brand: string; name
       </span>
     );
   }
-  const label = brand || name;
-  const tile = { bg: "var(--bg-marker)", fg: "var(--text-on-marker)", ...nameTile(label) };
-  // Wordmarks shrink to fit inside the tile; where that would be too small to read, two letters do.
-  const fits = (text: string) => (size - 4) / (Math.max(2, text.length) * WIDEST_LETTER);
-  const b = fits(tile.text) < 6 ? { ...tile, text: tile.text.slice(0, 2) } : tile;
-  const fontSize = Math.min(11, fits(b.text));
+  // Two letters, shrunk to fit inside the smallest tiles.
+  const fontSize = Math.min(11, (size - 4) / (2 * WIDEST_LETTER));
   return (
-    <span className={`logo ${b.bg === "#ffffff" ? "light" : ""}`} style={{ width: size, height: size, background: b.bg, color: b.fg, fontSize }}>
-      {b.text}
+    <span className="logo" style={{ width: size, height: size, background: "var(--bg-marker)", color: "var(--text-on-marker)", fontSize }}>
+      {nameTile(brand || name)}
     </span>
   );
 }

@@ -297,8 +297,7 @@ td.ink { color: ${palette.print.ink}; }
 .brand-logo { display: block; width: ${print.space[9]}mm; height: 1lh; object-fit: contain; }
 .brand-logo.dark { background: ${palette.print.ink}; padding: ${print.space[1]}mm; }
 /* A maker with no logo in the library: its name tile, as in the app, in the same box. */
-.name-tile { display: grid; place-items: center; width: ${print.space[9]}mm; height: ${print.type["caption"] * print.line["body"]}pt; overflow: hidden; white-space: nowrap; border-radius: ${print.space[1]}mm; background: ${colors("light")["bg-marker"]}; color: ${colors("light")["text-on-marker"]}; font-size: ${print.type["micro"]}pt; line-height: ${print.line["solid"]}; font-weight: ${fontWeight.bold}; }
-.name-tile.light { border: ${print.rule}pt solid ${palette.print.line}; }
+.name-tile { display: grid; place-items: center; width: ${print.space[9]}mm; height: ${print.type["caption"] * print.line["body"]}pt; overflow: hidden; border-radius: ${print.space[1]}mm; background: ${colors("light")["bg-marker"]}; color: ${colors("light")["text-on-marker"]}; font-size: ${print.type["micro"]}pt; line-height: ${print.line["solid"]}; font-weight: ${fontWeight.bold}; }
 .num { text-align: right; }
 tr.total td { border-top: ${print.rule}pt solid ${palette.print.line}; border-bottom: none; color: ${palette.print.ink}; font-size: ${print.type["emphasis"]}pt; padding-top: ${print.space[5]}mm; }
 .gaps { margin-top: ${print.space[5]}mm; }
@@ -476,11 +475,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   /** Whether a table of product lines names any brand; without one its items keep the full width. */
   const anyBrand = (lines: readonly { brand: string; name: string }[]) => !!input.brandLogos && lines.some((l) => l.brand.trim() || productBrand(l));
   /** The app's name tile for a brand we have no logo for; a line with no brand keeps an empty slot. */
-  const brandTile = (brand: string) => {
-    if (!brand.trim()) return "<span></span>";
-    const { text, bg, fg } = nameTile(brand);
-    return `<span class="name-tile${bg === palette.print.white ? " light" : ""}"${bg && fg ? ` style="background:${bg};color:${fg}"` : ""}>${esc(text)}</span>`;
-  };
+  const brandTile = (brand: string) => (brand.trim() ? `<span class="name-tile">${esc(nameTile(brand))}</span>` : "<span></span>");
   /** An item cell's contents, with its brand's logo or name tile ahead of it when the table shows them. */
   const withBrand = (show: boolean, l: { brand: string; name: string }, item: string) => {
     if (!show) return item;

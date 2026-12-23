@@ -41,6 +41,7 @@ describe("matching a product to its brand", () => {
   });
 
   it("knows the other names a company sells under", () => {
+    expect(findBrand("Middle Atlantic Products")?.id).toBe("middle-atlantic");
     expect(findBrand("UniFi")?.id).toBe("ubiquiti");
     expect(findBrand("Dell Technologies")?.id).toBe("dell");
   });
@@ -71,8 +72,7 @@ describe("matching a product to its brand", () => {
 
 describe("name tiles", () => {
   it("shows two letters of a brand we have no logo for", () => {
-    expect(nameTile(" acme AV")).toEqual({ text: "AC" });
-    expect(nameTile("constructor")).toEqual({ text: "CO" });
+    expect(nameTile(" acme AV")).toBe("AC");
   });
 });
 

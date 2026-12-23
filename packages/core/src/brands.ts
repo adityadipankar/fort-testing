@@ -33,6 +33,7 @@ export const BRANDS: readonly Brand[] = [
   { id: "aruba", name: "Aruba", aka: ["Aruba Networks", "HPE Aruba", "HPE Aruba Networking"] },
   { id: "audio-technica", name: "Audio-Technica" },
   { id: "avaya", name: "Avaya" },
+  { id: "aver", name: "AVer", aka: ["AVer Information"] },
   { id: "avid", name: "Avid" },
   { id: "axis", name: "Axis Communications", aka: ["Axis"], word: true },
   { id: "bang-olufsen", name: "Bang & Olufsen", aka: ["B&O"] },
@@ -42,6 +43,7 @@ export const BRANDS: readonly Brand[] = [
   { id: "belkin", name: "Belkin" },
   { id: "benq", name: "BenQ" },
   { id: "beyerdynamic", name: "beyerdynamic" },
+  { id: "biamp", name: "Biamp", aka: ["Biamp Systems"] },
   { id: "black-box", name: "Black Box", word: true },
   { id: "blackmagic-design", name: "Blackmagic Design", aka: ["Blackmagic", "BMD"] },
   { id: "bluesound", name: "Bluesound" },
@@ -107,6 +109,7 @@ export const BRANDS: readonly Brand[] = [
   { id: "marantz", name: "Marantz" },
   { id: "matrox", name: "Matrox", aka: ["Matrox Video"] },
   { id: "microsoft", name: "Microsoft", aka: ["Microsoft Surface"] },
+  { id: "middle-atlantic", name: "Middle Atlantic", aka: ["Middle Atlantic Products"] },
   { id: "mikrotik", name: "MikroTik" },
   { id: "mitel", name: "Mitel" },
   { id: "mitsubishi-electric", name: "Mitsubishi Electric" },
@@ -129,6 +132,7 @@ export const BRANDS: readonly Brand[] = [
   { id: "polycom", name: "Polycom" },
   { id: "q-sys", name: "Q-SYS", aka: ["QSC Q-SYS"] },
   { id: "qnap", name: "QNAP" },
+  { id: "qsc", name: "QSC", aka: ["QSC Audio", "QSC Audio Products"] },
   { id: "raspberry-pi", name: "Raspberry Pi", aka: ["Raspberry"] },
   { id: "rcf", name: "RCF", aka: ["RCF Audio"] },
   { id: "riedel", name: "Riedel" },
@@ -217,35 +221,11 @@ export function productBrand(p: Pick<Product, "brand" | "name">): Brand | undefi
   return undefined;
 }
 
-/** What a brand's tile shows when we have no logo for it. */
-export interface NameTile {
-  text: string;
-  /** The maker's own colors; left out = the neutral marker color. */
-  bg?: string;
-  fg?: string;
-}
-
 /**
- * Name tiles in the maker's own color, for brands whose logo isn't in the
- * library yet. The colors are the makers', so they are data, not design tokens.
+ * The two letters that stand in for a brand we have no logo for. Drawn by the
+ * app (ui/Logo.tsx) and by proposals (report proposalDoc.ts), so both match.
  */
-const NAME_TILES = new Map<string, NameTile>(
-  Object.entries({
-    aver: { bg: "#ffffff", fg: "#1f3a93", text: "AVer" },
-    biamp: { bg: "#e5482f", fg: "#ffffff", text: "biamp" },
-    middleatlantic: { bg: "#333a40", fg: "#ffffff", text: "MA" },
-    qsc: { bg: "#111111", fg: "#ffffff", text: "QSC" },
-  }),
-);
-
-/**
- * The tile that stands in for a missing logo: the brand's name in its own
- * color, or two letters for any other. Drawn by the app (ui/Logo.tsx) and by
- * proposals (report proposalDoc.ts), so both show the same one.
- */
-export function nameTile(label: string): NameTile {
-  return NAME_TILES.get(norm(label)) ?? { text: label.trim().slice(0, 2).toUpperCase() };
-}
+export const nameTile = (label: string): string => label.trim().slice(0, 2).toUpperCase();
 
 /** How many of the brands in a list we have a logo for, and the ones we don't, by name. */
 export function brandLogoCoverage(products: readonly Pick<Product, "brand" | "name">[]): { matched: number; missing: string[] } {

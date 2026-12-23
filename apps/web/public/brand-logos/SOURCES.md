@@ -21,6 +21,7 @@ below. Every library and design using that brand then shows it. Tests in
 | aruba.svg | Aruba | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Hpe-aruba-networking-logo.svg |
 | audio-technica.svg | Audio-Technica | Simple Icons 16.41.0 (from https://commons.wikimedia.org/wiki/File:Audio-technica.svg) |
 | avaya.svg | Avaya | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Avaya_Logo.svg |
+| aver.svg | AVer | The brand's own site, https://www.aver.com/Images/AVer-logo.svg |
 | avid.svg | Avid | theSVG 4.1.8 (avid/default.svg) |
 | axis.svg | Axis Communications | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Axis_Communications_logo.svg |
 | bang-olufsen.svg | Bang & Olufsen | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Bang&olufsen-Logo.svg |
@@ -30,6 +31,7 @@ below. Every library and design using that brand then shows it. Tests in
 | belkin.svg | Belkin | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Belkin_logo_2024.svg |
 | benq.svg | BenQ | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:BenQ-Logo.svg |
 | beyerdynamic.svg | beyerdynamic | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Beyerdynamic_logo_2018.svg |
+| biamp.svg | Biamp | The brand's own trademark guide, https://downloads.biamp.com/assets/docs/default-source/legal/biamp_trademarks-logos_sep21.pdf (print colors converted, TM left out) |
 | black-box.svg | Black Box | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Black_Box_Corporation_Logo.svg |
 | blackmagic-design.svg | Blackmagic Design | Simple Icons 16.41.0 (from https://www.blackmagicdesign.com) |
 | bluesound.svg | Bluesound | Simple Icons 16.41.0 (from https://www.bluesound.com/products/node-x) |
@@ -95,6 +97,7 @@ below. Every library and design using that brand then shows it. Tests in
 | matrox.svg | Matrox | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Matrox_Logo.svg |
 | meraki.svg | Cisco Meraki | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Meraki_Logo_2016.svg |
 | microsoft.svg | Microsoft | theSVG 4.1.8 (microsoft/default.svg) |
+| middle-atlantic.svg | Middle Atlantic | Legrand AV's brand overview, https://res.cloudinary.com/avd/image/upload/v1683574443/Resources/IT%20Channel%20Marketing/Brand%20Overviews/Middle_Atlantic_Brand_Overview.pdf (the "A brand of legrand" line left out) |
 | mikrotik.svg | MikroTik | Simple Icons 16.41.0 (from https://mikrotik.com/aboutus) |
 | mitel.svg | Mitel | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Mitel_logo.svg |
 | mitsubishi-electric.svg | Mitsubishi Electric | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Mitsubishi_Electric_logo.svg |
@@ -117,6 +120,7 @@ below. Every library and design using that brand then shows it. Tests in
 | polycom.svg | Polycom | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Polycom_logo_2012.svg |
 | q-sys.svg | Q-SYS | The brand's own site, https://www.qsys.com |
 | qnap.svg | QNAP | Simple Icons 16.41.0 (from https://marketing.qnap.com/resource/qnap-logo-k100) |
+| qsc.svg | QSC | The brand's own site, https://www.qsc.com |
 | raspberry-pi.svg | Raspberry Pi | Simple Icons 16.41.0 (from https://www.raspberrypi.org/trademark-rules) |
 | rcf.svg | RCF | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:RCF_Audio_Logo_2021.svg |
 | riedel.svg | Riedel | Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Riedel_Communications_logo.svg |
