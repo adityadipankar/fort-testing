@@ -410,7 +410,7 @@ export const ARTICLES: Article[] = [
     who: { plans: ALL, access: "Requires an editor seat", on: DESK },
     body: [
       { h2: "Built-in templates" },
-      { p: "Rigg has 12 starter flowmaps for common rooms. You'll find them in the strip of pictures at the top of a project, on the **Templates** page of the dashboard, and in the **New flowmap** dialog." },
+      { p: "Rigg has 64 starter flowmaps, from huddle rooms and classrooms to churches, restaurants, courtrooms, homes and security systems. You'll find them in the strip of pictures at the top of a project, on the **Templates** page of the dashboard, and in the **New flowmap** dialog. Search by name, or filter by the kind of room." },
       { shot: "template-strip" },
       { h2: "Your team's room templates" },
       { p: "Save any finished room to reuse its design on the next job." },

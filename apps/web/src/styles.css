@@ -1989,11 +1989,11 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .template-fit { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size-template-card-w), 1fr)); grid-template-rows: auto; grid-auto-rows: 0; column-gap: var(--gap-lg); overflow: hidden; }
 .template-row > .template-more { flex: none; width: var(--size-template-card-w); padding-left: var(--gap-lg); border-left: 1px solid var(--border-default); }
 .template-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap-sm); min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: var(--cursor-arrow); }
-.template-card img, .template-blank-pic { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--border-default); transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
+.template-card img, .template-map, .template-blank-pic { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--border-default); transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
 .template-blank-pic { display: grid; place-items: center; background: var(--bg-canvas); color: var(--icon-default); }
-.template-card:hover:not(:disabled) img, .template-card:hover:not(:disabled) .template-blank-pic { border-color: var(--line-subtle); box-shadow: var(--elevation-1); }
+.template-card:hover:not(:disabled) img, .template-card:hover:not(:disabled) .template-map, .template-card:hover:not(:disabled) .template-blank-pic { border-color: var(--line-subtle); box-shadow: var(--elevation-1); }
 .template-card:focus-visible { outline: none; }
-.template-card:focus-visible img, .template-card:focus-visible .template-blank-pic { border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus); }
+.template-card:focus-visible img, .template-card:focus-visible .template-map, .template-card:focus-visible .template-blank-pic { border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus); }
 .template-card:disabled { cursor: var(--cursor-arrow); opacity: var(--opacity-muted); }
 .template-card-text { display: flex; flex-direction: column; gap: var(--gap-xs); min-width: 0; }
 .template-card-name { font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); color: var(--text-primary); }
@@ -2007,7 +2007,22 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .templates-modal .modal-head { margin-bottom: 0; }
 .templates-name { display: flex; flex-direction: column; gap: var(--gap-xs); max-width: var(--size-field-min-w); }
 .templates-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size-template-card-w), 1fr)); gap: var(--gap-lg); }
-.templates-team { display: flex; flex-direction: column; gap: var(--gap-md); }
+.templates-tools { display: flex; flex-direction: column; gap: var(--gap-md); }
+.templates-search { margin-top: 0; max-width: var(--size-popover-w); }
+.templates-filters { display: flex; flex-wrap: wrap; gap: var(--gap-sm); }
+.templates-search .input { border-color: var(--border-default); background: var(--bg-surface); }
+.templates-search .input:focus { border-color: var(--border-focus); }
+.templates-filters .filter-chip { max-width: none; padding: 0 var(--inset-md); background: var(--bg-surface); }
+.templates-filters .filter-chip.on { background: var(--bg-selected); }
+.templates-group { display: flex; flex-direction: column; gap: var(--gap-md); }
+.templates-group + .templates-group { margin-top: var(--gap-sm); }
+/* A template's flowmap drawn small (ui/TemplatePicture.tsx), in the map's own colors. */
+.template-map { background: var(--bg-surface); }
+.tm-area { fill: var(--map-area-fill); stroke: var(--map-area-border); stroke-dasharray: 3 3; }
+.tm-card { fill: var(--map-card-bg); stroke: var(--map-card-border); }
+.tm-rack { fill: var(--map-rack-body); stroke: var(--map-area-border); }
+.tm-cable { fill: none; stroke: var(--map-cable-done); stroke-width: 1.5px; stroke-linejoin: round; }
+.tm-cable.trunk { stroke-width: 3px; }
 .template-team-item { position: relative; min-width: 0; }
 .template-delete { position: absolute; top: var(--inset-sm); right: var(--inset-sm); background: var(--bg-surface-raised); opacity: 0; }
 .template-team-item:hover .template-delete, .template-delete:focus-visible { opacity: 1; }
