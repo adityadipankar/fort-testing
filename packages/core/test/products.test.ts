@@ -109,6 +109,19 @@ describe("rekeyProduct", () => {
     expect(Object.keys(d.products)).toEqual(["type_ceiling_speaker_6"]);
     expect(rekeyProduct(d, "nope", "lib_2")).toBe(d);
   });
+
+  it("keeps budget tiers pointing at the product, as the drawn one and as an alternative", () => {
+    const d = {
+      ...assignProduct(room(), "o1", speaker("type_a"), () => "pt").design,
+      tiers: { type_a: { alternatives: { premium: { productId: "type_b" } } }, pd_x: { alternatives: { essential: { productId: "type_a" } } } },
+    };
+    d.products = { ...d.products, type_b: speaker("type_b"), pd_x: speaker("pd_x") };
+    expect(rekeyProduct(d, "type_a", "lib_1").tiers).toEqual({
+      lib_1: { alternatives: { premium: { productId: "type_b" } } },
+      pd_x: { alternatives: { essential: { productId: "lib_1" } } },
+    });
+    expect(rekeyProduct(d, "type_b", "lib_2").tiers!.type_a!.alternatives.premium!.productId).toBe("lib_2");
+  });
 });
 
 describe("item types", () => {

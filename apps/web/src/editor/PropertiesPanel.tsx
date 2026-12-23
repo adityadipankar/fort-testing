@@ -46,6 +46,7 @@ import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
 import { LoadRows } from "./Loads";
+import { TierAlternatives } from "./TierAlternatives";
 import type { Anchor } from "../ui/Popover";
 import { bundleCables, type MapItem, type Selection } from "./Canvas";
 import type { ArrangeOp, Pricing } from "@signal/core";
@@ -73,7 +74,8 @@ interface Props {
   /** `key`: changes with the same key in a row are one undo step. */
   apply: (d: RoomDesign, key?: string) => void;
   select: (s: Selection) => void;
-  openProductPicker: (objectId: string, at: Anchor) => void;
+  /** `tier`: pick what the device becomes in that budget tier, not what's on the drawing. */
+  openProductPicker: (objectId: string, at: Anchor, tier?: string) => void;
   openPortPicker: (objectId: string, portId: string, at: Anchor) => void;
   summary: ReactNode;
   comments: CommentActions;
@@ -497,6 +499,22 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           </Field>
         )}
       </div>
+      {product && (
+        <TierAlternatives
+          object={o}
+          product={product}
+          design={design}
+          readOnly={readOnly}
+          currency={p.currency}
+          pricing={p.pricing}
+          library={p.library}
+          lookup={lookup}
+          newId={p.newId}
+          apply={apply}
+          pick={(tier, at) => p.openProductPicker(o.id, at, tier)}
+          saveToLibrary={p.saveToLibrary}
+        />
+      )}
       <div className="section">
         <h3>Connections</h3>
         {o.ports.length === 0 ? (

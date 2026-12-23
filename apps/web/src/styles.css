@@ -909,6 +909,24 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .product-btn:hover:not(:disabled) { border-color: var(--line-subtle); box-shadow: var(--elevation-control); }
 .product-btn:disabled { cursor: var(--cursor-arrow); }
 .product-btn .sku { font-family: var(--font-mono); font-weight: var(--weight-semibold); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); }
+/* A device's budget tiers (editor/TierAlternatives.tsx) and the BOM's tier switch. */
+.tier-list { display: flex; flex-direction: column; gap: var(--gap-sm); }
+.tier-row { display: grid; grid-template-columns: var(--space-12) minmax(0, 1fr); align-items: center; gap: var(--gap-sm); min-height: var(--size-control-md); }
+.tier-name { color: var(--text-secondary); }
+.tier-same { display: flex; flex-direction: column; min-width: 0; }
+.tier-add { justify-self: start; margin-left: calc(-1 * var(--inset-md)); }
+.product-btn.tier-product { margin: 0; min-width: 0; }
+.product-btn.tier-product > .grow { min-width: 0; }
+.product-btn.tier-product.on { border-color: var(--border-selected); }
+.tier-note { display: flex; align-items: flex-start; gap: var(--gap-xs); color: var(--text-warning); }
+.tier-edit { display: flex; flex-direction: column; gap: var(--gap-sm); padding: var(--inset-xs) 0 var(--inset-sm) var(--inset-md); border-left: 1px solid var(--border-selected); }
+.tier-edit > .btn { align-self: flex-start; }
+.tier-edit > .field { margin: 0; }
+.tier-extras { display: flex; flex-direction: column; gap: var(--gap-sm); padding-top: var(--gap-sm); border-top: 1px solid var(--border-default); }
+.tier-extra { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.5fr) auto; align-items: center; gap: var(--gap-xs); }
+.tier-extras .tier-add { align-self: flex-start; }
+.bom-tiers { margin-top: var(--gap-lg); flex-wrap: wrap; }
+.bom-tiers .mono { color: inherit; font-weight: var(--weight-regular); }
 .spec-source { color: var(--text-link); text-decoration: underline; }
 .comment-add { display: flex; align-items: center; gap: var(--gap-sm); margin-top: var(--gap-sm); }
 

@@ -1,4 +1,4 @@
-import { RoomDesign, type DeviceObject, type Port, type Product, type Rack } from "./model";
+import { RoomDesign, type BomItem, type DeviceObject, type Port, type Product, type Rack } from "./model";
 
 export type ProductLookup = (id: string) => Product | undefined;
 
@@ -46,8 +46,11 @@ export function detachProduct(design: RoomDesign, objectId: string, newProductId
   const obj = design.objects.find((o) => o.id === objectId);
   const product = productOf(design, obj?.productId, fallback);
   if (!obj || !product) return design;
+  // Its budget tiers go with it, but it is chosen on its own from now on.
+  const alternatives = design.tiers?.[product.id]?.alternatives;
   return {
     ...putProduct(design, { ...structuredClone(product), id: newProductId }),
+    ...(alternatives ? { tiers: { ...design.tiers, [newProductId]: { alternatives: structuredClone(alternatives) } } } : {}),
     objects: design.objects.map((o) => (o.id === objectId ? { ...o, productId: newProductId } : o)),
   };
 }
@@ -63,6 +66,17 @@ export function rekeyProduct(design: RoomDesign, from: string, to: string): Room
     objects: design.objects.map((o) => (o.productId === from ? { ...o, productId: to } : o)),
     racks: design.racks.map((r) => (r.productId === from ? { ...r, productId: to } : r)),
     connections: design.connections.map((c) => (c.cable.productId === from ? { ...c, cable: { ...c.cable, productId: to } } : c)),
+    // Its own budget tiers, and the tiers of other products that become it.
+    ...(design.tiers
+      ? {
+          tiers: Object.fromEntries(
+            Object.entries(design.tiers).map(([id, t]) => [
+              id === from ? to : id,
+              { ...t, alternatives: Object.fromEntries(Object.entries(t.alternatives).map(([tier, a]) => [tier, a.productId === from ? { ...a, productId: to } : a])) },
+            ]),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -148,9 +162,18 @@ export function assignProduct(
     if (broken) removedConnectionIds.push(c.id);
     return !broken;
   });
+  // Changing what's on the drawing keeps the other tiers when it's the same kind of
+  // device, unless another device still uses the old product or the new one has its own.
+  const before = obj.productId;
+  const old = before && before !== product.id ? design.tiers?.[before] : undefined;
+  const moves = old && !design.tiers?.[product.id] && design.products[before!]?.category === product.category && !design.objects.some((o) => o.id !== objectId && o.productId === before);
+  const { [before ?? ""]: _old, ...others } = design.tiers ?? {};
+  // The product picked may be the one a tier had: that tier is the drawing now.
+  const alternatives = moves ? Object.fromEntries(Object.entries(old.alternatives).filter(([, a]) => a.productId !== product.id)) : {};
   return {
     design: {
       ...design,
+      ...(moves ? { tiers: Object.keys(alternatives).length ? { ...others, [product.id]: { ...old, alternatives } } : others } : {}),
       objects: design.objects.map((o) => (o.id === objectId ? updated : o)),
       connections,
       // The design's own copy wins: it may carry edits the picked source doesn't.
@@ -289,7 +312,23 @@ export function keepCosting(stored: RoomDesign, incoming: RoomDesign): RoomDesig
  */
 export function withoutCosts(design: RoomDesign): RoomDesign {
   const products = Object.fromEntries(Object.entries(design.products ?? {}).map(([id, { unitCost: _c, ...p }]) => [id, p as Product]));
-  return { ...design, products, ...(design.bomExtras ? { bomExtras: design.bomExtras.map(({ unitCost: _c, ...e }) => e) } : {}) };
+  return {
+    ...design,
+    products,
+    ...(design.bomExtras ? { bomExtras: design.bomExtras.map(({ unitCost: _c, ...e }) => e) } : {}),
+    ...(design.tiers ? { tiers: mapTierExtras(design.tiers, ({ unitCost: _c, ...e }) => e) } : {}),
+  };
+}
+
+type Tiers = NonNullable<RoomDesign["tiers"]>;
+/** Budget tiers with every line that comes with an alternative changed by `f`. */
+function mapTierExtras(tiers: Tiers, f: (e: BomItem) => BomItem): Tiers {
+  return Object.fromEntries(
+    Object.entries(tiers).map(([id, t]) => [
+      id,
+      { ...t, alternatives: Object.fromEntries(Object.entries(t.alternatives).map(([k, a]) => [k, a.extras ? { ...a, extras: a.extras.map(f) } : a])) },
+    ]),
+  );
 }
 
 /**
@@ -303,10 +342,14 @@ export function freezeCosts(stored: RoomDesign, incoming: RoomDesign): RoomDesig
     Object.entries(incoming.products ?? {}).map(([id, p]) => [id, withCost(p, stored.products?.[id]?.unitCost)]),
   ) as Record<string, Product>;
   const old = new Map((stored.bomExtras ?? []).map((e) => [e.id, e.unitCost]));
+  const oldTier = new Map(
+    Object.values(stored.tiers ?? {}).flatMap((t) => Object.values(t.alternatives).flatMap((a) => (a.extras ?? []).map((e) => [e.id, e.unitCost] as const))),
+  );
   return {
     ...incoming,
     products,
     ...(incoming.bomExtras ? { bomExtras: incoming.bomExtras.map((e) => withCost(e, old.get(e.id))) } : {}),
+    ...(incoming.tiers ? { tiers: mapTierExtras(incoming.tiers, (e) => withCost(e, oldTier.get(e.id))) } : {}),
   };
 }
 

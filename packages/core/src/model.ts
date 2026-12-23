@@ -233,6 +233,30 @@ export const BomFlag = z.object({
 });
 export type BomFlag = z.infer<typeof BomFlag>;
 
+/**
+ * What a product becomes in another budget tier: a different product, plus
+ * any lines that come with it (a mount, a license). The product itself is in
+ * `RoomDesign.products`.
+ */
+export const TierAlternative = z.object({
+  productId: Id,
+  /** Lines that come with it, counted per device. */
+  extras: z.array(BomItem).max(20).optional(),
+});
+export type TierAlternative = z.infer<typeof TierAlternative>;
+
+/**
+ * A product's budget tiers. The product on the drawing is the "standard" tier;
+ * a tier left out keeps it. Every device that uses the product changes with it.
+ */
+export const ProductTiers = z.object({
+  /** By the id of the team's tier (pricing.ts, TeamTier), never "standard". */
+  alternatives: z.record(z.string().max(40), TierAlternative).default({}),
+  /** Products with the same `set` are chosen together (a codec and the camera it drives). */
+  set: z.string().max(64).optional(),
+});
+export type ProductTiers = z.infer<typeof ProductTiers>;
+
 // ---------------------------------------------------------------------------
 // Sketch (drawn by the survey engineer)
 // ---------------------------------------------------------------------------
@@ -607,6 +631,8 @@ export const RoomDesign = z.object({
   bomExtras: z.array(BomItem).max(500).optional(),
   /** Edits a re-linked BOM asked of this flowmap, shown as warnings until done or dismissed. Absent: none. */
   bomFlags: z.array(BomFlag).max(500).optional(),
+  /** Budget tiers, by the id of the product on the drawing (tiers.ts). Absent: none, or a build that doesn't know them. */
+  tiers: z.record(z.string(), ProductTiers).optional(),
   /** Cable and device IDs locked once issued (idLock.ts). Absent or null: not locked (null kept apart so an unlock isn't undone by an older app). */
   idLock: IdLock.nullable().optional(),
   /** The revision table printed on drawing sheets, oldest first. Absent: none. */

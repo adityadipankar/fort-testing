@@ -1,5 +1,5 @@
 import type { TeamSettings } from "@signal/client";
-import { CURRENCIES, DEFAULT_CURRENCY, PRICE_STALE_DAYS, PriceStaleDays, rateText, type LabourRate, type TaxRate } from "@signal/core";
+import { BASE_TIER, CURRENCIES, DEFAULT_CURRENCY, DEFAULT_TIERS, MAX_TIERS, PRICE_STALE_DAYS, PriceStaleDays, rateText, type LabourRate, type TaxRate, type TeamTier } from "@signal/core";
 import { useState } from "react";
 import { api } from "../api";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
@@ -12,11 +12,20 @@ type TaxRow = { id: string; name: string; percent: string; default: boolean };
 type LabourRow = { id: string; name: string; rate: string; cost: string; default: boolean };
 
 const newTaxId = () => `tax_${Math.random().toString(36).slice(2, 10)}`;
+const newTierId = () => `tier_${Math.random().toString(36).slice(2, 10)}`;
 const newLabourId = () => `lab_${Math.random().toString(36).slice(2, 10)}`;
 /** Minor units as typed text ("95", "95.5"), blank for none. */
 const major = (n: number | undefined) => (n === undefined ? "" : String(n / 100));
 const minor = (t: string) => Math.round(Number(t) * 100);
 const okNumber = (t: string, max: number) => t.trim() === "" || (Number(t) >= 0 && Number(t) <= max);
+
+/** One of the starting tiers that was removed comes back with its alternatives; after those, a new one. */
+const addTier = (tiers: TeamTier[]): TeamTier[] => {
+  const back = DEFAULT_TIERS.find((d) => !tiers.some((x) => x.id === d.id));
+  if (!back) return [...tiers, { id: newTierId(), name: "" }];
+  return back.id === "essential" ? [{ ...back }, ...tiers] : [...tiers, { ...back }];
+};
+const sameTiers = (a: readonly TeamTier[], b: readonly TeamTier[]) => a.length === b.length && a.every((x, i) => x.id === b[i]!.id && x.name.trim() === b[i]!.name);
 
 /**
  * The team's pricing: the currency BOMs are shown in unless a project picks
@@ -35,6 +44,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
     minMargin: settings?.minMarginPercent === undefined ? "" : String(settings.minMarginPercent),
     staleDays: String(settings?.priceStaleDays ?? PRICE_STALE_DAYS),
     labour: (settings?.labourRates ?? []).map((r) => ({ id: r.id, name: r.name, rate: major(r.rate), cost: major(r.cost), default: !!r.default })),
+    tiers: (settings?.tiers ?? DEFAULT_TIERS).map((x) => ({ ...x })),
   };
   const [draft, setDraft] = useState<typeof saved | null>(null);
   const v = draft ?? saved;
@@ -45,13 +55,22 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
   const setLabour = (i: number, patch: Partial<LabourRow>) =>
     edit({ labour: v.labour.map((r, j) => (j === i ? { ...r, ...patch } : patch.default ? { ...r, default: false } : r)) });
 
+  const setTier = (i: number, patch: Partial<TeamTier>) => edit({ tiers: v.tiers.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const moveTier = (i: number, by: 1 | -1) => {
+    const tiers = [...v.tiers];
+    const [x] = tiers.splice(i, 1);
+    tiers.splice(i + by, 0, x!);
+    edit({ tiers });
+  };
+
   const rateOk = (r: RateRow) => r.code !== v.currency && Number(r.rate) > 0;
   const taxOk = (t: TaxRow) => t.name.trim() && t.percent.trim() !== "" && Number(t.percent) >= 0 && Number(t.percent) <= 100;
   const dupes = new Set(v.rates.map((r) => r.code)).size !== v.rates.length;
   const labourOk = (r: LabourRow) => r.name.trim() && r.rate.trim() !== "" && okNumber(r.rate, 1e7) && okNumber(r.cost, 1e7);
   // Blank goes back to the default.
   const staleOk = v.staleDays.trim() === "" || PriceStaleDays.safeParse(Number(v.staleDays)).success;
-  const valid = staleOk && !dupes && v.rates.every(rateOk) && v.taxes.every(taxOk) && v.labour.every(labourOk) && okNumber(v.markup, 1000) && okNumber(v.minMargin, 99);
+  const tiersOk = v.tiers.every((x) => x.name.trim()) && new Set(v.tiers.map((x) => x.name.trim().toLowerCase())).size === v.tiers.length;
+  const valid = tiersOk && staleOk && !dupes && v.rates.every(rateOk) && v.taxes.every(taxOk) && v.labour.every(labourOk) && okNumber(v.markup, 1000) && okNumber(v.minMargin, 99);
   const unused = CURRENCIES.find((c) => c.code !== v.currency && !v.rates.some((r) => r.code === c.code))?.code;
 
   const save = () =>
@@ -78,6 +97,8 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
               }),
             )
           : null,
+        // The three it starts with are stored as "missing".
+        tiers: sameTiers(v.tiers, DEFAULT_TIERS) ? null : v.tiers.map((x) => ({ id: x.id, name: x.name.trim() })),
       });
       setDraft(null);
     });
@@ -261,6 +282,50 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
           )}
         </div>
 
+        <span className="pricing-label">Budget tiers</span>
+        <div className="pricing-rows">
+          <span className="muted text-caption">
+            Offer the same job at several budgets, lowest first. Devices on a flowmap can have an alternative in each tier.
+          </span>
+          {v.tiers.map((x, i) => (
+            <div key={x.id} className="row">
+              <input className="input pricing-name" disabled={!canEdit} value={x.name} maxLength={24} placeholder="Name, e.g. Premium" aria-label="Tier name" onChange={(e) => setTier(i, { name: e.target.value })} />
+              {canEdit && (
+                <>
+                  <button type="button" className="icon-btn" title="Move up" aria-label={`Move ${x.name || "tier"} up`} disabled={i === 0} onClick={() => moveTier(i, -1)}>
+                    <Icon name="arrowUp" size="sm" />
+                  </button>
+                  <button type="button" className="icon-btn" title="Move down" aria-label={`Move ${x.name || "tier"} down`} disabled={i === v.tiers.length - 1} onClick={() => moveTier(i, 1)}>
+                    <Icon name="arrowDown" size="sm" />
+                  </button>
+                </>
+              )}
+              {x.id === BASE_TIER ? (
+                <span className="muted text-caption" title="Every flowmap is drawn in this tier, so it can be renamed but not removed.">
+                  On the drawing
+                </span>
+              ) : (
+                canEdit && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    title="Remove this tier. Its alternatives no longer show on flowmaps."
+                    aria-label={`Remove ${x.name || "tier"}`}
+                    onClick={() => edit({ tiers: v.tiers.filter((_, j) => j !== i) })}
+                  >
+                    <Icon name="trash" size="sm" />
+                  </button>
+                )
+              )}
+            </div>
+          ))}
+          {canEdit && v.tiers.length < MAX_TIERS && (
+            <button type="button" className="btn ghost pricing-add" onClick={() => edit({ tiers: addTier(v.tiers) })}>
+              <Icon name="plus" size="sm" /> Add a tier
+            </button>
+          )}
+        </div>
+
         {canEdit && (
           <>
             <span className="pricing-label">Old prices</span>
@@ -286,7 +351,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
       {canEdit && draft && (
         <div className="row mt-sm">
           <span className={`text-caption grow ${valid ? "muted" : "pattern-error"}`}>
-            {valid ? "Every project that follows the team updates when you save." : dupes ? "Each currency needs one rate." : !staleOk ? "Old prices need a whole number of days, from 1 to 3650." : "Fill in each rate, tax and labor rate, or remove it."}
+            {valid ? "Every project that follows the team updates when you save." : dupes ? "Each currency needs one rate." : !tiersOk ? "Give each budget tier its own name." : !staleOk ? "Old prices need a whole number of days, from 1 to 3650." : "Fill in each rate, tax and labor rate, or remove it."}
           </span>
           <button type="button" className="btn" onClick={() => setDraft(null)}>
             Cancel
