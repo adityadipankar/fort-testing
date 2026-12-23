@@ -547,9 +547,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .phones { display: grid; justify-items: center; }
 .phones .device, .part .scene-pic > .device { width: 100%; max-width: calc(var(--grid-5) * 2); }
 
-.proposal-sheets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--grid-1); }
-.proposal-sheets img { display: block; width: 100%; height: auto; box-shadow: var(--elevation-2); }
-@media (max-width: 720px) { .proposal-sheets { grid-template-columns: 1fr; } }
+.product-frame.is-page img { display: block; width: 100%; height: auto; box-shadow: var(--elevation-2); }
 .site-foot-base { margin-top: var(--space-11); font-size: var(--text-caption-size); color: var(--text-tertiary); }
 
 /* ---------------------------------------------------------------- small screens */
@@ -1274,6 +1272,9 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .part .scene-pic > .device :is(video, img) { width: 100%; height: auto; }
 /* One page of a proposal, landscape like the paper. */
 .part-page { display: block; width: 100%; max-width: calc(var(--grid-7) * 3); aspect-ratio: 3 / 2; border: 0; border-radius: var(--radius-lg); box-shadow: var(--elevation-soft); pointer-events: none; }
+@media (max-width: 599px) {
+  .part-page { aspect-ratio: auto; height: var(--grid-6); }
+}
 .part-card { display: block; width: 100%; height: calc(var(--grid-7) * 2); border: 0; border-radius: var(--radius-lg); box-shadow: var(--elevation-soft); pointer-events: none; }
 @media (max-width: 1200px) {
   .part-card.is-tall { height: calc(var(--grid-6) * 3); }
@@ -1284,7 +1285,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .part .scene-pic { min-height: 0; border-left: 1px solid var(--site-guide); }
   .part-copy { border-left: 1px solid var(--site-guide); }
   .part .scene-pic > .bento-shot:has(> iframe) { width: 100%; max-width: var(--grid-7); }
-  .part-page { aspect-ratio: auto; height: var(--grid-6); }
 }
 @media (max-width: 720px) {
   .part-copy, .part .scene-pic { padding-inline: var(--grid-half); }

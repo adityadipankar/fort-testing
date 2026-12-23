@@ -522,18 +522,9 @@ function ProductScene({ p }: { p: Product }) {
     );
   if (p.slug === "rigg-proposals")
     return (
-      <div className="proposal-sheets">
-        {(
-          [
-            ["cover", "The proposal cover: the project name, the client and a drawing of the whole system"],
-            ["bom", "The bill of materials page of a proposal, with line items, quantities and prices"],
-          ] as const
-        ).map(([n, alt], i) => (
-          <Frame key={n} name={`Proposal / page ${[1, 4][i]}`}>
-            <img src={`${ASSETS}/sheet-proposal-${n}.webp`} alt={alt} width={1120} height={792} loading="eager" decoding="async" />
-          </Frame>
-        ))}
-      </div>
+      <Frame name="Proposal / page 1" className="product-frame is-page">
+        <img src={`${ASSETS}/sheet-proposal-cover-large.webp`} alt="A proposal's cover: the project's name, who it is for, and the system drawn with its displays, cameras, floor box, rack and cables labeled." width={1400} height={990} loading="eager" decoding="async" fetchPriority="high" />
+      </Frame>
     );
   const shot = p.slug === "rigg-flowmap" ? { name: "map-hero", w: 1200, h: 690, frame: "Flowmap / Conference Room 4.02" } : { name: "bom-full", w: 1280, h: 1168, frame: "BOM / Conference Room 4.02" };
   return (

@@ -107,9 +107,9 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
     () => part("bom-library", "The team library: each product's price, how old it is and the price list it came from, with two old prices flagged."),
   ],
   "rigg-proposals": [
-    () => help("new-proposal", 540, 792, "A new proposal: the project's rooms, sketches, flowmaps and BOMs, ticked to go in."),
+    () => part("proposal-from-bom", "A bill of materials in Rigg BOM beside the page it becomes in the proposal: the same lines and prices, with the makers' logos and Northline AV's own.", true),
     () => <iframe className="part-page" src={`${ASSETS}/proposal-options.html`} title="The proposal's Investment page: Option A, Standard, at $21,690.25 and Option B, Premium, at $24,700.25." loading="lazy" tabIndex={-1} inert />,
-    () => picture({ size: "narrow", title: "", phone: "phone-accept", alt: "The client's page on a phone: the terms, the client's name and signature typed in, and the Accept and sign button." }),
+    () => picture({ size: "narrow", title: "", phone: "phone-accept", alt: "Accept proposal, filling a phone's screen: the terms, the client's name and signature typed in, and the Accept and sign button." }),
   ],
 };
 
