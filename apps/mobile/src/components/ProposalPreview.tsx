@@ -6,7 +6,7 @@ import { useInsets } from "../lib/layout";
 import { proposalPdf, type ProposalPdf } from "../lib/proposalPdf";
 import { problem, type Draft } from "../lib/quickProposal";
 import { useStoreApi } from "../lib/StoreContext";
-import { colors, column, sans, size, space, themed, type, weight } from "../theme";
+import { colors, column, opacity, sans, size, space, themed, type, weight } from "../theme";
 import { Icon, type IconName } from "./Icon";
 import { Button, Sheet } from "./ui";
 
@@ -119,7 +119,7 @@ export function ProposalPreview({ roomId, draft, name, onChange }: { roomId: str
 
 function Choice({ icon, title, sub, onPress, line }: { icon: IconName; title: string; sub: string; onPress: () => void; line?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [st.choice, line && st.choiceLine, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`}>
+    <Pressable onPress={onPress} style={({ pressed }) => [st.choice, line && st.choiceLine, pressed && { opacity: opacity.muted }]} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`}>
       <Icon name={icon} size={size["icon-md"]} color={colors.text} />
       <View style={{ flex: 1 }}>
         <Text style={st.choiceTitle}>{title}</Text>
