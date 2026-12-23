@@ -136,7 +136,8 @@ const SIGNAL_NAMES: Partial<Record<SignalType, string>> = {
 };
 export const signalName = (s: SignalType): string => SIGNAL_NAMES[s] ?? s;
 
-function where(design: RoomDesign, o: DeviceObject): string {
+/** Where a device sits, in words: its area, or its rack and unit ("RK-01 Main AV rack U23"). */
+export function placementText(design: RoomDesign, o: DeviceObject): string {
   const p = o.placement;
   if (p.kind === "area") return design.areas.find((a) => a.id === p.areaId)?.name ?? "";
   if (p.kind === "rack") {
@@ -149,7 +150,7 @@ function where(design: RoomDesign, o: DeviceObject): string {
 function end(design: RoomDesign, ref: Connection["from"]): CableEnd {
   const info = findPort(design, ref);
   if (!info) return { objectId: ref.objectId, ref: "?", device: "Missing device", port: "", location: "" };
-  return { objectId: info.object.id, ref: info.object.ref, device: info.object.name, port: info.port.name, location: where(design, info.object) };
+  return { objectId: info.object.id, ref: info.object.ref, device: info.object.name, port: info.port.name, location: placementText(design, info.object) };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { capRight, DEFAULT_CABLE_ID_PATTERN, cableSchedule, designLookup, generateBom, productLookup, type FileKind, type Product } from "@signal/core";
+import { capRight, DEFAULT_CABLE_ID_PATTERN, cableEndText, cableSchedule, designLookup, generateBom, placementText, productLookup, type FileKind, type Product, type RoomDesign } from "@signal/core";
 import {
   NotFoundError,
   accessibleProjects,
@@ -20,6 +20,7 @@ import {
   type Viewer,
 } from "@signal/db";
 import { signInChallenge } from "./oauth";
+import { reportError } from "./sentry";
 
 /**
  * Rigg's MCP server: the read-only public API (/v1) as Model Context Protocol
@@ -43,6 +44,28 @@ const INSTRUCTIONS =
 interface Reader {
   teamId: string;
   viewer: Viewer | null;
+}
+
+/**
+ * A flowmap in the words people use: names and references instead of ids,
+ * without drawing coordinates or full product records. A large flowmap's whole
+ * document runs past 100 KB, most of it no use to an assistant.
+ */
+function flowmapSummary(f: Omit<Awaited<ReturnType<typeof apiGetFlowmap>>, "design"> & { design: RoomDesign }, catalog: Product[], pattern: string) {
+  const { design: d, ...head } = f;
+  const lookup = designLookup(d, productLookup(catalog));
+  const product = (id?: string) => {
+    const p = id ? lookup(id) : undefined;
+    return p ? [p.brand, p.model].filter(Boolean).join(" ") || p.name : null;
+  };
+  return {
+    ...head,
+    areas: d.areas.map((a) => ({ name: a.name, kind: a.kind, ...(a.notes ? { notes: a.notes } : {}) })),
+    racks: d.racks.map((r) => ({ ref: r.ref, name: r.name, sizeU: r.sizeU, location: r.location, product: product(r.productId) })),
+    devices: d.objects.map((o) => ({ ref: o.ref, name: o.name, location: placementText(d, o), product: product(o.productId), quantity: o.bomQuantity, ...(o.notes ? { notes: o.notes } : {}) })),
+    connections: cableSchedule(d, lookup, pattern).map((c) => ({ cable: c.id, from: cableEndText(c.from), to: cableEndText(c.to), signal: c.signal })),
+    openComments: d.comments.filter((c) => !c.parentId && !c.resolved).map((c) => ({ author: c.author, text: c.text, createdAt: c.createdAt, replies: d.comments.filter((x) => x.parentId === c.id).map((x) => ({ author: x.author, text: x.text })) })),
+  };
 }
 
 interface Tool {
@@ -78,7 +101,7 @@ function tools(db: Db): Tool[] {
     {
       name: "list_projects",
       title: "List projects",
-      description: "The team's projects (not those in the Trash), oldest first, with client, site and owner. Page with starting_after = the previous page's next.",
+      description: "Lists the projects in the Rigg team that this connection can read. Use it first, to find a project by its name, client or site. Returns projects (not those in the Trash), oldest first, with client, site and owner. Page with starting_after = the previous page's next.",
       inputSchema: obj({ limit: { type: "integer", minimum: 1, maximum: 500, description: "Projects per page, 1 to 500 (default 100)." }, starting_after: str("A project id: list the projects after it.") }),
       run: async (who, args) => {
         const a = z.object({ limit: z.number().int().min(1).max(500).default(100), starting_after: z.string().max(100).optional() }).parse(args);
@@ -89,7 +112,7 @@ function tools(db: Db): Tool[] {
     {
       name: "get_project",
       title: "Get a project",
-      description: "One project with its rooms, and each room's flowmaps (ids, names, status, versions). No drawings: use get_sketch and get_flowmap for those.",
+      description: "Gets one project with its rooms, and each room's flowmaps: ids, names, status and versions. Use it to find the room_id and flowmap_id that the other tools take. Returns no drawings.",
       inputSchema: obj({ project_id: str("The project's id.") }, ["project_id"]),
       run: async (who, args) => {
         const id = idArg("project_id", "project").parse(args);
@@ -100,7 +123,7 @@ function tools(db: Db): Tool[] {
     {
       name: "get_sketch",
       title: "Get a room's site sketch",
-      description: "A room and its site sketch as surveyed: outline, doors and windows, areas (walls, ceiling, floor zones) and the devices placed in them.",
+      description: "Gets a room and its site sketch as surveyed. Use it for questions about the room itself, or what was found on site. Returns the outline, doors and windows, areas (walls, ceiling, floor zones) and the devices placed in them.",
       inputSchema: obj({ room_id: str("The room's id, from get_project.") }, ["room_id"]),
       run: async (who, args) => {
         const id = idArg("room_id", "room").parse(args);
@@ -111,15 +134,33 @@ function tools(db: Db): Tool[] {
     {
       name: "get_flowmap",
       title: "Get a flowmap",
-      description: "A flowmap (signal flow design): areas, devices with their ports and products, racks, cable connections, comments.",
-      inputSchema: obj({ flowmap_id: str("The flowmap's id, from get_project.") }, ["flowmap_id"]),
-      run: (who, args) => flowmap(who, args, "flowmap"),
+      description:
+        "Gets a flowmap, the signal flow design of a room. Use it for questions about which devices are in the design and how they connect. " +
+        "Returns areas, racks, devices with their products, connections and open comments. For cable types and lengths use get_cable_schedule; for quantities and prices, get_bom.",
+      inputSchema: obj(
+        {
+          flowmap_id: str("The flowmap's id, from get_project."),
+          detail: {
+            type: "string",
+            enum: ["summary", "full"],
+            description: "summary (default) gives names and references. full gives the whole design document, with ports, drawing coordinates and product records; it can be over 100 KB for a large room.",
+          },
+        },
+        ["flowmap_id"],
+      ),
+      run: async (who, args) => {
+        const { detail } = z.object({ detail: z.enum(["summary", "full"]).default("summary") }).parse(args);
+        const f = await flowmap(who, args, "flowmap");
+        if (detail === "full") return f;
+        const [catalog, settings] = await Promise.all([listProducts(db), getTeamSettings(db, who.teamId)]);
+        return flowmapSummary(f, catalog, settings.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN);
+      },
     },
     {
       name: "get_bom",
       title: "Get a flowmap's bill of materials",
-      description: "The bill of materials counted from a flowmap: one line per product with quantity, unit price and total, by area, with taxes and totals.",
-      inputSchema: obj({ flowmap_id: str("The flowmap's id.") }, ["flowmap_id"]),
+      description: "Gets the bill of materials counted from a flowmap. Use it for questions about quantities, prices and totals. Returns one line per product with quantity, unit price and total, by area, with taxes and totals.",
+      inputSchema: obj({ flowmap_id: str("The flowmap's id, from get_project.") }, ["flowmap_id"]),
       run: async (who, args) => {
         const [f, catalog] = await Promise.all([flowmap(who, args, "bom"), listProducts(db)]);
         return { flowmapId: f.id, version: f.version, status: f.status, ...generateBom(f.design, productLookup(catalog)) };
@@ -128,8 +169,8 @@ function tools(db: Db): Tool[] {
     {
       name: "get_cable_schedule",
       title: "Get a flowmap's cable schedule",
-      description: "Every cable on a flowmap: its cable ID, both ends (device, port, location), signal, cable type and length.",
-      inputSchema: obj({ flowmap_id: str("The flowmap's id.") }, ["flowmap_id"]),
+      description: "Gets every cable on a flowmap. Use it for questions about cable runs, types and lengths, or what plugs into what. Returns each cable's ID, both ends (device, port, location), signal, cable type and length.",
+      inputSchema: obj({ flowmap_id: str("The flowmap's id, from get_project.") }, ["flowmap_id"]),
       run: async (who, args) => {
         const [f, catalog, settings] = await Promise.all([flowmap(who, args, "flowmap"), listProducts(db), getTeamSettings(db, who.teamId)]);
         const lookup = designLookup(f.design, productLookup(catalog));
@@ -139,7 +180,7 @@ function tools(db: Db): Tool[] {
     {
       name: "search_library",
       title: "Search the team library",
-      description: "Devices, racks and cables the team saved or imported from supplier price lists, matched on brand, model, name and SKU. Leave the query out to list them all.",
+      description: "Searches the devices, racks and cables the team saved or imported from supplier price lists. Use it to find a product the team already uses, or its price. Matches words in brand, model, name and SKU. Leave the query out to list them all.",
       inputSchema: obj({ query: str("Words to look for, e.g. 'shure ceiling mic'."), limit: { type: "integer", minimum: 1, maximum: 200, description: "Most items to return (default 50)." } }),
       run: async (who, args) => {
         const a = z.object({ query: z.string().max(200).default(""), limit: z.number().int().min(1).max(200).default(50) }).parse(args);
@@ -201,7 +242,11 @@ export function mcpApp(db: Db, allow: (keyId: string) => boolean) {
         } catch (e) {
           // Problems the assistant can act on come back as tool errors, not protocol errors.
           const text = e instanceof NotFoundError ? e.message : e instanceof z.ZodError ? `Check the arguments: ${e.issues.map((i) => `${i.path.join(".") || "input"} ${i.message}`).join("; ")}` : null;
-          if (text === null) throw e;
+          if (text === null) {
+            console.error(e);
+            reportError(e, { route: `/mcp ${tool.name}`, method: "POST" });
+            return rpcResult(id, { content: [{ type: "text", text: `Rigg couldn't finish ${tool.name} because of a problem on its side. Try again in a minute. If it keeps failing, email hey@rigg.design.` }], isError: true });
+          }
           return rpcResult(id, { content: [{ type: "text", text }], isError: true });
         }
       }

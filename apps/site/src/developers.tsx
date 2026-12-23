@@ -12,7 +12,7 @@ const MCP_TOOLS: [string, string][] = [
   ["list_projects", "The team's projects, with client, site and owner. Pages like GET /projects."],
   ["get_project", "One project with its rooms and each room's flowmaps."],
   ["get_sketch", "A room and its site sketch: areas, devices, doors and windows."],
-  ["get_flowmap", "A flowmap's design: devices, ports, cables, racks, products."],
+  ["get_flowmap", "A flowmap's areas, racks, devices, connections and open comments. detail=full returns the whole design document, as GET /flowmaps/{id} does."],
   ["get_bom", "A flowmap's bill of materials, by area, with totals."],
   ["get_cable_schedule", "Every cable on a flowmap: cable ID, both ends, signal, type and length."],
   ["search_library", "Search the team library of saved and imported products."],
@@ -148,6 +148,9 @@ export function DevelopersContent() {
       <p>
         <strong>API key.</strong> Other clients can send a team API key instead, which reads every project in the team. The API&apos;s rate limit applies to
         both.
+      </p>
+      <p>
+        For setup steps, questions to try and fixes for common problems, read <a href="/help/connect-claude">Connect Claude to Rigg</a>.
       </p>
       <Table head={["Tool", "Returns"]} rows={MCP_TOOLS} />
       <p>For clients configured with a JSON file and an API key:</p>

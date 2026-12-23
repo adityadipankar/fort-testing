@@ -1,6 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { assignCableIds, lockIds, sampleDesign, type RoomDesign } from "@signal/core";
-import { openDb, seed, type DbHandle } from "@signal/db";
+import { openDb, schema, seed, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
 
 let h: DbHandle;
@@ -133,6 +133,25 @@ describe("MCP server", () => {
     const cables = (await call("get_cable_schedule", { flowmap_id: s.optionId })).structuredContent;
     expect(cables.cables[0].id).toMatch(/^C-\d{3}$/);
 
+    // A flowmap comes as names and references; the whole document only when asked for.
+    const design = sampleDesign();
+    const short = (await call("get_flowmap", { flowmap_id: s.optionId })).structuredContent;
+    expect(short.design).toBeUndefined();
+    expect(short.devices.map((d: { ref: string }) => d.ref)).toEqual(design.objects.map((o) => o.ref));
+    expect(short.connections.length).toBe(design.connections.length);
+    expect(short.connections[0]).toMatchObject({ cable: expect.stringMatching(/^C-\d{3}$/), from: expect.any(String), to: expect.any(String), signal: expect.any(String) });
+    const full = (await call("get_flowmap", { flowmap_id: s.optionId, detail: "full" })).structuredContent;
+    expect(full.design.objects.length).toBe(design.objects.length);
+    expect(JSON.stringify(short).length).toBeLessThan(JSON.stringify(full).length / 2);
+    expect((await call("get_flowmap", { flowmap_id: s.optionId, detail: "tiny" })).isError).toBe(true);
+
+    // What Claude's directory asks of every tool.
+    for (const t of listed.result.tools) {
+      expect(t.title, t.name).toBeTruthy();
+      expect(t.name.length, t.name).toBeLessThanOrEqual(64);
+      expect(t.annotations, t.name).toMatchObject({ title: t.title, readOnlyHint: true, destructiveHint: false });
+    }
+
     // Another team's flowmap, bad arguments and unknown tools are errors the assistant can read.
     const other = await studio("mcp-other");
     const theirs = await call("get_flowmap", { flowmap_id: other.optionId });
@@ -142,5 +161,13 @@ describe("MCP server", () => {
     expect(unknown.error.code).toBe(-32602);
     const nope = await (await rpc(key, { jsonrpc: "2.0", id: 5, method: "resources/list" })).json();
     expect(nope.error.code).toBe(-32601);
+
+    // A fault on our side is an answer the assistant can pass on, not a bare "Internal error".
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    await h.db.update(schema.roomOptions).set({ design: {} as RoomDesign });
+    const broken = await call("get_flowmap", { flowmap_id: s.optionId });
+    expect(broken).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Try again in a minute") }] });
+    expect(quiet).toHaveBeenCalled();
+    quiet.mockRestore();
   });
 });
