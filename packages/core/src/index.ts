@@ -20,6 +20,7 @@ export * from "./sketchDiff";
 export * from "./plans";
 export * from "./coverage";
 export * from "./itemTypes";
+export * from "./itemTypeGuess";
 export * from "./onboarding";
 export * from "./tours";
 export * from "./cables";
