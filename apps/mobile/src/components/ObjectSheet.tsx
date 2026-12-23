@@ -1,10 +1,11 @@
-import { OBJECT_TYPES, getObjectType, type DeviceObject, type MediaRef, type Mount, type RoomDesign } from "@signal/core";
+import { OBJECT_TYPES, getObjectType, lengthFieldValue, unitSuffix, type DeviceObject, type MediaRef, type Mount, type RoomDesign } from "@signal/core";
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 import { useRef, useState } from "react";
 import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDuration, keepRecording, pickMedia, useMediaSource } from "../lib/media";
 import { defaultObjectName, isDefaultName } from "../lib/surveyOps";
 import { colors, mono, radius, sans, size, space, themed, type, weight } from "../theme";
+import { lengthExample, lengthHelp, lengthKeyboard, phoneUnit, readLength } from "../lib/units";
 import { Icon } from "./Icon";
 import { Button, Field, Input, SectionLabel, Select, Sheet } from "./ui";
 
@@ -40,12 +41,13 @@ export function ObjectSheet({
   const [height, setHeight] = useState("");
   const [source, setSource] = useState<"photo" | "video" | null>(null);
   const pending = useRef<{ kind: "photo" | "video"; from: "camera" | "library" } | null>(null);
+  const unit = phoneUnit(design);
   // Reset the form each time the sheet opens (adjusting state during render).
   const [openedFor, setOpenedFor] = useState<DeviceObject | undefined | null>(null);
   if (visible && openedFor !== object) {
     setOpenedFor(object);
     setDraft(object);
-    setHeight(object?.heightAffMm ? (object.heightAffMm / 1000).toFixed(2) : "");
+    setHeight(object?.heightAffMm ? lengthFieldValue(object.heightAffMm, unit) : "");
   } else if (!visible && openedFor !== null) {
     setOpenedFor(null);
   }
@@ -97,8 +99,9 @@ export function ObjectSheet({
   };
 
   const save = () => {
-    const mm = parseFloat(height.replace(",", "."));
-    onSave({ ...draft, name: draft.name.trim() || defaultObjectName(design, draft.objectType, draft.id), heightAffMm: Number.isFinite(mm) ? Math.round(mm * 1000) : undefined });
+    const heightAffMm = readLength(height, unit, object?.heightAffMm);
+    if (heightAffMm === null) return Alert.alert("Check the height", lengthHelp(unit));
+    onSave({ ...draft, name: draft.name.trim() || defaultObjectName(design, draft.objectType, draft.id), heightAffMm });
   };
 
   return (
@@ -149,8 +152,8 @@ export function ObjectSheet({
           <Select title="Mount" value={draft.mount} options={MOUNTS} onChange={(mount) => set({ mount })} />
         </Field>
       </View>
-      <Field label="Height AFF (m)">
-        <Input value={height} onChangeText={setHeight} keyboardType="decimal-pad" placeholder="e.g. 1.20" />
+      <Field label={`Height AFF (${unitSuffix(unit)})`}>
+        <Input value={height} onChangeText={setHeight} keyboardType={lengthKeyboard(unit)} placeholder={lengthExample(1200, unit)} />
       </Field>
       <Field label="Notes">
         <Input value={draft.notes} onChangeText={(notes) => set({ notes })} multiline placeholder="Mounting, cabling, anything engineering should know" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LENGTH_UNITS, defaultLengthUnit, formatLength, parseLength } from "../src";
+import { LENGTH_UNITS, defaultLengthUnit, formatLength, formatRunLength, parseLength } from "../src";
 
 describe("lengths in a chosen unit", () => {
   it("formats millimetres in each unit", () => {
@@ -52,5 +52,20 @@ describe("points and decimal feet", () => {
 
   it("lists both in the unit picker", () => {
     expect(LENGTH_UNITS.map((u) => u.id)).toEqual(["mm", "cm", "m", "ft-in", "ft", "in", "pt"]);
+  });
+});
+
+describe("feet and inches typed without marks", () => {
+  it("reads feet then inches", () => {
+    expect(parseLength("10 6", "ft-in")).toBeCloseTo(3200.4, 1);
+    expect(parseLength("10-6 1/2", "ft-in")).toBeCloseTo(3213.1, 1);
+    expect(parseLength("0 9", "ft-in")).toBeCloseTo(228.6, 1);
+    expect(parseLength("10 1/2", "ft-in")).toBeCloseTo(3200.4, 1); // ten and a half feet, as before
+    expect(parseLength("10 14", "ft-in")).toBeNull();
+    expect(parseLength("10 6", "m")).toBeNull();
+  });
+  it("shows a cable run in feet or metres", () => {
+    expect(formatRunLength(15, "ft-in")).toBe("49.2 ft");
+    expect(formatRunLength(15, "mm")).toBe("15 m");
   });
 });

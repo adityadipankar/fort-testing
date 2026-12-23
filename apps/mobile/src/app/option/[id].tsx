@@ -1,4 +1,5 @@
 import {
+  formatRunLength,
   areaKindLabel,
   cableLabel,
   commentThreads,
@@ -26,6 +27,7 @@ import { SvgXml } from "react-native-svg";
 import { Icon } from "../../components/Icon";
 import { SyncBar } from "../../components/SyncBadge";
 import { shareSurveyPdf } from "../../lib/pdf";
+import { phoneUnit } from "../../lib/units";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { colors, mono, opacity, radius, sans, size, space, themed, tracking, type, weight } from "../../theme";
 
@@ -243,7 +245,7 @@ export default function OptionScreen() {
                   </Text>
                   <Text style={[st.connMeta, !c.cable.productId && { color: colors.warning }]}>
                     {c.cable.productId ? cableLabel(design, c.id, lookup) : "No cable chosen"}
-                    {c.cable.lengthM ? ` · ${c.cable.lengthM} m` : ""}
+                    {c.cable.lengthM ? ` · ${formatRunLength(c.cable.lengthM, phoneUnit(design))}` : ""}
                   </Text>
                 </View>
               ))}
