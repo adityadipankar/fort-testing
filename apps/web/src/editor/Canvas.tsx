@@ -47,6 +47,7 @@ import {
   trunkText,
   type Connection,
   type RouteBox,
+  productBrand,
 } from "@signal/core";
 import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
 import { useMapView } from "./mapView";
@@ -2136,6 +2137,11 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
   const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
   const open = !!c.openDevices?.ids.includes(obj.id);
   const lifted = c.rackDrag?.id === obj.id;
+  // The second line: brand and model, or what the device is until those are set.
+  const model = prod && [prod.brand, prod.model].filter(Boolean).join(" ");
+  const what = prod && (prod.model ? model : [prod.brand, prod.name === obj.name ? "" : prod.name].filter(Boolean).join(" · "));
+  // No brand, no tile: the card's two lines keep the room.
+  const logo = !!prod && !!(prod.brand || productBrand(prod));
   return (
     <div
       className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${(c.hoverId === obj.id || c.boxed.has(obj.id)) && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""} ${issueClass(c.checks, obj.id)}`}
@@ -2149,41 +2155,44 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
         c.actions.select({ kind: "object", id: obj.id });
       }}
     >
-      <div className="name">
-        <span className="ellipsis" title={obj.name}>{obj.name}</span>
-        {!half && <span className="ref">{obj.ref}</span>}
-        {/* A half slot has no room for the button until it is open. */}
-        {(!half || open) && (
-          <button
-            className="toggle"
-            data-hit
-            title={open ? "Collapse" : "Show all ports"}
-            aria-expanded={open}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => (e.stopPropagation(), open ? c.openDevices?.setOpen(obj.id, false) : c.actions.select({ kind: "object", id: obj.id }))}
-          >
-            <Icon name={open ? "collapse" : "expand"} size="xs" />
-          </button>
-        )}
-      </div>
-      {prod ? (
-        prod.brand || prod.model ? (
-          <div className="model ellipsis" title={[prod.brand, prod.model].filter(Boolean).join(" ")}>
-            {[prod.brand, prod.model].filter(Boolean).join(" ")}
+      <div className="rack-dev-head">
+        {logo && <Logo brand={prod!.brand} name={prod!.name} size={half ? "sm" : "md"} />}
+        <div className="grow">
+          <div className="name">
+            <span className="ellipsis" title={obj.name}>{obj.name}</span>
+            {!half && <span className="ref">{obj.ref}</span>}
+            {/* A half slot has no room for the button until it is open. */}
+            {(!half || open) && (
+              <button
+                className="toggle"
+                data-hit
+                title={open ? "Collapse" : "Show all ports"}
+                aria-expanded={open}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => (e.stopPropagation(), open ? c.openDevices?.setOpen(obj.id, false) : c.actions.select({ kind: "object", id: obj.id }))}
+              >
+                <Icon name={open ? "collapse" : "expand"} size="xs" />
+              </button>
+            )}
           </div>
-        ) : (
-          <div className="model unset ellipsis">Brand and model not set</div>
-        )
-      ) : c.readOnly ? (
-        <div className="model faint ellipsis">No device details yet</div>
-      ) : (
-        <div className="product">
-          <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
-            <Icon name="plus" size="xs" />
-            Device
-          </button>
+          {prod ? (
+            what ? (
+              <div className="model ellipsis" title={what}>{what}</div>
+            ) : (
+              <div className="model unset ellipsis">Brand and model not set</div>
+            )
+          ) : c.readOnly ? (
+            <div className="model faint ellipsis">No device details yet</div>
+          ) : (
+            <div className="product">
+              <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
+                <Icon name="plus" size="xs" />
+                Device
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      </div>
       {open ? (
         <>
           <div className="rack-divider" />
