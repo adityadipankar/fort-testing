@@ -1,17 +1,19 @@
-import { productLookup, type Pricing, type RoomDesign } from "@signal/core";
+import { productLookup } from "@signal/core";
 import { REPORT_PAGE, surveyReportHtml } from "@signal/report";
 import { File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { Alert, Platform } from "react-native";
-import type { Api } from "./api";
+import { isNetworkError, type Api } from "./api";
 import { localMediaUri, mediaFiles } from "./media";
-import { missingPhotos, reportPhotos, type LoadPhoto } from "./reportPhotos";
+import { missingPhotos, reportPhotos, Unreachable, type LoadPhoto } from "./reportPhotos";
 import { phoneUnit } from "./units";
-import type { State } from "./store";
+import type { Store } from "./store";
 
 const DOWNLOAD_MS = 30_000;
+/** How long to wait for the latest from other devices before making the PDF from what is here. */
+const SYNC_MS = 5_000;
 
 /**
  * A photo for the PDF, from this device or, taken on another one, from the server. It goes in as a
@@ -19,10 +21,11 @@ const DOWNLOAD_MS = 30_000;
  */
 const loadPhoto =
   (api: Api, roomId: string): LoadPhoto =>
-  async (m, widths) => {
+  async (m, widths, online) => {
     const here = mediaFiles.has(m.uri);
     if (!here && !m.key) return null;
-    const url = here ? localMediaUri(m.uri) : (await api.surveyMediaUrl("rooms", roomId, m.key!)).url;
+    if (!here && !online) throw new Unreachable();
+    const url = here ? localMediaUri(m.uri) : await mediaLink(api, roomId, m.key!);
     // The browser build prints from the page, which loads pictures itself.
     if (Platform.OS === "web") return widths.map(() => url);
     const download = here ? null : new File(Paths.cache, `pdf-${m.id}`);
@@ -41,9 +44,17 @@ const loadPhoto =
     }
   };
 
+async function mediaLink(api: Api, roomId: string, key: string): Promise<string> {
+  try {
+    return (await api.surveyMediaUrl("rooms", roomId, key)).url;
+  } catch (e) {
+    throw isNetworkError(e) ? new Unreachable() : e;
+  }
+}
+
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
-  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("Timed out")), ms)));
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Unreachable("Timed out")), ms)));
   return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }
 
@@ -65,14 +76,18 @@ function shareWithout(missing: { title: string; message: string }): Promise<bool
 }
 
 /**
- * Build the survey review PDF for a room and open the share sheet. If photos are missing it asks
- * first; false when the person then chose not to share.
+ * Build the survey review PDF for a room, with a flowmap's pages if given one, and open the share
+ * sheet. It syncs first, so work done on another device is in it. If photos are missing it asks;
+ * false when the person then chose not to share.
  */
-export async function shareSurveyPdf(state: State, api: Api, roomId: string, option?: { name: string; design: RoomDesign; pricing?: Pricing }): Promise<boolean> {
+export async function shareSurveyPdf(store: Store, roomId: string, optionId?: string): Promise<boolean> {
+  await withTimeout(store.sync(), SYNC_MS).catch(() => {});
+  const state = store.getState();
+  const option = optionId ? state.options[optionId]?.option : undefined;
   const local = state.rooms[roomId];
   if (!local) throw new Error("Room not found on this device");
   const project = state.trees[local.meta.projectId] ?? state.projects.find((p) => p.id === local.meta.projectId);
-  const { photos, cover, ...rest } = await reportPhotos(option ? [local.survey, option.design] : [local.survey], loadPhoto(api, roomId));
+  const { photos, cover, ...rest } = await reportPhotos(option ? [local.survey, option.design] : [local.survey], loadPhoto(store.api(), roomId), state.sync.state !== "offline");
   const missing = missingPhotos(rest);
   if (missing && Platform.OS !== "web" && !(await shareWithout(missing))) return false;
   const html = surveyReportHtml({

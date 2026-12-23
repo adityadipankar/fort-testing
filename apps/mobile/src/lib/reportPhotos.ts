@@ -14,9 +14,13 @@ const AT_ONCE = 3;
 
 /**
  * Gives a photo at most `widths[i]` pixels wide for each width, as image sources for the report.
- * Throws if it can't be read or downloaded. `null` when it was taken on another device that has not uploaded it.
+ * Throws if it can't be read or downloaded: `Unreachable` when the server doesn't answer, after which
+ * it is asked only for photos kept on this device (`online` false). `null` when the photo was taken on
+ * another device that has not uploaded it.
  */
-export type LoadPhoto = (m: MediaRef, widths: number[]) => Promise<string[] | null>;
+export type LoadPhoto = (m: MediaRef, widths: number[], online: boolean) => Promise<string[] | null>;
+
+export class Unreachable extends Error {}
 
 export interface ReportPhotos {
   /** Image sources by media id. */
@@ -29,7 +33,7 @@ export interface ReportPhotos {
 }
 
 /** One photo per object of these designs: its first, or the next one that can be had. */
-export async function reportPhotos(designs: RoomDesign[], load: LoadPhoto): Promise<ReportPhotos> {
+export async function reportPhotos(designs: RoomDesign[], load: LoadPhoto, online = true): Promise<ReportPhotos> {
   const objects = new Map<string, MediaRef[]>();
   for (const d of designs)
     for (const o of d.objects) {
@@ -45,12 +49,14 @@ export async function reportPhotos(designs: RoomDesign[], load: LoadPhoto): Prom
     let failed = false;
     for (const m of candidates) {
       try {
-        const got = await load(m, cover ? [width, COVER_PX] : [width]);
+        const got = await load(m, cover ? [width, COVER_PX] : [width], online);
         if (!got) continue;
         out.photos[m.id] = got[0]!;
         if (cover) out.cover = got[1];
         return true;
-      } catch {
+      } catch (e) {
+        // One long wait for a dead connection is enough; don't repeat it for every photo.
+        if (e instanceof Unreachable) online = false;
         failed = true;
       }
     }

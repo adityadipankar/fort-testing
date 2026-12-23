@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyDesign, sampleDesign, type MediaRef, type RoomDesign } from "@signal/core";
-import { COVER_PX, missingPhotos, reportPhotos, THUMB_PX, type LoadPhoto } from "../src/lib/reportPhotos";
+import { COVER_PX, missingPhotos, reportPhotos, THUMB_PX, Unreachable, type LoadPhoto } from "../src/lib/reportPhotos";
 
 const photo = (id: string): MediaRef => ({ id, kind: "photo", uri: `file:///${id}.jpg`, name: "", uploaded: false });
 /** A room with one object per list of photo ids. */
@@ -42,6 +42,16 @@ describe("reportPhotos", () => {
     const got = await reportPhotos([room(...Array.from({ length: 160 }, (_, i) => [`p${i}`]))], load);
     expect(Object.keys(got.photos)).toHaveLength(160);
     expect(got.photos.p159).toBe(`p159@${THUMB_PX / 2}`);
+  });
+  it("waits for a dead connection once, and still uses photos on this device", async () => {
+    let waits = 0;
+    const got = await reportPhotos([room(["r1"], ["r2"], ["here"], ["r3"])], async (m, widths, online) => {
+      if (m.id === "here") return widths.map(() => "here");
+      if (online) waits++;
+      throw new Unreachable();
+    });
+    expect(waits).toBe(1);
+    expect(got).toMatchObject({ photos: { here: "here" }, cover: "here", failed: 3 });
   });
   it("copes with no photos", async () => {
     expect(await reportPhotos([emptyDesign()], load)).toEqual({ photos: {}, notUploaded: 0, failed: 0 });

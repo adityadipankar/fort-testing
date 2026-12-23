@@ -121,7 +121,7 @@ export default function OptionScreen() {
           accessibilityLabel="Share PDF"
           style={st.iconBtn}
           onPress={() =>
-            void shareSurveyPdf(store.getState(), store.api(), option.roomId, { name: option.name, design, pricing })
+            void shareSurveyPdf(store, option.roomId, option.id)
               .then((shared) => void (shared && store.api().exported("option", option.id, "pdf", "survey-report")))
               .catch((e) => Alert.alert("Couldn't create the PDF", String(e)))
           }
