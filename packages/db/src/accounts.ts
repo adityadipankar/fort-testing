@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzl
 import type { Db } from "./client";
 import { domainAllowed, isPaidRights, rightsOf, seatTypeOf, trialEnd, type SeatRights, type TourId } from "@signal/core";
 import type { EmailTokenKind, TeamSettings } from "./schema";
-import { emailTokens, invites, loginCodes, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole, type TeamSeat } from "./schema";
+import { emailTokens, invites, loginCodes, oauthGrants, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole, type TeamSeat } from "./schema";
 
 /** The seat someone really has: owners and admins always have an editor seat. */
 export const seatFor = (role: TeamRole, seat: string | null | undefined): TeamSeat => (role !== "member" || seat !== "viewer" ? "editor" : "viewer");
@@ -297,6 +297,7 @@ async function providerAccount(db: Db, provider: "google" | "apple", profile: { 
         .where(eq(users.id, byEmail.id))
         .returning();
       await db.delete(sessions).where(eq(sessions.userId, byEmail.id));
+      await db.delete(oauthGrants).where(eq(oauthGrants.userId, byEmail.id));
       linked = true;
     }
   }
@@ -418,6 +419,8 @@ export async function resetPassword(db: Db, t: string, password: string, userAge
     .where(eq(users.id, user.id))
     .returning();
   await db.delete(sessions).where(eq(sessions.userId, user.id));
+  // Whoever had the old password may have connected an agent with it.
+  await db.delete(oauthGrants).where(eq(oauthGrants.userId, user.id));
   await db.delete(emailTokens).where(eq(emailTokens.userId, user.id));
   const [first] = await teamsOf(db, user.id);
   if (!first) throw new AuthError("This account is not in any team. Ask a teammate for an invite.");
@@ -679,6 +682,7 @@ export async function removeMember(db: Db, teamId: string, userId: string) {
   if (os.length === 1 && os[0]!.userId === userId) throw new ForbiddenError("A team needs at least one owner.");
   await db.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
   await db.delete(sessions).where(and(eq(sessions.teamId, teamId), eq(sessions.userId, userId)));
+  await db.delete(oauthGrants).where(and(eq(oauthGrants.teamId, teamId), eq(oauthGrants.userId, userId)));
 }
 
 export async function createInvite(db: Db, teamId: string, createdBy: string, opts: { role?: TeamRole; seat?: TeamSeat; rights?: SeatRights; email?: string } = {}) {

@@ -121,7 +121,8 @@ signatures, private photos exposed), they must be told directly too.
   (Neon console, or MCP `reset_postgres_role_password`), update Cloud 66 Settings > Variables, Deploy.
   POSTMARK_SERVER_TOKEN, Paddle keys, GOOGLE_CLIENT_SECRET, Apple key: regenerate in that console,
   update Cloud 66 (and Vercel for Google), Deploy.
-- Sessions possibly stolen: sign everyone out with `delete from sessions;` on production (people
+- Sessions possibly stolen: sign everyone out with `delete from sessions;` (and disconnect AI agents
+  with `delete from oauth_grants;`) on production (people
   just log in again). For one person: Settings > Security, or delete their rows.
 - Team API keys or webhook secrets leaked: revoke in /team > Integrations, or tell the team to.
 - S3 object exposed: check the bucket still blocks all public access; files are only reachable

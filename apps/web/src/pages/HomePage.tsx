@@ -41,15 +41,14 @@ export function ago(iso: string) {
 
 export type HomeView = "recent" | "projects" | "templates" | "shared" | "library" | "invoices" | "agent" | "favorites" | "search" | "trash";
 
-const VIEWS: { view: HomeView; path: string; label: string; icon: IconName; adminOnly?: boolean }[] = [
+const VIEWS: { view: HomeView; path: string; label: string; icon: IconName }[] = [
   { view: "recent", path: "/", label: "Recent", icon: "clock" },
   { view: "projects", path: "/projects", label: "Projects", icon: "folder" },
   { view: "templates", path: "/templates", label: "Templates", icon: "template" },
   { view: "shared", path: "/shared", label: "Shared with me", icon: "users" },
   { view: "library", path: "/library", label: "Library", icon: "library" },
   { view: "invoices", path: "/invoices", label: "Invoices", icon: "invoice" },
-  // Agents read with a team API key, which only owners and admins can make.
-  { view: "agent", path: "/connect-agent", label: "Connect your agent", icon: "plugs", adminOnly: true },
+  { view: "agent", path: "/connect-agent", label: "Connect your agent", icon: "plugs" },
   { view: "trash", path: "/trash", label: "Recently Deleted", icon: "trash" },
 ];
 const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", templates: "Templates", shared: "Shared with me", library: "Library", invoices: "Invoices", agent: "Connect your agent", favorites: "Favorites", search: "Search", trash: "Recently Deleted" };
@@ -166,7 +165,6 @@ export function HomePage({ view }: { view: HomeView }) {
   // A viewer seat opens and comments; making projects needs an editor seat.
   const session = useSession();
   const viewerSeat = session?.seat === "viewer";
-  const views = VIEWS.filter((v) => !v.adminOnly || session?.role !== "member");
   const showNew = view === "projects" && projects && !noProjects && !viewerSeat;
 
   const projectGrid = (list: ProjectSummary[]) => (
@@ -221,7 +219,7 @@ export function HomePage({ view }: { view: HomeView }) {
         </div>
         <DashboardSearch initial={q} />
         <nav className="side-nav" aria-label="Dashboard">
-          {views.map((v) => (
+          {VIEWS.map((v) => (
             <a key={v.view} data-tour={`nav-${v.view}`} className={`nav-item ${view === v.view ? "on" : ""}`} aria-current={view === v.view ? "page" : undefined} {...linkProps(v.path)}>
               <Icon name={v.icon} /> <span className="grow">{v.label}</span>
               {v.view === "projects" && projects && <span className="faint">{projects.length}</span>}

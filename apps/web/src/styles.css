@@ -961,6 +961,10 @@ button.auth-google { cursor: pointer; }
 .auth-secondary:hover { background: var(--bg-action-secondary-hover); }
 .auth-spinner { width: var(--size-icon-xs); height: var(--size-icon-xs); border-radius: var(--radius-full); border: 2px solid currentColor; border-right-color: transparent; animation: auth-spin var(--motion-spin) linear infinite; }
 @keyframes auth-spin { to { transform: rotate(360deg); } }
+/* Sign in with Rigg (pages/OAuthPage.tsx): what the agent can and can't do. */
+.oauth-can { list-style: none; margin: 0; padding: var(--inset-md); display: flex; flex-direction: column; gap: var(--gap-md); border-radius: var(--radius-md); background: var(--bg-surface-subtle); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-primary); }
+.oauth-can li { display: flex; align-items: flex-start; gap: var(--gap-sm); }
+.oauth-can svg { flex: none; color: var(--icon-muted); }
 .auth-switch { margin-top: var(--gap-xl); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-medium); color: var(--text-primary); text-align: center; }
 .auth-link { border: 0; background: none; padding: 0; color: var(--text-primary); font-weight: var(--weight-regular); text-decoration: underline dotted var(--text-tertiary); text-underline-offset: 3px; }
 .auth-link:hover { text-decoration-style: solid; }

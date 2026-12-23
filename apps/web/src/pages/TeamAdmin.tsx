@@ -270,6 +270,10 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "made the API key", target: t, rest: d.prefix ? ` (${str(d.prefix)}…)` : "" };
     case "team.api_key_revoked":
       return { verb: "revoked the API key", target: t, rest: d.prefix ? ` (${str(d.prefix)}…)` : "" };
+    case "team.agent_connected":
+      return { verb: "connected", target: t, rest: " to read the team's work as them" };
+    case "team.agent_disconnected":
+      return { verb: "disconnected", target: t, rest: "" };
     case "team.webhook_created":
       return { verb: "added the webhook", target: t, rest: "" };
     case "team.webhook_deleted":

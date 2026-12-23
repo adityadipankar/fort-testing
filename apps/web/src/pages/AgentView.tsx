@@ -1,7 +1,10 @@
-import { useState, type ReactNode } from "react";
+import type { ConnectedAgent } from "@signal/client";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError } from "../api";
+import { timeAgo } from "../editor/Comments";
 import { linkProps } from "../router";
 import { useSession } from "../session";
+import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { AGENTS, KEY_PLACEHOLDER, MCP_URL, type AgentId } from "./agentSetup";
@@ -40,35 +43,71 @@ function Step({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const problem = (e: unknown) => toast(e instanceof ApiError ? e.message : "Couldn't reach the server. Try again.");
+
+/** The agents this person signed in to Rigg from, in any of their teams. Nothing shows until there is one. */
+function Connected() {
+  const [agents, setAgents] = useState<ConnectedAgent[]>([]);
+  const load = useCallback(() => api.connectedAgents().then(setAgents, () => undefined), []);
+  useEffect(() => {
+    void load();
+    // Connecting happens in another tab: look again when they come back.
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
+  if (!agents.length) return null;
+  const disconnect = async (a: ConnectedAgent) => {
+    if (!(await confirmDialog({ title: `Disconnect ${a.name}?`, body: `It stops reading ${a.team.name} right away. You can connect it again any time.`, action: "Disconnect", danger: true }))) return;
+    try {
+      await api.disconnectAgent(a.id);
+      toast(`Disconnected ${a.name}.`);
+    } catch (e) {
+      problem(e);
+    }
+    await load();
+  };
+  return (
+    <section className="card-block">
+      <h3>Signed in with your account</h3>
+      <div className="invite-list">
+        {agents.map((a) => (
+          <div key={a.id} className="member-row">
+            <Icon name="plugs" size="sm" />
+            <div className="grow">
+              <div className="ellipsis">{a.name}</div>
+              <div className="faint text-caption ellipsis">
+                Reads {a.team.name} · {a.lastUsedAt ? `last used ${timeAgo(a.lastUsedAt)}` : "not used yet"}
+              </div>
+            </div>
+            <button type="button" className="btn ghost small danger" onClick={() => void disconnect(a)}>
+              Disconnect
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /**
- * Dashboard > Connect your agent: make a key, paste the setup into an AI
- * agent, and it can read the team's projects through the MCP server. Keys are
- * the team's API keys, so only owners and admins see this page.
+ * Dashboard > Connect your agent. ChatGPT and Claude sign in with Rigg and
+ * read what the person can open; anyone can connect them. The others take a
+ * team API key, so only owners and admins see those.
  */
 export function AgentView() {
   const admin = useSession()?.role !== "member";
-  const [agentId, setAgentId] = useState<AgentId>("claude-code");
+  const agents = AGENTS.filter((a) => a.signIn || admin);
+  const [agentId, setAgentId] = useState<AgentId>("chatgpt");
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const agent = AGENTS.find((a) => a.id === agentId)!;
-
-  if (!admin)
-    return (
-      <div className="home-empty">
-        <span className="tile lg sketch">
-          <Icon name="plugs" />
-        </span>
-        <strong>Ask an owner or admin</strong>
-        <p className="muted">Connecting an agent takes a team API key, which only your team&apos;s owners and admins can make.</p>
-      </div>
-    );
+  const agent = agents.find((a) => a.id === agentId) ?? agents[0]!;
 
   const create = async () => {
     setBusy(true);
     try {
       setKey((await api.createApiKey(agent.label)).key);
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Couldn't reach the server. Try again.");
+      problem(e);
     } finally {
       setBusy(false);
     }
@@ -79,40 +118,50 @@ export function AgentView() {
       <p className="muted agent-intro">
         Ask your AI agent about your projects, sketches, flowmaps, BOMs, cable schedules and library. It can read them but never change them.
       </p>
+      <Connected />
       <Step title="1. Pick your agent">
         <div className="seg" role="group" aria-label="Agent">
-          {AGENTS.map((a) => (
-            <button key={a.id} type="button" className={a.id === agentId ? "on" : ""} aria-pressed={a.id === agentId} onClick={() => setAgentId(a.id)}>
+          {agents.map((a) => (
+            <button key={a.id} type="button" className={a.id === agent.id ? "on" : ""} aria-pressed={a.id === agent.id} onClick={() => setAgentId(a.id)}>
               {a.label}
             </button>
           ))}
         </div>
         {agent.note && <p className="muted text-caption agent-note">{agent.note}</p>}
       </Step>
-      <Step title="2. Make a key">
-        <p className="muted text-caption">
-          Anyone with the key can read every project in the team, so keep it secret, like a password. Revoke it any time under{" "}
-          <a className="link-btn" {...linkProps("/team/integrations")}>
-            API and webhooks
-          </a>
-          .
-        </p>
-        {key ? (
-          <p className="agent-made" role="status">
-            <Icon name="check" /> Key made and added below. Copy it before you leave: you won&apos;t see it again.
+      {!agent.signIn && (
+        <Step title="2. Make a key">
+          <p className="muted text-caption">
+            Anyone with the key can read every project in the team, so keep it secret, like a password. Revoke it any time under{" "}
+            <a className="link-btn" {...linkProps("/team/integrations")}>
+              API and webhooks
+            </a>
+            .
           </p>
-        ) : (
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void create()}>
-            <Icon name="plus" /> Create key
-          </button>
-        )}
-      </Step>
-      <Step title={`3. Add Rigg to ${agent.label}`}>
+          {key ? (
+            <p className="agent-made" role="status">
+              <Icon name="check" /> Key made and added below. Copy it before you leave: you won&apos;t see it again.
+            </p>
+          ) : (
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void create()}>
+              <Icon name="plus" /> Create key
+            </button>
+          )}
+        </Step>
+      )}
+      <Step title={`${agent.signIn ? 2 : 3}. Add Rigg to ${agent.label}`}>
         <p className="muted text-caption">{agent.how}</p>
         {agent.setup(key ?? KEY_PLACEHOLDER).map((text) => (
           <CopyBlock key={text} text={text} disabled={!key && text !== MCP_URL} />
         ))}
       </Step>
+      {agent.signIn && (
+        <Step title="3. Sign in with Rigg">
+          <p className="muted text-caption">
+            {agent.label} sends you to Rigg. Log in, pick the team it can read, and press Allow. It sees only what you can open yourself.
+          </p>
+        </Step>
+      )}
       <Step title="4. Ask it something">
         <p className="muted text-caption">Try &ldquo;List my Rigg projects&rdquo; or &ldquo;Which cables in this flowmap are longer than 50 feet?&rdquo;</p>
         <a className="link-btn text-caption" href={DEVELOPER_DOCS_URL} target="_blank" rel="noreferrer">

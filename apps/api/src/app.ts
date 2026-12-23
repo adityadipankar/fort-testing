@@ -5,6 +5,7 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { mcpApp } from "./mcp";
+import { oauthRoutes } from "./oauth";
 import { reportError } from "./sentry";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -1359,6 +1360,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   v1.notFound((c) => c.json({ error: "No such endpoint" }, 404));
   app.route("/v1", v1);
+  // Sign in with Rigg: how ChatGPT and other agents reach /mcp as a person (oauth.ts).
+  const agentSignIn = oauthRoutes({ db, allow: limiter(120, 60 * 1000), clientIp, appUrl, auditTeam: audit.team });
+  agentSignIn.publicRoutes(app);
   // The same read API as MCP tools for AI assistants (mcp.ts), on the same keys and rate limit.
   app.route("/mcp", mcpApp(db, allowApi));
 
@@ -1440,6 +1444,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   billing.routes((c) => c.var.session.role !== "member");
   invoicing.routes();
   books.routes(app);
+  agentSignIn.routes(app);
 
   // RiggStudio staff: the admin dashboard of sign-ups and paid accounts.
   const emailList = (v: string | undefined) => (v ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
