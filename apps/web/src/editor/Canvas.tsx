@@ -2315,39 +2315,30 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
               <i key={i} className="u-line" style={{ top: U * (i + 1) }} />
             ))}
             {!c.readOnly &&
-              Array.from({ length: size }, (_, i) => [
-                <button
-                  key={`add${i}`}
-                  className="u-add"
-                  data-u-add={top - i}
-                  data-hit
-                  aria-label={`Add a device at U${top - i}`}
-                  style={{ top: U * i, height: U }}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top - i, at(e)))}
-                >
-                  <span className="hint">
-                    <Icon name="plus" size="3xs" />U{top - i}
-                  </span>
-                </button>,
-                c.actions.splitRackUnit && (
-                  <button
-                    key={`split${i}`}
-                    className="u-split"
-                    data-u-split={top - i}
-                    data-hit
-                    aria-label={`Split U${top - i} into two halves`}
-                    style={{ top: U * i, height: U }}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onClick={(e) => (e.stopPropagation(), c.actions.splitRackUnit!(rack.id, top - i))}
-                  >
-                    <span className="pill">
-                      <Icon name="split" size="3xs" />
-                      Split
-                    </span>
-                  </button>
-                ),
-              ])}
+              Array.from({ length: size }, (_, i) => {
+                const add = (e: RMouseEvent) => (e.stopPropagation(), c.actions.freeSlot(rack.id, top - i, at(e)));
+                return (
+                  // Clicking anywhere in the unit adds a device, as the Add button does.
+                  <div key={`free${i}`} className="u-free" data-u-free={top - i} data-hit style={{ top: U * i, height: U }} onMouseDown={(e) => e.stopPropagation()} onClick={add}>
+                    {c.actions.splitRackUnit && (
+                      <button
+                        className="u-act"
+                        data-u-split={top - i}
+                        data-hit
+                        aria-label={`Split U${top - i} into two halves`}
+                        onClick={(e) => (e.stopPropagation(), c.actions.splitRackUnit!(rack.id, top - i))}
+                      >
+                        <Icon name="split" size="3xs" />
+                        Split
+                      </button>
+                    )}
+                    <button className="u-act" data-u-add={top - i} data-hit aria-label={`Add a device at U${top - i}`} onClick={add}>
+                      <Icon name="plus" size="3xs" />
+                      Add
+                    </button>
+                  </div>
+                );
+              })}
           </div>
         </div>,
       );

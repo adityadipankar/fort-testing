@@ -1,18 +1,6 @@
-import { productBrand } from "@signal/core";
+import { nameTile, productBrand } from "@signal/core";
 import { size as tokenSize } from "@signal/tokens";
 import { useState } from "react";
-
-/**
- * Coloured name tiles for brands whose logo isn't in the library yet.
- * The colours are each manufacturer's own brand colour, so they are data, not
- * design tokens; the tile itself (radius, weight) comes from the .logo class.
- */
-const NAME_TILES: Record<string, { bg: string; fg?: string; text: string }> = {
-  AVer: { bg: "#ffffff", fg: "#1f3a93", text: "AVer" },
-  Biamp: { bg: "#e5482f", text: "biamp" },
-  "Middle Atlantic": { bg: "#333a40", text: "MA" },
-  QSC: { bg: "#111111", text: "QSC" },
-};
 
 /** Logo tile sizes from the design tokens: xs 16, sm 24, md 32, lg 40. */
 export type LogoSize = "xs" | "sm" | "row" | "md" | "card" | "lg";
@@ -23,8 +11,8 @@ const WIDEST_LETTER = 0.75;
 
 /**
  * A product's brand tile: the brand's own logo (core brands.ts finds
- * it, also from the item's name when no brand is set), a coloured name tile
- * for a brand whose logo we don't have, or two letters for any other.
+ * it, also from the item's name when no brand is set), or two letters for a
+ * brand whose logo we don't have.
  */
 export function Logo({ brand, name = "", size: s = "sm" }: { brand: string; name?: string; size?: LogoSize }) {
   const size = PX[s];
@@ -40,15 +28,11 @@ export function Logo({ brand, name = "", size: s = "sm" }: { brand: string; name
       </span>
     );
   }
-  const label = brand || name;
-  const tile = NAME_TILES[label] ?? { bg: "var(--bg-marker)", fg: "var(--text-on-marker)", text: label.slice(0, 2).toUpperCase() };
-  // Wordmarks shrink to fit inside the tile; where that would be too small to read, two letters do.
-  const fits = (text: string) => (size - 4) / (Math.max(2, text.length) * WIDEST_LETTER);
-  const b = fits(tile.text) < 6 ? { ...tile, text: tile.text.slice(0, 2) } : tile;
-  const fontSize = Math.min(11, fits(b.text));
+  // Two letters, shrunk to fit inside the smallest tiles.
+  const fontSize = Math.min(11, (size - 4) / (2 * WIDEST_LETTER));
   return (
-    <span className={`logo ${b.bg === "#ffffff" ? "light" : ""}`} style={{ width: size, height: size, background: b.bg, color: b.fg ?? "#ffffff", fontSize }}>
-      {b.text}
+    <span className="logo" style={{ width: size, height: size, background: "var(--bg-marker)", color: "var(--text-on-marker)", fontSize }}>
+      {nameTile(brand || name)}
     </span>
   );
 }

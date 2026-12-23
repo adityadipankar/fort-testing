@@ -18,6 +18,7 @@ import {
   type PagePart,
   type PricedSnapshot,
   generateBom,
+  nameTile,
   paperMm,
   productBrand,
   productLabel,
@@ -295,6 +296,8 @@ td.ink { color: ${palette.print.ink}; }
 .branded { display: grid; grid-template-columns: ${print.space[9]}mm 1fr; column-gap: ${print.space[4]}mm; }
 .brand-logo { display: block; width: ${print.space[9]}mm; height: 1lh; object-fit: contain; }
 .brand-logo.dark { background: ${palette.print.ink}; padding: ${print.space[1]}mm; }
+/* A maker with no logo in the library: its name tile, as in the app, in the same box. */
+.name-tile { display: grid; place-items: center; width: ${print.space[9]}mm; height: ${print.type["caption"] * print.line["body"]}pt; overflow: hidden; border-radius: ${print.space[1]}mm; background: ${colors("light")["bg-marker"]}; color: ${colors("light")["text-on-marker"]}; font-size: ${print.type["micro"]}pt; line-height: ${print.line["solid"]}; font-weight: ${fontWeight.bold}; }
 .num { text-align: right; }
 tr.total td { border-top: ${print.rule}pt solid ${palette.print.line}; border-bottom: none; color: ${palette.print.ink}; font-size: ${print.type["emphasis"]}pt; padding-top: ${print.space[5]}mm; }
 .gaps { margin-top: ${print.space[5]}mm; }
@@ -469,13 +472,15 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     input.companyLogo
       ? `<span class="hd-end">${right ? `<span>${right}</span>` : ""}<img class="hd-logo" src="${esc(input.companyLogo)}" alt="${esc(company)}"></span>`
       : `<span>${right}</span>`;
-  /** Whether a table of product lines has any brand logo to show; without one its items keep the full width. */
-  const anyBrand = (lines: readonly { brand: string; name: string }[]) => !!input.brandLogos && lines.some((l) => productBrand(l));
-  /** An item cell's contents, with its brand's logo ahead of it when the table shows them. */
+  /** Whether a table of product lines names any brand; without one its items keep the full width. */
+  const anyBrand = (lines: readonly { brand: string; name: string }[]) => !!input.brandLogos && lines.some((l) => l.brand.trim() || productBrand(l));
+  /** The app's name tile for a brand we have no logo for; a line with no brand keeps an empty slot. */
+  const brandTile = (brand: string) => (brand.trim() ? `<span class="name-tile">${esc(nameTile(brand))}</span>` : "<span></span>");
+  /** An item cell's contents, with its brand's logo or name tile ahead of it when the table shows them. */
   const withBrand = (show: boolean, l: { brand: string; name: string }, item: string) => {
     if (!show) return item;
     const b = productBrand(l);
-    const logo = b ? `<img class="brand-logo${b.dark ? " dark" : ""}" src="${esc(input.brandLogos!)}${b.id}.svg" alt="">` : "<span></span>";
+    const logo = b ? `<img class="brand-logo${b.dark ? " dark" : ""}" src="${esc(input.brandLogos!)}${b.id}.svg" alt="">` : brandTile(l.brand);
     return `<div class="branded">${logo}<span>${item}</span></div>`;
   };
   const titleBlock = (heading: string, sub: string | undefined) =>
