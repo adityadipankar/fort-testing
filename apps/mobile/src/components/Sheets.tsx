@@ -4,7 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import { Icon, type IconName } from "./Icon";
 import { AREA_NAME, isDefaultName } from "../lib/surveyOps";
 import { colors, radius, sans, size, space, type } from "../theme";
-import { Button, Eyebrow, Field, Input, Popover, Sheet, Tile } from "./ui";
+import { Button, Eyebrow, Field, Input, Popover, Sheet, Tile, type Clear } from "./ui";
 
 /** Where a toolbar pop-up sits: its distance from the screen's bottom and right edges. */
 export type Anchor = { bottom: number; right: number };
@@ -75,7 +75,7 @@ export function AreaSheet({
   defaultName,
   onSave,
   onClose,
-  onTop,
+  onClear,
   title = "New area",
 }: {
   visible: boolean;
@@ -84,7 +84,7 @@ export function AreaSheet({
   defaultName: (kind: AreaKind) => string;
   onSave: (v: { kind: AreaKind; name: string; notes: string }) => void;
   onClose: () => void;
-  onTop?: (y: number) => void;
+  onClear?: (c: Clear) => void;
   title?: string;
 }) {
   const [kind, setKind] = useState<AreaKind>(initial?.kind ?? "wall");
@@ -111,7 +111,8 @@ export function AreaSheet({
       visible={visible}
       title={title}
       onClose={onClose}
-      onTop={onTop}
+      beside
+      onClear={onClear}
       footer={
         <>
           <Button label="Cancel" kind="secondary" onPress={onClose} style={{ flex: 1 }} />

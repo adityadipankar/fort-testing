@@ -23,17 +23,18 @@ import {
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Alert, Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AccessibilityInfo, Alert, Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { canScanRoom, scanRoom } from "../../../modules/rigg-room-scan";
 import { Icon, type IconName } from "../../components/Icon";
 import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
 import { FIXTURE_SNAP_PX, ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectSelectionRadius, type Selection, type Tool } from "../../components/SketchCanvas";
 import { SyncBar, useSyncStatus } from "../../components/SyncBadge";
-import { CircleButton, ContextPill, OptionSheet, PromptSheet } from "../../components/ui";
+import { CircleButton, ContextPill, OptionSheet, PromptSheet, type Clear } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
-import { lerpViewport, revealViewport } from "../../lib/reveal";
+import { isPad } from "../../lib/device";
+import { useInsets, useLayout } from "../../lib/layout";
+import { lerpViewport, resizeViewport, revealViewport } from "../../lib/reveal";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
 import { lengthExample, lengthHelp, lengthKeyboard, phoneUnit, readLength, unitOptions } from "../../lib/units";
 import {
@@ -64,9 +65,12 @@ import {
   updateObject,
   type History,
 } from "../../lib/surveyOps";
-import { colors, mono, motion, radius, sans, shadow, size, space, themed, type } from "../../theme";
+import { breakpoint, colors, mono, motion, radius, sans, shadow, size, space, themed, type } from "../../theme";
 import { useTheme } from "../../lib/ThemeContext";
 
+const MAKING_PDF = "Making the PDF…";
+
+/** Everything drawn or placed, objects outside any area included. */
 function designBounds(d: RoomDesign) {
   const pts: Point[] = d.sketch.shapes.flatMap((s) => {
     const b = shapeBounds(s);
@@ -75,15 +79,19 @@ function designBounds(d: RoomDesign) {
       { x: b.maxX, y: b.maxY },
     ];
   });
+  for (const o of d.objects) {
+    const p = objectPosition(o);
+    if (p) pts.push(p);
+  }
   return boundsOf(pts);
 }
 
 export default function RoomScreen() {
   useTheme(); // re-render with the new colours when the scheme changes
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const { width, height } = useWindowDimensions();
-  // The sketch is the one screen that turns to landscape; the notch then sits at a side.
+  const { wide } = useLayout();
   const store = useStoreApi();
   // Recent, as on the dashboard: this sketch moves to the top.
   useEffect(() => { store.opened("survey", id); }, [store, id]);
@@ -120,10 +128,32 @@ export default function RoomScreen() {
   }
 
   const design = history?.present;
-  if (design && !viewport) setViewport(fitViewport(designBounds(design), width, height - 200, 40, insets.top + 120));
+  // The whole of `b` in sight. An iPad has room to spare: the drawing fills what is inside the buttons round the edge.
+  const fit = useCallback(
+    (b: Bounds | null, w: number, h: number) =>
+      w > breakpoint.tablet ? fitViewport(b, w, h - insets.bottom, 80, insets.top) : fitViewport(b, w, h - 200, 40, insets.top + 120),
+    [insets.top, insets.bottom],
+  );
+  if (design && !viewport) setViewport(fit(designBounds(design), width, height));
 
-  // Glide the canvas so `bounds` sits between the top bar and a sheet whose
-  // top edge is at `sheetTop`, e.g. the item just added while its details sheet is open.
+  // The window changed size (an iPad turned, or put in Split View): a drawing still as it was fitted
+  // is fitted again; one that was moved or zoomed stays where it was looked at.
+  const [win, setWin] = useState({ width, height });
+  if (win.width !== width || win.height !== height) {
+    setWin({ width, height });
+    const clear = (w: number, h: number) => ({ left: 0, right: w, top: insets.top + 100, bottom: h - insets.bottom - 80 });
+    const b = (design && designBounds(design)) ?? null;
+    const fitted = fit(b, win.width, win.height);
+    if (viewport)
+      setViewport(
+        viewport.scale === fitted.scale && viewport.tx === fitted.tx && viewport.ty === fitted.ty
+          ? fit(b, width, height)
+          : resizeViewport(viewport, b ?? undefined, clear(win.width, win.height), clear(width, height)),
+      );
+  }
+
+  // Glide the canvas so `bounds` sits in the part of the screen a sheet leaves
+  // clear, e.g. the item just added while its details sheet is open.
   const viewportRef = useRef(viewport);
   const glide = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -131,10 +161,10 @@ export default function RoomScreen() {
   });
   useEffect(() => () => void (glide.current !== null && cancelAnimationFrame(glide.current)), []);
   const keepInView = useCallback(
-    (bounds: Bounds | undefined, sheetTop: number, pad = 28) => {
+    (bounds: Bounds | undefined, clear: Clear, pad = 28) => {
       const from = viewportRef.current;
       if (!bounds || !from) return;
-      const to = revealViewport(from, bounds, { left: 0, right: width, top: insets.top + 100, bottom: sheetTop }, pad);
+      const to = revealViewport(from, bounds, { left: 0, right: width, top: insets.top + 100, bottom: height, ...("left" in clear ? { right: clear.left } : { bottom: clear.top }) }, pad);
       if (to === from) return;
       if (glide.current !== null) cancelAnimationFrame(glide.current);
       const start = Date.now();
@@ -146,7 +176,7 @@ export default function RoomScreen() {
       };
       glide.current = requestAnimationFrame(tick);
     },
-    [width, insets.top],
+    [width, height, insets.top],
   );
 
   // LiDAR iPhones and iPads can scan the room into the sketch (Apple RoomPlan).
@@ -173,6 +203,9 @@ export default function RoomScreen() {
     setSheet(null);
     setTool("select");
     setPlacing(null);
+    // iPadOS keeps the camera from an app that shares the screen, and the scan would just stay black.
+    const screen = Dimensions.get("screen");
+    if (isPad && width * height < screen.width * screen.height) return Alert.alert("Make Rigg Survey full screen", "Scanning a room uses the camera, which needs the whole screen.");
     scanRoom({ tint: colors.brand })
       .then((raw) => {
         const current = designRef.current;
@@ -183,11 +216,11 @@ export default function RoomScreen() {
         // Show the new drawings: the floor, ceiling and walls.
         const fresh = next.sketch.shapes.filter((s) => added.includes(s.id));
         const b = boundsOf(fresh.flatMap((s) => { const sb = shapeBounds(s); return [{ x: sb.minX, y: sb.minY }, { x: sb.maxX, y: sb.maxY }]; }));
-        if (b) setViewport(fitViewport(b, width, height - 200, 40, insets.top + 120));
+        if (b) setViewport(fit(b, width, height));
         showToast(describeScan(summary));
       })
       .catch((e: unknown) => Alert.alert("Couldn't use the scan", e instanceof Error ? e.message : String(e)));
-  }, [apply, showToast, width, height, insets.top]);
+  }, [apply, showToast, fit, width, height]);
   const step = (fn: (h: History) => History) => {
     if (!history) return;
     const h = fn(history);
@@ -452,7 +485,7 @@ export default function RoomScreen() {
           <Icon name="redo" size={18} color={history?.future.length ? colors.text : colors.textFaint} />
         </Pressable>
         <View style={st.undoDivider} />
-        <Pressable onPress={() => setViewport(fitViewport(designBounds(design), width, height - 200, 40, insets.top + 120))} style={st.undoBtn} accessibilityLabel="Fit to screen">
+        <Pressable onPress={() => setViewport(fit(designBounds(design), width, height))} style={st.undoBtn} accessibilityLabel="Fit to screen">
           <Icon name="fit" size={17} />
         </Pressable>
       </Animated.View>
@@ -479,10 +512,11 @@ export default function RoomScreen() {
       {(hint || toast) && (
         <Animated.View
           // Just above the toolbar, from the scale bar's left edge to the toolbar's right edge (Aditya, 2026-12-21).
-          style={[st.hint, { bottom: popAnchor.bottom, left: space[6] + insets.left, right: space[5] + insets.right, transform: [{ translateX: nudge }] }]}
+          // On an iPad that would cross the whole screen, so there it hugs its words above the toolbar.
+          style={[st.hint, wide ? st.hintWide : { left: space[6] + insets.left }, { bottom: popAnchor.bottom, right: space[5] + insets.right, transform: [{ translateX: nudge }] }]}
           pointerEvents={toast ? "none" : "box-none"}
         >
-          <Text style={[st.hintText, { flex: 1 }]}>{toast ?? hint}</Text>
+          <Text style={[st.hintText, wide ? { flexShrink: 1 } : { flex: 1 }]}>{toast ?? hint}</Text>
           {!toast && (tool === "place" || tool === "draw") && (
             <Pressable onPress={() => (setTool("select"), setPlacing(null))} accessibilityLabel="Cancel" style={{ paddingLeft: space[4] }}>
               <Text style={[st.hintText, { color: colors.onDarkAccent }]}>Cancel</Text>
@@ -550,7 +584,7 @@ export default function RoomScreen() {
         visible={sheet === "areaEdit"}
         title="Area"
         defaultName={(k) => defaultAreaName(design, k, selectedArea?.id)}
-        onTop={(y) => keepInView(shapeBox(selectedShape), y)}
+        onClear={(c) => keepInView(shapeBox(selectedShape), c)}
         initial={selectedArea ? { kind: selectedArea.kind, name: selectedArea.name, notes: selectedArea.notes } : undefined}
         onClose={() => setSheet(null)}
         onSave={(v) => {
@@ -560,7 +594,7 @@ export default function RoomScreen() {
       />
       <ObjectSheet
         visible={sheet === "object"}
-        onTop={(y) => keepInView(pointBox(objectPos), y, POINT_PAD)}
+        onClear={(c) => keepInView(pointBox(objectPos), c, POINT_PAD)}
         object={selectedObject}
         design={design}
         roomId={id}
@@ -585,6 +619,7 @@ export default function RoomScreen() {
       <PromptSheet
         visible={sheet === "angle"}
         title={angleFor?.kind === "shape" ? "Turn area" : "Rotation"}
+        beside
         label={angleFor?.kind === "shape" ? "Turn by, in degrees (clockwise; minus turns back)" : "Angle in degrees, clockwise from up"}
         keyboardType="numbers-and-punctuation"
         initial={angleFor?.kind === "object" ? String(design.objects.find((o) => o.id === angleFor.id)?.rotationDeg ?? 0) : ""}
@@ -601,7 +636,8 @@ export default function RoomScreen() {
       <PromptSheet
         visible={sheet === "edge"}
         title="Measured length"
-        onTop={(y) => keepInView(shapeBox(edgeShape), y)}
+        beside
+        onClear={(c) => keepInView(shapeBox(edgeShape), c)}
         label={`Length (${unitSuffix(unit)})`}
         keyboardType={lengthKeyboard(unit)}
         initial={edgeStored ? lengthFieldValue(edgeStored, unit) : ""}
@@ -617,7 +653,8 @@ export default function RoomScreen() {
       <PromptSheet
         visible={sheet === "annotation"}
         title={pendingNote?.kind === "info" ? "Info marker" : "Text note"}
-        onTop={(y) => keepInView(pointBox(pendingNote?.position), y, POINT_PAD)}
+        beside
+        onClear={(c) => keepInView(pointBox(pendingNote?.position), c, POINT_PAD)}
         label="Note"
         initial={editingNote?.text ?? ""}
         placeholder="e.g. Existing conduit behind wall"
@@ -655,9 +692,11 @@ export default function RoomScreen() {
             icon: "pdf" as const,
             onPress: () => {
               setSheet(null);
+              setToast(MAKING_PDF);
               shareSurveyPdf(store.getState(), id)
                 .then(() => void store.api().exported("survey", id, "pdf", "survey-report"))
-                .catch((e) => Alert.alert("Couldn't create the PDF", String(e)));
+                .catch((e) => Alert.alert("Couldn't create the PDF", String(e)))
+                .finally(() => setToast((cur) => (cur === MAKING_PDF ? null : cur)));
             },
           },
           { label: "Units", icon: "ruler" as const, onPress: () => setSheet("units") },
@@ -712,6 +751,7 @@ const st = themed(() => StyleSheet.create({
   /** The long-press name, a dark pill above the button like the "Tap to place" hint. */
   paletteTip: { position: "absolute", bottom: size["m-cta"] + space[5], alignSelf: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
   hint: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.dark, borderRadius: radius.full, paddingHorizontal: space[4], paddingVertical: space[3] },
+  hintWide: { maxWidth: size["m-panel-w"] },
   hintText: { color: colors.onBrand, fontSize: type.caption, fontFamily: mono },
   actions: { position: "absolute", flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.lg, padding: space[2], ...shadow },
   action: { flexDirection: "row", alignItems: "center", gap: space[3], minWidth: space[10], height: space[10], paddingHorizontal: space[4], justifyContent: "center" },

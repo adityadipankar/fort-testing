@@ -7,7 +7,7 @@ import { defaultObjectName, isDefaultName } from "../lib/surveyOps";
 import { colors, mono, radius, sans, size, space, themed, type, weight } from "../theme";
 import { lengthExample, lengthHelp, lengthKeyboard, phoneUnit, readLength } from "../lib/units";
 import { Icon } from "./Icon";
-import { Button, Field, Input, SectionLabel, Select, Sheet } from "./ui";
+import { Button, Field, Input, SectionLabel, Select, Sheet, type Clear } from "./ui";
 
 const MOUNTS: { value: Mount; label: string }[] = [
   { value: "wall", label: "Wall" },
@@ -27,10 +27,10 @@ export function ObjectSheet({
   roomId,
   onSave,
   onClose,
-  onTop,
+  onClear,
 }: {
   visible: boolean;
-  onTop?: (y: number) => void;
+  onClear?: (c: Clear) => void;
   object: DeviceObject | undefined;
   design: RoomDesign;
   roomId: string;
@@ -108,7 +108,8 @@ export function ObjectSheet({
     <Sheet
       visible={visible}
       onClose={onClose}
-      onTop={onTop}
+      beside
+      onClear={onClear}
       // Leaves the top third of the screen for the canvas, so the object stays in sight.
       maxHeight="64%"
       header={

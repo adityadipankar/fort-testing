@@ -1,12 +1,13 @@
 import { router } from "expo-router";
 import { useMemo } from "react";
 import { sketchSvg } from "@signal/report";
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { FileCard, SKETCH_THUMB } from "../../components/FileCard";
 import { usePullSync } from "../../components/SyncBadge";
 import { TabHeader } from "../../components/TabHeader";
+import { useCardGrid } from "../../lib/layout";
 import type { LocalRoom } from "../../lib/store";
 import { useStore, useStoreApi } from "../../lib/StoreContext";
 import { useTheme } from "../../lib/ThemeContext";
@@ -33,8 +34,7 @@ export default function SketchesScreen() {
     // continueList reads rooms, files and trees from the store; list them so this recomputes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, rooms, files, trees]);
-  const { width } = useWindowDimensions();
-  const cardW = width - space[5] * 2;
+  const { width: cardW } = useCardGrid();
   const starredIds = new Set(files.favorites.filter((f) => f.kind === "survey").map((f) => f.id));
 
   return (

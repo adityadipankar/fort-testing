@@ -44,3 +44,23 @@ function shift(lo: number, hi: number, min: number, max: number): number {
 export function lerpViewport(a: Viewport, b: Viewport, t: number): Viewport {
   return { scale: a.scale + (b.scale - a.scale) * t, tx: a.tx + (b.tx - a.tx) * t, ty: a.ty + (b.ty - a.ty) * t };
 }
+
+/**
+ * The view after the window changes size (an iPad turned, or put in Split View): what was in the
+ * middle stays in the middle. If all of `content` was in sight before, it still is, zoomed out
+ * only when it no longer fits.
+ */
+export function resizeViewport(v: Viewport, content: Bounds | undefined, from: ScreenBox, to: ScreenBox): Viewport {
+  const next = {
+    scale: v.scale,
+    tx: v.tx + (to.left + to.right - from.left - from.right) / 2,
+    ty: v.ty + (to.top + to.bottom - from.top - from.bottom) / 2,
+  };
+  const inSight =
+    !!content &&
+    content.minX * v.scale + v.tx >= from.left &&
+    content.maxX * v.scale + v.tx <= from.right &&
+    content.minY * v.scale + v.ty >= from.top &&
+    content.maxY * v.scale + v.ty <= from.bottom;
+  return inSight ? revealViewport(next, content, to) : next;
+}
