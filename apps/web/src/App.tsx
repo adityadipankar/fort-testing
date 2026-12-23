@@ -148,6 +148,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/trash") return <HomePage view="trash" />;
   if (path === "/library") return <HomePage view="library" />;
   if (path === "/templates") return <HomePage view="templates" />;
+  if (path === "/connect-agent") return <HomePage view="agent" />;
   if (path === "/shared") return <HomePage view="shared" />;
   return <HomePage view="recent" />;
 }

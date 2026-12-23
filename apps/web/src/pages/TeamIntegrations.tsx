@@ -1,6 +1,8 @@
 import type { ApiKeyInfo, WebhookDelivery, WebhookInfo } from "@signal/client";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
+import { linkProps } from "../router";
+import { MCP_URL } from "./agentSetup";
 import { timeAgo } from "../editor/Comments";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
@@ -301,7 +303,11 @@ export function TeamIntegrations() {
     <>
       <p className="muted text-caption integrations-intro">
         Connect Rigg to your ERP, CRM or project tools, or let an AI assistant read your projects with a key at the MCP server{" "}
-        <span className="copyable mono">https://api.rigg.design/mcp</span>.{" "}
+        <span className="copyable mono">{MCP_URL}</span>.{" "}
+        <a className="link-btn" {...linkProps("/connect-agent")}>
+          Connect your agent
+        </a>{" "}
+        has the setup for each one.{" "}
         <a className="link-btn" href={DEVELOPER_DOCS_URL} target="_blank" rel="noreferrer">
           Read the API, MCP and webhook docs
         </a>

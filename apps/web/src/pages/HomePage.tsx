@@ -23,6 +23,7 @@ import { FlowThumb, SurveyThumb } from "../ui/Thumbs";
 import { DashboardSearch, SearchResultsView } from "./Search";
 import { LibraryView } from "./LibraryView";
 import { TemplatesView } from "./TemplatesView";
+import { AgentView } from "./AgentView";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -38,18 +39,20 @@ export function ago(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-export type HomeView = "recent" | "projects" | "templates" | "shared" | "library" | "invoices" | "favorites" | "search" | "trash";
+export type HomeView = "recent" | "projects" | "templates" | "shared" | "library" | "invoices" | "agent" | "favorites" | "search" | "trash";
 
-const VIEWS: { view: HomeView; path: string; label: string; icon: IconName }[] = [
+const VIEWS: { view: HomeView; path: string; label: string; icon: IconName; adminOnly?: boolean }[] = [
   { view: "recent", path: "/", label: "Recent", icon: "clock" },
   { view: "projects", path: "/projects", label: "Projects", icon: "folder" },
   { view: "templates", path: "/templates", label: "Templates", icon: "template" },
   { view: "shared", path: "/shared", label: "Shared with me", icon: "users" },
   { view: "library", path: "/library", label: "Library", icon: "library" },
   { view: "invoices", path: "/invoices", label: "Invoices", icon: "invoice" },
+  // Agents read with a team API key, which only owners and admins can make.
+  { view: "agent", path: "/connect-agent", label: "Connect your agent", icon: "plugs", adminOnly: true },
   { view: "trash", path: "/trash", label: "Recently Deleted", icon: "trash" },
 ];
-const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", templates: "Templates", shared: "Shared with me", library: "Library", invoices: "Invoices", favorites: "Favorites", search: "Search", trash: "Recently Deleted" };
+const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", templates: "Templates", shared: "Shared with me", library: "Library", invoices: "Invoices", agent: "Connect your agent", favorites: "Favorites", search: "Search", trash: "Recently Deleted" };
 
 /** Where a starred file opens. */
 const filePath = (f: MyFile) => (f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`);
@@ -161,7 +164,9 @@ export function HomePage({ view }: { view: HomeView }) {
   const title = view === "search" && q.trim() ? `Results for “${q.trim()}”` : TITLES[view];
   const starredList = (files?.starredProjects ?? []).map((id) => projects?.find((p) => p.id === id)).filter((p): p is ProjectSummary => !!p);
   // A viewer seat opens and comments; making projects needs an editor seat.
-  const viewerSeat = useSession()?.seat === "viewer";
+  const session = useSession();
+  const viewerSeat = session?.seat === "viewer";
+  const views = VIEWS.filter((v) => !v.adminOnly || session?.role !== "member");
   const showNew = view === "projects" && projects && !noProjects && !viewerSeat;
 
   const projectGrid = (list: ProjectSummary[]) => (
@@ -216,7 +221,7 @@ export function HomePage({ view }: { view: HomeView }) {
         </div>
         <DashboardSearch initial={q} />
         <nav className="side-nav" aria-label="Dashboard">
-          {VIEWS.map((v) => (
+          {views.map((v) => (
             <a key={v.view} data-tour={`nav-${v.view}`} className={`nav-item ${view === v.view ? "on" : ""}`} aria-current={view === v.view ? "page" : undefined} {...linkProps(v.path)}>
               <Icon name={v.icon} /> <span className="grow">{v.label}</span>
               {v.view === "projects" && projects && <span className="faint">{projects.length}</span>}
@@ -241,7 +246,7 @@ export function HomePage({ view }: { view: HomeView }) {
         </div>
         {error && <div className="gaps">Couldn't reach the server. Refresh to try again.</div>}
         {view === "search" && <SearchResultsView q={q} ago={ago} />}
-        {view !== "search" && view !== "library" && view !== "invoices" && view !== "templates" && loading && <div className="empty">Loading…</div>}
+        {view !== "search" && view !== "library" && view !== "invoices" && view !== "templates" && view !== "agent" && loading && <div className="empty">Loading…</div>}
         {view === "shared" &&
           shared &&
           (shared.length ? (
@@ -255,10 +260,10 @@ export function HomePage({ view }: { view: HomeView }) {
               <p className="muted">Projects from other teams show up here when someone invites you by email or sends you a link to one.</p>
             </div>
           ))}
-        {view !== "search" && view !== "shared" && view !== "library" && view !== "invoices" && view !== "templates" && projects && files && noProjects && !viewerSeat && (
+        {view !== "search" && view !== "shared" && view !== "library" && view !== "invoices" && view !== "templates" && view !== "agent" && projects && files && noProjects && !viewerSeat && (
           <NewProject first onSample={(p) => navigate(`/projects/${p.id}`)} />
         )}
-        {view !== "search" && view !== "shared" && view !== "library" && view !== "invoices" && view !== "templates" && projects && files && noProjects && viewerSeat && (
+        {view !== "search" && view !== "shared" && view !== "library" && view !== "invoices" && view !== "templates" && view !== "agent" && projects && files && noProjects && viewerSeat && (
           <div className="home-empty">
             <span className="tile lg sketch">
               <Icon name="users" />
@@ -296,6 +301,7 @@ export function HomePage({ view }: { view: HomeView }) {
         {view === "library" && <LibraryView />}
         {view === "templates" && <TemplatesView />}
         {view === "invoices" && <InvoicesView />}
+        {view === "agent" && <AgentView />}
         {menu.element}
       </main>
       {!loading && <HelpMenu fixed tour="dashboard" canEdit={!viewerSeat} guide={{ slug: "rigg-at-a-glance", label: "How Rigg fits together" }} />}
