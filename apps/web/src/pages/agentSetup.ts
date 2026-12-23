@@ -33,7 +33,7 @@ export const AGENTS: Agent[] = [
     label: "Claude",
     signIn: true,
     listing: { label: "Open Rigg in Claude's directory", url: "https://claude.ai/directory/connectors/rigg" },
-    how: "Open Rigg in Claude's connector directory and press Connect. Or add a custom connector in Claude with this address.",
+    how: "Open Rigg in Claude's connector directory and connect it. Or add a custom connector in Claude with this address.",
     setup: () => [MCP_URL],
   },
   {
