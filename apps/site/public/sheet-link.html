@@ -20,8 +20,9 @@ html, body { margin: 0; background: none; overflow: hidden; }
 }
 @keyframes show { from { opacity: 0; } }
 @keyframes hide { from { opacity: 1; } to { opacity: 0; } }
-@keyframes away { from { transform: none; } to { transform: translateY(-100%); } }
-@keyframes come { from { transform: translateY(100%); } }
+/* The two pictures overlap by the last 50 of the screen's 520: they travel as the one page they are. */
+@keyframes away { from { transform: none; } to { transform: translateY(-90.385%); } }
+@keyframes come { from { transform: translateY(90.385%); } }
 @keyframes across { from { clip-path: inset(-4px 100% -4px 0); } }
 @keyframes down { from { clip-path: inset(0 -4px 100% -4px); } }
 @keyframes tap { 0% { opacity: 0; transform: scale(.4); } 45% { opacity: .45; transform: scale(1); } 100% { opacity: 0; transform: scale(1.5); } }
