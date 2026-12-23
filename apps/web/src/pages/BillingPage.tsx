@@ -256,7 +256,7 @@ export function BillingPage() {
             })}
           </div>
           <p className="faint text-caption billing-foot">
-            Viewers, clients and surveyors you share projects with are always free. Prices in US dollars; tax is added at checkout where it applies. Payments are handled by Paddle, our reseller.
+            Viewers and clients are always free. Prices in US dollars. Depending on your country, sales tax, VAT or GST is included in the price or added at checkout. Payments are handled by Paddle, our reseller.
           </p>
         </>
       )}
