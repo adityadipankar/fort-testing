@@ -5,9 +5,12 @@ import { docFont } from "../ui/docFont";
 import { ClientLinkDialog } from "./ClientLinkDialog";
 import {
   latestRevision,
+  COVER_PHOTOS,
   COVER_PICTURES,
   COVER_PRESETS,
   COVER_SKETCHES,
+  coverPicture,
+  isSketchCover,
   DEFAULT_PAGE_FOOTER,
   DEFAULT_PAGE_HEADER,
   PAPER_SIZES,
@@ -1037,14 +1040,14 @@ function CoverSettings({
   // Opens on the tab the current picture came from.
   const [tab, setTab] = useState<"upload" | "gallery">(!doc.cover.imageKey && doc.cover.preset ? "gallery" : "upload");
   // Opens on the kind of the current picture.
-  const [style, setStyle] = useState(doc.cover.presetStyle);
+  const [style, setStyle] = useState<ProposalDoc["cover"]["presetStyle"]>(isSketchCover(doc.cover) ? "sketch" : "photo");
   // Switching the style also switches the cover's picture, when it has that version.
   const pickStyle = (s: ProposalDoc["cover"]["presetStyle"]) => {
     setStyle(s);
     const { preset, imageKey } = doc.cover;
-    if (canEdit && preset && !imageKey && (s === "photo" || COVER_SKETCHES.includes(preset))) set({ presetStyle: s });
+    if (canEdit && preset && !imageKey && (s === "photo" ? COVER_PHOTOS : COVER_SKETCHES).includes(preset)) set({ presetStyle: s });
   };
-  const gallery = style === "sketch" ? COVER_PRESETS.filter((p) => COVER_SKETCHES.includes(p.id)) : COVER_PRESETS;
+  const gallery = COVER_PRESETS.filter((p) => (style === "sketch" ? COVER_SKETCHES : COVER_PHOTOS).includes(p.id));
   return (
     <>
       <div className="section">
@@ -1116,7 +1119,7 @@ function CoverSettings({
             </Field>
             <div className="pp-presets" role="radiogroup" aria-label="Gallery cover pictures">
               {gallery.map((p) => {
-                const on = !doc.cover.imageKey && doc.cover.preset === p.id && doc.cover.presetStyle === style;
+                const on = !doc.cover.imageKey && doc.cover.preset === p.id && isSketchCover(doc.cover) === (style === "sketch");
                 return (
                   <button
                     key={p.id}
@@ -1128,7 +1131,7 @@ function CoverSettings({
                     disabled={!canEdit}
                     onClick={() => set({ preset: p.id, presetStyle: style, imageKey: null, imageFit: "full" })}
                   >
-                    <img src={PRESET_IMAGES[`preset:${p.id}${style === "sketch" ? "-sketch" : ""}`]} alt="" loading="lazy" />
+                    <img src={PRESET_IMAGES[`preset:${coverPicture(p.id, style)}`]} alt="" loading="lazy" />
                     <span>{p.label}</span>
                   </button>
                 );
