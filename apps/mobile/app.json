@@ -54,7 +54,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow Rigg Survey to record voice notes for survey objects.",
+          "microphonePermission": "Allow Rigg Survey to record voice notes and sound with survey videos.",
           "enableBackgroundPlayback": false
         }
       ],
@@ -63,7 +63,7 @@
         {
           "photosPermission": "Allow Rigg Survey to attach photos to survey objects.",
           "cameraPermission": "Allow Rigg Survey to take photos and videos of survey objects, and to scan rooms.",
-          "microphonePermission": "Allow Rigg Survey to record sound with survey videos."
+          "microphonePermission": "Allow Rigg Survey to record voice notes and sound with survey videos."
         }
       ],
       "expo-sharing",
