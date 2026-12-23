@@ -50,6 +50,7 @@ export function screenName(path: string): string {
     "/billing": "Plan and billing",
     "/admin": "Admin",
     "/join": "Join team",
+    "/oauth/authorize": "Sign in with Rigg",
     "/login": "Log in",
     "/projects/:id": "Project",
     "/rooms/:id/survey": "Sketch",
@@ -160,6 +161,8 @@ export const API_EVENTS: Record<string, Mapper> = {
   changePlan: (args) => ["plan_change", { plan: a<string>(args, 0), interval: a<string>(args, 1) }],
   billingPortal: () => ["billing_portal_open"],
   // Integrations
+  answerAgentSignIn: (args) => [a<boolean>(args, 2) ? "agent_allow" : "agent_refuse"],
+  disconnectAgent: () => ["agent_disconnect"],
   createApiKey: () => ["api_key_create"],
   revokeApiKey: () => ["api_key_revoke"],
   createWebhook: (args) => ["webhook_create", { events: (a<{ events?: string[] }>(args, 0)?.events ?? []).length }],

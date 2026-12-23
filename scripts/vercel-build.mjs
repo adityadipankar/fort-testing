@@ -142,6 +142,8 @@ writeFileSync(
       routes: [
         // Never cached, so open tabs see a new deployment as soon as it is live.
         { src: "^/(_survey-host/)?version\\.json$", headers: { "cache-control": "no-store" }, continue: true },
+        // The Sign in with Rigg approval page can't be framed by another site.
+        { src: "^/oauth/authorize/?$", headers: { "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY", "referrer-policy": "no-referrer" }, continue: true },
         // The survey web app stays out of search results (the website at rigg.design is what should rank).
         { src: "^/survey(/.*)?$", headers: { "x-robots-tag": "noindex" }, continue: true },
         ...(surveyHost ? [{ src: "/(.*)", has: [{ type: "host", value: surveyHost }], headers: { "x-robots-tag": "noindex" }, continue: true }] : []),

@@ -14,6 +14,7 @@ export * from "./audit";
 export * from "./approvals";
 export * from "./proposalLinks";
 export * from "./integrations";
+export * from "./oauth";
 export * from "./templates";
 export * from "./insights";
 export * from "./proposals";

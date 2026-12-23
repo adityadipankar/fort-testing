@@ -417,13 +417,14 @@ export async function webhookSubject(
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
-/** A team's projects (not in the Trash), by id, a page at a time. */
-export async function apiListProjects(db: Db, teamId: string, q: { limit: number; after?: string }) {
+/** A team's projects (not in the Trash), by id, a page at a time. `only`: just these ones. */
+export async function apiListProjects(db: Db, teamId: string, q: { limit: number; after?: string; only?: string[] }) {
+  if (q.only && !q.only.length) return { data: [], next: null };
   const rows = await db
     .select({ p: projects, ownerName: users.name, ownerEmail: users.email })
     .from(projects)
     .leftJoin(users, eq(users.id, projects.ownerId))
-    .where(and(eq(projects.teamId, teamId), isNull(projects.deletedAt), q.after ? gt(projects.id, q.after) : undefined))
+    .where(and(eq(projects.teamId, teamId), isNull(projects.deletedAt), q.after ? gt(projects.id, q.after) : undefined, q.only ? inArray(projects.id, q.only) : undefined))
     .orderBy(asc(projects.id))
     .limit(q.limit + 1);
   const page = rows.slice(0, q.limit);
