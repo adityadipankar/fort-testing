@@ -6,6 +6,7 @@ export * as schema from "./schema";
 export * from "./userItems";
 export * from "./search";
 export * from "./trash";
+export * from "./versions";
 export * from "./sharing";
 export * from "./billing";
 export * from "./library";

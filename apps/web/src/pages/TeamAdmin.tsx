@@ -236,6 +236,10 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       break;
     case "sketch.reopened":
       return { verb: "reopened", target: t, rest: " for changes" };
+    case "flowmap.version_named":
+      return { verb: "saved a version of", target: t, rest: d.name ? ` as "${str(d.name)}"` : "" };
+    case "flowmap.version_restored":
+      return { verb: "restored", target: t, rest: ` to ${d.name ? `"${str(d.name)}"` : "the version"}${d.versionAt ? ` from ${new Date(str(d.versionAt)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : ""}` };
     case "flowmap.approved":
       return { verb: "approved", target: t, rest: "" };
     case "flowmap.unapproved":

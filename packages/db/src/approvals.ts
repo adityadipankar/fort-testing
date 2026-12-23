@@ -3,6 +3,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import type { Product, RoomDesign } from "@signal/core";
 import type { Db } from "./client";
 import { NotFoundError, getOption, projectPricing } from "./repo";
+import { keepFlowmapVersion } from "./versions";
 import { approvalLinks, products, projects, roomOptions, rooms, teams, users, type ApprovalDecision, type ApprovalSnapshot } from "./schema";
 
 /**
@@ -111,6 +112,8 @@ export async function createApprovalLink(
       createdByName: input.createdBy.name,
     })
     .returning();
+  // What the client was sent is a version to go back to.
+  await keepFlowmapVersion(db, option, "sent");
   return summary(row!, option);
 }
 

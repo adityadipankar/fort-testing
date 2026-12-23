@@ -36,6 +36,8 @@ export type AuditAction =
   | "flowmap.approved"
   | "flowmap.unapproved"
   | "flowmap.exported"
+  | "flowmap.version_named"
+  | "flowmap.version_restored"
   | "flowmap.approval_link_created"
   | "flowmap.approval_link_revoked"
   | "flowmap.client_approved"
@@ -103,7 +105,7 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "project.created", "project.renamed", "project.trashed", "project.restored", "project.owner_changed", "project.access_changed",
       "project.shared", "project.share_role_changed", "project.unshared", "project.exported", "sketch.created", "sketch.trashed",
       "sketch.restored", "sketch.submitted", "sketch.version_created", "sketch.reopened", "sketch.moved", "sketch.exported", "flowmap.created", "flowmap.renamed",
-      "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported",
+      "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported", "flowmap.version_named", "flowmap.version_restored",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
       "project.proposal_link_created", "project.proposal_link_revoked", "project.proposal_accepted",
       "project.invoice_created", "project.invoice_filled", "project.invoice_sent", "project.invoice_voided", "project.invoice_deleted", "project.invoice_payment_recorded", "project.invoice_payment_removed", "project.billing_schedule_changed", "team.invoices_exported", "team.invoicing_changed",

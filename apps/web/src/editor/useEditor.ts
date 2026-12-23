@@ -174,6 +174,22 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     }
   }, [optionId, flash]);
 
+  /** Save what is still unsaved now, and wait for it. False when it can't be saved (offline). */
+  const flush = useCallback(async () => {
+    const saved = () => !saving.current && latest.current === server.current?.design;
+    for (let goes = 0, waits = 0; !saved(); ) {
+      if (saving.current) {
+        if (++waits > 100) return false;
+        await new Promise((r) => setTimeout(r, 100));
+      } else {
+        if (++goes > 3) return false;
+        if (pending.current) clearTimeout(pending.current);
+        await save();
+      }
+    }
+    return true;
+  }, [save]);
+
   const schedule = useCallback(() => {
     setSaveState("unsaved");
     if (pending.current) clearTimeout(pending.current);
@@ -206,6 +222,23 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     if (next !== remote) schedule();
     else if (!pending.current) setSaveState("saved");
   };
+
+  /**
+   * Put the map back to a version from its history. The server saves it on top
+   * of the flowmap as it is now (which it keeps as a version); here it is one
+   * step that undo takes back.
+   */
+  const restoreVersion = useCallback(
+    async (versionId: string) => {
+      if (!(await flush())) throw new Error("Your last changes aren't saved yet. Check the connection and try again.");
+      const before = latest.current;
+      const saved = await api.restoreFlowmapVersion(optionId, versionId, live.current?.id ?? undefined);
+      receive.current({ type: "saved", version: saved.version, design: saved.design, status: saved.status, by: null });
+      setOption((o) => (o ? { ...o, basedOnRev: saved.basedOnRev } : o));
+      setHistory((h) => (h && before ? { past: pushStep(h.past, before, h.present), present: h.present, future: [] } : h));
+    },
+    [optionId, flush],
+  );
 
   // The map's live room, once it has loaded.
   const loaded = option?.id === optionId;
@@ -451,6 +484,8 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     undo,
     redo,
     setStatus,
+    flush,
+    restoreVersion,
     rename,
     reload: load,
     /** Fetch the room (its sketch, media) and project again, leaving the map alone. */

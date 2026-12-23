@@ -80,6 +80,10 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
     ],
   },
   {
+    group: "File",
+    items: [{ label: "Save to version history, with a name", keys: [["Mod", "Alt", "S"]] }],
+  },
+  {
     group: "Panels",
     items: [
       { label: "Show or hide panels", keys: [["Mod", "\\"]] },

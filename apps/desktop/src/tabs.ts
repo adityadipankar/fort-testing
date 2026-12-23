@@ -35,9 +35,11 @@ const PAGES: Record<string, string> = {
 /** What an address of the web app shows (its routes are in apps/web/src/App.tsx). */
 export function placeOf(path: string): Place {
   const p = path.replace(/[?#].*$/, "").replace(/(.)\/+$/, "$1");
-  const [root, id, view] = p.split("/").slice(1);
+  const [root, id, view, sub] = p.split("/").slice(1);
   const file = (kind: TabKind, label: string): Place => ({ kind, key: `${kind}:${id}`, file: true, label });
   if (id) {
+    // An older version of a flowmap opens beside the flowmap itself.
+    if (root === "options" && view === "versions" && sub) return { ...file("flowmap", "Version"), key: `version:${sub}` };
     // The cable schedule and site panel are views of the flowmap; its BOM is a file of its own.
     if (root === "options") return view === "bom" ? file("bom", "BOM") : file("flowmap", "Flowmap");
     if (root === "boms") return { ...file("bom", "BOM"), key: `sheet:${id}` };
