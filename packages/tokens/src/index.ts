@@ -550,6 +550,37 @@ export const print = {
   "backdrop-opacity": 0.22,
 } as const;
 
+/**
+ * A top-to-bottom fade like `cover-shade`, clear somewhere in the middle, as flat see-through layers
+ * for a renderer that can't print one. Each layer reaches from its edge to where the fade gets
+ * lighter, so there are no gaps between them to show as lines.
+ */
+export function fadeSteps(gradient: string, steps = 32): { edge: "top" | "bottom"; height: string; color: string }[] {
+  const stops = [...gradient.matchAll(/rgba\(([\d.]+),([\d.]+),([\d.]+),([\d.]+)\) ([\d.]+)%/g)].map((m) => ({ rgb: m.slice(1, 4).join(","), a: Number(m[4]), at: Number(m[5]) }));
+  const clear = stops.findIndex((s) => s.a === 0);
+  const clearEnd = stops.length - 1 - [...stops].reverse().findIndex((s) => s.a === 0);
+  if (clear < 0) return [];
+  const alpha = (y: number) => {
+    const i = Math.max(1, stops.findIndex((s) => s.at >= y));
+    const [p, q] = [stops[i - 1]!, stops[i]!];
+    return p.a + ((q.a - p.a) * (y - p.at)) / (q.at - p.at);
+  };
+  /** Layers from one edge towards the clear middle, the longest and lightest first. */
+  const side = (from: number, to: number, edge: "top" | "bottom") => {
+    const out: { edge: "top" | "bottom"; height: string; color: string }[] = [];
+    let under = 0;
+    for (let i = steps - 1; i >= 0 && from !== to; i--) {
+      // The colour halfway through the step.
+      const a = alpha(from + ((to - from) * (i + 0.5)) / steps);
+      const layer = under >= 1 ? 0 : 1 - (1 - a) / (1 - under);
+      under = Math.max(under, a);
+      if (layer > 0) out.push({ edge, height: ((Math.abs(to - from) * (i + 1)) / steps).toFixed(2), color: `rgba(${stops[0]!.rgb},${layer.toFixed(4)})` });
+    }
+    return out;
+  };
+  return [...side(0, stops[clear]!.at, "top"), ...side(100, stops[clearEnd]!.at, "bottom")];
+}
+
 /** Mobile letter spacing in pt (code only): tight titles, wide uppercase eyebrows. */
 export const mobileTracking = { tighter: -0.4, tight: -0.3, wide: 0.5, wider: 0.8 } as const;
 

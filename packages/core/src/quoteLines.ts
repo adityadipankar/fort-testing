@@ -2,7 +2,8 @@ import { bomByProduct, generateBom, setLineNotes, type BomLine } from "./bom";
 import { ASSUMED_NOTE, ASSUMED_SUFFIX, ESTIMATE_NOTE, INSTALL_LINE, isEstimated, withInstallation } from "./indicative";
 import { removeObject } from "./mapping";
 import { BomItem, type Money, type Product, type RoomDesign } from "./model";
-import { updateProduct, type ProductLookup } from "./ops";
+import { isItemType } from "./itemTypes";
+import { rekeyProduct, updateProduct, type ProductLookup } from "./ops";
 import type { Pricing } from "./pricing";
 import { picksForTier, tierDesign } from "./tiers";
 
@@ -192,6 +193,24 @@ export function dependsOnLine(design: RoomDesign, line: QuoteLine): string[] {
     counts.set(name, (counts.get(name) ?? 0) + o.bomQuantity);
   }
   return [...counts].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name));
+}
+
+/**
+ * A line's product as it goes in the team's library, and the design using that copy. `held` is the
+ * library's own copy, when it has one: only what the list can change is changed on it. A new one is
+ * filed under the tier being looked at. Null for lines that aren't products.
+ */
+export function quoteLineForLibrary(design: RoomDesign, line: Pick<QuoteLine, "productId">, tier: string, held: Product | undefined, newId: () => string): { design: RoomDesign; item: Product } | null {
+  const product = line.productId ? design.products[line.productId] : undefined;
+  if (!product) return null;
+  if (held) return { design, item: { ...held, name: product.name, brand: product.brand, model: product.model, unitPrice: product.unitPrice, ...(held.priceBasis === "estimate" ? { priceBasis: undefined } : {}) } };
+  // A built-in type's id is shared by every team, so theirs gets its own.
+  const builtIn = isItemType(product.id);
+  const id = builtIn ? newId() : product.id;
+  const basis = product.priceBasis === "estimate" ? { priceBasis: undefined } : {};
+  const item: Product = { ...product, ...basis, id, itemType: product.itemType ?? (builtIn ? product.id : undefined), budgetTier: product.budgetTier ?? tier };
+  const d = rekeyProduct(design, product.id, id);
+  return { design: { ...d, products: { ...d.products, [id]: { ...d.products[id]!, ...basis } } }, item };
 }
 
 /** A line typed in: installation, shipping, a licence. */

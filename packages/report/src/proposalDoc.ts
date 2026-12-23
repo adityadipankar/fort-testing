@@ -55,7 +55,7 @@ import { colors, fontWeight, opacity, palette, print } from "@signal/tokens";
 import { flowBundleLegend, flowSvg, type BundleLegendRow } from "./flow";
 import { rackSvg } from "./rack";
 import { docFontCss, type DocFont } from "./docFont";
-import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
+import { fadeLayers, FONT_FACE, formatDate, IOS_SHADE_CSS, paginate, iosPageCss, toPoints } from "./report";
 import { paginateRich, richHeight, richHtml, richPageHtml } from "./richText";
 import { esc, sketchSvg } from "./svg";
 
@@ -715,6 +715,8 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
   const split = doc.cover.template === "split";
   const full = !split && !!coverImg && doc.cover.imageFit === "full";
   const artTop = 26;
+  const flatShade = input.units === "points" && full && !isAbstractCover(doc.cover);
+  const shade = flatShade ? fadeLayers(isSketchCover(doc.cover) ? print["cover-fade"] : print["cover-shade"]) : "";
   const artBottom = (portrait ? 0.31 : 0.37) * H;
   // The picture, or else the first drawing, sized to the box it fills.
   const artFor = (w: number, h: number) =>
@@ -762,7 +764,7 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
       blockId: null,
       kind: "cover",
       label: "Cover",
-      html: `${full ? `<div class="fig" style="inset:0">${coverImg ? art : artFor(W, H)}</div><div class="shade"></div>` : ""}
+      html: `${full ? `<div class="fig" style="inset:0">${coverImg ? art : artFor(W, H)}</div><div class="shade">${shade}</div>` : ""}
       <div class="hd"><span>${coverLine(headerLine.left)}</span><span></span>${headerEnd(coverLine(headerLine.right))}</div>
       <div class="cover-sub">${subLines}</div>
       ${!full && art ? `<div class="fig" style="left:7mm;right:7mm;top:${artTop}mm;bottom:${mm(artBottom)}">${art}</div>` : ""}
@@ -1518,7 +1520,7 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
   const title = `${project.name || "Project"} - ${input.name || "Proposal"}`;
   const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${FONT_FACE}${fix(
     css(W, H, portrait, k, !!input.preview, spreads),
-  )}${docFontCss(input.font)}</style>`;
+  )}${input.units === "points" && !spreads ? iosPageCss(W, H) + IOS_SHADE_CSS : ""}${docFontCss(input.font)}</style>`;
   let body: string;
   if (spreads) {
     const blankPage = `<section class="page"></section>`;

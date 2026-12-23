@@ -709,6 +709,15 @@ export default function RoomScreen() {
         anchor={{ top: rim + size["control-xl"] + space[3] + (syncStatus.attention ? size["control-lg"] : 0), right: space[5] + insets.right }}
         items={[
           {
+            label: "Create proposal",
+            icon: "phProposal" as const,
+            onPress: () => {
+              setSheet(null);
+              if (!design.objects.length) return showToast("Add equipment to the sketch first");
+              router.push(`/proposal/${id}`);
+            },
+          },
+          {
             label: "Share survey PDF",
             icon: "pdf" as const,
             onPress: () => {
