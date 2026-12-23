@@ -46,6 +46,8 @@ export interface SurveyReportInput {
    * phone), keyed by media id. Photos missing here are left out of the report.
    */
   photos?: Record<string, string>;
+  /** A larger copy of a photo for the cover; else the first of `photos` is used there too. */
+  cover?: string;
   /** The team's own typeface, as on its proposals. */
   font?: DocFont | null;
   /**
@@ -132,7 +134,7 @@ export function surveyReportHtml(input: SurveyReportInput): string {
   const pages: Page[] = [];
 
   // ── Cover (the proposal's cover: picture or sketch above, title and three facts below) ──
-  const hero = allPhotos[0];
+  const hero = input.cover ?? allPhotos[0];
   const ART_TOP = 26;
   const artBottom = 0.37 * H;
   const artW = W - 14;

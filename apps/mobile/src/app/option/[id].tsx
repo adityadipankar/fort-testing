@@ -21,7 +21,7 @@ import {
 import { sketchSvg } from "@signal/report";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { Icon } from "../../components/Icon";
 import { SyncBar } from "../../components/SyncBadge";
@@ -121,9 +121,9 @@ export default function OptionScreen() {
           accessibilityLabel="Share PDF"
           style={st.iconBtn}
           onPress={() =>
-            void shareSurveyPdf(store.getState(), option.roomId, { name: option.name, design, pricing }).then(
-              () => void store.api().exported("option", option.id, "pdf", "survey-report"),
-            )
+            void shareSurveyPdf(store, option.roomId, option.id)
+              .then((shared) => void (shared && store.api().exported("option", option.id, "pdf", "survey-report")))
+              .catch((e) => Alert.alert("Couldn't create the PDF", String(e)))
           }
         >
           <Icon name="pdf" size={20} color={colors.brand} />
