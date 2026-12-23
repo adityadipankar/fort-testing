@@ -939,7 +939,7 @@ function Pricing(c: SiteConfig) {
           </div>
           <div>
             <dt>What happens if I stop paying?</dt>
-            <dd>You move to Free. Every project still opens, shares and exports.</dd>
+            <dd>You move to Free. Nothing is deleted or locked, and every project still opens.</dd>
           </div>
           <div>
             <dt>Who counts as an editor?</dt>

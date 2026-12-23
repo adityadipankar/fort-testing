@@ -328,7 +328,7 @@ export const PRODUCTS: Product[] = [
     h1: "Quote the system you'll actually install",
     lede: "Link a BOM to its flowmap and the design is counted and priced for you.",
     parts: [
-      { title: "Swap a speaker and the BOM follows", text: "Change a product on the flowmap and its linked BOM updates." },
+      { title: "Swap a display and the BOM follows", text: "Change a product on the flowmap and its linked BOM updates." },
       { title: "Know your margin before you send it", text: "Your team sees cost, labour and markup. The client sees the price." },
       { title: "Price from your own suppliers", text: "Import their price lists, and see which prices have gone stale." },
     ],

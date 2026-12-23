@@ -104,7 +104,7 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
   ],
   "rigg-proposals": [
     () => help("new-proposal", 540, 792, "A new proposal: the project's rooms, sketches, flowmaps and BOMs, ticked to go in."),
-    () => picture({ size: "wide", title: "", shot: "accept", w: 1280, h: 860, alt: "A proposal as the client sees it, with the terms and a place to sign, and no account needed." }),
+    () => picture({ size: "narrow", title: "", phone: "phone-accept", alt: "The client's page on a phone: the terms, the client's name and signature typed in, and the Accept and sign button." }),
   ],
 };
 
