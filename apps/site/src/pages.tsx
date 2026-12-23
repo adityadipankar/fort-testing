@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import { Fragment, type ReactNode } from "react";
 import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
-import { CABLE_BAND, COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_LEAD, HERO_LINES, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_LEAD, HERO_LINES, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, Close, GooglePlay, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
 import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
@@ -692,12 +692,6 @@ function Home(c: SiteConfig) {
             </li>
           ))}
         </ul>
-        <div className="cable-band">
-          <iframe src={`${ASSETS}/band-cables.html`} title={CABLE_BAND.alt} loading="lazy" tabIndex={-1} inert />
-          <h3>
-            <a href={href(c, CABLE_BAND.path)}>{CABLE_BAND.title}</a>
-          </h3>
-        </div>
         <DraftingSheets assets={ASSETS} pages={Object.fromEntries(HOME_POINTS.flatMap((x) => (x.sheet ? [[x.sheet, { href: href(c, x.path), title: x.title, more: x.more }]] : [])))} />
       </section>
 

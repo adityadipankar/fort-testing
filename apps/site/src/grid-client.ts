@@ -17,7 +17,7 @@ const PITCH = grid[1];
 const SNAP_TEXT = [
   ".hero-title",
   ".page-hero h1",
-  ".section-title:not(.part-copy *)", // a part starts on a row itself
+  ".section-title:not(.part-copy *, .cable-band *)", // a part starts on a row itself, and the cable band centres its words
   ".grid-band .body-lg",
   ".why-band .why h3",
   ".download-band li h3",

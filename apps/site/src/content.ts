@@ -253,7 +253,7 @@ export const PRODUCTS: Product[] = [
     lede: "Connect every device, port and cable on one map your whole team can edit.",
     parts: [
       { title: "Start with the room already there", text: "The survey's devices are on the map when you open it, grouped by area." },
-      { title: "Follow every cable", text: "Cables that run together are drawn as one bundle. Click it to see what's inside." },
+      { title: "Clean cabling, drawn for you", text: "Cables that run together are drawn as one bundle. Click it to see what's inside." },
       { title: "See what's missing before you quote", text: "Checks flag signal, port, power and cable problems right where they are." },
       { title: "Hand installers a drawing they can use", text: "Cable IDs, labels and rack totals come from the same map." },
     ],
@@ -354,13 +354,6 @@ export const HOME_POINTS: readonly { art: string; title: string; text: string; p
   { art: "flowmap", title: "Do your own drawings", text: "Your engineers can draw the system without a CAD specialist.", path: "/products/rigg-flowmap", more: "See Rigg Flowmap", sheet: "flexibility" },
   { art: "calm", title: "Software your team will want to open", text: "Calm, clear screens, so the work happens in it and not around it.", path: "/features", more: "See all features", sheet: "simplicity" },
 ];
-
-/** The full-width band under the six points: the flowmap itself, its cables routing and bundling. */
-export const CABLE_BAND = {
-  title: "Clean cabling, drawn for you",
-  path: "/products/rigg-flowmap",
-  alt: "A flowmap of a room's devices and its equipment rack. Each cable finds its own way, cables going the same way gather into thick bundles with their names, and one bundle opens to show the cables inside.",
-} as const;
 
 export const WHY = [
   { art: "seats", title: "Only editors pay", text: "Reviewers and clients are free." },

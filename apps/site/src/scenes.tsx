@@ -94,7 +94,7 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
   ],
   "rigg-flowmap": [
     () => picture({ size: "wide", title: "", shot: "map-survey", w: 960, h: 672, alt: "A new flowmap made from a survey: a camera and an access point on the North Wall and a projector on the Ceiling, each with its ports, before any cables." }),
-    () => picture({ size: "wide", title: "", shot: "map-bundle", w: 960, h: 672, alt: "A cable bundle opened on the flowmap: its three cables spread apart, each with its own ID and type, from the display to the rack." }),
+    cables,
     () => picture({ size: "narrow", title: "", shot: "checks", w: 300, h: 560, alt: "The Checks panel: devices with nothing connected, a cable with no type and a device with no product." }),
     () => picture({ size: "wide", title: "", shot: "cables", w: 1200, h: 760, alt: "A cable schedule: each cable's ID, both ends, signal, type and length, with the total length." }),
   ],
@@ -110,6 +110,19 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
   ],
 };
 
+/** The flowmap itself, its cables routing and bundling: a row as wide as the window. */
+function cables(): ReactNode {
+  return (
+    <iframe
+      src={`${ASSETS}/band-cables.html`}
+      title="A flowmap of a room's devices and its equipment rack. Each cable finds its own way, cables going the same way gather into thick bundles with their names, and one bundle opens to show the cables inside."
+      loading="lazy"
+      tabIndex={-1}
+      inert
+    />
+  );
+}
+
 function help(name: string, w: number, h: number, alt: string): ReactNode {
   return (
     <span className="part-shot">
@@ -122,15 +135,25 @@ function help(name: string, w: number, h: number, alt: string): ReactNode {
 export function Parts({ slug, parts }: { slug: string; parts: readonly { title: string; text: string }[] }) {
   return (
     <div className="parts">
-      {parts.map((x, i) => (
-        <div key={x.title} className="part">
-          <div className="part-copy">
-            <h2 className="section-title">{x.title}</h2>
-            <p>{x.text}</p>
+      {parts.map((x, i) =>
+        PARTS[slug]![i] === cables ? (
+          <div key={x.title} className="cable-band">
+            {cables()}
+            <div>
+              <h2 className="section-title">{x.title}</h2>
+              <p>{x.text}</p>
+            </div>
           </div>
-          <div className="scene-pic">{PARTS[slug]![i]!()}</div>
-        </div>
-      ))}
+        ) : (
+          <div key={x.title} className="part">
+            <div className="part-copy">
+              <h2 className="section-title">{x.title}</h2>
+              <p>{x.text}</p>
+            </div>
+            <div className="scene-pic">{PARTS[slug]![i]!()}</div>
+          </div>
+        ),
+      )}
     </div>
   );
 }
