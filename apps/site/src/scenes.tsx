@@ -99,7 +99,7 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
   ],
   "rigg-bom": [
     () => <iframe className="part-sheet" src={`${ASSETS}/sheet-follows.html`} title="A bill of materials linked to its flowmap, with the product that was just changed marked, and the new grand total." loading="lazy" tabIndex={-1} inert />,
-    () => help("team-pricing", 792, 516, "The team's own pricing: currency, tax, markup, minimum margin, and labor rates with what each hour costs."),
+    () => help("team-pricing", 792, 556, "The team's own pricing: currency, tax, markup, minimum margin, and labor rates with what each hour costs."),
     () => help("import-review", 720, 392, "Reviewing a supplier's price list: each item's old price, new price and the change, before the library is updated."),
   ],
   "rigg-proposals": [

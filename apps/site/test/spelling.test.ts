@@ -10,12 +10,6 @@ import { searchable } from "../src/spelling";
  * alternative text, structured data and llms.txt. Not addresses, #anchors, ids or code.
  */
 
-/** British words a page may show because it quotes the app, exactly as the app writes them. Remove each when the app changes. */
-const APP_LABELS: readonly { file: string; label: string }[] = [
-  // Our copy of a real proposal, whose legend the app writes.
-  { file: "public/bento-proposal.html", label: "Lines are cable runs, labelled with the cable and its length" },
-];
-
 const BRITISH = new RegExp(
   `\\b(?:${[
     // -our
@@ -55,10 +49,7 @@ function visible(html: string): string {
 describe("American spelling", () => {
   const dir = mkdtempSync(join(tmpdir(), "rigg-spelling-"));
   renderPages(dir, { base: "", appUrl: "https://app.rigg.design", origin: "https://rigg.design", indexable: true });
-  const check = (file: string, text: string) => {
-    for (const x of APP_LABELS) if (x.file === file) text = text.replaceAll(x.label, " ");
-    return british(text).map((w) => `${file}: ${w}`);
-  };
+  const check = (file: string, text: string) => british(text).map((w) => `${file}: ${w}`);
 
   it("is used on every page, in the help center and in llms.txt", () => {
     const files = readdirSync(dir).filter((f) => /\.(html|txt)$/.test(f));
@@ -66,7 +57,7 @@ describe("American spelling", () => {
     expect(files.flatMap((f) => check(f, visible(readFileSync(join(dir, f), "utf8"))))).toEqual([]);
   });
 
-  it("is used in the visuals drawn as pages, except where they quote the app", () => {
+  it("is used in the visuals drawn as pages", () => {
     const pub = join(__dirname, "../public");
     expect(readdirSync(pub).filter((f) => f.endsWith(".html")).flatMap((f) => check(`public/${f}`, visible(readFileSync(join(pub, f), "utf8"))))).toEqual([]);
   });

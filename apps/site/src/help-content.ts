@@ -444,7 +444,7 @@ export const ARTICLES: Article[] = [
         "Drag part of a cable to move it. It stays where you put it.",
         "Parts snap into line as you drag, and parts that line up become one. Hold `Cmd` (`Ctrl` on Windows) to place a part freely.",
         "Click **Tidy cables** (`Shift` `T`) to let every cable route itself again.",
-        "Cables between the same areas or racks share one thick line, labeled with how many run in it. Click the line to spread it out into its cables, each with its name, and click the empty map to close it again. Turn bundling off with **View › Bundle cables** (`Shift` `B`).",
+        "Cables between the same areas or racks share one thick line, labeled with how many run in it. Click the line to spread it out into its cables, each with its name, and click the empty map to close it again. Turn bundling off with **View** > **Bundle cables** (`Shift` `B`).",
         "In the file menu, use **View** > **Cables** to show, hint or hide cables when the map gets busy.",
       ] },
     ],
