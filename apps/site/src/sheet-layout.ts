@@ -50,6 +50,8 @@ export const SHAPES: Record<string, Shape> = {
   accuracy: { fourth: 11, tall: 9, third: [11, 10, 8], low: 14, column: [12, 12, 14] },
   // Connection: one camera through a phone, two cards and a bill of materials, all three tall.
   connection: { fourth: 11, tall: 8, third: [13, 11, 10], low: 15, column: [15, 14, 15], high: 14 },
+  // Flexibility: a card with its device picker, then the bill of materials and a page of the proposal.
+  flexibility: { fourth: 11, tall: 8, third: [12, 11, 10], low: 14, column: [15, 14, 14], high: 14 },
 };
 
 /**

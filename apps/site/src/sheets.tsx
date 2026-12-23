@@ -69,10 +69,24 @@ export const SHEETS: readonly Sheet[] = [
       { piece: "phone", text: "Placed on site" },
       { piece: "wired", text: "Wired by the engineer" },
       { piece: "priced", text: "Priced on the BOM" },
-      { piece: "approved", text: "Approved by the client" },
+      { piece: "approved", text: "Accepted by the client" },
     ],
   },
-  { slug: "flexibility", name: "Flexibility", title: "Changes, handled once" },
+  { slug: "flexibility", name: "Flexibility", title: "Changes, handled once",
+    // The swap in the first carries on through the other three.
+    hero: [
+      { file: "sheet-swap", is: "swap", alt: "A display on the flowmap, changed from an NEC P501 to a Sony FW-65BZ40L picked from the team library." },
+      { file: "sheet-follows", is: "follows", alt: "The bill of materials linked to the flowmap: the new display at $2,600.00, and a grand total of $21,800.25." },
+      { file: "sheet-line", is: "line", alt: "The proposal's bill of materials page, with the same new display on its third line." },
+      { file: "sheet-options", is: "options", alt: "The proposal's investment page: Option A, Standard, at $21,800.25 and Option B, Premium, at $24,700.25." },
+    ],
+    points: [
+      { piece: "swap", text: "Swap the display" },
+      { piece: "follows", text: "The BOM follows" },
+      { piece: "line", text: "So does the proposal" },
+      { piece: "options", text: "Two options, each with its own total" },
+    ],
+  },
   { slug: "simplicity", name: "Simplicity", title: "If you can sketch it, you can design it" },
 ];
 

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Two options in one proposal</title>
+<!-- The proposal's Investment page (its own type and amounts) with two flowmaps of Conference Room 4.02: Standard with the 65-inch display, Premium with an 85-inch one. Its last row, which adds both, is left out. The drafting sheet on the homepage adds "play" to the root to run it once; without it, everything shows still. -->
+<style>@font-face { font-family: "Geist Variable"; src: url(geist-latin-wght-normal.woff2) format("woff2-variations"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(jetbrains-mono.woff2) format("woff2-variations"); font-weight: 100 800; font-display: block; }
+:root { --in: 36px; }
+html, body { margin: 0; background: none; overflow: hidden; }
+body { font: 12px/16px "Geist Variable", system-ui, sans-serif; letter-spacing: .12px; color: #212c28; -webkit-font-smoothing: antialiased; }
+@font-face { font-family: "Report Sans"; src: url(report-sans.woff2) format("woff2"); font-weight: 300 800; font-display: block; }
+.fit { --u: max(.94, min(1.1, tan(atan2(100vw - 72px, 324px)))); position: absolute; inset: 0; margin: auto; width: calc((100vw - 72px) / var(--u)); height: max-content; zoom: var(--u); font-family: "Report Sans", sans-serif; letter-spacing: 0; }
+.hd { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #5b6770; margin-bottom: 10px; } .hd img { height: 13px; } h1 { margin: 0; font-size: 26px; line-height: 30px; font-weight: 600; color: #001e27; } .sub { margin: 2px 0 0; font-size: 13px; line-height: 18px; font-weight: 500; color: #5b6770; }
+.r { position: relative; display: grid; align-items: center; column-gap: 8px; min-height: var(--r); border-top: 1px solid #bfc3c5; color: #5b6770; font-size: 12px; } .r b { font-weight: 500; color: #001e27; } .q { text-align: right; } .r img { width: 28px; height: 14px; object-fit: contain; }
+.h { border: 0; min-height: 26px; font-size: 11px; color: #001e27; }
+.lit { position: absolute; inset: 0 -6px; border-radius: 4px; background: #0a7f581a; box-shadow: 0 0 0 1.5px #0a7f58; }
+.fit { --r: 36px; } h1 { margin-bottom: 8px; } .r { grid-template-columns: 20px 1fr 32px 70px; }
+@media (max-width: 330px) { .r { grid-template-columns: 1fr 70px; } .r > :first-child, .l { display: none; } }
+.play { --t: calc(var(--at, 5s) + .6s); }
+.was, .now { grid-area: 1 / 1; } .two { display: grid; } .was { visibility: hidden; }
+@keyframes was { from { visibility: visible; opacity: 1; } to { visibility: hidden; opacity: 0; } } @keyframes now { from { opacity: 0; } }
+.play .was { animation: was .35s var(--t) both; } .play .now { animation: now .35s var(--t) both; }
+.wait .fit { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .play * { animation: none !important; } }
+</style></head><body><div class="fit"><div class="hd"><span>FRANKFURT HQ REFIT</span><img src="northline-av.svg" alt=""></div><h1>Investment</h1><div class="two"><div class="was"><div class="r h"><span>No.</span><span>Bill of materials</span><span class="q l">Lines</span><span class="q">Total</span></div><div class="r"><span>01</span><b>Option A · Standard</b><span class="q l">16</span><b class="q">$21,690.25</b></div><div class="r"><span>02</span><b>Option B · Premium</b><span class="q l">16</span><b class="q">$24,700.25</b></div></div><div class="now"><div class="r h"><span>No.</span><span>Bill of materials</span><span class="q l">Lines</span><span class="q">Total</span></div><div class="r"><span>01</span><b>Option A · Standard</b><span class="q l">16</span><b class="q">$21,800.25</b><span class="lit"></span></div><div class="r"><span>02</span><b>Option B · Premium</b><span class="q l">16</span><b class="q">$24,700.25</b></div></div></div></div></body></html>
