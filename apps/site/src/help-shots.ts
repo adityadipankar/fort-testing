@@ -41,7 +41,7 @@ export const SHOTS = {
   "sketch-file-menu": { alt: "The sketch's file menu, with Show Version History and Export.", width: 240, height: 296 },
   "new-flowmap": { alt: "The New flowmap dialog: a name, Blank from the room's sketch, and starter templates.", width: 880, height: 470 },
   "flowmap": { alt: "A flowmap in RiggStudio: layers on the left, devices and cables on the canvas, totals on the right.", width: 1440, height: 818 },
-  "map-cards": { alt: "A whole flowmap: devices in their areas, joined by cables from port to port, and the rack.", width: 1200, height: 700 },
+  "map-cards": { alt: "A whole flowmap: devices in their areas, joined by cables from port to port, and the rack.", width: 1200, height: 780 },
   "map-toolbar": { alt: "The flowmap toolbar in two rows: select, pan, comment and tidy cables, then objects and outlets, then area and rack.", width: 344, height: 82 },
   "map-layers": { alt: "The Layers panel, listing areas, their devices and the equipment racks.", width: 300, height: 700 },
   "map-device": { alt: "A device's properties: name, type, brand, model, price, cost, margin and power.", width: 300, height: 926 },
