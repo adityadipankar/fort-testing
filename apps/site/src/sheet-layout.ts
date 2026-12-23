@@ -44,10 +44,12 @@ const linkRows = (w: number) => (w < LINK ? 8 : Math.ceil((w * 250) / 361));
  * height of the second row where they stand two by two, and of the first three where they stack; and the least width of
  * the fourth in a row, which keeps its line of text left of the title block, and its least height.
  */
-export type Shape = { fourth: number; tall: number; third: readonly [number, number, number]; low: number; column: readonly [number, number, number] };
+export type Shape = { fourth: number; tall: number; third: readonly [number, number, number]; low: number; column: readonly [number, number, number]; /** The first row's height, two by two. */ high?: number };
 /** Accuracy: the third is a rack over its totals, tall and narrow, and the bill of materials gets the width. */
 export const SHAPES: Record<string, Shape> = {
   accuracy: { fourth: 11, tall: 9, third: [11, 10, 8], low: 14, column: [12, 12, 14] },
+  // Connection: one camera through a phone, two cards and a bill of materials, all three tall.
+  connection: { fourth: 11, tall: 8, third: [13, 11, 10], low: 15, column: [15, 14, 15], high: 14 },
 };
 
 /**
@@ -58,7 +60,7 @@ export const SHAPES: Record<string, Shape> = {
 export function layFour({ cols, rows, phone, title }: Size, shape?: Shape): Layout {
   const rowsOf = (w: number) => Math.max(shape?.tall ?? 0, linkRows(w));
   // All four in one row, whole, where the window has the room for readable text, a full step of air round the headline
-  // and the full gap under the letters. The last words end left of the title block, so they may run level with it, on two lines if need be.
+  // and the full gap under the letters. The last words end left of the title block, so they may run level with it, on two lines if need be, a step clear of it.
   for (const [n, [h, a4, sketch]] of ([[20, 14, 12], [17, 12, 10], [14, 10, 8]] as const).entries()) {
     const side = 3;
     const air = rows >= h + 11 ? 1 : 0.5;
@@ -76,7 +78,7 @@ export function layFour({ cols, rows, phone, title }: Size, shape?: Shape): Layo
       x += w + 2 + wider;
       return b;
     });
-    return { across: 4, bar: false, side, head: 1 + air, boxes, words: boxes.map((b, i) => ({ x: b.x, y: b.y + b.h, w: i === 3 ? Math.min(b.w, block(cols, rows).x - b.x) : b.w, h: LINES })), rows: 9 + h + air * 2 };
+    return { across: 4, bar: false, side, head: 1 + air, boxes, words: boxes.map((b, i) => ({ x: b.x, y: b.y + b.h, w: i === 3 ? Math.min(b.w, block(cols, rows).x - 1 - b.x) : b.w, h: LINES })), rows: 9 + h + air * 2 };
   }
   const pad = air(rows, phone);
   const head = 1 + pad;
@@ -85,10 +87,10 @@ export function layFour({ cols, rows, phone, title }: Size, shape?: Shape): Layo
   if (!phone && n >= 7 + 2 + LINK) {
     // Two by two, in halves of the sheet, and it scrolls. Smaller on a laptop's height, where the first row shows whole.
     const big = rows >= 26 && n >= 22;
-    const [sketch, h, paper, a4] = big ? [8, 14, 10, 14] : [7, 12, 7, 10];
+    const [sketch, h, paper, a4] = shape?.high ? [Math.min(8, n - 11), shape.high, Math.min(10, n - 11), shape.low] : big ? [8, 14, 10, 14] : [7, 12, 7, 10];
     const low = shape?.low ?? a4;
-    const card = Math.min(10, n - 9);
     const x2 = side + Math.max(paper + 2, Math.floor(n / 2));
+    const card = Math.min(10, n - (x2 - side));
     const y = head + title(side) + 1 + pad;
     const y2 = y + h + TEXT + 2;
     const link = rowsOf(card);

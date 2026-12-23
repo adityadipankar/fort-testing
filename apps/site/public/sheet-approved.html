@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>The proposal, accepted by the client</title>
+<!-- The panel the client's page shows once they have signed (its own words and styles), on a sample acceptance. The drafting sheet on the homepage adds "play" to the root to run it once; without it, everything shows still. -->
+<style>@font-face { font-family: "Geist Variable"; src: url(geist-latin-wght-normal.woff2) format("woff2-variations"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(jetbrains-mono.woff2) format("woff2-variations"); font-weight: 100 800; font-display: block; }
+:root { --in: 36px; }
+html, body { margin: 0; background: none; overflow: hidden; }
+body { font: 12px/16px "Geist Variable", system-ui, sans-serif; letter-spacing: .12px; color: #212c28; -webkit-font-smoothing: antialiased; }
+.fit { --u: max(.92, min(1.15, tan(atan2(100vw - 72px, 312px)))); position: absolute; inset: 0; margin: auto; width: calc((100vw - 72px) / var(--u)); height: max-content; zoom: var(--u); }
+p { margin: 0; color: #5d6f69; text-wrap: pretty; } h1 { margin: 2px 0 0; font-size: 18px; line-height: 24px; font-weight: 500; letter-spacing: -.01em; } .top { padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid #d7e0dd; }
+.ok { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; } .ok i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #e3f8ee; } .ok svg { width: 16px; fill: none; stroke: #0a7f58; stroke-width: 1.5; } h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 500; }
+.wait .fit { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .play * { animation: none !important; } }
+</style></head><body><div class="fit"><div class="top"><p>Frankfurt HQ Refit · Demo client</p><h1>AV proposal</h1></div><div class="ok"><i><svg viewBox="0 0 16 16"><path d="m3 8.5 3.2 3L13 5"/></svg></i><h2>Accepted</h2></div><p>Accepted on 23 December 2026 by Hanna Vogel (HV). The team has a record of it, and the acceptance page of the PDF carries it.</p></div></body></html>

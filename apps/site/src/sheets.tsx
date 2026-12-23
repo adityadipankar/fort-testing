@@ -57,7 +57,21 @@ export const SHEETS: readonly Sheet[] = [
       { piece: "cables", text: "Cables counted from the drawing" },
     ],
   },
-  { slug: "connection", name: "Connection", title: "Everyone and everything in one flow" },
+  { slug: "connection", name: "Connection", title: "Everyone and everything in one flow",
+    // One camera, from the site walk to the client's yes: it lights up in the first three in turn.
+    hero: [
+      { file: "sheet-phone", is: "phone", alt: "Rigg Survey on a phone: a camera, CA-01, placed on the north wall of Conference Room 4.02." },
+      { file: "sheet-wired", is: "wired", alt: "The same camera on the flowmap, wired to a port of the network switch, with a teammate's cursor beside it." },
+      { file: "sheet-priced", is: "priced", alt: "The same camera on the bill of materials: one AVer CAM-PTZ310 at $1,890.00, among the room's other devices." },
+      { file: "sheet-approved", is: "approved", alt: "The client's page for the proposal, showing that Hanna Vogel accepted it on 23 December 2026." },
+    ],
+    points: [
+      { piece: "phone", text: "Placed on site" },
+      { piece: "wired", text: "Wired by the engineer" },
+      { piece: "priced", text: "Priced on the BOM" },
+      { piece: "approved", text: "Approved by the client" },
+    ],
+  },
   { slug: "flexibility", name: "Flexibility", title: "Changes, handled once" },
   { slug: "simplicity", name: "Simplicity", title: "If you can sketch it, you can design it" },
 ];
