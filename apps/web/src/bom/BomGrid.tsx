@@ -8,6 +8,8 @@ import {
   itemMargin,
   lineCellText,
   lineMargin,
+  missingFields,
+  MISSING_TEXT,
   percentText,
   unitShort,
   parseClipboardTable,
@@ -21,7 +23,8 @@ import {
   type Product,
 } from "@signal/core";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
-import { Icon } from "../ui/Icon";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
+import { Icon, type IconName } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 
 /**
@@ -32,12 +35,20 @@ import { Logo } from "../ui/Logo";
  * (with a header row, columns are matched by name). Typing an item or model
  * offers matching products from the team's library to fill the row from.
  *
- * Groups are either counted from a flowmap (shown, never edited) or typed
+ * Groups are either counted from a flowmap (only their notes are typed here) or typed
  * (a list of BomItems the grid edits through `onEdit`).
  */
 
 export type GridGroup =
-  | { id: string; label: string; subtotal?: string; kind: "lines"; lines: BomLine[] }
+  | {
+      id: string;
+      label: string;
+      /** Shown before the heading, e.g. an area or a rack. */
+      icon?: IconName;
+      subtotal?: string;
+      kind: "lines";
+      lines: BomLine[];
+    }
   | {
       id: string;
       label: string;
@@ -62,10 +73,14 @@ interface Props {
   currency: string;
   /** Why counted lines can't be edited, shown when someone tries. */
   lockedHint: string;
+  /** Where to edit instead, when nothing here can be: shown on hover and when someone tries. */
+  readOnlyHint?: string;
   /** Typed rows land here when pasting or typing on a counted line. */
   fallbackGroupId?: string;
   newItemId: () => string;
   onEdit: (edit: GridEdit) => void;
+  /** Notes typed on counted lines (left out: those can't be typed). */
+  onLineNotes?: (changes: { line: BomLine; text: string }[]) => void;
   onRenameGroup?: (groupId: string, name: string) => void;
   onRemoveGroup?: (groupId: string) => void;
   onMessage: (text: string) => void;
@@ -75,8 +90,12 @@ interface Props {
   products: Product[];
   foot?: ReactNode;
   empty?: ReactNode;
-  /** The columns, in order: BOM_FIELDS, or BOM_COST_FIELDS for the team's view with cost, margin and hours. */
+  /** The columns, in order (BOM_FIELDS unless given). Item and Total are always among them. */
   fields?: readonly BomField[];
+  /** The header's right-click menu: which columns show. */
+  columnMenu?: MenuItem[];
+  /** Bring this row's first missing essential into view (a new object each time it's asked for). */
+  goTo?: { itemId: string } | null;
   /** Margins under this (percent) are marked. */
   minMargin?: number;
 }
@@ -113,7 +132,6 @@ const COL: Record<BomField, string> = {
 export function BomGrid(p: Props) {
   const { groups, readOnly } = p;
   const F = p.fields ?? BOM_FIELDS;
-  const costs = F.includes("unitCost");
   const lowMargin = (m: number | null) => m !== null && p.minMargin !== undefined && m < p.minMargin;
   const rows = useMemo(() => {
     const out: Row[] = [];
@@ -130,6 +148,10 @@ export function BomGrid(p: Props) {
   }, [groups, readOnly]);
   const cells = useMemo(() => rows.filter((r): r is CellRow => r.kind === "line" || r.kind === "item"), [rows]);
   const cellIndex = useMemo(() => new Map(cells.map((r, i) => [r, i])), [cells]);
+
+  /** Where the header's column menu is open. */
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenuAt(null), []);
 
   const [active, setActive] = useState<Pos | null>(null);
   const [anchor, setAnchor] = useState<Pos | null>(null);
@@ -158,13 +180,19 @@ export function BomGrid(p: Props) {
     if (i >= 0 && i !== active.r) setActive({ r: i, c: active.c });
     else if (i < 0 && active.r >= cells.length) setActive(cells.length ? { r: cells.length - 1, c: active.c } : null);
   }, [cells]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The cursor is a column's position: when columns come or go, let go of it rather than land on another one.
+  const columns = F.join();
+  useEffect(() => (setActive(null), setAnchor(null), setEditing(null)), [columns]);
   const activeRow = active ? cells[active.r] : undefined;
   activeKey.current = activeRow ? keyOf(activeRow) : null;
 
   // Cost and margin are on paid plans: costs already typed still show, but can't be changed.
   const costOpen = usePlanIncludes("costMargin");
   const costLocked = (f: BomField) => !costOpen && (f === "unitCost" || f === "margin");
-  const editable = (r: CellRow | undefined, f: BomField) => !!r && r.kind === "item" && !readOnly && !BOM_COMPUTED.has(f) && !costLocked(f);
+  /** A counted line's notes: the one cell of it that's typed here. */
+  const noteCell = (r: CellRow | undefined, f: BomField): boolean => r?.kind === "line" && f === "notes" && !readOnly && !!p.onLineNotes && !r.line.labour;
+  const editable = (r: CellRow | undefined, f: BomField) => !!r && !readOnly && (r.kind === "item" ? !BOM_COMPUTED.has(f) && !costLocked(f) : noteCell(r, f));
+  const MIXED = "Switch to By area to edit these notes";
   const textOf = (r: CellRow, f: BomField) => (r.kind === "item" ? itemCellText(r.item, f) : lineCellText(r.line, f));
 
   const range = useMemo(() => {
@@ -183,8 +211,20 @@ export function BomGrid(p: Props) {
       setActive({ r, c });
       requestAnimationFrame(() => wrap.current?.querySelector(`[data-cell="${r}:${c}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
     },
-    [cells.length, active],
+    [cells.length, F.length, active],
   );
+
+  // Asked for from the "need attention" button: put the cursor on what's missing.
+  useEffect(() => {
+    if (!p.goTo) return;
+    const r = cells.findIndex((x) => x.kind === "item" && x.item.id === p.goTo!.itemId);
+    const row = cells[r];
+    if (row?.kind !== "item") return;
+    const f = missingFields(row.item)[0];
+    setEditing(null);
+    go({ r, c: f ? F.indexOf(f) : 0 });
+    focusGrid();
+  }, [p.goTo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Edits ──────────────────────────────────────────────────────────────
   // Edits sent but not yet back as props: a commit followed by "add a row" in the
@@ -262,13 +302,15 @@ export function BomGrid(p: Props) {
 
   // ── Commit / move ──────────────────────────────────────────────────────
   const commit = (then?: (pos: Pos) => void) => {
-    if (!editing || !active || !activeRow || activeRow.kind !== "item") {
+    const f = active ? F[active.c]! : "name";
+    if (!editing || !active || !activeRow || !editable(activeRow, f)) {
       setEditing(null);
       return;
     }
-    const f = F[active.c]!;
     const pick = editing.pick >= 0 ? matches[editing.pick] : undefined;
-    if (pick) pickProduct(activeRow, pick);
+    if (activeRow.kind === "line") {
+      if (editing.text.trim() !== (activeRow.line.notes ?? "")) p.onLineNotes!([{ line: activeRow.line, text: editing.text }]);
+    } else if (pick) pickProduct(activeRow, pick);
     else if (editing.text !== itemCellText(activeRow.item, f)) setCells([{ gid: activeRow.g.id, itemId: activeRow.item.id, f, text: editing.text }]);
     setEditing(null);
     focusGrid();
@@ -277,16 +319,24 @@ export function BomGrid(p: Props) {
 
   const startEdit = (initial?: string) => {
     if (!active || !activeRow) return;
+    editCell(active, activeRow, initial);
+  };
+  const editCell = (active: Pos, activeRow: CellRow, initial?: string) => {
     const f = F[active.c]!;
-    if (readOnly) return p.onMessage("You can view this BOM, not edit it.");
-    if (f === "total") return p.onMessage("The total is the quantity times the unit price.");
+    if (readOnly) return p.onMessage(p.readOnlyHint ?? "View only");
+    if (f === "total") return p.onMessage("Quantity × unit price");
     if (costLocked(f)) return p.onMessage(featureLockedText("costMargin"));
-    if (f === "margin" && activeRow.kind === "item" && !activeRow.item.unitCost?.amount && !readOnly) return p.onMessage("Enter the unit cost first; typing a margin then sets the price.");
+    if (f === "margin" && activeRow.kind === "item" && !activeRow.item.unitCost?.amount && !readOnly) return p.onMessage("Enter the unit cost first");
+    if (activeRow.kind === "line" && noteCell(activeRow, f)) {
+      if (activeRow.line.mixedNotes) return p.onMessage(MIXED);
+      setAnchor(null);
+      return setEditing({ text: initial ?? activeRow.line.notes ?? "", pick: -1 });
+    }
     if (activeRow.kind === "line") {
       // Typing on a counted line starts a new typed row instead, when there's somewhere to put it.
       if (initial !== undefined && p.fallbackGroupId) {
         addRow(p.fallbackGroupId, null, active.c, initial);
-        return p.onMessage(`${p.lockedHint} Added a row under Other items instead.`);
+        return p.onMessage("Added under Other items");
       }
       return p.onMessage(p.lockedHint);
     }
@@ -354,7 +404,11 @@ export function BomGrid(p: Props) {
       if (row.kind !== "item") continue;
       for (let c = range.c0; c <= range.c1; c++) if (!BOM_COMPUTED.has(F[c]!) && F[c] !== "margin") changes.push({ gid: row.g.id, itemId: row.item.id, f: F[c]!, text: F[c] === "priceUnit" ? "ea" : "" });
     }
+    const notes = cells.slice(range.r0, range.r1 + 1).flatMap((r) => (F.slice(range.c0, range.c1 + 1).includes("notes") && r.kind === "line" && noteCell(r, "notes") && r.line.notes ? [r.line] : []));
     if (changes.length) setCells(changes);
+    else if (notes.some((l) => l.mixedNotes)) p.onMessage(MIXED);
+    else if (notes.length) p.onLineNotes!(notes.map((line) => ({ line, text: "" })));
+    else if (range.c0 === range.c1 && noteCell(activeRow, F[range.c0]!)) return;
     else p.onMessage(p.lockedHint);
   };
 
@@ -434,7 +488,7 @@ export function BomGrid(p: Props) {
     // Inside a cell being edited, a single value pastes as text.
     if (editing && table.length <= 1 && (table[0]?.length ?? 0) <= 1) return;
     e.preventDefault();
-    if (readOnly) return p.onMessage("You can view this BOM, not edit it.");
+    if (readOnly) return p.onMessage(p.readOnlyHint ?? "View only");
     if (editing) setEditing(null);
     paste(table);
     focusGrid();
@@ -442,6 +496,11 @@ export function BomGrid(p: Props) {
 
   const paste = (table: string[][]) => {
     const startC = active?.c ?? 0;
+    // One value onto a counted line's notes is its note, not a new row.
+    if (activeRow?.kind === "line" && noteCell(activeRow, F[startC]!) && table.length === 1 && table[0]!.length === 1) {
+      if (activeRow.line.mixedNotes) return p.onMessage(MIXED);
+      return p.onLineNotes!([{ line: activeRow.line, text: table[0]![0]! }]);
+    }
     const values = pastedRows(table, startC, F);
     if (!values.length) return;
     // Where the rows go: the typed group the cursor is in (from its row down), else the fallback group's end.
@@ -485,6 +544,16 @@ export function BomGrid(p: Props) {
     setActive(pos);
     dragging.current = true;
   };
+  /** The pencil on a cell: one click and you're typing. */
+  const onPencil = (e: React.MouseEvent, row: CellRow, pos: Pos) => {
+    if (e.button !== 0 || e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (editing) commit();
+    setAnchor(null);
+    setActive(pos);
+    editCell(pos, row);
+  };
   const onCellEnter = (pos: Pos) => {
     if (!dragging.current || !active) return;
     setAnchor((a) => a ?? active);
@@ -499,6 +568,8 @@ export function BomGrid(p: Props) {
     setActive({ r, c: F.length - 1 });
   };
 
+  /** More than one cell picked: only then are they filled, so a single cell always looks the same. */
+  const isBlock = !!range && (range.r0 !== range.r1 || range.c0 !== range.c1);
   const inRange = (r: number, c: number) => !!range && r >= range.r0 && r <= range.r1 && c >= range.c0 && c <= range.c1;
 
   const cellClass = (f: BomField, extra = "") => `${NUMERIC.has(f) ? "num mono" : ""} ${f === "model" ? "mono" : ""} ${extra}`;
@@ -506,9 +577,9 @@ export function BomGrid(p: Props) {
   const renderCell = (row: CellRow, ri: number, ci: number) => {
     const f = F[ci]!;
     const isActive = active?.r === ri && active.c === ci;
-    const cls = `cell ${cellClass(f)} ${inRange(ri, ci) ? "in-range" : ""} ${isActive ? "active" : ""} ${row.kind === "line" || BOM_COMPUTED.has(f) ? "locked" : ""}`;
+    const cls = `cell ${cellClass(f)} ${isBlock && inRange(ri, ci) ? "in-range" : ""} ${isActive ? "active" : ""} ${editable(row, f) ? "editable" : "locked"}`;
     let shown: ReactNode;
-    if (isActive && editing && row.kind === "item") {
+    if (isActive && editing && (row.kind === "item" || noteCell(row, f))) {
       return (
         <td key={f} className={`${cls} editing`} data-cell={`${ri}:${ci}`}>
           <input
@@ -570,6 +641,11 @@ export function BomGrid(p: Props) {
           </>
         ) : f === "total" ? (
           formatMoney(l.total)
+        ) : f === "notes" && l.notes ? (
+          <span title={lineCellText(l, f)}>
+            {l.refs.length > 0 && <span className="muted">{l.refs.join(", ")} · </span>}
+            <span className="line-note">{l.notes}</span>
+          </span>
         ) : (
           lineCellText(l, f)
         );
@@ -597,9 +673,25 @@ export function BomGrid(p: Props) {
           itemCellText(it, f)
         );
     }
+    // An essential that's missing, once the row says anything (not while it's being typed).
+    const typing = editing && active?.r === ri;
+    const missing = row.kind === "item" && !typing ? missingFields(row.item).find((m) => m === f) : undefined;
+    const hint = missing ? MISSING_TEXT[missing] : low ? `Below the team's ${percentText(p.minMargin!)} minimum margin` : p.readOnlyHint;
+    if (missing)
+      shown = (
+        <span className="missing-mark">
+          <Icon name="alert" size="sm" />
+          <span className="sr-only">{MISSING_TEXT[missing]}</span>
+        </span>
+      );
     return (
-      <td key={f} className={`${cls}${low ? " low-margin" : ""}`} title={low ? `Below the team's ${percentText(p.minMargin!)} minimum margin` : undefined} data-cell={`${ri}:${ci}`} onMouseDown={(e) => onCellDown(e, { r: ri, c: ci })} onMouseEnter={() => onCellEnter({ r: ri, c: ci })} onDoubleClick={() => startEdit()}>
+      <td key={f} className={`${cls}${low ? " low-margin" : ""}${missing ? " missing" : ""}`} title={hint} data-cell={`${ri}:${ci}`} onMouseDown={(e) => onCellDown(e, { r: ri, c: ci })} onMouseEnter={() => onCellEnter({ r: ri, c: ci })} onDoubleClick={() => startEdit()}>
         <div className="cell-text">{shown}</div>
+        {editable(row, f) && (
+          <span className="cell-pencil" title={`Edit ${BOM_FIELD_LABEL[f].toLowerCase()}`} aria-hidden onMouseDown={(e) => onPencil(e, row, { r: ri, c: ci })}>
+            <Icon name="pencil" size="sm" />
+          </span>
+        )}
       </td>
     );
   };
@@ -607,7 +699,7 @@ export function BomGrid(p: Props) {
   return (
     <div
       ref={wrap}
-      className={`bom-grid${readOnly ? " read-only" : ""}${costs ? " costs" : ""}`}
+      className={`bom-grid${readOnly ? " read-only" : ""}${F.length > BOM_FIELDS.length ? " costs" : ""}`}
       tabIndex={0}
       role="grid"
       aria-label="Bill of materials"
@@ -628,8 +720,16 @@ export function BomGrid(p: Props) {
           ))}
         </colgroup>
         <thead>
-          <tr data-tour={p.headTour}>
-            <th className="n" aria-label="Row" />
+          <tr
+            data-tour={p.headTour}
+            title={p.columnMenu && "Right-click to choose columns"}
+            onContextMenu={(e) => {
+              if (!p.columnMenu) return;
+              e.preventDefault();
+              setMenuAt({ x: e.clientX, y: e.clientY });
+            }}
+          >
+            <th className="n">No.</th>
             {F.map((f) => (
               <th key={f} className={NUMERIC.has(f) ? "num" : ""}>
                 {BOM_FIELD_LABEL[f]}
@@ -647,7 +747,7 @@ export function BomGrid(p: Props) {
                     <GroupLabel group={row.g} canEdit={!readOnly && row.g.kind === "items" && !!row.g.section} onRename={p.onRenameGroup} onRemove={p.onRemoveGroup} />
                   </td>
                   <td className="num mono">{row.g.subtotal ?? ""}</td>
-                  <td colSpan={F.length - F.indexOf("total") - 1} />
+                  {F.at(-1) !== "total" && <td colSpan={F.length - F.indexOf("total") - 1} />}
                 </tr>
               );
             if (row.kind === "add")
@@ -667,7 +767,12 @@ export function BomGrid(p: Props) {
               <Fragment key={id}>
                 <tr className={`${row.kind === "line" ? "counted" : "typed"} ${range && ri >= range.r0 && ri <= range.r1 ? "row-on" : ""}`} aria-rowindex={ri + 1}>
                   <td className="n" onMouseDown={(e) => pickRow(ri, e)} title={row.kind === "line" ? p.lockedHint : "Pick the row (Shift-click for more); Delete removes it"}>
-                    {row.kind === "line" ? <Icon name="lock" size="2xs" /> : <span className="mono">{row.n}</span>}
+                    {row.kind === "line" && (
+                      <span className="row-lock">
+                        <Icon name="lock" size="2xs" />
+                      </span>
+                    )}
+                    <span className="mono">{row.n}</span>
                     {row.kind === "item" && !readOnly && (
                       <button
                         className="row-remove"
@@ -695,13 +800,21 @@ export function BomGrid(p: Props) {
         </tbody>
         {p.foot}
       </table>
+      {menuAt && p.columnMenu && <ContextMenu at={menuAt} items={p.columnMenu} label="Columns" onClose={closeMenu} />}
     </div>
   );
 }
 
 function GroupLabel({ group, canEdit, onRename, onRemove }: { group: GridGroup; canEdit: boolean; onRename?: (id: string, name: string) => void; onRemove?: (id: string) => void }) {
   const [text, setText] = useState<string | null>(null);
-  if (!canEdit) return <>{group.label.toUpperCase()}</>;
+  if (!canEdit)
+    return group.kind === "lines" && group.icon ? (
+      <span className="row section-label">
+        <Icon name={group.icon} size="sm" /> {group.label.toUpperCase()}
+      </span>
+    ) : (
+      <>{group.label.toUpperCase()}</>
+    );
   if (text !== null)
     return (
       <input

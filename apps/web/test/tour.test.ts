@@ -22,10 +22,11 @@ describe("guided tours", () => {
 
   it("points every step at something that is still on a page", () => {
     // Names made up from data: the dashboard's nav and the BOM's sections.
-    const computed = new Set(["nav-projects", "nav-templates", "nav-library", "bom-extras", "bom-sheet"]);
+    const computed = new Set(["nav-projects", "nav-templates", "nav-library", "bom-extras", "bom-sheet", "bom-linked"]);
     expect(source).toContain("data-tour={`nav-${v.view}`}");
     expect(source).toContain("data-tour={`bom-${row.g.id}`}");
     expect(source).toContain('headTour="bom-sheet"');
+    expect(source).toContain('headTour="bom-linked"');
     const missing = Object.values(TOURS)
       .flat()
       .flatMap((s) => s.target)

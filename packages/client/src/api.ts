@@ -317,9 +317,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveBomSheet: (id: string, input: { name?: string; doc?: import("@signal/core").BomSheetDoc }) => call<BomSheet>("PATCH", `/bom-sheets/${encodeURIComponent(id)}`, input),
     duplicateBomSheet: (id: string) => call<BomSheet>("POST", `/bom-sheets/${encodeURIComponent(id)}/duplicate`),
     deleteBomSheet: (id: string) => call<{ ok: true }>("DELETE", `/bom-sheets/${encodeURIComponent(id)}`),
-    /** Link a sheet back to the flowmap it came from; `choices` by RelinkRow id (core relinkDiff). */
-    relinkBomSheet: (id: string, choices: Record<string, import("@signal/core").RelinkChoice>) =>
-      call<{ optionId: string; option: Option; differences: number }>("POST", `/bom-sheets/${encodeURIComponent(id)}/relink`, { choices }),
+    /** Link a sheet back to the flowmap it came from, or to `optionId` when it has none; `choices` by RelinkRow id (core relinkDiff, linkDiff). */
+    relinkBomSheet: (id: string, choices: Record<string, import("@signal/core").RelinkChoice>, optionId?: string) =>
+      call<{ optionId: string; option: Option; differences: number }>("POST", `/bom-sheets/${encodeURIComponent(id)}/relink`, { choices, optionId }),
     proposalImageUpload: (id: string, contentType: string) =>
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/proposals/${encodeURIComponent(id)}/images/upload`, { contentType }),
     proposalImage: (id: string, key: string) => call<{ url: string }>("GET", `/proposals/${encodeURIComponent(id)}/image?key=${encodeURIComponent(key)}`),

@@ -5,6 +5,7 @@ import {
   applyRelink,
   embedProducts,
   generateBom,
+  linkDiff,
   parseClipboardTable,
   parseMoneyText,
   parseQuantityText,
@@ -137,5 +138,37 @@ describe("linked BOMs", () => {
     expect(next.objects.filter((o) => o.productId === one.productId)).toHaveLength(1);
     expect(next.objects.find((o) => o.id === one.id)!.bomQuantity).toBe(6);
     expect(next.bomFlags ?? []).toEqual([]);
+  });
+});
+
+describe("linking a BOM typed from scratch", () => {
+  const bom = () => generateBom(design(), lookup);
+  const sheet = (...items: Partial<BomItem>[]): BomSheetDoc => ({ sections: [{ id: "s", name: "Mine", items: items.map((x, i) => BomItem.parse({ id: `r${i}`, unitPrice: { amount: 0, currency: "USD" }, ...x })) }] });
+  const single = () => bom().lines.find((l) => l.model && !l.labour && l.priceUnit === "each" && bom().lines.filter((x) => x.model === l.model).length === 1)!;
+
+  it("says nothing about rows the map already has, or lines only the map has", () => {
+    const l = single();
+    expect(linkDiff(sheet({ name: "my words", brand: l.brand.toUpperCase(), model: l.model, quantity: l.quantity, notes: "Client supplies" }), bom())).toMatchObject({ rows: [], notes: [{ line: { key: l.key }, text: "Client supplies" }] });
+  });
+  it("keeps rows the map doesn't have, and shows a different quantity", () => {
+    const l = single();
+    const { rows } = linkDiff(sheet({ name: "Freight", unitPrice: { amount: 500, currency: "USD" } }, { brand: l.brand, model: l.model, quantity: l.quantity + 2 }), bom());
+    expect(rows.map((r) => [r.kind, r.id])).toEqual([["added", "r0"], ["changed", "r1"]]);
+    const next = applyRelink(design(), bom(), rows, {}, newId);
+    expect(next.bomExtras?.map((e) => e.name)).toEqual(["Freight"]);
+    expect(generateBom(next, lookup).lines.filter((x) => x.model === l.model).reduce((s, x) => s + x.quantity, 0)).toBe(l.quantity + 2);
+  });
+  it("adds up a product the map has in several places, and flags rather than guesses", () => {
+    const b = bom();
+    const l = single();
+    const twice = { ...b, lines: [...b.lines, { ...l, key: "elsewhere", location: "Elsewhere" }] };
+    const row = (quantity: number) => linkDiff(sheet({ brand: l.brand, model: l.model, quantity }), twice).rows;
+    expect(row(l.quantity * 2)).toEqual([]);
+    const off = row(l.quantity * 2 + 3);
+    expect(off).toMatchObject([{ kind: "changed" }]);
+    expect(off[0]!.item).toBeUndefined();
+    const next = applyRelink(design(), twice, off, {}, newId);
+    expect(next.objects).toHaveLength(design().objects.length);
+    expect(next.bomFlags).toHaveLength(1);
   });
 });

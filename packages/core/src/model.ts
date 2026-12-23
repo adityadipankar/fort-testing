@@ -239,6 +239,18 @@ export const BomFlag = z.object({
 export type BomFlag = z.infer<typeof BomFlag>;
 
 /**
+ * A note typed on a counted line of the flowmap's BOM ("client supplies this").
+ * Kept per device, rack or cable behind the line, so it stays with them when an
+ * area is renamed or the product changes.
+ */
+export const BomNote = z.object({
+  /** The object, rack or connection. */
+  id: Id,
+  text: z.string().max(1000),
+});
+export type BomNote = z.infer<typeof BomNote>;
+
+/**
  * What a product becomes in another budget tier: a different product, plus
  * any lines that come with it (a mount, a license). The product itself is in
  * `RoomDesign.products`.
@@ -636,6 +648,8 @@ export const RoomDesign = z.object({
   bomExtras: z.array(BomItem).max(500).optional(),
   /** Edits a re-linked BOM asked of this flowmap, shown as warnings until done or dismissed. Absent: none. */
   bomFlags: z.array(BomFlag).max(500).optional(),
+  /** Notes typed on the BOM's counted lines. Absent: none, or a build that doesn't know them. */
+  bomNotes: z.array(BomNote).max(5000).optional(),
   /** Budget tiers, by the id of the product on the drawing (tiers.ts). Absent: none, or a build that doesn't know them. */
   tiers: z.record(z.string(), ProductTiers).optional(),
   /** Cable and device IDs locked once issued (idLock.ts). Absent or null: not locked (null kept apart so an unlock isn't undone by an older app). */

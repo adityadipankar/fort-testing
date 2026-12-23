@@ -108,6 +108,27 @@ describe("BOM sheets", () => {
     expect((await json("POST", `/proposals/${prop.id}/client-link`, me)).bomWarnings).toHaveLength(1);
   });
 
+  it("started from scratch can be linked to a flowmap in the same project", async () => {
+    const me = await signUp("bom-link@studio.test");
+    const p = await json("POST", "/projects", me, { name: "Studio" });
+    const elsewhere = await json("POST", "/projects", me, { name: "Elsewhere" });
+    const make = async (projectId: string) => json("POST", `/rooms/${(await json("POST", `/projects/${projectId}/rooms`, me, { name: "Room" })).id}/options`, me, { name: "Option A" });
+    const opt = await make(p.id);
+    const far = await make(elsewhere.id);
+    const design = embedProducts(sampleDesign(), productLookup(SAMPLE_PRODUCTS));
+    await json("PUT", `/options/${opt.id}/design`, me, { baseVersion: opt.version, design });
+    const doc: BomSheetDoc = { sections: [{ id: "s", name: "Services", items: [BomItem.parse({ id: "ship", name: "Shipping", unitPrice: { amount: 9900, currency: "USD" } })] }] };
+    const sheet = await json("POST", `/projects/${p.id}/bom-sheets`, me, { name: "Quick quote", doc });
+    expect((await req("POST", `/bom-sheets/${sheet.id}/relink`, me, { optionId: far.id })).status).toBe(404);
+    expect((await req("POST", `/bom-sheets/${sheet.id}/relink`, me, { optionId: opt.id })).status).toBe(200);
+    const after = await json("GET", `/options/${opt.id}`, me);
+    expect(after.design.bom?.name).toBe("Quick quote");
+    expect(after.design.bomExtras.map((e: { name: string }) => e.name)).toEqual(["Shipping"]);
+    expect(after.design.bomFlags ?? []).toEqual([]);
+    expect(after.design.objects).toHaveLength(design.objects.length);
+    expect((await req("GET", `/bom-sheets/${sheet.id}`, me)).status).toBe(404);
+  });
+
   it("go into new proposals when picked, and copies of the project point at copied sheets", async () => {
     const me = await signUp("bom-proposal@studio.test");
     const p = await json("POST", "/projects", me, { name: "Atrium" });

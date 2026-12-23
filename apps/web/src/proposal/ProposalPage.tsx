@@ -478,7 +478,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
 
   return (
     <div className="shell folded" style={{ "--left-w": `${panelW.width("pages")}px`, "--right-w": `${panelW.width("doc")}px` } as CSSProperties}>
-      <Topbar name={name} rightW={canEdit ? panelW.width("doc") : null} file={<FileName name={name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" />}>
+      <Topbar name={name} rightW={canEdit ? panelW.width("doc") : null} file={<FileName name={name} project={tree.name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" kind="proposal" />}>
         {canEdit ? (
           <SaveStatus state={saveState} />
         ) : (

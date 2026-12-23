@@ -116,7 +116,7 @@ export async function labelFlowmapVersion(db: Db, optionId: string, id: string, 
 /**
  * An older design brought back into the flowmap as it is now. What belongs to
  * the flowmap rather than to a moment of it stays: comments, the revision
- * table, issued (locked) IDs, and the BOM file's name, typed lines and warnings.
+ * table, issued (locked) IDs, and the BOM file's name, typed lines, notes and warnings.
  */
 export function restoredDesign(now: RoomDesign, then: RoomDesign): RoomDesign {
   return keepLockedIds(now, {
@@ -127,6 +127,7 @@ export function restoredDesign(now: RoomDesign, then: RoomDesign): RoomDesign {
     bom: now.bom,
     bomExtras: now.bomExtras,
     bomFlags: now.bomFlags,
+    bomNotes: now.bomNotes,
   });
 }
 

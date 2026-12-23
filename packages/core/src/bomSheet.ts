@@ -85,7 +85,7 @@ export function sheetFromBom(bom: Bom, newId: (prefix: string) => string): BomSh
         ...(l.unitLabourHours ? { labourHours: l.unitLabourHours } : {}),
         ...(l.labourRateId ? { labourRateId: l.labourRateId } : {}),
         category: l.category,
-        notes: l.itemId ? (l.notes ?? "") : l.refs.join(", "),
+        notes: lineNotesText(l),
         from: l.itemId ? undefined : l.key,
       }),
     );
@@ -154,6 +154,60 @@ export function relinkDiff(doc: BomSheetDoc, mapBom: Bom): RelinkRow[] {
     }
   for (const [key, l] of lines) if (!seen.has(key)) rows.push({ id: key, kind: "removed", label: lineLabel(l), map: describe(l, l.location), bom: "" });
   return rows;
+}
+
+/** What makes a typed row and a flowmap line the same product: brand and model, or the name when there's no model. */
+const productKey = (x: { brand: string; model: string; name: string }) => [x.brand, x.model || x.name].map((t) => t.trim().toLowerCase()).join("|");
+
+/**
+ * Compare a sheet that never came from this flowmap with the flowmap's BOM,
+ * to link it for the first time. Rows are matched to the map's lines by
+ * product, wherever they sit; a row with no price takes the map's. Lines only
+ * the flowmap has aren't differences: they join the BOM. A product the map has
+ * in several places, in another quantity, comes back without an `item`: which
+ * place to change is someone's to decide, so it's flagged and not applied.
+ * `notes` are the typed notes of matched rows, for map lines that have none.
+ */
+export function linkDiff(doc: BomSheetDoc, mapBom: Bom): { rows: RelinkRow[]; notes: { line: BomLine; text: string }[] } {
+  const rows: RelinkRow[] = [];
+  const notes: { line: BomLine; text: string }[] = [];
+  const lines = new Map<string, BomLine[]>();
+  for (const l of mapBom.lines) if (!l.itemId && !l.labour) lines.set(productKey(l), [...(lines.get(productKey(l)) ?? []), l]);
+  const typed = new Map<string, { it: BomItem; where: string }[]>();
+  for (const s of doc.sections)
+    for (const it of s.items) if (itemHasContent(it)) typed.set(productKey(it), [...(typed.get(productKey(it)) ?? []), { it, where: s.name }]);
+
+  for (const [key, group] of typed) {
+    const all = lines.get(key) ?? [];
+    if (!all.length) {
+      for (const { it, where } of group) rows.push({ id: it.id, kind: "added", label: lineLabel(it), map: "", bom: describe(it, where), item: { ...it, from: undefined } });
+      continue;
+    }
+    const text = [...new Set(group.map(({ it }) => it.notes.trim()).filter(Boolean))].join("; ");
+    if (text) for (const line of all) if (!line.notes) notes.push({ line, text });
+    const asLine = (it: BomItem, l: BomLine): BomItem => ({ ...it, from: l.key, name: l.name, brand: l.brand, model: l.model, unitPrice: it.unitPrice.amount ? it.unitPrice : l.unitPrice });
+    // Set aside pairs that already agree; what's left on each side is the difference.
+    const left = [...all];
+    const over = group.filter(({ it }) => {
+      const i = left.findIndex((l) => sameItem(l, asLine(it, l)));
+      if (i >= 0) left.splice(i, 1);
+      return i < 0;
+    });
+    if (!over.length) continue;
+    const l = left[0] ?? all[0]!;
+    const first = over[0]!;
+    if (over.length === 1 && left.length === 1) {
+      const item = asLine(first.it, l);
+      rows.push({ id: item.id, kind: "changed", label: lineLabel(l), map: describe(l, l.location), bom: describe(item, first.where), item });
+      continue;
+    }
+    const total = (xs: { quantity: number }[]) => xs.reduce((n, x) => n + x.quantity, 0);
+    const samePrice = over.every(({ it }) => left.every((x) => x.priceUnit === it.priceUnit && sameMoney(asLine(it, x).unitPrice, x.unitPrice)));
+    if (left.length && samePrice && total(left) === total(over.map((o) => o.it))) continue;
+    const several = (xs: string[]) => xs.join(" + ");
+    rows.push({ id: first.it.id, kind: "changed", label: lineLabel(l), map: several(all.map((x) => describe(x, x.location))), bom: several(group.map(({ it, where }) => describe(asLine(it, l), where))) });
+  }
+  return { rows, notes };
 }
 
 const sameItem = (l: BomLine, it: BomItem) =>
@@ -521,6 +575,9 @@ export function itemCellText(it: BomItem, f: BomField): string {
 }
 
 /** What a counted line's cell shows, as text to copy. */
+/** A line's notes cell: a counted line shows its references, then any note typed on it. */
+export const lineNotesText = (l: BomLine): string => (l.itemId ? (l.notes ?? "") : [l.refs.join(", "), l.notes].filter(Boolean).join(" · ").slice(0, 1000));
+
 export function lineCellText(l: BomLine, f: BomField): string {
   switch (f) {
     case "quantity":
@@ -540,7 +597,7 @@ export function lineCellText(l: BomLine, f: BomField): string {
     case "labourHours":
       return l.unitLabourHours ? String(l.unitLabourHours) : "";
     case "notes":
-      return l.notes ?? l.refs.join(", ");
+      return lineNotesText(l);
     default:
       return l[f];
   }
@@ -557,6 +614,24 @@ export function parseHoursText(text: string): number | null {
  * read as numbers leave the cell as it was; an empty price or quantity
  * clears it (0). The total is worked out, so it can't be typed.
  */
+/** What a typed row can't do without, as the warning on its empty cell. */
+export const MISSING_TEXT = { name: "Item name needed", quantity: "Quantity needed", unitPrice: "Unit price needed" } as const;
+export type MissingField = keyof typeof MISSING_TEXT;
+
+/**
+ * The essentials a typed row still lacks. Empty rows lack nothing: they aren't
+ * BOM lines. A brand or model names a row as well as an item name does, and
+ * a row of install hours is priced by the labor rate.
+ */
+export function missingFields(it: BomItem): MissingField[] {
+  if (!itemHasContent(it)) return [];
+  const out: MissingField[] = [];
+  if (!it.name.trim() && !it.brand.trim() && !it.model.trim()) out.push("name");
+  if (!it.quantity) out.push("quantity");
+  if (!it.unitPrice.amount && !it.labourHours) out.push("unitPrice");
+  return out;
+}
+
 export function setItemCell(it: BomItem, f: BomField, text: string): BomItem {
   const t = text.trim();
   switch (f) {

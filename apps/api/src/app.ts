@@ -83,6 +83,8 @@ import {
   BomSheetDoc,
   applyRelink,
   emptyBomSheet,
+  linkDiff,
+  setLineNotes,
   relinkDiff,
   NotificationPrefs,
   wantsEmail,
@@ -3194,6 +3196,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (design.bom === undefined && current.design.bom) design = { ...design, bom: current.design.bom };
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
     if (design.bomFlags === undefined && current.design.bomFlags) design = { ...design, bomFlags: current.design.bomFlags };
+    if (design.bomNotes === undefined && current.design.bomNotes) design = { ...design, bomNotes: current.design.bomNotes };
     design = keepTiers(current.design, design);
     if (design.revisions === undefined && current.design.revisions) design = { ...design, revisions: current.design.revisions };
     // Locked cable and device IDs stay as issued; IDs of deleted things are retired (core idLock.ts).
@@ -3205,7 +3208,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const flowmapRole = rights ? capRight(base, rights.flowmap) : c.var.access.role;
     const bomRole = rights ? capRight(base, rights.bom) : c.var.access.role;
     if (flowmapRole !== "edit") {
-      const bomOnly = bomRole === "edit" ? { bom: undefined, bomExtras: undefined, bomFlags: undefined } : {};
+      const bomOnly = bomRole === "edit" ? { bom: undefined, bomExtras: undefined, bomFlags: undefined, bomNotes: undefined } : {};
       const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined, ...bomOnly });
       if (!sameJson(strip(current.design), strip(design)))
         throw new ForbiddenError("You can view and comment on this flowmap but not edit it. Ask someone who can edit to give you edit access.");
@@ -3414,24 +3417,27 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ok: true });
   });
   /**
-   * Link a sheet back to the flowmap it was unlinked from: each difference is
+   * Link a sheet to a flowmap: back to the one it was unlinked from, or for a
+   * sheet with none, to `optionId` in the same project (core linkDiff). Each difference is
    * made on the map, kept as an extra line, flagged on the map, or dropped
    * (per `choices`, by RelinkRow id; core defaults for the rest). The sheet
    * is then deleted, and proposals that showed it show the flowmap's BOM.
    */
-  const RelinkInput = z.object({ choices: z.record(z.string(), z.enum(["map", "extra", "flag", "drop"])).default({}) });
+  const RelinkInput = z.object({ optionId: z.string().max(64).optional(), choices: z.record(z.string(), z.enum(["map", "extra", "flag", "drop"])).default({}) });
   app.post("/bom-sheets/:id/relink", async (c) => {
-    const { choices } = await body(c, RelinkInput);
+    const { choices, optionId } = await body(c, RelinkInput);
     const sheet = await getBomSheet(db, c.req.param("id"));
     const projectId = c.var.access.projectId;
-    if (!sheet.sourceOptionId || (await projectOfOption(db, sheet.sourceOptionId)) !== projectId)
-      throw new HTTPException(409, { message: "This BOM wasn't made from a flowmap in this project, so there's nothing to link it back to." });
-    const [option, catalog, pricing] = await Promise.all([getOption(db, sheet.sourceOptionId), listProducts(db), projectPricing(db, projectId)]);
-    if (option.deletedAt) throw new HTTPException(409, { message: "Its flowmap is in Recently Deleted. Restore it first." });
-    if (option.status === "approved") throw new HTTPException(409, { message: "Its flowmap is approved. Reopen it before linking the BOM back." });
+    const targetId = optionId ?? sheet.sourceOptionId;
+    if (!targetId) throw new HTTPException(409, { message: "Choose a flowmap to link this BOM to." });
+    if ((await projectOfOption(db, targetId)) !== projectId) throw new NotFoundError("Flowmap not found");
+    const [option, catalog, pricing] = await Promise.all([getOption(db, targetId), listProducts(db), projectPricing(db, projectId)]);
+    if (option.deletedAt) throw new HTTPException(409, { message: "The flowmap is in Recently Deleted. Restore it first." });
+    if (option.status === "approved") throw new HTTPException(409, { message: "The flowmap is approved. Reopen it before linking the BOM." });
     const mapBom = generateBom(option.design, productLookup(catalog), pricing);
-    const rows = relinkDiff(sheet.doc, mapBom);
-    const relinked = applyRelink(option.design, mapBom, rows, choices, newId);
+    const back = targetId === sheet.sourceOptionId;
+    const { rows, notes } = back ? { rows: relinkDiff(sheet.doc, mapBom), notes: [] } : linkDiff(sheet.doc, mapBom);
+    const relinked = applyRelink(notes.length ? setLineNotes(option.design, notes) : option.design, mapBom, rows, choices, newId);
     // The flowmap has a linked BOM again (keeping its name if it already had one).
     const next = { ...relinked, bom: option.design.bom ?? { name: sheet.name, createdAt: new Date().toISOString() } };
     const saved = await saveDesign(db, option.id, option.version, next, c.var.session.user.name || c.var.session.user.email);

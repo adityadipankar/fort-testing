@@ -2,15 +2,16 @@ import type { ReactNode } from "react";
 import { Icon, type IconSize } from "./Icon";
 
 /** The three kinds of file in a room. */
-export type FileKind = "project" | "room" | "survey" | "flowmap" | "bom" | "proposal";
+export type FileKind = "project" | "room" | "survey" | "flowmap" | "bom" | "proposal" | "invoice";
 
-const KIND: Record<FileKind, { cls: string; icon: "folder" | "area" | "sketch" | "flow" | "bom" | "proposal"; label: string }> = {
+const KIND: Record<FileKind, { cls: string; icon: "folder" | "area" | "sketch" | "flow" | "bom" | "proposal" | "invoice"; label: string }> = {
   project: { cls: "kind-project", icon: "folder", label: "Project" },
   room: { cls: "kind-room", icon: "area", label: "Room" },
   survey: { cls: "kind-survey", icon: "sketch", label: "Sketch" },
   flowmap: { cls: "kind-flowmap", icon: "flow", label: "Flowmap" },
   bom: { cls: "kind-bom", icon: "bom", label: "Bill of materials" },
   proposal: { cls: "kind-proposal", icon: "proposal", label: "Proposal" },
+  invoice: { cls: "kind-invoice", icon: "invoice", label: "Invoice" },
 };
 
 const ICON: Record<"xs" | "sm" | "lg", IconSize> = { xs: "2xs", sm: "sm", lg: "md" };
