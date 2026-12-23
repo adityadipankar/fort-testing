@@ -411,6 +411,26 @@ export interface TeamInfo {
   logoUrl: string | null;
 }
 
+/** A page of the Rigg catalog: product facts shared by teams, no prices. */
+export interface CatalogResults {
+  items: import("@signal/core").CatalogProduct[];
+  total: number;
+}
+
+/** Whether the team shares its product facts with the Rigg catalog, for its owners and admins. */
+export interface CatalogSharingInfo {
+  /** False while the Rigg catalog is switched off on this server. */
+  available: boolean;
+  /** When it was turned on, by whom (user id) and the wording agreed to; null = off. */
+  sharing: { since: string; by: string; terms: string } | null;
+  items: number;
+  /** Library items that would be, or are, shared. */
+  shareable: number;
+  privateIds: string[];
+  /** Exactly what one of the team's own items shares. */
+  example: import("@signal/core").CatalogFacts | null;
+}
+
 /** Team-wide preferences. Missing fields use the app's defaults. */
 export interface TeamSettings extends TeamPricing {
   /** How new cables are numbered, `#` = the number: "C-###" gives C-001, C-002… */

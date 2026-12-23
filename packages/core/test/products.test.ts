@@ -12,6 +12,7 @@ import {
   pasteClip,
   productLookup,
   productUseCount,
+  rekeyProduct,
   updateProduct,
   validateDesign,
   type Product,
@@ -91,6 +92,22 @@ describe("products kept in the design (no catalog)", () => {
     const r = pasteClip(into, clip, { newId: (p) => `${p}_${++n}`, lookup: none, offset: 20 });
     if ("error" in r) throw new Error(r.error);
     expect(generateBom(r.design, none).lines[0]).toMatchObject({ brand: "Acme", quantity: 1 });
+  });
+});
+
+describe("rekeyProduct", () => {
+  it("moves a product and everything using it to a new id", () => {
+    let d = room();
+    for (const id of ["o1", "o2"]) d = assignProduct(d, id, speaker("type_ceiling_speaker_6"), () => `pt_${id}`).design;
+    const next = rekeyProduct(d, "type_ceiling_speaker_6", "lib_1");
+    expect(Object.keys(next.products)).toEqual(["lib_1"]);
+    expect(next.products.lib_1).toMatchObject({ id: "lib_1", brand: "Acme" });
+    expect(next.objects.map((o) => o.productId)).toEqual(["lib_1", "lib_1"]);
+    expect(generateBom(next, none).lines[0]!.quantity).toBe(2);
+    expect(productUseCount(next, "type_ceiling_speaker_6")).toBe(0);
+    // The design handed in is left as it was, and an unknown id changes nothing.
+    expect(Object.keys(d.products)).toEqual(["type_ceiling_speaker_6"]);
+    expect(rekeyProduct(d, "nope", "lib_2")).toBe(d);
   });
 });
 

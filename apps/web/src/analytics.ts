@@ -201,6 +201,8 @@ export const API_EVENTS: Record<string, Mapper> = {
   markReviewed: () => ["sketch_changes_reviewed"],
   saveLibraryItem: () => ["library_item_save"],
   deleteLibraryItem: () => ["library_item_delete"],
+  takeFromCatalog: () => ["catalog_product_add"],
+  setCatalogSharing: (args) => ["catalog_sharing", { on: Boolean(a<{ on?: boolean }>(args, 0)?.on) }],
   // Sharing and approval
   setGeneralAccess: (args) => ["share_access_change", { access: a<string>(args, 1), role: a<string>(args, 2) }],
   inviteToProject: (args) => ["share", { method: "email", content_type: "project", people: a<string[]>(args, 1)?.length ?? 0, role: a<string>(args, 2) }],

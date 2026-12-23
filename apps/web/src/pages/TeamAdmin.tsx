@@ -304,6 +304,12 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       };
     case "team.library_merged":
       return { verb: "merged", target: t, rest: ` with ${typeof d.merged === "number" ? `${d.merged} duplicate${d.merged === 1 ? "" : "s"}` : "duplicates"} in the team library` };
+    case "team.catalog_sharing_changed":
+      return d.on
+        ? { verb: "turned on sharing product facts with the Rigg catalog for", target: t, rest: `${typeof d.items === "number" ? ` (${d.items} item${d.items === 1 ? "" : "s"})` : ""} and agreed to the sharing terms` }
+        : { verb: "stopped sharing product facts with the Rigg catalog for", target: t, rest: typeof d.items === "number" ? `; ${d.items} item${d.items === 1 ? "" : "s"} taken back` : "" };
+    case "team.catalog_item_changed":
+      return { verb: d.keepPrivate ? "kept" : "allowed", target: t, rest: d.keepPrivate ? " out of the Rigg catalog" : " in the Rigg catalog" };
     case "team.font_removed":
       return { verb: "removed the font", target: t, rest: "" };
     case "team.seat_changed": {

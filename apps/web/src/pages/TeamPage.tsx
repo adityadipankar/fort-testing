@@ -17,6 +17,7 @@ import { SecurityPanel, TeamOverviewPanel, TeamReports, TeamTracker } from "./Te
 import { timeAgo } from "../editor/Comments";
 import { TeamLogoBlock } from "./TeamLogoBlock";
 import { PricingBlock } from "./TeamPricing";
+import { CatalogSharingBlock } from "./TeamCatalog";
 import { InvoicingBlock } from "../invoice/InvoicingBlock";
 import { ProposalHeaderFooterBlock } from "../proposal/PageLineFields";
 import { confirmDialog } from "../ui/Dialog";
@@ -212,6 +213,7 @@ export function TeamPage({ section = "overview" }: { section?: TeamSection }) {
               <TeamLogoBlock logoUrl={info.logoUrl} canEdit run={run} />
               <CableIdBlock current={info.settings?.cableIdPattern} canEdit run={run} />
               <PricingBlock settings={info.settings} canEdit run={run} />
+              <CatalogSharingBlock teamName={info.team.name} members={info.members} />
               <InvoicingBlock canEdit run={run} />
               <ProposalHeaderFooterBlock settings={info.settings} canEdit run={run} />
             </>

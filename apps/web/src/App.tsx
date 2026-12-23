@@ -159,6 +159,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/invoices") return <HomePage view="invoices" />;
   if (path === "/search") return <HomePage view="search" />;
   if (path === "/trash") return <HomePage view="trash" />;
+  if (path === "/library/rigg-catalog") return <HomePage view="library" riggCatalog />;
   if (path === "/library") return <HomePage view="library" />;
   if (path === "/templates") return <HomePage view="templates" />;
   if (path === "/connect-agent") return <HomePage view="agent" />;

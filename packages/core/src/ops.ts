@@ -52,6 +52,20 @@ export function detachProduct(design: RoomDesign, objectId: string, newProductId
   };
 }
 
+/** Move a product, and everything using it, to a new id. */
+export function rekeyProduct(design: RoomDesign, from: string, to: string): RoomDesign {
+  const product = design.products[from];
+  if (!product || from === to) return design;
+  const { [from]: _moved, ...rest } = design.products;
+  return {
+    ...design,
+    products: { ...rest, [to]: { ...product, id: to } },
+    objects: design.objects.map((o) => (o.productId === from ? { ...o, productId: to } : o)),
+    racks: design.racks.map((r) => (r.productId === from ? { ...r, productId: to } : r)),
+    connections: design.connections.map((c) => (c.cable.productId === from ? { ...c, cable: { ...c.cable, productId: to } } : c)),
+  };
+}
+
 /** How many objects, racks and cables use a product. */
 export function productUseCount(design: RoomDesign, productId: string): number {
   return (

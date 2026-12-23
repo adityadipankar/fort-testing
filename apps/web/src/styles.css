@@ -2242,6 +2242,21 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .merge-add { display: flex; align-items: center; gap: var(--gap-sm); height: var(--size-row-md); padding: 0 var(--inset-md); border-radius: var(--radius-md); text-align: left; }
 .merge-add:hover { background: var(--bg-hover); }
 .lib-actions .icon-btn { color: var(--icon-muted); }
+/* The Rigg catalog (pages/RiggCatalog.tsx) and sharing with it (pages/TeamCatalog.tsx) */
+.rc-note { margin: 0 0 var(--gap-sm); max-width: var(--measure-short); }
+.team-admin .card-block > .text-caption + .row.rc-stop { margin-top: var(--gap-lg); }
+.lib-tools .rc-filter .filter-chip:not(.on) { color: var(--text-secondary); border-color: var(--border-default); }
+.rc-action { text-align: right; white-space: nowrap; }
+.rc-held { display: inline-flex; align-items: center; gap: var(--gap-xs); }
+.rc-more { display: flex; justify-content: center; padding: var(--inset-lg) 0; }
+.rc-lists { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg); }
+.rc-lists h3 { margin: 0 0 var(--gap-xs); font-weight: var(--weight-semibold); }
+.rc-lists ul { display: flex; flex-direction: column; gap: var(--gap-xs); margin: 0; padding-left: var(--inset-lg); list-style: disc; }
+.rc-example { display: flex; flex-direction: column; gap: var(--gap-sm); }
+.rc-preview { display: flex; flex-direction: column; gap: var(--gap-xs); margin: 0; padding: var(--inset-md); border-radius: var(--radius-lg); background: var(--bg-surface-subtle); }
+.rc-preview > div { display: grid; grid-template-columns: var(--space-12) 1fr; gap: var(--gap-md); }
+.rc-preview dt { color: var(--text-tertiary); }
+.rc-preview dd { margin: 0; overflow-wrap: anywhere; }
 
 .pl-modal { width: min(var(--size-modal-w), 92vw); display: flex; flex-direction: column; gap: var(--gap-lg); }
 .pl-modal .modal-head { margin-bottom: 0; }

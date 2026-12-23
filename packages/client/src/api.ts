@@ -1,7 +1,7 @@
 import type { NotificationPrefs, OnboardingAnswers, TourId } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
 import type { PaidFeature } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -279,6 +279,17 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     mergeLibrary: (keepId: string, ids: string[]) => call<Product>("POST", "/library/merge", { keepId, ids }),
     /** Save the new and changed items of a supplier price list together (see core planPriceListImport). */
     importLibrary: (input: { source: string; fileName?: string; items: Product[] }) => call<{ added: number; updated: number }>("POST", "/library/import", input),
+    /** The Rigg catalog: product facts teams chose to share. Not available on every server. */
+    catalogStatus: () => call<{ available: boolean }>("GET", "/shared-catalog/status"),
+    searchCatalog: (q: string, opts: { category?: string; offset?: number; limit?: number } = {}) =>
+      call<CatalogResults>("GET", `/shared-catalog?${new URLSearchParams({ q, ...(opts.category ? { category: opts.category } : {}), offset: String(opts.offset ?? 0), ...(opts.limit ? { limit: String(opts.limit) } : {}) })}`),
+    /** Add a catalog product to the team's library without a price, or fill in the blanks of the one they have. */
+    takeFromCatalog: (id: string) => call<{ item: Product; added: boolean }>("POST", `/shared-catalog/${encodeURIComponent(id)}/take`),
+    /** Owners and admins: whether the team shares its product facts. */
+    catalogSharing: () => call<CatalogSharingInfo>("GET", "/team/catalog-sharing"),
+    /** `terms` is the wording shown when turning it on. Turning it off takes back everything shared. */
+    setCatalogSharing: (input: { on: true; terms: string } | { on: false }) => call<CatalogSharingInfo>("PUT", "/team/catalog-sharing", input),
+    setLibraryItemPrivate: (id: string, keepPrivate: boolean) => call<{ ok: true }>("PUT", `/library/${encodeURIComponent(id)}/keep-private`, { keepPrivate }),
     /** The team's room templates: a room's sketch and flowmaps, saved to start new rooms from. */
     templates: () => call<RoomTemplate[]>("GET", "/templates"),
     saveRoomAsTemplate: (roomId: string, name: string) => call<RoomTemplate>("POST", `/rooms/${encodeURIComponent(roomId)}/template`, { name }),
