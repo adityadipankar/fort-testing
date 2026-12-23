@@ -97,7 +97,7 @@ export async function resumePlan(b: BillingInfo) {
  * on servers that don't say (no limits), so nothing flickers shut.
  */
 export function usePlanIncludes(feature: PaidFeature): boolean {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(() => latest?.includes?.[feature] ?? true);
   useEffect(() => {
     let live = true;
     void billingInfo().then((b) => live && setOpen(b?.includes?.[feature] ?? true));
@@ -106,8 +106,8 @@ export function usePlanIncludes(feature: PaidFeature): boolean {
   return open;
 }
 
-/** What to tell someone who reaches for a paid-only feature on Free. */
-export const featureLockedText = (feature: PaidFeature) => featureLimitText(feature);
+/** What to tell someone who reaches for a feature their plan doesn't have. */
+export const featureLockedText = (feature: PaidFeature) => featureLimitText(feature, PLANS[latest?.effective ?? "free"].name);
 
 /** The short mark beside a menu item that Free doesn't include. */
 export const PAID_HINT = "Pro";

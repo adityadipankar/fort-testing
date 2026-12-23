@@ -1,6 +1,8 @@
 import type { ConnectedAgent } from "@signal/client";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError } from "../api";
+import { PlanLock } from "../billing/PlanLock";
+import { usePlanIncludes } from "../billing/plan";
 import { timeAgo } from "../editor/Comments";
 import { linkProps } from "../router";
 import { useSession } from "../session";
@@ -101,6 +103,7 @@ export function AgentView() {
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const agent = agents.find((a) => a.id === agentId) ?? agents[0]!;
+  const canConnect = usePlanIncludes("apiAccess");
 
   const create = async () => {
     setBusy(true);
@@ -113,12 +116,24 @@ export function AgentView() {
     }
   };
 
-  return (
-    <div className="agent-page">
+  const intro = (
+    <>
       <p className="muted agent-intro">
         Ask your AI agent about your projects, sketches, flowmaps, BOMs, cable schedules and library. It can read them but never change them.
       </p>
       <Connected />
+    </>
+  );
+  if (!canConnect)
+    return (
+      <div className="agent-page">
+        {intro}
+        <PlanLock feature="apiAccess" keeps="Agents you already connected keep working." />
+      </div>
+    );
+  return (
+    <div className="agent-page">
+      {intro}
       <Step title="1. Pick your agent">
         <div className="seg" role="group" aria-label="Agent">
           {agents.map((a) => (

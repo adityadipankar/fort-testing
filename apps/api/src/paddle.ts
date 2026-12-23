@@ -15,11 +15,32 @@ import type { BillingInterval, PaidPlanId } from "@signal/core";
  *   PADDLE_WEBHOOK_SECRET    the notification destination's secret key
  *   PADDLE_CLIENT_TOKEN      client-side token for Paddle.js (public; test_… in sandbox)
  *   PADDLE_PRICE_PRO_MONTH, PADDLE_PRICE_PRO_YEAR,
- *   PADDLE_PRICE_TEAM_MONTH, PADDLE_PRICE_TEAM_YEAR   price ids (pri_…)
+ *   PADDLE_PRICE_TEAM_MONTH, PADDLE_PRICE_TEAM_YEAR   sandbox price ids (pri_…)
+ *   PADDLE_LAUNCH_DISCOUNT   sandbox discount id for the launch offer (dsc_…, optional)
+ * Live price and discount ids are in LIVE_CATALOG below, so a price change ships
+ * with the code that shows it; the price variables are ignored in production.
  * Billing (and plan limits) are on only when all of these are set.
  */
 
 export type PriceIds = Record<PaidPlanId, Record<BillingInterval, string>>;
+
+/** What we sell in live Paddle. These ids aren't secret: every checkout page shows them. */
+export const LIVE_CATALOG: { prices: PriceIds; legacyPrices: PriceIds[]; launchDiscountId: string } = {
+  // From December 2026: Pro $49 / $468 a year, Team $79 / $828 a year.
+  prices: {
+    pro: { month: "pri_01mah296yejcfs7dm7h955zaxf", year: "pri_01mah29wxknn7dhnmjsz26xkj4" },
+    team: { month: "pri_01mah2ar2c8fw35a3aeabba6v7", year: "pri_01mah2b6a8nkvxb0mk4w2mcc1w" },
+  },
+  // No longer sold; a subscription on one keeps its price. Pro $36 / $348, Team $59 / $588.
+  legacyPrices: [
+    {
+      pro: { month: "pri_01ma6xeqx021g0xj8fw247a1z3", year: "pri_01ma6xf54ctwb0fctkkwgqvebw" },
+      team: { month: "pri_01ma6xb8zca89g2m6cvkn307h4", year: "pri_01ma6xdxwdw4xpwba8jv403ry9" },
+    },
+  ],
+  // LAUNCH_OFFER in Paddle: 20% off one billing period, on the two yearly prices, no public code.
+  launchDiscountId: "dsc_01mah2fa6t6mvnks07fgpjvd5v",
+};
 
 export interface PaddleConfig {
   environment: "sandbox" | "production";
@@ -27,6 +48,10 @@ export interface PaddleConfig {
   webhookSecret: string;
   clientToken: string;
   prices: PriceIds;
+  /** Prices we no longer sell but that a subscription may still be on. */
+  legacyPrices?: PriceIds[];
+  /** Paddle's discount for LAUNCH_OFFER; without it there is no offer. */
+  launchDiscountId?: string;
   /**
    * Whether Free plan limits are enforced. Off unless set: paddleFromEnv turns it
    * on for live Paddle only, so sandbox keys on a real server never block anyone.
@@ -42,13 +67,14 @@ export interface PaddleConfig {
 }
 
 export function paddleFromEnv(env: NodeJS.ProcessEnv = process.env): PaddleConfig | false {
-  const prices: PriceIds = {
+  const environment = env.PADDLE_ENV === "production" ? "production" : "sandbox";
+  const live = environment === "production" ? LIVE_CATALOG : null;
+  const prices: PriceIds = live?.prices ?? {
     pro: { month: env.PADDLE_PRICE_PRO_MONTH ?? "", year: env.PADDLE_PRICE_PRO_YEAR ?? "" },
     team: { month: env.PADDLE_PRICE_TEAM_MONTH ?? "", year: env.PADDLE_PRICE_TEAM_YEAR ?? "" },
   };
   const all = [env.PADDLE_API_KEY, env.PADDLE_WEBHOOK_SECRET, env.PADDLE_CLIENT_TOKEN, ...Object.values(prices).flatMap((p) => Object.values(p))];
   if (all.some((v) => !v)) return false;
-  const environment = env.PADDLE_ENV === "production" ? "production" : "sandbox";
   // BILLING_LIMITS=on|off overrides the default (limits on live Paddle only).
   const limits = env.BILLING_LIMITS?.toLowerCase();
   return {
@@ -58,14 +84,17 @@ export function paddleFromEnv(env: NodeJS.ProcessEnv = process.env): PaddleConfi
     webhookSecret: env.PADDLE_WEBHOOK_SECRET!,
     clientToken: env.PADDLE_CLIENT_TOKEN!,
     prices,
+    legacyPrices: live?.legacyPrices,
+    launchDiscountId: live?.launchDiscountId ?? (env.PADDLE_LAUNCH_DISCOUNT || undefined),
     checkoutUrl: env.PADDLE_CHECKOUT_URL || "https://rigg.design/checkout",
   };
 }
 
-/** Which plan and interval a Paddle price id is, or null for a price we don't sell. */
-export function planOfPrice(prices: PriceIds, priceId: string): { plan: PaidPlanId; interval: BillingInterval } | null {
-  for (const plan of ["pro", "team"] as const)
-    for (const interval of ["month", "year"] as const) if (prices[plan][interval] === priceId) return { plan, interval };
+/** Which plan and interval a Paddle price id is, sold now or before, or null for a price that isn't ours. */
+export function planOfPrice(cfg: Pick<PaddleConfig, "prices" | "legacyPrices">, priceId: string): { plan: PaidPlanId; interval: BillingInterval } | null {
+  for (const prices of [cfg.prices, ...(cfg.legacyPrices ?? [])])
+    for (const plan of ["pro", "team"] as const)
+      for (const interval of ["month", "year"] as const) if (prices[plan][interval] === priceId) return { plan, interval };
   return null;
 }
 
@@ -110,6 +139,8 @@ export function paddleApi(cfg: PaddleConfig) {
       return json.data;
     });
   return {
+    /** The subscription as Paddle has it now. */
+    subscription: (subscriptionId: string) => request("GET", `/subscriptions/${encodeURIComponent(subscriptionId)}`) as Promise<PaddleSubscription>,
     /** Sets the subscription to one price at `quantity` seats, prorated now. */
     updateSubscription: (subscriptionId: string, priceId: string, quantity: number) =>
       request("PATCH", `/subscriptions/${encodeURIComponent(subscriptionId)}`, {
@@ -120,11 +151,12 @@ export function paddleApi(cfg: PaddleConfig) {
      * A new checkout for a subscription, paid on the page at `url` (an approved
      * domain). Returns Paddle's link to it: `<url>?_ptxn=txn_…`.
      */
-    checkoutLink: async (opts: { priceId: string; quantity: number; customData: Record<string, string>; customerId?: string | null; url: string }) => {
+    checkoutLink: async (opts: { priceId: string; quantity: number; customData: Record<string, string>; customerId?: string | null; discountId?: string; url: string }) => {
       const data = (await request("POST", "/transactions", {
         items: [{ price_id: opts.priceId, quantity: opts.quantity }],
         custom_data: opts.customData,
         ...(opts.customerId ? { customer_id: opts.customerId } : {}),
+        ...(opts.discountId ? { discount_id: opts.discountId } : {}),
         collection_mode: "automatic",
         checkout: { url: opts.url },
       })) as { checkout?: { url?: string | null } };

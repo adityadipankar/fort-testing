@@ -31,12 +31,12 @@ export interface PlanInfo {
 }
 
 /**
- * Features kept for paid plans: the ones that touch money, and drawings for
- * other tools. A team on Free
- * still sees what it already made with them (nothing is hidden or locked);
+ * Features kept for paid plans: the ones that touch money, drawings for other
+ * tools, the API, and (Team only) the controls a larger company needs. A team
+ * without one still sees what it already made with them (nothing is hidden or locked);
  * it just can't use them for new work.
  */
-export type PaidFeature = "costMargin" | "priceListImport" | "signedAcceptance" | "invoicing" | "advancedExport";
+export type PaidFeature = "costMargin" | "priceListImport" | "signedAcceptance" | "invoicing" | "advancedExport" | "apiAccess" | "seatRights" | "securityControls" | "auditLog";
 
 export const PAID_FEATURES: Record<PaidFeature, { name: string; /** What it lets you do, for the upgrade message. */ does: string }> = {
   costMargin: { name: "Cost and margin", does: "track cost and margin on products" },
@@ -44,6 +44,10 @@ export const PAID_FEATURES: Record<PaidFeature, { name: string; /** What it lets
   signedAcceptance: { name: "Client sign-off", does: "let clients accept and sign proposals online" },
   invoicing: { name: "Invoicing", does: "send invoices" },
   advancedExport: { name: "Advanced export", does: "export to AutoCAD, Visio, HTML and XML, and set the size, margin and paper" },
+  apiAccess: { name: "API, webhook and AI agent access", does: "create API keys, add webhooks and connect AI agents" },
+  seatRights: { name: "Control over seat rights", does: "set what each person can open and edit" },
+  securityControls: { name: "Control over domains and link sharing", does: "limit your team to your own email domains and turn off link sharing" },
+  auditLog: { name: "The activity log", does: "see who changed what across your team" },
 };
 
 /**
@@ -53,8 +57,8 @@ export const PAID_FEATURES: Record<PaidFeature, { name: string; /** What it lets
  */
 export const ADVANCED_EXPORT_FORMATS: ReadonlySet<string> = new Set(["dxf", "vsdx", "html", "xml"]);
 
-/** Every paid-only feature on: the paid plans, and any team while limits are off. */
-export const ALL_PAID: Record<PaidFeature, boolean> = { costMargin: true, priceListImport: true, signedAcceptance: true, invoicing: true, advancedExport: true };
+/** Every paid-only feature on: the Team plan, and any team while limits are off. */
+export const ALL_PAID: Record<PaidFeature, boolean> = { costMargin: true, priceListImport: true, signedAcceptance: true, invoicing: true, advancedExport: true, apiAccess: true, seatRights: true, securityControls: true, auditLog: true };
 
 export const PLANS: Record<PlanId, PlanInfo> = {
   free: {
@@ -66,7 +70,17 @@ export const PLANS: Record<PlanId, PlanInfo> = {
     maxProjects: 3,
     maxProposalsPerMonth: 3,
     madeWithMark: true,
-    includes: { costMargin: false, priceListImport: false, signedAcceptance: false, invoicing: false, advancedExport: false },
+    includes: {
+      costMargin: false,
+      priceListImport: false,
+      signedAcceptance: false,
+      invoicing: false,
+      advancedExport: false,
+      apiAccess: false,
+      seatRights: false,
+      securityControls: false,
+      auditLog: false,
+    },
     features: [
       "1 editor",
       "3 active projects",
@@ -75,18 +89,19 @@ export const PLANS: Record<PlanId, PlanInfo> = {
       "Rigg Survey phone app",
       "Unlimited viewers and clients",
       "PDF, PNG and CSV export",
+      "Email support",
     ],
   },
   pro: {
     id: "pro",
     name: "Pro",
     blurb: "For designers and small integrators",
-    price: { month: 36, year: 29 },
+    price: { month: 49, year: 39 },
     maxEditors: 10,
     maxProjects: null,
     maxProposalsPerMonth: null,
     madeWithMark: false,
-    includes: ALL_PAID,
+    includes: { ...ALL_PAID, seatRights: false, securityControls: false, auditLog: false },
     features: [
       "Unlimited projects and proposals",
       "Up to 10 editors",
@@ -97,6 +112,7 @@ export const PLANS: Record<PlanId, PlanInfo> = {
       "Branded proposals, no Rigg mark",
       "Invoices, with QuickBooks and Xero export",
       "Team library of your own products",
+      "API, webhooks and AI agents",
       "Email support",
     ],
   },
@@ -104,7 +120,7 @@ export const PLANS: Record<PlanId, PlanInfo> = {
     id: "team",
     name: "Team",
     blurb: "For integrators running many jobs at once",
-    price: { month: 59, year: 49 },
+    price: { month: 79, year: 69 },
     maxEditors: null,
     maxProjects: null,
     maxProposalsPerMonth: null,
@@ -115,7 +131,9 @@ export const PLANS: Record<PlanId, PlanInfo> = {
       "Unlimited editors",
       "Priority email support",
       "Help moving your existing drawings over",
-      "Audit log and admin controls",
+      "Seat rights for each person",
+      "Email domain and link sharing controls",
+      "Activity log for the whole team",
     ],
   },
 };
@@ -125,6 +143,27 @@ export const PAID_PLANS: PaidPlanId[] = ["pro", "team"];
 /** Yearly saving against paying monthly, as a whole percent (e.g. 19). */
 export const yearlySaving = (plan: PaidPlanId) =>
   Math.round((1 - PLANS[plan].price.year / PLANS[plan].price.month) * 100);
+
+/** An amount in US dollars as we write it: $49, $31.20, $4,680. */
+export const usd = (n: number) =>
+  "$" + n.toLocaleString("en-US", Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * The launch offer: a percentage off the first year of a yearly plan, for a
+ * team that has never paid. The API attaches Paddle's discount to the checkout
+ * (see paddle.ts), which covers one billing period, so the renewal is at the
+ * full price. It ends when March 31, 2027 is over everywhere on Earth.
+ *
+ * Say "$31.20 for your first year, then $39". Never show the full price
+ * crossed out: nobody has been charged it yet.
+ */
+export const LAUNCH_OFFER = { percent: 20, lastDay: "March 31", ends: "2027-04-01T12:00:00.000Z" } as const;
+
+/** True while the launch offer is running. */
+export const launchOfferOn = (now: Date = new Date()) => now.getTime() < new Date(LAUNCH_OFFER.ends).getTime();
+
+/** A yearly plan's price per editor per month in the first year, with the launch offer. */
+export const firstYearPrice = (plan: PaidPlanId) => Math.round(PLANS[plan].price.year * (100 - LAUNCH_OFFER.percent)) / 100;
 
 /**
  * Subscription states that keep a paid plan's features on. past_due keeps
@@ -236,6 +275,12 @@ export const proposalMonth = (at: Date = new Date()): string => at.toISOString()
 /** When the month that `at` falls in ends (00:00 UTC on the next 1st), when the allowance starts again. */
 export const proposalMonthEnd = (at: Date = new Date()): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
 
+/** The paid plans that have a feature: "the Pro and Team plans" or "the Team plan". */
+export const featurePlans = (feature: PaidFeature): string => {
+  const names = PAID_PLANS.filter((p) => planIncludes(p, feature)).map((p) => PLANS[p].name);
+  return `the ${names.join(" and ")} ${names.length === 1 ? "plan" : "plans"}`;
+};
+
 /** What a team on a plan without a paid-only feature is told: what it is, where it is, and that nothing it has is lost. */
 export const featureLimitText = (feature: PaidFeature, planName: string = PLANS.free.name) =>
-  `${PAID_FEATURES[feature].name} is on the Pro and Team plans, not ${planName}. Upgrade to ${PAID_FEATURES[feature].does}. Anything you already have stays as it is.`;
+  `${PAID_FEATURES[feature].name} is on ${featurePlans(feature)}, not ${planName}. Upgrade to ${PAID_FEATURES[feature].does}. Anything you already have stays as it is.`;

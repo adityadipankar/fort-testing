@@ -114,9 +114,11 @@ interface Deps {
   clientIp: (c: Context) => string;
   appUrl: (c: Context) => string;
   auditTeam: (teamId: string, who: { id: string; name: string; email: string }, action: AuditAction, target: { kind: AuditTargetKind; id?: string; name?: string }) => Promise<void>;
+  /** Throws when the team's plan doesn't let it connect an agent. Agents already connected keep working. */
+  limitAccess: (teamId: string) => Promise<void>;
 }
 
-export function oauthRoutes({ db, allow, clientIp, appUrl, auditTeam }: Deps) {
+export function oauthRoutes({ db, allow, clientIp, appUrl, auditTeam, limitAccess }: Deps) {
   const oauthError = (c: Context, error: string, description: string, status: 400 | 429 = 400) => c.json({ error, error_description: description }, status);
 
   /**
@@ -256,6 +258,7 @@ export function oauthRoutes({ db, allow, clientIp, appUrl, auditTeam }: Deps) {
         if (!yes) return c.json({ redirect: r.fail("access_denied", "The person didn't allow it.") });
         const { user, teams } = session(c);
         if (!teams.some((t) => t.id === teamId)) throw new HTTPException(403, { message: "You aren't in that team any more." });
+        await limitAccess(teamId);
         const asked = request.scope.split(/\s+/);
         const code = await createOAuthGrant(db, {
           clientId: r.client.id,

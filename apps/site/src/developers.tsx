@@ -117,7 +117,7 @@ export function DevelopersContent() {
       <h2>API keys</h2>
       <p>
         Team owners and admins make keys in RiggStudio under <strong>Team, API and webhooks</strong>. A key belongs to the team, not to a person, and sees
-        every project in the team that isn&apos;t in the Trash. Keys can only read. The key is shown once when you make it; revoke it there any time.
+        every project in the team that isn&apos;t in the Trash. Keys can only read. The API, webhooks and AI agents are on the Pro and Team plans. The key is shown once when you make it; revoke it there any time.
         Making and revoking keys is recorded in the team&apos;s activity log.
       </p>
       <p>Send the key as a bearer token:</p>

@@ -526,6 +526,8 @@ export interface BillingInfo {
   includes?: Record<PaidFeature, boolean>;
   /** Editor seats in use and the plan's limit (null = unlimited), shown even where limits aren't enforced. Older servers leave it out. */
   editorSeats?: { used: number; limit: number | null; viewers: number };
+  /** The launch offer, when this team can have it: `percent` off its first year on a yearly plan. Older servers leave it out. */
+  offer?: { percent: number; ends: string } | null;
   canManage: boolean;
   checkout: {
     environment: "sandbox" | "production";

@@ -83,6 +83,8 @@ export const users = pgTable(
     onboarding: jsonb("onboarding").$type<OnboardingAnswers>(),
     /** When they finished or skipped those questions. Null = ask on next visit to RiggStudio. */
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+    /** When the welcome email went out (once, after sign-up). Null = not yet. */
+    welcomeSentAt: timestamp("welcome_sent_at", { withTimezone: true }),
     /** The guided tours RiggStudio has shown them (each shows by itself once; the ? menu replays it). */
     toursSeen: jsonb("tours_seen").$type<TourId[]>().notNull().default([]),
     /** Profile picture in the media store (avatars/<userId>/…). Null = initials. */
