@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { COVER_PRESETS, RoomDesign, STARTER_TEMPLATES, rackUsage, starterTemplateContent, starterTemplateDesign, validateDesign } from "../src";
+import { COVER_PRESETS, RoomDesign, STARTER_GROUPS, STARTER_TEMPLATES, rackUsage, starterTemplateContent, starterTemplateDesign, validateDesign } from "../src";
 
 let n = 0;
 const newId = (p: string) => `${p}_${++n}`;
 
 describe("starter templates", () => {
-  it("has one per built-in cover picture", () => {
-    expect(STARTER_TEMPLATES.map((t) => t.cover)).toEqual(COVER_PRESETS.map((p) => p.id));
+  it("has one per built-in cover picture, and more", () => {
+    const covers = STARTER_TEMPLATES.map((t) => t.cover).filter(Boolean);
+    expect([...covers].sort()).toEqual(COVER_PRESETS.map((p) => p.id).sort());
+    expect(STARTER_TEMPLATES).toHaveLength(64);
+    expect(new Set(STARTER_TEMPLATES.map((t) => t.id)).size).toBe(64);
+    expect(new Set(STARTER_TEMPLATES.map((t) => t.name)).size).toBe(64);
+  });
+
+  it("lists every group, in order", () => {
+    expect([...new Set(STARTER_TEMPLATES.map((t) => t.group))]).toEqual(STARTER_GROUPS.map((g) => g.id));
   });
 
   for (const t of STARTER_TEMPLATES) {
@@ -21,6 +29,12 @@ describe("starter templates", () => {
       // Every area is drawn on the sketch, and room devices sit inside their area.
       for (const a of d.areas) expect(d.sketch.shapes.some((s) => s.id === a.shapeId)).toBe(true);
       for (const o of d.objects) if (o.placement.kind === "area") expect(o.placement.position).toBeDefined();
+      // Nothing is left floating: every device with a signal port has a cable on it.
+      const wired = new Set(d.connections.flatMap((c) => [c.from.objectId, c.to.objectId]));
+      expect(d.objects.filter((o) => o.ports.some((p) => p.signal !== "power") && !wired.has(o.id)).map((o) => o.name)).toEqual([]);
+      // Areas never sit exactly on top of each other on the sketch.
+      const spots = d.areas.map((a) => JSON.stringify(d.sketch.shapes.find((s) => s.id === a.shapeId)!.points));
+      expect(new Set(spots).size).toBe(spots.length);
     });
   }
 
