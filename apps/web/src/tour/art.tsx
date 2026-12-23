@@ -620,7 +620,7 @@ const SCENES = {
           {i < 2 && <path d={`M32 ${100 + i * 28}H168`} stroke={LINE} />}
         </g>
       ))}
-      <Button x={56} y={20} w={88} label="Excel" icon="download" quiet />
+      <Button x={56} y={20} w={88} label="Export" icon="download" quiet />
       <g opacity={at(t, 0.3, 0.36)} transform={`translate(${at(t, 0.3, 0.5, -space[10], 0)} 0)`}>
         <Ic x={196} y={116} name="arrowRight" color={SOFT} />
         <Box x={224} y={64} w={96} h={104} r={radius.lg} />

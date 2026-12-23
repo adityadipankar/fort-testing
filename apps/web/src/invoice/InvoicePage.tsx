@@ -67,7 +67,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         panes={{ left: false, right: canEdit ? panelW.width("doc") : null }}
         left={
           <>
-            <FileName name={invoiceName(inv)} readOnly onRename={() => undefined} menu={() => fileMenu(inv, setInv)} label="Invoice" />
+            <FileName name={invoiceName(inv)} project={inv.projectName} readOnly onRename={() => undefined} menu={() => fileMenu(inv, setInv)} label="Invoice" kind="invoice" />
             <StatusChip status={inv.status} />
           </>
         }

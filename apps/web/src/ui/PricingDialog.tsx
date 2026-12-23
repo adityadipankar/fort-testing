@@ -12,7 +12,7 @@ import { useExitAnimation } from "./useExitAnimation";
 type Request = { projectId: string; canEdit: boolean; onSaved?: (p: Pricing) => void };
 let open: ((r: Request) => void) | null = null;
 
-/** Open the project's Currency and tax dialog (BOM tab, gallery header, project card menu). */
+/** Open the project's Currency and tax dialog (a BOM's name menu, gallery header, project card menu). */
 export function editProjectPricing(projectId: string, canEdit = true, onSaved?: (p: Pricing) => void) {
   open?.({ projectId, canEdit, onSaved });
 }

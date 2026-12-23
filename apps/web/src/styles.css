@@ -70,6 +70,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* -------------------------------------------------------------- Layout */
+/* Read by screen readers, not shown. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .grow { flex: 1; min-width: 0; }
 .row { display: flex; align-items: center; gap: var(--gap-sm); }
 .col { display: flex; flex-direction: column; }
@@ -99,9 +101,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .btn.ghost:active:not(:disabled) { background: var(--bg-pressed); }
 .btn.danger { color: var(--text-error); }
 .btn.danger-solid { background: var(--bg-error-subtle); color: var(--text-error); box-shadow: inset 0 0 0 1px var(--border-error); }
-.dialog-modal { width: min(var(--size-modal-w), 92vw); }
-/* A one-field prompt (New room, Rename…) is half a standard modal (Aditya). */
-.dialog-modal.narrow { width: min(calc(var(--size-modal-w) / 2), 92vw); }
+/* A one-field prompt (New room, Rename…) is three-quarters of a standard modal. */
+.dialog-modal.narrow { width: min(calc(var(--size-modal-w) * 3 / 4), 92vw); }
 .dialog-body { margin: 0; white-space: pre-wrap; }
 .btn.small { height: var(--size-control-sm); padding: 0 var(--inset-sm); gap: var(--gap-xs); }
 .btn:disabled { opacity: var(--opacity-disabled); cursor: var(--cursor-arrow); }
@@ -135,6 +136,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .search-icon { position: absolute; left: var(--inset-sm); top: 0; bottom: 0; display: grid; place-items: center; color: var(--icon-muted); pointer-events: none; }
 .chip, .status { display: inline-flex; align-items: center; gap: var(--gap-xs); height: var(--size-row-sm); padding: 0 var(--inset-sm); white-space: nowrap; flex: none; }
 .chip { border-radius: var(--radius-sm); background: var(--bg-surface-subtle); color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); }
+button.chip { border: 0; }
+button.chip.attention:hover { text-decoration: underline; }
 .chip.match { background: var(--bg-selected); color: var(--text-selected); }
 .chip.warn { background: var(--bg-warning-subtle); color: var(--text-warning); }
 .chip.floating { position: absolute; top: var(--inset-lg); left: 50%; transform: translateX(-50%); background: var(--bg-surface-raised); border: 1px solid var(--border-default); }
@@ -793,10 +796,17 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 
 /* ------------------------------------------------------------------ BOM */
 .bom { overflow: auto; padding: var(--inset-xl) var(--inset-xl) calc(var(--size-control-md) + 2 * var(--inset-md) + var(--inset-xl)); }
+/* A BOM's tables sit on the same desk as proposal and invoice pages; text straight on it stays dark in both themes. */
+.bom.on-desk { background: var(--bg-desk); }
+.on-desk > .hint, .on-desk .bom-loads > .hint, .on-desk .bom-loads > .muted, .on-desk .home-empty .muted { color: var(--text-on-desk-muted); }
+.on-desk .bom-loads > h2, .on-desk .home-empty > h2 { color: var(--text-on-desk); }
+/* The BOM's title, link and tools: a band across the page on the top bar's surface, so it reads as the header and the table as the page. */
+.bom-top { margin: calc(-1 * var(--inset-xl)) calc(-1 * var(--inset-xl)) 0; padding: var(--inset-md) var(--inset-xl); background: var(--bg-surface); border-bottom: 1px solid var(--border-default); }
+.bom-bar { flex-wrap: wrap; }
 .bom-head { display: flex; align-items: center; gap: var(--gap-md); }
 .bom table { width: 100%; border-collapse: collapse; background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: 0 0 0 1px var(--border-default); overflow: hidden; margin-top: var(--gap-xl); }
 .bom th, .bom td { padding: var(--inset-sm) var(--inset-md); }
-.bom th { text-align: left; color: var(--text-tertiary); font-weight: var(--weight-medium); border-bottom: 1px solid var(--border-default); }
+.bom th { text-align: left; color: var(--text-primary); background: var(--bg-table-head); font-weight: var(--weight-semibold); border-bottom: 1px solid var(--border-strong); }
 .bom th.num, .bom td.num { text-align: right; }
 .bom th.product { width: 30%; }
 .bom td { border-top: 1px solid var(--border-default); vertical-align: middle; }
@@ -806,16 +816,20 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 /* Rack space and power totals under the BOM. */
 .bom-loads { margin-top: var(--gap-xl); }
 .bom-loads table { margin-top: var(--gap-md); }
-.bom-loads tr.total td { font-weight: var(--weight-semibold); background: var(--bg-surface-subtle); }
-.bom-loads td.over, .kv.over span:last-child { color: var(--text-error); }
+.bom-loads tbody td { border-top-color: var(--border-row); }
+.bom-loads td.over, .bom-loads tfoot tr.sum td.over, .kv.over span:last-child { color: var(--text-error); }
 .bom td.notes { color: var(--text-secondary); font-size: var(--text-caption-size); }
 .bom tr.loc td { background: var(--bg-surface-subtle); color: var(--text-secondary); font-weight: var(--weight-semibold); }
 .bom-foot { position: fixed; height: calc(var(--size-control-md) + 2 * var(--inset-md)); right: 0; bottom: 0; left: 0; display: flex; justify-content: flex-end; align-items: center; gap: var(--gap-xl); padding: var(--inset-md) var(--inset-xl); background: var(--bg-surface-raised); border-top: 1px solid var(--border-default); }
+/* On a BOM the total leads, starting where the Item column does: the page's inset, the row numbers, then a cell's inset. */
+.bom-foot.total-first { justify-content: flex-start; border-top-color: var(--border-group); padding-left: calc(var(--inset-xl) + var(--size-col-number) + var(--inset-md)); }
+.bom-foot.total-first .bom-total { display: flex; align-items: baseline; gap: var(--gap-md); }
 .bom-total small { display: block; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
 .bom-total strong { font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
 .gaps { margin-top: var(--gap-xl); background: var(--bg-warning-subtle); box-shadow: 0 0 0 1px var(--border-warning) inset; border-radius: var(--radius-lg); padding: var(--inset-md) var(--inset-lg); color: var(--text-warning); }
 .gaps ul { margin-top: var(--gap-xs); padding-left: var(--inset-lg); }
 /* Keyboard cheat sheet */
+.shortcuts-modal { width: min(var(--size-modal-wide-w), 92vw); }
 .shortcuts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg) var(--gap-xl); }
 .shortcuts section { display: flex; flex-direction: column; gap: var(--gap-xs); }
 .shortcuts .eyebrow { margin-bottom: var(--gap-xs); }
@@ -836,6 +850,8 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .ctx-item:disabled { color: var(--text-tertiary); }
 .ctx-item.danger { color: var(--text-error); }
 .ctx-item.open { background: var(--bg-hover); }
+.ctx-item.two { height: auto; padding-block: var(--inset-xs); }
+.ctx-under { display: block; color: var(--text-secondary); }
 .ctx-check { display: inline-flex; width: var(--size-icon-sm); margin-right: var(--gap-sm); flex: none; }
 .ctx-detail { margin-left: var(--gap-sm); color: var(--text-link); }
 .ctx-icon { display: inline-flex; margin-right: var(--gap-sm); flex: none; color: var(--icon-default); }
@@ -935,8 +951,7 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .tier-extras { display: flex; flex-direction: column; gap: var(--gap-sm); padding-top: var(--gap-sm); border-top: 1px solid var(--border-default); }
 .tier-extra { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.5fr) auto; align-items: center; gap: var(--gap-xs); }
 .tier-extras .tier-add { align-self: flex-start; }
-.bom-tiers { margin-top: var(--gap-lg); flex-wrap: wrap; }
-.bom-tiers .mono { color: inherit; font-weight: var(--weight-regular); }
+.bom-bar .seg .mono { color: inherit; font-weight: var(--weight-regular); }
 .tier-sums { display: flex; flex-direction: column; gap: var(--gap-sm); margin: 0; padding: 0; list-style: none; }
 .tier-sums li { display: flex; align-items: baseline; gap: var(--gap-sm); }
 .tier-low { color: var(--text-error); }
@@ -1153,7 +1168,6 @@ button.auth-google { cursor: pointer; }
 .new-project-pair { display: flex; gap: var(--gap-md); }
 .new-project-sample { margin-top: var(--gap-lg); font-size: var(--text-caption-size); line-height: var(--text-caption-line); max-width: var(--measure-short); }
 .new-project-sample .auth-link { color: var(--text-primary); }
-.new-project-modal { width: min(calc(var(--size-modal-w) * 2 / 3), 92vw); } /* two-thirds of a standard modal */
 .new-project-modal .new-project-form { max-width: none; margin-top: 0; }
 .new-project-modal .new-project-form, .new-project-modal .new-project-pair { gap: var(--gap-modal-row); }
 .new-project-modal .new-project-pair { flex-direction: column; } /* one field per row in the modal */
@@ -1431,7 +1445,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .peer-cursor.peer-5 .peer-chat { background: var(--presence-5); }
 
 /* Share dialog: who has access to a project */
-.share-modal { width: min(var(--size-share-modal-w), 92vw); display: flex; flex-direction: column; gap: var(--gap-md); }
+.share-modal { display: flex; flex-direction: column; gap: var(--gap-md); }
 .share-modal .modal-head { margin-bottom: 0; }
 .share-title { display: flex; flex-direction: column; min-width: 0; }
 .share-invite { display: flex; align-items: center; gap: var(--gap-sm); }
@@ -1515,7 +1529,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .panel .section:not(.row) > * + .btn.ghost { margin-top: var(--gap-sm); }
 
 /* ------------------------------------------------------ Proposal dialog */
-.proposal-modal { width: min(var(--size-share-modal-w), 92vw); display: flex; flex-direction: column; gap: var(--gap-lg); }
+.proposal-modal { display: flex; flex-direction: column; gap: var(--gap-lg); }
 .proposal-modal .modal-head { margin-bottom: 0; }
 .proposal-row { display: flex; align-items: center; gap: var(--gap-md); flex-wrap: wrap; }
 .proposal-label { width: var(--size-control-lg); flex: none; color: var(--text-secondary); }
@@ -1927,6 +1941,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .file-title { display: flex; align-items: center; gap: var(--gap-xs); min-width: 0; font-weight: var(--weight-semibold); }
 /* Two lines: the menu button gives up its extra height so both fit the header. */
 .file-title:has(+ .file-project) .file-caret { margin-block: calc(-1 * var(--gap-xs)); }
+/* The file type's tile before the name. */
+.file-kind { display: flex; align-items: center; gap: var(--gap-sm); min-width: 0; }
 /* The project the file is in, under its name: smaller and lighter. */
 .file-project { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-regular); color: var(--text-secondary); }
 .file-caret.on { background: var(--bg-toolbar-hover); }
@@ -2084,7 +2100,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .proposal-thumb.portrait { aspect-ratio: 1 / 1.414; }
 .proposal-thumb-eyebrow { font-size: var(--text-mono-micro-size); line-height: var(--text-mono-micro-line); text-transform: uppercase; letter-spacing: var(--tracking-chip); opacity: var(--opacity-disabled); }
 .proposal-thumb-title { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-regular); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.tile.kind-proposal { background: var(--bg-stage-proposal); }
+.tile.kind-proposal, .tile.kind-invoice { background: var(--bg-stage-proposal); }
 
 /* Starter templates: the dashboard's top strip (Figma's community strip) and the templates dialog. */
 .template-strip { display: flex; flex-direction: column; gap: var(--gap-md); padding: var(--inset-lg); margin-bottom: var(--gap-xl); border-radius: var(--radius-lg); background: var(--bg-surface); border: 1px solid var(--border-default); }
@@ -2133,9 +2149,12 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .template-team-item:hover .template-delete, .template-delete:focus-visible { opacity: 1; }
 /* Spreadsheet-style BOM grid (bom/BomGrid.tsx): cells you click and type into, a cursor, block selection. */
 .bom-grid { margin-top: var(--gap-xl); outline: none; }
-.bom-grid table { margin-top: 0; table-layout: fixed; }
-.bom-grid .col-n { width: 4%; }
-.bom-grid .col-item { width: 22%; }
+/* Clip, not hidden: the headings stick to the page's scroller, not to the table. */
+.bom-grid table { margin-top: 0; table-layout: fixed; overflow: clip; }
+.bom-grid thead th { position: sticky; top: calc(-1 * var(--inset-xl)); z-index: var(--layer-raised); border-bottom: 0; box-shadow: inset 0 -1px 0 var(--border-strong); }
+.bom-grid .col-n { width: var(--size-col-number); }
+/* The item takes what the other columns leave, so the number column keeps its exact width. */
+.bom-grid .col-item { width: auto; }
 .bom-grid .col-brand { width: 11%; }
 .bom-grid .col-model { width: 13%; }
 .bom-grid .col-qty { width: 7%; }
@@ -2143,8 +2162,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .bom-grid .col-price { width: 11%; }
 .bom-grid .col-total { width: 11%; }
 .bom-grid .col-notes { width: 16%; }
-/* With cost, margin and install hours (the team's view). */
-.bom-grid.costs .col-item { width: 16%; }
+.bom-grid .col-cost { width: 11%; }
+.bom-grid .col-margin, .bom-grid .col-hours { width: 8%; }
+/* With more columns than the client's eight (cost, margin, install hours). */
 .bom-grid.costs .col-brand { width: 8%; }
 .bom-grid.costs .col-model { width: 9%; }
 .bom-grid.costs .col-qty { width: 6%; }
@@ -2153,31 +2173,57 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .bom-grid.costs .col-margin { width: 7%; }
 .bom-grid.costs .col-hours { width: 7%; }
 .bom-grid.costs .col-notes { width: 9%; }
-.bom tfoot tr.cost td:first-child, .bom tfoot tr.margin td:first-child { color: var(--text-secondary); }
-.bom-grid td.cell { position: relative; padding: 0; cursor: cell; user-select: none; }
-.bom-grid .cell-text { padding: var(--inset-sm) var(--inset-md); min-height: var(--size-row-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The main numbers: a step larger than the rows they add up. */
+.bom-grid tfoot tr.sum td, .bom-loads tfoot tr.sum td { color: var(--text-primary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
+.bom-grid tfoot tr.sum td.mono, .bom-loads tfoot tr.sum td.mono { font-size: var(--text-mono-body-sm-size); line-height: var(--text-mono-body-sm-line); }
+.bom tfoot tr.cost .sum-label, .bom tfoot tr.margin .sum-label { color: var(--text-secondary); }
+/* A faint line between products. */
+.bom-grid tbody td { border-top-color: var(--border-row); }
+/* A line where each area ends: above the next one, and above the sums after the last. */
+.bom-grid tbody tr + tr.loc td, .bom-grid tfoot tr:first-child td, .bom-loads tfoot tr:first-child td { border-top-color: var(--border-group); }
+.bom-grid td.cell { position: relative; padding: 0; cursor: var(--cursor-arrow); user-select: none; }
+/* Cells you can type in: a text cursor, and on hover a tint and a pencil. Locked cells stay plain. */
+.bom-grid td.cell.editable { cursor: text; }
+.bom-grid .cell-pencil { position: absolute; inset-block: 0; right: 0; display: none; place-items: center; padding: 0 var(--inset-sm); color: var(--text-secondary); cursor: pointer; }
+.bom-grid td.cell.num .cell-pencil { right: auto; left: 0; }
+.bom-grid td.cell.editable:is(:hover, .active) .cell-pencil { display: grid; }
+/* Text makes room for the pencil rather than running under it. */
+.bom-grid td.cell.editable:not(.num):is(:hover, .active) .cell-text { padding-right: calc(var(--size-icon-sm) + 2 * var(--inset-sm)); }
+.bom-grid .cell-pencil:hover { color: var(--text-primary); }
+/* One height for every product, logo or not: the logo fits inside it. */
+.bom-grid .cell-text { padding: 0 var(--inset-md); height: var(--size-row-lg); line-height: var(--size-row-lg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bom-grid .cell-text .row { gap: var(--gap-sm); }
 .bom-grid tr.counted td.cell { color: var(--text-secondary); }
 .bom-grid tr.counted td.cell:first-of-type, .bom-grid tr.counted td.cell.mono { color: var(--text-primary); }
+/* One look per state, whatever the pointer or focus does:
+   hover (editable only): a tint and the pencil; selected: an outline, and the pencil if it can be edited;
+   editing: the same outline round the field; a block of cells: a fill, with the outline on the current one. */
 .bom-grid td.cell.in-range { background: var(--bg-selected); }
-.bom-grid:focus-within td.cell.active, .bom-grid td.cell.editing { box-shadow: inset 0 0 0 2px var(--border-focus); }
-.bom-grid td.cell.active { box-shadow: inset 0 0 0 1px var(--border-selected); }
+.bom-grid td.cell.missing::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--icon-warning); pointer-events: none; }
+.bom-grid .missing-mark { display: inline-flex; vertical-align: middle; color: var(--icon-warning); }
+.bom-grid td.cell.active::after { content: ""; position: absolute; inset: 0; z-index: var(--layer-raised); border: 2px solid var(--border-focus); pointer-events: none; }
 .bom-grid tr:not(.loc):hover td { background: transparent; }
-.bom-grid tr:not(.loc):hover td.cell:not(.in-range) { background: var(--bg-hover); }
-.bom-grid .cell-input { width: 100%; height: 100%; min-height: var(--size-row-md); border: 0; outline: none; background: var(--bg-surface-raised); color: var(--text-primary); font: inherit; padding: var(--inset-sm) var(--inset-md); text-align: inherit; }
-.bom-grid td.n { position: relative; color: var(--text-tertiary); font-size: var(--text-caption-size); text-align: center; cursor: pointer; user-select: none; }
+.bom-grid td.cell.editable:hover:not(.in-range, .active) { background: var(--bg-hover); }
+.bom-grid .cell-input { display: block; width: 100%; height: var(--size-row-lg); border: 0; outline: none; background: var(--bg-surface-raised); color: var(--text-primary); font: inherit; padding: var(--inset-sm) var(--inset-md); text-align: inherit; }
+.bom-grid td.n { position: relative; color: var(--text-tertiary); font-size: var(--text-caption-size); text-align: left; cursor: pointer; user-select: none; }
+.bom-grid .line-note { color: var(--text-primary); }
 .bom-grid tr.counted td.n { cursor: default; }
 .bom-grid tr.row-on td.n { color: var(--text-selected); background: var(--bg-selected); }
-.bom-grid .row-remove { position: absolute; inset: 0; display: none; place-items: center; border: 0; background: var(--bg-surface-raised); color: var(--text-secondary); cursor: pointer; }
+.bom-grid .row-remove { position: absolute; inset: 0; display: none; place-items: center start; padding-left: var(--inset-md); border: 0; background: var(--bg-surface-raised); color: var(--text-secondary); cursor: pointer; }
 .bom-grid tr.typed:hover .row-remove { display: grid; }
+/* A counted row shows its number; pointing at it shows the lock instead. */
+.bom-grid .row-lock { display: none; }
+.bom-grid tr.counted:hover .row-lock { display: inline-block; vertical-align: middle; }
+.bom-grid tr.counted:hover .row-lock + .mono { display: none; }
 .bom-grid .row-remove:hover { color: var(--text-error); }
-.bom-grid tr.add-row td { border-top: 1px solid var(--border-default); padding: var(--inset-xs) var(--inset-md); color: var(--text-secondary); }
-.bom-grid tr.add-row .link-btn { display: inline-flex; align-items: center; gap: var(--gap-xs); color: var(--text-secondary); text-decoration: none; }
-.bom-grid tr.add-row .link-btn:hover { color: var(--text-primary); }
+.bom-grid tr.add-row td { border-top: 1px solid var(--border-row); padding: var(--inset-xs) var(--inset-md); }
+/* Quiet until pointed at or reached with the keyboard. */
+.bom-grid tr.add-row .link-btn { display: inline-flex; align-items: center; gap: var(--gap-xs); color: var(--text-tertiary); text-decoration: none; }
+.bom-grid tr.add-row .link-btn:is(:hover, :focus-visible) { color: var(--text-primary); }
 .bom-grid .section-label { gap: var(--gap-xs); }
 .bom-grid .section-name { color: inherit; font-weight: inherit; text-decoration: none; }
 .bom-grid .section-name:hover { text-decoration: underline dotted var(--text-tertiary); }
-.bom-grid .section-remove { opacity: 0; }
+.bom-grid .section-remove { opacity: 0; margin-block: calc(-1 * var(--inset-xs)); }
 .bom-grid tr.loc:hover .section-remove { opacity: 1; }
 .bom-grid .section-input { min-height: 0; padding: 0; background: transparent; font-weight: var(--weight-semibold); }
 .bom-grid.read-only td.cell { cursor: default; }
@@ -2207,7 +2253,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .avatar.large { width: var(--size-avatar-lg); height: var(--size-avatar-lg); font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
 
 /* ---------------------------------------------------------------- Settings dialog */
-.settings-modal { width: min(var(--size-modal-w), 92vw); height: min(var(--size-settings-modal-h), 88vh); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.settings-modal { width: min(var(--size-modal-wide-w), 92vw); height: min(var(--size-settings-modal-h), 88vh); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .settings-head { display: flex; align-items: center; gap: var(--gap-sm); padding: var(--inset-md) var(--inset-lg); border-bottom: 1px solid var(--border-subtle); flex: none; }
 .settings-body { flex: 1; min-height: 0; overflow: auto; padding: var(--inset-xl); display: flex; flex-direction: column; gap: var(--gap-xl); }
 .settings-body > .auth-error { margin: 0; }
@@ -2378,7 +2424,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .rc-preview dt { color: var(--text-tertiary); }
 .rc-preview dd { margin: 0; overflow-wrap: anywhere; }
 
-.pl-modal { width: min(var(--size-modal-w), 92vw); display: flex; flex-direction: column; gap: var(--gap-lg); }
+.pl-modal { width: min(var(--size-modal-wide-w), 92vw); display: flex; flex-direction: column; gap: var(--gap-lg); }
 .pl-modal .modal-head { margin-bottom: 0; }
 .pl-steps { display: flex; gap: var(--gap-lg); margin: 0; padding: 0; list-style: none; color: var(--text-tertiary); }
 .pl-steps li { display: inline-flex; align-items: center; gap: var(--gap-xs); }
@@ -2455,7 +2501,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .templates-page { display: flex; flex-direction: column; gap: var(--gap-lg); }
 
 /* Revisions dialog (drawings and proposals) */
-.rev-modal { display: flex; flex-direction: column; gap: var(--gap-lg); width: min(var(--size-modal-w), 92vw); }
+.rev-modal { display: flex; flex-direction: column; gap: var(--gap-lg); width: min(var(--size-modal-wide-w), 92vw); }
 .rev-modal .modal-head { margin-bottom: 0; }
 .rev-table { table-layout: fixed; }
 .rev-table .rev-col { width: var(--size-num-field-w); }

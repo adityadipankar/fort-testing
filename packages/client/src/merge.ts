@@ -83,6 +83,7 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
     bom: same(local.bom, base.bom) ? remote.bom : local.bom,
     bomExtras: optionalById(base.bomExtras, local.bomExtras, remote.bomExtras),
     bomFlags: optionalById(base.bomFlags, local.bomFlags, remote.bomFlags),
+    bomNotes: optionalById(base.bomNotes, local.bomNotes, remote.bomNotes),
     tiers: base.tiers || local.tiers || remote.tiers ? mergeRecord(base.tiers, local.tiers, remote.tiers) : undefined,
     // Locked or unlocked here wins, else theirs.
     idLock: same(local.idLock, base.idLock) ? remote.idLock : local.idLock,

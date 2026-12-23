@@ -95,9 +95,12 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
   const [peers, setPeers] = useState<Peer[]>([]);
   const [liveStatus, setLiveStatus] = useState<LiveStatus>("connecting");
 
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const flash = useCallback((m: string) => {
     setMessage(m);
-    setTimeout(() => setMessage((cur) => (cur === m ? null : cur)), 3000);
+    // Said again, it stays its full time from now.
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setMessage(null), 3000);
   }, []);
 
   const load = useCallback(async () => {
