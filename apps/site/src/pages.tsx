@@ -1386,7 +1386,7 @@ export function Document({ page, c, css, scripts = {} }: { page: Page; c: SiteCo
         <meta property="og:image" content={`${c.origin}${ASSETS}/og.png`} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content="RiggStudio: site survey, signal flow and bill of materials for AV teams" />
+        <meta property="og:image:alt" content="RiggStudio: Project infrastructure for AV teams, from site walk to sign-off, beside a flowmap with its rack and cables" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={page.title} />
         <meta name="twitter:description" content={page.description} />
