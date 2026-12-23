@@ -499,6 +499,31 @@ export function Canvas(p: Props) {
     return () => ro.disconnect();
   }, [snapshot, fitAll]);
 
+  // Hiding, showing or resizing a side panel moves the canvas's own corner on
+  // screen. Move the view the other way so the drawing stays where it was.
+  // Only when its size changed too: scrolling the page around it also moves the corner.
+  const frame = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const holdStill = useCallback(() => {
+    const v = viewport.current;
+    if (!v || snapshot) return;
+    const r = v.getBoundingClientRect();
+    const prev = frame.current;
+    frame.current = { x: r.left, y: r.top, w: r.width, h: r.height };
+    if (!prev || !fitted.current || (prev.w === r.width && prev.h === r.height)) return;
+    const dx = r.left - prev.x;
+    const dy = r.top - prev.y;
+    if (dx || dy) setView((cur) => ({ ...cur, x: cur.x - dx, y: cur.y - dy }));
+  }, [snapshot]);
+  // Before paint when the editor itself changes; the observer catches changes around it.
+  useLayoutEffect(holdStill);
+  useEffect(() => {
+    const v = viewport.current;
+    if (!v) return;
+    const ro = new ResizeObserver(holdStill);
+    ro.observe(v);
+    return () => ro.disconnect();
+  }, [holdStill]);
+
   const zoomAt = useCallback((f: number | ((z: number) => number), cx?: number, cy?: number) => {
     setView((v) => {
       const el = viewport.current;
