@@ -130,7 +130,7 @@ export function SurveyPanel(p: SurveyPanelProps) {
     const a = design.sketch.annotations.find((x) => x.id === selection.id);
     if (a) return <NotePane {...p} note={a} />;
   }
-  return <aside className="panel right">{p.overview}</aside>;
+  return <aside className="panel right" data-tour="sketch-panel">{p.overview}</aside>;
 }
 
 function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
@@ -141,7 +141,7 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
   const area = o.placement.kind === "area" ? design.areas.find((a) => a.id === (o.placement as { areaId: string }).areaId) : undefined;
   const ctx = techContext(o.mount ?? "floor");
   return (
-    <aside className="panel right">
+    <aside className="panel right" data-tour="sketch-panel">
       <div className="section">
         <div className="survey-obj-head">
           <TechIcon context={ctx} mark="object" size="lg" />
@@ -334,7 +334,7 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
   const { shape, area, design, apply } = p;
   if (!area)
     return (
-      <aside className="panel right">
+      <aside className="panel right" data-tour="sketch-panel">
         <div className="section">
           <h3>{shape.kind === "line" ? "Line" : "Object"}</h3>
           {shape.kind !== "line" && <AreaOrObject {...p} shape={shape} area={area} />}
@@ -362,7 +362,7 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
   const set = (patch: Partial<Area>) => apply(updateArea(design, area.id, patch));
   const objects = design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id);
   return (
-    <aside className="panel right">
+    <aside className="panel right" data-tour="sketch-panel">
       <div className="section">
         <h3>Area</h3>
         <AreaOrObject {...p} shape={shape} area={area} />
@@ -427,7 +427,7 @@ function FixturePane(p: SurveyPanelProps & { fixture: Fixture }) {
   const { fixture: f, design, apply } = p;
   const unit = useLengthUnit();
   return (
-    <aside className="panel right">
+    <aside className="panel right" data-tour="sketch-panel">
       <div className="section">
         <h3>{f.kind === "door" ? "Door" : "Window"}</h3>
         <Field label={`Width (${unit})`}>
@@ -464,7 +464,7 @@ function FixturePane(p: SurveyPanelProps & { fixture: Fixture }) {
 function NotePane(p: SurveyPanelProps & { note: Annotation }) {
   const { note: a, design, apply } = p;
   return (
-    <aside className="panel right">
+    <aside className="panel right" data-tour="sketch-panel">
       <div className="section">
         <h3>{a.kind === "info" ? "Info marker" : "Text note"}</h3>
         <div className="field stacked">
@@ -484,7 +484,7 @@ function NotePane(p: SurveyPanelProps & { note: Annotation }) {
 function NewNote(p: SurveyPanelProps & { kind: "text" | "info" }) {
   const [text, setText] = useState("");
   return (
-    <aside className="panel right">
+    <aside className="panel right" data-tour="sketch-panel">
       <div className="section">
         <h3>{p.kind === "info" ? "Info marker" : "Text note"}</h3>
         <div className="field stacked">

@@ -10,6 +10,7 @@ import { AppLoading } from "../ui/EditorLoading";
 import { EditorHeader } from "../ui/EditorHeader";
 import { FileName } from "../ui/FileMenu";
 import { confirmDialog } from "../ui/Dialog";
+import { HelpMenu } from "../ui/HelpMenu";
 import { CompanyPanel } from "../ui/CompanyPanel";
 import { useTeamChanged } from "../ui/SettingsDialog";
 import { Icon } from "../ui/Icon";
@@ -93,13 +94,14 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         {canEdit && <PanelHandle side="doc" width={panelW.width("doc")} other={0} onResize={(w) => panelW.set("doc", w)} />}
         <main className="stage inv-stage">
           <InvoicePaper inv={inv} headRoom />
+          <HelpMenu tour="invoice" canEdit={canEdit && inv.state === "draft"} guide={{ slug: "invoice-a-proposal", label: "Invoice guide" }} />
         </main>
         {/* For people who can change the invoice. View-only people see the page alone. */}
         {canEdit && <aside className="panel right inv-inspector" aria-label="Invoice">
           {inv.state === "draft" ? (
             <>
               {inv.kind === "manual" ? (
-                <div className="panel-tabs" role="tablist" aria-label="Lines from">
+                <div className="panel-tabs" role="tablist" aria-label="Lines from" data-tour="invoice-source">
                   {LINE_SOURCES.map((t) => (
                     <button key={t.id} type="button" role="tab" aria-selected={source === t.id} className={`panel-tab${source === t.id ? " on" : ""}`} onClick={() => setSource(t.id)}>
                       {t.label}
@@ -182,6 +184,7 @@ function SendButton({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
     <>
       <button
         className={`btn ${draft ? "primary" : ""}`}
+        data-tour="invoice-send"
         disabled={busy}
         aria-haspopup="menu"
         onClick={(e) => {
@@ -350,7 +353,7 @@ function DraftPanel({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
   return (
     <>
       {inv.print && <CompanyPanel name={inv.print.company.name} logo={inv.print.company.logo} details={inv.print.company.details} teamId={inv.teamId} />}
-      <div className="section">
+      <div className="section" data-tour="invoice-details">
         <h3>Bill to</h3>
         <input className="input" placeholder="Client name" value={billTo.name} maxLength={200} aria-label="Client name" onChange={(e) => (setBillTo({ ...billTo, name: e.target.value }), save({ billTo: { ...billTo, name: e.target.value } }))} />
         <input className="input" type="email" placeholder="Email for sending" value={billTo.email} maxLength={200} aria-label="Client email" onChange={(e) => (setBillTo({ ...billTo, email: e.target.value }), save({ billTo: { ...billTo, email: e.target.value } }))} />

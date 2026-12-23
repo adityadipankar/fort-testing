@@ -50,6 +50,15 @@ describe("onboarding", () => {
     expect(me.user.onboarded).toBe(true);
   });
 
+  it("remembers which guided tours were shown, once each", async () => {
+    const s = await signUp("onb-tours@acme.test");
+    const seen = async () => ((await (await req("GET", "/auth/me", s.token)).json()) as { user: { toursSeen: string[] } }).user.toursSeen;
+    expect(await seen()).toEqual([]);
+    for (const tour of ["flowmap", "sketch", "flowmap"]) expect((await req("POST", "/me/tours", s.token, { tour })).status).toBe(200);
+    expect(await seen()).toEqual(["flowmap", "sketch"]);
+    expect((await req("POST", "/me/tours", s.token, { tour: "nope" })).status).toBe(400);
+  });
+
   it("opens the sketch or flowmap when that is what they picked", async () => {
     const a = await signUp("onb-sketch@acme.test");
     const sketch = (await (await req("POST", "/me/onboarding", a.token, { explore: "sketch", roomType: "auditorium" })).json()) as { next: string };

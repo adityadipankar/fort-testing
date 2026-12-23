@@ -72,6 +72,7 @@ import { shareProject } from "../ui/ShareDialog";
 import { FileName, fileActions, useStar } from "../ui/FileMenu";
 import type { MenuItem } from "../ui/ContextMenu";
 import { toast } from "../ui/Toast";
+import { HelpMenu } from "../ui/HelpMenu";
 import { EditorHeader } from "../ui/EditorHeader";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { hint as keyHint } from "../editor/shortcuts";
@@ -708,6 +709,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
             </div>
           )}
           {viewport && <ScaleBar scale={viewport.scale} />}
+          <HelpMenu tour="sketch" canEdit={!ed.viewOnly} guide={{ slug: "draw-a-sketch-in-the-browser", label: "Sketch guide" }} />
           <SurveyToolbar
             tool={spacePan ? "hand" : tool}
             drawTool={drawTool}
@@ -1024,7 +1026,7 @@ function SurveyToolbar({
         </button>
       </div>
       <span className="sep" />
-      <div className="tool-grid">
+      <div className="tool-grid" data-tour="sketch-draw">
         {DRAW.map((d) => (
           <button key={d.kind} className={`icon-btn ${tool === "draw" && drawTool === d.kind ? "on" : ""}`} title={d.label} onClick={() => onDraw(d.kind)}>
             <Icon name={d.icon} size="lg" />
@@ -1032,7 +1034,7 @@ function SurveyToolbar({
         ))}
       </div>
       <span className="sep" />
-      <div className="tool-grid">
+      <div className="tool-grid" data-tour="sketch-objects">
         {OBJECTS.map((o) => (
           <button
             key={o.objectType}
@@ -1062,7 +1064,7 @@ function SurveyToolbar({
         <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" {...pickProps({ kind: "annotation", annotation: "info", label: "info marker" })}>
           <Icon name="info" size="lg" />
         </button>
-        <button className="icon-btn" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>
+        <button className="icon-btn" data-tour="sketch-plan" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>
           <Icon name="plan" size="lg" />
         </button>
         <button className={`icon-btn ${tool === "scale" ? "on" : ""}`} title="Scale" disabled={!hasPlan || ed.viewOnly} onClick={onScale}>

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./client";
-import { domainAllowed, isPaidRights, rightsOf, seatTypeOf, trialEnd, type SeatRights } from "@signal/core";
+import { domainAllowed, isPaidRights, rightsOf, seatTypeOf, trialEnd, type SeatRights, type TourId } from "@signal/core";
 import type { EmailTokenKind, TeamSettings } from "./schema";
 import { emailTokens, invites, loginCodes, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole, type TeamSeat } from "./schema";
 
@@ -22,6 +22,8 @@ export type TeamRow = typeof teams.$inferSelect;
 export type PublicUser = Pick<UserRow, "id" | "email" | "name"> & {
   emailVerified: boolean;
   onboarded: boolean;
+  /** Guided tours already shown to them in RiggStudio. */
+  toursSeen: TourId[];
   /** Changes when the profile picture changes (for cache-busting); null = no picture. */
   avatar: string | null;
   /** Whether the account has a password (false: signs in with Google or Apple only). */
@@ -44,6 +46,7 @@ const publicUser = (u: UserRow): PublicUser => ({
   name: u.name,
   emailVerified: !!u.emailVerifiedAt,
   onboarded: !!u.onboardedAt,
+  toursSeen: u.toursSeen,
   avatar: avatarVersion(u.avatarKey),
   hasPassword: !!u.passwordHash,
 });

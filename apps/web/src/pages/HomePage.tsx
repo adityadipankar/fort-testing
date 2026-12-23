@@ -5,6 +5,7 @@ import { useExitAnimation } from "../ui/useExitAnimation";
 import { api, ApiError } from "../api";
 import { linkProps, navigate, useLocation } from "../router";
 import { useSession } from "../session";
+import { HelpMenu } from "../ui/HelpMenu";
 import { HistoryArrows } from "../ui/HistoryArrows";
 import { AccountMenu } from "../ui/AccountMenu";
 import { NewUpdates, useRemoteUpdates } from "../ui/RemoteUpdates";
@@ -215,7 +216,7 @@ export function HomePage({ view }: { view: HomeView }) {
         <DashboardSearch initial={q} />
         <nav className="side-nav" aria-label="Dashboard">
           {VIEWS.map((v) => (
-            <a key={v.view} className={`nav-item ${view === v.view ? "on" : ""}`} aria-current={view === v.view ? "page" : undefined} {...linkProps(v.path)}>
+            <a key={v.view} data-tour={`nav-${v.view}`} className={`nav-item ${view === v.view ? "on" : ""}`} aria-current={view === v.view ? "page" : undefined} {...linkProps(v.path)}>
               <Icon name={v.icon} /> <span className="grow">{v.label}</span>
               {v.view === "projects" && projects && <span className="faint">{projects.length}</span>}
               {v.view === "shared" && shared && shared.length > 0 && <span className="faint">{shared.length}</span>}
@@ -231,7 +232,7 @@ export function HomePage({ view }: { view: HomeView }) {
           <h1 className="text-h4 grow ellipsis">{title}</h1>
           <NewUpdates show={remote.updates} onSync={reload} what="your projects and files" />
           {showNew && (
-            <button type="button" className="btn primary" onClick={() => setCreating(true)}>
+            <button type="button" className="btn primary" data-tour="new-project" onClick={() => setCreating(true)}>
               <Icon name="plus" size="sm" />
               New project
             </button>
@@ -296,6 +297,7 @@ export function HomePage({ view }: { view: HomeView }) {
         {view === "invoices" && <InvoicesView />}
         {menu.element}
       </main>
+      {!loading && <HelpMenu fixed tour="dashboard" canEdit={!viewerSeat} guide={{ slug: "rigg-at-a-glance", label: "How Rigg fits together" }} />}
     </div>
   );
 }

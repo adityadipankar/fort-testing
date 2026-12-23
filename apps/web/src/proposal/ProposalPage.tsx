@@ -37,6 +37,7 @@ import { confirmDialog } from "../ui/Dialog";
 import { EditorHeader, HEAD_ROOM } from "../ui/EditorHeader";
 import { EditorLoading } from "../ui/EditorLoading";
 import { FileName } from "../ui/FileMenu";
+import { HelpMenu } from "../ui/HelpMenu";
 import { Icon } from "../ui/Icon";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { printHtml } from "../ui/printFrame";
@@ -476,6 +477,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         </button>
         <button
           className="btn primary"
+          data-tour="proposal-share"
           aria-haspopup="menu"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
@@ -504,7 +506,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       <div className={`workspace pp-workspace${canEdit ? "" : " no-right"}`}>
         <PanelHandle side="pages" width={panelW.width("pages")} other={canEdit ? panelW.width("doc") : 0} onResize={(w) => panelW.set("pages", w)} />
         {canEdit && <PanelHandle side="doc" width={panelW.width("doc")} other={panelW.width("pages")} onResize={(w) => panelW.set("doc", w)} />}
-        <aside className="panel left pp-pages" aria-label="Pages">
+        <aside className="panel left pp-pages" data-tour="proposal-pages" aria-label="Pages">
           <div className="panel-head">
             <span className="grow">Pages</span>
             <span className="faint w-regular">{render.pages.length}</span>
@@ -529,7 +531,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
           />
         </aside>
 
-        <main className="stage pp-stage">
+        <main className="stage pp-stage" data-tour="proposal-stage">
           {sinceAccepted && baseline && (
             <div className="pp-banner" role="status">
               <Icon name="info" size="sm" />
@@ -548,10 +550,11 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             sel={sel}
             headRoom={!canEdit}
           />
+          <HelpMenu tour="proposal" canEdit={canEdit} guide={{ slug: "build-a-proposal", label: "Proposal guide" }} />
         </main>
 
         {/* Settings, for people who can change them. View-only people see the pages alone. */}
-        {canEdit && <aside className="panel right pp-inspector" aria-label="Settings">
+        {canEdit && <aside className="panel right pp-inspector" data-tour="proposal-settings" aria-label="Settings">
           {sel ? (
             <div className="panel-head">
               <button className="icon-btn" title="Document settings" aria-label="Back to document settings" onClick={() => setSel(null)}>

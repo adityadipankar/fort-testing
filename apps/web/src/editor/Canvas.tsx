@@ -1943,6 +1943,7 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
       className={`card ${sel ? "sel" : ""} ${(c.hoverId === object.id || c.boxed.has(object.id)) && !sel ? "hover" : ""} ${issueClass(c.checks, object.id)} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
       data-id={object.id}
       data-card={object.id}
+      data-tour="flowmap-device"
       data-route-box={object.id}
       data-drag={`card|${object.id}`}
       style={{ left: pos.x, top: pos.y, width: CARD_W }}

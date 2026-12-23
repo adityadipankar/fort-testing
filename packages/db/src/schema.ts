@@ -1,4 +1,4 @@
-import type { NotificationPrefs, NotificationReason, PageFooter, PageHeader, PricedSnapshot, RoomType, SeatRights } from "@signal/core";
+import type { NotificationPrefs, NotificationReason, PageFooter, PageHeader, PricedSnapshot, RoomType, SeatRights, TourId } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
   bigint,
@@ -83,6 +83,8 @@ export const users = pgTable(
     onboarding: jsonb("onboarding").$type<OnboardingAnswers>(),
     /** When they finished or skipped those questions. Null = ask on next visit to RiggStudio. */
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+    /** The guided tours RiggStudio has shown them (each shows by itself once; the ? menu replays it). */
+    toursSeen: jsonb("tours_seen").$type<TourId[]>().notNull().default([]),
     /** Profile picture in the media store (avatars/<userId>/…). Null = initials. */
     avatarKey: text("avatar_key"),
     /** Settings > Notifications. Missing keys take the defaults in @signal/core (notifications.ts). */

@@ -32,6 +32,7 @@ import {
   checkPassword,
   PASSWORD_MAX,
   OnboardingAnswers,
+  TourId,
   isCableIdPattern,
   capRight,
   isPaidRights,
@@ -167,6 +168,7 @@ import {
   type AuditCategory,
   type AuditTargetKind,
   saveOnboarding,
+  markTourSeen,
   createFirstDesign,
   firstDesignPath,
   setMemberRole,
@@ -1497,6 +1499,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     }
     await saveOnboarding(db, user.id, skipped ? {} : answers);
     return c.json({ session: await getSession(db, c.var.token), next });
+  });
+  // A guided tour was shown to them, so it doesn't open by itself again.
+  app.post("/me/tours", async (c) => {
+    const { tour } = await body(c, z.object({ tour: TourId }));
+    await markTourSeen(db, c.var.session.user.id, tour);
+    return c.json({ ok: true });
   });
   // ------------------------------------------------- Settings > Account
   app.patch("/me", async (c) => {
