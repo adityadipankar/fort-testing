@@ -83,6 +83,14 @@ import {
   pickForLine,
   pickGroups,
   ITEM_TYPES,
+  addLinkedBom,
+  bomView,
+  linkedBoms,
+  nextBomName,
+  putBomView,
+  removeLinkedBom,
+  renameLinkedBom,
+  type LinkedBom,
 } from "@signal/core";
 import { TierFillSection } from "../editor/TierAlternatives";
 import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
@@ -114,6 +122,7 @@ import { CablesView } from "./CablesView";
 import { shareProject } from "../ui/ShareDialog";
 import { clientApproval } from "../ui/ApprovalDialog";
 import type { BomSheetSummary, FlowmapVersion, FlowmapVersionInfo, OptionSite, Person } from "@signal/client";
+import { linkedBomPath } from "@signal/client";
 import { useEditor, type Editor } from "../editor/useEditor";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { HelpMenu } from "../ui/HelpMenu";
@@ -189,7 +198,7 @@ function readPanels(): Panels {
 
 export type EditorView = "map" | "bom" | "cables";
 
-export function OptionPage({ optionId, view, site = false }: { optionId: string; view: EditorView; site?: boolean }) {
+export function OptionPage({ optionId, view, bomId, site = false }: { optionId: string; view: EditorView; /** In the BOM view, one of the flowmap's BOMs after its first. */ bomId?: string; site?: boolean }) {
   const ed = useEditor(optionId, view === "bom" ? "bom" : "flowmap");
   // A seat type that hides flowmaps (Finance) still opens the flowmap's BOM.
   const hiddenRights = ed.option?.access?.rights;
@@ -610,7 +619,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
     return () => clearTimeout(t);
   }, [loadedDesign, linkedComment]);
 
-  useTabTitle(ed.option && (view === "bom" ? (design?.bom?.name ?? `${ed.option.name} BOM`) : ed.option.name), view);
+  useTabTitle(ed.option && (view === "bom" ? ((design && bomView(design, bomId).bom?.name) ?? `${ed.option.name} BOM`) : ed.option.name), view);
 
   if (ed.loadError) {
     return (
@@ -1139,6 +1148,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       <TopBar
         editor={ed}
         view={view}
+        bomId={bomId}
         panes={view === "map" ? { left: panels.layers, right: panels.props ? panelW.width(rightSide) : null } : undefined}
         followId={followed?.id ?? null}
         onFollow={(id) => setFollowId((cur) => (cur === id ? null : id))}
@@ -1382,7 +1392,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
           }}
         />
       ) : (
-        design.bom ? <BomView editor={ed} design={design} /> : <NoBom editor={ed} />
+        <LinkedBomView key={bomId ?? ""} editor={ed} design={design} bomId={bomId} />
       )}
 
       {naming && (
@@ -1558,6 +1568,7 @@ export function freeUnitsFrom(design: RoomDesign, rackId: string, topU: number, 
 function TopBar({
   editor: ed,
   view,
+  bomId,
   followId,
   onFollow,
   onHistory,
@@ -1570,6 +1581,8 @@ function TopBar({
 }: {
   editor: Editor;
   view: EditorView;
+  /** The BOM shown, in the BOM view: one of the flowmap's after its first. */
+  bomId?: string;
   /** The map's side panes, which carry the header; unset on the BOM and cable views, which have none. */
   panes?: EditorPanes;
   followId: string | null;
@@ -1599,7 +1612,7 @@ function TopBar({
   /** The project's team is on Free: the CAD, Visio, HTML, XML and Advanced… exports carry a "Pro" mark and offer the plans. */
   const exportLocked = option.advancedExport === false;
   const drawing = (format: DrawingFormat, opts?: DrawingOptions) => () => exportFlowmap(format, ed.design!, ed.lookup, { ...ctx, pricing: ed.pricing }, opts);
-  const bom = (format: "csv" | "xlsx") => () => exportBom(format, ed.design!, ed.lookup, { ...ctx, grouping: bomGrouping(), pricing: ed.pricing });
+  const bom = (format: "csv" | "xlsx") => () => exportBom(format, bomView(ed.design!, boms[0]?.id), ed.lookup, { ...ctx, grouping: bomGrouping(), pricing: ed.pricing });
   const star = useStar("option", option.id);
   const me = useSession()?.user.name ?? "";
   const run = (f: () => void | Promise<void>) => () =>
@@ -1608,39 +1621,27 @@ function TopBar({
       .catch((e: unknown) => (console.error(e), toast("Couldn't make that file. Try again, or pick another format.")));
   const projectId = ed.tree?.id ?? "";
   const mapView = useMapView();
-  // BOM files made from this flowmap (unlinked copies), listed in the name menu beside the linked BOM.
+  // BOM files that came from this flowmap and were unlinked, listed in the name menu beside its linked BOMs.
+  const boms = ed.design ? linkedBoms(ed.design) : [];
   const [madeFrom, setMadeFrom] = useState<BomSheetSummary[]>([]);
   const loadMadeFrom = useCallback(() => {
     if (!projectId) return;
     api.bomSheets(projectId).then((all) => setMadeFrom(all.filter((s) => s.sourceOptionId === option.id)), () => undefined);
   }, [projectId, option.id]);
   useEffect(loadMadeFrom, [loadMadeFrom]);
-  const newBomFrom = async () => {
-    if (!ed.design || !projectId) return;
-    const doc = sheetFromBom(generateBom(ed.design, ed.lookup, ed.pricing), newId);
-    const n = madeFrom.length;
-    const sheet = await api.createBomSheet(projectId, { name: `${option.name} BOM${n ? ` ${n + 1}` : " copy"}`, doc, sourceOptionId: option.id });
-    navigate(`/boms/${sheet.id}`);
-  };
-  // A flowmap starts with no BOM (Aditya, 2026-12-21): the first one made from it is its linked BOM;
-  // more are independent copies (BOM files) that remember where they came from.
-  const linked = ed.design?.bom ?? null;
-  const createLinked = () => {
+  // A flowmap starts with no BOM (Aditya, 2026-12-21). It can have several (2026-12-22): all stay
+  // linked and follow the map, each with its own name, added rows and notes.
+  const linked = boms.find((b) => b.id === bomId) ?? null;
+  const createBom = () => {
     if (!ed.design) return;
-    ed.apply(withBom(ed, ed.design));
-    navigate(`/options/${option.id}/bom`);
+    const made = withNewBom(ed, ed.design);
+    ed.apply(made.design);
+    navigate(linkedBomPath(option.id, made.id));
   };
-  const bomItems = (): MenuItem[] => [
-    ...(linked
-      ? [
-          { label: `Open BOM: ${linked.name}`, hint: "Linked", onSelect: () => navigate(`/options/${option.id}/bom`) } as MenuItem,
-          ...madeFrom.map((s): MenuItem => ({ label: `Open BOM: ${s.name}`, hint: "Unlinked", onSelect: () => navigate(`/boms/${s.id}`) })),
-          { label: "Create another BOM from this flowmap", disabled: ed.viewOnly || !ed.design || !projectId, onSelect: () => void newBomFrom().catch(() => toast("Couldn't make the BOM. Try again.")) } as MenuItem,
-        ]
-      : [
-          ...madeFrom.map((s): MenuItem => ({ label: `Open BOM: ${s.name}`, hint: "Unlinked", onSelect: () => navigate(`/boms/${s.id}`) })),
-          { label: "Create BOM from this flowmap", disabled: ed.readOnly || !ed.design, onSelect: createLinked } as MenuItem,
-        ]),
+  const bomItems = (open?: LinkedBom | null): MenuItem[] => [
+    ...boms.filter((b) => !open || b.id !== open.id).map((b): MenuItem => ({ label: `Open BOM: ${b.name}`, hint: "Linked", onSelect: () => navigate(linkedBomPath(option.id, b.id)) })),
+    ...madeFrom.map((x): MenuItem => ({ label: `Open BOM: ${x.name}`, hint: "Unlinked", onSelect: () => navigate(`/boms/${x.id}`) })),
+    ...(ed.viewOnly ? [] : [{ label: boms.length ? "Create another BOM from this flowmap" : "Create BOM from this flowmap", disabled: ed.readOnly || !ed.design, onSelect: createBom } as MenuItem]),
   ];
   const menu = (startRename: () => void): MenuItem[] => [
     ...(ed.viewOnly ? [] : [{ label: "Rename", onSelect: startRename }]),
@@ -1697,12 +1698,12 @@ function TopBar({
     if (!ed.design || !linked) return;
     const ok = await confirmDialog({
       title: `Delete ${linked.name}?`,
-      body: "The flowmap stays as it is. Its extra lines (shipping, labor, services), notes and any warnings from linking a BOM back go with the BOM. You can create a new BOM from the flowmap at any time.",
+      body: `The flowmap${boms.length > 1 ? " and its other BOMs stay" : " stays"} as ${boms.length > 1 ? "they are" : "it is"}. This BOM's added rows and notes go with it.`,
       action: "Delete BOM",
       danger: true,
     });
     if (!ok) return;
-    ed.apply({ ...ed.design, bom: null, bomExtras: [], bomFlags: [], bomNotes: [] });
+    ed.apply(removeLinkedBom(ed.design, linked.id));
     navigate(`/options/${option.id}`);
   };
   // Always the tier on the drawing: the others are the same map with other products.
@@ -1712,15 +1713,15 @@ function TopBar({
     const ok = await confirmDialog({
       title: `Unlink from ${option.name}?`,
       body: ed.readOnly
-        ? "You get an independent copy of this BOM as its own file in the project, to edit freely like a spreadsheet. This flowmap is approved, so it keeps its linked BOM."
-        : "This BOM becomes its own file in the project, to edit freely like a spreadsheet, and the flowmap no longer has a linked BOM. You can link it back later and choose what to bring across.",
+        ? "You get an independent copy of this BOM as its own file in the project, to edit freely like a spreadsheet. This flowmap is approved, so it keeps this BOM linked too."
+        : "This BOM becomes its own file in the project, to edit freely like a spreadsheet, and stops following the flowmap. You can link it back later and choose what to bring across.",
       action: "Unlink",
     });
     if (!ok) return;
     unlinking.current = true;
     try {
-      const sheet = await api.createBomSheet(projectId, { name: linked?.name ?? `${option.name} BOM`, doc: sheetFromBom(generateBom(ed.design, ed.lookup, ed.pricing), newId), sourceOptionId: option.id });
-      if (!ed.readOnly) ed.apply({ ...ed.design, bom: null, bomExtras: [], bomFlags: [], bomNotes: [] });
+      const sheet = await api.createBomSheet(projectId, { name: linked?.name ?? `${option.name} BOM`, doc: sheetFromBom(generateBom(bomView(ed.design, bomId), ed.lookup, ed.pricing), newId), sourceOptionId: option.id });
+      if (!ed.readOnly) ed.apply(removeLinkedBom(ed.design, bomId));
       navigate(`/boms/${sheet.id}`);
     } catch {
       toast("Couldn't unlink the BOM. Check the connection and try again.");
@@ -1731,6 +1732,7 @@ function TopBar({
     { label: "Open flowmap", under: option.name, icon: "flow", onSelect: () => openFile(`/options/${option.id}`) },
     ...(linked && !ed.viewOnly ? [{ label: "Unlink from the flowmap…", icon: "split", onSelect: () => void unlink() } as MenuItem] : []),
     "separator",
+    ...(linked ? withDivider(bomItems(linked)) : []),
     ...(projectId && !ed.viewOnly ? [{ label: "Currency and tax…", under: pricingText(ed.pricing), icon: "coins", onSelect: () => editProjectPricing(projectId, true, ed.setPricing) } as MenuItem, "separator" as const] : []),
     ...(ed.viewOnly || !linked ? [] : [...statusSteps(ed).map((x): MenuItem => ({ label: x.label, onSelect: x.run })), "separator" as const]),
     { label: "Open project", onSelect: () => navigate(`/projects/${projectId}`), disabled: !projectId },
@@ -1744,7 +1746,7 @@ function TopBar({
           <FileName
             name={linked?.name ?? `${option.name} BOM`}
             readOnly={ed.readOnly || !linked}
-            onRename={(n) => ed.design && linked && ed.apply({ ...ed.design, bom: { ...linked, name: n.trim() || linked.name } })}
+            onRename={(n) => ed.design && linked && ed.apply(renameLinkedBom(ed.design, linked.id, n.trim() || linked.name))}
             menu={bomMenu}
             label="BOM"
             kind="bom"
@@ -1774,6 +1776,8 @@ function TopBar({
     />
   );
 }
+
+const withDivider = (items: MenuItem[]): MenuItem[] => (items.length ? [...items, "separator"] : []);
 
 /** The steps a flowmap's BOM can take from its status now, the next one forward last. */
 function statusSteps(ed: Editor): { label: string; run: () => void }[] {
@@ -2175,18 +2179,33 @@ function RackDevicePicker({
 const bomGrouping = (): "area" | "product" => (localStorage.getItem(BOM_GROUP_KEY) === "product" ? "product" : "area");
 
 /**
- * A flowmap with its BOM made: every budget tier is filled from the team's
- * library at once (Aditya, 2026-12-23), keeping what was chosen by hand.
+ * A flowmap with another linked BOM. With its first, every budget tier is
+ * filled from the team's library at once (Aditya, 2026-12-23), keeping what
+ * was chosen by hand.
  */
-function withBom(ed: Editor, design: RoomDesign): RoomDesign {
-  const filled = applyTierFill(design, tierFill(design, ed.library, ed.lookup, ed.pricing));
-  return { ...filled, bom: { name: `${ed.option!.name} BOM`, createdAt: new Date().toISOString() } };
+function withNewBom(ed: Editor, design: RoomDesign): { design: RoomDesign; id?: string } {
+  const start = linkedBoms(design).length ? design : applyTierFill(design, tierFill(design, ed.library, ed.lookup, ed.pricing));
+  return addLinkedBom(start, nextBomName(design, ed.option!.name), newId("bom"));
+}
+
+/** One of the flowmap's BOMs. It works on the design as that BOM sees it, and every edit goes back to the right one. */
+function LinkedBomView({ editor: ed, design, bomId }: { editor: Editor; design: RoomDesign; bomId?: string }) {
+  const view = useMemo(() => bomView(design, bomId), [design, bomId]);
+  const first = linkedBoms(design)[0];
+  // The BOM was deleted (or a link to it is old): show the flowmap's first one.
+  const gone = !view.bom && !!first;
+  useEffect(() => {
+    if (gone) navigate(linkedBomPath(ed.option!.id, first!.id), { replace: true });
+  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (gone) return null;
+  if (!view.bom) return <NoBom editor={ed} />;
+  return <BomView editor={{ ...ed, apply: (change, key) => ed.apply(putBomView(design, bomId, change), key) }} design={view} />;
 }
 
 /** A flowmap with no BOM yet: BOMs are only made when someone asks for one. */
 function NoBom({ editor: ed }: { editor: Editor }) {
   const option = ed.option!;
-  const create = () => ed.design && ed.apply(withBom(ed, ed.design));
+  const create = () => ed.design && ed.apply(withNewBom(ed, ed.design).design);
   return (
     <div className="bom on-desk">
       <div className="home-empty">

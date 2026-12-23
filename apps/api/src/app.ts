@@ -104,6 +104,10 @@ import {
   nextName,
   tierBlockers,
   tierResults,
+  addLinkedBom,
+  bomView,
+  linkedBoms,
+  putBomView,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -934,7 +938,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     invoiceSources: async (projectId) => {
       const [tree, sheets, pricing] = await Promise.all([getProjectTree(db, projectId, productLookup(await listProducts(db))), listBomSheets(db, projectId), projectPricing(db, projectId)]);
       return {
-        flowmaps: tree.rooms.flatMap((r) => r.options.map((o) => ({ id: o.id, name: o.name, room: r.name, bomName: o.bomName, total: o.grandTotal }))),
+        flowmaps: tree.rooms.flatMap((r) => r.options.map((o) => ({ id: o.id, name: o.name, room: r.name, bomName: o.bomName, moreBoms: o.moreBoms, total: o.grandTotal }))),
         sheets: await Promise.all(
           sheets.map(async (s) => {
             const full = await getBomSheet(db, s.id);
@@ -943,7 +947,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         ),
       };
     },
-    sourceBom: async (projectId, kind, id) => {
+    sourceBom: async (projectId, kind, id, bomId) => {
       const pricing = await projectPricing(db, projectId);
       if (kind === "sheet") {
         const sheet = await getBomSheet(db, id).catch(() => null);
@@ -953,8 +957,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       const option = await getOption(db, id).catch(() => null);
       if (!option || option.deletedAt) return null;
       const room = (await getProjectTree(db, projectId)).rooms.find((r) => r.id === option.roomId)?.name;
-      const name = kind === "bom" && option.design.bom?.name ? option.design.bom.name : option.name;
-      return { title: room ? `${room} · ${name}` : name, bom: generateBom(option.design, productLookup(await listProducts(db)), pricing) };
+      const other = kind === "bom" ? bomId : undefined;
+      if (other && !option.design.moreBoms?.some((b) => b.id === other)) return null;
+      const design = bomView(option.design, other);
+      const name = kind === "bom" && design.bom?.name ? design.bom.name : option.name;
+      return { title: room ? `${room} · ${name}` : name, bom: generateBom(design, productLookup(await listProducts(db)), pricing) };
     },
   });
 
@@ -2364,7 +2371,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
           rooms: tree.rooms.map((r) => ({
             id: r.id,
             hasSketch: r.areaCount > 0 || r.objectCount > 0,
-            flowmaps: r.options.map((o) => ({ id: o.id, approved: o.status === "approved", updatedAt: new Date(o.updatedAt).toISOString(), hasBom: !!o.bomName })),
+            flowmaps: r.options.map((o) => ({ id: o.id, approved: o.status === "approved", updatedAt: new Date(o.updatedAt).toISOString(), hasBom: !!o.bomName, moreBoms: o.moreBoms.map((b) => b.id) })),
           })),
           sheets: sheets.map((sh) => ({ id: sh.id })),
         },
@@ -2507,7 +2514,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       const o = await getOption(db, id).catch(() => null);
       if (!o || o.deletedAt || (await projectOfOption(db, o.id)) !== p.projectId) continue;
       const count = o.design.bomFlags?.length ?? 0;
-      if (count) out.push({ optionId: o.id, name: o.name, bomName: o.design.bom?.name || `${o.name} BOM`, count });
+      if (count) out.push({ optionId: o.id, name: o.name, bomName: linkedBoms(o.design)[0]?.name || `${o.name} BOM`, count });
     }
     return out;
   };
@@ -3290,6 +3297,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (design.bomExtras === undefined && current.design.bomExtras) design = { ...design, bomExtras: current.design.bomExtras };
     if (design.bomFlags === undefined && current.design.bomFlags) design = { ...design, bomFlags: current.design.bomFlags };
     if (design.bomNotes === undefined && current.design.bomNotes) design = { ...design, bomNotes: current.design.bomNotes };
+    if (design.moreBoms === undefined && current.design.moreBoms) design = { ...design, moreBoms: current.design.moreBoms };
     design = keepTiers(current.design, design);
     if (design.revisions === undefined && current.design.revisions) design = { ...design, revisions: current.design.revisions };
     // Locked cable and device IDs stay as issued; IDs of deleted things are retired (core idLock.ts).
@@ -3301,7 +3309,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const flowmapRole = rights ? capRight(base, rights.flowmap) : c.var.access.role;
     const bomRole = rights ? capRight(base, rights.bom) : c.var.access.role;
     if (flowmapRole !== "edit") {
-      const bomOnly = bomRole === "edit" ? { bom: undefined, bomExtras: undefined, bomFlags: undefined, bomNotes: undefined } : {};
+      const bomOnly = bomRole === "edit" ? { bom: undefined, bomExtras: undefined, bomFlags: undefined, bomNotes: undefined, moreBoms: undefined } : {};
       const strip = (d: unknown) => ({ ...(d as Record<string, unknown>), comments: undefined, ...bomOnly });
       if (!sameJson(strip(current.design), strip(design)))
         throw new ForbiddenError("You can view and comment on this flowmap but not edit it. Ask someone who can edit to give you edit access.");
@@ -3527,12 +3535,14 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const [option, catalog, pricing] = await Promise.all([getOption(db, targetId), listProducts(db), projectPricing(db, projectId)]);
     if (option.deletedAt) throw new HTTPException(409, { message: "The flowmap is in Recently Deleted. Restore it first." });
     if (option.status === "approved") throw new HTTPException(409, { message: "The flowmap is approved. Reopen it before linking the BOM." });
-    const mapBom = generateBom(option.design, productLookup(catalog), pricing);
+    // It comes back as a BOM of its own, beside any the flowmap already has.
+    const added = addLinkedBom(option.design, sheet.name, newId("bom"));
+    const design = bomView(added.design, added.id);
+    const mapBom = generateBom(design, productLookup(catalog), pricing);
     const back = targetId === sheet.sourceOptionId;
     const { rows, notes } = back ? { rows: relinkDiff(sheet.doc, mapBom), notes: [] } : linkDiff(sheet.doc, mapBom);
-    const relinked = applyRelink(notes.length ? setLineNotes(option.design, notes) : option.design, mapBom, rows, choices, newId);
-    // The flowmap has a linked BOM again (keeping its name if it already had one).
-    const next = { ...relinked, bom: option.design.bom ?? { name: sheet.name, createdAt: new Date().toISOString() } };
+    const relinked = applyRelink(notes.length ? setLineNotes(design, notes) : design, mapBom, rows, choices, newId);
+    const next = putBomView(added.design, added.id, relinked);
     const saved = await saveDesign(db, option.id, option.version, next, c.var.session.user.name || c.var.session.user.email);
     await autoKeepFlowmapVersion(db, option).catch((e) => (console.error("versions", e), reportError(e, { job: "versions" })));
     opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, null);
@@ -3541,19 +3551,21 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       const full = await getProposal(db, p.id);
       const raw = full.doc as unknown as { blocks: { id: string; kind: string; sheetId?: string }[] };
       if (!raw.blocks.some((b) => b.kind === "bomSheet" && b.sheetId === sheet.id)) continue;
-      const blocks = raw.blocks.map((b) => (b.kind === "bomSheet" && b.sheetId === sheet.id ? { id: b.id, kind: "bom", optionId: option.id } : b));
+      const blocks = raw.blocks.map((b) => (b.kind === "bomSheet" && b.sheetId === sheet.id ? { id: b.id, kind: "bom", optionId: option.id, ...(added.id ? { bomId: added.id } : {}) } : b));
       await updateProposal(db, p.id, { doc: ProposalDoc.parse({ ...full.doc, blocks }) });
     }
     await deleteBomSheet(db, projectId, sheet.id);
     await audit.item(c.var.session.user, "flowmap", option.id, "flowmap.bom_relinked", { bomSheetId: sheet.id, name: sheet.name, differences: rows.length });
     await emit("flowmap", saved.id, "flowmap.changed", c.var.session.user);
-    return c.json({ optionId: option.id, option: saved, differences: rows.length });
+    return c.json({ optionId: option.id, bomId: added.id, option: saved, differences: rows.length });
   });
 
   // Derived views
   app.get("/options/:id/bom", async (c) => {
     const [option, catalog] = await Promise.all([getOption(db, c.req.param("id")), listProducts(db)]);
-    const bom = generateBom(option.design, productLookup(catalog), await projectPricing(db, c.var.access.projectId));
+    const bomId = c.req.query("bom");
+    if (bomId && !option.design.moreBoms?.some((b) => b.id === bomId)) throw new NotFoundError("BOM not found");
+    const bom = generateBom(bomView(option.design, bomId), productLookup(catalog), await projectPricing(db, c.var.access.projectId));
     if (c.req.query("format") === "csv") {
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", `attachment; filename="bom-${option.id}.csv"`);

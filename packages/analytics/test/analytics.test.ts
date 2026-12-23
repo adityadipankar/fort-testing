@@ -34,6 +34,7 @@ describe("clean", () => {
 describe("normalizePath", () => {
   it("replaces record ids", () => {
     expect(normalizePath("/options/opt_123/bom")).toBe("/options/:id/bom");
+    expect(normalizePath("/options/opt_123/bom/bom_4")).toBe("/options/:id/bom/:id");
     expect(normalizePath("/projects/prj_9")).toBe("/projects/:id");
     expect(normalizePath("/rooms/r1/survey")).toBe("/rooms/:id/survey");
     expect(normalizePath("/review/tok")).toBe("/review/:id");

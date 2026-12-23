@@ -1,4 +1,5 @@
 import type { AccountingOverview, Invoice, InvoiceSourceKind, InvoiceSources } from "@signal/client";
+import { linkedBomsOf } from "@signal/client";
 import { BOM_INVOICE_DETAILS, PAYMENT_METHODS, PAYMENT_TERMS, dueDateFor, formatMoney, type BomInvoiceDetail, invoiceTotals, lineAmount, taxLabel, type InvoiceLine, type PaymentTermsId } from "@signal/core";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ApiError, api, newId } from "../api";
@@ -232,9 +233,9 @@ function SourcePicker({ inv, from, onFilled }: { inv: Invoice; from: "flowmap" |
       const rooms = [...new Set(sources.flowmaps.map((f) => f.room))];
       return rooms.map((room) => ({ label: room, items: sources.flowmaps.filter((f) => f.room === room).map((f) => ({ value: `flowmap:${f.id}`, label: `${f.name}${total(f.total)}` })) }));
     }
-    const linked = sources.flowmaps.filter((f) => f.bomName);
+    const linked = sources.flowmaps.flatMap((f) => linkedBomsOf({ ...f, grandTotal: f.total }).map((b) => ({ f, b })));
     return [
-      { label: "Linked to a flowmap", items: linked.map((f) => ({ value: `bom:${f.id}`, label: `${f.bomName} (${f.room} · ${f.name})${total(f.total)}` })) },
+      { label: "Linked to a flowmap", items: linked.map(({ f, b }) => ({ value: `bom:${f.id}${b.id ? `:${b.id}` : ""}`, label: `${b.name} (${f.room} · ${f.name})${total(b.grandTotal)}` })) },
       { label: "Standalone", items: sources.sheets.map((sh) => ({ value: `sheet:${sh.id}`, label: `${sh.name}${total(sh.total)}` })) },
     ].filter((g) => g.items.length);
   })();
@@ -242,7 +243,7 @@ function SourcePicker({ inv, from, onFilled }: { inv: Invoice; from: "flowmap" |
   const chosen = pick && groups.some((g) => g.items.some((i) => i.value === pick)) ? pick : first;
 
   const fill = async () => {
-    const [kind, id] = chosen.split(":") as [InvoiceSourceKind, string];
+    const [kind, id, bomId] = chosen.split(":") as [InvoiceSourceKind, string, string | undefined];
     const hasLines = inv.lines.some((l) => l.description || l.unitAmount);
     if (
       hasLines &&
@@ -255,7 +256,7 @@ function SourcePicker({ inv, from, onFilled }: { inv: Invoice; from: "flowmap" |
       return;
     setBusy(true);
     try {
-      const n = await api.fillInvoice(inv.id, { kind, id, detail });
+      const n = await api.fillInvoice(inv.id, { kind, id, bomId, detail });
       onFilled(n);
       toast(n.skipped ? `${n.lines.length} ${n.lines.length === 1 ? "line" : "lines"} added. ${n.skipped} without a price left out.` : `${n.lines.length} ${n.lines.length === 1 ? "line" : "lines"} added`);
     } catch (e) {

@@ -175,3 +175,16 @@ describe("mergeDesigns with pictures", () => {
     expect(mergeDesigns(base, withA, base).mapImages?.map((i) => i.id)).toEqual(["a"]);
   });
 });
+
+describe("merging a flowmap's other BOMs", () => {
+  it("keeps rows both sides added to the same BOM, and a rename", () => {
+    const row = (id: string) => ({ id, name: id, unitPrice: { amount: 1, currency: "USD" } }) as never;
+    const bom = { id: "b2", name: "BOM 2", createdAt: "2026-12-23" };
+    const base: RoomDesign = { ...emptyDesign(), moreBoms: [{ ...bom, extras: [row("a")] }] };
+    const local: RoomDesign = { ...base, moreBoms: [{ ...bom, extras: [row("a"), row("mine")] }] };
+    const remote: RoomDesign = { ...base, moreBoms: [{ ...bom, name: "Audio", extras: [row("a"), row("theirs")] }] };
+    const out = mergeDesigns(base, local, remote).moreBoms!;
+    expect(out[0]!.name).toBe("Audio");
+    expect(out[0]!.extras!.map((e) => e.id).sort()).toEqual(["a", "mine", "theirs"]);
+  });
+});

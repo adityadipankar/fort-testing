@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BomSheet, Option, ProjectTree } from "@signal/client";
+import { linkedBomPath } from "@signal/client";
 import {
   LABOUR_LOCATION,
   formatMoney,
@@ -18,6 +19,7 @@ import {
   type Product,
   type RelinkChoice,
   type RelinkRow,
+  linkedBoms,
 } from "@signal/core";
 import { api, newId } from "../api";
 import { exportBomSheet } from "../editor/exports";
@@ -315,7 +317,7 @@ export function BomSheetPage({ sheetId }: { sheetId: string }) {
             await flush();
             const out = await api.relinkBomSheet(sheetId, choices, source ? undefined : option.id);
             toast(`Linked to ${option.name}`);
-            navigate(`/options/${out.optionId}/bom`, { replace: true });
+            navigate(linkedBomPath(out.optionId, out.bomId), { replace: true });
           }}
         />
       )}
@@ -397,7 +399,7 @@ function RelinkDialog({ doc, back, flowmaps, pricing, onClose, onDone }: { doc: 
             </h2>
             <span className="muted text-caption">{back
                 ? "The BOM follows the flowmap again. Choose what happens to each difference; this BOM file is then removed."
-                : "The BOM follows the flowmap from then on, and gets everything on it. This file is replaced by the flowmap's BOM."}</span>
+                : "The BOM follows the flowmap from then on, and gets everything on it. This file becomes one of the flowmap's BOMs."}</span>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} disabled={busy} title="Close (Esc)" aria-label="Close">
             <Icon name="close" />
@@ -416,7 +418,7 @@ function RelinkDialog({ doc, back, flowmaps, pricing, onClose, onDone }: { doc: 
             </Select>
           </label>
         )}
-        {!back && fresh?.design.bom && <p className="hint">{fresh.name} already has a linked BOM, {fresh.design.bom.name}. These rows join it.</p>}
+        {fresh && linkedBoms(fresh.design).length > 0 && <p className="hint">{fresh.name} already has {linkedBoms(fresh.design).map((b) => b.name).join(", ")}. This is linked as another BOM beside it.</p>}
         {!picked || (err && !fresh) ? null : !rows ? (
           <div className="muted">Comparing with the flowmap…</div>
         ) : rows.length === 0 ? (

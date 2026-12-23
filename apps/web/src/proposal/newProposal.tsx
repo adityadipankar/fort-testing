@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BillingInfo, BomSheetSummary, OptionSummary, ProjectTree, RoomSummary } from "@signal/client";
+import { linkedBomsOf } from "@signal/client";
 import { defaultFlowmapOf, PAPER_SIZE_IDS, PAPER_SIZES, PLANS, type PaperSize } from "@signal/core";
 import { Select } from "../ui/Select";
 import { api, isPlanLimit } from "../api";
@@ -28,8 +29,10 @@ export function NewProposalHost() {
 
 const STATUS: Record<OptionSummary["status"], string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
 const hasSketch = (r: RoomSummary) => r.areaCount > 0 || r.objectCount > 0;
+/** A flowmap's linked BOMs as keys: b:<flowmap> for its first, b:<flowmap>/<bom> for the others. */
+const bomKeys = (o: OptionSummary) => linkedBomsOf(o).map((b) => ({ ...b, key: `b:${o.id}${b.id ? `/${b.id}` : ""}` }));
 /** Everything a room offers, as selection keys: s:<room> for its sketch, f:/b:<flowmap> for a flowmap and its BOM (when it has one). */
-const keysOf = (r: RoomSummary) => [...(hasSketch(r) ? [`s:${r.id}`] : []), ...r.options.flatMap((o) => [`f:${o.id}`, ...(o.bomName ? [`b:${o.id}`] : [])])];
+const keysOf = (r: RoomSummary) => [...(hasSketch(r) ? [`s:${r.id}`] : []), ...r.options.flatMap((o) => [`f:${o.id}`, ...bomKeys(o).map((b) => b.key)])];
 
 /** The usual start: each drawn sketch, and each room's approved (else latest) flowmap with its BOM. */
 function defaults(tree: ProjectTree): Set<string> {
@@ -38,7 +41,9 @@ function defaults(tree: ProjectTree): Set<string> {
     if (hasSketch(r)) on.add(`s:${r.id}`);
     const pick = defaultFlowmapOf(r.options.map((o) => ({ ...o, approved: o.status === "approved" })));
     if (pick) on.add(`f:${pick.id}`);
-    if (pick?.bomName) on.add(`b:${pick.id}`);
+    // Its first BOM: the others are different takes on the same flowmap.
+    const bom = pick && bomKeys(pick)[0];
+    if (bom) on.add(bom.key);
   }
   return on;
 }
@@ -180,11 +185,13 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
                             <Check
                               icon="flow"
                               label={o.name}
-                              hint={`Flowmap · ${STATUS[o.status]} · v${o.version}${o.bomName ? "" : " · No BOM yet"}`}
+                              hint={`Flowmap · ${STATUS[o.status]} · v${o.version}${bomKeys(o).length ? "" : " · No BOM yet"}`}
                               checked={on.has(`f:${o.id}`)}
-                              onChange={(v) => set(o.bomName ? [`f:${o.id}`, `b:${o.id}`] : [`f:${o.id}`], v)}
+                              onChange={(v) => set([`f:${o.id}`, ...bomKeys(o).slice(0, v ? 1 : undefined).map((b) => b.key)], v)}
                             />
-                            {o.bomName && <Check className="np-bom" icon="bom" label={o.bomName} hint="Bill of materials" checked={on.has(`b:${o.id}`)} onChange={(v) => set([`b:${o.id}`], v)} />}
+                            {bomKeys(o).map((b) => (
+                              <Check key={b.key} className="np-bom" icon="bom" label={b.name} hint="Bill of materials" checked={on.has(b.key)} onChange={(v) => set([b.key], v)} />
+                            ))}
                           </div>
                         ))}
                         {!keys.length && <span className="muted text-caption np-none">Nothing drawn yet</span>}

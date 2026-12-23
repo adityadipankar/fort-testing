@@ -328,7 +328,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     deleteBomSheet: (id: string) => call<{ ok: true }>("DELETE", `/bom-sheets/${encodeURIComponent(id)}`),
     /** Link a sheet back to the flowmap it came from, or to `optionId` when it has none; `choices` by RelinkRow id (core relinkDiff, linkDiff). */
     relinkBomSheet: (id: string, choices: Record<string, import("@signal/core").RelinkChoice>, optionId?: string) =>
-      call<{ optionId: string; option: Option; differences: number }>("POST", `/bom-sheets/${encodeURIComponent(id)}/relink`, { choices, optionId }),
+      call<{ optionId: string; /** Set when the flowmap had a BOM already: this one is beside it. */ bomId?: string; option: Option; differences: number }>("POST", `/bom-sheets/${encodeURIComponent(id)}/relink`, { choices, optionId }),
     proposalImageUpload: (id: string, contentType: string) =>
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/proposals/${encodeURIComponent(id)}/images/upload`, { contentType }),
     proposalImage: (id: string, key: string) => call<{ url: string }>("GET", `/proposals/${encodeURIComponent(id)}/image?key=${encodeURIComponent(key)}`),
@@ -453,7 +453,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Invoice>("PATCH", `/invoices/${encodeURIComponent(id)}`, patch),
     invoiceSources: (projectId: string) => call<InvoiceSources>("GET", `/projects/${encodeURIComponent(projectId)}/invoice-sources`),
     /** Replace a draft's lines (and taxes, currency) with a flowmap's BOM or a standalone BOM, at client prices. */
-    fillInvoice: (id: string, input: { kind: InvoiceSourceKind; id: string; detail: "lines" | "areas" | "total" }) =>
+    fillInvoice: (id: string, input: { kind: InvoiceSourceKind; id: string; bomId?: string; detail: "lines" | "areas" | "total" }) =>
       call<Invoice & { skipped: number }>("POST", `/invoices/${encodeURIComponent(id)}/fill`, input),
     deleteInvoice: (id: string) => call<null>("DELETE", `/invoices/${encodeURIComponent(id)}`),
     sendInvoice: (id: string, input: { email?: boolean; message?: string } = {}) => call<Invoice>("POST", `/invoices/${encodeURIComponent(id)}/send`, input),

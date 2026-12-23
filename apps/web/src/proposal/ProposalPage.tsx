@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalChoice, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
+import { linkedBomsOf } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
 import { docFont } from "../ui/docFont";
 import { ClientLinkDialog } from "./ClientLinkDialog";
@@ -31,6 +32,8 @@ import {
   type ProposalBlock,
   type ProposalDoc,
   type RichNode,
+  bomView,
+  linkedBoms,
 } from "@signal/core";
 import { DESK_CSS, proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, type ProposalSums, type ProposalTier, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
 import { palette, print, size } from "@signal/tokens";
@@ -369,8 +372,12 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const flowmapItems = (kind: "flowmap" | "bom" | "cables" | "racks"): MenuItem[] =>
     (tree?.rooms ?? []).flatMap((r) =>
       r.options
-        .filter((o) => kind === "flowmap" || o.bomName)
-        .map((o) => ({ label: `${r.name} · ${kind === "bom" && o.bomName ? o.bomName : o.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id }) })),
+        .filter((o) => kind === "flowmap" || linkedBomsOf(o).length)
+        .flatMap((o): MenuItem[] =>
+          kind === "bom"
+            ? linkedBomsOf(o).map((b) => ({ label: `${r.name} · ${b.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id, ...(b.id ? { bomId: b.id } : {}) }) }))
+            : [{ label: `${r.name} · ${o.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id }) }],
+        ),
     );
   const sheetItems: MenuItem[] = sheetList.map((sh) => ({ label: sh.name, onSelect: () => insert({ id: newBlockId(), kind: "bomSheet", sheetId: sh.id }) }));
   const has = (kind: ProposalBlock["kind"]) => !!doc?.blocks.some((b) => b.kind === kind);
@@ -462,7 +469,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
           : false;
   }).length;
   // BOM pages whose flowmap has no BOM: a warning on the page in the list.
-  const noBom = new Set(doc.blocks.flatMap((b) => (b.kind === "bom" && options[b.optionId] && !options[b.optionId]!.design.bom ? [b.id] : [])));
+  const noBom = new Set(doc.blocks.flatMap((b) => (b.kind === "bom" && options[b.optionId] && !bomView(options[b.optionId]!.design, b.bomId).bom ? [b.id] : [])));
   // Add a flowmap's other page after a part (or pick it, when the proposal has it already).
   const addAfter = (after: string, kind: "flowmap" | "cables" | "racks", optionId: string) => {
     const had = doc.blocks.find((b) => b.kind === kind && b.optionId === optionId);
@@ -686,7 +693,7 @@ function blockTitle(b: ProposalBlock, tree: ProjectTree, options: Record<string,
   if (b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks") {
     const room = tree.rooms.find((r) => r.options.some((o) => o.id === b.optionId));
     const o = room?.options.find((x) => x.id === b.optionId) ?? options[b.optionId];
-    return `${PROPOSAL_BLOCK_LABEL[b.kind]} · ${room ? `${room.name} · ` : ""}${o?.name ?? "missing flowmap"}`;
+    return `${PROPOSAL_BLOCK_LABEL[b.kind]} · ${room ? `${room.name} · ` : ""}${(b.kind === "bom" && b.bomId && options[b.optionId]?.design.moreBoms?.find((x) => x.id === b.bomId)?.name) || (o?.name ?? "missing flowmap")}`;
   }
   return PROPOSAL_BLOCK_LABEL[b.kind];
 }
@@ -1378,6 +1385,8 @@ function BlockSettings({
     changeOrder: "What changed in price since the client accepted: lines added, removed or changed, and the new total against the accepted one. Your client accepts it by the client link like the proposal.",
     blank: "An empty page with no header and no line in the contents, for notes by hand or to start the next part on a fresh page.",
   };
+  const shownFlowmap = block.kind === "bom" ? options[block.optionId] : undefined;
+  const boms = shownFlowmap ? linkedBoms(shownFlowmap.design) : [];
   return (
     <>
       {block.kind === "text" && (
@@ -1433,7 +1442,7 @@ function BlockSettings({
       {(block.kind === "flowmap" || block.kind === "bom" || block.kind === "cables" || block.kind === "racks") && (
         <div className="section">
           <Field label="Flowmap">
-            <Select value={block.optionId} disabled={!canEdit} onChange={(e) => patch({ optionId: e.target.value })}>
+            <Select value={block.optionId} disabled={!canEdit} onChange={(e) => patch({ optionId: e.target.value, ...(block.kind === "bom" ? { bomId: undefined } : {}) })}>
               {!tree.rooms.some((r) => r.options.some((o) => o.id === block.optionId)) && <option value={block.optionId}>Missing flowmap</option>}
               {tree.rooms.map((r) => (
                 <optgroup key={r.id} label={r.name}>
@@ -1446,14 +1455,31 @@ function BlockSettings({
               ))}
             </Select>
           </Field>
+          {block.kind === "bom" && boms.length > 1 && (
+            <Field label="BOM">
+              <Select value={block.bomId ?? ""} disabled={!canEdit} onChange={(e) => patch({ bomId: e.target.value || undefined })}>
+                {!boms.some((b) => b.id === block.bomId) && <option value={block.bomId ?? ""}>Missing BOM</option>}
+                {boms.map((b) => (
+                  <option key={b.id ?? ""} value={b.id ?? ""}>
+                    {b.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           {block.kind === "flowmap" && <p className="faint pp-note">Shows the signal flow drawing as the flowmap is now.</p>}
           {block.kind === "bom" &&
-            (options[block.optionId] && !options[block.optionId]!.design.bom ? (
+            (options[block.optionId] && !bomView(options[block.optionId]!.design, block.bomId).bom ? (
               <div className="pp-warn" role="status">
                 <Icon name="alert" size="sm" />
                 <span>
-                  This flowmap has no BOM yet. The table is worked out from the flowmap.{" "}
-                  <a {...linkProps(`/options/${block.optionId}/bom`)}>Create a BOM</a> to edit it.
+                  {boms.length ? (
+                    "That BOM was deleted. The table is worked out from the flowmap. Choose another BOM above."
+                  ) : (
+                    <>
+                      This flowmap has no BOM yet. The table is worked out from the flowmap. <a {...linkProps(`/options/${block.optionId}/bom`)}>Create a BOM</a> to edit it.
+                    </>
+                  )}
                 </span>
               </div>
             ) : (
@@ -1461,7 +1487,7 @@ function BlockSettings({
             ))}
         </div>
       )}
-      {block.kind === "bom" && options[block.optionId]?.design.bom && (
+      {block.kind === "bom" && boms.length > 0 && (
         <div className="section pp-stack">
           <h3>From this flowmap</h3>
           <p className="faint pp-note">Its BOM is linked to the flowmap, so its other pages can go in too.</p>

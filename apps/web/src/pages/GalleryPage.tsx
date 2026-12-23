@@ -1,4 +1,4 @@
-import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate } from "@signal/client";
+import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate, linkedBomPath, linkedBomsOf } from "@signal/client";
 import { ProjectInvoices } from "../invoice/ProjectInvoices";
 import { ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type FileKind as SeatFileKind, type RoomType } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -68,7 +68,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const [selProposal, setSelProposal] = useState<string | null>(null);
   const [sheets, setSheets] = useState<BomSheetSummary[]>([]);
   const [sheetMenu, setSheetMenu] = useState<{ at: { x: number; y: number }; b: BomSheetSummary } | null>(null);
-  const [linkedMenu, setLinkedMenu] = useState<{ at: { x: number; y: number }; optionId: string } | null>(null);
+  const [linkedMenu, setLinkedMenu] = useState<{ at: { x: number; y: number }; optionId: string; bomId?: string } | null>(null);
 
   // Something in the project changed elsewhere (Rigg Survey on site, a teammate): offer "New updates · Sync".
   const remote = useRemoteUpdates({ poll: () => api.projectStamp(projectId).then((r) => r.stamp) });
@@ -545,7 +545,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
             </div>
           </section>
         )}
-        {tab === "rooms" && rooms.filter((room) => sees("sketch") || (sees("flowmap") && room.options.length) || (sees("bom") && room.options.some((o) => o.bomName))).map((room) => (
+        {tab === "rooms" && rooms.filter((room) => sees("sketch") || (sees("flowmap") && room.options.length) || (sees("bom") && room.options.some((o) => linkedBomsOf(o).length))).map((room) => (
           <section key={room.id} id={`room-${room.id}`} className="room">
             <div className="room-head" onContextMenu={(e) => (e.preventDefault(), edits("sketch") && setRoomMenu({ at: { x: e.clientX, y: e.clientY }, room }))}>
               <strong className="room-name">
@@ -612,20 +612,20 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   <FlowThumb optionId={o.id} version={o.version} title={room.name} />
                 </SheetCard>
               ))}
-              {/* A flowmap's linked BOM, once someone has made one: a file of its own beside it. */}
-              {room.options.filter((o) => o.bomName && sees("bom")).map((o) => (
-                <div key={`bom:${o.id}`} className="project-card">
+              {/* A flowmap's linked BOMs, once someone has made one: each a file of its own beside it. */}
+              {room.options.flatMap((o) => (sees("bom") ? linkedBomsOf(o).map((b) => ({ o, b, key: `bom:${o.id}${b.id ? `/${b.id}` : ""}` })) : [])).map(({ o, b, key }) => (
+                <div key={key} className="project-card">
                   <SelectCard
-                    selected={selProposal === `bom:${o.id}`}
-                    onSelect={() => setSelProposal(`bom:${o.id}`)}
-                    onOpen={() => openFile(`/options/${o.id}/bom`)}
-                    onMenu={(e) => setLinkedMenu({ at: { x: e.clientX, y: e.clientY }, optionId: o.id })}
-                    title={`Linked to ${o.name}: lines are counted from the flowmap\nBOM total ${o.grandTotal ? formatMoney(o.grandTotal) : "—"}`}
+                    selected={selProposal === key}
+                    onSelect={() => setSelProposal(key)}
+                    onOpen={() => openFile(linkedBomPath(o.id, b.id))}
+                    onMenu={(e) => setLinkedMenu({ at: { x: e.clientX, y: e.clientY }, optionId: o.id, bomId: b.id })}
+                    title={`Linked to ${o.name}: lines are counted from the flowmap\nBOM total ${b.grandTotal ? formatMoney(b.grandTotal) : "—"}`}
                   >
                     <div className="sheet proposal-sheet">
-                      <BomThumb eyebrow={`Linked · ${o.name}`} total={o.grandTotal ? formatMoney(o.grandTotal) : undefined} />
+                      <BomThumb eyebrow={`Linked · ${o.name}`} total={b.grandTotal ? formatMoney(b.grandTotal) : undefined} />
                     </div>
-                    <CardFoot kind="bom" name={o.bomName ?? `${o.name} BOM`} sub={`${tree.name} · Edited ${ago(o.updatedAt)}`} />
+                    <CardFoot kind="bom" name={b.name} sub={`${tree.name} · Edited ${ago(o.updatedAt)}`} />
                   </SelectCard>
                 </div>
               ))}
@@ -667,7 +667,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           label="BOM"
           onClose={() => setLinkedMenu(null)}
           items={[
-            { label: "Open", onSelect: () => navigate(`/options/${linkedMenu.optionId}/bom`) },
+            { label: "Open", onSelect: () => navigate(linkedBomPath(linkedMenu.optionId, linkedMenu.bomId)) },
             ...(sees("flowmap") ? [{ label: "Open flowmap", onSelect: () => navigate(`/options/${linkedMenu.optionId}`) }] : []),
           ]}
         />

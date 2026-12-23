@@ -148,7 +148,19 @@ export function tierDesign(design: RoomDesign, picks: TierPicks): { design: Room
   const extras: BomItem[] = [];
   for (const [productId, s] of swaps)
     if (s.count) for (const e of s.alt.extras ?? []) extras.push({ ...e, id: `${e.id}.${productId}`.slice(0, 64), quantity: e.quantity * s.count });
-  return { design: { ...design, objects, ...(extras.length ? { bomExtras: [...(design.bomExtras ?? []), ...extras] } : {}) }, problems };
+  return {
+    design: {
+      ...design,
+      objects,
+      ...(extras.length
+        ? {
+            bomExtras: [...(design.bomExtras ?? []), ...extras],
+            ...(design.moreBoms ? { moreBoms: design.moreBoms.map((b) => ({ ...b, extras: [...(b.extras ?? []), ...extras] })) } : {}),
+          }
+        : {}),
+    },
+    problems,
+  };
 }
 
 /** A flowmap priced and checked in one tier. */

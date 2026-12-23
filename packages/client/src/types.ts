@@ -252,6 +252,8 @@ export interface OptionSummary {
   grandTotal: Money | null;
   /** The name of its linked BOM; null until someone creates one. */
   bomName: string | null;
+  /** Its other linked BOMs. */
+  moreBoms?: { id: string; name: string; grandTotal: Money | null }[];
   updatedAt: string;
   /** The sketch version it was based on (null: started from a sketch never submitted). */
   basedOnRev: number | null;
@@ -993,7 +995,7 @@ export interface Invoice extends InvoiceSummary {
 
 /** What a new invoice's lines can come from: the project's flowmaps (and their linked BOMs) and standalone BOMs. */
 export interface InvoiceSources {
-  flowmaps: { id: string; name: string; room: string; bomName: string | null; total: Money | null }[];
+  flowmaps: { id: string; name: string; room: string; bomName: string | null; moreBoms?: { id: string; name: string; grandTotal: Money | null }[]; total: Money | null }[];
   sheets: { id: string; name: string; lineCount: number; total: Money | null }[];
 }
 export type InvoiceSourceKind = "flowmap" | "bom" | "sheet";
