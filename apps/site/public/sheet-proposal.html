@@ -1,19 +1,19 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Proposal cover</title><style>@font-face { font-family: "Report Sans"; src: url(report-sans.woff2) format("woff2"); font-weight: 300 800; font-display: block; }
-@page { size: 210mm 297mm; margin: 0; }
+@page { size: 148mm 210mm; margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #ffffff; }
 body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: #212c28; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
-.sheet { display: flex; width: 210mm; height: 297mm; page-break-after: always; break-after: page; }
+.sheet { display: flex; width: 148mm; height: 210mm; page-break-after: always; break-after: page; }
 .sheet:last-child { page-break-after: auto; break-after: auto; }
-.page { width: 210mm; height: 297mm; position: relative; overflow: hidden; background: #ffffff; page-break-after: always; break-after: page; }
+.page { width: 148mm; height: 210mm; position: relative; overflow: hidden; background: #ffffff; page-break-after: always; break-after: page; }
 .page:last-child { page-break-after: auto; break-after: auto; }
 .hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr auto; font-size: 7.5pt; letter-spacing: 0.02em; z-index: 2; }
-/* The header's right part, then the team's logo at the outer edge, centred on the header's text line. */
+/* The header's right part, then the team's logo at the outer edge, centered on the header's text line. */
 .hd-end { display: flex; justify-content: flex-end; align-items: center; gap: 4mm; height: 1lh; }
 .hd-logo { display: block; flex: none; height: 5mm; max-width: 24mm; object-fit: contain; object-position: right center; }
-/* Over a full-page cover photo the logo gets a white plate, so any logo colour reads. */
+/* Over a full-page cover photo the logo gets a white plate, so any logo color reads. */
 .cover-full .hd-logo { background: #ffffff; padding: 1mm; height: 7mm; }
 .hd .up { text-transform: uppercase; }
 .ft { position: absolute; bottom: 4mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; font-size: 7.5pt; color: #5d6f69; z-index: 1; }
@@ -22,10 +22,10 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 .made + .ft { left: 34mm; }
 .made { position: absolute; left: 7mm; bottom: 4mm; font-size: 7.5pt; color: inherit; opacity: 0.6; text-decoration: none; z-index: 2; }
 p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
-.big { font-size: 30pt; line-height: 1; font-weight: 400; letter-spacing: -0.005em; margin: 0; }
+.big { font-size: 24pt; line-height: 1; font-weight: 400; letter-spacing: -0.005em; margin: 0; }
 .big span { display: block; color: #5d6f69; }
-.big .sub { font-size: 16pt; line-height: 1.2; margin-top: 2mm; }
-.mid-title { font-size: 20pt; line-height: 1.12; }
+.big .sub { font-size: 12.8pt; line-height: 1.2; margin-top: 2mm; }
+.mid-title { font-size: 16pt; line-height: 1.12; }
 .rule { border-top: 0.75pt solid #b3c1bc; }
 .abs { position: absolute; }
 .fig { position: absolute; display: flex; align-items: center; justify-content: center; }
@@ -41,8 +41,8 @@ p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
 .cover-full .hd, .cover-full .cover-sub { color: inherit; }
 .cover-title { position: absolute; left: 7mm; right: 7mm; bottom: 9mm; z-index: 2; }
 /* Titles keep the case they were typed in: the cover title and the line above it, page titles and text page headings. */
-.cover-title .code { font-size: 14pt; margin-bottom: 2mm; }
-.cover-title h1 { font-size: 48pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.cover-title .code { font-size: 11.2pt; margin-bottom: 2mm; }
+.cover-title h1 { font-size: 38.4pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .cover-meta { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 6mm; margin-top: 7mm; }
 .cover-meta div { font-size: 7.5pt; padding-top: 1.5mm; border-top: 0.75pt solid #b3c1bc; }
 .cover-full .cover-meta div { border-top-color: currentColor; }
@@ -54,10 +54,10 @@ p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
 .split-sub { margin-top: 6mm; font-size: 7.5pt; line-height: 1.3; }
 .split-sub .gap { height: 3mm; }
 .split-title { margin-top: auto; }
-.split-title .code { font-size: 14pt; margin-bottom: 2mm; }
-.split-title h1 { font-size: 48pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.split-title .code { font-size: 11.2pt; margin-bottom: 2mm; }
+.split-title h1 { font-size: 38.4pt; line-height: 0.95; font-weight: 400; margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .cover-full { color: #ffffff; }
-.cover-full .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(33,44,40,.25) 0%, rgba(33,44,40,0) 30%, rgba(33,44,40,0) 55%, rgba(33,44,40,.45) 100%); z-index: 1; }
+.cover-full .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,28,41,.25) 0%, rgba(6,28,41,0) 30%, rgba(6,28,41,0) 55%, rgba(6,28,41,.45) 100%); z-index: 1; }
 
 /* Contents */
 .toc div { display: flex; justify-content: space-between; gap: 4mm; font-size: 7.5pt; padding: 1.5mm 0 3mm; border-top: 0.75pt solid #b3c1bc; }
@@ -76,7 +76,7 @@ p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
 .fields div span:last-child { color: #5d6f69; text-align: right; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 9pt; }
 .toc-stats { margin-bottom: 8mm; }
-.stats b { font-weight: 400; font-size: 20pt; display: block; margin-bottom: 1mm; }
+.stats b { font-weight: 400; font-size: 16pt; display: block; margin-bottom: 1mm; }
 
 /* Drawing pages */
 .side h3 { font-size: 8.5pt; font-weight: 500; margin: 6mm 0 3mm; text-transform: uppercase; }
@@ -94,9 +94,19 @@ p { font-size: 8.5pt; line-height: 1.38; color: #5d6f69; margin: 0; }
 .dcol .dnote { margin-top: 6mm; white-space: pre-line; }
 .dcol > :first-child { margin-top: 0; }
 .dcol .legend { grid-template-columns: 10mm 1fr; }
+/* A flowmap's legend: the line styles, then every bundle with its key, where it runs and its cables. */
+.bundles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; column-gap: 6mm; font-size: 7.5pt; color: #5d6f69; line-height: 1.45; }
+.bundles .row { display: grid; grid-template-columns: 8mm 1fr; }
+.bundles .ink, .bundles .ref { color: #212c28; }
+.bundles .bundle { padding-top: 2mm; }
+.bundles > div > .bundle:first-child { padding-top: 0; }
+.bundles .row > * { min-width: 0; overflow-wrap: anywhere; }
+.bundles svg { width: 6mm; height: 1lh; }
+.dcol p + h3, .dcol p + div > h3:first-child { margin-top: 6mm; }
 .dcol .legend.three { grid-template-columns: repeat(3, 10mm 1fr); }
 .dcol.band { display: grid; grid-template-columns: 1fr; column-gap: 8mm; align-content: start; }
 .dcol.band.both { grid-template-columns: 3fr 1fr; }
+.dcol.band.both > div > .dnote { margin-top: 6mm; }
 .dcol.band .dnote { margin-top: 0; }
 .dcol .legend.two { grid-template-columns: 10mm 1fr 10mm 1fr; }
 .legend.two { grid-template-columns: 14mm 1fr 14mm 1fr; column-gap: 2mm; }
@@ -118,7 +128,7 @@ tr.total td { border-top: 0.75pt solid #b3c1bc; border-bottom: none; color: #212
 /* Text pages */
 .rich { color: #212c28; }
 .rich p { font-size: 8.5pt; line-height: 1.45; color: #212c28; margin: 0 0 2mm; }
-.rich h2 { font-size: 20pt; line-height: 1.12; font-weight: 400; letter-spacing: -0.005em; margin: 5mm 0 3mm; }
+.rich h2 { font-size: 16pt; line-height: 1.12; font-weight: 400; letter-spacing: -0.005em; margin: 5mm 0 3mm; }
 .rich h3 { font-size: 12pt; line-height: 1.2; font-weight: 400; margin: 5mm 0 2mm; }
 .rich h4 { font-size: 8.5pt; font-weight: 500; margin: 4mm 0 2mm; }
 .rich > :first-child { margin-top: 0; }
@@ -145,17 +155,17 @@ tr.total td { border-top: 0.75pt solid #b3c1bc; border-bottom: none; color: #212
 .accept-terms { overflow: hidden; }
 .terms h3 { font-size: 7.5pt; font-weight: 500; text-transform: uppercase; margin: 0 0 2mm; }
 .terms p, .terms .rich p, .terms .rich ul, .terms .rich ol { font-size: 7.5pt; line-height: 1.38; }
-.sign .name.signature { font-style: italic; font-weight: 300; font-size: 20pt; line-height: 1; letter-spacing: -0.005em; }
+.sign .name.signature { font-style: italic; font-weight: 300; font-size: 16pt; line-height: 1; letter-spacing: -0.005em; }
 .logo { max-height: 14mm; max-width: 56mm; object-fit: contain; object-position: right bottom; }
 .site-link { color: inherit; text-decoration: none; }
 .studio { display: flex; flex-direction: column; align-items: flex-end; text-align: right; max-width: 50%; }
 .studio-lines { margin-top: 2mm; font-size: 7.5pt; line-height: 1.38; color: #5d6f69; overflow-wrap: anywhere; }
 .wordmark { font-size: 16pt; font-weight: 600; letter-spacing: -0.005em; color: #212c28; }
 </style>
-<!-- The cover of the same project's proposal, drawn by packages/report renderProposal. The drafting sheet on the homepage adds "play" to the root to run it once; without it, everything shows finished. -->
+<!-- The cover of the same project's proposal, drawn by packages/report renderProposal on A5, whose text is larger. The drafting sheet on the homepage adds "play" to the root to run it once; without it, everything shows finished. -->
 <style>
 html, body { margin: 0; background: none; overflow: hidden; }
-.fit { position: absolute; left: 0; top: 0; width: 793.7px; height: 1122.5px; transform-origin: 0 0; transform: scale(tan(atan2(100vw, 793.7px))); -webkit-font-smoothing: antialiased; }
+.fit { position: absolute; left: 0; top: 0; width: 559.4px; height: 793.7px; transform-origin: 0 0; transform: scale(tan(atan2(100vw, 559.4px))); -webkit-font-smoothing: antialiased; }
 @keyframes show { from { opacity: 0; } }
 @keyframes drop { from { opacity: 0; transform: translateY(-14px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
@@ -166,14 +176,14 @@ html, body { margin: 0; background: none; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .play * { animation: none !important; } }
 </style></head><body><div class="fit"><section class="page" data-page="1" data-pages="6">
       <div class="hd"><span>FRANKFURT HQ REFIT</span><span></span><span class="hd-end"><span>2026</span><img class="hd-logo" src="northline-av.svg" alt="Northline AV"></span></div>
-      <div class="cover-sub"><div>Demo client · North Building · Level 4</div><div class="gap"></div><div>PROPOSAL</div><div>Dec 22, 2026</div></div>
-      <div class="fig" style="left:7mm;right:7mm;top:26mm;bottom:92.07mm"><svg xmlns="http://www.w3.org/2000/svg" width="1000" height="913" viewBox="0 0 1000 913"><defs><pattern id="hatch-print" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sv-hatch" x1="0" y1="0" x2="0" y2="6" stroke="#ccd7d3" stroke-width="1"/></pattern></defs><path d="M221.4,20.0 L778.6,20.0 L778.6,94.3 L667.2,94.3 L667.2,261.5 L221.4,261.5 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,20.0 L778.6,20.0 L778.6,94.3 L667.2,94.3 L667.2,261.5 L221.4,261.5 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M221.4,335.8 L778.6,335.8 L778.6,577.2 L221.4,577.2 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,335.8 L778.6,335.8 L778.6,577.2 L221.4,577.2 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M221.4,651.5 L778.6,651.5 L778.6,893.0 L221.4,893.0 Z" fill="#e2e9e7"/><path class="sv-shape" d="M221.4,651.5 L778.6,651.5 L778.6,893.0 L221.4,893.0 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path class="sv-shape" d="M370.0,410.1 L630.0,410.1 L630.0,502.9 L370.0,502.9 Z" fill="none" stroke="#212c28" stroke-width="1.2"/><g class="sv-door" fill="none" stroke="#212c28" transform="rotate(90 760.0425531914893 335.7659574468085)"><path d="M760.0425531914893,333.7659574468085 v4 M772.0425531914893,333.7659574468085 v4" stroke-width="1"/><path d="M772.0425531914893,335.7659574468085 a12,12 0 0,1 -12,12" stroke-width=".5"/><rect x="758.0425531914893" y="335.7659574468085" width="2" height="12" fill="#ffffff" stroke-width="1"/></g><g class="sv-window" fill="none" stroke="#212c28" transform="rotate(0 500 577.2340425531914)"><path d="M491,575.2340425531914 v4 M509,575.2340425531914 v4" stroke-width="1"/><path d="M491,575.2340425531914 h18 M491,579.2340425531914 h18 M491,577.2340425531914 h18" stroke-width=".5"/></g><g class="sv-obj" data-id="ob_fp01"><circle class="sv-object" cx="444.2765957446809" cy="168.59574468085106" r="8" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="444.2765957446809" y="171.09574468085106" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">FP</text></g><g class="sv-obj" data-id="ob_ca01"><circle class="sv-object" cx="277.10638297872345" cy="66.43617021276596" r="8" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="277.10638297872345" y="68.93617021276596" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">CA</text></g><g class="sv-obj" data-id="ob_fb01"><rect class="sv-object" x="547.7234042553191" y="448.5" width="16" height="16" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="555.7234042553191" y="459" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">FB</text></g><g class="sv-obj" data-id="ob_sp01"><circle class="sv-object" cx="685.7446808510638" cy="772.2659574468084" r="8" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="685.7446808510638" y="774.7659574468084" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">SP</text></g></svg></div>
+      <div class="cover-sub"><div>Demo client · North Building · Level 4</div><div class="gap"></div><div>PROPOSAL</div><div>Dec 23, 2026</div></div>
+      <div class="fig" style="left:7mm;right:7mm;top:26mm;bottom:65.1mm"><svg xmlns="http://www.w3.org/2000/svg" width="1000" height="887" viewBox="0 0 1000 887"><defs><pattern id="hatch-print" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sv-hatch" x1="0" y1="0" x2="0" y2="6" stroke="#ccd7d3" stroke-width="1"/></pattern></defs><path d="M229.7,20.0 L770.3,20.0 L770.3,92.1 L662.2,92.1 L662.2,254.3 L229.7,254.3 Z" fill="#e2e9e7"/><path class="sv-shape" d="M229.7,20.0 L770.3,20.0 L770.3,92.1 L662.2,92.1 L662.2,254.3 L229.7,254.3 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M229.7,326.4 L770.3,326.4 L770.3,560.6 L229.7,560.6 Z" fill="#e2e9e7"/><path class="sv-shape" d="M229.7,326.4 L770.3,326.4 L770.3,560.6 L229.7,560.6 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M229.7,632.7 L770.3,632.7 L770.3,867.0 L229.7,867.0 Z" fill="#e2e9e7"/><path class="sv-shape" d="M229.7,632.7 L770.3,632.7 L770.3,867.0 L229.7,867.0 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><path d="M373.9,398.4 L626.1,398.4 L626.1,488.6 L373.9,488.6 Z" fill="#e2e9e7"/><path class="sv-shape" d="M373.9,398.4 L626.1,398.4 L626.1,488.6 L373.9,488.6 Z" fill="url(#hatch-print)" stroke="#9aaca6" stroke-width="1" stroke-dasharray="4 2.5"/><g class="sv-door" fill="none" stroke="#212c28" transform="rotate(90 752.2978723404256 326.36170212765956)"><path d="M752.2978723404256,324.36170212765956 v4 M764.2978723404256,324.36170212765956 v4" stroke-width="1"/><path d="M764.2978723404256,326.36170212765956 a12,12 0 0,1 -12,12" stroke-width=".5"/><rect x="750.2978723404256" y="326.36170212765956" width="2" height="12" fill="#ffffff" stroke-width="1"/></g><g class="sv-window" fill="none" stroke="#212c28" transform="rotate(0 500 560.6382978723404)"><path d="M491,558.6382978723404 v4 M509,558.6382978723404 v4" stroke-width="1"/><path d="M491,558.6382978723404 h18 M491,562.6382978723404 h18 M491,560.6382978723404 h18" stroke-width=".5"/></g><g class="sv-obj" data-id="ob_fp01"><circle class="sv-object" cx="445.93617021276594" cy="164.17021276595744" r="8" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="445.93617021276594" y="166.67021276595744" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">FP</text></g><g class="sv-obj" data-id="ob_ca01"><circle class="sv-object" cx="283.74468085106383" cy="65.0531914893617" r="8" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="283.74468085106383" y="67.5531914893617" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">CA</text></g><g class="sv-obj" data-id="ob_fb01"><rect class="sv-object" x="546.063829787234" y="435.5" width="16" height="16" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="554.063829787234" y="446" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">FB</text></g><g class="sv-obj" data-id="ob_sp01"><circle class="sv-object" cx="680.2127659574469" cy="749.8617021276596" r="8" fill="#ffffff" stroke="#212c28" stroke-width="1.5"/><text class="sv-label" x="680.2127659574469" y="752.3617021276596" font-size="6.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" fill="#212c28">SP</text></g></svg></div>
       <div class="cover-title">
         <div class="code">Proposal for Demo client</div>
         <h1>Frankfurt HQ Refit</h1>
         <div class="cover-meta">
           <div>Prepared by<span>Maya Lindqvist, Northline AV</span></div>
-          <div>Date<span>Dec 22, 2026</span></div>
+          <div>Date<span>Dec 23, 2026</span></div>
           <div>Scope<span>1 room, 1 flowmap</span></div>
         </div>
       </div></section></div></body></html>

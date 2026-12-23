@@ -1385,8 +1385,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .sheet-piece { height: calc(var(--h) * var(--grid-1)); }
 .sheet-piece > iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
 .is-loading .sheet-piece { visibility: hidden; }
-.sheet-piece.is-link { border-radius: calc(var(--w) * var(--grid-1) * 24 / 361); }
-/* The proposal and the client link arrive whole. */
+/* The proposal arrives whole. */
 /* A page of the proposal keeps its paper's edge inside the frame. */
 .sheet-piece:is(.is-proposal, .is-cover, .is-bom) { box-shadow: 0 0 0 1px var(--site-guide); }
 .sheet-piece.is-waiting { visibility: hidden; }

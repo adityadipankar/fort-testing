@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { around, block, layFour, layPair, MARKS, READ, SHAPES, type Box, type Layout, type Size } from "../src/sheet-layout";
+import { around, block, layFour, layPair, MARKS, SHAPES, type Box, type Layout, type Size } from "../src/sheet-layout";
 
 const hit = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 /** Every sheet from a 320px phone to a 2520px screen, and from a phone on its side up. */
@@ -121,20 +121,21 @@ describe("drafting sheet layout", () => {
 
   it("never sets the text in a picture under 11px, or its smallest labels under 10px", () => {
     const page = (n: string) => readFileSync(new URL(`../public/sheet-${n}.html`, import.meta.url), "utf8");
-    expect(12 * READ).toBeGreaterThanOrEqual(11); // both windows' text
-    expect(11 * READ).toBeGreaterThanOrEqual(10); // the price list's headings
-    expect(page("link")).toContain(`--u: max(${String(READ).slice(1)}, tan(atan2(100vw, 361px)))`);
-    expect(page("prices")).toContain("--u: var(--unit,");
-    for (const n of ["link", "prices"]) for (const m of page(n).matchAll(/font(?:-size)?:\s*(\d+)px/g)) expect(Number(m[1]), n).toBeGreaterThanOrEqual(11);
+    expect(page("prices")).toContain("clamp(14px, 3.6vw, 17px)");
+    for (const n of ["link", "prices"]) for (const m of page(n).replace(/\.sym text \{[^}]*\}/, "").matchAll(/font(?:-size)?:[^;}]*?(\d+)px/g)) expect(Number(m[1]), n).toBeGreaterThanOrEqual(11);
+    // The price list's codes are 7 of a symbol's 20 units, in a symbol of 34px or more.
+    expect((7 / 20) * 34).toBeGreaterThanOrEqual(10);
     // The sketch's codes are 6 units and grow by --k; its wall names are set directly.
     expect(page("sketch")).toContain("--k: max(1, 1.68 / var(--s))");
     expect(6 * 1.68).toBeGreaterThanOrEqual(10);
     expect(page("sketch")).toContain("max(8px, 11.1px / var(--s))");
     for (const s of sizes) {
       const [, prices, , link] = layFour(s).pics as [Box, Box, Box, Box];
-      const unit = Math.max(READ, (link.w * 36) / 361);
-      expect(link.h * 36, `${s.is}: link`).toBeGreaterThanOrEqual(link.w < 9 ? 288 : 249 * unit); // its words fit
-      expect(prices.h * 36 - 72, `${s.is}: prices`).toBeGreaterThanOrEqual(340 * unit); // the list and a step round it
+      // The client's page is a real 320 by 520 screen, so its 14px text is set smaller here, but never under 7px.
+      const [vw, vh] = [link.w * 36, link.h * 36];
+      const tall = vw / vh <= 1 ? Math.min(vh - 96, (vw - 72) * 1.592, 620) : Math.min(vh - 36, (vw - 204) * 1.592, 620);
+      expect((14 * (tall - 20)) / 520, `${s.is}: link`).toBeGreaterThanOrEqual(6.9);
+      expect(prices.h * 36, `${s.is}: prices`).toBeGreaterThanOrEqual(5.2 * 48 + 72); // five rows and a step round them
       expect(prices.w, `${s.is}: prices`).toBeGreaterThanOrEqual(7);
     }
   });

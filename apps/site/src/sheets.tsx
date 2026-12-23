@@ -16,9 +16,9 @@ export const SHEETS: readonly Sheet[] = [
     // Every piece is the product's own output for one room: see the note in each file.
     hero: [
       { file: "sheet-sketch", is: "sketch", alt: "A survey sketch of a conference room: camera and display on the north wall, a floor box in the table, speakers in the ceiling." },
-      { file: "sheet-prices", is: "prices", alt: "A small meeting room's bill of materials on the phone, priced line by line, with a grand total of $5,269.00." },
+      { file: "sheet-prices", is: "prices", alt: "The sketch's four devices, each with its symbol, its maker's logo, its model and its price, and a total of $6,090.00." },
       { file: "sheet-proposal", is: "proposal", alt: "The cover of the proposal for Frankfurt HQ Refit, prepared by Northline AV." },
-      { file: "sheet-link", is: "link", alt: "The proposal's client link, ready to copy: your client reads it and accepts it without an account." },
+      { file: "sheet-link", is: "link", alt: "The proposal on the client's phone, opened from its link and signed: Accepted on 23 December 2026 by Hanna Vogel." },
     ],
     points: [
       { piece: "sketch", text: "Sketch it on your phone" },

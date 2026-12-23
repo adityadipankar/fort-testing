@@ -35,14 +35,9 @@ const LINES = 2;
 const TEXT = 2 + LINES;
 /** Air above the headline, and again below it: a full step (Aditya, 2026-12-23), or half on a laptop's height or a phone. */
 const airOf = (rows: number, phone: boolean) => (!phone && rows >= 22 ? 1 : 0.5);
-/** The narrowest the Client link window gets beside other pictures, in steps: its 12px text is still 11px (READ). */
-const LINK = 9;
+/** The narrowest a picture gets beside others, in steps. */
+const LEAST = 9;
 const margin = (cols: number, phone: boolean) => (phone ? 1 : cols < 38 ? 2 : 3);
-
-/** The smallest the interface text in a picture is ever set, as a part of the app's own size: 12px becomes 11, 11 becomes 10. */
-export const READ = 0.92;
-/** Rows for the Client link window `w` steps wide. Below its own shape it is not shrunk: its words wrap to more lines. */
-const linkRows = (w: number) => (w < LINK ? 8 : Math.ceil((w * 250) / 361));
 
 /** How a sheet's visuals differ from Speed's on a phone: the first three's heights, and the fourth's least. */
 export type Shape = { column: readonly [number, number, number]; fourth: number };
@@ -70,8 +65,7 @@ const inside = (frames: Box[], shape?: Shape): Box[] =>
     if (shape || i === 1) return centred(b, w, b.h);
     if (i === 0) return centred(b, w - 1, b.h - 1); // the sketch has half a step of its own
     if (i === 2) return page(b, Math.SQRT1_2);
-    const link = Math.min(10, b.w - 2); // the window's own size, never stretched
-    return centred(b, link, linkRows(link));
+    return centred(b, w, b.h); // the client's phone, with its link
   });
 
 /**
@@ -97,7 +91,7 @@ export function layFour({ cols, rows, phone, title }: Size, shape?: Shape): Layo
   const head = 1 + pad;
   const side = margin(cols, phone);
   const n = cols - side * 2;
-  if (!phone && n >= LINK * 2) {
+  if (!phone && n >= LEAST * 2) {
     // Two by two, in halves of the sheet, and it scrolls. Lower on a laptop's height, where the first row shows whole.
     const w = (n - GAP) / 2; // a sheet is two halves of whole steps, so this is whole too
     const h = shape ? 15 : rows >= 26 ? 14 : 12;
@@ -110,8 +104,8 @@ export function layFour({ cols, rows, phone, title }: Size, shape?: Shape): Layo
   let down = head + title(x) + 1 + pad;
   const boxes: Box[] = [];
   const words: Box[] = [];
-  const speed = [[w, 14], [w, w < LINK ? 11 : 12], w >= 10 ? [10, 14] : [7, 10]];
-  for (const [bw, bh] of [...(shape?.column.map((tall) => [w, tall]) ?? speed), [w, Math.max(shape?.fourth ?? 0, linkRows(w))]] as [number, number][]) {
+  const speed = [[w, 14], [w, w < LEAST ? 11 : 12], w >= 10 ? [10, 14] : [7, 10]];
+  for (const [bw, bh] of [...(shape?.column.map((tall) => [w, tall]) ?? speed), [w, shape?.fourth ?? 14]] as [number, number][]) {
     boxes.push({ x, y: down, w: bw, h: bh });
     words.push({ x, y: down + bh, w: Math.min(Math.max(w, n), cols - x), h: LINES });
     down += bh + TEXT + 2;

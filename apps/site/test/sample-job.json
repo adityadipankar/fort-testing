@@ -36,14 +36,13 @@
     },
     {
       "room": "Meeting Room 2.10",
-      "option": "Phone sketch",
-      "total": "$5,269.00",
+      "option": "Option A",
+      "total": "$6,090.00",
       "lines": [
-        { "item": "AVer CAM-PTZ310", "area": "North Wall", "qty": 1, "total": "$1,890.00" },
+        { "item": "Sony SRG-X120", "area": "North Wall", "qty": 1, "total": "$2,800.00" },
         { "item": "NEC P501", "area": "North Wall", "qty": 1, "total": "$2,490.00" },
-        { "item": "Bosch LB0606", "area": "Ceiling", "qty": 4, "total": "$380.00" },
         { "item": "Legrand LEGR-441", "area": "Floor", "qty": 1, "total": "$420.00" },
-        { "item": "Extron HDMI PRO/12", "area": "Cabling", "qty": 1, "total": "$89.00" }
+        { "item": "Bosch LB0606", "area": "Ceiling", "qty": 4, "total": "$380.00" }
       ]
     }
   ]
