@@ -153,7 +153,8 @@ export function DevelopersContent() {
         both.
       </p>
       <p>
-        For setup steps, questions to try and fixes for common problems, read <a href="/help/connect-claude">Connect Claude to Rigg</a>.
+        For setup steps, questions to try and fixes for common problems, read <a href="/help/connect-chatgpt">Connect ChatGPT to Rigg</a> or{" "}
+        <a href="/help/connect-claude">Connect Claude to Rigg</a>.
       </p>
       <Table head={["Tool", "What it does"]} rows={MCP_TOOLS} />
       <p>
