@@ -1844,7 +1844,12 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .toolbar { --cursor-arrow: default; }
 
 /* The file's name and its menu in an editor's top bar. */
-.file-name { display: flex; align-items: center; gap: var(--gap-xs); min-width: 0; font-weight: var(--weight-semibold); }
+.file-name { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.file-title { display: flex; align-items: center; gap: var(--gap-xs); min-width: 0; font-weight: var(--weight-semibold); }
+/* Two lines: the menu button gives up its extra height so both fit the header. */
+.file-title:has(+ .file-project) .file-caret { margin-block: calc(-1 * var(--gap-xs)); }
+/* The project the file is in, under its name: smaller and lighter. */
+.file-project { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-caption); font-weight: var(--weight-regular); color: var(--text-secondary); }
 .file-caret.on { background: var(--bg-toolbar-hover); }
 .move-list { list-style: none; padding: 0; margin: 0; max-height: var(--size-popover-max-h); overflow: auto; }
 .move-list .ctx-item { gap: var(--gap-sm); }
