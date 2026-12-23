@@ -55,6 +55,17 @@ describe("website", () => {
     expect([...missing]).toEqual([]);
   });
 
+  it("has the big button in the homepage's hero and nowhere else (Aditya, 2026-12-23)", () => {
+    const row = html("index").match(/<section class="[^"]*\bhome-hero\b[^"]*">.*?<div class="ctas">(.*?)<\/div>/s)?.[1];
+    expect(row?.match(/class="btn /g)?.length).toBe(1);
+    for (const p of PAGES) expect(html(p.file).match(/class="[^"]*\bhome-hero\b/g)?.length ?? 0, p.path).toBe(p.path === "/" ? 1 : 0);
+    // Any rule that makes a button two steps tall, or as large in type, has to say it is the homepage's.
+    const css = readFileSync(join(__dirname, "../src/site.css"), "utf8").replace(/\/\*.*?\*\//gs, "");
+    const big = Array.from(css.matchAll(/([^{}]*\.btn\b[^{}]*)\{([^{}]*)\}/g)).filter(([, , body]) => /(?:^|[;\s])(?:min-)?height:\s*var\(--grid-[2-9]\)|--text-h\d-size/.test(body!));
+    expect(big.length).toBeGreaterThan(0);
+    for (const [, selectors] of big) for (const s of selectors!.split(",").filter((x) => x.includes(".btn"))) expect(s.trim()).toMatch(/^\.home-hero /);
+  });
+
   it("names products without an icon (Aditya, 2026-12-23)", () => {
     const names = PRODUCTS.map((p) => p.name).join("|");
     // A mark drawn just before the name: a product icon. Ticks in lists, arrows after it, platform logos and app pictures are fine.

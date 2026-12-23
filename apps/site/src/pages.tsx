@@ -611,7 +611,7 @@ const heroLine = (line: string) => {
 function Home(c: SiteConfig) {
   return (
     <>
-      <section className="hero">
+      <section className="hero home-hero">
         <script dangerouslySetInnerHTML={{ __html: `matchMedia("(prefers-reduced-motion: reduce)").matches||document.currentScript.parentNode.classList.add("is-playing")` }} />
         {/* The splash, played once on the page's own dot grid: dots, guides, the R traced and filled, then the name. */}
         <svg className="hero-stage" aria-hidden="true" />
