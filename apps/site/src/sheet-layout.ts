@@ -52,6 +52,8 @@ export const SHAPES: Record<string, Shape> = {
   connection: { fourth: 11, tall: 8, third: [13, 11, 10], low: 15, column: [15, 14, 15], high: 14 },
   // Flexibility: a card with its device picker, then the bill of materials and a page of the proposal.
   flexibility: { fourth: 11, tall: 8, third: [12, 11, 10], low: 14, column: [15, 14, 14], high: 14 },
+  // Simplicity: a phone, then cards two high, twice.
+  simplicity: { fourth: 11, tall: 8, third: [11, 10, 9], low: 15, column: [15, 15, 14], high: 14 },
 };
 
 /**

@@ -415,7 +415,7 @@ export const HOME_POINTS: readonly { art: string; title: string; text: string; p
   { art: "team", title: "Design it together, live", text: "Your team works on the same flowmap at once, so nobody has to merge two versions.", path: "/features#collaboration", sheet: "connection" },
   { art: "install", title: "A design installers can use", text: "Cable IDs, labels and rack totals from the same drawing.", path: "/features#flowmap", sheet: "accuracy" },
   { art: "flowmap", title: "Do your own drawings", text: "Your engineers can draw the system without a CAD specialist.", path: "/products/rigg-flowmap", sheet: "flexibility" },
-  { art: "calm", title: "Software your team will want to open", text: "Calm, clear screens, so the work happens in it and not around it.", path: "/features" },
+  { art: "calm", title: "Software your team will want to open", text: "Calm, clear screens, so the work happens in it and not around it.", path: "/features", sheet: "simplicity" },
 ];
 
 export const WHY = [

@@ -87,7 +87,21 @@ export const SHEETS: readonly Sheet[] = [
       { piece: "options", text: "Two options, each with its own total" },
     ],
   },
-  { slug: "simplicity", name: "Simplicity", title: "If you can sketch it, you can design it" },
+  { slug: "simplicity", name: "Simplicity", title: "If you can sketch it, you can design it",
+    // One small room: sketched, turned into cards, and the first cable drawn.
+    hero: [
+      { file: "sheet-finger", is: "finger", alt: "Rigg Survey on a phone: a finger drags out a rectangle, 2.14 by 1.15 metres, under a wall with a display and a camera." },
+      { file: "sheet-becomes", is: "becomes", alt: "The same wall on the flowmap: the display and the camera are now cards with their ports, brand and model not set yet." },
+      { file: "sheet-drag", is: "drag", alt: "A cable dragged from a floor box's HDMI port to the display's HDMI IN 1; the ports that fit are lit." },
+      { file: "sheet-templates", is: "templates", alt: "Two templates: Residential, with 24 devices and 36 cables, and Network room, with 17 devices and 28 cables." },
+    ],
+    points: [
+      { piece: "finger", text: "Draw it with a finger" },
+      { piece: "becomes", text: "It becomes a flowmap" },
+      { piece: "drag", text: "Drag to connect" },
+      { piece: "templates", text: "Or start from a template" },
+    ],
+  },
 ];
 
 /** Between a sheet's subject and its headline. */
