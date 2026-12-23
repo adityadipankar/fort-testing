@@ -12,6 +12,7 @@ import {
   canTransition,
   designLookup,
   holdPins,
+  pinAttached,
   productLookup,
   validateDesign,
   type OptionStatus,
@@ -284,6 +285,21 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
   );
 
   /**
+   * Older comments attached to things take their place on the map. Not an edit:
+   * opening a flowmap saves nothing, and the pins go out with the next real save.
+   */
+  const settleComments = useCallback((spots: ReadonlyMap<string, Comment["target"]>) => {
+    const now = latest.current;
+    if (!now) return;
+    const comments = pinAttached(now.comments, spots);
+    if (comments === now.comments) return;
+    const next = { ...now, comments };
+    if (server.current?.design === now) server.current = { ...server.current, design: next };
+    latest.current = next;
+    setHistory((h) => (h ? { ...h, present: next } : h));
+  }, []);
+
+  /**
    * Record-keeping outside undo/redo that is allowed on an approved flowmap
    * too (not for viewers): the revision table, and locking the IDs.
    */
@@ -410,6 +426,7 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     readOnly,
     viewOnly,
     updateComments,
+    settleComments,
     saveState,
     loadError,
     message,

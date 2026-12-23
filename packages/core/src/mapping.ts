@@ -2,7 +2,7 @@ import type { Area, AreaKind, Connection, DeviceObject, Placement, Port, PortRef
 import { getObjectType } from "./objectTypes";
 import { designLookup, nextName, nextRef, rackUsage, type ProductLookup, type RackSlot } from "./ops";
 import { signalsCompatible } from "./validate";
-import { unpinFromArea } from "./comments";
+import { detachComments, unpinFromArea } from "./comments";
 
 /**
  * Editing operations for the signal flow map (desktop web app). All are pure:
@@ -130,7 +130,7 @@ export function disconnect(design: RoomDesign, id: string): RoomDesign {
   return {
     ...design,
     connections: design.connections.filter((c) => c.id !== id),
-    comments: design.comments.filter((c) => !(c.target.kind === "connection" && c.target.connectionId === id)),
+    comments: detachComments(design.comments, (t) => t.kind === "connection" && t.connectionId === id),
   };
 }
 
@@ -138,13 +138,13 @@ export function updateObject(design: RoomDesign, id: string, patch: Partial<Omit
   return { ...design, objects: design.objects.map((o) => (o.id === id ? { ...o, ...patch } : o)) };
 }
 
-/** Remove an object with its connections and comments. */
+/** Remove an object with its connections. Comments stay on the map. */
 export function removeObject(design: RoomDesign, id: string): RoomDesign {
   return {
     ...design,
     objects: design.objects.filter((o) => o.id !== id),
     connections: design.connections.filter((c) => c.from.objectId !== id && c.to.objectId !== id),
-    comments: design.comments.filter((c) => !(c.target.kind === "object" && c.target.objectId === id)),
+    comments: detachComments(design.comments, (t) => t.kind === "object" && t.objectId === id),
   };
 }
 
@@ -398,8 +398,7 @@ export function updateArea(design: RoomDesign, id: string, patch: Partial<Omit<A
 
 /**
  * Remove an area. Its objects stay in the room, outside any area, and keep
- * their spot on the map; comments on the area go with it, and pins
- * dropped on it stay where they are on the map.
+ * their spot on the map; so do pins dropped on it.
  */
 export function removeArea(design: RoomDesign, id: string): RoomDesign {
   const { [id]: box, ...layout } = design.layout ?? {};
@@ -415,7 +414,7 @@ export function removeArea(design: RoomDesign, id: string): RoomDesign {
     areas: design.areas.filter((a) => a.id !== id),
     objects: design.objects.map((o) => (inArea(o) ? { ...o, placement: { kind: "room", position: (o.placement as { position?: { x: number; y: number } }).position } } : o)),
     comments: unpinFromArea(
-      design.comments.filter((c) => !(c.target.kind === "area" && c.target.areaId === id)),
+      detachComments(design.comments, (t) => t.kind === "area" && t.areaId === id),
       id,
       box,
     ),

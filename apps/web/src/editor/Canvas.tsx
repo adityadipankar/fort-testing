@@ -11,6 +11,7 @@ import {
   formatLoad,
   type RackLoad,
   commentThreads,
+  isAttached,
   isPin,
   type Comment,
   type DeviceObject,
@@ -155,6 +156,8 @@ export interface PinProps {
   /** Comment tool: a click on the map. */
   place: (target: PinTarget, at: Anchor) => void;
   move: (id: string, target: PinTarget) => void;
+  /** Where older comments attached to an object, cable or area belong on the map, by thread. */
+  settle: (spots: Map<string, PinTarget>) => void;
 }
 
 /** select: click and drag things (drag from a port to draw a cable); hand: drag pans everywhere; comment: a click drops a pin. */
@@ -1245,11 +1248,6 @@ export function Canvas(p: Props) {
     }
     return m;
   }, [design.connections, p.checks]);
-  const commentCount = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const c of design.comments) if (!c.resolved && !c.parentId && c.target.kind === "object") m.set(c.target.objectId, (m.get(c.target.objectId) ?? 0) + 1);
-    return m;
-  }, [design.comments]);
 
   // Comment pins: drawn at their spot (on top of an area, they move with it), constant size on screen.
   const pinThreads = useMemo(() => (p.pins && !snapshot ? commentThreads(p.pins.comments).filter((t) => isPin(t.root)) : []), [p.pins, snapshot]);
@@ -1289,6 +1287,52 @@ export function Canvas(p: Props) {
       .sort((a, b) => a.w * a.h - b.w * b.h)[0];
     return f ? { kind: "canvas", pinned: true, position: round({ x: pt.x - f.x, y: pt.y - f.y }), areaId: f.id } : { kind: "canvas", pinned: true, position: store(pt) };
   }
+  /**
+   * Older comments attached to an object, cable or area become pins: just past
+   * the top right corner of what they were on (one under the other when there
+   * are several), or midway along a cable.
+   */
+  function attachedSpots(): Map<string, PinTarget> {
+    const spots = new Map<string, PinTarget>();
+    const c = content.current;
+    if (!c) return spots;
+    const base = c.getBoundingClientRect();
+    const z = base.width / (c.offsetWidth || 1) || 1;
+    const stacked = new Map<string, number>();
+    for (const { root } of commentThreads(design.comments)) {
+      const t = root.target;
+      if (t.kind === "canvas") continue;
+      const id = t.kind === "object" ? t.objectId : t.kind === "area" ? t.areaId : t.connectionId;
+      const n = stacked.get(id) ?? 0;
+      let at: Point | null = null;
+      if (t.kind === "connection") {
+        const cable = design.connections.find((x) => x.id === id);
+        const a = cable && points[key(cable.from)];
+        const b = cable && points[key(cable.to)];
+        if (a && b) at = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      } else {
+        const r = c.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+        // A pin's point is its bottom left corner. Beside an area it sits lower, clear of the next area's name.
+        if (r) at = { x: (r.right - base.left) / z + PIN_CLEAR, y: (r.top - base.top) / z + sizes["control-md"] * (t.kind === "area" ? 2 : 1) };
+      }
+      if (!at) continue;
+      stacked.set(id, n + 1);
+      spots.set(root.id, pinTargetAt({ x: at.x, y: at.y + n * (sizes["control-md"] + gap.xs) }));
+    }
+    return spots;
+  }
+  const settleRef = useRef<() => void>(() => {});
+  settleRef.current = () => {
+    const spots = attachedSpots();
+    if (spots.size) p.pins?.settle(spots);
+  };
+  // Once the cards have been measured and stacked: positions are not final on the first draw.
+  const attached = !!p.pins && !snapshot && design.comments.some(isAttached);
+  useEffect(() => {
+    if (!attached) return;
+    const timer = setTimeout(() => settleRef.current(), 100);
+    return () => clearTimeout(timer);
+  }, [attached, layout, points]);
   function startPinDrag(id: string, e: RMouseEvent) {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -1383,7 +1427,7 @@ export function Canvas(p: Props) {
   };
   // As in Figma, things light up as the drag box reaches them, before it is let go.
   const boxed: ReadonlySet<string> = marquee ? new Set(marqueeHits(marquee).map((h) => h.id)) : NONE_BOXED;
-  const cardProps = { zoom: view.z, openDevices: p.openDevices, litPorts, loads, design, lookup, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, boxed, readOnly, picking: p.picking, actions, checks: p.checks, commentCount, rackDrag, rackDrop, wire: wireProps };
+  const cardProps = { zoom: view.z, openDevices: p.openDevices, litPorts, loads, design, lookup, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, boxed, readOnly, picking: p.picking, actions, checks: p.checks, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -1765,7 +1809,6 @@ interface CardProps {
   picking: PortRef | null;
   actions: CanvasActions;
   checks: CanvasChecks;
-  commentCount: Map<string, number>;
   wire: WireProps;
   /** The rack device being dragged and how far (unscaled px). */
   rackDrag?: { id: string; dy: number } | null;
@@ -1895,7 +1938,6 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
 
 function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject; pos: Point; lifted: boolean; loose?: boolean } & CardProps) {
   const sel = (c.selection?.kind === "object" && c.selection.id === object.id) || c.multiIds.has(object.id);
-  const comments = c.commentCount.get(object.id) ?? 0;
   return (
     <div
       className={`card ${sel ? "sel" : ""} ${(c.hoverId === object.id || c.boxed.has(object.id)) && !sel ? "hover" : ""} ${issueClass(c.checks, object.id)} ${lifted ? "lifted" : ""} ${loose ? "loose" : ""}`}
@@ -1913,11 +1955,6 @@ function ObjectCard({ object, pos, lifted, loose, ...c }: { object: DeviceObject
       <div className="card-head">
         <TypeSymbol object={object} zoom={c.zoom} />
         <EditableName value={object.name} readOnly={c.readOnly} className="name ellipsis" onRename={(name) => c.actions.rename("object", object.id, name)} />
-        {comments > 0 && (
-          <span className="chip warn" title={`${comments} open comment${comments > 1 ? "s" : ""}`}>
-            <Icon name="comment" size="xs" /> {comments}
-          </span>
-        )}
         {object.mapLocked && <span className="lock-mark" title="Locked"><Icon name="lock" size="xs" /></span>}
         <span className="ref">{object.ref}</span>
       </div>

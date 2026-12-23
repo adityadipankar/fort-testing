@@ -48,6 +48,7 @@ import {
   canvasImages,
   dropBox,
   setCanvasImages,
+  getObjectType,
 } from "@signal/core";
 import { EditorLoading } from "../ui/EditorLoading";
 import { DROP_MAX_PX, DROP_STEP_PX, DropChoice, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
@@ -107,13 +108,13 @@ const DRAW: { kind: ShapeKind; icon: IconName; label: string }[] = [
   { kind: "line", icon: "line", label: "Line" },
   { kind: "circle", icon: "circle", label: "Circle" },
 ];
-const OBJECTS: { context: TechContext; mark: TechMark; objectType: string; label: string; tip: string }[] = [
-  { context: "wall", mark: "object", objectType: "wall_object", label: "wall object", tip: "Wall" },
-  { context: "ceiling", mark: "object", objectType: "ceiling_object", label: "ceiling object", tip: "Ceiling" },
-  { context: "floor", mark: "object", objectType: "floor_object", label: "floor object", tip: "Floor" },
-  { context: "wall", mark: "duplex", objectType: "power_duplex", label: "duplex outlet", tip: "Duplex" },
-  { context: "wall", mark: "quad", objectType: "power_quad", label: "quad outlet", tip: "Quad" },
-  { context: "wall", mark: "clock", objectType: "power_clock", label: "clock outlet", tip: "Clock" },
+const OBJECTS: { context: TechContext; mark: TechMark; objectType: string; label: string }[] = [
+  { context: "wall", mark: "object", objectType: "wall_object", label: "wall object" },
+  { context: "ceiling", mark: "object", objectType: "ceiling_object", label: "ceiling object" },
+  { context: "floor", mark: "object", objectType: "floor_object", label: "floor object" },
+  { context: "wall", mark: "duplex", objectType: "power_duplex", label: "duplex outlet" },
+  { context: "wall", mark: "quad", objectType: "power_quad", label: "quad outlet" },
+  { context: "wall", mark: "clock", objectType: "power_clock", label: "clock outlet" },
 ];
 
 /** How far (mm) ⌘D puts a copy from its original: a door or window goes on along its wall. */
@@ -1036,7 +1037,7 @@ function SurveyToolbar({
           <button
             key={o.objectType}
             className={`icon-btn ${placingType === o.objectType ? "on" : ""}`}
-            title={o.tip}
+            title={getObjectType(o.objectType)!.label}
             disabled={noAreas}
             {...pickProps({ kind: "object", objectType: o.objectType, label: o.label })}
           >

@@ -765,8 +765,8 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       label: area ? `Add object to ${area.name}` : "Add object",
       disabled: !edit || design!.areas.length === 0,
       items: [
-        ...contexts.map((ctx): MenuItem => ({ label: `${CONTEXT_LABEL[ctx]} object`, onSelect: add(ctx, GENERIC_OBJECT[ctx]!) })),
-        ...contexts.map((ctx): MenuItem => ({ label: `${CONTEXT_LABEL[ctx]} outlet`, onSelect: add(ctx, "power_clock") })),
+        ...contexts.map((ctx): MenuItem => ({ label: techLabel(ctx, "object"), onSelect: add(ctx, GENERIC_OBJECT[ctx]!) })),
+        ...contexts.map((ctx): MenuItem => ({ label: techLabel(ctx, "clock"), onSelect: add(ctx, "power_clock") })),
         "separator",
         { label: "Other object…", hint: area ? "P" : undefined, onSelect: () => (area ? openAddObject(area.id, at) : setPopup({ kind: "chooseArea", at })) },
       ],
@@ -790,6 +790,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
         { label: "Add rack", hint: "R", disabled: !edit, onSelect: addRackNow },
         addObjectItem(null, at, edit),
         "separator",
+        { label: "Comment", hint: "C", onSelect: () => setTool("comment") },
         { label: "Zoom to fit", hint: k("Shift", "1"), onSelect: () => controls.current?.fit() },
         { label: "Keyboard shortcuts", hint: "?", onSelect: () => setHelpOpen(true) },
       );
@@ -836,7 +837,6 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
       { label: "Paste", hint: k("Mod", "V"), disabled: !clipboard || !edit, onSelect: () => pasteInto(target) },
       { label: "Duplicate", hint: k("Mod", "D"), disabled: !edit, onSelect: () => duplicateNow([target as MapItem]) },
       "separator",
-      { label: "Comment", hint: "C", onSelect: () => (setSelection(target), setTool("comment")) },
       { label: "Zoom to", hint: k("Shift", "2"), onSelect: () => controls.current?.zoomToItem(target.id) },
       "separator",
       lockItem([target.id], edit),
@@ -1142,6 +1142,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
                 open: (id, at) => openThread(id, at),
                 place: (target, at) => setPopup({ kind: "newComment", target, at }),
                 move: (id, target) => ed.updateComments((cs) => moveCommentPin(cs, id, target.position, target.areaId)),
+                settle: ed.settleComments,
               }}
               onDuplicate={(spots, pins, by) => duplicateAt(spots, pins, by)}
               onLayout={(patch, moveTo, resized) => {
@@ -1350,7 +1351,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
             {TECH_OBJECTS.filter((t) => t.mark !== "object").map((t) => (
               <button key={t.mark} className="popover-item" onClick={() => placeObject(popup.context, t.type(popup.context), popup.at)}>
                 <TechIcon context={popup.context} mark={t.mark} size="lg" />
-                <span className="grow">{t.label}</span>
+                <span className="grow">{techLabel(popup.context, t.mark)}</span>
               </button>
             ))}
           </div>
@@ -1726,6 +1727,8 @@ const TECH_OBJECTS: { mark: TechMark; label: string; type: (ctx: string) => stri
   { mark: "quad", label: "Quad outlet", type: () => "power_quad" },
 ];
 const CONTEXT_LABEL = { wall: "Wall", ceiling: "Ceiling", floor: "Floor" } as const;
+/** A technical object's full name, the same in tooltips, menus and lists: "Wall object", "Ceiling clock outlet". */
+const techLabel = (ctx: TechContext, mark: TechMark) => `${CONTEXT_LABEL[ctx]} ${TECH_OBJECTS.find((t) => t.mark === mark)!.label.toLowerCase()}`;
 
 /** The map toolbar from the design: tools, technical objects, then area / rack. */
 function MapToolbar({
@@ -1762,16 +1765,16 @@ function MapToolbar({
   };
   const noAreas = design.areas.length === 0;
   const objectBtn = (ctx: TechContext) => (
-    <button data-key={ctx === "wall" ? "object" : undefined} className="icon-btn" title={`${ctx[0]!.toUpperCase()}${ctx.slice(1)}${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
+    <button data-key={ctx === "wall" ? "object" : undefined} className="icon-btn" title={`${techLabel(ctx, "object")}${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
       <TechIcon context={ctx} mark="object" size="lg" />
     </button>
   );
   const outletBtn = (ctx: TechContext, mark: TechMark) => (
     <span className="tool-caret">
-      <button className="icon-btn" title="Outlet" disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
+      <button className="icon-btn" title={techLabel(ctx, mark)} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
         <TechIcon context={ctx} mark={mark} size="lg" />
       </button>
-      <button className="caret-btn" title="More" disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
+      <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
         <Icon name="caretUp" size="xs" weight="bold" />
       </button>
     </span>
@@ -1872,7 +1875,7 @@ function AddObjectPicker({
   const [q, setQ] = useState("");
   const ctx = techContext(areaKind);
   const hit = (label: string) => !q || label.toLowerCase().includes(q.toLowerCase());
-  const tech = TECH_OBJECTS.map((t) => ({ ...t, full: `${CONTEXT_LABEL[ctx]} ${t.label.toLowerCase()}` })).filter((t) => hit(t.full) || hit(t.label));
+  const tech = TECH_OBJECTS.map((t) => ({ ...t, full: techLabel(ctx, t.mark) })).filter((t) => hit(t.full) || hit(t.label));
   const order = [areaKind, ...GROUP_ORDER.filter((g) => g !== areaKind)].filter((g) => GROUP_ORDER.includes(g));
   const groups = order
     .map((g) => ({ g, types: OBJECT_TYPES.filter((t) => t.group === g && hit(t.label)) }))
@@ -1895,7 +1898,7 @@ function AddObjectPicker({
             {tech.map((t) => (
               <button key={t.mark} className="popover-item" onClick={() => onPick(t.type(ctx))}>
                 <TechIcon context={ctx} mark={t.mark} size="lg" />
-                <span className="grow">{t.full.charAt(0).toUpperCase() + t.full.slice(1)}</span>
+                <span className="grow">{t.full}</span>
               </button>
             ))}
           </div>
