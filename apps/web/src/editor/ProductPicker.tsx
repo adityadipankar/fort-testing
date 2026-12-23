@@ -1,4 +1,4 @@
-import { ITEM_TYPES, getObjectType, priceAge, priceAgeText, productsFor, type DeviceObject, type Product, type RoomDesign } from "@signal/core";
+import { ITEM_TYPES, getObjectType, priceAge, priceAgeText, productsFor, type DeviceObject, type Product, type RoomDesign, type TeamTier } from "@signal/core";
 import { useMemo, useState } from "react";
 import { FilterChip } from "../ui/FilterChip";
 import { Icon } from "../ui/Icon";
@@ -20,6 +20,7 @@ export function ProductPicker({
   design,
   library,
   priceStaleDays,
+  tier,
   anchor,
   onPick,
   onRemoveFromLibrary,
@@ -30,15 +31,20 @@ export function ProductPicker({
   library: Product[];
   /** The team's age for flagging old prices; missing = the default. */
   priceStaleDays?: number;
+  /** Picking what the device becomes in this budget tier, rather than what's on the drawing. */
+  tier?: TeamTier;
   anchor: Anchor;
   onPick: (p: Product) => void;
   onRemoveFromLibrary: (id: string) => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState("");
-  const [category, setCategory] = useState("");
+  // An alternative is usually the same kind of device; clearing the filter shows the rest.
+  const [category, setCategory] = useState<string>((tier && design.products?.[object.productId ?? ""]?.category) || "");
   const inDesign = useMemo(() => Object.values(design.products ?? {}), [design.products]);
-  const devices = (ps: Product[]) => ps.filter((p) => p.category !== "cable" && p.category !== "rack");
+  const current = tier ? design.tiers?.[object.productId ?? ""]?.alternatives[tier.id]?.productId : object.productId;
+  // A tier needs something other than what's on the drawing.
+  const devices = (ps: Product[]) => ps.filter((p) => p.category !== "cable" && p.category !== "rack" && !(tier && p.id === object.productId));
   const ownIds = useMemo(() => new Set([...inDesign, ...library].map((p) => p.id)), [inDesign, library]);
   const types = useMemo(() => productsFor(ITEM_TYPES.filter((t) => !ownIds.has(t.id)), object.objectType), [ownIds, object.objectType]);
   const pool = useMemo(() => devices([...inDesign, ...library, ...ITEM_TYPES]), [inDesign, library]);
@@ -70,7 +76,7 @@ export function ProductPicker({
     return age?.stale ? priceAgeText(age.days) : null;
   };
   const row = (p: Product, kind: "lib" | "own" | "type") => (
-    <div key={p.id} className={`popover-item product-row ${p.id === object.productId ? "active" : ""}`} role="button" tabIndex={0} onClick={() => onPick(p)} onKeyDown={(e) => e.key === "Enter" && onPick(p)}>
+    <div key={p.id} className={`popover-item product-row ${p.id === current ? "active" : ""}`} role="button" tabIndex={0} onClick={() => onPick(p)} onKeyDown={(e) => e.key === "Enter" && onPick(p)}>
       <Logo brand={p.brand} name={p.name} size="row" />
       <span className="grow">
         <div className="model ellipsis">{kind === "type" ? p.name : productTitle(p)}</div>
@@ -95,7 +101,7 @@ export function ProductPicker({
   return (
     <Popover anchor={anchor} onClose={onClose}>
       <div className="popover-head">
-        <div className="eyebrow">{object.productId ? "Change device" : "Choose a device"}</div>
+        <div className="eyebrow">{tier ? `${tier.name} alternative` : object.productId ? "Change device" : "Choose a device"}</div>
         <div className="title">
           {object.ref} · <span className="name">{object.name}</span>
         </div>

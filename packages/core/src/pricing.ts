@@ -82,6 +82,34 @@ export const PRICE_STALE_DAYS = 180;
 /** The age a team can pick: whole days, up to ten years. */
 export const PriceStaleDays = z.number().int().min(1).max(3650);
 
+/** The tier whose products are on the drawing. Every team has it; it can be renamed but not removed. */
+export const BASE_TIER = "standard";
+/** More than this and a proposal can't show them side by side. */
+export const MAX_TIERS = 5;
+
+/** A budget tier the team prices jobs in, e.g. "Premium". */
+export const TeamTier = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().trim().min(1).max(24),
+});
+export type TeamTier = z.infer<typeof TeamTier>;
+
+/** The tiers of a team that hasn't set its own, lowest budget first. */
+export const DEFAULT_TIERS: readonly TeamTier[] = [
+  { id: "essential", name: "Essential" },
+  { id: BASE_TIER, name: "Standard" },
+  { id: "premium", name: "Premium" },
+];
+
+/** A team's own tiers, lowest budget first. */
+export const TeamTiers = z
+  .array(TeamTier)
+  .min(1)
+  .max(MAX_TIERS)
+  .refine((ts) => ts.some((t) => t.id === BASE_TIER), "The tier on the drawing can't be removed.")
+  .refine((ts) => new Set(ts.map((t) => t.id)).size === ts.length, "Each tier can be listed once.")
+  .refine((ts) => new Set(ts.map((t) => t.name.toLowerCase())).size === ts.length, "Give each tier its own name.");
+
 /** The team's side: home currency, rates into it, tax rates, markup, labour rates and when a price counts as old. */
 export const TeamPricing = z.object({
   currency: CurrencyCode.optional(),
@@ -95,6 +123,8 @@ export const TeamPricing = z.object({
   labourRates: z.array(LabourRate).max(20).optional(),
   /** A price older than this many days is flagged as old. Missing = PRICE_STALE_DAYS. */
   priceStaleDays: PriceStaleDays.optional(),
+  /** The team's budget tiers, lowest first. Missing = DEFAULT_TIERS. */
+  tiers: TeamTiers.optional(),
 });
 export type TeamPricing = z.infer<typeof TeamPricing>;
 
@@ -121,6 +151,8 @@ export interface Pricing {
   minMarginPercent?: number;
   /** The team's own age for flagging old prices, in days. Missing = PRICE_STALE_DAYS. */
   priceStaleDays?: number;
+  /** The team's budget tiers, lowest first. Missing = DEFAULT_TIERS. */
+  tiers?: TeamTier[];
 }
 
 /** The project's pricing, filled in from the team's. */
@@ -138,6 +170,7 @@ export function resolvePricing(team: TeamPricing | undefined, project?: ProjectP
     ...(team?.markupPercent !== undefined ? { markupPercent: team.markupPercent } : {}),
     ...(team?.minMarginPercent !== undefined ? { minMarginPercent: team.minMarginPercent } : {}),
     ...(team?.priceStaleDays !== undefined ? { priceStaleDays: team.priceStaleDays } : {}),
+    ...(team?.tiers ? { tiers: team.tiers } : {}),
   };
 }
 

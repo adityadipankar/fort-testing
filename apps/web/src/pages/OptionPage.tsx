@@ -71,6 +71,12 @@ import {
   type BomField,
   addTemplateToDesign,
   designLookup,
+  BASE_TIER,
+  blankAlternative,
+  setAlternative,
+  teamTiers,
+  tierResults,
+  ITEM_TYPES,
 } from "@signal/core";
 import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
 import { EditorLoading } from "../ui/EditorLoading";
@@ -131,7 +137,7 @@ import { useSession } from "../session";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
-  | { kind: "product"; objectId: string; at: Anchor }
+  | { kind: "product"; objectId: string; at: Anchor; tier?: string }
   | { kind: "port"; from: PortRef; at: Anchor }
   | { kind: "addPort"; objectId: string; direction: "in" | "out"; at: Anchor }
   | { kind: "rackSlot"; rackId: string; topU: number; at: Anchor; bay?: RackBay }
@@ -616,6 +622,17 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
   const pick = {
     product: (p: Product) => {
       if (popup?.kind !== "product") return;
+      if (popup.tier) {
+        const obj = design.objects.find((x) => x.id === popup.objectId);
+        const base = obj?.productId ? lookup(obj.productId) : undefined;
+        if (obj && base) {
+          // Typed in from scratch, or from an item type: its own copy, so editing it leaves devices on the drawing alone.
+          const typed = ITEM_TYPES.some((t) => t.id === p.id);
+          const product = !p.id ? blankAlternative(base, newId("pd"), obj.ports) : typed ? { ...p, id: newId("pd") } : p;
+          apply(setAlternative(design, base.id, popup.tier, product));
+        }
+        return setPopup(null);
+      }
       // A new blank device gets its own id; item types and library items keep theirs, so items using the same one share it.
       const product = p.id ? p : { ...p, id: newId("pd") };
       const { design: next, removedConnectionIds } = assignProduct(design, popup.objectId, product, () => newId("pt"));
@@ -1322,7 +1339,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               openChecks={openChecks}
               apply={apply}
               select={select}
-              openProductPicker={(objectId, at) => setPopup({ kind: "product", objectId, at })}
+              openProductPicker={(objectId, at, tier) => setPopup({ kind: "product", objectId, at, tier })}
               openPortPicker={(objectId, portId, at) => setPopup({ kind: "port", from: { objectId, portId }, at })}
               summary={summary}
               comments={commentActions}
@@ -1367,6 +1384,7 @@ export function OptionPage({ optionId, view, site = false }: { optionId: string;
               design={design}
               library={ed.library}
               priceStaleDays={ed.pricing.priceStaleDays}
+              tier={teamTiers(ed.pricing).find((t) => t.id === popup.tier)}
               anchor={popup.at}
               onPick={pick.product}
               onRemoveFromLibrary={(id) => void ed.removeFromLibrary(id)}
@@ -2145,12 +2163,18 @@ function NoBom({ editor: ed }: { editor: Editor }) {
 }
 
 function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign }) {
-  const bom = useMemo(() => generateBom(design, ed.lookup, ed.pricing), [design, ed.lookup, ed.pricing]);
+  // One BOM per budget tier, when devices have alternatives. The drawing's own tier is the one that's edited.
+  const tiers = useMemo(() => tierResults(design, ed.lookup, ed.pricing), [design, ed.lookup, ed.pricing]);
+  const [tierId, setTierId] = useState(BASE_TIER);
+  const shown = tiers.find((t) => t.tier.id === tierId) ?? tiers.find((t) => t.tier.id === BASE_TIER)!;
+  const onDrawing = shown.tier.id === BASE_TIER;
+  const { bom } = shown;
+  const tierNotes = [...new Set([...shown.problems.map((x) => x.message), ...shown.issues.map((x) => x.message)])];
   // By area: where each thing goes (the sketch's areas, then racks and cabling). By product: one line per product, for ordering.
   const [grouping, setGroupingState] = useState<"area" | "product">(bomGrouping);
   const setGrouping = (g: "area" | "product") => (setGroupingState(g), localStorage.setItem(BOM_GROUP_KEY, g));
   const option = ed.option!;
-  const extras = design.bomExtras ?? [];
+  const extras = shown.design.bomExtras ?? [];
   const [showCosts, toggleCosts] = useBomCosts();
   const fields = showCosts ? BOM_COST_FIELDS : BOM_FIELDS;
   // A linked BOM: lines counted from the map can't be edited here; extra lines (shipping, labour, services) are typed in.
@@ -2172,7 +2196,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
     return out;
   }, [bom, grouping, extras]);
   const download = (format: "csv" | "xlsx") =>
-    exportBom(format, design, ed.lookup, { optionId: option.id, room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined, name: option.name, grouping, pricing: ed.pricing });
+    exportBom(format, shown.design, ed.lookup, { ...(tiers.length > 1 ? { tier: shown.tier.name } : {}), optionId: option.id, room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined, name: option.name, grouping, pricing: ed.pricing });
   const count = bom.lines.reduce((n, l) => n + (l.priceUnit === "each" ? l.quantity : 0), 0);
   const flags = design.bomFlags ?? [];
   const setFlags = (next: typeof flags) => ed.apply({ ...design, bomFlags: next });
@@ -2197,7 +2221,10 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
       setUnlinking(false);
     }
   };
-  const lockedHint = ed.readOnly
+  const baseName = teamTiers(ed.pricing).find((t) => t.id === BASE_TIER)!.name;
+  const lockedHint = !onDrawing
+    ? `This is the ${shown.tier.name} tier. Change its products on the flowmap, and other items in ${baseName}.`
+    : ed.readOnly
     ? ed.viewOnly
       ? "You can view this BOM, not edit it."
       : "This flowmap is approved. Reopen it to make changes."
@@ -2238,13 +2265,41 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           <Icon name="download" /> Excel
         </button>
         <CostsToggle on={showCosts} onToggle={toggleCosts} />
-        {!ed.viewOnly && (
+        {!ed.viewOnly && onDrawing && (
           <button className="btn" disabled={unlinking} onClick={() => void unlink()} title="Make an independent copy of this BOM to edit freely, as its own file in the project">
             <Icon name="split" /> Unlink
           </button>
         )}
       </div>
-      {flags.length > 0 && (
+      {tiers.length > 1 && (
+        <div className="row bom-tiers">
+          <div className="seg" role="group" aria-label="Budget tier">
+            {tiers.map((t) => (
+              <button
+                key={t.tier.id}
+                className={t === shown ? "on" : ""}
+                aria-pressed={t === shown}
+                onClick={() => setTierId(t.tier.id)}
+                title={t.tier.id === BASE_TIER ? "What's on the drawing" : `The same flowmap with its ${t.tier.name} alternatives`}
+              >
+                {t.tier.name} <span className="mono">{t.bom.grandTotal ? formatMoney(t.bom.grandTotal) : t.bom.currencies.join(" + ")}</span>
+              </button>
+            ))}
+          </div>
+          <span className="muted text-caption">{onDrawing ? "What's on the drawing" : `Products change on the flowmap. Other items are edited in ${baseName}.`}</span>
+        </div>
+      )}
+      {tierNotes.length > 0 && (
+        <div className="gaps">
+          <strong>Check these before offering {shown.tier.name}</strong>
+          <ul>
+            {tierNotes.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {flags.length > 0 && onDrawing && (
         <div className="gaps bom-flags" role="region" aria-label="Flowmap edits to make">
           <div className="row">
             <strong className="grow">
@@ -2299,8 +2354,9 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         </div>
       )}
       <BomGrid
+        key={shown.tier.id}
         groups={groups}
-        readOnly={ed.readOnly}
+        readOnly={ed.readOnly || !onDrawing}
         currency={ed.pricing.currency}
         lockedHint={lockedHint}
         fallbackGroupId={EXTRAS_GROUP}
@@ -2314,7 +2370,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
         minMargin={ed.pricing.minMarginPercent}
         foot={<BomSums bom={bom} fields={fields} minMargin={ed.pricing.minMarginPercent} />}
       />
-      <LoadsTable design={design} lookup={ed.lookup} />
+      <LoadsTable design={shown.design} lookup={ed.lookup} />
       <div className="bom-foot">
         <span className="muted text-caption">
           {count} units · {bom.lines.length} lines

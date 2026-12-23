@@ -150,4 +150,36 @@ describe("costs on client pages", () => {
     expect(review.snapshot.pricing.labourRates).toEqual([{ id: "inst", name: "Installation", rate: 9500, default: true }]);
     expect(JSON.stringify(review)).not.toContain("60000");
   });
+
+  it("keeps budget tiers through an older app's save and never shows them to the client", async () => {
+    const s = await studio("tiers-links");
+    // Tiers are the team's own: named, up to five, and always with the one on the drawing.
+    const patch = (tiers: unknown) => app.request("/team/settings", { method: "PATCH", headers: { Authorization: `Bearer ${s.owner}`, "Content-Type": "application/json" }, body: JSON.stringify({ tiers }) });
+    expect((await patch([{ id: "premium", name: "Premium" }])).status).toBe(400);
+    expect((await patch([{ id: "standard", name: "Good" }, { id: "tier_a", name: "good" }])).status).toBe(400);
+    const tiers = [{ id: "standard", name: "Good" }, { id: "tier_a", name: "Better" }];
+    expect((await patch(tiers)).status).toBe(200);
+
+    const opt = await json("GET", `/options/${s.optionId}`, s.owner);
+    expect(opt.pricing.tiers).toEqual(tiers);
+    const product = (id: string, amount: number) => ({ id, name: id, category: "display", unitPrice: { amount, currency: "USD" } });
+    const design = {
+      ...opt.design,
+      products: { pd_base: product("pd_base", 100000), pd_better: product("pd_better", 177700) },
+      objects: [{ id: "o1", ref: "FP-01", name: "Display", objectType: "flat_panel_display", productId: "pd_base", placement: { kind: "room" }, ports: [] }],
+      tiers: { pd_base: { alternatives: { tier_a: { productId: "pd_better" } } } },
+    };
+    const saved = await json("PUT", `/options/${s.optionId}/design`, s.owner, { baseVersion: opt.version, design });
+    expect(saved.design.tiers).toEqual(design.tiers);
+
+    const { tiers: _t, ...older } = saved.design;
+    const again = await json("PUT", `/options/${s.optionId}/design`, s.owner, { baseVersion: saved.version, design: { ...older, products: { pd_base: older.products.pd_base } } });
+    expect(again.design.tiers).toEqual(design.tiers);
+    expect(again.design.products.pd_better).toMatchObject({ unitPrice: { amount: 177700 } });
+
+    const link = await json("POST", `/options/${s.optionId}/approval-links`, s.owner, { clientName: "Dana", clientEmail: "dana@client.test" });
+    const review = await json("GET", `/review/${link.token}`, null);
+    expect(review.snapshot.flowmap.design.products.pd_base).toBeTruthy();
+    expect(JSON.stringify(review.snapshot.flowmap)).not.toContain("177700");
+  });
 });
