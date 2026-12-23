@@ -152,6 +152,41 @@ describe("store sync", () => {
     const merged = await remoteApi.room("rm_training_a");
     expect(merged.survey.areas.map((a) => a.id).sort()).toEqual(["local_a", "remote_a"]);
   });
+
+  it("keeps an edit made while a save is on its way", async () => {
+    const id = "rm_training_a";
+    const note = (nid: string) => ({ id: nid, name: nid, kind: "wall" as const, notes: "" });
+    let during = () => {};
+    const store = createStore(signedInKv(), { apiUrl: url, userName: "Asha" }, (u, o) => {
+      const client = createApi(u, o);
+      return {
+        ...client,
+        saveSurvey: async (...args: Parameters<typeof client.saveSurvey>) => {
+          const saved = await client.saveSurvey(...args);
+          during();
+          during = () => {};
+          return saved;
+        },
+      };
+    });
+    await store.load();
+    await store.sync();
+    const survey = () => store.getState().rooms[id]!.survey;
+    // A teammate's area makes the save a merge too.
+    const remote = await remoteApi.room(id);
+    await remoteApi.saveSurvey(id, remote.surveyVersion, { ...remote.survey, areas: [...remote.survey.areas, note("theirs_2")] });
+    store.updateSurvey(id, { ...survey(), areas: [...survey().areas, note("sent"), note("sent_then_deleted")] });
+    during = () => store.updateSurvey(id, { ...survey(), areas: [...survey().areas.filter((a) => a.id !== "sent_then_deleted"), note("late")] });
+    await store.sync();
+
+    const ids = () => survey().areas.map((a) => a.id);
+    expect(ids()).toEqual(expect.arrayContaining(["theirs_2", "sent", "late"]));
+    expect(ids()).not.toContain("sent_then_deleted");
+    expect(store.getState().rooms[id]!.dirty).toBe(true);
+    await store.sync();
+    expect(store.getState().rooms[id]!.dirty).toBe(false);
+    expect((await remoteApi.room(id)).survey.areas.map((a) => a.id).sort()).toEqual(ids().sort());
+  });
 });
 
 describe("store login", () => {
